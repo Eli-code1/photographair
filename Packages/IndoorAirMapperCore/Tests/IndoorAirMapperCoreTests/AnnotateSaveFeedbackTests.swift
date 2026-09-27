@@ -40,3 +40,13 @@ final class AnnotateSaveFeedbackTests: XCTestCase {
         XCTAssertEqual(AnnotateSaveFeedback.displaySeconds, 2)
     }
 }
+
+final class AnnotateCloseRuleTests: XCTestCase {
+    /// Leaving the annotation screen keeps the AR session: the room's coordinate frame lives
+    /// while the user stays in the room. Closing only stops candidate detection.
+    func testClosingNeverPausesTheSession() {
+        XCTAssertEqual(AnnotateCloseRule.actions(isRoomActive: true), [.stopCandidateDetection])
+        XCTAssertEqual(AnnotateCloseRule.actions(isRoomActive: false), [])
+        XCTAssertFalse(AnnotateCloseRule.Action.allCases.map(\.rawValue).contains { $0.lowercased().contains("pause") })
+    }
+}

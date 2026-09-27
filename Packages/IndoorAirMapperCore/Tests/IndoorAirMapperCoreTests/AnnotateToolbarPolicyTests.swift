@@ -57,11 +57,14 @@ final class AnnotateToolbarPolicyTests: XCTestCase {
         XCTAssertFalse(AnnotateToolbarPolicy.isEnabled(.hvacCandidates, state: state))
     }
 
-    func testCameraPoseIsRecordedOnlyWhileTheFrameOfTheScanIsHeld() {
+    func testCameraPoseIsRecordedOnlyWhileTheFrameOfTheScanIsVerified() {
         XCTAssertTrue(AnnotateToolbarPolicy.recordsCameraPose(state: ready))
         var state = ready
-        state.isPlacementAllowed = false
+        state.isFrameVerified = false
         XCTAssertFalse(AnnotateToolbarPolicy.recordsCameraPose(state: state))
+        state = ready
+        state.isPlacementAllowed = false
+        XCTAssertTrue(AnnotateToolbarPolicy.recordsCameraPose(state: state), "an alignment lock does not make the camera pose wrong")
         state = ready
         state.isRoomActive = false
         XCTAssertFalse(AnnotateToolbarPolicy.recordsCameraPose(state: state))

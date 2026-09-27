@@ -15,8 +15,12 @@ public struct AnnotateToolbarState: Equatable, Sendable {
     /// A form is open or a save is in progress.
     public var isBusy: Bool
     public var automaticHVACDetectionEnabled: Bool
+    /// The session holds the verified frame of this room (`ARSessionManager.isFrameVerified`).
+    /// While false, nothing may be placed, no marker is drawn, and photos get no camera pose.
+    public var isFrameVerified: Bool
 
-    public init(isRoomActive: Bool, isPlacementAllowed: Bool, hasCameraFrame: Bool, isBusy: Bool, automaticHVACDetectionEnabled: Bool) {
+    public init(isRoomActive: Bool, isPlacementAllowed: Bool, hasCameraFrame: Bool, isBusy: Bool, automaticHVACDetectionEnabled: Bool, isFrameVerified: Bool = true) {
+        self.isFrameVerified = isFrameVerified
         self.isRoomActive = isRoomActive
         self.isPlacementAllowed = isPlacementAllowed
         self.hasCameraFrame = hasCameraFrame
@@ -33,7 +37,7 @@ public enum AnnotateToolbarPolicy {
         guard !state.isBusy else { return false }
         switch tool {
         case .sampler, .hvac, .measure, .referencePoint:
-            return state.isRoomActive
+            return state.isRoomActive && state.isFrameVerified
         case .photo:
             // A reference photo is useful even while the frame is being verified; it is then
             // stored without a camera pose (`recordsCameraPose`).
@@ -47,13 +51,14 @@ public enum AnnotateToolbarPolicy {
     /// Whether a position may be determined and stored now. Checked again immediately before
     /// every save (docs/AR-SESSION-RULES.md rule 4).
     public static func canPlace(state: AnnotateToolbarState) -> Bool {
-        !state.isBusy && state.isRoomActive && state.isPlacementAllowed
+        !state.isBusy && state.isRoomActive && state.isFrameVerified && state.isPlacementAllowed
     }
 
     /// A camera pose from a frame that is not verified to be in the frame of the scan would put
-    /// the photo at a wrong place in the room, so it is left out rather than stored.
+    /// the photo at a wrong place in the room, so it is left out rather than stored. An alignment
+    /// lock on placing does not make the pose wrong, so only the verified frame counts here.
     public static func recordsCameraPose(state: AnnotateToolbarState) -> Bool {
-        state.isRoomActive && state.isPlacementAllowed
+        state.isRoomActive && state.isFrameVerified
     }
 }
 
