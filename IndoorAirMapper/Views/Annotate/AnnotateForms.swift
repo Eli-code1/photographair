@@ -14,7 +14,6 @@ struct SamplerPlacementForm: View {
                     SamplerFieldsSection(
                         values: binding.values,
                         issues: issues(for: binding.wrappedValue.values),
-                        currentType: nil,
                         identifierPrefix: "annotate.sampler"
                     )
                     PlacementQualitySection(trackingQuality: binding.wrappedValue.hit.trackingQuality)

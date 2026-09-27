@@ -32,7 +32,7 @@ final class AnnotateModel {
 
     struct PendingSampler {
         var hit: RaycastHit
-        var values = SamplerFormValues()
+        var values = SamplerFormValues.newPlacement()
     }
 
     /// Corner A, corner B at the other end of the same edge, then any point C on the opposite

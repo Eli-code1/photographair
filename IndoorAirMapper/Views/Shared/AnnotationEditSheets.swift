@@ -37,7 +37,7 @@ struct SamplerEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                SamplerFieldsSection(values: $values, issues: issues, currentType: sampler.samplerType, identifierPrefix: "review.edit")
+                SamplerFieldsSection(values: $values, issues: issues, identifierPrefix: "review.edit")
                 ReviewPositionSection(position: $position)
             }
             .navigationTitle("Edit Sampler")
@@ -65,31 +65,39 @@ struct SamplerEditSheet: View {
 
 /// The spec §21 sampler fields (Sampler ID, Type, Intake Height, Cartridge ID, Notes) with the
 /// validator's messages. Used by the edit sheet and by the form shown right after AR placement.
+/// The spec §21 sampler fields (Sampler ID, Type, Cartridge ID, Notes) with the validator's
+/// messages. Used by the edit sheet and by the form shown right after AR placement. There is no
+/// intake height field: it is derived from the 3D reconstruction (height above the floor).
 struct SamplerFieldsSection: View {
     @Binding var values: SamplerFormValues
     let issues: [SamplerFormIssue]
-    /// A stored type that is not in the known list stays selectable.
-    let currentType: String?
     let identifierPrefix: String
 
-    private var typeOptions: [String] {
-        var options = SamplerFormValidator.knownSamplerTypes
-        if let currentType, !options.contains(currentType) { options.append(currentType) }
-        return options
+    private var choice: Binding<SamplerTypeChoice> {
+        Binding(
+            get: { SamplerTypeChoice(samplerType: values.samplerType) },
+            set: { values.samplerType = $0 == .other ? nil : $0.rawValue }
+        )
+    }
+
+    private var otherType: Binding<String> {
+        Binding(
+            get: { SamplerTypeChoice(samplerType: values.samplerType).otherText(from: values.samplerType) },
+            set: { values.samplerType = SamplerTypeChoice.other.storedType(otherText: $0) }
+        )
     }
 
     var body: some View {
         Section {
             TextField("Sampler ID", text: $values.samplerID)
                 .accessibilityIdentifier("\(identifierPrefix).samplerID")
-            Picker("Type", selection: $values.samplerType) {
-                Text("Not recorded").tag(String?.none)
-                ForEach(typeOptions, id: \.self) { Text($0).tag(Optional($0)) }
+            Picker("Type", selection: choice) {
+                ForEach(SamplerTypeChoice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            LabeledContent("Intake height") {
-                TextField("Intake height", text: $values.intakeHeightText, prompt: Text("1.24"))
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
+            .accessibilityIdentifier("\(identifierPrefix).type")
+            if choice.wrappedValue == .other {
+                TextField("Sampler type", text: otherType, prompt: Text("Type of sampler"))
+                    .accessibilityIdentifier("\(identifierPrefix).otherType")
             }
             TextField("Cartridge ID", text: $values.cartridgeID)
             TextField("Notes", text: $values.notes, axis: .vertical)
@@ -109,8 +117,6 @@ struct SamplerFieldsSection: View {
         switch issue {
         case .samplerIDRequired: return "Enter a sampler ID."
         case .duplicateSamplerID(let id): return "Another sampler in this room is already called \(id). You can still save."
-        case .intakeHeightNotANumber: return "Intake height must be a number of meters, for example 1.24."
-        case .intakeHeightOutOfRange: return "Intake height must be between 0 and 10 meters."
         }
     }
 }
