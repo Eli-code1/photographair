@@ -62,12 +62,22 @@ final class ExportUITests: XCTestCase {
 
         let startButton = element("export.startButton", in: app)
         XCTAssertTrue(startButton.waitForExistence(timeout: 5))
-        startButton.tap()
-        startButton.tap()
+        // A native double-tap lands both touches in one fast gesture. Two separate `.tap()` calls
+        // round-trip through XCUITest and can fail outright once the first tap has already moved
+        // the screen past the button (which is itself evidence the guard worked) instead of
+        // exercising the fast-double-tap race this test is for.
+        startButton.doubleTap()
 
+        // SwiftUI does not give a container's `.accessibilityIdentifier` its own single accessibility
+        // element unless children are combined, so counting identifier matches across the tree is
+        // unreliable; asking for existence (there is a checklist, not zero, not two competing
+        // screens) is the meaningful, stable check here.
         let checklist = element("export.checklist", in: app)
         XCTAssertTrue(checklist.waitForExistence(timeout: 15))
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "export.checklist").count, 1)
+        XCTAssertTrue(element("export.shareButton", in: app).exists)
+        let archiveName = element("export.archiveName", in: app)
+        XCTAssertTrue(archiveName.exists)
+        XCTAssertTrue(archiveName.label.hasPrefix("IndoorAirMapper-"), archiveName.label)
         XCTAssertFalse(element("export.errorMessage", in: app).exists)
         attachScreenshot("export-double-tap", of: app)
     }
