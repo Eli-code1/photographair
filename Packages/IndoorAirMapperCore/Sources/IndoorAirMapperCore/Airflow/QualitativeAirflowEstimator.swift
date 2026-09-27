@@ -1,0 +1,93 @@
+import Foundation
+import simd
+
+/// The relative influence field of spec §61: supply influence plus sink influence, restricted to usable room space.
+/// Magnitudes are dimensionless relative weights used only to pick a direction. They are never a speed.
+struct AirflowField: Sendable {
+    private struct Supply: Sendable {
+        var position: SIMD3<Float>
+        var directions: [SIMD3<Float>]
+    }
+
+    private let supplies: [Supply]
+    let sinks: [SIMD3<Float>]
+    /// Nil when there is no usable geometry. The field is then defined everywhere.
+    let space: AirflowSpace?
+
+    init(input: AirflowInput) {
+        supplies = input.hvac.compactMap { vent in
+            let directions = AirflowVents.dischargeDirections(for: vent)
+            return directions.isEmpty ? nil : Supply(position: vent.transform.position, directions: directions)
+        }
+        sinks = input.hvac.filter(AirflowVents.isSink).map(\.transform.position)
+        space = input.geometry.flatMap(AirflowSpace.init)
+    }
+
+    /// Unit direction at `point`, or nil where air has no meaningful direction: outside the room, inside an obstacle,
+    /// or where influences cancel (stagnation).
+    func direction(at point: SIMD3<Float>) -> SIMD3<Float>? {
+        guard SpatialMath.isFinite(point) else { return nil }
+        if let space, !space.isUsable(point) { return nil }
+        let vector = influence(at: point)
+        let length = simd_length(vector)
+        guard length.isFinite, length >= AirflowConstants.stagnationThreshold else { return nil }
+        return vector / length
+    }
+
+    func isNearSink(_ point: SIMD3<Float>) -> Bool {
+        sinks.contains { simd_distance($0, point) <= AirflowConstants.sinkClampDistanceMeters }
+    }
+
+    private func influence(at point: SIMD3<Float>) -> SIMD3<Float> {
+        var total = SIMD3<Float>(repeating: 0)
+        for supply in supplies {
+            let offset = point - supply.position
+            let distance = simd_length(offset)
+            let decay = Self.decay(distance)
+            // A four-way diffuser shares one vent's influence across its throws, so it does not outweigh a single throw vent.
+            let share = 1 / Float(supply.directions.count)
+            for direction in supply.directions {
+                // At the vent itself there is no angle to measure, and the throw direction is the natural answer.
+                let alignment: Float = distance > AirflowConstants.degenerateLength ? max(0, simd_dot(direction, offset / distance)) : 1
+                total += direction * decay * (alignment + AirflowConstants.supplyAngularWeightFloor) * share
+            }
+        }
+        for sink in sinks {
+            let offset = sink - point
+            let distance = simd_length(offset)
+            // Exactly at the grille the direction to it is undefined, so the sink adds nothing there (spec §63).
+            guard distance > AirflowConstants.degenerateLength else { continue }
+            total += (offset / distance) * Self.decay(max(distance, AirflowConstants.sinkClampDistanceMeters))
+        }
+        return total
+    }
+
+    /// 1 at the vent, one half at `decayDistanceMeters`, falling off with the square of distance beyond that.
+    private static func decay(_ distance: Float) -> Float {
+        let scaled = distance / AirflowConstants.decayDistanceMeters
+        return 1 / (1 + scaled * scaled)
+    }
+}
+
+/// A qualitative "Estimated Air Movement" picture from room geometry and annotated vents (spec §57 to §67).
+/// This is a visualization aid, not CFD. It never produces speeds, flow rates, or air changes.
+public struct QualitativeAirflowEstimator: AirflowEstimating {
+    public init() {}
+
+    public func estimate(_ input: AirflowInput) throws -> AirflowEstimate {
+        let arrows = input.hvac.flatMap(AirflowVents.arrows)
+        let streamlines: [AirflowStreamline] = []
+        AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines")
+        return AirflowEstimate(arrows: arrows, streamlines: streamlines, generatedAt: Date())
+    }
+
+    /// Unit direction of the estimated air movement at `point`, or nil outside the room, inside an obstacle,
+    /// or where the influences cancel.
+    public func fieldDirection(at point: SIMD3<Float>, input: AirflowInput) -> SIMD3<Float>? {
+        field(for: input).direction(at: point)
+    }
+
+    func field(for input: AirflowInput) -> AirflowField {
+        AirflowField(input: input)
+    }
+}
