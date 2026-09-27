@@ -1,0 +1,223 @@
+{
+  "coordinateUnits" : "meters",
+  "hvac" : [
+    {
+      "createdAt" : "2026-09-21T14:13:20Z",
+      "detectionMethod" : "manual",
+      "dischargePattern" : "fourWay",
+      "heightMeters" : 0.61,
+      "id" : "B3D13A10-0000-4000-8000-000000000040",
+      "provenance" : {
+        "classificationMethod" : "userConfirmed",
+        "detectionMethod" : "notApplicable",
+        "estimated" : false,
+        "placementMethod" : "fixture",
+        "trackingQualityAtPlacement" : "unknown"
+      },
+      "surfaceNormal" : {
+        "x" : 0,
+        "y" : -1,
+        "z" : 0
+      },
+      "transform" : {
+        "matrix" : [
+          1,
+          0,
+          0,
+          0,
+          0,
+          7.671892e-08,
+          1,
+          0,
+          0,
+          -1,
+          7.671892e-08,
+          0,
+          -2.5,
+          3,
+          0,
+          1
+        ]
+      },
+      "type" : "supply",
+      "updatedAt" : "2026-09-21T14:13:20Z",
+      "userConfirmed" : true,
+      "widthMeters" : 0.61
+    },
+    {
+      "createdAt" : "2026-09-21T14:13:20Z",
+      "detectionMethod" : "manual",
+      "direction" : {
+        "x" : 0,
+        "y" : -1,
+        "z" : 0
+      },
+      "dischargePattern" : "downward",
+      "heightMeters" : 0.61,
+      "id" : "B3D13A10-0000-4000-8000-000000000041",
+      "provenance" : {
+        "classificationMethod" : "userConfirmed",
+        "detectionMethod" : "notApplicable",
+        "estimated" : false,
+        "placementMethod" : "fixture",
+        "trackingQualityAtPlacement" : "unknown"
+      },
+      "surfaceNormal" : {
+        "x" : 0,
+        "y" : -1,
+        "z" : 0
+      },
+      "transform" : {
+        "matrix" : [
+          1,
+          0,
+          0,
+          0,
+          0,
+          7.671892e-08,
+          1,
+          0,
+          0,
+          -1,
+          7.671892e-08,
+          0,
+          1.5,
+          3,
+          1.5,
+          1
+        ]
+      },
+      "type" : "supply",
+      "updatedAt" : "2026-09-21T14:13:20Z",
+      "userConfirmed" : true,
+      "widthMeters" : 0.61
+    },
+    {
+      "createdAt" : "2026-09-21T14:13:20Z",
+      "detectionMethod" : "manual",
+      "dischargePattern" : "unknown",
+      "heightMeters" : 0.25,
+      "id" : "B3D13A10-0000-4000-8000-000000000042",
+      "provenance" : {
+        "classificationMethod" : "userConfirmed",
+        "detectionMethod" : "notApplicable",
+        "estimated" : false,
+        "placementMethod" : "fixture",
+        "trackingQualityAtPlacement" : "unknown"
+      },
+      "surfaceNormal" : {
+        "x" : -1,
+        "y" : 0,
+        "z" : 0
+      },
+      "transform" : {
+        "matrix" : [
+          9.698175e-08,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0,
+          -1,
+          0,
+          7.671892e-08,
+          0,
+          3.99,
+          2.4,
+          -2,
+          1
+        ]
+      },
+      "type" : "returnAir",
+      "updatedAt" : "2026-09-21T14:13:20Z",
+      "userConfirmed" : true,
+      "widthMeters" : 0.84
+    }
+  ],
+  "measurements" : [
+
+  ],
+  "photos" : [
+
+  ],
+  "referencePoints" : [
+
+  ],
+  "rejectedHVACCandidates" : [
+
+  ],
+  "roomID" : "B3D13A10-0000-4000-8000-000000000002",
+  "samplers" : [
+    {
+      "createdAt" : "2026-09-21T14:13:20Z",
+      "id" : "B3D13A10-0000-4000-8000-000000000030",
+      "provenance" : {
+        "classificationMethod" : "userEntered",
+        "detectionMethod" : "notApplicable",
+        "estimated" : false,
+        "placementMethod" : "fixture",
+        "trackingQualityAtPlacement" : "unknown"
+      },
+      "samplerID" : "AE-104",
+      "samplerType" : "AerosolSense",
+      "transform" : {
+        "matrix" : [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0.95,
+          0.5,
+          1
+        ]
+      },
+      "updatedAt" : "2026-09-21T14:13:20Z"
+    },
+    {
+      "createdAt" : "2026-09-21T14:13:20Z",
+      "id" : "B3D13A10-0000-4000-8000-000000000031",
+      "provenance" : {
+        "classificationMethod" : "userEntered",
+        "detectionMethod" : "notApplicable",
+        "estimated" : false,
+        "placementMethod" : "fixture",
+        "trackingQualityAtPlacement" : "unknown"
+      },
+      "samplerID" : "AE-105",
+      "samplerType" : "AerosolSense",
+      "transform" : {
+        "matrix" : [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -2,
+          1.2,
+          -1,
+          1
+        ]
+      },
+      "updatedAt" : "2026-09-21T14:13:20Z"
+    }
+  ],
+  "schemaVersion" : 1
+}
