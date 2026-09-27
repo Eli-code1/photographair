@@ -102,7 +102,9 @@ final class HVACDetectionPipeline {
         timerTask?.cancel()
         timerTask = nil
         isDetecting = false
-        if let currentRoom, saveSchedule.shouldSaveOnStop() {
+        // Always written when detection ends (the end of a scan), so the file holds the final list
+        // even if an earlier write of this run was removed by the scan flow's delete at capture start.
+        if let currentRoom, saveSchedule.shouldSaveOnStop() || !(memory[currentRoom.roomID]?.published.isEmpty ?? true) {
             saveCandidates(of: currentRoom)
         }
         AppLog.hvac.info("HVAC detection stopped")
@@ -128,12 +130,12 @@ final class HVACDetectionPipeline {
             memory[room.roomID] = nil
         }
         if isNewScan {
-            // The scan flow deletes the previous scan's hvac-candidates.json when the capture
-            // really starts. A save of the previous run can still be in flight here, so this
-            // pipeline deletes the file too, queued behind that save, so the old list cannot land
-            // after the scan flow's delete. The first write of the new scan needs a processed
-            // frame, and frames are processed only while placing is allowed, which is never the
-            // case before the new scan's alignment check, long after the capture started.
+            // The scan flow deletes the previous scan's hvac-candidates.json once the capture has
+            // really started, which is AFTER this call. A save of the previous run can still be in
+            // flight here, so the file is deleted here too, queued behind that save, so the old
+            // list cannot land after the scan flow's delete. A write of this run that the scan
+            // flow's delete removes is repaired by the next change (every 2 seconds while
+            // candidates are observed) and by the save in `stop()`, which always writes.
             enqueueDeleteOfSavedCandidates(of: room)
         }
         stableCandidates = memory[room.roomID]?.published ?? []
