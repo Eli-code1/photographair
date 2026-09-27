@@ -39,16 +39,7 @@ public struct HVACCandidateScorer: Sendable {
         let rawTotal = components.values.reduce(0, +)
         let total = min(100, max(0, rawTotal))
 
-        let level: HVACConfidenceLevel
-        if total >= HVACDetectionConstants.highConfidenceMinimumScore {
-            level = .high
-        } else if total >= HVACDetectionConstants.mediumConfidenceMinimumScore {
-            level = .medium
-        } else {
-            level = .low
-        }
-
-        return HVACCandidateScore(total: total, level: level, surfaceContext: surfaceContext, components: components)
+        return HVACCandidateScore(total: total, level: HVACConfidenceLevel(score: total), surfaceContext: surfaceContext, components: components)
     }
 
     /// The four location-based factors all depend on knowing both the floor and the ceiling

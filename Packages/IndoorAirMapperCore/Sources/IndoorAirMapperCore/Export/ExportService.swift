@@ -61,17 +61,24 @@ public struct ExportService: ProjectExporting {
     }
 
     /// Moves the validated archive into place, replacing an earlier export of the same project.
+    /// The archive is first moved to a hidden unique name in the output folder (same volume), then
+    /// renamed onto the final name. rename(2) replaces an existing file atomically, so two exports
+    /// finishing at the same moment cannot fail on each other or leave a half-written file; the
+    /// last one to finish wins with a complete archive.
     private func publish(_ stagedArchive: URL, named fileName: String) throws -> URL {
         let destination = outputDirectory.appendingPathComponent(fileName)
+        let pending = outputDirectory.appendingPathComponent(".\(fileName).\(UUID().uuidString).partial")
         do {
             try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: destination.path) {
-                _ = try FileManager.default.replaceItemAt(destination, withItemAt: stagedArchive)
-            } else {
-                try FileManager.default.moveItem(at: stagedArchive, to: destination)
-            }
+            try FileManager.default.moveItem(at: stagedArchive, to: pending)
         } catch {
-            AppLog.export.error("Moving the archive into place failed: \(String(describing: error), privacy: .public)")
+            AppLog.export.error("Moving the archive into the output folder failed: \(String(describing: error), privacy: .public)")
+            throw ExportError.failedToCreateArchive(reason: "the finished file could not be saved")
+        }
+        guard rename(pending.path, destination.path) == 0 else {
+            let code = errno
+            try? FileManager.default.removeItem(at: pending)
+            AppLog.export.error("Renaming the archive into place failed with errno \(code, privacy: .public)")
             throw ExportError.failedToCreateArchive(reason: "the finished file could not be saved")
         }
         return destination

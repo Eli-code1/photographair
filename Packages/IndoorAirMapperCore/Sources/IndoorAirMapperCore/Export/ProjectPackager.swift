@@ -170,7 +170,16 @@ struct ProjectPackager: Sendable {
         guard let roomDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: room.id) else { return }
         let source = roomDirectory.appendingPathComponent(StoreFileNaming.trainingFolder, isDirectory: true)
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
-        guard let children = try? FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else { return }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory), isDirectory.boolValue else { return }
+        let children: [URL]
+        do {
+            children = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
+        } catch {
+            // The folder exists, so its data would be lost without a trace if this were skipped.
+            AppLog.export.error("Room \(room.id.uuidString, privacy: .public): training folder could not be listed: \(String(describing: error), privacy: .public)")
+            throw ExportError.failedToExportRoom(roomName: room.name)
+        }
         let destination = directory.appendingPathComponent(StoreFileNaming.trainingFolder, isDirectory: true)
         for child in children {
             let values = try? child.resourceValues(forKeys: keys)
