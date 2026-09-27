@@ -83,6 +83,8 @@ struct ScanFlowView: View {
                 verdict: completion.verdict,
                 notChecked: completion.alignment?.notChecked,
                 choiceError: completion.choiceError,
+                frameIsLost: completion.frameIsLost,
+                sessionIsActive: environment.arSessionManager.activeRoomID == model.roomID,
                 searchesForHVAC: model.searchesForHVAC,
                 onContinue: { isShowingAnnotation = true },
                 onContinueWithChoice: {
@@ -94,6 +96,7 @@ struct ScanFlowView: View {
                     }
                 },
                 onScanAgain: { model.scanAgain() },
+                onTryAgain: { Task { await model.tryAgainToVerifyFrame() } },
                 onClose: {
                     model.closeAfterCompletion()
                     dismiss()

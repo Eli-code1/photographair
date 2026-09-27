@@ -11,7 +11,9 @@
 //   rescanGuard     a room with an annotation is not scanned again, a new room is created instead
 //   rescan          a scanned room is scanned again in place: the old files go when the capture starts
 //   scanAgainLeave  "Scan Again" on the completion screen, then Cancel: nothing may be placed
-//   delayedCheck    a scan whose check could not run gets checked when the room is opened for placing
+//   delayedCheck    a scan whose check could not run gets checked when "Try Again" is tapped
+//   keepSession     "Done" after a scan, 30 seconds on the room screen, then "Annotate in AR":
+//                   the AR session must still be active and placing must work
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //
 // Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls
@@ -45,7 +47,7 @@ final class DeviceSelfTest {
     static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
-        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, verifyLastScan
+        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan
     }
 
     static let captureSeconds = 15.0
@@ -137,6 +139,7 @@ final class DeviceSelfTest {
             case .rescan: try await runRescan()
             case .scanAgainLeave: try await runScanAgainLeave()
             case .delayedCheck: try await runDelayedCheck()
+            case .keepSession: try await runKeepSession()
             case .verifyLastScan: try await runVerifyLastScan()
             }
             failure = nil
@@ -248,6 +251,11 @@ final class DeviceSelfTest {
         )
         emit("projectCreated name=\"\(project.name)\"")
         return project
+    }
+
+    /// Takes the scan flow off the screen, as when its full screen cover is dismissed.
+    func dismissScanFlow() {
+        target = nil
     }
 
     func present(_ model: ScanFlowModel) async throws {

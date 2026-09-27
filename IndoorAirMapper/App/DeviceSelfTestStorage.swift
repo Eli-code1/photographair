@@ -5,6 +5,7 @@
 import Foundation
 import IndoorAirMapperCore
 import RoomPlan
+import simd
 
 extension DeviceSelfTest {
     func reportResult(of scan: FinishedScan) async {
@@ -218,66 +219,120 @@ extension DeviceSelfTest {
             + "worldFrameState=\(manager.worldFrameState.rawValue) placementAllowed=\(manager.isPlacementAllowed)")
     }
 
-    /// A scan whose check could not run when it ended (frame not held) is checked when the room
-    /// is opened for placing. The frame-not-held branch is forced with the DEBUG switch of the
-    /// model, because it cannot be produced on demand.
-    ///
-    /// Part 1 keeps the camera on, so only the delayed check itself is tested. Part 2 is the
-    /// real sequence: the camera is switched off after the scan, and continuing the session
-    /// depends on ARKit finding its place in the room again.
+    /// A scan whose check could not run when it ended (frame not verified) is checked when
+    /// "Try Again" is tapped. The branch is forced with the DEBUG switch of the model, because
+    /// it cannot be produced on demand. The camera stays on, as it does in the app.
     func runDelayedCheck() async throws {
-        let project = try await makeProject()
-        try await delayedCheck(in: project, part: 1, keepsSessionRunning: true)
-        try await delayedCheck(in: project, part: 2, keepsSessionRunning: false)
-    }
-
-    private func delayedCheck(in project: Project, part: Int, keepsSessionRunning: Bool) async throws {
         let manager = environment.arSessionManager
-        emit("part=\(part) cameraStaysOn=\(keepsSessionRunning)")
-        let scan = try await scanRoom(named: "Delayed Check Room \(part)", in: project, captureSeconds: Self.captureSeconds) {
+        let project = try await makeProject()
+        let scan = try await scanRoom(named: "Delayed Check Room", in: project, captureSeconds: Self.captureSeconds) {
             $0.debugTreatsFrameAsNotHeld = true
-            $0.debugKeepsSessionRunning = keepsSessionRunning
         }
         guard case .complete(let completion) = scan.model.phase else {
-            throw SelfTestFailure("the scan of part \(part) did not complete")
+            throw SelfTestFailure("the scan did not complete")
         }
         let roomID = scan.model.roomID
         emit("afterScan verdict=\(completion.verdict?.rawValue ?? "notSaved") notChecked=\(completion.alignment?.notChecked?.rawValue ?? "no") "
-            + "placementLocked=\(completion.placementBlockMessage != nil) placementAllowed=\(manager.isPlacementAllowed) "
+            + "frameIsLost=\(completion.frameIsLost) placementLocked=\(completion.placementBlockMessage != nil) "
+            + "placementAllowed=\(manager.isPlacementAllowed) sessionStillHoldsRoom=\(manager.activeRoomID == roomID) "
             + "lockText=\"\(SelfTestText.oneLine(completion.placementBlockMessage ?? "none"))\"")
         await reportStoredAlignment(projectID: project.id, roomID: roomID, label: "before")
 
         // Another room must not change the lock of the room the session holds.
-        let other = try await store.createRoom(projectID: project.id, name: "Other Room \(part)")
+        let other = try await store.createRoom(projectID: project.id, name: "Other Room")
         let lockBefore = manager.placementBlockMessage
         _ = await gate.prepareForPlacement(projectID: project.id, roomID: other.id)
         emit("prepareForOtherRoom lockUnchanged=\(manager.placementBlockMessage == lockBefore)")
 
-        // What the annotation screen does when it opens the room. ARKit may need a while to
-        // find its place again after the camera was off, so up to three attempts are made.
-        var held = manager.worldFrameState == .held
-        var attempt = 0
-        while !held, attempt < 3 {
-            attempt += 1
-            let started = Date()
-            manager.runAnnotationConfiguration()
-            var states = Set<String>()
-            while manager.worldFrameState == .restoring {
-                if let frame = manager.session.currentFrame {
-                    states.insert(SelfTestText.describe(frame.camera.trackingState))
-                }
-                try await Task.sleep(for: .milliseconds(100))
-            }
-            held = manager.worldFrameState == .held
-            emit("continueSession attempt=\(attempt) held=\(held) worldFrameState=\(manager.worldFrameState.rawValue) "
-                + "seconds=\(String(format: "%.1f", Date().timeIntervalSince(started))) "
-                + "trackingStatesSeen=\(states.sorted().joined(separator: "+"))")
+        // What the "Try Again" button does.
+        await scan.model.tryAgainToVerifyFrame()
+        if case .complete(let after) = scan.model.phase {
+            emit("afterTryAgain frameIsLost=\(after.frameIsLost) verdict=\(after.verdict?.rawValue ?? "notSaved") "
+                + "worldFrameState=\(manager.worldFrameState.rawValue) "
+                + "lockText=\"\(SelfTestText.oneLine(after.placementBlockMessage ?? "none"))\" placementAllowed=\(manager.isPlacementAllowed)")
         }
-        emit("frameRestored held=\(held) attempts=\(attempt)")
-        let message = await gate.prepareForPlacement(projectID: project.id, roomID: roomID)
-        emit("prepareForPlacement lockText=\"\(SelfTestText.oneLine(message ?? "none"))\" placementAllowed=\(manager.isPlacementAllowed)")
         await reportStoredAlignment(projectID: project.id, roomID: roomID, label: "after")
+    }
+
+    // MARK: - Keeping the session of a room
+
+    /// The ordinary workflow: scan, "Done", stay on the room screen for a while, "Annotate in
+    /// AR". The camera must stay on the whole time, so the coordinate frame of the scan is
+    /// still there and nothing depends on ARKit finding its place again.
+    func runKeepSession() async throws {
+        let manager = environment.arSessionManager
+        let session = manager.session
+        let controller = RoomSessionController(environment: environment)
+        let project = try await makeProject()
+        let scan = try await scanRoom(named: "Keep Session Room", in: project, captureSeconds: Self.captureSeconds)
+        await reportResult(of: scan)
+        guard case .complete(let completion) = scan.model.phase else {
+            throw SelfTestFailure("the scan did not complete")
+        }
+        let roomID = scan.model.roomID
+        emit("afterScan verdict=\(completion.verdict?.rawValue ?? "notSaved") frameIsLost=\(completion.frameIsLost) "
+            + "worldFrameState=\(manager.worldFrameState.rawValue) placementAllowed=\(manager.isPlacementAllowed)")
+        if completion.placementBlockMessage != nil {
+            // The alignment check is not what this mode is about.
+            let unlocked = await scan.model.recordChoiceToContinue()
+            emit("choiceToContinue unlocked=\(unlocked)")
+        }
+        let cameraAtDone = FrameSample.read(from: session, probeID: nil)
+
+        // "Done": the same function the button calls, then the full screen cover goes away.
         scan.model.closeAfterCompletion()
+        dismissScanFlow()
+        emit("doneTapped sessionHoldsRoom=\(controller.holdsSession(of: roomID)) worldFrameState=\(manager.worldFrameState.rawValue) "
+            + "roomNote=\"\(SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: controller.holdsSession(of: roomID)) ?? "none")\"")
+
+        // The user looks at the room screen.
+        var framesSeen = Set<TimeInterval>()
+        for second in 1...30 {
+            try await Task.sleep(for: .seconds(1))
+            if let frame = FrameSample.read(from: session, probeID: nil) {
+                framesSeen.insert(frame.timestamp)
+            }
+            if second % 10 == 0 {
+                let marker = Self.markerDeviation(in: session)
+                emit("waiting seconds=\(second) worldFrameState=\(manager.worldFrameState.rawValue) "
+                    + "tracking=\(FrameSample.read(from: session, probeID: nil)?.trackingDetail ?? "noFrame") "
+                    + "newFramesSeen=\(framesSeen.count) "
+                    + "markerMillimeters=\(marker.map { String(format: "%.2f", $0.positionMeters * 1000) } ?? "none") "
+                    + "markerYawDegrees=\(marker.map { String(format: "%.4f", $0.yawDegrees) } ?? "none")")
+            }
+        }
+
+        // "Annotate in AR": the same function the button of the room screen calls.
+        let message = await controller.prepareForPlacing(projectID: project.id, roomID: roomID)
+        let cameraNow = FrameSample.read(from: session, probeID: nil)
+        let cameraMoved = cameraAtDone.flatMap { before in cameraNow.map { simd_distance(before.cameraPosition, $0.cameraPosition) } }
+        emit("annotateTapped worldFrameState=\(manager.worldFrameState.rawValue) placementAllowed=\(manager.isPlacementAllowed) "
+            + "lockText=\"\(SelfTestText.oneLine(message ?? "none"))\" "
+            + "cameraMovedMetersSinceDone=\(SelfTestText.describe(cameraMoved))")
+        await reportRaycast()
+
+        // The scanned walls must still be where raycasts find them.
+        if let geometry = try await store.loadGeometry(projectID: project.id, roomID: roomID) {
+            let samples = gate.samplesAfterSwitch()
+            let result = ScanAlignmentCheck.evaluate(samples: samples.all, geometry: geometry)
+            emit("alignmentAfterWaiting verdict=\(result.verdict.rawValue) agreeing=\(result.agreeingCount)/\(result.sampleCount)")
+        }
+
+        // Closing the annotation screen keeps the session, leaving the room ends it.
+        controller.handle(.annotationClosed, roomID: roomID)
+        manager.suspendForScreenClose()
+        manager.pause()
+        emit("annotationClosed sessionHoldsRoom=\(controller.holdsSession(of: roomID)) placementAllowed=\(manager.isPlacementAllowed)")
+        controller.handle(.roomScreenDisappeared(roomIsStillOnNavigationPath: true), roomID: roomID)
+        emit("roomScreenCovered sessionHoldsRoom=\(controller.holdsSession(of: roomID))")
+        controller.handle(.roomScreenDisappeared(roomIsStillOnNavigationPath: false), roomID: roomID)
+        try await Task.sleep(for: .seconds(1))
+        let last = FrameSample.read(from: session, probeID: nil)?.timestamp
+        try await Task.sleep(for: .seconds(1))
+        emit("roomScreenLeft sessionHoldsRoom=\(controller.holdsSession(of: roomID)) worldFrameState=\(manager.worldFrameState.rawValue) "
+            + "cameraStopped=\(FrameSample.read(from: session, probeID: nil)?.timestamp == last) placementAllowed=\(manager.isPlacementAllowed)")
+        let afterLeaving = await controller.prepareForPlacing(projectID: project.id, roomID: roomID)
+        emit("annotateAfterLeaving text=\"\(SelfTestText.oneLine(afterLeaving ?? "none"))\" placementAllowed=\(manager.isPlacementAllowed)")
     }
 
     // MARK: - Reading the last scan back
