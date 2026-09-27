@@ -103,13 +103,20 @@ extension AnnotateModel {
             await performPlacementSave {
                 try await self.editor.relocateSampler(id: id, to: hit.transform, surfaceNormal: hit.normal, trackingQuality: hit.trackingQuality, now: Date())
             }
-        } else if annotations.hvac.contains(where: { $0.id == id }) {
-            guard let placement = ManualHVACPlacement.make(position: hit.position, normal: hit.normal) else {
+        } else if let hvac = annotations.hvac.first(where: { $0.id == id }) {
+            // Keeps a measured size only together with the measured edge direction.
+            guard let relocation = VentRelocation.relocate(hvac, to: hit.position, normal: hit.normal) else {
                 message = PlacementError.invalidTransform.errorDescription
                 return
             }
-            await performPlacementSave {
-                try await self.editor.relocateHVAC(id: id, to: placement.transform, surfaceNormal: placement.surfaceNormal, trackingQuality: hit.trackingQuality, now: Date())
+            let saved = await performPlacementSave {
+                try await self.editor.relocateHVAC(
+                    id: id, to: relocation.transform, surfaceNormal: relocation.surfaceNormal,
+                    trackingQuality: hit.trackingQuality, clearsSize: relocation.clearsSize, now: Date()
+                )
+            }
+            if saved, relocation.clearsSize {
+                message = VentRelocation.movedToDifferentSurfaceMessage
             }
         }
         selectedID = id
