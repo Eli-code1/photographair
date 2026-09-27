@@ -1,11 +1,17 @@
+import IndoorAirMapperCore
 import SwiftUI
 
-/// Placeholder until Task 12 replaces it. The initializer is fixed so navigation does not change.
-/// Presented full screen, so it brings its own stack for the toolbar.
+/// Live AR annotation of a room right after it was scanned (spec §18 to §25, §36, §39, §46).
+/// Presented full screen, so it brings its own stack for sheets.
 struct AnnotateView: View {
+    static let notAvailableMessage = "Live AR annotation is available right after scanning this room. "
+        + "To change annotations later, use Review in 3D."
+
     let projectID: UUID
     let roomID: UUID
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
+    @State private var model: AnnotateModel?
 
     init(projectID: UUID, roomID: UUID) {
         self.projectID = projectID
@@ -13,13 +19,148 @@ struct AnnotateView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ContentUnavailableView("AnnotateView", systemImage: "mappin.and.ellipse", description: Text("This screen is not built yet."))
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
-                    }
-                }
+        Group {
+            if environment.arSessionManager.activeRoomID != roomID {
+                notAvailable
+            } else if let model {
+                AnnotateScreen(model: model, session: environment.arSessionManager, onClose: close)
+            } else {
+                ProgressView()
+            }
         }
+        .task {
+            guard environment.arSessionManager.activeRoomID == roomID, model == nil else { return }
+            let created = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment)
+            model = created
+            environment.diagnostics.currentProjectID = projectID
+            environment.diagnostics.currentRoomID = roomID
+            await created.prepare()
+        }
+    }
+
+    /// The session holds no scan of this room (for example after a restart), so positions from
+    /// the camera would not be in the room's coordinate frame (docs/AR-SESSION-RULES.md).
+    private var notAvailable: some View {
+        NavigationStack {
+            ContentUnavailableView {
+                Label("Live AR Annotation", systemImage: "arkit")
+            } description: {
+                Text(Self.notAvailableMessage)
+                    .accessibilityIdentifier("annotate.notAvailable")
+            } actions: {
+                Button("Close") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("annotate.close")
+            }
+        }
+    }
+
+    private func close() {
+        model?.close()
+        dismiss()
+    }
+}
+
+private struct AnnotateScreen: View {
+    @Bindable var model: AnnotateModel
+    let session: ARSessionManager
+    let onClose: () -> Void
+    @State private var presentedSheet: AnnotateModel.Sheet?
+
+    var body: some View {
+        ZStack {
+            AnnotateARView(
+                model: model,
+                session: session.session,
+                markerRevision: model.markerRevision,
+                mode: model.mode,
+                measurement: model.measurement,
+                sheet: model.sheet
+            )
+            .ignoresSafeArea()
+
+            if model.mode != .idle {
+                AnnotateReticle()
+            }
+
+            VStack(spacing: 12) {
+                HStack(alignment: .top) {
+                    Button("Close", action: onClose)
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("annotate.close")
+                    Spacer()
+                    AnnotateStatusBanner(model: model)
+                    Spacer()
+                }
+                Spacer()
+                AnnotateSelectionPanel(model: model)
+                AnnotateModePanel(model: model)
+                AnnotateToolbar(model: model)
+            }
+            .padding()
+
+            if model.isPreparing || model.isSaving {
+                ProgressView()
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .confirmationDialog("Add HVAC Feature", isPresented: $model.isChoosingHVACType, titleVisibility: .visible) {
+            hvacTypeButtons(model: model)
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Annotation", isPresented: isShowingMessage) {
+            Button("OK") { model.message = nil }
+        } message: {
+            Text(model.message ?? "")
+        }
+        .sheet(item: $model.sheet, onDismiss: sheetDismissed) { sheet in
+            sheetContent(sheet)
+                .onAppear { presentedSheet = sheet }
+        }
+    }
+
+    private var isShowingMessage: Binding<Bool> {
+        Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: AnnotateModel.Sheet) -> some View {
+        switch sheet {
+        case .samplerForm:
+            SamplerPlacementForm(model: model)
+        case .hvacForm:
+            HVACPlacementForm(model: model)
+        case .referencePointForm:
+            ReferencePointForm(model: model)
+        case .photoForm:
+            PhotoForm(model: model)
+        case .editSampler:
+            if case .sampler(let sampler) = model.selected {
+                SamplerEditSheet(
+                    sampler: sampler,
+                    otherSamplerIDs: model.annotations.samplers.filter { $0.id != sampler.id }.map(\.samplerID)
+                ) { values, originalValues, position in
+                    await model.saveSamplerEdit(id: sampler.id, values: values, originalValues: originalValues, position: position)
+                }
+            }
+        case .editHVAC:
+            if case .hvac(let hvac) = model.selected {
+                HVACEditSheet(hvac: hvac) { form, position in
+                    await model.saveHVACEdit(id: hvac.id, form: form, position: position)
+                }
+            }
+        case .hvacCandidates:
+            NavigationStack {
+                // Task 13 adds `onAddManually: { model.beginManualHVACPlacement() }` here.
+                HVACCandidateReviewView(projectID: model.projectID, roomID: model.roomID)
+            }
+        }
+    }
+
+    private func sheetDismissed() {
+        let dismissed = presentedSheet
+        presentedSheet = nil
+        Task { await model.sheetDismissed(dismissed) }
     }
 }

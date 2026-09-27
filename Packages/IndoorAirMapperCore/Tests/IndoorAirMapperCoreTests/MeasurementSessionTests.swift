@@ -64,6 +64,19 @@ final class MeasurementSessionTests: XCTestCase {
         XCTAssertEqual(session.stage, .pointA(SIMD3<Float>(0.5, 0.5, 0.5)))
     }
 
+    func testRecordedTrackingQualityIsTheWorseOfTheTwoPoints() {
+        var session = MeasurementSession()
+        XCTAssertNil(session.trackingQuality)
+        session.setPoint(SIMD3<Float>(0, 0, 0), trackingQuality: .limited)
+        session.setPoint(SIMD3<Float>(1, 0, 0), trackingQuality: .normal)
+        XCTAssertEqual(session.trackingQuality, .limited)
+
+        var normal = MeasurementSession()
+        normal.setPoint(SIMD3<Float>(0, 0, 0), trackingQuality: .normal)
+        normal.setPoint(SIMD3<Float>(1, 0, 0), trackingQuality: .normal)
+        XCTAssertEqual(normal.trackingQuality, .normal)
+    }
+
     func testDistanceTextAlwaysUsesThreeDecimalsAndAPoint() {
         XCTAssertEqual(MeasurementText.distance(0.6124), "Distance: 0.612 m")
         XCTAssertEqual(MeasurementText.distance(2), "Distance: 2.000 m")

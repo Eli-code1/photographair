@@ -1,10 +1,14 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// Edit a sampler without live AR (D8): all metadata plus a typed X/Y/Z position.
-struct ReviewSamplerEditSheet: View {
-    let model: RoomReviewModel
+/// Edit a sampler: all metadata plus a typed X/Y/Z position (D8). Shared by the 3D review and the
+/// live AR screen, so each screen passes what the sheet needs and saves through its own model.
+struct SamplerEditSheet: View {
+    typealias Save = (_ values: SamplerFormValues, _ originalValues: SamplerFormValues, _ position: ReviewPositionForm) async -> Bool
+
     let sampler: SamplerAnnotation
+    let otherSamplerIDs: [String]
+    let onSave: Save
 
     @Environment(\.dismiss) private var dismiss
     @State private var values: SamplerFormValues
@@ -12,9 +16,10 @@ struct ReviewSamplerEditSheet: View {
     @State private var isSaving = false
     private let originalValues: SamplerFormValues
 
-    init(model: RoomReviewModel, sampler: SamplerAnnotation) {
-        self.model = model
+    init(sampler: SamplerAnnotation, otherSamplerIDs: [String], onSave: @escaping Save) {
         self.sampler = sampler
+        self.otherSamplerIDs = otherSamplerIDs
+        self.onSave = onSave
         let initial = ReviewSamplerForm.values(from: sampler)
         originalValues = initial
         _values = State(initialValue: initial)
@@ -22,47 +27,17 @@ struct ReviewSamplerEditSheet: View {
     }
 
     private var issues: [SamplerFormIssue] {
-        let others = model.annotations.samplers.filter { $0.id != sampler.id }.map(\.samplerID)
-        return SamplerFormValidator.issues(for: values, existingSamplerIDs: others)
+        SamplerFormValidator.issues(for: values, existingSamplerIDs: otherSamplerIDs)
     }
 
     private var canSave: Bool {
         !issues.contains(where: SamplerFormValidator.isBlocking) && position.issue() == nil && !isSaving
     }
 
-    private var typeOptions: [String] {
-        var options = SamplerFormValidator.knownSamplerTypes
-        if let current = sampler.samplerType, !options.contains(current) { options.append(current) }
-        return options
-    }
-
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Sampler ID", text: $values.samplerID)
-                        .accessibilityIdentifier("review.edit.samplerID")
-                    Picker("Type", selection: $values.samplerType) {
-                        Text("Not recorded").tag(String?.none)
-                        ForEach(typeOptions, id: \.self) { Text($0).tag(Optional($0)) }
-                    }
-                    LabeledContent("Intake height") {
-                        TextField("Intake height", text: $values.intakeHeightText, prompt: Text("1.24"))
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    TextField("Cartridge ID", text: $values.cartridgeID)
-                    TextField("Notes", text: $values.notes, axis: .vertical)
-                        .lineLimit(2...6)
-                        .accessibilityIdentifier("review.edit.notes")
-                } header: {
-                    Text("Air sampler")
-                } footer: {
-                    ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
-                        Text(Self.message(for: issue))
-                            .foregroundStyle(SamplerFormValidator.isBlocking(issue) ? .red : .orange)
-                    }
-                }
+                SamplerFieldsSection(values: $values, issues: issues, currentType: sampler.samplerType, identifierPrefix: "review.edit")
                 ReviewPositionSection(position: $position)
             }
             .navigationTitle("Edit Sampler")
@@ -81,13 +56,56 @@ struct ReviewSamplerEditSheet: View {
     private func save() {
         isSaving = true
         Task {
-            let saved = await model.saveSampler(id: sampler.id, values: values, originalValues: originalValues, position: position)
+            let saved = await onSave(values, originalValues, position)
             isSaving = false
             if saved { dismiss() }
         }
     }
+}
 
-    private static func message(for issue: SamplerFormIssue) -> String {
+/// The spec §21 sampler fields (Sampler ID, Type, Intake Height, Cartridge ID, Notes) with the
+/// validator's messages. Used by the edit sheet and by the form shown right after AR placement.
+struct SamplerFieldsSection: View {
+    @Binding var values: SamplerFormValues
+    let issues: [SamplerFormIssue]
+    /// A stored type that is not in the known list stays selectable.
+    let currentType: String?
+    let identifierPrefix: String
+
+    private var typeOptions: [String] {
+        var options = SamplerFormValidator.knownSamplerTypes
+        if let currentType, !options.contains(currentType) { options.append(currentType) }
+        return options
+    }
+
+    var body: some View {
+        Section {
+            TextField("Sampler ID", text: $values.samplerID)
+                .accessibilityIdentifier("\(identifierPrefix).samplerID")
+            Picker("Type", selection: $values.samplerType) {
+                Text("Not recorded").tag(String?.none)
+                ForEach(typeOptions, id: \.self) { Text($0).tag(Optional($0)) }
+            }
+            LabeledContent("Intake height") {
+                TextField("Intake height", text: $values.intakeHeightText, prompt: Text("1.24"))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+            }
+            TextField("Cartridge ID", text: $values.cartridgeID)
+            TextField("Notes", text: $values.notes, axis: .vertical)
+                .lineLimit(2...6)
+                .accessibilityIdentifier("\(identifierPrefix).notes")
+        } header: {
+            Text("Air sampler")
+        } footer: {
+            ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
+                Text(Self.message(for: issue))
+                    .foregroundStyle(SamplerFormValidator.isBlocking(issue) ? .red : .orange)
+            }
+        }
+    }
+
+    static func message(for issue: SamplerFormIssue) -> String {
         switch issue {
         case .samplerIDRequired: return "Enter a sampler ID."
         case .duplicateSamplerID(let id): return "Another sampler in this room is already called \(id). You can still save."
@@ -97,19 +115,22 @@ struct ReviewSamplerEditSheet: View {
     }
 }
 
-/// Edit a vent without live AR: type, size, discharge pattern for supplies (spec §41), notes, and position.
-struct ReviewHVACEditSheet: View {
-    let model: RoomReviewModel
+/// Edit a vent: type, size, discharge pattern for supplies (spec §41), notes, and position.
+/// Shared by the 3D review and the live AR screen.
+struct HVACEditSheet: View {
+    typealias Save = (_ form: ReviewHVACForm, _ position: ReviewPositionForm) async -> Bool
+
     let hvac: HVACAnnotation
+    let onSave: Save
 
     @Environment(\.dismiss) private var dismiss
     @State private var form: ReviewHVACForm
     @State private var position: ReviewPositionForm
     @State private var isSaving = false
 
-    init(model: RoomReviewModel, hvac: HVACAnnotation) {
-        self.model = model
+    init(hvac: HVACAnnotation, onSave: @escaping Save) {
         self.hvac = hvac
+        self.onSave = onSave
         _form = State(initialValue: ReviewHVACForm(hvac: hvac))
         _position = State(initialValue: ReviewPositionForm(position: hvac.transform.position))
     }
@@ -171,7 +192,7 @@ struct ReviewHVACEditSheet: View {
     private func save() {
         isSaving = true
         Task {
-            let saved = await model.saveHVAC(id: hvac.id, form: form, position: position)
+            let saved = await onSave(form, position)
             isSaving = false
             if saved { dismiss() }
         }

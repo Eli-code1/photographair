@@ -10,6 +10,7 @@ public struct MeasurementSession: Equatable, Sendable {
     }
 
     public private(set) var stage: Stage = .noPoints
+    private var qualities: [TrackingQuality] = []
 
     public init() {}
 
@@ -32,6 +33,22 @@ public struct MeasurementSession: Equatable, Sendable {
         return Double(SpatialMath.distance(a, b))
     }
 
+    /// The tracking quality to record for the measurement: the worse of the two points, since
+    /// the distance is only as good as its weaker end. Nil until both points are set.
+    public var trackingQuality: TrackingQuality? {
+        guard canSave else { return nil }
+        return qualities.max { Self.rank($0) < Self.rank($1) }
+    }
+
+    private static func rank(_ quality: TrackingQuality) -> Int {
+        switch quality {
+        case .normal: return 0
+        case .limited: return 1
+        case .unknown: return 2
+        case .notAvailable: return 3
+        }
+    }
+
     public var distanceText: String? {
         distanceMeters.map { MeasurementText.distance($0) }
     }
@@ -39,15 +56,17 @@ public struct MeasurementSession: Equatable, Sendable {
     /// Returns false and changes nothing for a non-finite point, for point B on the exact spot
     /// of point A (a zero-length measurement), and once both points are set.
     @discardableResult
-    public mutating func setPoint(_ point: SIMD3<Float>) -> Bool {
+    public mutating func setPoint(_ point: SIMD3<Float>, trackingQuality: TrackingQuality = .unknown) -> Bool {
         guard SpatialMath.isFinite(point) else { return false }
         switch stage {
         case .noPoints:
             stage = .pointA(point)
+            qualities = [trackingQuality]
             return true
         case .pointA(let a):
             guard a != point else { return false }
             stage = .bothPoints(a, point)
+            qualities.append(trackingQuality)
             return true
         case .bothPoints:
             return false
@@ -56,6 +75,7 @@ public struct MeasurementSession: Equatable, Sendable {
 
     public mutating func discard() {
         stage = .noPoints
+        qualities = []
     }
 }
 

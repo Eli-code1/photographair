@@ -38,9 +38,16 @@ struct ReviewInspectorView: View {
         .accessibilityIdentifier("review.inspector")
         .sheet(isPresented: $isEditing) {
             if let sampler = model.selectedSampler {
-                ReviewSamplerEditSheet(model: model, sampler: sampler)
+                SamplerEditSheet(
+                    sampler: sampler,
+                    otherSamplerIDs: model.annotations.samplers.filter { $0.id != sampler.id }.map(\.samplerID)
+                ) { values, originalValues, position in
+                    await model.saveSampler(id: sampler.id, values: values, originalValues: originalValues, position: position)
+                }
             } else if let hvac = model.selectedHVAC {
-                ReviewHVACEditSheet(model: model, hvac: hvac)
+                HVACEditSheet(hvac: hvac) { form, position in
+                    await model.saveHVAC(id: hvac.id, form: form, position: position)
+                }
             }
         }
         .confirmationDialog("Delete \(title)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
