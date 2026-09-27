@@ -70,7 +70,12 @@ struct AnnotateARView: UIViewRepresentable {
             arView.scene.addAnchor(markerAnchor)
             arView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap(_:))))
             #if DEBUG
-            model.markerWorldTransforms = { [weak self] in self?.markerWorldTransforms() ?? [:] }
+            model.debugHooks = AnnotateModel.DebugHooks(
+                markerWorldTransforms: { [weak self] in self?.markerWorldTransforms() ?? [:] },
+                screenPoint: { [weak self] in self?.arView?.project($0) },
+                screenPointForImagePoint: { [weak self] in self?.screenPoint(forImagePoint: $0) },
+                tap: { [weak self] in self?.selectMarker(at: $0) }
+            )
             #endif
             updateSubscription = arView.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in
                 MainActor.assumeIsolated { self?.sceneDidUpdate() }
@@ -111,6 +116,12 @@ struct AnnotateARView: UIViewRepresentable {
         }
 
         #if DEBUG
+        private func screenPoint(forImagePoint point: CGPoint) -> CGPoint? {
+            guard let arView, let frame = arView.session.currentFrame, let orientation = arView.window?.windowScene?.interfaceOrientation else { return nil }
+            let normalized = point.applying(frame.displayTransform(for: orientation, viewportSize: arView.bounds.size))
+            return CGPoint(x: normalized.x * arView.bounds.width, y: normalized.y * arView.bounds.height)
+        }
+
         private func markerWorldTransforms() -> [UUID: simd_float4x4] {
             var transforms: [UUID: simd_float4x4] = [:]
             for marker in markerAnchor.children {
@@ -152,7 +163,11 @@ struct AnnotateARView: UIViewRepresentable {
 
         @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard let arView, recognizer.state == .ended else { return }
-            let point = recognizer.location(in: arView)
+            selectMarker(at: recognizer.location(in: arView))
+        }
+
+        private func selectMarker(at point: CGPoint) {
+            guard let arView else { return }
             var entity = arView.entity(at: point)
             while let current = entity {
                 if let id = UUID(uuidString: current.name) {

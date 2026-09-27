@@ -5,12 +5,16 @@
 
 import CoreGraphics
 import Foundation
+import ImageIO
 import IndoorAirMapperCore
 import simd
 
 extension DeviceSelfTest {
     /// A second image point for the second sampler, away from the center.
     static let secondSamplerImagePoint = CGPoint(x: 0.35, y: 0.40)
+    static let centerImagePoint = CGPoint(x: 0.5, y: 0.5)
+    /// Three points for the vent size step, around the vent's center hit.
+    static let ventCornerImagePoints = [CGPoint(x: 0.45, y: 0.45), CGPoint(x: 0.55, y: 0.45), CGPoint(x: 0.50, y: 0.55)]
 
     func runAnnotate() async throws {
         let project = try await makeProject()
@@ -32,14 +36,19 @@ extension DeviceSelfTest {
         emit("annotationOpened ready=\(ready) roomActive=\(model.isRoomActive) status=\"\(SelfTestText.oneLine(model.placementStatusMessage ?? "none"))\"")
         guard ready else { throw SelfTestFailure("placing never became allowed in the annotation screen") }
 
+        var aimed: [String: CGPoint] = [:]
         try await placeSampler("SELFTEST-001", at: nil, model: model)
+        aimed["SELFTEST-001"] = Self.centerImagePoint
         try await placeSampler("SELFTEST-002", at: Self.secondSamplerImagePoint, model: model)
+        aimed["SELFTEST-002"] = Self.secondSamplerImagePoint
         try await placeSupplyVent(model: model)
         try await measureBetweenSamplers(model: model)
         try await takePhoto(model: model)
 
         try await Task.sleep(for: .seconds(1))
-        await reportAnnotations(model: model, projectID: project.id, roomID: roomID)
+        await reportAnnotations(model: model, projectID: project.id, roomID: roomID, aimed: aimed)
+        await reportTapSelection(model: model)
+        try await reportRotateAndMove(model: model)
         model.close()
         annotation = nil
     }
@@ -59,11 +68,35 @@ extension DeviceSelfTest {
         try await placeWithRetries(at: nil, model: model) { model.sheet == .hvacForm }
         let normal = model.pendingHVAC?.placement.surfaceNormal
         emit("ventPlaced normalMeasured=\(normal != nil) normal=\(normal.map(SelfTestText.describe) ?? "none")")
+        if normal != nil {
+            await measureVentSize(model: model)
+        }
         model.pendingHVAC?.dischargePattern = .downward
         let saved = await model.saveHVAC()
         if saved { model.sheet = nil }
         emit("ventSaved saved=\(saved)")
         try await Task.sleep(for: .milliseconds(800))
+    }
+
+    /// The three-corner size step at three fixed image points, through the real placement code.
+    private func measureVentSize(model: AnnotateModel) async {
+        model.beginVentSizeMeasurement()
+        for point in Self.ventCornerImagePoints {
+            model.message = nil
+            model.place(normalizedImagePoint: point)
+            if let message = model.message {
+                emit("ventCorner point=\(point.x),\(point.y) rejected=\"\(SelfTestText.oneLine(message))\"")
+            }
+        }
+        if let rectangle = model.pendingHVAC?.rectangle {
+            emit("ventSize width=\(String(format: "%.3f", rectangle.widthMeters)) height=\(String(format: "%.3f", rectangle.heightMeters)) "
+                + "center=\(SelfTestText.describe(rectangle.center))")
+        } else {
+            emit("ventSize none")
+            model.cancelMode()
+        }
+        if model.sheet != .hvacForm { model.sheet = .hvacForm }
+        try? await Task.sleep(for: .milliseconds(500))
     }
 
     /// The measurement tool, aimed at the same two image points as the two samplers.
@@ -102,17 +135,20 @@ extension DeviceSelfTest {
         throw SelfTestFailure("placing failed five times")
     }
 
-    private func reportAnnotations(model: AnnotateModel, projectID: UUID, roomID: UUID) async {
+    private func reportAnnotations(model: AnnotateModel, projectID: UUID, roomID: UUID, aimed: [String: CGPoint]) async {
         guard let stored = try? await store.loadAnnotations(projectID: projectID, roomID: roomID) else {
             emit("readBack failed")
             return
         }
-        let markers = model.markerWorldTransforms()
+        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        let markers = model.debugHooks.markerWorldTransforms()
         emit("readBack samplers=\(stored.samplers.count) hvac=\(stored.hvac.count) measurements=\(stored.measurements.count) photos=\(stored.photos.count)")
         for sampler in stored.samplers {
             emit("sampler id=\(sampler.samplerID) position=\(SelfTestText.describe(sampler.transform.position)) "
                 + "normal=\(sampler.surfaceNormal.map { SelfTestText.describe($0.simd) } ?? "none") "
-                + "\(describe(sampler.provenance)) marker=\(markerCheck(markers[sampler.id], expected: sampler.transform.simdMatrix))")
+                + "\(describe(sampler.provenance)) marker=\(markerCheck(markers[sampler.id], expected: sampler.transform.simdMatrix)) "
+                + "nearestSurface=\(nearestSurface(sampler.transform.position, geometry: geometry)) "
+                + "reprojection=\(reprojection(sampler.transform.position, aimed: aimed[sampler.samplerID], model: model))")
         }
         for hvac in stored.hvac {
             emit("hvac type=\(hvac.type.rawValue) position=\(SelfTestText.describe(hvac.transform.position)) "
@@ -134,8 +170,79 @@ extension DeviceSelfTest {
         for photo in stored.photos {
             let url = await store.fileURL(relativePath: photo.relativePath, projectID: projectID, roomID: roomID)
             let bytes = url.flatMap { try? Data(contentsOf: $0).count } ?? -1
-            emit("photo path=\(photo.relativePath) bytes=\(bytes) category=\(photo.category.rawValue) cameraPose=\(photo.cameraTransform != nil)")
+            let pixels = url.flatMap(Self.pixelSize(of:)) ?? "unknown"
+            emit("photo path=\(photo.relativePath) bytes=\(bytes) pixels=\(pixels) interfaceOrientation=\(model.interfaceOrientation.rawValue) "
+                + "category=\(photo.category.rawValue) cameraPose=\(photo.cameraTransform != nil)")
         }
+    }
+
+    /// Taps at each marker's projected screen point through the handler the tap gesture uses.
+    private func reportTapSelection(model: AnnotateModel) async {
+        let markers = model.debugHooks.markerWorldTransforms()
+        for (id, transform) in markers {
+            let position = SIMD3<Float>(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
+            guard let point = model.debugHooks.screenPoint(position) else {
+                emit("tap id=\(id.uuidString) notOnScreen")
+                continue
+            }
+            model.select(annotationID: nil)
+            model.debugHooks.tap(point)
+            emit("tap id=\(id.uuidString) screen=\(Int(point.x)),\(Int(point.y)) selected=\(model.selectedID?.uuidString ?? "none") match=\(model.selectedID == id)")
+        }
+        model.select(annotationID: nil)
+    }
+
+    /// One Rotate and one Move on the vent, through the selection panel's actions.
+    private func reportRotateAndMove(model: AnnotateModel) async throws {
+        guard let vent = model.annotations.hvac.first else {
+            emit("rotateMove skipped reason=noVent")
+            return
+        }
+        model.select(annotationID: vent.id)
+        emit("rotate before transform=\(vent.transform.matrix) normal=\(vent.surfaceNormal.map { SelfTestText.describe($0.simd) } ?? "none") canRotate=\(model.canRotateSelection)")
+        await model.rotate(steps: 1)
+        if let rotated = model.annotations.hvac.first(where: { $0.id == vent.id }) {
+            emit("rotate after transform=\(rotated.transform.matrix) normal=\(rotated.surfaceNormal.map { SelfTestText.describe($0.simd) } ?? "none")")
+        }
+        model.select(annotationID: vent.id)
+        model.beginMove()
+        model.place(normalizedImagePoint: Self.centerImagePoint)
+        try await Task.sleep(for: .seconds(1))
+        if let moved = model.annotations.hvac.first(where: { $0.id == vent.id }) {
+            emit("move after transform=\(moved.transform.matrix) normal=\(moved.surfaceNormal.map { SelfTestText.describe($0.simd) } ?? "none") "
+                + "placement=\(moved.provenance.placementMethod.rawValue) message=\"\(SelfTestText.oneLine(model.message ?? "none"))\"")
+        }
+    }
+
+    /// Screen distance, in points, between a stored position projected back and the point that was aimed at.
+    private func reprojection(_ position: SIMD3<Float>, aimed: CGPoint?, model: AnnotateModel) -> String {
+        guard let aimed, let target = model.debugHooks.screenPointForImagePoint(aimed), let projected = model.debugHooks.screenPoint(position) else {
+            return "unknown"
+        }
+        return String(format: "%.1fpt", hypot(projected.x - target.x, projected.y - target.y))
+    }
+
+    /// Distance from a stored position to the nearest wall, door, window, opening, or floor of the room model.
+    private func nearestSurface(_ point: SIMD3<Float>, geometry: RoomGeometry?) -> String {
+        guard let geometry, !geometry.surfaces.isEmpty else { return "noModel" }
+        var best: (Float, SurfaceKind)?
+        for surface in geometry.surfaces {
+            let local4 = surface.transform.simdMatrix.inverse * SIMD4<Float>(point, 1)
+            let halfWidth = surface.dimensions.x / 2, halfHeight = surface.dimensions.y / 2
+            let clamped = SIMD3<Float>(min(max(local4.x, -halfWidth), halfWidth), min(max(local4.y, -halfHeight), halfHeight), 0)
+            let distance = simd_distance(SIMD3<Float>(local4.x, local4.y, local4.z), clamped)
+            if best == nil || distance < (best?.0 ?? .infinity) { best = (distance, surface.kind) }
+        }
+        guard let best else { return "none" }
+        return String(format: "%.3fm(%@)", best.0, best.1.rawValue)
+    }
+
+    private static func pixelSize(of url: URL) -> String? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return "\(width)x\(height)"
     }
 
     private func describe(_ provenance: AnnotationProvenance) -> String {

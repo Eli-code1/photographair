@@ -84,9 +84,19 @@ final class AnnotateModel {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var hasPrepared = false
     #if DEBUG
-    /// Set by the AR view: the world transform of each marker root by annotation id, so the
-    /// device self test can check that markers sit exactly at the stored transforms.
-    @ObservationIgnored var markerWorldTransforms: () -> [UUID: simd_float4x4] = { [:] }
+    /// Set by the AR view so the device self test can check markers, projections, and taps
+    /// through the real view.
+    struct DebugHooks {
+        /// World transform of each marker root by annotation id.
+        var markerWorldTransforms: () -> [UUID: simd_float4x4] = { [:] }
+        /// Screen point of a world position (`ARView.project`).
+        var screenPoint: (SIMD3<Float>) -> CGPoint? = { _ in nil }
+        /// Screen point of a normalized camera image point, through the frame's display transform.
+        var screenPointForImagePoint: (CGPoint) -> CGPoint? = { _ in nil }
+        /// The same handler the tap gesture calls.
+        var tap: (CGPoint) -> Void = { _ in }
+    }
+    @ObservationIgnored var debugHooks = DebugHooks()
     #endif
 
     private(set) var annotations: RoomAnnotations
