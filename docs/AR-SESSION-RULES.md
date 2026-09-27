@@ -36,18 +36,29 @@ model after every scan and blocks placing when they do not agree).
    - `arSessionManager.activeRoomID == roomID` (the session holds the frame of THIS room)
 
    `RaycastService` already refuses to raycast while `isPlacementAllowed` is false. The room
-   check is the caller's job.
+   check is the caller's job. Placing is locked during a capture and until the scan has been
+   checked.
 5. **Before the user may place anything in a room**, after `waitForWorldFrame()` returned true,
    call `ScanAlignmentGate(store:sessionManager:sampler:).prepareForPlacement(projectID:roomID:)`.
    It reads `scan-alignment.json`, runs the alignment check if it could not run after the scan,
    and locks or unlocks placing. It returns the text to show when placing is locked. A room
-   without `scan-alignment.json` never allows placing.
+   without `scan-alignment.json` never allows placing. When the session holds another room,
+   the call changes nothing on the session.
 6. **Record the tracking quality** at the moment of placement in the provenance of the annotation.
    `RaycastHit.trackingQuality` has it. Placing is allowed while tracking is `normal` and while it
    is limited for lack of visual features (recorded as `limited`). It is not allowed while
    tracking is initializing, relocalizing, limited by fast motion, or not available.
-7. **The HVAC pipeline skips frames** while `isPlacementAllowed` is false. Observations from such
-   frames would be in an unknown frame.
+7. **The HVAC pipeline has its own entry point: `environment.candidateRaycaster`**
+   (`CandidateRaycasting.candidateRaycast(normalizedImagePoint:)`). It needs a running session,
+   a held frame, and usable tracking, but not the alignment check, so it works during a capture
+   while placing is locked ("Placing opens when the scan is finished and checked."). The
+   pipeline skips a frame when the call fails.
+   **Nothing obtained through this entry point may be stored as the position of an annotation.**
+   What it gathers are candidates only. They become annotations on the candidate review screen,
+   and that screen must call `prepareForPlacement` (rule 5) and respect `isPlacementAllowed`
+   before it confirms one. Positions of annotations always come from `environment.raycaster`.
+   The scan flow starts the pipeline only after the files of the previous scan were deleted,
+   so `hvac-candidates.json` written during a capture belongs to that capture.
 8. **Never rely on `ARSessionDelegate` callbacks.** RoomPlan may own the delegate during a scan.
    Read `session.currentFrame` on a timer, use the frame inside one function, and never keep an
    `ARFrame`.
