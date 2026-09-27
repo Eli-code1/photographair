@@ -85,7 +85,7 @@ private struct ArchiveChecks {
         // that some listed rooms could not be included.
         if let skipped = manifest?.skippedRooms, !skipped.isEmpty {
             let lines = skipped.map { "Room \($0.roomID.uuidString): \($0.reason)" }
-            results.append(ExportCheck(name: "Rooms skipped", passed: true, detail: lines.joined(separator: "\n")))
+            results.append(ExportCheck(name: ExportCheckNames.roomsSkipped, passed: true, detail: lines.joined(separator: "\n")))
         }
     }
 
