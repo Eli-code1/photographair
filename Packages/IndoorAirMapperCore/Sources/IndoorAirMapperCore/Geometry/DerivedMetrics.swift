@@ -79,7 +79,8 @@ public enum DerivedMetrics {
     /// returns them: corner 0 to 1 is one edge, corner 0 to 3 is the adjacent edge, and the two are
     /// perpendicular. Projecting onto each edge independently and clamping to 0...1 finds the nearest
     /// point on the rectangle because those two edge directions are orthogonal.
-    private static func distanceToRectangle(point: SIMD3<Float>, corners: [SIMD3<Float>]) -> Double? {
+    /// Shared inside the package with `ScanAlignmentCheck`.
+    static func distanceToRectangle(point: SIMD3<Float>, corners: [SIMD3<Float>]) -> Double? {
         guard corners.count == 4 else { return nil }
         let origin = corners[0]
         let uAxis = corners[1] - origin

@@ -21,6 +21,8 @@ struct RoomDetailView: View {
     @State private var saveTask: Task<Void, Never>?
     @State private var fullScreenFlow: FullScreenFlow?
     @State private var errorMessage: String?
+    /// Task 10: true when the room was scanned but its room.usdz is not on disk.
+    @State private var isModelFileMissing = false
 
     var body: some View {
         Form {
@@ -63,6 +65,12 @@ struct RoomDetailView: View {
 
     private var actionsSection: some View {
         Section {
+            if isModelFileMissing {
+                Text(ScanRules.modelFileMissingNote)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("room.modelFileMissingNote")
+            }
             Button("Scan Room", systemImage: "camera.viewfinder") { open(.scan) }
                 .disabled(!environment.isLiDARSupported)
                 .accessibilityIdentifier("room.scanButton")
@@ -97,6 +105,12 @@ struct RoomDetailView: View {
         do {
             let room = try await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID)
             values = RoomMetadataFormValues(room: room)
+            let store = environment.projectStore
+            isModelFileMissing = ScanRules.isModelFileMissing(
+                geometrySource: room.geometrySource,
+                hasModelFile: await store.artifactURL(.usdz, projectID: projectID, roomID: roomID) != nil,
+                storeKeepsFiles: await store.roomDirectoryURL(projectID: projectID, roomID: roomID) != nil
+            )
         } catch {
             errorMessage = error.localizedDescription
         }

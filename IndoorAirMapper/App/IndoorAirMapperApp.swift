@@ -8,9 +8,20 @@ struct IndoorAirMapperApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(seedsDemoProject: ProcessInfo.processInfo.arguments.contains(LaunchArgument.seedDemoProject))
+            rootView
                 .environment(environment)
                 .environment(router)
         }
+    }
+
+    @ViewBuilder
+    private var rootView: some View {
+        let root = RootView(seedsDemoProject: ProcessInfo.processInfo.arguments.contains(LaunchArgument.seedDemoProject))
+        #if DEBUG
+        // Shows the device self test instead of the app when it was asked for (see DeviceSelfTest.swift).
+        DeviceSelfTestGate { root }
+        #else
+        root
+        #endif
     }
 }

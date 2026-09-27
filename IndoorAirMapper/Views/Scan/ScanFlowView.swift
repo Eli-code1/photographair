@@ -1,25 +1,113 @@
+import IndoorAirMapperCore
 import SwiftUI
 
-/// Placeholder until Task 10 replaces it. The initializer is fixed so navigation does not change.
-/// Presented full screen, so it brings its own stack for the toolbar.
+/// Full screen room scan: guidance, RoomPlan capture, processing, and the result (spec §12 to §18).
 struct ScanFlowView: View {
-    let projectID: UUID
-    let roomID: UUID
+    private let projectID: UUID
+    private let roomID: UUID
+    private let providedModel: ScanFlowModel?
+
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
+    @State private var createdModel: ScanFlowModel?
+    @State private var isShowingAnnotation = false
 
     init(projectID: UUID, roomID: UUID) {
+        self.init(projectID: projectID, roomID: roomID, model: nil)
+    }
+
+    /// Lets the caller keep a reference to the model, so the device self test can drive the
+    /// same flow the buttons drive.
+    init(projectID: UUID, roomID: UUID, model: ScanFlowModel?) {
         self.projectID = projectID
         self.roomID = roomID
+        providedModel = model
+    }
+
+    private var model: ScanFlowModel? {
+        providedModel ?? createdModel
     }
 
     var body: some View {
-        NavigationStack {
-            ContentUnavailableView("ScanFlowView", systemImage: "camera.viewfinder", description: Text("This screen is not built yet."))
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
-                    }
-                }
+        ZStack {
+            Color(.systemBackground).ignoresSafeArea()
+            if let model {
+                content(for: model)
+            } else {
+                ProgressView()
+            }
         }
+        .task {
+            if model == nil {
+                createdModel = ScanFlowModel(projectID: projectID, roomID: roomID, environment: environment)
+            }
+            await model?.prepare()
+        }
+        .onAppear { setScreenStaysAwake(true) }
+        .onDisappear { setScreenStaysAwake(false) }
+        .fullScreenCover(isPresented: $isShowingAnnotation, onDismiss: { dismiss() }) {
+            // The model's room, not the one the flow was opened for: they differ after "Scan as New Room".
+            AnnotateView(projectID: projectID, roomID: model?.roomID ?? roomID)
+        }
+    }
+
+    @ViewBuilder
+    private func content(for model: ScanFlowModel) -> some View {
+        switch model.phase {
+        case .preparing:
+            ProgressView()
+        case .rescanBlocked:
+            ScanRescanBlockedView(
+                onScanAsNewRoom: { Task { await model.scanAsNewRoom() } },
+                onCancel: { dismiss() }
+            )
+        case .guidance:
+            ScanGuidanceView(
+                onStart: { Task { await model.start() } },
+                onCancel: { dismiss() }
+            )
+        case .starting, .capturing, .processing:
+            ScanCaptureView(
+                captureView: model.captureView,
+                isProcessing: model.phase == .processing,
+                isFinishAllowed: { model.isFinishAllowed(at: $0) },
+                trackingMessage: environment.arSessionManager.trackingMessage,
+                finishHint: { model.finishHint(at: $0) },
+                onCancel: {
+                    model.cancel()
+                    dismiss()
+                },
+                onFinish: { model.finish() }
+            )
+        case .complete(let completion):
+            ScanCompleteView(
+                warnings: completion.warnings,
+                alignment: completion.alignment?.verdict,
+                searchesForHVAC: model.searchesForHVAC,
+                onContinue: { isShowingAnnotation = true },
+                onContinueAnyway: {
+                    Task {
+                        await model.continueAnyway()
+                        isShowingAnnotation = true
+                    }
+                },
+                onScanAgain: { model.scanAgain() },
+                onClose: {
+                    model.closeAfterCompletion()
+                    dismiss()
+                }
+            )
+        case .failed(let message):
+            ScanFailureView(message: message, onClose: { dismiss() })
+        case .cancelled:
+            // The flow is being dismissed. Nothing is left to show.
+            Color.clear
+        }
+    }
+
+    /// Nobody touches the screen while walking around a room. Without this the iPad would dim and
+    /// lock in the middle of a scan, which interrupts the AR session.
+    private func setScreenStaysAwake(_ staysAwake: Bool) {
+        UIApplication.shared.isIdleTimerDisabled = staysAwake
     }
 }

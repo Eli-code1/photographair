@@ -1,0 +1,194 @@
+#if DEBUG
+// Debug builds only. The parts of DeviceSelfTest that look at what was saved: results of a scan,
+// the files on disk, the rescan guard, and reading the last scan back after a relaunch.
+
+import Foundation
+import IndoorAirMapperCore
+import RoomPlan
+
+extension DeviceSelfTest {
+    func reportResult(of scan: FinishedScan) async {
+        switch scan.model.phase {
+        case .complete(let completion):
+            await reportSavedScan(model: scan.model, completion: completion, projectID: scan.projectID)
+        case .failed(let message):
+            emit("scanFailed message=\"\(SelfTestText.oneLine(message))\"")
+            let record = try? await store.loadRoom(projectID: scan.projectID, roomID: scan.model.roomID)
+            let geometry = try? await store.loadGeometry(projectID: scan.projectID, roomID: scan.model.roomID)
+            emit("roomAfterFailure scanStatus=\(record?.scanStatus.rawValue ?? "unreadable") hasGeometry=\(geometry != nil)")
+        case .preparing, .rescanBlocked, .guidance, .starting, .capturing, .processing, .cancelled:
+            break
+        }
+    }
+
+    private func reportSavedScan(model: ScanFlowModel, completion: ScanFlowModel.ScanCompletion, projectID: UUID) async {
+        if let counts = model.lastSummary?.elementCounts {
+            emit("capturedRoom walls=\(counts.walls) doors=\(counts.doors) windows=\(counts.windows) "
+                + "openings=\(counts.openings) floors=\(counts.floors) objects=\(counts.objects)")
+        }
+        await reportFiles(projectID: projectID, roomID: model.roomID)
+        await reportGeometry(projectID: projectID, roomID: model.roomID)
+        for warning in completion.warnings {
+            emit("completionWarning=\"\(SelfTestText.oneLine(warning))\"")
+        }
+        await reportRoomRecord(projectID: projectID, roomID: model.roomID)
+    }
+
+    /// Sizes of the files of a room, read from disk through the URLs the store hands out.
+    /// This is what is really on the iPad, not what the saving code says it wrote.
+    func reportFiles(projectID: UUID, roomID: UUID) async {
+        guard let folder = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) else {
+            emit("files roomFolder=none (the store has no disk backing)")
+            return
+        }
+        var parts = ["room.json=\(Self.size(of: folder.appendingPathComponent("room.json")))"]
+        parts.append("room-geometry.json=\(Self.size(of: folder.appendingPathComponent("room-geometry.json")))")
+        for kind in [RoomArtifact.capturedRoom, .capturedRoomData, .usdz, .scanAlignment] {
+            let url = await store.artifactURL(kind, projectID: projectID, roomID: roomID)
+            parts.append("\(kind.fileName)=\(url.map(Self.size(of:)) ?? "missing")")
+        }
+        emit("filesOnDisk \(parts.joined(separator: " "))")
+        let listing = (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.sorted() ?? []
+        emit("roomFolder entries=\(listing.joined(separator: ","))")
+    }
+
+    private static func size(of url: URL) -> String {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return "missing" }
+        return "\(size)B"
+    }
+
+    private func reportGeometry(projectID: UUID, roomID: UUID) async {
+        let loaded = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        guard let geometry = loaded else {
+            emit("geometry none")
+            return
+        }
+        emit("geometry surfaces=\(geometry.surfaces.count) objects=\(geometry.objects.count) source=\(geometry.source.rawValue)")
+        for surface in geometry.surfaces {
+            emit("surface kind=\(surface.kind.rawValue) center=\(SelfTestText.describe(surface.transform.position)) "
+                + "size=\(SelfTestText.describe(surface.dimensions.simd)) normal=\(SelfTestText.describe(surface.worldNormal)) "
+                + "confidence=\(surface.confidence.rawValue)")
+        }
+    }
+
+    private func reportRoomRecord(projectID: UUID, roomID: UUID) async {
+        guard let record = try? await store.loadRoom(projectID: projectID, roomID: roomID) else {
+            emit("roomRecord unreadable")
+            return
+        }
+        emit("roomRecord name=\"\(record.name)\" scanStatus=\(record.scanStatus.rawValue) "
+            + "geometrySource=\(record.geometrySource?.rawValue ?? "none") "
+            + "scanCompletedAtSet=\(record.scanCompletedAt != nil) doorState=\(record.doorState.rawValue)")
+    }
+
+    // MARK: - Rescan guard
+
+    /// A room that has an annotation must not be scanned in place. No camera is needed for this.
+    func runRescanGuard() async throws {
+        let project = try await makeProject()
+        let room = try await store.createRoom(projectID: project.id, name: "Annotated Room")
+
+        let emptyModel = ScanFlowModel(projectID: project.id, roomID: room.id, environment: environment)
+        await emptyModel.prepare()
+        emit("roomWithoutAnnotations phase=\(SelfTestText.describe(emptyModel.phase))")
+
+        let editor = AnnotationEditor(store: store, projectID: project.id, roomID: room.id)
+        _ = try await editor.load()
+        try await editor.addReferencePoint(
+            label: "Self test point",
+            transform: try SpatialTransform(translation: SIMD3(1, 1, -1)),
+            trackingQuality: .unknown,
+            now: Date()
+        )
+
+        let model = ScanFlowModel(projectID: project.id, roomID: room.id, environment: environment)
+        try await present(model)
+        await model.prepare()
+        emit("roomWithAnnotation phase=\(SelfTestText.describe(model.phase))")
+        await model.start()
+        emit("startWhileBlocked phase=\(SelfTestText.describe(model.phase)) "
+            + "sessionUntouched=\(environment.arSessionManager.activeRoomID == nil)")
+
+        await model.scanAsNewRoom()
+        let rooms = try await store.roomSummaries(projectID: project.id)
+        let annotations = try await store.loadAnnotations(projectID: project.id, roomID: room.id)
+        emit("scanAsNewRoom phase=\(SelfTestText.describe(model.phase)) modelRoomChanged=\(model.roomID != room.id) "
+            + "rooms=\(rooms.map { "\"\($0.room.name)\"" }.joined(separator: ",")) "
+            + "originalAnnotationsKept=\(annotations.referencePoints.count == 1)")
+    }
+
+    // MARK: - Reading the last scan back
+
+    /// Run on a fresh launch after `scan`. Nothing is kept in memory between launches, so
+    /// everything printed here was read from the files on the iPad (acceptance test C, spec §162).
+    func runVerifyLastScan() async throws {
+        let projects = try await store.listProjects()
+        emit("projects total=\(projects.count) selfTest=\(projects.filter { $0.project.name.hasPrefix(Self.projectNamePrefix) }.count)")
+
+        var newest: (project: Project, room: RoomRecord)?
+        for summary in projects where summary.project.name.hasPrefix(Self.projectNamePrefix) {
+            for room in try await store.roomSummaries(projectID: summary.project.id).map(\.room) {
+                guard let completed = room.scanCompletedAt else { continue }
+                if completed > (newest?.room.scanCompletedAt ?? .distantPast) {
+                    newest = (summary.project, room)
+                }
+            }
+        }
+        guard let newest else {
+            throw SelfTestFailure("no scanned self test room was found on disk")
+        }
+        emit("lastScan project=\"\(newest.project.name)\" room=\"\(newest.room.name)\" "
+            + "secondsSinceScan=\(Int(Date().timeIntervalSince(newest.room.scanCompletedAt ?? Date())))")
+        await reportRoomRecord(projectID: newest.project.id, roomID: newest.room.id)
+        await reportFiles(projectID: newest.project.id, roomID: newest.room.id)
+        await reportGeometry(projectID: newest.project.id, roomID: newest.room.id)
+        await reportStoredAlignment(projectID: newest.project.id, roomID: newest.room.id)
+        await reportCapturedRoomFile(projectID: newest.project.id, roomID: newest.room.id)
+    }
+
+    private func reportStoredAlignment(projectID: UUID, roomID: UUID) async {
+        guard let url = await store.artifactURL(.scanAlignment, projectID: projectID, roomID: roomID),
+              let data = try? Data(contentsOf: url),
+              let document = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data) else {
+            emit("storedAlignment unreadable")
+            return
+        }
+        emit("storedAlignment schemaVersion=\(document.schemaVersion) roomMatches=\(document.roomID == roomID) "
+            + "verdict=\(document.result.verdict.rawValue) agreeing=\(document.result.agreeingCount)/\(document.result.sampleCount)")
+    }
+
+    /// Decodes captured-room.json with RoomPlan again and converts it, to show the file is complete.
+    private func reportCapturedRoomFile(projectID: UUID, roomID: UUID) async {
+        guard let url = await store.artifactURL(.capturedRoom, projectID: projectID, roomID: roomID),
+              let data = try? Data(contentsOf: url) else {
+            emit("capturedRoomFile missing")
+            return
+        }
+        do {
+            let room = try JSONDecoder().decode(CapturedRoom.self, from: data)
+            let converted = RoomGeometryConverter.convert(room, capturedAt: Date())
+            let stored = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+            emit("capturedRoomFile decodes=true walls=\(room.walls.count) floors=\(room.floors.count) objects=\(room.objects.count) "
+                + "convertedSurfacesMatchStored=\(converted.surfaces == stored?.surfaces)")
+        } catch {
+            emit("capturedRoomFile decodes=false reason=\(SelfTestText.oneLine(String(describing: error)))")
+        }
+    }
+
+    func reportRaycast() async {
+        var last = "notTried"
+        for attempt in 1...5 {
+            switch environment.raycaster.raycastFromScreenCenter() {
+            case .success(let hit):
+                let normal = hit.normal.map(SelfTestText.describe) ?? "none"
+                emit("raycastCenter hit=true attempt=\(attempt) position=\(SelfTestText.describe(hit.position)) normal=\(normal)")
+                return
+            case .failure(let error):
+                last = String(describing: error)
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        emit("raycastCenter hit=false reason=\(last) placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
+    }
+}
+#endif
