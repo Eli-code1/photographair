@@ -5,6 +5,9 @@ options:
     iOS: "18.0"
   createIntermediateGroups: true
   defaultSourceDirectoryType: syncedFolder
+  # Synced folders get no Resources build phase from XcodeGen, so the asset catalog would
+  # never be compiled (no app icon, no accent color). This adds the phase after generating.
+  postGenCommand: python3 Scripts/fix-project.py
 configFiles:
   Debug: Config/Signing.xcconfig
   Release: Config/Signing.xcconfig
