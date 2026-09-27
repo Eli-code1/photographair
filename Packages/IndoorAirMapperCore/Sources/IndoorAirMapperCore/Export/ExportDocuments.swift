@@ -1,0 +1,171 @@
+import Foundation
+
+// Export shapes for project.json, room.json, airflow.json, and manifest.json. Split from
+// ExportModels.swift (the annotation shapes) to keep each file to one responsibility.
+
+public struct ExportRoomReference: Codable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+    /// Relative to the archive root, for example "rooms/room-214".
+    public var folder: String
+}
+
+/// Root of the exported project.json.
+public struct ExportProjectDocument: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var id: UUID
+    public var name: String
+    public var site: String?
+    public var investigator: String?
+    public var date: Date
+    public var notes: String?
+    public var createdAt: Date
+    public var updatedAt: Date
+    /// Exported rooms in display order.
+    public var rooms: [ExportRoomReference]
+
+    init(_ project: Project, rooms: [ExportRoomReference]) {
+        schemaVersion = SchemaVersion.current
+        id = project.id
+        name = project.name
+        site = project.site
+        investigator = project.investigator
+        date = project.date
+        notes = project.notes
+        createdAt = project.createdAt
+        updatedAt = project.updatedAt
+        self.rooms = rooms
+    }
+}
+
+/// Root of an exported room.json. Door, window, and HVAC states are user-entered observations.
+public struct ExportRoomDocument: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var id: UUID
+    public var projectID: UUID
+    public var name: String
+    public var folder: String
+    public var roomNumber: String?
+    public var building: String?
+    public var floor: String?
+    public var approximateOccupancy: Int?
+    public var activity: String?
+    public var notes: String?
+    public var doorState: OpeningState
+    public var windowState: OpeningState
+    public var hvacOperatingState: HVACOperatingState
+    public var scanStatus: ScanStatus
+    public var geometrySource: GeometrySource?
+    public var scanCompletedAt: Date?
+    public var createdAt: Date
+    public var updatedAt: Date
+
+    init(_ room: RoomRecord, folder: String) {
+        schemaVersion = SchemaVersion.current
+        id = room.id
+        projectID = room.projectID
+        name = room.name
+        self.folder = folder
+        roomNumber = room.roomNumber
+        building = room.building
+        floor = room.floor
+        approximateOccupancy = room.approximateOccupancy
+        activity = room.activity
+        notes = room.notes
+        doorState = room.doorState
+        windowState = room.windowState
+        hvacOperatingState = room.hvacOperatingState
+        scanStatus = room.scanStatus
+        geometrySource = room.geometrySource
+        scanCompletedAt = room.scanCompletedAt
+        createdAt = room.createdAt
+        updatedAt = room.updatedAt
+    }
+}
+
+/// Root of an exported airflow.json. Holds directions only: the estimator produces no speeds,
+/// flow rates, or air changes, and none are ever written (spec §67). `estimate` is an explicit
+/// null when no estimate was generated.
+public struct ExportAirflowDocument: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var coordinateUnits: String
+    public var roomID: UUID
+    public var settings: AirflowSettings
+    public var estimate: AirflowEstimate?
+
+    init(_ document: AirflowDocument) {
+        schemaVersion = SchemaVersion.current
+        coordinateUnits = CoordinateUnits.meters
+        roomID = document.roomID
+        settings = document.settings
+        estimate = document.estimate
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, coordinateUnits, roomID, settings, estimate
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(coordinateUnits, forKey: .coordinateUnits)
+        try container.encode(roomID, forKey: .roomID)
+        try container.encode(settings, forKey: .settings)
+        try container.encode(estimate, forKey: .estimate)
+    }
+}
+
+public struct ExportManifestFile: Codable, Equatable, Sendable {
+    /// Relative to the room folder.
+    public var path: String
+    public var bytes: Int
+}
+
+public struct ExportManifestRoom: Codable, Equatable, Sendable {
+    public var roomID: UUID
+    public var roomName: String
+    public var folder: String
+    public var files: [ExportManifestFile]
+    public var hasUSDZ: Bool
+    /// Null when the room has no geometry yet.
+    public var geometrySource: GeometrySource?
+    public var samplerCount: Int
+    public var hvacCount: Int
+    public var photoCount: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case roomID, roomName, folder, files, hasUSDZ, geometrySource, samplerCount, hvacCount, photoCount
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(roomID, forKey: .roomID)
+        try container.encode(roomName, forKey: .roomName)
+        try container.encode(folder, forKey: .folder)
+        try container.encode(files, forKey: .files)
+        try container.encode(hasUSDZ, forKey: .hasUSDZ)
+        try container.encode(geometrySource, forKey: .geometrySource)
+        try container.encode(samplerCount, forKey: .samplerCount)
+        try container.encode(hvacCount, forKey: .hvacCount)
+        try container.encode(photoCount, forKey: .photoCount)
+    }
+}
+
+/// A room the project lists but whose data could not be found, so the export says what is absent
+/// instead of dropping it without a trace.
+public struct ExportSkippedRoom: Codable, Equatable, Sendable {
+    public var roomID: UUID
+    public var reason: String
+}
+
+/// Root of the exported manifest.json.
+public struct ExportManifest: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var appVersion: String
+    public var exportedAt: Date
+    public var projectID: UUID
+    public var projectName: String
+    public var coordinateUnits: String
+    public var rooms: [ExportManifestRoom]
+    public var skippedRooms: [ExportSkippedRoom]
+}
