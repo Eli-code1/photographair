@@ -6,19 +6,39 @@ enum LaunchArgument {
     /// Starts with a fresh in-memory store so UI tests never see or change real projects.
     static let uiTestingInMemoryStore = "-uiTestingInMemoryStore"
     static let seedDemoProject = "-seedDemoProject"
+    #if DEBUG
+    /// Builds the in-memory environment with `storageWarning` already set, so the ProjectsListView
+    /// banner (spec §95 failure path) can be driven from a UI test without actually filling the disk.
+    static let simulateStorageFailure = "-simulateStorageFailure"
+    #endif
 }
 
 /// The services every screen reads from `@Environment(AppEnvironment.self)` (spec §85).
 @MainActor @Observable final class AppEnvironment {
+    /// Shown by the System Status screen and, when storage fails at launch, by the ProjectsListView
+    /// banner. Kept in one place so the two never drift apart.
+    static let diskUnavailableMessage = "Project storage could not be opened. Anything you create now will be lost when the app closes. Free up storage space, then restart the app."
+
     let projectStore: any ProjectStoring
     var featureFlags: FeatureFlags {
-        didSet { featureFlagStorage?.save(featureFlags) }
+        didSet { featureFlagStorage?.save(featureFlags, developerDiagnostics: developerDiagnostics) }
     }
     let isLiDARSupported: Bool
 
     /// Set when the on-disk store could not be opened and the app fell back to memory only.
     /// Screens must show this to the user: work done in that state is lost when the app closes.
     let storageWarning: String?
+
+    // MARK: - Task 15 additions
+    /// Reaches Settings > Diagnostics outside DEBUG builds, for field debugging without a developer
+    /// build (spec §91).
+    var developerDiagnostics: Bool {
+        didSet { featureFlagStorage?.save(featureFlags, developerDiagnostics: developerDiagnostics) }
+    }
+    /// Live app state for the Diagnostics screen. One instance per environment, so every screen that
+    /// updates it and the Diagnostics screen that reads it agree on the same object.
+    let diagnostics: DiagnosticsModel
+    // MARK: - End Task 15 additions
 
     /// Nil for test environments, so toggling a flag in a UI test never changes the real settings.
     @ObservationIgnored private var featureFlagStorage: FeatureFlagStorage?
@@ -27,12 +47,16 @@ enum LaunchArgument {
         projectStore: any ProjectStoring,
         featureFlags: FeatureFlags,
         isLiDARSupported: Bool,
-        storageWarning: String? = nil
+        storageWarning: String? = nil,
+        developerDiagnostics: Bool = false,
+        diagnostics: DiagnosticsModel = DiagnosticsModel()
     ) {
         self.projectStore = projectStore
         self.featureFlags = featureFlags
         self.isLiDARSupported = isLiDARSupported
         self.storageWarning = storageWarning
+        self.developerDiagnostics = developerDiagnostics
+        self.diagnostics = diagnostics
     }
 
     static func live() -> AppEnvironment {
@@ -47,19 +71,31 @@ enum LaunchArgument {
         } catch {
             AppLog.persistence.error("Project storage could not be opened. Falling back to memory only.")
             store = InMemoryProjectStore()
-            storageWarning = "Project storage could not be opened. Anything you create now will be lost when the app closes. Free up storage space, then restart the app."
+            storageWarning = diskUnavailableMessage
         }
+        let loaded = storage.load()
         let environment = AppEnvironment(
             projectStore: store,
-            featureFlags: storage.load(),
+            featureFlags: loaded.flags,
             isLiDARSupported: DeviceCapability.isLiDARSupported,
-            storageWarning: storageWarning
+            storageWarning: storageWarning,
+            developerDiagnostics: loaded.developerDiagnostics
         )
         environment.featureFlagStorage = storage
         return environment
     }
 
     static func forLaunchArguments(_ arguments: [String]) -> AppEnvironment {
+        #if DEBUG
+        if arguments.contains(LaunchArgument.simulateStorageFailure) {
+            return AppEnvironment(
+                projectStore: InMemoryProjectStore(),
+                featureFlags: .defaults,
+                isLiDARSupported: DeviceCapability.isLiDARSupported,
+                storageWarning: diskUnavailableMessage
+            )
+        }
+        #endif
         guard arguments.contains(LaunchArgument.uiTestingInMemoryStore) else { return live() }
         return AppEnvironment(
             projectStore: InMemoryProjectStore(),

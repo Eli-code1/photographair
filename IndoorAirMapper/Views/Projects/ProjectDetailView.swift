@@ -67,7 +67,10 @@ struct ProjectDetailView: View {
             Text(errorMessage ?? "")
         }
         .refreshable { await load() }
-        .task { await load() }
+        .task {
+            environment.diagnostics.currentProjectID = projectID
+            await load()
+        }
     }
 
     private func load() async {
