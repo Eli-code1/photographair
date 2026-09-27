@@ -10,7 +10,8 @@ struct RoomSessionRows: View {
     let geometrySource: GeometrySource?
     /// Read by the room screen and handed in, so these rows have no state of their own.
     let sessionHoldsThisRoom: Bool
-    let frameIsLost: Bool
+    /// What to tell about the coordinate frame (`ARSessionManager.frameMessage`), nil for nothing.
+    let frameMessage: String?
     let onEndSession: () -> Void
 
     var body: some View {
@@ -24,8 +25,8 @@ struct RoomSessionRows: View {
                 .foregroundStyle(sessionHoldsThisRoom ? .primary : .secondary)
                 .accessibilityIdentifier(sessionHoldsThisRoom ? "room.sessionActiveNote" : "room.sessionEndedNote")
             if sessionHoldsThisRoom {
-                if frameIsLost {
-                    Text(ARSessionManager.worldFrameLostMessage)
+                if let frameMessage {
+                    Text(frameMessage)
                         .font(.callout)
                         .accessibilityIdentifier("room.frameLostMessage")
                 }

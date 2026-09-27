@@ -12,6 +12,23 @@ struct RaycastHit {
     let trackingQuality: TrackingQuality
 }
 
+/// A position found for the HVAC detection pipeline. A type of its own, so that it cannot be
+/// handed to code that stores the position of an annotation, which takes a `RaycastHit`.
+struct CandidateHit {
+    let transform: SpatialTransform
+    let position: SIMD3<Float>
+    /// Unit normal of the surface that was hit, nil when ARKit did not give a usable one.
+    let normal: SIMD3<Float>?
+    let trackingQuality: TrackingQuality
+
+    init(_ hit: RaycastHit) {
+        transform = hit.transform
+        position = hit.position
+        normal = hit.normal
+        trackingQuality = hit.trackingQuality
+    }
+}
+
 /// Positions for the scan alignment check. Separate from `Raycasting`, because the check must
 /// be able to determine positions while placing is still locked.
 protocol ScanSampling {
@@ -32,9 +49,9 @@ protocol ScanSampling {
 /// document of the room. NOTHING obtained through this protocol may be stored as the position
 /// of an annotation. Positions of annotations come from `Raycasting`.
 protocol CandidateRaycasting {
-    /// Needs a running session, a held frame, and usable tracking. Does not need the alignment
-    /// check to have passed.
-    @MainActor func candidateRaycast(normalizedImagePoint: CGPoint) -> Result<RaycastHit, PlacementError>
+    /// Needs a running session, a verified frame, and usable tracking. Does not need the
+    /// alignment check to have passed.
+    @MainActor func candidateRaycast(normalizedImagePoint: CGPoint) -> Result<CandidateHit, PlacementError>
 }
 
 protocol Raycasting {
@@ -56,12 +73,18 @@ final class RaycastService: Raycasting, ScanSampling, CandidateRaycasting {
         raycast(normalizedImagePoint: normalizedImagePoint) { sessionManager.isPlacementAllowed(tracking: $0) }
     }
 
-    func candidateRaycast(normalizedImagePoint: CGPoint) -> Result<RaycastHit, PlacementError> {
+    func candidateRaycast(normalizedImagePoint: CGPoint) -> Result<CandidateHit, PlacementError> {
         raycast(normalizedImagePoint: normalizedImagePoint) { sessionManager.isSamplingAllowed(tracking: $0) }
+            .map(CandidateHit.init)
     }
 
+    /// Samples are also taken while the frame is unverified: they are what the frame is
+    /// verified with. They are compared with the room model and never stored.
     func alignmentSample(normalizedImagePoint: CGPoint) -> ScanAlignmentSample? {
-        guard case .success(let hit) = candidateRaycast(normalizedImagePoint: normalizedImagePoint) else { return nil }
+        let result = raycast(normalizedImagePoint: normalizedImagePoint) {
+            sessionManager.isVerificationSamplingAllowed(tracking: $0)
+        }
+        guard case .success(let hit) = result else { return nil }
         return ScanAlignmentSample(position: hit.position, normal: hit.normal)
     }
 
@@ -70,7 +93,7 @@ final class RaycastService: Raycasting, ScanSampling, CandidateRaycasting {
             normalizedImagePoint: normalizedImagePoint,
             target: .existingPlaneGeometry,
             alignment: .vertical
-        ) { sessionManager.isSamplingAllowed(tracking: $0) }
+        ) { sessionManager.isVerificationSamplingAllowed(tracking: $0) }
         guard case .success(let hit) = result else { return nil }
         return ScanAlignmentSample(position: hit.position, normal: hit.normal)
     }

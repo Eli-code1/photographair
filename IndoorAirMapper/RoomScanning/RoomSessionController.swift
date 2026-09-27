@@ -49,23 +49,31 @@ struct RoomSessionController {
     }
 
     /// Call before a screen lets the user place something in `roomID`, for example when
-    /// "Annotate in AR" is tapped. Returns the text for the user when placing is not possible
-    /// right now, nil when it is.
+    /// "Annotate in AR" is tapped, and for "Try Again". Returns the text for the user when
+    /// placing is not possible right now, nil when it is.
     ///
     /// The camera is never switched on again here for a room whose session has ended: the frame
-    /// of the scan would not come back. A frame that was lost while the session kept running
-    /// (for example after the app was in the background) gets one more attempt, which is what
-    /// "Try Again" does.
+    /// of the scan would not come back.
+    ///
+    /// When the frame is unverified (the app was in the background, tracking was lost), this
+    /// makes one attempt to confirm the position against the real room, which takes up to
+    /// `FrameVerificationRules.timeLimitSeconds` while the user looks around. So call it from a
+    /// screen that shows the camera and `sessionManager.frameMessage`. A screen without the
+    /// camera passes `confirmingPosition: false` and gets the text back at once.
     @discardableResult
-    func prepareForPlacing(projectID: UUID, roomID: UUID) async -> String? {
+    func prepareForPlacing(projectID: UUID, roomID: UUID, confirmingPosition: Bool = true) async -> String? {
         guard holdsSession(of: roomID) else {
             return SessionLifetimeRules.sessionEndedNote
         }
-        if sessionManager.worldFrameState == .lost {
+        if sessionManager.worldFrameState == .lost, !sessionManager.hasGivenUpOnFrame {
             sessionManager.runAnnotationConfiguration()
         }
-        guard await sessionManager.waitForWorldFrame() else {
-            return ARSessionManager.worldFrameLostMessage
+        _ = await sessionManager.waitForWorldFrame()
+        if confirmingPosition, sessionManager.worldFrameState == .unverified {
+            await gate.verifyFrame(projectID: projectID, roomID: roomID)
+        }
+        guard sessionManager.worldFrameState == .held else {
+            return sessionManager.frameMessage ?? WorldFrameTexts.lostMessage
         }
         return await gate.prepareForPlacement(projectID: projectID, roomID: roomID)
     }

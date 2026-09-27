@@ -6,6 +6,8 @@ import IndoorAirMapperCore
 struct ARSessionStatus: Equatable {
     /// How often the status is read while nothing is being restored.
     static let pollingInterval: Duration = .milliseconds(500)
+    /// How often the status is read while the session holds the frame of a finished scan.
+    static let trackingWatchInterval: Duration = .milliseconds(100)
     /// How often the marker is read while the world frame is being restored.
     static let restoringInterval: Duration = .milliseconds(15)
     static let noFrameDescription = "not available"

@@ -88,7 +88,7 @@ struct RoomDetailView: View {
                 scanStatus: scanState.status,
                 geometrySource: scanState.source,
                 sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
-                frameIsLost: environment.arSessionManager.worldFrameState == .lost,
+                frameMessage: environment.arSessionManager.frameMessage,
                 onEndSession: { RoomSessionController(environment: environment).handle(.endSessionTapped, roomID: roomID) }
             )
             Button("Scan Room", systemImage: "camera.viewfinder") { open(.scan) }
@@ -122,10 +122,11 @@ struct RoomDetailView: View {
             fullScreenFlow = flow
             return
         }
-        // Task 10: the session of the room is verified and the alignment lock is set before
-        // the annotation screen opens.
+        // Task 10: the alignment lock is set before the annotation screen opens. The position
+        // in the room is confirmed on the annotation screen, where the user sees the camera.
         Task {
-            await RoomSessionController(environment: environment).prepareForPlacing(projectID: projectID, roomID: roomID)
+            await RoomSessionController(environment: environment)
+                .prepareForPlacing(projectID: projectID, roomID: roomID, confirmingPosition: false)
             fullScreenFlow = flow
         }
     }
