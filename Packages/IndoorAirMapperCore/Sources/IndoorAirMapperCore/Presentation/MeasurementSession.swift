@@ -1,0 +1,68 @@
+import Foundation
+import simd
+
+/// The two-point AR measurement tool (spec §39): Set Point A, Set Point B, then Save or Discard.
+public struct MeasurementSession: Equatable, Sendable {
+    public enum Stage: Equatable, Sendable {
+        case noPoints
+        case pointA(SIMD3<Float>)
+        case bothPoints(SIMD3<Float>, SIMD3<Float>)
+    }
+
+    public private(set) var stage: Stage = .noPoints
+
+    public init() {}
+
+    /// Title of the button that sets the next point, nil once both are set.
+    public var nextPointTitle: String? {
+        switch stage {
+        case .noPoints: return "Set Point A"
+        case .pointA: return "Set Point B"
+        case .bothPoints: return nil
+        }
+    }
+
+    public var canSave: Bool {
+        if case .bothPoints = stage { return true }
+        return false
+    }
+
+    public var distanceMeters: Double? {
+        guard case .bothPoints(let a, let b) = stage else { return nil }
+        return Double(SpatialMath.distance(a, b))
+    }
+
+    public var distanceText: String? {
+        distanceMeters.map { MeasurementText.distance($0) }
+    }
+
+    /// Returns false and changes nothing for a non-finite point, for point B on the exact spot
+    /// of point A (a zero-length measurement), and once both points are set.
+    @discardableResult
+    public mutating func setPoint(_ point: SIMD3<Float>) -> Bool {
+        guard SpatialMath.isFinite(point) else { return false }
+        switch stage {
+        case .noPoints:
+            stage = .pointA(point)
+            return true
+        case .pointA(let a):
+            guard a != point else { return false }
+            stage = .bothPoints(a, point)
+            return true
+        case .bothPoints:
+            return false
+        }
+    }
+
+    public mutating func discard() {
+        stage = .noPoints
+    }
+}
+
+public enum MeasurementText {
+    /// "Distance: 0.612 m". Always three decimals and "." whatever the device locale, so the
+    /// value on screen reads the same as the value in the export.
+    public static func distance(_ meters: Double) -> String {
+        return "Distance: " + String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), meters) + " m"
+    }
+}
