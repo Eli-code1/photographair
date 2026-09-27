@@ -1,7 +1,8 @@
 import XCTest
 
-/// The 3D review of the demo room (spec §53 to §59, §67). RealityKit content is not in the
-/// accessibility tree, so screenshots are kept for checking the rendering by eye.
+/// The 3D review of the demo room (spec §53 to §59, §67). Camera state is read from the scene's
+/// accessibility value, and markers are reached through their projected accessibility elements;
+/// taps at those points go through the app's real gesture view and RealityKit hit test.
 @MainActor
 final class ReviewUITests: XCTestCase {
     /// Digits followed by a speed, flow, or air-change unit (spec §67).
@@ -9,31 +10,78 @@ final class ReviewUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
     }
+
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    // MARK: Helpers
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func openDemoReview() -> XCUIApplication {
+    private func openDemoReview(extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + extraArguments
         app.launch()
-        let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        card.tap()
-        let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 5))
-        room.tap()
+        openReview(in: app)
+        return app
+    }
+
+    /// From the projects list, or from the room screen when coming back from a closed review.
+    private func openReview(in app: XCUIApplication) {
         let review = element("room.reviewButton", in: app)
+        if !review.waitForExistence(timeout: 2) {
+            let card = element("projects.card.Demo Classroom", in: app)
+            XCTAssertTrue(card.waitForExistence(timeout: 10))
+            card.tap()
+            let room = element("project.viewRoom.Classroom 101", in: app)
+            XCTAssertTrue(room.waitForExistence(timeout: 10))
+            room.tap()
+        }
         XCTAssertTrue(review.waitForExistence(timeout: 5))
         review.tap()
         XCTAssertTrue(element("review.resetButton", in: app).waitForExistence(timeout: 10))
-        return app
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
     }
 
     private func segment(_ name: String, in app: XCUIApplication) -> XCUIElement {
         app.segmentedControls.buttons[name]
+    }
+
+    private func camera(in app: XCUIApplication) -> [String: Double] {
+        let text = (element("review.scene", in: app).value as? String) ?? ""
+        var values: [String: Double] = [:]
+        for pair in text.split(separator: " ") {
+            let parts = pair.split(separator: "=")
+            if parts.count == 2, let value = Double(parts[1]) { values[String(parts[0])] = value }
+        }
+        XCTAssertEqual(values.count, 6, "camera description: \(text)")
+        return values
+    }
+
+    private func settle() { sleep(1) }
+
+    /// The inspector is a list below the model in portrait, so rows further down need a scroll.
+    /// Each row is exposed as "Label, value", so the value is matched inside the label.
+    private func revealInInspector(_ text: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let target = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let inspector = element("review.inspector", in: app)
+        for _ in 0..<4 where !(target.exists && target.isHittable) {
+            inspector.swipeUp()
+        }
+        XCTAssertTrue(target.waitForExistence(timeout: 3), "\(text) is not in the inspector", file: file, line: line)
+    }
+
+    /// Label and value of the room summary's sampler count row.
+    private func samplerCountText(in app: XCUIApplication) -> String {
+        let row = element("review.samplerCount", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let texts = row.descendants(matching: .staticText).allElementsBoundByIndex.map(\.label)
+        return ([row.label, (row.value as? String) ?? ""] + texts).joined(separator: " ")
     }
 
     private func enableAirflow(in app: XCUIApplication) {
@@ -44,9 +92,30 @@ final class ReviewUITests: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     }
 
+    private func acceptDisclaimer(in app: XCUIApplication) {
+        let disclaimer = app.alerts["ESTIMATED AIR MOVEMENT"]
+        XCTAssertTrue(disclaimer.waitForExistence(timeout: 5))
+        disclaimer.buttons["Continue"].firstMatch.tap()
+    }
+
+    /// A tap at the marker's projected point, through the real gesture view (the accessibility
+    /// element itself does not take touches).
+    private func tapMarker(_ identifier: String, in app: XCUIApplication) {
+        let marker = element(identifier, in: app)
+        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        marker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    private func replaceText(in field: XCUIElement, with text: String) {
+        field.tap()
+        let existing = (field.value as? String) ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + text)
+    }
+
     /// Saved as PNG files when TEST_RUNNER_REVIEW_SCREENSHOT_DIR is set, and always attached to the result bundle.
+    /// The whole screen as the simulator's framebuffer holds it (portrait pixels even in landscape).
     private func capture(_ name: String, of app: XCUIApplication) {
-        let screenshot = app.screenshot()
+        let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -64,19 +133,18 @@ final class ReviewUITests: XCTestCase {
         }
     }
 
+    // MARK: Screen and airflow
+
     func testReviewOpensForDemoRoom() {
         let app = openDemoReview()
         XCTAssertTrue(element("review.topViewButton", in: app).exists)
         XCTAssertTrue(element("review.perspectiveButton", in: app).exists)
         XCTAssertTrue(element("review.showMenu", in: app).exists)
-        XCTAssertTrue(segment("Room", in: app).exists)
-        XCTAssertTrue(segment("Samplers", in: app).exists)
-        XCTAssertTrue(segment("HVAC", in: app).exists)
-        XCTAssertTrue(segment("Airflow", in: app).exists)
+        for name in ["Room", "Samplers", "HVAC", "Airflow"] {
+            XCTAssertTrue(segment(name, in: app).exists, name)
+        }
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Classroom 101", "Classroom 101")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(element("review.noScanNote", in: app).exists, "The demo room has geometry.")
-        sleep(2)
-        capture("review-perspective", of: app)
     }
 
     func testAirflowDisclaimerAppearsFirstAndContinueDismissesIt() {
@@ -87,25 +155,17 @@ final class ReviewUITests: XCTestCase {
         let message = disclaimer.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "This visualization is a qualitative estimate based on room geometry and annotated HVAC locations.", "It is not a measurement of airflow speed or ventilation rate."))
         XCTAssertTrue(message.firstMatch.exists)
         XCTAssertFalse(element("review.airflowLegend", in: app).exists, "Nothing is drawn before the disclaimer is accepted.")
-        capture("review-airflow-disclaimer", of: app)
         disclaimer.buttons["Continue"].firstMatch.tap()
         XCTAssertFalse(disclaimer.waitForExistence(timeout: 2))
         XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Estimated Air Movement"].exists)
-        sleep(2)
-        capture("review-airflow", of: app)
-        element("review.scene", in: app).pinch(withScale: 2.2, velocity: 2)
-        sleep(2)
-        capture("review-airflow-zoomed", of: app)
     }
 
     func testNoAirflowNumbersAnywhereOnTheReviewScreen() {
         let app = openDemoReview()
         assertNoAirflowQuantities(in: app)
         enableAirflow(in: app)
-        let disclaimer = app.alerts["ESTIMATED AIR MOVEMENT"]
-        XCTAssertTrue(disclaimer.waitForExistence(timeout: 5))
-        disclaimer.buttons["Continue"].firstMatch.tap()
+        acceptDisclaimer(in: app)
         XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
         assertNoAirflowQuantities(in: app)
         for name in ["Room", "Samplers", "HVAC"] {
@@ -114,18 +174,180 @@ final class ReviewUITests: XCTestCase {
         }
     }
 
-    func testTopViewAndSamplerInspector() {
-        let app = openDemoReview()
-        element("review.topViewButton", in: app).tap()
-        sleep(2)
-        capture("review-top", of: app)
+    func testFailedAirflowEstimateHidesAirflowAndKeepsTheReviewWorking() {
+        let app = openDemoReview(extraArguments: ["-forceAirflowFailure"])
+        enableAirflow(in: app)
+        acceptDisclaimer(in: app)
+        let note = element("review.airflowFailureNote", in: app)
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        XCTAssertFalse(element("review.airflowLegend", in: app).exists, "The airflow layer is hidden.")
         segment("Samplers", in: app).tap()
-        let row = element("review.samplerRow.AE-104", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.tap()
+        XCTAssertTrue(note.exists, "The note stays visible on every segment.")
+        tapMarker("review.marker.AE-104", in: app)
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5), "The rest of the review keeps working.")
+        element("review.inspector.done", in: app).tap()
+        segment("Airflow", in: app).tap()
+        app.switches["review.airflowToggle"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertFalse(note.waitForExistence(timeout: 2), "No failure note while airflow is off.")
+    }
+
+    // MARK: Camera gestures
+
+    func testOneFingerDragOrbits() {
+        let app = openDemoReview()
+        let before = camera(in: app)
+        let scene = element("review.scene", in: app)
+        scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+        settle()
+        let after = camera(in: app)
+        XCTAssertGreaterThan(abs((after["az"] ?? 0) - (before["az"] ?? 0)), 5)
+        XCTAssertEqual(after["tx"] ?? 0, before["tx"] ?? 0, accuracy: 0.01, "Orbit does not move the target.")
+    }
+
+    func testPinchChangesDistance() {
+        let app = openDemoReview()
+        let before = camera(in: app)
+        element("review.scene", in: app).pinch(withScale: 2, velocity: 1)
+        settle()
+        let after = camera(in: app)
+        XCTAssertLessThan(after["dist"] ?? 0, (before["dist"] ?? 0) * 0.9)
+    }
+
+    func testTwoFingerDragPansWithoutOrbiting() throws {
+        let app = openDemoReview()
+        let before = camera(in: app)
+        let frame = element("review.scene", in: app).frame
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        try MultiTouchSynthesizer.drag(
+            fingersAt: [CGPoint(x: center.x - 60, y: center.y), CGPoint(x: center.x + 60, y: center.y)],
+            by: CGVector(dx: 160, dy: 80)
+        )
+        settle()
+        let after = camera(in: app)
+        let moved = abs((after["tx"] ?? 0) - (before["tx"] ?? 0)) + abs((after["ty"] ?? 0) - (before["ty"] ?? 0)) + abs((after["tz"] ?? 0) - (before["tz"] ?? 0))
+        XCTAssertGreaterThan(moved, 0.3, "The target moved.")
+        XCTAssertEqual(after["az"] ?? 0, before["az"] ?? 0, accuracy: 2, "A two-finger drag does not orbit.")
+    }
+
+    func testResetRestoresTheFraming() {
+        let app = openDemoReview()
+        let framed = camera(in: app)
+        let scene = element("review.scene", in: app)
+        scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+            .press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
+        scene.pinch(withScale: 1.8, velocity: 1)
+        settle()
+        XCTAssertNotEqual(camera(in: app)["az"], framed["az"])
+        element("review.resetButton", in: app).tap()
+        settle()
+        let reset = camera(in: app)
+        for key in ["az", "el", "dist", "tx", "ty", "tz"] {
+            XCTAssertEqual(reset[key] ?? .nan, framed[key] ?? 0, accuracy: 0.05, key)
+        }
+    }
+
+    // MARK: Markers, inspector, editing
+
+    func testTappingAMarkerInTheSceneOpensItsInspector() {
+        let app = openDemoReview()
+        tapMarker("review.marker.AE-104", in: app)
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Nearest supply"].exists)
-        XCTAssertTrue(app.staticTexts["Nearest return"].exists)
-        capture("review-sampler-inspector", of: app)
+        XCTAssertTrue(app.staticTexts["Sampler AE-104"].exists)
+        element("review.inspector.done", in: app).tap()
+        tapMarker("review.marker.Return 1", in: app)
+        XCTAssertTrue(app.staticTexts["Return vent"].waitForExistence(timeout: 5))
+    }
+
+    func testEditedSamplerNotesPersist() {
+        let app = openDemoReview()
+        tapMarker("review.marker.AE-105", in: app)
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        element("review.inspector.edit", in: app).tap()
+        let notes = element("review.edit.notes", in: app)
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        notes.tap()
+        notes.typeText("Near the storage cabinet")
+        element("review.edit.save", in: app).tap()
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        revealInInspector("Near the storage cabinet", in: app)
+
+        // Leave the review and come back, so the note is read back from the store.
+        app.navigationBars.buttons["Close"].tap()
+        openReview(in: app)
+        tapMarker("review.marker.AE-105", in: app)
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        revealInInspector("Near the storage cabinet", in: app)
+    }
+
+    func testTypedPositionMovesTheMarkerAndIsMarkedTypedByHand() {
+        let app = openDemoReview()
+        let marker = element("review.marker.AE-104", in: app)
+        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        let before = marker.frame
+        tapMarker("review.marker.AE-104", in: app)
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        revealInInspector("Demo data", in: app)
+        element("review.inspector", in: app).swipeDown()
+        element("review.inspector", in: app).swipeDown()
+        element("review.inspector.edit", in: app).tap()
+        let xField = element("review.edit.x", in: app)
+        XCTAssertTrue(xField.waitForExistence(timeout: 5))
+        replaceText(in: xField, with: "-3")
+        element("review.edit.save", in: app).tap()
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        // Position is near the top of the list and Placement further down, so check them in that order.
+        revealInInspector("X -3.00 m, Y 0.95 m, Z 0.50 m", in: app)
+        revealInInspector("Typed by hand", in: app)
+        settle()
+        XCTAssertGreaterThan(abs(marker.frame.midX - before.midX) + abs(marker.frame.midY - before.midY), 30, "The marker moved on screen.")
+    }
+
+    func testDeleteAsksFirstAndRemovesTheSampler() {
+        let app = openDemoReview()
+        XCTAssertTrue(samplerCountText(in: app).contains("2"))
+        tapMarker("review.marker.AE-105", in: app)
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        element("review.inspector.delete", in: app).tap()
+        let confirm = app.buttons["Delete Sampler"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.marker.AE-105", in: app).exists, "Nothing is deleted before confirming.")
+        confirm.tap()
+        XCTAssertFalse(element("review.inspector", in: app).waitForExistence(timeout: 2))
+        XCTAssertFalse(element("review.marker.AE-105", in: app).exists)
+        segment("Samplers", in: app).tap()
+        XCTAssertTrue(element("review.samplerRow.AE-104", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("review.samplerRow.AE-105", in: app).exists)
+        segment("Room", in: app).tap()
+        let count = samplerCountText(in: app)
+        XCTAssertTrue(count.contains("1") && !count.contains("2"), "The room summary shows one sampler: \(count)")
+    }
+
+    // MARK: Screenshots for review by eye
+
+    func testCaptureScreens() {
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            let prefix = orientation == .portrait ? "v2-portrait" : "v2-landscape"
+            let app = openDemoReview()
+            // Rotating with the review open also exercises re-framing on a viewport change.
+            XCUIDevice.shared.orientation = orientation
+            sleep(2)
+            capture("\(prefix)-perspective", of: app)
+            element("review.topViewButton", in: app).tap()
+            settle()
+            capture("\(prefix)-top", of: app)
+            element("review.resetButton", in: app).tap()
+            tapMarker("review.marker.AE-104", in: app)
+            XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+            settle()
+            capture("\(prefix)-sampler-inspector", of: app)
+            element("review.inspector.done", in: app).tap()
+            enableAirflow(in: app)
+            acceptDisclaimer(in: app)
+            XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
+            settle()
+            capture("\(prefix)-airflow", of: app)
+            app.terminate()
+        }
     }
 }
