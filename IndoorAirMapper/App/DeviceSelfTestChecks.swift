@@ -37,10 +37,10 @@ extension DeviceSelfTest {
             + "cameraAfter=\(SelfTestText.describe(after.cameraPosition)) motionProof=\(motionProof)")
         let frameState = environment.arSessionManager.worldFrameState
         emit("worldFrameState=\(frameState) placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
-        // The origin counts as preserved only when the marker is on it as exactly as can be
-        // measured. An offset that was left uncorrected is an origin that moved.
+        // The origin counts as preserved only when the marker is on it, give or take its own
+        // jitter. A larger offset that was left uncorrected is an origin that moved.
         let markerOffset = Self.markerDeviation(in: session)
-        let markerOnOrigin = markerOffset?.isWithinMeasurementFloor ?? false
+        let markerOnOrigin = markerOffset?.isWithinStableTolerance ?? false
         emit("markerAfterScan positionMillimeters=\(markerOffset.map { String(format: "%.2f", $0.positionMeters * 1000) } ?? "none") "
             + "yawDegrees=\(markerOffset.map { String(format: "%.4f", $0.yawDegrees) } ?? "none") onOrigin=\(markerOnOrigin)")
         let preserved = frameState == .held && trackingContinued && markerOnOrigin && motionProof != "failed"
@@ -71,13 +71,21 @@ extension DeviceSelfTest {
                 + "placementAllowed=\(manager.isPlacementAllowed)")
         }
 
+        if let used = scan.model.lastSamplesAfterSwitch {
+            emit("scanAlignment appSamples duringCapture=\(scan.endState.samplesDuringCapture.count) "
+                + "afterSwitchFromDepth=\(used.estimated.count) afterSwitchOnVerticalPlanes=\(used.onVerticalPlanes.count)")
+        }
+
         let loaded = try? await store.loadGeometry(projectID: scan.projectID, roomID: scan.model.roomID)
         if let geometry = loaded {
+            let fresh = gate.samplesAfterSwitch()
             let samples = [
                 ("duringCapture", scan.endState.samplesDuringCapture),
-                ("afterSwitch", gate.samples(gridSide: ScanAlignmentGate.fullGridSide)),
+                ("afterSwitchFromDepth", fresh.estimated),
+                ("afterSwitchOnVerticalPlanes", fresh.onVerticalPlanes),
             ]
             for (name, taken) in samples {
+                emit("sampleNormals when=\(name) \(Self.normalHistogram(of: taken))")
                 let result = ScanAlignmentCheck.evaluate(samples: taken, geometry: geometry)
                 let rotation = Self.bestRotation(of: taken, onto: geometry)
                 emit("scanAlignment selfTest when=\(name) verdict=\(result.verdict.rawValue) "
@@ -94,6 +102,38 @@ extension DeviceSelfTest {
             emit("choiceToContinue unlocked=\(unlocked) storedUserOverride=\(stored.map { String($0.userOverride) } ?? "unreadable") "
                 + "storedAcknowledgedUnchecked=\(stored.map { String($0.acknowledgedUnchecked) } ?? "unreadable") "
                 + "placementAllowed=\(manager.isPlacementAllowed)")
+        }
+    }
+
+    /// How the normals of the samples are spread between horizontal (a wall, 0.0) and vertical
+    /// (a floor or ceiling, 1.0), in 10 bins of abs(normal.y). Samples in the first 5 bins
+    /// count as lying on a vertical surface (within 30 degrees of horizontal is up to 0.5).
+    private static func normalHistogram(of samples: [ScanAlignmentSample]) -> String {
+        var bins = Array(repeating: 0, count: 10)
+        var withoutNormal = 0
+        for sample in samples {
+            guard let normal = sample.normal, simd_length(normal) > 0, simd_length(normal).isFinite else {
+                withoutNormal += 1
+                continue
+            }
+            let steepness = abs(normal.y / simd_length(normal))
+            bins[min(Int(steepness * 10), 9)] += 1
+        }
+        let onVertical = samples.filter { $0.isOnVerticalSurface == true }.count
+        return "samples=\(samples.count) withoutNormal=\(withoutNormal) countedAsVertical=\(onVertical) "
+            + "absNormalYBins0.0to1.0=\(bins.map(String.init).joined(separator: ","))"
+    }
+
+    /// Prints what the frame monitor of the app reads from the marker while it restores the
+    /// frame, and every reading that made it act. These are the numbers the limits in
+    /// `WorldFrameConstants` must be judged by.
+    func printMarkerReadingsOfTheMonitor() {
+        environment.arSessionManager.onMarkerReading = { [weak self] deviation, state, action in
+            guard state == .restoring || action != .none else { return }
+            self?.emit("monitorReading state=\(state.rawValue) "
+                + "positionMillimeters=\(String(format: "%.2f", deviation.positionMeters * 1000)) "
+                + "yawDegrees=\(String(format: "%.4f", deviation.yawDegrees)) "
+                + "withinStableTolerance=\(deviation.isWithinStableTolerance) action=\(action)")
         }
     }
 
@@ -152,7 +192,7 @@ extension DeviceSelfTest {
         if let largest {
             emit("markerNoise readings=\(readings) largestPositionMillimeters=\(String(format: "%.2f", largest.positionMeters * 1000)) "
                 + "largestYawDegrees=\(String(format: "%.4f", largest.yawDegrees)) "
-                + "withinMeasurementFloor=\(largest.isWithinMeasurementFloor) aboveHeldTrigger=\(largest.isAboveHeldTrigger)")
+                + "withinStableTolerance=\(largest.isWithinStableTolerance) aboveHeldTrigger=\(largest.isAboveHeldTrigger)")
         } else {
             emit("markerNoise readings=0")
         }
