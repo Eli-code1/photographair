@@ -70,6 +70,9 @@ final class DeviceSelfTest {
         var farthestCameraDistance: Float
         /// The samples for the alignment check that the app took while RoomPlan was capturing.
         var samplesDuringCapture: [ScanAlignmentSample]
+        /// When each group of those samples was taken: seconds since the capture was observed,
+        /// and the number of samples that existed after the group.
+        var sampleBatches: [(seconds: Double, countAfter: Int)]
     }
 
     struct FinishedScan {
@@ -305,7 +308,8 @@ final class DeviceSelfTest {
             session.setWorldOrigin(relativeTransform: shift)
             emit("worldOriginShifted meters=1.0")
         }
-        let farthest = try await observeCapture(session: session, model: model, seconds: captureSeconds)
+        let observed = try await observeCapture(session: session, model: model, seconds: captureSeconds)
+        let farthest = observed.farthest
         guard model.phase == .capturing else {
             throw SelfTestFailure("capture ended by itself, phase=\(SelfTestText.describe(model.phase))")
         }
@@ -318,7 +322,8 @@ final class DeviceSelfTest {
             sessionIdentifier: session.identifier,
             probeID: probe.identifier,
             farthestCameraDistance: farthest,
-            samplesDuringCapture: model.samplesDuringCapture
+            samplesDuringCapture: model.samplesDuringCapture,
+            sampleBatches: observed.batches
         )
         emit("beforeStop \(endState.sample?.summary ?? "noFrame")")
         emit("roomPlanConfiguration \(SelfTestText.describe(session.configuration))")
@@ -340,10 +345,16 @@ final class DeviceSelfTest {
         return FinishedScan(model: model, endState: endState, projectID: project.id)
     }
 
-    /// Returns the largest distance of the camera from the world origin during the capture.
-    private func observeCapture(session: ARSession, model: ScanFlowModel, seconds: Double) async throws -> Float {
+    /// Returns the largest distance of the camera from the world origin during the capture,
+    /// and when the app took its samples for the alignment check.
+    private func observeCapture(
+        session: ARSession,
+        model: ScanFlowModel,
+        seconds: Double
+    ) async throws -> (farthest: Float, batches: [(seconds: Double, countAfter: Int)]) {
         var timestamps = Set<TimeInterval>()
         var farthest: Float = 0
+        var batches: [(seconds: Double, countAfter: Int)] = []
         let start = Date()
         var nextReport = 3.0
         while Date().timeIntervalSince(start) < seconds, model.phase == .capturing {
@@ -351,6 +362,9 @@ final class DeviceSelfTest {
             if let sample {
                 timestamps.insert(sample.timestamp)
                 farthest = max(farthest, simd_length(sample.cameraPosition))
+            }
+            if model.samplesDuringCapture.count != (batches.last?.countAfter ?? 0) {
+                batches.append((Date().timeIntervalSince(start), model.samplesDuringCapture.count))
             }
             if Date().timeIntervalSince(start) >= nextReport {
                 nextReport += 3.0
@@ -371,7 +385,7 @@ final class DeviceSelfTest {
         emit("captureObserved seconds=\(Int(Date().timeIntervalSince(start))) distinctFrames=\(timestamps.count) "
             + "farthestCameraDistanceFromOrigin=\(SelfTestText.describe(farthest)) "
             + "alignmentSamples=\(model.samplesDuringCapture.count) onVerticalSurfaces=\(vertical)")
-        return farthest
+        return (farthest, batches)
     }
 
     // MARK: - Helpers

@@ -78,6 +78,7 @@ extension DeviceSelfTest {
 
         let loaded = try? await store.loadGeometry(projectID: scan.projectID, roomID: scan.model.roomID)
         if let geometry = loaded {
+            reportCaptureBatches(of: scan, geometry: geometry)
             let fresh = gate.samplesAfterSwitch()
             let samples = [
                 ("duringCapture", scan.endState.samplesDuringCapture),
@@ -102,6 +103,26 @@ extension DeviceSelfTest {
             emit("choiceToContinue unlocked=\(unlocked) storedUserOverride=\(stored.map { String($0.userOverride) } ?? "unreadable") "
                 + "storedAcknowledgedUnchecked=\(stored.map { String($0.acknowledgedUnchecked) } ?? "unreadable") "
                 + "placementAllowed=\(manager.isPlacementAllowed)")
+        }
+    }
+
+    /// The samples of the capture, group by group in the order they were taken. Shows whether
+    /// samples from the first seconds of a capture agree with the room model as well as later ones.
+    private func reportCaptureBatches(of scan: FinishedScan, geometry: RoomGeometry) {
+        var start = 0
+        for batch in scan.endState.sampleBatches {
+            let end = min(batch.countAfter, scan.endState.samplesDuringCapture.count)
+            guard end > start else { continue }
+            let samples = Array(scan.endState.samplesDuringCapture[start..<end])
+            start = end
+            let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+            let vertical = samples.filter { $0.isOnVerticalSurface == true }
+            let nearest = vertical.map { simd_length($0.position) }.min()
+            let farthest = vertical.map { simd_length($0.position) }.max()
+            emit("captureBatch atSeconds=\(String(format: "%.1f", batch.seconds)) samples=\(samples.count) "
+                + "vertical=\(result.sampleCount) agreeing=\(result.agreeingCount) "
+                + "medianMeters=\(SelfTestText.describe(result.medianDistanceMeters.map { Float($0) })) "
+                + "nearestFromOrigin=\(SelfTestText.describe(nearest)) farthestFromOrigin=\(SelfTestText.describe(farthest))")
         }
     }
 
