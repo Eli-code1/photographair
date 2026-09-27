@@ -23,16 +23,33 @@ enum LaunchArgument {
     /// Nil for test environments, so toggling a flag in a UI test never changes the real settings.
     @ObservationIgnored private var featureFlagStorage: FeatureFlagStorage?
 
+    // MARK: - Task 14 additions
+    let exportService: any ProjectExporting
+
+    /// `<Caches>/Exports`, shared by `live()` and the in-memory UI-testing environment so a produced
+    /// archive always lands in the same place regardless of which store backs the app.
+    private static func exportsDirectory() -> URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+        return caches.appendingPathComponent("Exports", isDirectory: true)
+    }
+
+    private static func currentAppVersion() -> String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+    }
+    // MARK: - End Task 14 additions
+
     init(
         projectStore: any ProjectStoring,
         featureFlags: FeatureFlags,
         isLiDARSupported: Bool,
-        storageWarning: String? = nil
+        storageWarning: String? = nil,
+        exportService: any ProjectExporting = ExportService(store: InMemoryProjectStore(), outputDirectory: FileManager.default.temporaryDirectory, appVersion: "unknown")
     ) {
         self.projectStore = projectStore
         self.featureFlags = featureFlags
         self.isLiDARSupported = isLiDARSupported
         self.storageWarning = storageWarning
+        self.exportService = exportService
     }
 
     static func live() -> AppEnvironment {
@@ -53,7 +70,8 @@ enum LaunchArgument {
             projectStore: store,
             featureFlags: storage.load(),
             isLiDARSupported: DeviceCapability.isLiDARSupported,
-            storageWarning: storageWarning
+            storageWarning: storageWarning,
+            exportService: ExportService(store: store, outputDirectory: exportsDirectory(), appVersion: currentAppVersion())
         )
         environment.featureFlagStorage = storage
         return environment
@@ -61,10 +79,12 @@ enum LaunchArgument {
 
     static func forLaunchArguments(_ arguments: [String]) -> AppEnvironment {
         guard arguments.contains(LaunchArgument.uiTestingInMemoryStore) else { return live() }
+        let store = InMemoryProjectStore()
         return AppEnvironment(
-            projectStore: InMemoryProjectStore(),
+            projectStore: store,
             featureFlags: .defaults,
-            isLiDARSupported: DeviceCapability.isLiDARSupported
+            isLiDARSupported: DeviceCapability.isLiDARSupported,
+            exportService: ExportService(store: store, outputDirectory: exportsDirectory(), appVersion: currentAppVersion())
         )
     }
 }
