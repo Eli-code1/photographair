@@ -31,7 +31,7 @@ extension DemoClassroom {
         let ae105 = SamplerAnnotation(
             id: try fixedUUID(FixedID.sampler105),
             samplerID: "AE-105",
-            samplerType: "AerosolSense",
+            samplerType: "Apollo",
             transform: try transform(translation: SIMD3(-2.0, 1.2, -1.0)),
             createdAt: now,
             updatedAt: now,

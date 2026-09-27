@@ -63,6 +63,14 @@ final class DemoClassroomTests: XCTestCase {
         XCTAssertEqual(ae105.transform.position, SIMD3<Float>(-2.0, 1.2, -1.0))
     }
 
+    /// One of each known sampler model, so the review shows both illustrations.
+    func testSamplerTypesCoverBothKnownModels() throws {
+        let bundle = DemoClassroom.make(now: now)
+        let types = Dictionary(uniqueKeysWithValues: bundle.annotations.samplers.map { ($0.samplerID, $0.samplerType) })
+        XCTAssertEqual(types["AE-104"], "AerosolSense")
+        XCTAssertEqual(types["AE-105"], "Apollo")
+    }
+
     func testInstallIntoStoreThenListShowsIt() async throws {
         let fixedNow = now
         let store = InMemoryProjectStore(now: { fixedNow })
