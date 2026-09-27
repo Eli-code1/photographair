@@ -64,6 +64,15 @@ final class MeasurementSessionTests: XCTestCase {
         XCTAssertEqual(session.stage, .pointA(SIMD3<Float>(0.5, 0.5, 0.5)))
     }
 
+    func testPointBCloserThanOneCentimeterToAIsRefused() {
+        var session = MeasurementSession()
+        session.setPoint(SIMD3<Float>(0, 0, 0))
+        XCTAssertFalse(session.setPoint(SIMD3<Float>(0.009, 0, 0)))
+        XCTAssertTrue(session.setPoint(SIMD3<Float>(0.011, 0, 0)))
+        XCTAssertEqual(MeasurementSession.minimumDistanceMeters, 0.01)
+        XCTAssertEqual(MeasurementSession.pointsTooCloseMessage, "The two points are in the same place. Aim at a different point.")
+    }
+
     func testRecordedTrackingQualityIsTheWorseOfTheTwoPoints() {
         var session = MeasurementSession()
         XCTAssertNil(session.trackingQuality)

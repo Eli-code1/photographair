@@ -9,6 +9,10 @@ public struct MeasurementSession: Equatable, Sendable {
         case bothPoints(SIMD3<Float>, SIMD3<Float>)
     }
 
+    /// Two points closer than this are the same spot measured twice, not a distance.
+    public static let minimumDistanceMeters: Float = 0.01
+    public static let pointsTooCloseMessage = "The two points are in the same place. Aim at a different point."
+
     public private(set) var stage: Stage = .noPoints
     private var qualities: [TrackingQuality] = []
 
@@ -53,8 +57,8 @@ public struct MeasurementSession: Equatable, Sendable {
         distanceMeters.map { MeasurementText.distance($0) }
     }
 
-    /// Returns false and changes nothing for a non-finite point, for point B on the exact spot
-    /// of point A (a zero-length measurement), and once both points are set.
+    /// Returns false and changes nothing for a non-finite point, for point B within
+    /// `minimumDistanceMeters` of point A, and once both points are set.
     @discardableResult
     public mutating func setPoint(_ point: SIMD3<Float>, trackingQuality: TrackingQuality = .unknown) -> Bool {
         guard SpatialMath.isFinite(point) else { return false }
@@ -64,7 +68,7 @@ public struct MeasurementSession: Equatable, Sendable {
             qualities = [trackingQuality]
             return true
         case .pointA(let a):
-            guard a != point else { return false }
+            guard SpatialMath.distance(a, point) >= Self.minimumDistanceMeters else { return false }
             stage = .bothPoints(a, point)
             qualities.append(trackingQuality)
             return true

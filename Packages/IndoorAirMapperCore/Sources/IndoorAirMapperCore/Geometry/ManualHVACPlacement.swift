@@ -8,6 +8,9 @@ import simd
 /// translation-only pose and no normal: an orientation that was not measured is never invented.
 public struct ManualHVACPlacement: Equatable, Sendable {
     public static let normalNotMeasuredNote = "Surface direction could not be measured."
+    /// Without the three-corner size step, the in-plane rotation of the pose is a convention of
+    /// `planeAligned`, not an observation.
+    public static let sizeNotMeasuredNote = "Size not measured. The direction of the vent's edges is not recorded."
 
     public var transform: SpatialTransform
     public var surfaceNormal: SIMD3<Float>?

@@ -1,0 +1,87 @@
+import XCTest
+import simd
+@testable import IndoorAirMapperCore
+
+/// The edit sheet's save, shared by the 3D review and the live AR screen.
+final class AnnotationEditorEditFormTests: XCTestCase {
+    private typealias Support = AnnotationEditorTestSupport
+    private let posix = Locale(identifier: "en_US_POSIX")
+
+    private func makeEditor() async throws -> (AnnotationEditor, InMemoryProjectStore, UUID, UUID) {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        return (editor, store, projectID, roomID)
+    }
+
+    private func addSampler(_ editor: AnnotationEditor) async throws -> SamplerAnnotation {
+        var values = SamplerFormValues()
+        values.samplerID = "AE-104"
+        return try await editor.addSampler(values: values, transform: try Support.transform(x: 1, y: 1, z: 1), surfaceNormal: nil, provenance: Support.manualProvenance, now: Support.date)
+    }
+
+    func testUnchangedSamplerFormChangesNothing() async throws {
+        let (editor, _, _, _) = try await makeEditor()
+        let sampler = try await addSampler(editor)
+        let values = ReviewSamplerForm.values(from: sampler, locale: posix)
+        try await editor.applySamplerEdit(id: sampler.id, values: values, originalValues: values, position: ReviewPositionForm(position: sampler.transform.position, locale: posix), locale: posix, now: Support.date.addingTimeInterval(9))
+        let current = await editor.current
+        XCTAssertEqual(current.samplers, [sampler])
+    }
+
+    func testEditedMetadataAndTypedPositionAreSavedAsTypedByHand() async throws {
+        let (editor, store, projectID, roomID) = try await makeEditor()
+        let sampler = try await addSampler(editor)
+        let original = ReviewSamplerForm.values(from: sampler, locale: posix)
+        var values = original
+        values.notes = "near door"
+        var position = ReviewPositionForm(position: sampler.transform.position, locale: posix)
+        position.xText = "2.5"
+
+        try await editor.applySamplerEdit(id: sampler.id, values: values, originalValues: original, position: position, locale: posix, now: Support.date)
+
+        let stored = try await store.loadAnnotations(projectID: projectID, roomID: roomID).samplers[0]
+        XCTAssertEqual(stored.notes, "near door")
+        XCTAssertEqual(stored.transform.position.x, 2.5, accuracy: 1e-6)
+        XCTAssertEqual(stored.provenance.placementMethod, .manualEntry)
+        XCTAssertEqual(stored.provenance.trackingQualityAtPlacement, .notAvailable)
+    }
+
+    func testHVACFormIsAppliedAndATypedPositionIsTypedByHand() async throws {
+        let (editor, store, projectID, roomID) = try await makeEditor()
+        let hvac = try await editor.addManualHVAC(type: .supply, transform: try Support.transform(x: 1), surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date)
+        var form = ReviewHVACForm(hvac: hvac, locale: posix)
+        form.widthText = "0.61"
+        var position = ReviewPositionForm(position: hvac.transform.position, locale: posix)
+        position.zText = "-3"
+
+        try await editor.applyHVACEdit(id: hvac.id, form: form, position: position, locale: posix, now: Support.date)
+
+        let stored = try await store.loadAnnotations(projectID: projectID, roomID: roomID).hvac[0]
+        XCTAssertEqual(stored.widthMeters ?? 0, 0.61, accuracy: 1e-9)
+        XCTAssertEqual(stored.transform.position.z, -3, accuracy: 1e-6)
+        XCTAssertEqual(stored.provenance.placementMethod, .manualEntry)
+    }
+
+    func testInvalidHVACFormThrowsAndSavesNothing() async throws {
+        let (editor, _, _, _) = try await makeEditor()
+        let hvac = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date)
+        var form = ReviewHVACForm(hvac: hvac, locale: posix)
+        form.widthText = "wide"
+        do {
+            try await editor.applyHVACEdit(id: hvac.id, form: form, position: ReviewPositionForm(position: hvac.transform.position, locale: posix), locale: posix, now: Support.date)
+            XCTFail("expected an error")
+        } catch {}
+        let current = await editor.current
+        XCTAssertEqual(current.hvac, [hvac])
+    }
+
+    func testEditingSomethingThatIsGoneThrows() async throws {
+        let (editor, _, _, _) = try await makeEditor()
+        do {
+            try await editor.applySamplerEdit(id: UUID(), values: SamplerFormValues(), originalValues: SamplerFormValues(), position: ReviewPositionForm(position: .zero, locale: posix), locale: posix, now: Support.date)
+            XCTFail("expected an error")
+        } catch {}
+    }
+}

@@ -31,5 +31,6 @@ final class ManualHVACPlacementTests: XCTestCase {
 
     func testNoNormalNoteIsTheAgreedText() {
         XCTAssertEqual(ManualHVACPlacement.normalNotMeasuredNote, "Surface direction could not be measured.")
+        XCTAssertEqual(ManualHVACPlacement.sizeNotMeasuredNote, "Size not measured. The direction of the vent's edges is not recorded.")
     }
 }
