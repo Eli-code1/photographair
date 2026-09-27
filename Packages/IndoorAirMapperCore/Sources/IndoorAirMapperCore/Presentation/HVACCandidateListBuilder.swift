@@ -8,6 +8,14 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var sizeText: String
     public var confidenceText: String
     public var id: UUID { candidate.id }
+
+    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String) {
+        self.candidate = candidate
+        self.score = score
+        self.contextText = contextText
+        self.sizeText = sizeText
+        self.confidenceText = confidenceText
+    }
 }
 
 public struct HVACCandidateList: Equatable, Sendable {
@@ -15,6 +23,11 @@ public struct HVACCandidateList: Equatable, Sendable {
     public var likely: [HVACCandidateRow]
     /// Low, shown in a collapsed "Less likely" section.
     public var lessLikely: [HVACCandidateRow]
+
+    public init(likely: [HVACCandidateRow] = [], lessLikely: [HVACCandidateRow] = []) {
+        self.likely = likely
+        self.lessLikely = lessLikely
+    }
 
     public var count: Int { likely.count + lessLikely.count }
     public var isEmpty: Bool { count == 0 }
@@ -76,6 +89,11 @@ public enum HVACCandidateText {
     public struct Choice<Value: Sendable & Equatable>: Equatable, Sendable {
         public var title: String
         public var value: Value
+
+        public init(title: String, value: Value) {
+            self.title = title
+            self.value = value
+        }
     }
 
     public static let title = "HVAC Features"

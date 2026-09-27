@@ -29,6 +29,10 @@ struct RootView: View {
                     AppLog.app.error("Demo project could not be seeded: \(error.localizedDescription, privacy: .public)")
                 }
             }
+            #if DEBUG
+            // Task 13: demo HVAC candidates for UI tests of the review screen.
+            await HVACCandidateSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, environment: environment)
+            #endif
             isReady = true
         }
     }
