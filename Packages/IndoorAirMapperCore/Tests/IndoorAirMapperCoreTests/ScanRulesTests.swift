@@ -82,6 +82,25 @@ final class ScanRulesTests: XCTestCase {
         XCTAssertEqual(ScanRules.rescanRoomName(for: "  Lab  "), "Lab (rescan)")
     }
 
+    // MARK: - Missing model file
+
+    func testModelFileNoteIsShownOnlyForAScannedRoomWithoutTheFile() {
+        XCTAssertTrue(ScanRules.isModelFileMissing(geometrySource: .roomPlan, hasModelFile: false, storeKeepsFiles: true))
+        XCTAssertFalse(ScanRules.isModelFileMissing(geometrySource: .roomPlan, hasModelFile: true, storeKeepsFiles: true))
+        // Demo rooms never have a model file, and a room that was not scanned has nothing to miss.
+        XCTAssertFalse(ScanRules.isModelFileMissing(geometrySource: .fixture, hasModelFile: false, storeKeepsFiles: true))
+        XCTAssertFalse(ScanRules.isModelFileMissing(geometrySource: nil, hasModelFile: false, storeKeepsFiles: true))
+        // A store without files (tests, previews) cannot say whether the file exists.
+        XCTAssertFalse(ScanRules.isModelFileMissing(geometrySource: .roomPlan, hasModelFile: false, storeKeepsFiles: false))
+    }
+
+    func testModelFileNoteText() {
+        XCTAssertEqual(
+            ScanRules.modelFileMissingNote,
+            "The 3D model file for this room is missing. Export needs it. Scan the room again as a new room to create it."
+        )
+    }
+
     // MARK: - Minimum capture time
 
     func testMinimumCaptureTimeIsTwelveSeconds() {

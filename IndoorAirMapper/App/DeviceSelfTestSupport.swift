@@ -88,6 +88,7 @@ enum SelfTestText {
         case .preparing: return "preparing"
         case .rescanBlocked: return "rescanBlocked"
         case .guidance: return "guidance"
+        case .starting: return "starting"
         case .capturing: return "capturing"
         case .processing: return "processing"
         case .complete: return "complete"

@@ -24,6 +24,15 @@ public enum ScanRules {
         name.trimmingCharacters(in: .whitespacesAndNewlines) + rescanSuffix
     }
 
+    public static let modelFileMissingNote = "The 3D model file for this room is missing. Export needs it. "
+        + "Scan the room again as a new room to create it."
+
+    /// True for a room that was scanned with RoomPlan but has no room.usdz, for example because
+    /// the app was closed while the file was being written.
+    public static func isModelFileMissing(geometrySource: GeometrySource?, hasModelFile: Bool, storeKeepsFiles: Bool) -> Bool {
+        storeKeepsFiles && geometrySource == .roomPlan && !hasModelFile
+    }
+
     /// Whole seconds left until "Finish Room" is enabled, rounded up. A time that is not a real
     /// duration counts as no time elapsed.
     public static func secondsUntilFinishIsAllowed(elapsedSeconds: TimeInterval) -> Int {

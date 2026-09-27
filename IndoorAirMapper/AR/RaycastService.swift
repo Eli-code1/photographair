@@ -8,6 +8,8 @@ struct RaycastHit {
     let position: SIMD3<Float>
     /// Unit normal of the surface that was hit, nil when ARKit did not give a usable one.
     let normal: SIMD3<Float>?
+    /// Tracking at the moment of the raycast. Goes into the provenance of what is placed there.
+    let trackingQuality: TrackingQuality
 }
 
 protocol Raycasting {
@@ -26,6 +28,8 @@ final class RaycastService: Raycasting {
     }
 
     func raycast(normalizedImagePoint: CGPoint) -> Result<RaycastHit, PlacementError> {
+        // Read once, so the quality that is recorded is the one the decision was made with.
+        let tracking = sessionManager.trackingCondition
         guard sessionManager.isPlacementAllowed else {
             return .failure(.trackingTooPoor)
         }
@@ -39,7 +43,7 @@ final class RaycastService: Raycasting {
         guard let nearest = sessionManager.session.raycast(query).first else {
             return .failure(.raycastMissed)
         }
-        return Self.hit(from: nearest.worldTransform)
+        return Self.hit(from: nearest.worldTransform, trackingQuality: tracking.quality)
     }
 
     func raycastFromScreenCenter() -> Result<RaycastHit, PlacementError> {
@@ -50,14 +54,15 @@ final class RaycastService: Raycasting {
 
     /// A miss or a non-finite result is a handled failure. Nothing is ever substituted for a
     /// position that could not be determined (spec §138).
-    static func hit(from worldTransform: simd_float4x4) -> Result<RaycastHit, PlacementError> {
+    static func hit(from worldTransform: simd_float4x4, trackingQuality: TrackingQuality) -> Result<RaycastHit, PlacementError> {
         guard let transform = try? SpatialTransform(validating: worldTransform) else {
             return .failure(.invalidTransform)
         }
         return .success(RaycastHit(
             transform: transform,
             position: transform.position,
-            normal: surfaceNormal(of: worldTransform)
+            normal: surfaceNormal(of: worldTransform),
+            trackingQuality: trackingQuality
         ))
     }
 

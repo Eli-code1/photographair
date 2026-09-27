@@ -14,6 +14,8 @@ final class ScanFlowModel {
         /// The room has annotations, so it must not be scanned again in place.
         case rescanBlocked
         case guidance
+        /// Start was tapped. The camera permission is checked and the capture view is put on screen.
+        case starting
         case capturing
         case processing
         case complete(ScanCompletion)
@@ -27,7 +29,15 @@ final class ScanFlowModel {
         var warnings: [String]
         /// Nil when the check does not apply (simulated capture).
         var alignment: ScanAlignmentResult?
+
+        /// True while nothing may be placed because the room model may not line up.
+        var blocksPlacement: Bool {
+            alignment?.verdict == .suspect
+        }
     }
+
+    /// How long the capture waits for its view to be on screen before it starts anyway.
+    static let captureViewTimeout: Duration = .seconds(3)
 
     static let rescanBlockedMessage = "This room already has annotations. A new scan would use a different "
         + "coordinate frame, so they would no longer line up. Scan it as a new room instead."
@@ -133,6 +143,8 @@ final class ScanFlowModel {
         switch phase {
         case .capturing, .processing:
             return captureService?.captureView
+        case .starting:
+            return captureService?.captureView
         case .preparing, .rescanBlocked, .guidance, .complete, .failed, .cancelled:
             return nil
         }
@@ -178,6 +190,7 @@ final class ScanFlowModel {
     func scanAgain() {
         guard case .complete = phase else { return }
         hvacPipeline.stop()
+        sessionManager.setPlacementBlock(message: nil)
         captureService = makeCaptureService()
         lastSummary = nil
         phase = captureService == nil ? .failed(message: Self.message(for: ScanError.unsupportedDevice)) : .guidance
@@ -186,12 +199,16 @@ final class ScanFlowModel {
     func start() async {
         await prepare()
         guard phase == .guidance, let captureService else { return }
+        // Set before the first wait, so a second tap on Start finds nothing to start.
+        phase = .starting
         guard await CameraPermission.ensureGranted() else {
             fail(with: ScanError.cameraPermissionDenied)
             return
         }
-        // The user may have cancelled while the permission question was on screen.
-        guard phase == .guidance else { return }
+        // RoomPlan is started only once its view is in the window at its real size.
+        // The view shows the capture view as soon as the phase is `starting`.
+        await waitUntilOnScreen(captureService.captureView)
+        guard phase == .starting else { return }
 
         sessionManager.beginRoom(roomID)
         captureService.startCapture()
@@ -211,6 +228,17 @@ final class ScanFlowModel {
                 self?.fail(with: error)
             }
         }
+    }
+
+    private func waitUntilOnScreen(_ view: UIView) async {
+        let deadline = ContinuousClock.now + Self.captureViewTimeout
+        while ContinuousClock.now < deadline {
+            if view.window != nil, view.bounds.width > 0, view.bounds.height > 0 {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        AppLog.scan.notice("The capture view was not on screen in time. The capture starts anyway.")
     }
 
     /// True once the capture has run for the minimum time (`ScanRules.minimumCaptureSeconds`).
@@ -239,11 +267,27 @@ final class ScanFlowModel {
     /// Leaves the room exactly as it was before the scan started. Only a running capture can be
     /// cancelled: once "Finish Room" was tapped the files of the scan are being saved.
     func cancel() {
-        guard phase == .capturing else { return }
-        captureService?.cancelCapture()
-        resultTask?.cancel()
-        releaseSession()
-        phase = .cancelled
+        switch phase {
+        case .capturing:
+            captureService?.cancelCapture()
+            resultTask?.cancel()
+            releaseSession()
+            phase = .cancelled
+        case .starting:
+            // Nothing was started yet. `start()` sees the phase and stops.
+            phase = .cancelled
+        case .preparing, .rescanBlocked, .guidance, .processing, .complete, .failed, .cancelled:
+            break
+        }
+    }
+
+    /// "Continue Anyway" on a scan whose room model may not line up. The choice is recorded in
+    /// scan-alignment.json, so everyone who reads the room or an export can see it.
+    func continueAnyway() async {
+        guard case .complete(let completion) = phase, completion.blocksPlacement, let result = completion.alignment else { return }
+        await saveAlignment(result, userOverride: true)
+        sessionManager.setPlacementBlock(message: nil)
+        AppLog.scan.notice("The user continued with a scan whose room model may not line up")
     }
 
     /// Called when the user leaves the completion screen without going on to annotation.
@@ -259,7 +303,12 @@ final class ScanFlowModel {
 
     private func save(_ result: RoomCaptureResult) async {
         guard phase == .capturing || phase == .processing else { return }
-        // RoomPlan can end a capture by itself, for example when the scanned area gets too large.
+        if phase == .capturing {
+            // RoomPlan ended the capture by itself, for example because the scanned area got too
+            // large. "Finish Room" was never tapped, so the frame of the scan is marked here.
+            // Saving takes long enough for ARKit to take the marker in before the configuration changes.
+            sessionManager.markScanFrame()
+        }
         phase = .processing
         do {
             let saver = ScanResultSaver(store: store)
@@ -270,8 +319,11 @@ final class ScanFlowModel {
             let frameKept = await sessionManager.waitForWorldFrame()
             guard phase == .processing else { return }
             var warnings = Self.warnings(for: summary)
-            let alignment = await checkAlignment(of: summary)
+            let alignment = frameKept ? await checkAlignment(of: summary) : nil
             guard phase == .processing else { return }
+            if alignment?.verdict == .suspect {
+                sessionManager.setPlacementBlock(message: Self.alignmentSuspectMessage)
+            }
             if !frameKept {
                 // The scan itself is saved. The camera is switched off, but the room keeps its
                 // marker, so a later attempt to continue the session can still succeed.
@@ -287,20 +339,25 @@ final class ScanFlowModel {
     }
 
     /// Raycasts through a grid of points across the camera image and compares the hits with the
-    /// room model that was just saved. The result is stored next to the room. A failure to store
+    /// room model that was just saved. The hits come from ARKit (LiDAR depth, planes, mesh),
+    /// never from RoomPlan, so the two sides of the comparison are independent. The result is stored next to the room. A failure to store
     /// it is logged and does not fail the scan.
     private func checkAlignment(of summary: ScanSaveSummary) async -> ScanAlignmentResult? {
         guard summary.geometry.source == .roomPlan else { return nil }
         let result = ScanAlignmentCheck.evaluate(hits: Self.sampleHits(using: raycaster), geometry: summary.geometry)
         AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) hits agree")
+        await saveAlignment(result, userOverride: false)
+        return result
+    }
+
+    private func saveAlignment(_ result: ScanAlignmentResult, userOverride: Bool) async {
         do {
-            let document = ScanAlignmentDocument(roomID: roomID, checkedAt: Date(), result: result)
+            let document = ScanAlignmentDocument(roomID: roomID, checkedAt: Date(), result: result, userOverride: userOverride)
             let data = try JSONCoding.encoder().encode(document)
             try await store.saveArtifact(data, kind: .scanAlignment, projectID: projectID, roomID: roomID)
         } catch {
             AppLog.scan.error("scan-alignment.json could not be saved: \(String(describing: error), privacy: .public)")
         }
-        return result
     }
 
     /// 7 by 7 points, leaving out the outer eighth of the image where raycasts miss most often.

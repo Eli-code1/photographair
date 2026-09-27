@@ -16,7 +16,7 @@ extension DeviceSelfTest {
             let record = try? await store.loadRoom(projectID: scan.projectID, roomID: scan.model.roomID)
             let geometry = try? await store.loadGeometry(projectID: scan.projectID, roomID: scan.model.roomID)
             emit("roomAfterFailure scanStatus=\(record?.scanStatus.rawValue ?? "unreadable") hasGeometry=\(geometry != nil)")
-        case .preparing, .rescanBlocked, .guidance, .capturing, .processing, .cancelled:
+        case .preparing, .rescanBlocked, .guidance, .starting, .capturing, .processing, .cancelled:
             break
         }
     }

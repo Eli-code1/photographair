@@ -66,10 +66,11 @@ struct ScanFlowView: View {
                 onStart: { Task { await model.start() } },
                 onCancel: { dismiss() }
             )
-        case .capturing, .processing:
+        case .starting, .capturing, .processing:
             ScanCaptureView(
                 captureView: model.captureView,
                 isProcessing: model.phase == .processing,
+                isFinishAllowed: { model.isFinishAllowed(at: $0) },
                 trackingMessage: environment.arSessionManager.trackingMessage,
                 finishHint: { model.finishHint(at: $0) },
                 onCancel: {
@@ -84,6 +85,12 @@ struct ScanFlowView: View {
                 alignment: completion.alignment?.verdict,
                 searchesForHVAC: model.searchesForHVAC,
                 onContinue: { isShowingAnnotation = true },
+                onContinueAnyway: {
+                    Task {
+                        await model.continueAnyway()
+                        isShowingAnnotation = true
+                    }
+                },
                 onScanAgain: { model.scanAgain() },
                 onClose: {
                     model.closeAfterCompletion()

@@ -4,18 +4,25 @@ import IndoorAirMapperCore
 /// A value snapshot of what one ARFrame says about the session.
 /// The frame itself is never kept: holding ARFrames starves the camera pipeline (spec §150).
 struct ARSessionStatus: Equatable {
+    /// How often the status is read while nothing is being restored.
     static let pollingInterval: Duration = .milliseconds(500)
+    /// How often the marker is read while the world frame is being restored.
+    static let restoringInterval: Duration = .milliseconds(15)
     static let noFrameDescription = "not available"
 
-    var trackingQuality: TrackingQuality
+    var trackingCondition: TrackingCondition
     var meshAnchorCount: Int
     var worldMappingDescription: String
 
     static let notRunning = ARSessionStatus(
-        trackingQuality: .unknown,
+        trackingCondition: .noFrame,
         meshAnchorCount: 0,
         worldMappingDescription: noFrameDescription
     )
+
+    var trackingQuality: TrackingQuality {
+        trackingCondition.quality
+    }
 
     var trackingMessage: String? {
         switch trackingQuality {
@@ -30,21 +37,36 @@ struct ARSessionStatus: Equatable {
     static func read(from session: ARSession) -> ARSessionStatus {
         guard let frame = session.currentFrame else { return notRunning }
         return ARSessionStatus(
-            trackingQuality: quality(of: frame.camera.trackingState),
+            trackingCondition: condition(of: frame.camera.trackingState),
             meshAnchorCount: frame.anchors.reduce(0) { $1 is ARMeshAnchor ? $0 + 1 : $0 },
             worldMappingDescription: description(of: frame.worldMappingStatus)
         )
     }
 
-    static func quality(of state: ARCamera.TrackingState) -> TrackingQuality {
+    static func condition(of state: ARCamera.TrackingState) -> TrackingCondition {
         switch state {
         case .normal:
             return .normal
-        case .limited:
-            return .limited
         case .notAvailable:
             return .notAvailable
+        case .limited(let reason):
+            switch reason {
+            case .initializing:
+                return .initializing
+            case .relocalizing:
+                return .relocalizing
+            case .excessiveMotion:
+                return .excessiveMotion
+            case .insufficientFeatures:
+                return .insufficientFeatures
+            @unknown default:
+                return .limitedForUnknownReason
+            }
         }
+    }
+
+    static func quality(of state: ARCamera.TrackingState) -> TrackingQuality {
+        condition(of: state).quality
     }
 
     static func description(of status: ARFrame.WorldMappingStatus) -> String {

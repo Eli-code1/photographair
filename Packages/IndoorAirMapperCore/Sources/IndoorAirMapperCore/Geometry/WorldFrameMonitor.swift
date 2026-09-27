@@ -233,6 +233,7 @@ public struct WorldFrameStateMachine: Sendable {
 
     private mutating func beginRestoring(at time: TimeInterval) {
         state = .restoring
+        isInterrupted = false
         stableReadings = 0
         restoringSince = time
         lastCorrection = nil

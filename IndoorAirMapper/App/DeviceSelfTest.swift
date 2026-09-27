@@ -11,7 +11,11 @@
 //   rescanGuard     a room with an annotation is not scanned again, a new room is created instead
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //
-// Optional arguments: -selfTestKeepOrigin, -selfTestCaptureSeconds 8
+// Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls
+//
+// By default the self test does nothing to the ARSession that the app itself does not do.
+// With -selfTestShiftOrigin it moves the world origin one meter away from the iPad at the start
+// of the capture. That makes a lost coordinate frame visible on an iPad that nobody moves.
 //
 // Every step prints one line that starts with "SELFTEST ". The test uses the app's own
 // environment (the real project store) and drives the same ScanFlowModel that ScanFlowView's
@@ -29,9 +33,12 @@ import SwiftUI
 @Observable
 final class DeviceSelfTest {
     static let launchArgument = "-deviceSelfTest"
-    /// Add this argument to leave the world origin where ARKit put it (on the iPad's starting point).
-    static let keepOriginArgument = "-selfTestKeepOrigin"
+    /// Add this argument to move the world origin one meter away from the iPad during the capture.
+    static let shiftOriginArgument = "-selfTestShiftOrigin"
     static let captureSecondsKey = "selfTestCaptureSeconds"
+    /// Add this argument to run the three deliberate configuration changes after the scan.
+    /// They call `session.run` and `setWorldOrigin` directly, which the app never does.
+    static let controlsArgument = "-selfTestControls"
     static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
@@ -151,7 +158,9 @@ final class DeviceSelfTest {
         }
         await reportRaycast()
         await reportMeshAfterScan(session: session)
-        await reportControls(session: session)
+        if ProcessInfo.processInfo.arguments.contains(Self.controlsArgument) {
+            await reportControls(session: session)
+        }
     }
 
     /// What happens in the field when a second room is scanned: the first scan flow was closed
@@ -261,11 +270,11 @@ final class DeviceSelfTest {
         let room = try await store.createRoom(projectID: project.id, name: name)
         let model = try await startScan(of: room)
 
-        if !ProcessInfo.processInfo.arguments.contains(Self.keepOriginArgument) {
+        if ProcessInfo.processInfo.arguments.contains(Self.shiftOriginArgument) {
             // Makes a lost coordinate frame visible on an iPad that nobody moves. Without this the
             // camera sits on the world origin the whole time, and a frame that was set up again
-            // at the camera would look exactly like a frame that was kept. The origin is moved
-            // one meter away from the iPad before RoomPlan has reported any geometry.
+            // at the camera would look exactly like a frame that was kept. The app itself never
+            // does this, so it is off unless asked for.
             var shift = matrix_identity_float4x4
             shift.columns.3 = SIMD4<Float>(1, 0, 0, 1)
             session.setWorldOrigin(relativeTransform: shift)
@@ -296,7 +305,7 @@ final class DeviceSelfTest {
         let finished = await wait(upTo: Self.processingLimitSeconds) {
             switch model.phase {
             case .complete, .failed: return true
-            case .preparing, .rescanBlocked, .guidance, .capturing, .processing, .cancelled: return false
+            case .preparing, .rescanBlocked, .guidance, .starting, .capturing, .processing, .cancelled: return false
             }
         }
         guard finished else {

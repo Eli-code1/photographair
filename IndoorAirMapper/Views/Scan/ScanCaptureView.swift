@@ -8,6 +8,8 @@ struct ScanCaptureView: View {
 
     let captureView: UIView?
     let isProcessing: Bool
+    /// False until the capture has run for the minimum time, and before it has started.
+    let isFinishAllowed: (Date) -> Bool
     let trackingMessage: String?
     /// "Keep scanning: 8 s" while the capture is too short to be finished, nil afterwards.
     let finishHint: (Date) -> String?
@@ -25,7 +27,7 @@ struct ScanCaptureView: View {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                 let keepScanning = isProcessing ? nil : finishHint(timeline.date)
                 VStack(spacing: 12) {
-                    topBar(isFinishEnabled: !isProcessing && keepScanning == nil)
+                    topBar(isFinishEnabled: !isProcessing && isFinishAllowed(timeline.date))
                     if let trackingMessage {
                         banner(trackingMessage)
                             .accessibilityIdentifier("scan.trackingMessage")
@@ -95,6 +97,7 @@ struct ScanCaptureView: View {
     ScanCaptureView(
         captureView: nil,
         isProcessing: false,
+        isFinishAllowed: { _ in false },
         trackingMessage: nil,
         finishHint: { _ in "Keep scanning: 8 s" },
         onCancel: {},

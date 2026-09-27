@@ -256,6 +256,26 @@ final class WorldFrameMonitorTests: XCTestCase {
         XCTAssertEqual(machine.state, .restoring)
     }
 
+    func testRunningTheConfigurationAfterThePauseVerifiesTheFrameAgain() {
+        // Pausing the camera counts as an interruption. Continuing later runs the configuration.
+        var machine = heldMachine()
+        _ = machine.handle(.interrupted, at: 5)
+        _ = machine.handle(.configurationChanged(hasMarker: true), at: 600)
+        XCTAssertEqual(machine.state, .restoring)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            _ = machine.handle(reading(onOrigin), at: 600.1 + Double(index) * 0.02)
+        }
+        XCTAssertEqual(machine.state, .held)
+    }
+
+    func testTheTimeLimitRunsAgainAfterTheConfigurationWasRunAfterAPause() {
+        var machine = heldMachine()
+        _ = machine.handle(.interrupted, at: 5)
+        _ = machine.handle(.configurationChanged(hasMarker: true), at: 600)
+        _ = machine.handle(.timePassed, at: 600 + WorldFrameConstants.restoreTimeLimitSeconds + 0.1)
+        XCTAssertEqual(machine.state, .lost)
+    }
+
     func testLostStaysLostUntilTheConfigurationIsRunAgain() {
         var machine = heldMachine()
         _ = machine.handle(.configurationChanged(hasMarker: false), at: 1)

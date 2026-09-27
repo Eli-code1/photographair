@@ -13,6 +13,8 @@ struct ScanCompleteView: View {
     /// The search line is shown only while automatic HVAC detection is switched on, so the screen never claims a search that is not happening.
     let searchesForHVAC: Bool
     let onContinue: () -> Void
+    /// Chosen on a scan whose room model may not line up. Recorded with the room.
+    let onContinueAnyway: () -> Void
     let onScanAgain: () -> Void
     let onClose: () -> Void
 
@@ -53,7 +55,7 @@ struct ScanCompleteView: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .accessibilityIdentifier("scan.scanAgainButton")
-                    Button("Continue Anyway", action: onContinue)
+                    Button("Continue Anyway", action: onContinueAnyway)
                         .accessibilityIdentifier("scan.continueAnywayButton")
                 } else {
                     Button("Continue to Annotation", action: onContinue)
@@ -133,11 +135,11 @@ struct ScanFailureView: View {
 }
 
 #Preview("Complete") {
-    ScanCompleteView(warnings: [], alignment: .aligned, searchesForHVAC: true, onContinue: {}, onScanAgain: {}, onClose: {})
+    ScanCompleteView(warnings: [], alignment: .aligned, searchesForHVAC: true, onContinue: {}, onContinueAnyway: {}, onScanAgain: {}, onClose: {})
 }
 
 #Preview("Room model may not line up") {
-    ScanCompleteView(warnings: [], alignment: .suspect, searchesForHVAC: false, onContinue: {}, onScanAgain: {}, onClose: {})
+    ScanCompleteView(warnings: [], alignment: .suspect, searchesForHVAC: false, onContinue: {}, onContinueAnyway: {}, onScanAgain: {}, onClose: {})
 }
 
 #Preview("Rescan blocked") {

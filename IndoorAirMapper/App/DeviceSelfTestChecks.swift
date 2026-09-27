@@ -10,8 +10,8 @@ extension DeviceSelfTest {
     /// The direct proof (`motionProof`) needs the camera to be away from the world origin: then a
     /// kept frame still reports the camera at that place, and a frame that was set up again
     /// reports it back on the origin. The self test moves the origin away from the iPad for this
-    /// reason. With `-selfTestKeepOrigin` on an iPad that nobody moves, only indirect evidence is
-    /// left: tracking never restarted, and the probe anchor is still in its place.
+    /// reason when `-selfTestShiftOrigin` is passed. Without it, on an iPad that nobody moves,
+    /// only indirect evidence is left: tracking never restarted, and the probe anchor is still in its place.
     func reportSessionAfterScan(session: ARSession, endState: ScanEndState) async {
         let lastTimestampBefore = endState.sample?.timestamp ?? 0
         let stillRunning = await wait(upTo: 5) {
@@ -55,7 +55,16 @@ extension DeviceSelfTest {
             "\($0.verdict.rawValue) agreeing=\($0.agreeingCount)/\($0.sampleCount) "
                 + "medianMeters=\(SelfTestText.describe($0.medianDistanceMeters.map { Float($0) }))"
         } ?? "notChecked"
-        emit("scanAlignment appVerdict=\(appVerdict)")
+        emit("scanAlignment appVerdict=\(appVerdict) placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
+        if completion.blocksPlacement {
+            // What the "Continue Anyway" button does.
+            await scan.model.continueAnyway()
+            let url = await store.artifactURL(.scanAlignment, projectID: scan.projectID, roomID: scan.model.roomID)
+            let stored = url.flatMap { try? Data(contentsOf: $0) }
+                .flatMap { try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: $0) }
+            emit("continueAnyway storedUserOverride=\(stored.map { String($0.userOverride) } ?? "unreadable") "
+                + "placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
+        }
 
         let loaded = try? await store.loadGeometry(projectID: scan.projectID, roomID: scan.model.roomID)
         guard let geometry = loaded, !geometry.surfaces.isEmpty else {
