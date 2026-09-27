@@ -89,7 +89,9 @@ enum ExportReadme {
               manualEntry          Typed in by the user.
               fixture              Demonstration data, not from a real room.
             classificationMethod   How the type was decided.
-              userConfirmed        Suggested by the app and confirmed by the user.
+              userConfirmed        Found by the app; the user chose the type.
+              aiSuggestedUserConfirmed  The type was suggested by software (see typeSuggestion)
+                                   and the user kept it.
               userEntered          Chosen by the user.
               unclassified         Not classified.
             detectionMethod        How the feature was found.
@@ -102,6 +104,16 @@ enum ExportReadme {
                                    It is not a probability.
                                    Every automatically found vent was confirmed by a person before
                                    it was saved. null for vents added manually.
+            typeSuggestion         For HVAC features found automatically: the vent type the app
+                                   suggested when the feature was confirmed, or null when no
+                                   suggestion was shown.
+                                   The type was suggested by software and confirmed or changed by a person.
+                                   The suggestion is not a measurement. suggestedType and likelihood (likelyVent, unsure,
+                                   unlikelyVent) are what the software proposed; confidence is
+                                   low, medium, or high, never a probability; source is rules
+                                   (built-in rules) or appleIntelligence (the Apple Intelligence
+                                   model on the iPad); acceptedByUser is true when the person kept
+                                   the suggested type. The saved type is always the person's choice.
             estimated              true when the value is an estimate rather than an observation.
             trackingQualityAtPlacement  AR tracking quality when the position was taken: normal,
                                    limited, notAvailable, or unknown.

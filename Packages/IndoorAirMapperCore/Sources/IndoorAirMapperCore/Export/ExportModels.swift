@@ -123,6 +123,9 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     public var createdAt: Date
     public var updatedAt: Date
     public var provenance: AnnotationProvenance
+    /// The software suggestion shown when the vent was confirmed. Written as an explicit null when
+    /// there was none. It is not a measurement: the saved `type` is what the person chose.
+    public var typeSuggestion: VentTypeSuggestionRecord?
 
     init(_ hvac: HVACAnnotation) {
         id = hvac.id
@@ -142,6 +145,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         createdAt = hvac.createdAt
         updatedAt = hvac.updatedAt
         provenance = hvac.provenance
+        typeSuggestion = hvac.typeSuggestion
     }
 
     /// A manual vent was not scored, so a stray score on it is ignored rather than exported.
@@ -152,7 +156,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, type, position, transform, widthMeters, heightMeters, areaSquareMeters, surfaceNormal, direction
-        case dischargePattern, detectionMethod, detectionConfidence, userConfirmed, notes, createdAt, updatedAt, provenance
+        case dischargePattern, detectionMethod, detectionConfidence, userConfirmed, notes, createdAt, updatedAt, provenance, typeSuggestion
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -174,6 +178,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(updatedAt, forKey: .updatedAt)
         try container.encode(provenance, forKey: .provenance)
+        try container.encode(typeSuggestion, forKey: .typeSuggestion)
     }
 }
 

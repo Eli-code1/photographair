@@ -38,6 +38,10 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
     public var measuredFlowCFM: Double?
     public var temperatureCelsius: Double?
     public var pressurePascals: Double?
+    /// The type suggestion shown when an automatic candidate was confirmed, nil for vents confirmed
+    /// without one and for every file written before suggestions existed (optional, so old files
+    /// still decode).
+    public var typeSuggestion: VentTypeSuggestionRecord?
 
     public init(
         id: UUID = UUID(),
@@ -58,7 +62,8 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         measuredVelocityMetersPerSecond: Double? = nil,
         measuredFlowCFM: Double? = nil,
         temperatureCelsius: Double? = nil,
-        pressurePascals: Double? = nil
+        pressurePascals: Double? = nil,
+        typeSuggestion: VentTypeSuggestionRecord? = nil
     ) {
         self.id = id
         self.type = type
@@ -79,6 +84,7 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         self.measuredFlowCFM = measuredFlowCFM
         self.temperatureCelsius = temperatureCelsius
         self.pressurePascals = pressurePascals
+        self.typeSuggestion = typeSuggestion
     }
 
     /// Width times height when both exist.

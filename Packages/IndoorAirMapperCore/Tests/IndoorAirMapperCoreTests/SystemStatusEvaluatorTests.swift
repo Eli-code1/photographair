@@ -145,3 +145,25 @@ final class SystemStatusEvaluatorTests: XCTestCase {
         }
     }
 }
+
+final class SystemStatusVentSuggestionRowTests: XCTestCase {
+    private func input(ventDetail: String?) -> SystemStatusInput {
+        SystemStatusInput(
+            isLiDARSupported: true, cameraPermission: .authorized, sceneReconstructionSupported: true,
+            freeBytes: 10_000_000_000, storageWritable: .writable, storageWarning: nil,
+            automaticHVACEnabled: true, airflowEnabled: true, ventTypeSuggestionDetail: ventDetail
+        )
+    }
+
+    func testRowShowsTheAvailabilityDescription() throws {
+        let detail = VentSuggestionText.availability(.deviceNotEligible)
+        let row = try XCTUnwrap(SystemStatusEvaluator.evaluate(input(ventDetail: detail)).first { $0.id == "ventTypeSuggestions" })
+        XCTAssertEqual(row.title, "Vent type suggestions")
+        XCTAssertEqual(row.detail, detail)
+        XCTAssertEqual(row.level, .ok)
+    }
+
+    func testNoRowWithoutADetail() {
+        XCTAssertFalse(SystemStatusEvaluator.evaluate(input(ventDetail: nil)).contains { $0.id == "ventTypeSuggestions" })
+    }
+}

@@ -20,7 +20,7 @@ extension FeatureFlagSnapshot: Codable {
     }
 
     private enum FlagsCodingKeys: String, CodingKey {
-        case automaticHVACDetection, qualitativeAirflow, airflowStreamlines, hvacTrainingDataCapture, worldMapPersistence
+        case automaticHVACDetection, qualitativeAirflow, airflowStreamlines, hvacTrainingDataCapture, worldMapPersistence, ventTypeSuggestion
     }
 
     /// A missing individual flag inside `flags`, or a missing `developerDiagnostics`, falls back to
@@ -47,6 +47,7 @@ extension FeatureFlagSnapshot: Codable {
         flags.airflowStreamlines = try flagsContainer.decodeIfPresent(Bool.self, forKey: .airflowStreamlines) ?? flags.airflowStreamlines
         flags.hvacTrainingDataCapture = try flagsContainer.decodeIfPresent(Bool.self, forKey: .hvacTrainingDataCapture) ?? flags.hvacTrainingDataCapture
         flags.worldMapPersistence = try flagsContainer.decodeIfPresent(Bool.self, forKey: .worldMapPersistence) ?? flags.worldMapPersistence
+        flags.ventTypeSuggestion = try flagsContainer.decodeIfPresent(Bool.self, forKey: .ventTypeSuggestion) ?? flags.ventTypeSuggestion
         self.flags = flags
         self.developerDiagnostics = try container.decodeIfPresent(Bool.self, forKey: .developerDiagnostics) ?? false
     }
@@ -60,6 +61,7 @@ extension FeatureFlagSnapshot: Codable {
         try flagsContainer.encode(flags.airflowStreamlines, forKey: .airflowStreamlines)
         try flagsContainer.encode(flags.hvacTrainingDataCapture, forKey: .hvacTrainingDataCapture)
         try flagsContainer.encode(flags.worldMapPersistence, forKey: .worldMapPersistence)
+        try flagsContainer.encode(flags.ventTypeSuggestion, forKey: .ventTypeSuggestion)
         try container.encode(developerDiagnostics, forKey: .developerDiagnostics)
     }
 }
