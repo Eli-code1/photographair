@@ -12,6 +12,13 @@ struct RaycastHit {
     let trackingQuality: TrackingQuality
 }
 
+/// Positions for the scan alignment check. Separate from `Raycasting`, because the check must
+/// be able to determine positions while placing is still locked.
+protocol ScanSampling {
+    /// Nil when nothing was hit or when no position can be trusted right now.
+    @MainActor func alignmentSample(normalizedImagePoint: CGPoint) -> ScanAlignmentSample?
+}
+
 protocol Raycasting {
     /// `normalizedImagePoint` is in the captured camera image: (0,0) is the upper left corner and
     /// (1,1) is the lower right corner, the same convention as `ARFrame.raycastQuery`.
@@ -20,7 +27,7 @@ protocol Raycasting {
 }
 
 @MainActor
-final class RaycastService: Raycasting {
+final class RaycastService: Raycasting, ScanSampling {
     private let sessionManager: ARSessionManager
 
     init(sessionManager: ARSessionManager) {
@@ -28,14 +35,28 @@ final class RaycastService: Raycasting {
     }
 
     func raycast(normalizedImagePoint: CGPoint) -> Result<RaycastHit, PlacementError> {
-        // Read once, so the quality that is recorded is the one the decision was made with.
-        let tracking = sessionManager.trackingCondition
-        guard sessionManager.isPlacementAllowed else {
+        raycast(normalizedImagePoint: normalizedImagePoint) { sessionManager.isPlacementAllowed(tracking: $0) }
+    }
+
+    func alignmentSample(normalizedImagePoint: CGPoint) -> ScanAlignmentSample? {
+        let result = raycast(normalizedImagePoint: normalizedImagePoint) { sessionManager.isSamplingAllowed(tracking: $0) }
+        guard case .success(let hit) = result else { return nil }
+        return ScanAlignmentSample(position: hit.position, normal: hit.normal)
+    }
+
+    /// The frame is read once. The tracking condition of that frame decides whether a position
+    /// may be determined, the raycast starts from that frame, and the quality recorded in the
+    /// hit is the one of that frame. The frame is released on return (spec §150).
+    private func raycast(
+        normalizedImagePoint: CGPoint,
+        isAllowed: (TrackingCondition) -> Bool
+    ) -> Result<RaycastHit, PlacementError> {
+        guard let frame = sessionManager.currentFrameWhileRunning else {
             return .failure(.trackingTooPoor)
         }
-        // The frame is used only inside this function and released on return (spec §150).
-        guard let frame = sessionManager.currentFrame else {
-            return .failure(.raycastMissed)
+        let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
+        guard isAllowed(tracking) else {
+            return .failure(.trackingTooPoor)
         }
         // On a LiDAR iPad `.estimatedPlane` is answered from the depth data, so it also hits
         // surfaces that plane detection has not outlined yet, such as a ceiling vent or a shelf.

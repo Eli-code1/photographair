@@ -59,12 +59,13 @@ struct ScanFlowView: View {
         case .rescanBlocked:
             ScanRescanBlockedView(
                 onScanAsNewRoom: { Task { await model.scanAsNewRoom() } },
-                onCancel: { dismiss() }
+                onCancel: { leave(model) }
             )
         case .guidance:
             ScanGuidanceView(
+                note: model.replacesExistingScan ? ScanFlowModel.replacesScanNote : nil,
                 onStart: { Task { await model.start() } },
-                onCancel: { dismiss() }
+                onCancel: { leave(model) }
             )
         case .starting, .capturing, .processing:
             ScanCaptureView(
@@ -73,22 +74,22 @@ struct ScanFlowView: View {
                 isFinishAllowed: { model.isFinishAllowed(at: $0) },
                 trackingMessage: environment.arSessionManager.trackingMessage,
                 finishHint: { model.finishHint(at: $0) },
-                onCancel: {
-                    model.cancel()
-                    dismiss()
-                },
+                onCancel: { leave(model) },
                 onFinish: { model.finish() }
             )
         case .complete(let completion):
             ScanCompleteView(
                 warnings: completion.warnings,
-                alignment: completion.alignment?.verdict,
+                verdict: completion.verdict,
+                choiceError: completion.choiceError,
                 searchesForHVAC: model.searchesForHVAC,
                 onContinue: { isShowingAnnotation = true },
-                onContinueAnyway: {
+                onContinueWithChoice: {
                     Task {
-                        await model.continueAnyway()
-                        isShowingAnnotation = true
+                        // Annotation opens only when the choice is in the file.
+                        if await model.recordChoiceToContinue() {
+                            isShowingAnnotation = true
+                        }
                     }
                 },
                 onScanAgain: { model.scanAgain() },
@@ -103,6 +104,13 @@ struct ScanFlowView: View {
             // The flow is being dismissed. Nothing is left to show.
             Color.clear
         }
+    }
+
+    /// Every way out of the flow before the scan is saved goes through the model, so the
+    /// session is released when it has to be.
+    private func leave(_ model: ScanFlowModel) {
+        model.cancel()
+        dismiss()
     }
 
     /// Nobody touches the screen while walking around a room. Without this the iPad would dim and

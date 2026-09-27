@@ -7,6 +7,13 @@ import IndoorAirMapperCore
 @MainActor
 enum HVACCandidateSeeder {
     static let launchArgument = "-seedHVACCandidates"
+    /// Also seeds a scan-alignment.json that says "suspect" without the user's override, so the
+    /// review screen's warning and disabled Confirm can be tested. Without it the seed says "aligned".
+    static let suspectAlignmentArgument = "-seedSuspectAlignment"
+
+    /// The in-memory store used by UI tests cannot hand a file back (it has no file URLs), so the
+    /// seeded alignment document is also kept here for the review screen. Debug builds only.
+    private(set) static var alignmentDocuments: [UUID: ScanAlignmentDocument] = [:]
 
     static func seedIfRequested(arguments: [String], environment: AppEnvironment) async {
         guard arguments.contains(launchArgument) else { return }
@@ -19,8 +26,15 @@ enum HVACCandidateSeeder {
             }
             let document = HVACCandidatesDocument.demo(roomID: room.id)
             try await store.saveArtifact(JSONCoding.encoder().encode(document), kind: .hvacCandidates, projectID: project.id, roomID: room.id)
-            // The in-memory store used by UI tests cannot hand the file back (it has no file URLs),
-            // so the pipeline also carries the candidates for this session.
+            let isSuspect = arguments.contains(suspectAlignmentArgument)
+            let alignment = ScanAlignmentDocument(
+                roomID: room.id,
+                checkedAt: Date(),
+                result: ScanAlignmentResult(sampleCount: 20, agreeingCount: isSuspect ? 2 : 18, ignoredSampleCount: 0, medianDistanceMeters: isSuspect ? 0.9 : 0.02, verdict: isSuspect ? .suspect : .aligned)
+            )
+            try await store.saveArtifact(JSONCoding.encoder().encode(alignment), kind: .scanAlignment, projectID: project.id, roomID: room.id)
+            alignmentDocuments[room.id] = alignment
+            // For the same reason the pipeline also carries the candidates for this session.
             environment.hvacPipeline.memory[room.id] = HVACDetectionPipeline.RoomMemory(
                 tracker: HVACCandidateTracker(),
                 carried: document.candidates

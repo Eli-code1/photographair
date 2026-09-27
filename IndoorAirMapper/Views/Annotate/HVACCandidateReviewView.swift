@@ -73,7 +73,7 @@ struct HVACCandidateReviewView: View {
     private var content: some View {
         if let model, model.state != .loading {
             List {
-                if model.alignmentIsSuspect {
+                if model.alignmentWarningIsShown {
                     Section {
                         Label(HVACCandidateText.alignmentWarning, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange)

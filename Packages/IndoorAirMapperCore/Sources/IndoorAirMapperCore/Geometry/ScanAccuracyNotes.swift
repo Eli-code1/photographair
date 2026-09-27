@@ -1,0 +1,48 @@
+import Foundation
+
+/// What readers of an export must know about how exact the stored positions are.
+/// The numbers come from the constants, so the text cannot drift away from the code.
+public enum ScanAccuracyNotes {
+    static let exampleDistancesMeters: [Float] = [4, 8]
+
+    /// Plain text for the README of an export, and the same text as in docs/AR-SESSION-RULES.md.
+    public static func exportReadmeSection() -> String {
+        let position = centimeters(WorldFrameConstants.heldTriggerPositionMeters)
+        let yaw = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), WorldFrameConstants.heldTriggerYawDegrees)
+        let examples = exampleDistancesMeters.map { distance in
+            let error = WorldFrameConstants.worstCasePositionErrorMeters(atDistanceFromOrigin: distance)
+            return "\(centimeters(error)) cm at \(Int(distance)) m"
+        }.joined(separator: ", ")
+        let tolerance = Int((ScanAlignmentConstants.toleranceMeters * 100).rounded())
+        let fraction = Int((ScanAlignmentConstants.minimumAgreeingFraction * 100).rounded())
+
+        return """
+        Position accuracy
+
+        Positions of samplers, vents, measurements, and reference points were determined by LiDAR \
+        raycasts in the coordinate frame of the room scan. They are estimates, not survey measurements.
+
+        While annotations are placed, the app keeps the coordinate frame on the frame of the scan. \
+        It corrects the frame when it is off by more than \(position) cm or \(yaw) degrees about the vertical \
+        axis. Smaller differences are not corrected. So a position can be off by up to \(position) cm plus \
+        the distance from the origin of the scan times the tangent of \(yaw) degrees: \(examples) \
+        from the origin. The origin of the scan is where the iPad was when the scan started. \
+        The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
+
+        After every scan the app checks whether the room model lines up with positions from the \
+        camera: raycast samples on walls must lie within \(tolerance) cm of a wall, door, window, or \
+        opening of the room model, and at least \(fraction) percent of them must. The result is in \
+        scan-alignment.json of each room. Read it before trusting positions relative to the room model:
+
+        verdict "aligned": the room model and the positions line up.
+        verdict "suspect" with userOverride true: the check failed and the user continued anyway. \
+        Positions may not line up with the room model.
+        verdict "insufficientData" with acknowledgedUnchecked true: the check could not be made and \
+        the user continued. Whether positions line up with the room model is not known.
+        """
+    }
+
+    private static func centimeters(_ meters: Float) -> Int {
+        Int((meters * 100).rounded())
+    }
+}

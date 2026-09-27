@@ -117,6 +117,70 @@ extension DeviceSelfTest {
             + "originalAnnotationsKept=\(annotations.referencePoints.count == 1)")
     }
 
+    // MARK: - Scanning a scanned room again
+
+    /// A scanned room without annotations is scanned again in place. The files of the first scan
+    /// must be gone and the room must say "not scanned" as soon as the second capture runs,
+    /// so a scan that is cancelled or fails leaves a consistent room.
+    func runRescan() async throws {
+        let project = try await makeProject()
+        let first = try await scanRoom(named: "Rescanned Room", in: project, captureSeconds: Self.shortCaptureSeconds)
+        await reportResult(of: first)
+        let roomID = first.model.roomID
+        guard case .complete = first.model.phase else {
+            throw SelfTestFailure("the first scan did not complete")
+        }
+
+        first.model.scanAgain()
+        emit("scanAgain phase=\(SelfTestText.describe(first.model.phase)) replacesExistingScan=\(first.model.replacesExistingScan)")
+        await first.model.start()
+        guard first.model.phase == .capturing else {
+            throw SelfTestFailure("the second capture did not start, phase=\(SelfTestText.describe(first.model.phase))")
+        }
+        _ = await wait(upTo: 10) { first.model.captureHasStarted }
+        try await Task.sleep(for: .seconds(3))
+        emit("secondCaptureRunning")
+        await reportFiles(projectID: project.id, roomID: roomID)
+        let during = try await store.loadRoom(projectID: project.id, roomID: roomID)
+        let geometry = try await store.loadGeometry(projectID: project.id, roomID: roomID)
+        emit("roomDuringSecondCapture scanStatus=\(during.scanStatus.rawValue) geometrySource=\(during.geometrySource?.rawValue ?? "none") "
+            + "scanCompletedAtSet=\(during.scanCompletedAt != nil) hasGeometry=\(geometry != nil)")
+
+        first.model.cancel()
+        try await Task.sleep(for: .seconds(1))
+        let after = try await store.loadRoom(projectID: project.id, roomID: roomID)
+        emit("afterCancelOfRescan phase=\(SelfTestText.describe(first.model.phase)) scanStatus=\(after.scanStatus.rawValue) "
+            + "activeRoomReleased=\(environment.arSessionManager.activeRoomID == nil)")
+        await reportFiles(projectID: project.id, roomID: roomID)
+    }
+
+    /// "Scan Again" and then Cancel on the guidance screen. The session still holds the frame
+    /// of the scan that was not accepted, so it must be released and nothing may be placed.
+    func runScanAgainLeave() async throws {
+        let manager = environment.arSessionManager
+        let project = try await makeProject()
+        let scan = try await scanRoom(named: "Scan Again Room", in: project, captureSeconds: Self.shortCaptureSeconds)
+        await reportResult(of: scan)
+        guard case .complete(let completion) = scan.model.phase else {
+            throw SelfTestFailure("the scan did not complete")
+        }
+        emit("afterScan verdict=\(completion.verdict?.rawValue ?? "notSaved") placementLocked=\(completion.placementBlockMessage != nil) "
+            + "placementAllowed=\(manager.isPlacementAllowed)")
+
+        scan.model.scanAgain()
+        emit("afterScanAgain phase=\(SelfTestText.describe(scan.model.phase)) "
+            + "placementLockKept=\((manager.placementBlockMessage != nil) == (completion.placementBlockMessage != nil)) "
+            + "placementAllowed=\(manager.isPlacementAllowed)")
+
+        scan.model.cancel()
+        emit("afterLeavingFromGuidance phase=\(SelfTestText.describe(scan.model.phase)) "
+            + "activeRoomReleased=\(manager.activeRoomID == nil) worldFrameState=\(manager.worldFrameState.rawValue) "
+            + "placementAllowed=\(manager.isPlacementAllowed)")
+        let stored = await gate.storedDocument(projectID: project.id, roomID: scan.model.roomID)
+        emit("storedAlignment verdict=\(stored?.result.verdict.rawValue ?? "none") userOverride=\(stored.map { String($0.userOverride) } ?? "none") "
+            + "acknowledgedUnchecked=\(stored.map { String($0.acknowledgedUnchecked) } ?? "none")")
+    }
+
     // MARK: - Reading the last scan back
 
     /// Run on a fresh launch after `scan`. Nothing is kept in memory between launches, so
@@ -154,7 +218,10 @@ extension DeviceSelfTest {
             return
         }
         emit("storedAlignment schemaVersion=\(document.schemaVersion) roomMatches=\(document.roomID == roomID) "
-            + "verdict=\(document.result.verdict.rawValue) agreeing=\(document.result.agreeingCount)/\(document.result.sampleCount)")
+            + "verdict=\(document.result.verdict.rawValue) agreeing=\(document.result.agreeingCount)/\(document.result.sampleCount) "
+            + "ignoredSamples=\(document.result.ignoredSampleCount) userOverride=\(document.userOverride) "
+            + "acknowledgedUnchecked=\(document.acknowledgedUnchecked) notChecked=\(document.notChecked?.rawValue ?? "no") "
+            + "allowsPlacement=\(document.allowsPlacement)")
     }
 
     /// Decodes captured-room.json with RoomPlan again and converts it, to show the file is complete.

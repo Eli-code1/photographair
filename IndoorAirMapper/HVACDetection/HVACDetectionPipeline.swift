@@ -126,8 +126,15 @@ final class HVACDetectionPipeline {
         let needsSetup = isNewScan || memory[room.roomID] == nil
         if needsSetup {
             memory[room.roomID] = nil
-            // A new scan must replace the file of an earlier scan even when it finds nothing.
-            saveSchedule.markChanged()
+        }
+        if isNewScan {
+            // The scan flow deletes the previous scan's hvac-candidates.json when the capture
+            // really starts. A save of the previous run can still be in flight here, so this
+            // pipeline deletes the file too, queued behind that save, so the old list cannot land
+            // after the scan flow's delete. The first write of the new scan needs a processed
+            // frame, and frames are processed only while placing is allowed, which is never the
+            // case before the new scan's alignment check, long after the capture started.
+            enqueueDeleteOfSavedCandidates(of: room)
         }
         stableCandidates = memory[room.roomID]?.published ?? []
         isRunning = true

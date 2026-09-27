@@ -18,10 +18,11 @@ final class HVACCandidateReviewModel {
     let roomID: UUID
     private(set) var state: LoadState = .loading
     private(set) var list = HVACCandidateList(likely: [], lessLikely: [])
-    /// The alignment check of the scan said the room model may not line up with the camera view.
-    private(set) var alignmentIsSuspect = false
-    /// True while that verdict stands and the user has not chosen "Continue Anyway" for the scan.
-    private(set) var confirmIsBlocked = false
+    /// The room's scan-alignment.json does not allow placing: the room model may not line up with
+    /// the camera view, or it could not be checked, and the user has not chosen to continue.
+    private(set) var alignmentWarningIsShown = false
+    /// Confirm is enabled exactly when the room's alignment document allows placing.
+    private(set) var confirmIsBlocked = true
     /// The candidate whose confirm or reject is being saved, so its buttons cannot be tapped twice.
     private(set) var savingCandidateID: UUID?
     var errorMessage: String?
@@ -57,8 +58,11 @@ final class HVACCandidateReviewModel {
             let alignment = await loadAlignment()
             spatialContext = geometry?.spatialContext ?? RoomSpatialContext()
             list = HVACCandidateListBuilder.build(candidates: candidates, context: spatialContext)
-            alignmentIsSuspect = alignment?.result.verdict == .suspect
-            confirmIsBlocked = alignment?.blocksPlacement ?? false
+            // A room without scan-alignment.json never allows placing (docs/AR-SESSION-RULES.md
+            // rule 5), and a confirmed candidate is a placed annotation.
+            let allowsPlacement = alignment?.allowsPlacement ?? false
+            alignmentWarningIsShown = !allowsPlacement && !candidates.isEmpty
+            confirmIsBlocked = !allowsPlacement
             state = .loaded
         } catch {
             AppLog.hvac.error("HVAC candidates could not be loaded: \(String(describing: error), privacy: .public)")
@@ -116,9 +120,15 @@ final class HVACCandidateReviewModel {
         list = HVACCandidateListBuilder.build(candidates: remaining, context: spatialContext)
     }
 
+    /// Nil when there is no readable document for this room, which never allows placing.
     private func loadAlignment() async -> ScanAlignmentDocument? {
+        #if DEBUG
+        if let seeded = HVACCandidateSeeder.alignmentDocuments[roomID] { return seeded }
+        #endif
         guard let url = await store.artifactURL(.scanAlignment, projectID: projectID, roomID: roomID),
-              let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data)
+              let data = try? Data(contentsOf: url),
+              let document = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data),
+              document.roomID == roomID else { return nil }
+        return document
     }
 }

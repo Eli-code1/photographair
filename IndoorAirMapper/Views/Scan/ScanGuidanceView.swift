@@ -15,6 +15,8 @@ struct ScanGuidanceView: View {
         "Keep the room reasonably well lit.",
     ]
 
+    /// Shown under the tips, for example that the new scan replaces the current one.
+    var note: String?
     let onStart: () -> Void
     let onCancel: () -> Void
 
@@ -32,6 +34,13 @@ struct ScanGuidanceView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("scan.guidanceText")
+
+            if let note {
+                Text(note)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("scan.guidanceNote")
+            }
 
             VStack(spacing: 12) {
                 Button("Start", action: onStart)

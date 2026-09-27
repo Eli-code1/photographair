@@ -45,7 +45,6 @@ struct ScanResultSaver: Sendable {
         case .roomPlan(let room, let rawData):
             return try await save(room: room, rawData: rawData, projectID: projectID, roomID: roomID, capturedAt: capturedAt)
         case .fixture(let geometry):
-            try await deletePreviousScan(projectID: projectID, roomID: roomID)
             try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
             let record = try await markComplete(geometry: geometry, projectID: projectID, roomID: roomID, completedAt: capturedAt)
             return ScanSaveSummary(
@@ -70,7 +69,6 @@ struct ScanResultSaver: Sendable {
         // Order: the processed room and the app's own geometry come first because the rest of the
         // app needs them. The raw scan and the USDZ model are the two steps that may fail without
         // failing the scan, so they come after the room is already safely recorded.
-        try await deletePreviousScan(projectID: projectID, roomID: roomID)
         let capturedRoomBytes = try await saveCapturedRoom(room, projectID: projectID, roomID: roomID)
 
         let geometry = RoomGeometryConverter.convert(room, capturedAt: capturedAt)
@@ -103,14 +101,25 @@ struct ScanResultSaver: Sendable {
     /// Everything a scan produces, in the coordinate frame of that scan.
     static let scanArtifacts: [RoomArtifact] = [.capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates]
 
-    /// A new scan has a new coordinate frame. Files of the previous scan of this room must not
-    /// survive next to the new ones: if, for example, the new USDZ export failed, the old
-    /// room.usdz would be exported as if it belonged to the new scan.
-    private func deletePreviousScan(projectID: UUID, roomID: UUID) async throws {
+    /// Call when a new capture has really started. A new scan has a new coordinate frame, so
+    /// the files of the previous scan of this room are removed and the room record says
+    /// "not scanned" until the new scan is saved. If the new scan fails or is cancelled later,
+    /// the room is a consistent room without a scan, never a mix of two scans.
+    ///
+    /// This happens at the start and not when the scan is saved, because the HVAC pipeline
+    /// writes hvac-candidates.json DURING the capture. Deleting at the end would delete the
+    /// candidates of the new scan.
+    @concurrent
+    func beginNewScan(projectID: UUID, roomID: UUID, at date: Date) async throws {
         for kind in Self.scanArtifacts {
             try await store.deleteArtifact(kind, projectID: projectID, roomID: roomID)
         }
         try await store.deleteGeometry(projectID: projectID, roomID: roomID)
+        let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
+        if let reset = ScanRules.roomRecordForNewScan(room, at: date) {
+            try await store.saveRoom(reset)
+            AppLog.scan.info("Previous scan of the room removed, the room is marked as not scanned")
+        }
     }
 
     /// RoomPlan's own types are written with a plain JSONEncoder, exactly as Apple's format defines

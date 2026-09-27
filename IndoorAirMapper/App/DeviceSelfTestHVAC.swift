@@ -27,12 +27,12 @@ extension DeviceSelfTest {
         guard case .complete(let completion) = scan.model.phase else {
             throw SelfTestFailure("scan did not complete, phase=\(SelfTestText.describe(scan.model.phase))")
         }
-        emit("hvac scanComplete alignment=\(completion.alignment?.verdict.rawValue ?? "none") blocksPlacement=\(completion.blocksPlacement)")
-        if completion.blocksPlacement {
+        emit("hvac scanComplete alignment=\(completion.verdict?.rawValue ?? "none") placementBlocked=\(completion.placementBlockMessage != nil)")
+        if completion.placementBlockMessage != nil {
             // Placement stays blocked otherwise, and the pipeline would rightly skip every frame.
             // This is the same choice a researcher can make on the completion screen.
-            await scan.model.continueAnyway()
-            emit("hvac continueAnyway placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
+            let recorded = await scan.model.recordChoiceToContinue()
+            emit("hvac continueChosen recorded=\(recorded) placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
         }
         if !pipeline.isRunning {
             pipeline.resume(projectID: project.id, roomID: roomID)

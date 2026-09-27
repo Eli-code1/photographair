@@ -9,6 +9,8 @@
 //   twoRooms        a second room is scanned on the same session after the first one was closed
 //   cancel          a scan is cancelled
 //   rescanGuard     a room with an annotation is not scanned again, a new room is created instead
+//   rescan          a scanned room is scanned again in place: the old files go when the capture starts
+//   scanAgainLeave  "Scan Again" on the completion screen, then Cancel: nothing may be placed
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //   hvac            one short scan, then 60 seconds of automatic HVAC detection (DeviceSelfTestHVAC.swift)
 //
@@ -43,7 +45,7 @@ final class DeviceSelfTest {
     static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
-        case scan, twoRooms, cancel, rescanGuard, verifyLastScan, hvac
+        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, verifyLastScan, hvac
     }
 
     static let captureSeconds = 15.0
@@ -66,8 +68,8 @@ final class DeviceSelfTest {
         var probeID: UUID
         /// Largest distance of the camera from the world origin seen during the capture.
         var farthestCameraDistance: Float
-        /// Raycast hits taken while RoomPlan was still capturing.
-        var hitsDuringCapture: [SIMD3<Float>]
+        /// The samples for the alignment check that the app took while RoomPlan was capturing.
+        var samplesDuringCapture: [ScanAlignmentSample]
     }
 
     struct FinishedScan {
@@ -83,6 +85,15 @@ final class DeviceSelfTest {
 
     var store: any ProjectStoring {
         environment.projectStore
+    }
+
+    /// The same gate the scan flow uses, for samples and for reading the stored result.
+    var gate: ScanAlignmentGate {
+        ScanAlignmentGate(
+            store: store,
+            sessionManager: environment.arSessionManager,
+            sampler: RaycastService(sessionManager: environment.arSessionManager)
+        )
     }
 
     private init(mode: Mode, environment: AppEnvironment) {
@@ -119,6 +130,8 @@ final class DeviceSelfTest {
             case .twoRooms: try await runTwoRooms()
             case .cancel: try await runCancel()
             case .rescanGuard: try await runRescanGuard()
+            case .rescan: try await runRescan()
+            case .scanAgainLeave: try await runScanAgainLeave()
             case .verifyLastScan: try await runVerifyLastScan()
             case .hvac: try await runHVAC()
             }
@@ -295,7 +308,7 @@ final class DeviceSelfTest {
             sessionIdentifier: session.identifier,
             probeID: probe.identifier,
             farthestCameraDistance: farthest,
-            hitsDuringCapture: ScanFlowModel.sampleHits(using: environment.raycaster)
+            samplesDuringCapture: model.samplesDuringCapture
         )
         emit("beforeStop \(endState.sample?.summary ?? "noFrame")")
         emit("roomPlanConfiguration \(SelfTestText.describe(session.configuration))")
@@ -340,8 +353,10 @@ final class DeviceSelfTest {
             }
             try await Task.sleep(for: .milliseconds(50))
         }
+        let vertical = model.samplesDuringCapture.filter { $0.isOnVerticalSurface == true }.count
         emit("captureObserved seconds=\(Int(Date().timeIntervalSince(start))) distinctFrames=\(timestamps.count) "
-            + "farthestCameraDistanceFromOrigin=\(SelfTestText.describe(farthest))")
+            + "farthestCameraDistanceFromOrigin=\(SelfTestText.describe(farthest)) "
+            + "alignmentSamples=\(model.samplesDuringCapture.count) onVerticalSurfaces=\(vertical)")
         return farthest
     }
 

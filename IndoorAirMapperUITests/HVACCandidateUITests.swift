@@ -11,9 +11,11 @@ final class HVACCandidateUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func openReview(seedingCandidates: Bool) -> XCUIApplication {
+    private func openReview(seedingCandidates: Bool, suspectAlignment: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + (seedingCandidates ? ["-seedHVACCandidates"] : [])
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+            + (seedingCandidates ? ["-seedHVACCandidates"] : [])
+            + (suspectAlignment ? ["-seedSuspectAlignment"] : [])
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitForExistence(timeout: 10))
@@ -87,6 +89,16 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Use Annotate in AR to place a vent by hand."].waitForExistence(timeout: 5))
         app.alerts.buttons["OK"].tap()
         XCTAssertFalse(app.navigationBars["HVAC Features"].waitForExistence(timeout: 2))
+    }
+
+    /// A scan whose room model may not line up (and no "Continue Anyway"): warning, no Confirm, Reject still works.
+    func testSuspectAlignmentShowsWarningAndDisablesConfirm() {
+        let app = openReview(seedingCandidates: true, suspectAlignment: true)
+        let warning = app.staticTexts["The room model may not line up with the camera view. Vent candidates from this scan may be in the wrong place."]
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["hvacReview.confirm.\(ceilingVentA)"].isEnabled)
+        XCTAssertTrue(app.buttons["hvacReview.reject.\(ceilingVentA)"].isEnabled)
+        attachScreenshot("hvac-review-suspect-alignment", of: app)
     }
 
     func testAddMissedFeatureIsAvailableNextToCandidates() {

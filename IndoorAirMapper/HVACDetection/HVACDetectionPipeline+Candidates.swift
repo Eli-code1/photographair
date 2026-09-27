@@ -64,6 +64,19 @@ extension HVACDetectionPipeline {
         enqueueSave(memory[room.roomID]?.published ?? [], of: room)
     }
 
+    func enqueueDeleteOfSavedCandidates(of room: RoomKey) {
+        let previous = saveTask
+        let store = store
+        saveTask = Task {
+            await previous?.value
+            do {
+                try await store.deleteArtifact(.hvacCandidates, projectID: room.projectID, roomID: room.roomID)
+            } catch {
+                AppLog.hvac.error("hvac-candidates.json of the previous scan could not be deleted: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
     /// Saves run one after another, so an older list can never overwrite a newer one.
     private func enqueueSave(_ candidates: [HVACCandidate], of room: RoomKey) {
         let data: Data
