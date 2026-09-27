@@ -83,13 +83,16 @@ final class SamplerModelUITests: XCTestCase {
         XCTAssertTrue(element("review.marker.AE-105", in: app).waitForExistence(timeout: 10))
         sleep(2)
         capture("review-perspective-both-samplers")
+        element("review.topViewButton", in: app).tap()
+        sleep(2)
+        capture("review-top-object-icons")
 
         for samplerID in ["AE-104", "AE-105"] {
             element("review.resetButton", in: app).tap()
             sleep(1)
             let scene = element("review.scene", in: app)
             let marker = element("review.marker.\(samplerID)", in: app)
-            for _ in 0..<4 {
+            for _ in 0..<(samplerID == "AE-105" ? 6 : 4) {
                 guard marker.exists else { break }
                 let center = CGPoint(x: scene.frame.midX, y: scene.frame.midY)
                 let target = CGPoint(x: marker.frame.midX, y: marker.frame.midY)
@@ -102,5 +105,25 @@ final class SamplerModelUITests: XCTestCase {
             }
             capture("review-zoom-\(samplerID)")
         }
+    }
+}
+
+/// Object icons (Task 17 part two): every SF Symbol the review may draw exists on this OS.
+@MainActor
+final class ObjectIconUITests: XCTestCase {
+    func testEveryObjectSymbolExists() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launch()
+        app.descendants(matching: .any).matching(identifier: "projects.settingsButton").firstMatch.tap()
+        app.descendants(matching: .any).matching(identifier: "settings.diagnosticsLink").firstMatch.tap()
+        let check = app.descendants(matching: .any).matching(identifier: "diagnostics.symbolCheck").firstMatch
+        for _ in 0..<4 where !check.exists {
+            app.descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.swipeUp()
+        }
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        let text = ([check.label, (check.value as? String) ?? ""] + check.staticTexts.allElementsBoundByIndex.map(\.label)).joined(separator: " ")
+        XCTAssertTrue(text.contains("present"), text)
+        XCTAssertFalse(text.contains("Missing"), text)
     }
 }

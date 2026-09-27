@@ -191,6 +191,20 @@ final class ReviewUITests: XCTestCase {
         XCTAssertFalse(note.waitForExistence(timeout: 2), "No failure note while airflow is off.")
     }
 
+    /// Task 17: RoomPlan objects are listed with their icon, name, and count, with the scan caveat.
+    func testRoomPanelListsDetectedObjects() {
+        let app = openDemoReview()
+        for name in ["Table", "Storage"] {
+            let row = element("review.objectLegend.\(name)", in: app)
+            for _ in 0..<3 where !row.exists {
+                element("review.roomPanel", in: app).swipeUp()
+            }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), name)
+        }
+        XCTAssertTrue(app.staticTexts["Detected objects"].exists || app.staticTexts["DETECTED OBJECTS"].exists)
+        XCTAssertTrue(app.staticTexts["Detected by the room scan. Sizes and positions are approximate."].exists)
+    }
+
     // MARK: Camera gestures
 
     func testOneFingerDragOrbits() {
