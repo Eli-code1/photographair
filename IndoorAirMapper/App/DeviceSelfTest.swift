@@ -12,6 +12,7 @@
 //   rescan          a scanned room is scanned again in place: the old files go when the capture starts
 //   scanAgainLeave  "Scan Again" on the completion screen, then Cancel: nothing may be placed
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
+//   annotate        one room, then live AR annotation: two samplers, a supply vent, a measurement, a photo
 //
 // Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls
 //
@@ -44,7 +45,7 @@ final class DeviceSelfTest {
     static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
-        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, verifyLastScan
+        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, verifyLastScan, annotate
     }
 
     static let captureSeconds = 15.0
@@ -80,6 +81,8 @@ final class DeviceSelfTest {
     @ObservationIgnored let environment: AppEnvironment
     @ObservationIgnored private let mode: Mode
     private(set) var target: Target?
+    /// The annotation screen the `annotate` mode drives, shown over the scan flow.
+    var annotation: AnnotateModel?
     private(set) var lines: [String] = []
 
     var store: any ProjectStoring {
@@ -132,6 +135,7 @@ final class DeviceSelfTest {
             case .rescan: try await runRescan()
             case .scanAgainLeave: try await runScanAgainLeave()
             case .verifyLastScan: try await runVerifyLastScan()
+            case .annotate: try await runAnnotate()
             }
             failure = nil
         } catch let error as SelfTestFailure {

@@ -69,6 +69,9 @@ struct AnnotateARView: UIViewRepresentable {
             markerAnchor.addChild(previewRoot)
             arView.scene.addAnchor(markerAnchor)
             arView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap(_:))))
+            #if DEBUG
+            model.markerWorldTransforms = { [weak self] in self?.markerWorldTransforms() ?? [:] }
+            #endif
             updateSubscription = arView.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in
                 MainActor.assumeIsolated { self?.sceneDidUpdate() }
             }
@@ -106,6 +109,16 @@ struct AnnotateARView: UIViewRepresentable {
             for point in annotations.referencePoints { markerAnchor.addChild(AnnotationMarkerFactory.referencePointMarker(for: point)) }
             lastLabelUpdate = 0
         }
+
+        #if DEBUG
+        private func markerWorldTransforms() -> [UUID: simd_float4x4] {
+            var transforms: [UUID: simd_float4x4] = [:]
+            for marker in markerAnchor.children {
+                if let id = UUID(uuidString: marker.name) { transforms[id] = marker.transformMatrix(relativeTo: nil) }
+            }
+            return transforms
+        }
+        #endif
 
         private func previewPoints() -> [SIMD3<Float>] {
             switch model.mode {

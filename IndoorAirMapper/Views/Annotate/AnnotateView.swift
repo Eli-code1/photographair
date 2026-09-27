@@ -18,6 +18,15 @@ struct AnnotateView: View {
         self.roomID = roomID
     }
 
+    #if DEBUG
+    /// The device self test drives the same model the buttons drive.
+    init(projectID: UUID, roomID: UUID, model: AnnotateModel) {
+        self.projectID = projectID
+        self.roomID = roomID
+        _model = State(initialValue: model)
+    }
+    #endif
+
     var body: some View {
         Group {
             if environment.arSessionManager.activeRoomID != roomID {
@@ -29,12 +38,12 @@ struct AnnotateView: View {
             }
         }
         .task {
-            guard environment.arSessionManager.activeRoomID == roomID, model == nil else { return }
-            let created = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment)
-            model = created
+            guard environment.arSessionManager.activeRoomID == roomID else { return }
+            let current = model ?? AnnotateModel(projectID: projectID, roomID: roomID, environment: environment)
+            model = current
             environment.diagnostics.currentProjectID = projectID
             environment.diagnostics.currentRoomID = roomID
-            await created.prepare()
+            await current.prepare()
         }
     }
 

@@ -3,6 +3,7 @@ import Foundation
 import IndoorAirMapperCore
 import Observation
 import UIKit
+import simd
 
 /// State and actions of the live AR annotation screen (spec §19 to §25, §36, §39, §46).
 ///
@@ -70,6 +71,12 @@ final class AnnotateModel {
     @ObservationIgnored private let environment: AppEnvironment
     @ObservationIgnored private let editor: AnnotationEditor
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var hasPrepared = false
+    #if DEBUG
+    /// Set by the AR view: the world transform of each marker root by annotation id, so the
+    /// device self test can check that markers sit exactly at the stored transforms.
+    @ObservationIgnored var markerWorldTransforms: () -> [UUID: simd_float4x4] = { [:] }
+    #endif
 
     private(set) var annotations: RoomAnnotations
     /// Bumped after every change the AR view must redraw markers for.
@@ -133,6 +140,8 @@ final class AnnotateModel {
     /// Loads the annotations, continues the annotation configuration if the camera is off, waits
     /// for the frame of the scan, and lets the alignment gate decide (rules 2 and 5).
     func prepare() async {
+        guard !hasPrepared else { return }
+        hasPrepared = true
         defer { isPreparing = false }
         do {
             annotations = try await editor.load()
