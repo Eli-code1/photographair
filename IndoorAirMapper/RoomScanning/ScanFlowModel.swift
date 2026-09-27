@@ -44,8 +44,6 @@ final class ScanFlowModel {
     static let rescanBlockedMessage = "This room already has annotations. A new scan would use a different "
         + "coordinate frame, so they would no longer line up. Scan it as a new room instead."
 
-    static let replacesScanNote = "This room already has a scan. The new scan replaces it as soon as the capture starts."
-
     /// Spec §134: the room is kept even though the model file is missing.
     static let modelFileWarning = "The 3D model file (room.usdz) could not be created. "
         + "The room scan is still saved and can be reviewed and annotated.\n\n"
@@ -87,6 +85,19 @@ final class ScanFlowModel {
     /// Removes the previous scan once the capture runs, then takes samples until it ends.
     @ObservationIgnored private var captureTask: Task<Bool, Never>?
     @ObservationIgnored private var collector = ScanAlignmentSampleCollector()
+    /// True after "Scan Again": this flow made a scan that the user did not accept, and the
+    /// session still holds its frame. See `ScanRules.releasesSessionWhenLeaving`.
+    @ObservationIgnored private var producedScanThatWasNotAccepted = false
+    /// How the samples after the switch were found, for diagnostics.
+    private(set) var lastSamplesAfterSwitch: ScanAlignmentGate.PostSwitchSamples?
+
+    #if DEBUG
+    /// For the device self test only: the next scan is treated as if the coordinate frame had
+    /// not been held when it ended, to exercise the path of the delayed check.
+    @ObservationIgnored var debugTreatsFrameAsNotHeld = false
+    /// For the device self test only: the verdict the next scan gets, whatever was measured.
+    @ObservationIgnored var debugForcedVerdict: ScanAlignmentVerdict?
+    #endif
 
     /// `makeCaptureService` returns nil on a device that cannot scan. The flow then shows only
     /// the unsupported device message (spec §8: no silent fake LiDAR mode).
@@ -216,10 +227,9 @@ final class ScanFlowModel {
         // This also lifts a placement block of the previous scan: from here on the session
         // belongs to the new scan, and nothing can be placed during a capture anyway.
         sessionManager.beginRoom(roomID)
+        // From here on the session belongs to the new capture, not to the scan before it.
+        producedScanThatWasNotAccepted = false
         captureService.startCapture()
-        if searchesForHVAC {
-            hvacPipeline.start(projectID: projectID, roomID: roomID)
-        }
         collector = ScanAlignmentSampleCollector()
         samplesDuringCapture = []
         captureStartedAt = Date()
@@ -270,6 +280,13 @@ final class ScanFlowModel {
             }
             return false
         }
+        guard phase == .capturing else { return true }
+        // Only now: the pipeline writes hvac-candidates.json, and `beginNewScan` has just
+        // deleted the file of the previous scan. Started earlier, its first candidates could
+        // be deleted with it.
+        if searchesForHVAC {
+            hvacPipeline.start(projectID: projectID, roomID: roomID)
+        }
         // Walls that are seen during the walk must be part of the alignment check, not only
         // what the camera looks at when the scan ends.
         while phase == .capturing, !Task.isCancelled {
@@ -306,7 +323,8 @@ final class ScanFlowModel {
         captureService?.finishCapture()
     }
 
-    /// Leaves the flow. A capture that has not started yet leaves the room exactly as it was.
+    /// Leaves the flow. A capture that has not started yet leaves the room exactly as it was,
+    /// and the session too, unless this flow made a scan that was not accepted.
     /// Once a capture runs, the previous scan of the room is already gone (see `beginNewScan`),
     /// so the room is left without a scan. Once "Finish Room" was tapped the files of the scan
     /// are being saved, and the flow cannot be left until that is done.
@@ -318,15 +336,9 @@ final class ScanFlowModel {
             captureTask?.cancel()
             releaseSession()
             phase = .cancelled
-        case .starting:
-            // Nothing was started yet. `start()` sees the phase and stops.
-            phase = .cancelled
-        case .guidance, .rescanBlocked, .preparing:
-            // After "Scan Again" the session still holds the frame of the scan that was just
-            // made and not accepted. Nothing may be placed in it once the flow is left.
-            if sessionManager.activeRoomID == roomID {
-                releaseSession()
-            }
+        case .starting, .guidance, .rescanBlocked, .preparing:
+            // No capture runs. `start()` sees the phase and stops if it was on its way.
+            releaseSessionIfThisFlowMustGiveItUp()
             phase = .cancelled
         case .processing, .complete, .failed, .cancelled:
             break
@@ -361,6 +373,7 @@ final class ScanFlowModel {
         captureService = makeCaptureService()
         lastSummary = nil
         replacesExistingScan = true
+        producedScanThatWasNotAccepted = true
         phase = captureService == nil ? .failed(message: Self.message(for: ScanError.unsupportedDevice)) : .guidance
     }
 
@@ -395,7 +408,12 @@ final class ScanFlowModel {
             guard phase == .processing else { return }
             lastSummary = summary
             sessionManager.runAnnotationConfiguration()
-            let frameKept = await sessionManager.waitForWorldFrame()
+            var frameKept = await sessionManager.waitForWorldFrame()
+            #if DEBUG
+            if debugTreatsFrameAsNotHeld {
+                frameKept = false
+            }
+            #endif
             guard phase == .processing else { return }
 
             var warnings = Self.warnings(for: summary)
@@ -429,8 +447,14 @@ final class ScanFlowModel {
         guard frameKept else {
             return .notChecked(roomID: roomID, at: now, reason: .frameNotHeld)
         }
-        let samples = collector.samples + gate.samples(gridSide: ScanAlignmentGate.fullGridSide)
-        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: summary.geometry)
+        let afterSwitch = gate.samplesAfterSwitch()
+        lastSamplesAfterSwitch = afterSwitch
+        var result = ScanAlignmentCheck.evaluate(samples: collector.samples + afterSwitch.all, geometry: summary.geometry)
+        #if DEBUG
+        if let debugForcedVerdict {
+            result.verdict = debugForcedVerdict
+        }
+        #endif
         AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree, \(result.ignoredSampleCount, privacy: .public) samples not on walls")
         return ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: result)
     }
@@ -440,8 +464,26 @@ final class ScanFlowModel {
         if phase == .capturing || phase == .processing {
             captureTask?.cancel()
             releaseSession()
+        } else {
+            // For example camera access was refused after "Scan Again".
+            releaseSessionIfThisFlowMustGiveItUp()
         }
         phase = .failed(message: Self.message(for: error))
+    }
+
+    /// For every way out of the flow while no capture runs. A session that holds this room
+    /// from an earlier, accepted scan is left alone, so opening the scan flow and leaving it
+    /// again changes nothing. After "Scan Again" the session holds a scan that was not
+    /// accepted, and nothing may be placed in that.
+    private func releaseSessionIfThisFlowMustGiveItUp() {
+        let mustRelease = ScanRules.releasesSessionWhenLeaving(
+            sessionHoldsThisRoom: sessionManager.activeRoomID == roomID,
+            flowProducedAScanThatWasNotAccepted: producedScanThatWasNotAccepted,
+            captureIsRunning: false
+        )
+        if mustRelease {
+            releaseSession()
+        }
     }
 
     private func releaseSession() {

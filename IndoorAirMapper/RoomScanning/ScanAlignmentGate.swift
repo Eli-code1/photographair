@@ -16,20 +16,41 @@ struct ScanAlignmentGate {
     let sessionManager: ARSessionManager
     let sampler: any ScanSampling
 
+    /// Samples taken after the configuration switch, by how they were found.
+    struct PostSwitchSamples {
+        /// From depth data, on whatever surface is there.
+        var estimated: [ScanAlignmentSample]
+        /// On vertical planes that plane detection has outlined.
+        var onVerticalPlanes: [ScanAlignmentSample]
+
+        var all: [ScanAlignmentSample] {
+            estimated + onVerticalPlanes
+        }
+    }
+
     /// Samples from a grid of points across the camera image. The outer part of the image is
     /// left out, because raycasts miss most often there. The samples come from ARKit (LiDAR
     /// depth, planes, mesh), never from RoomPlan, so both sides of the comparison are independent.
     func samples(gridSide: Int) -> [ScanAlignmentSample] {
-        var samples: [ScanAlignmentSample] = []
-        for row in 1...gridSide {
-            for column in 1...gridSide {
-                let point = CGPoint(x: Double(column) / Double(gridSide + 1), y: Double(row) / Double(gridSide + 1))
-                if let sample = sampler.alignmentSample(normalizedImagePoint: point) {
-                    samples.append(sample)
-                }
+        gridPoints(side: gridSide).compactMap { sampler.alignmentSample(normalizedImagePoint: $0) }
+    }
+
+    /// After the switch vertical plane detection is on, so walls can also be hit as planes,
+    /// with the normal of the plane. Both kinds of samples go into the check.
+    func samplesAfterSwitch() -> PostSwitchSamples {
+        let points = gridPoints(side: Self.fullGridSide)
+        return PostSwitchSamples(
+            estimated: points.compactMap { sampler.alignmentSample(normalizedImagePoint: $0) },
+            onVerticalPlanes: points.compactMap { sampler.verticalPlaneSample(normalizedImagePoint: $0) }
+        )
+    }
+
+    private func gridPoints(side: Int) -> [CGPoint] {
+        (1...side).flatMap { row in
+            (1...side).map { column in
+                CGPoint(x: Double(column) / Double(side + 1), y: Double(row) / Double(side + 1))
             }
         }
-        return samples
     }
 
     /// The document as it is stored, nil when there is none or it cannot be read.
@@ -92,22 +113,38 @@ struct ScanAlignmentGate {
     }
 
     /// Call before the user may place anything in a room that was scanned earlier in this
-    /// session, after `waitForWorldFrame()` returned true. Runs the check now if it could not
-    /// run after the scan, and locks or unlocks placing. Returns the text for the user when
-    /// placing is locked.
+    /// session, after `waitForWorldFrame()` returned. Runs the check now if it could not run
+    /// after the scan, and locks or unlocks placing. Returns the text for the user when placing
+    /// is locked for this room. The decisions are `ScanRules.placementPreparation` and
+    /// `ScanRules.documentAfterDelayedCheck`.
+    ///
+    /// When the session does not hold the frame of this room, the lock is not touched: it
+    /// belongs to the room the session holds. Nothing can be placed in this room then anyway.
     @discardableResult
     func prepareForPlacement(projectID: UUID, roomID: UUID) async -> String? {
         var document = await storedDocument(projectID: projectID, roomID: roomID)
-        if let pending = document, pending.needsCheck,
-           sessionManager.activeRoomID == roomID, sessionManager.worldFrameState == .held,
+        func preparation() -> ScanRules.PlacementPreparation {
+            ScanRules.placementPreparation(
+                document: document,
+                sessionHoldsThisRoom: sessionManager.activeRoomID == roomID,
+                frameState: sessionManager.worldFrameState
+            )
+        }
+
+        if preparation() == .runCheck, let pending = document,
            let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID) {
-            let result = ScanAlignmentCheck.evaluate(samples: samples(gridSide: Self.fullGridSide), geometry: geometry)
-            // A check that still saw too few walls stays "not checked", so it runs again next time.
-            if result.verdict != .insufficientData {
-                let checked = ScanAlignmentDocument(roomID: roomID, checkedAt: Date(), result: result)
-                document = await record(checked, projectID: projectID)
-                AppLog.scan.info("Scan alignment checked later: \(result.verdict.rawValue, privacy: .public)")
+            let result = ScanAlignmentCheck.evaluate(samples: samplesAfterSwitch().all, geometry: geometry)
+            let checked = ScanRules.documentAfterDelayedCheck(previous: pending, result: result, at: Date())
+            AppLog.scan.info("Scan alignment checked later: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree")
+            if checked != pending {
+                // If it cannot be saved, the room keeps the document that says "not checked".
+                document = (try? await save(checked, projectID: projectID)) == nil ? pending : checked
             }
+        }
+
+        // The session may have moved on to another room while this function waited.
+        guard sessionManager.activeRoomID == roomID else {
+            return ScanRules.placementBlockMessage(for: document)
         }
         let message = ScanRules.placementBlockMessage(for: document)
         sessionManager.setPlacementBlock(message: message)

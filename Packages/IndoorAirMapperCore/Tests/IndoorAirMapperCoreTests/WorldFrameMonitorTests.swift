@@ -20,14 +20,14 @@ final class WorldFrameMonitorTests: XCTestCase {
         let deviation = WorldFrameDeviation.between(expected: pose(x: 1, yawDegrees: 30), observed: pose(x: 1, yawDegrees: 30))
         XCTAssertEqual(deviation?.positionMeters ?? 1, 0, accuracy: 0.0001)
         XCTAssertEqual(deviation?.yawDegrees ?? 1, 0, accuracy: 0.01)
-        XCTAssertEqual(deviation?.isWithinMeasurementFloor, true)
+        XCTAssertEqual(deviation?.isWithinStableTolerance, true)
         XCTAssertEqual(deviation?.isAboveHeldTrigger, false)
     }
 
     func testPositionDeviationIsTheDistance() {
         let deviation = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: pose(x: 0.3, z: -0.4))
         XCTAssertEqual(deviation?.positionMeters ?? 0, 0.5, accuracy: 0.0001)
-        XCTAssertEqual(deviation?.isWithinMeasurementFloor, false)
+        XCTAssertEqual(deviation?.isWithinStableTolerance, false)
         XCTAssertEqual(deviation?.isAboveHeldTrigger, true)
     }
 
@@ -48,15 +48,23 @@ final class WorldFrameMonitorTests: XCTestCase {
         let deviation = WorldFrameDeviation.between(expected: pose(x: 2), observed: pose(x: 2, yawDegrees: 5))
         XCTAssertEqual(deviation?.positionMeters ?? 1, 0, accuracy: 0.0001)
         XCTAssertEqual(deviation?.isAboveHeldTrigger, true)
-        XCTAssertEqual(deviation?.isWithinMeasurementFloor, false)
+        XCTAssertEqual(deviation?.isWithinStableTolerance, false)
     }
 
-    func testMeasurementFloorBoundaries() {
-        let position = WorldFrameConstants.measurementFloorPositionMeters
-        let yaw = WorldFrameConstants.measurementFloorYawDegrees
-        XCTAssertTrue(WorldFrameDeviation(positionMeters: position * 0.9, yawDegrees: yaw * 0.9).isWithinMeasurementFloor)
-        XCTAssertFalse(WorldFrameDeviation(positionMeters: position * 1.1, yawDegrees: 0).isWithinMeasurementFloor)
-        XCTAssertFalse(WorldFrameDeviation(positionMeters: 0, yawDegrees: yaw * 1.1).isWithinMeasurementFloor)
+    func testStableToleranceBoundaries() {
+        let position = WorldFrameConstants.stablePositionToleranceMeters
+        let yaw = WorldFrameConstants.stableYawToleranceDegrees
+        XCTAssertTrue(WorldFrameDeviation(positionMeters: position * 0.9, yawDegrees: yaw * 0.9).isWithinStableTolerance)
+        XCTAssertFalse(WorldFrameDeviation(positionMeters: position * 1.1, yawDegrees: 0).isWithinStableTolerance)
+        XCTAssertFalse(WorldFrameDeviation(positionMeters: 0, yawDegrees: yaw * 1.1).isWithinStableTolerance)
+    }
+
+    func testTheStableToleranceIsAboveTheMeasuredJitterOfTheMarker() {
+        // Measured on the device across the configuration change, iPad standing still:
+        // 0.3 to 3.6 mm, median about 1.6 mm, in 16 runs.
+        XCTAssertGreaterThan(WorldFrameConstants.stablePositionToleranceMeters, 0.0036)
+        XCTAssertLessThan(WorldFrameConstants.stablePositionToleranceMeters, WorldFrameConstants.heldTriggerPositionMeters)
+        XCTAssertLessThan(WorldFrameConstants.stableYawToleranceDegrees, WorldFrameConstants.heldTriggerYawDegrees)
     }
 
     func testHeldTriggerBoundaries() {
@@ -68,8 +76,8 @@ final class WorldFrameMonitorTests: XCTestCase {
     }
 
     func testConstantsHaveTheRuledValues() {
-        XCTAssertEqual(WorldFrameConstants.measurementFloorPositionMeters, 0.001)
-        XCTAssertEqual(WorldFrameConstants.measurementFloorYawDegrees, 0.05)
+        XCTAssertEqual(WorldFrameConstants.stablePositionToleranceMeters, 0.004)
+        XCTAssertEqual(WorldFrameConstants.stableYawToleranceDegrees, 0.15)
         XCTAssertEqual(WorldFrameConstants.heldTriggerPositionMeters, 0.03)
         XCTAssertEqual(WorldFrameConstants.heldTriggerYawDegrees, 0.5)
         XCTAssertEqual(WorldFrameConstants.maximumCorrectionsInWindow, 5)
@@ -130,11 +138,97 @@ final class WorldFrameMonitorTests: XCTestCase {
         return machine
     }
 
-    private func restoringMachine(at time: TimeInterval = 10) -> WorldFrameStateMachine {
+    /// Right after the configuration was changed. The first reading will be corrected whatever it shows.
+    private func machineAfterConfigurationChange(at time: TimeInterval = 10) -> WorldFrameStateMachine {
         var machine = heldMachine()
         _ = machine.handle(.configurationChanged(hasMarker: true), at: time)
         return machine
     }
+
+    /// Restoring, with the one systematic correction after the configuration change already made
+    /// (at `time`). From here on every reading is judged by the stable tolerance.
+    private func restoringMachine(at time: TimeInterval = 10) -> WorldFrameStateMachine {
+        var machine = machineAfterConfigurationChange(at: time - 1)
+        _ = machine.handle(.markerRead(deviation: eightMillimeters, cameraJumped: true), at: time - 0.5)
+        return machine
+    }
+
+    // MARK: The systematic correction after a configuration change
+
+    func testTheFirstReadingAfterAConfigurationChangeIsAlwaysCorrected() {
+        for deviation in [onOrigin, WorldFrameDeviation(positionMeters: 0.0003, yawDegrees: 0), eightMillimeters, moved] {
+            var machine = machineAfterConfigurationChange(at: 10)
+            XCTAssertEqual(machine.handle(reading(deviation), at: 10.1), .correctOrigin, "\(deviation)")
+            XCTAssertEqual(machine.state, .restoring)
+        }
+    }
+
+    func testOnlyTheFirstReadingIsCorrectedWhateverItsSize() {
+        var machine = machineAfterConfigurationChange(at: 10)
+        _ = machine.handle(reading(eightMillimeters), at: 10.1)
+        let small = WorldFrameDeviation(positionMeters: 0.002, yawDegrees: 0.1)
+        XCTAssertEqual(machine.handle(reading(small), at: 10.5), .none)
+    }
+
+    func testTheSystematicCorrectionDoesNotCountAsAStableReading() {
+        var machine = machineAfterConfigurationChange(at: 10)
+        _ = machine.handle(reading(onOrigin), at: 10.1)
+        for index in 0..<(WorldFrameConstants.requiredStableReadings - 1) {
+            _ = machine.handle(reading(onOrigin), at: 10.5 + Double(index) * 0.02)
+        }
+        XCTAssertEqual(machine.state, .restoring)
+        _ = machine.handle(reading(onOrigin), at: 11)
+        XCTAssertEqual(machine.state, .held)
+    }
+
+    func testTheSystematicCorrectionDoesNotCountTowardTheOscillationGuard() {
+        var machine = machineAfterConfigurationChange(at: 10)
+        var time = 10.1
+        XCTAssertEqual(machine.handle(reading(moved), at: time), .correctOrigin)
+        for _ in 0..<WorldFrameConstants.maximumCorrectionsInWindow {
+            time += WorldFrameConstants.secondsBetweenCorrections + 0.05
+            XCTAssertEqual(machine.handle(reading(eightMillimeters), at: time), .correctOrigin)
+            XCTAssertEqual(machine.state, .restoring)
+        }
+    }
+
+    func testAMarkerThatWasNotCarriedAlongLosesTheFrameAtTheFirstReadingToo() {
+        var machine = machineAfterConfigurationChange(at: 10)
+        XCTAssertEqual(machine.handle(reading(onOrigin, cameraJumped: true), at: 10.1), .none)
+        XCTAssertEqual(machine.state, .lost)
+    }
+
+    func testAfterAnInterruptionNothingIsCorrectedThatIsWithinTheStableTolerance() {
+        // No configuration change, so there is no systematic move to correct.
+        var machine = heldMachine()
+        _ = machine.handle(.interrupted, at: 5)
+        _ = machine.handle(.resumed, at: 6)
+        let small = WorldFrameDeviation(positionMeters: 0.002, yawDegrees: 0.1)
+        XCTAssertEqual(machine.handle(reading(small), at: 6.1), .none)
+    }
+
+    func testARetryRightAfterTheFrameWasLostStartsWithACleanHistory() {
+        var machine = restoringMachine(at: 10)
+        var time = 10.0
+        for _ in 0...WorldFrameConstants.maximumCorrectionsInWindow {
+            time += WorldFrameConstants.secondsBetweenCorrections + 0.05
+            _ = machine.handle(reading(eightMillimeters), at: time)
+        }
+        XCTAssertEqual(machine.state, .lost)
+
+        // The user tries again two seconds later: the configuration is run again.
+        time += 2
+        _ = machine.handle(.configurationChanged(hasMarker: true), at: time)
+        XCTAssertEqual(machine.handle(reading(eightMillimeters), at: time + 0.1), .correctOrigin)
+        XCTAssertEqual(machine.handle(reading(eightMillimeters), at: time + 0.5), .correctOrigin)
+        XCTAssertEqual(machine.state, .restoring)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            _ = machine.handle(reading(onOrigin), at: time + 1 + Double(index) * 0.02)
+        }
+        XCTAssertEqual(machine.state, .held)
+    }
+
+    // MARK: Readings while restoring and while held
 
     private func reading(_ deviation: WorldFrameDeviation, cameraJumped: Bool = false) -> WorldFrameEvent {
         .markerRead(deviation: deviation, cameraJumped: cameraJumped)
@@ -180,6 +274,7 @@ final class WorldFrameMonitorTests: XCTestCase {
     }
 
     func testAConfigurationChangeWithAMarkerStartsRestoring() {
+        XCTAssertEqual(machineAfterConfigurationChange().state, .restoring)
         XCTAssertEqual(restoringMachine().state, .restoring)
     }
 
@@ -213,6 +308,16 @@ final class WorldFrameMonitorTests: XCTestCase {
         XCTAssertEqual(machine.handle(reading(turned), at: 10.1), .correctOrigin)
     }
 
+    func testJitterOfTheMarkerCountsAsStable() {
+        // 3.6 mm was the largest jitter measured on the device.
+        var machine = restoringMachine(at: 10)
+        let jitter = WorldFrameDeviation(positionMeters: 0.0036, yawDegrees: 0.1)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            XCTAssertEqual(machine.handle(reading(jitter), at: 10 + Double(index) * 0.02), .none)
+        }
+        XCTAssertEqual(machine.state, .held)
+    }
+
     func testAnOffsetOfEightMillimetersWhileHeldIsLeftAlone() {
         // While held, small changes are ARKit refining its anchors. Chasing them would make
         // every position jitter.
@@ -242,7 +347,7 @@ final class WorldFrameMonitorTests: XCTestCase {
         XCTAssertEqual(machine.state, .held)
     }
 
-    func testAfterATriggerTheOffsetIsCorrectedDownToTheFloor() {
+    func testAfterATriggerTheOffsetIsCorrectedDownToTheStableTolerance() {
         var machine = heldMachine()
         _ = machine.handle(reading(WorldFrameDeviation(positionMeters: 0.04, yawDegrees: 0)), at: 1)
         // Back below the trigger is not enough while restoring.
@@ -326,7 +431,7 @@ final class WorldFrameMonitorTests: XCTestCase {
     }
 
     func testRestoringTimesOut() {
-        var machine = restoringMachine(at: 10)
+        var machine = machineAfterConfigurationChange(at: 10)
         XCTAssertEqual(machine.handle(.timePassed, at: 10 + WorldFrameConstants.restoreTimeLimitSeconds - 0.1), .none)
         XCTAssertEqual(machine.state, .restoring)
         XCTAssertEqual(machine.handle(.timePassed, at: 10 + WorldFrameConstants.restoreTimeLimitSeconds + 0.1), .none)
@@ -334,7 +439,7 @@ final class WorldFrameMonitorTests: XCTestCase {
     }
 
     func testAReadingAfterTheTimeLimitDoesNotRescueTheFrame() {
-        var machine = restoringMachine(at: 10)
+        var machine = machineAfterConfigurationChange(at: 10)
         _ = machine.handle(reading(onOrigin), at: 10 + WorldFrameConstants.restoreTimeLimitSeconds + 1)
         XCTAssertEqual(machine.state, .lost)
     }
@@ -372,8 +477,10 @@ final class WorldFrameMonitorTests: XCTestCase {
         _ = machine.handle(.interrupted, at: 5)
         _ = machine.handle(.configurationChanged(hasMarker: true), at: 600)
         XCTAssertEqual(machine.state, .restoring)
+        // The first reading is the correction that follows every configuration change.
+        XCTAssertEqual(machine.handle(reading(eightMillimeters), at: 600.05), .correctOrigin)
         for index in 0..<WorldFrameConstants.requiredStableReadings {
-            _ = machine.handle(reading(onOrigin), at: 600.1 + Double(index) * 0.02)
+            _ = machine.handle(reading(onOrigin), at: 600.4 + Double(index) * 0.02)
         }
         XCTAssertEqual(machine.state, .held)
     }
@@ -443,7 +550,8 @@ final class WorldFrameMonitorTests: XCTestCase {
     }
 
     func testPlacementCanIgnoreTheBlockForTheAlignmentCheckOnly() {
-        // The alignment check itself must be able to raycast while placing is still locked.
+        // The alignment check and the HVAC pipeline must be able to raycast while placing is
+        // still locked, for example during a capture.
         XCTAssertTrue(PlacementPolicy.isSamplingAllowed(tracking: .normal, frameState: .held, isSessionRunning: true))
         XCTAssertFalse(PlacementPolicy.isSamplingAllowed(tracking: .relocalizing, frameState: .held, isSessionRunning: true))
         XCTAssertFalse(PlacementPolicy.isSamplingAllowed(tracking: .normal, frameState: .restoring, isSessionRunning: true))

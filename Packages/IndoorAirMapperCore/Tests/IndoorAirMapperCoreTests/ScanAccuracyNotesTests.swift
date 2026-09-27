@@ -12,6 +12,14 @@ final class ScanAccuracyNotesTests: XCTestCase {
         XCTAssertTrue(text.contains("\(degrees) degrees"), text)
     }
 
+    func testTheSectionNamesTheToleranceAfterACorrection() {
+        let text = ScanAccuracyNotes.exportReadmeSection()
+        let millimeters = Int((WorldFrameConstants.stablePositionToleranceMeters * 1000).rounded())
+        let degrees = String(format: "%.2f", WorldFrameConstants.stableYawToleranceDegrees)
+        XCTAssertTrue(text.contains("\(millimeters) mm"), text)
+        XCTAssertTrue(text.contains("\(degrees) degrees"), text)
+    }
+
     func testTheSectionGivesTheWorstCaseForTheExampleDistances() {
         let text = ScanAccuracyNotes.exportReadmeSection()
         for distance in ScanAccuracyNotes.exampleDistancesMeters {

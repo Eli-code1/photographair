@@ -36,18 +36,29 @@ model after every scan and blocks placing when they do not agree).
    - `arSessionManager.activeRoomID == roomID` (the session holds the frame of THIS room)
 
    `RaycastService` already refuses to raycast while `isPlacementAllowed` is false. The room
-   check is the caller's job.
+   check is the caller's job. Placing is locked during a capture and until the scan has been
+   checked.
 5. **Before the user may place anything in a room**, after `waitForWorldFrame()` returned true,
    call `ScanAlignmentGate(store:sessionManager:sampler:).prepareForPlacement(projectID:roomID:)`.
    It reads `scan-alignment.json`, runs the alignment check if it could not run after the scan,
    and locks or unlocks placing. It returns the text to show when placing is locked. A room
-   without `scan-alignment.json` never allows placing.
+   without `scan-alignment.json` never allows placing. When the session holds another room,
+   the call changes nothing on the session.
 6. **Record the tracking quality** at the moment of placement in the provenance of the annotation.
    `RaycastHit.trackingQuality` has it. Placing is allowed while tracking is `normal` and while it
    is limited for lack of visual features (recorded as `limited`). It is not allowed while
    tracking is initializing, relocalizing, limited by fast motion, or not available.
-7. **The HVAC pipeline skips frames** while `isPlacementAllowed` is false. Observations from such
-   frames would be in an unknown frame.
+7. **The HVAC pipeline has its own entry point: `environment.candidateRaycaster`**
+   (`CandidateRaycasting.candidateRaycast(normalizedImagePoint:)`). It needs a running session,
+   a held frame, and usable tracking, but not the alignment check, so it works during a capture
+   while placing is locked ("Placing opens when the scan is finished and checked."). The
+   pipeline skips a frame when the call fails.
+   **Nothing obtained through this entry point may be stored as the position of an annotation.**
+   What it gathers are candidates only. They become annotations on the candidate review screen,
+   and that screen must call `prepareForPlacement` (rule 5) and respect `isPlacementAllowed`
+   before it confirms one. Positions of annotations always come from `environment.raycaster`.
+   The scan flow starts the pipeline only after the files of the previous scan were deleted,
+   so `hvac-candidates.json` written during a capture belongs to that capture.
 8. **Never rely on `ARSessionDelegate` callbacks.** RoomPlan may own the delegate during a scan.
    Read `session.currentFrame` on a timer, use the frame inside one function, and never keep an
    `ARFrame`.
@@ -65,7 +76,7 @@ Position accuracy
 
 Positions of samplers, vents, measurements, and reference points were determined by LiDAR raycasts in the coordinate frame of the room scan. They are estimates, not survey measurements.
 
-While annotations are placed, the app keeps the coordinate frame on the frame of the scan. It corrects the frame when it is off by more than 3 cm or 0.5 degrees about the vertical axis. Smaller differences are not corrected. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
+While annotations are placed, the app keeps the coordinate frame on the frame of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards it corrects the frame again when it is off by more than 3 cm or 0.5 degrees. Smaller differences are not corrected. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
 
 After every scan the app checks whether the room model lines up with positions from the camera: raycast samples on walls must lie within 10 cm of a wall, door, window, or opening of the room model, and at least 30 percent of them must. The result is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
@@ -75,11 +86,17 @@ verdict "insufficientData" with acknowledgedUnchecked true: the check could not 
 ```
 
 The limits are in `WorldFrameConstants` (frame monitor) and `ScanAlignmentConstants` (alignment
-check). While the frame is being put back after a configuration change or after the app came back
-to the foreground, every offset of the marker above 1 mm or 0.05 degrees is corrected. While the
-frame is held, only an offset above the trigger (3 cm or 0.5 degrees) starts a correction, so
-ordinary refinement of anchors by ARKit does not make positions jitter. More than 5 corrections
-within 10 seconds count as a lost frame.
+check):
+
+- Right after the configuration was changed, the first reading of the marker is always corrected
+  in full, whatever its size. That move of the origin is systematic.
+- After that, and after the app came back to the foreground, a reading counts as stable within
+  4 mm and 0.15 degrees. A reading outside is corrected and the count starts again. 15 stable
+  readings in a row give `held`. (Measured jitter of the marker on a still iPad: 0.3 to 3.6 mm.)
+- While the frame is held, only an offset above the trigger (3 cm or 0.5 degrees) starts a
+  correction, so ordinary refinement of anchors by ARKit does not make positions jitter.
+- More than 5 corrections within 10 seconds count as a lost frame. The first correction after a
+  configuration change is not counted, and running the configuration again starts a new count.
 
 ## What to show the user
 

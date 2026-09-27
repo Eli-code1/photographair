@@ -13,6 +13,8 @@ public enum ScanAccuracyNotes {
             let error = WorldFrameConstants.worstCasePositionErrorMeters(atDistanceFromOrigin: distance)
             return "\(centimeters(error)) cm at \(Int(distance)) m"
         }.joined(separator: ", ")
+        let stablePosition = Int((WorldFrameConstants.stablePositionToleranceMeters * 1000).rounded())
+        let stableYaw = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), WorldFrameConstants.stableYawToleranceDegrees)
         let tolerance = Int((ScanAlignmentConstants.toleranceMeters * 100).rounded())
         let fraction = Int((ScanAlignmentConstants.minimumAgreeingFraction * 100).rounded())
 
@@ -23,8 +25,10 @@ public enum ScanAccuracyNotes {
         raycasts in the coordinate frame of the room scan. They are estimates, not survey measurements.
 
         While annotations are placed, the app keeps the coordinate frame on the frame of the scan. \
-        It corrects the frame when it is off by more than \(position) cm or \(yaw) degrees about the vertical \
-        axis. Smaller differences are not corrected. So a position can be off by up to \(position) cm plus \
+        After the scan, and whenever the app comes back to the foreground, it puts the frame back \
+        to within \(stablePosition) mm and \(stableYaw) degrees about the vertical axis before anything can be placed. \
+        Afterwards it corrects the frame again when it is off by more than \(position) cm or \(yaw) degrees. \
+        Smaller differences are not corrected. So a position can be off by up to \(position) cm plus \
         the distance from the origin of the scan times the tangent of \(yaw) degrees: \(examples) \
         from the origin. The origin of the scan is where the iPad was when the scan started. \
         The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
