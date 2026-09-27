@@ -25,3 +25,6 @@ Package.resolved
 
 # Agent scratch space
 .superpowers/
+
+# Parallel agent worktrees
+.worktrees/
