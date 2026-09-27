@@ -63,7 +63,7 @@ struct ScanFlowView: View {
             )
         case .guidance:
             ScanGuidanceView(
-                note: model.replacesExistingScan ? ScanFlowModel.replacesScanNote : nil,
+                note: model.replacesExistingScan ? ScanRules.replacesScanNote : nil,
                 onStart: { Task { await model.start() } },
                 onCancel: { leave(model) }
             )
@@ -81,6 +81,7 @@ struct ScanFlowView: View {
             ScanCompleteView(
                 warnings: completion.warnings,
                 verdict: completion.verdict,
+                notChecked: completion.alignment?.notChecked,
                 choiceError: completion.choiceError,
                 searchesForHVAC: model.searchesForHVAC,
                 onContinue: { isShowingAnnotation = true },

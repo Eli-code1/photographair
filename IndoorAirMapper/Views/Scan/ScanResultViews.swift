@@ -11,6 +11,8 @@ struct ScanCompleteView: View {
     /// Verdict of the check that the room model lines up with the camera view.
     /// Nil when the result could not be saved. Placing is locked then, and only a new scan helps.
     let verdict: ScanAlignmentVerdict?
+    /// Why the check did not run, when it did not.
+    var notChecked: ScanAlignmentNotCheckedReason?
     /// Set when the user's choice to continue could not be saved.
     let choiceError: String?
     /// The search line is shown only while automatic HVAC detection is switched on, so the screen never claims a search that is not happening.
@@ -61,7 +63,7 @@ struct ScanCompleteView: View {
         case .suspect:
             return ScanRules.alignmentSuspectMessage
         case .insufficientData:
-            return ScanRules.alignmentUncheckedMessage
+            return ScanRules.alignmentUncheckedMessage(reason: notChecked)
         case nil:
             return ScanRules.alignmentMissingMessage
         }
