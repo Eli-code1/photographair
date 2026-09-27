@@ -3,6 +3,8 @@ import Foundation
 /// Opaque files kept in a room folder next to the app's own JSON.
 public enum RoomArtifact: String, Sendable, CaseIterable {
     case capturedRoom, capturedRoomData, usdz, worldMap, hvacCandidates
+    /// Result of the check that the room model lines up with positions from the camera.
+    case scanAlignment
 
     public var fileName: String {
         switch self {
@@ -11,6 +13,7 @@ public enum RoomArtifact: String, Sendable, CaseIterable {
         case .usdz: return "room.usdz"
         case .worldMap: return "world-map.data"
         case .hvacCandidates: return "hvac-candidates.json"
+        case .scanAlignment: return "scan-alignment.json"
         }
     }
 }
