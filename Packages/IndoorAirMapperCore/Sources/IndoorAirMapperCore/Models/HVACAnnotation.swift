@@ -1,0 +1,89 @@
+import Foundation
+
+/// `returnAir` because `return` is a Swift keyword. The raw value is what appears in JSON and CSV.
+public enum HVACType: String, Codable, Sendable, CaseIterable {
+    case supply, returnAir, exhaust, unknown
+}
+
+public enum DetectionMethod: String, Codable, Sendable, CaseIterable {
+    case visionAutomatic, manual
+}
+
+public enum DischargePattern: String, Codable, Sendable, CaseIterable {
+    case downward, fourWay, linear, custom, unknown
+}
+
+public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
+    public var id: UUID
+    public var type: HVACType
+    public var transform: SpatialTransform
+    public var widthMeters: Double?
+    public var heightMeters: Double?
+    /// Plane normal pointing into the room. This is NOT the airflow direction (spec §40).
+    public var surfaceNormal: CodableVector3?
+    /// User-chosen discharge direction (spec §41).
+    public var direction: CodableVector3?
+    public var dischargePattern: DischargePattern
+    public var detectionMethod: DetectionMethod
+    /// Heuristic 0...100, nil for manual. Shown to people only as low, medium, or high (spec §31).
+    public var detectionScore: Double?
+    public var userConfirmed: Bool
+    public var notes: String?
+    public var createdAt: Date
+    public var updatedAt: Date
+    public var provenance: AnnotationProvenance
+    // Reserved for future instruments. Always nil in this version (spec §68).
+    // Nil optionals are omitted from JSON, so no invented airflow numbers ever appear in a file (spec §67).
+    public var measuredVelocityMetersPerSecond: Double?
+    public var measuredFlowCFM: Double?
+    public var temperatureCelsius: Double?
+    public var pressurePascals: Double?
+
+    public init(
+        id: UUID = UUID(),
+        type: HVACType,
+        transform: SpatialTransform,
+        widthMeters: Double? = nil,
+        heightMeters: Double? = nil,
+        surfaceNormal: CodableVector3? = nil,
+        direction: CodableVector3? = nil,
+        dischargePattern: DischargePattern = .unknown,
+        detectionMethod: DetectionMethod,
+        detectionScore: Double? = nil,
+        userConfirmed: Bool,
+        notes: String? = nil,
+        createdAt: Date,
+        updatedAt: Date,
+        provenance: AnnotationProvenance,
+        measuredVelocityMetersPerSecond: Double? = nil,
+        measuredFlowCFM: Double? = nil,
+        temperatureCelsius: Double? = nil,
+        pressurePascals: Double? = nil
+    ) {
+        self.id = id
+        self.type = type
+        self.transform = transform
+        self.widthMeters = widthMeters
+        self.heightMeters = heightMeters
+        self.surfaceNormal = surfaceNormal
+        self.direction = direction
+        self.dischargePattern = dischargePattern
+        self.detectionMethod = detectionMethod
+        self.detectionScore = detectionScore
+        self.userConfirmed = userConfirmed
+        self.notes = notes
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.provenance = provenance
+        self.measuredVelocityMetersPerSecond = measuredVelocityMetersPerSecond
+        self.measuredFlowCFM = measuredFlowCFM
+        self.temperatureCelsius = temperatureCelsius
+        self.pressurePascals = pressurePascals
+    }
+
+    /// Width times height when both exist.
+    public var areaSquareMeters: Double? {
+        guard let widthMeters, let heightMeters else { return nil }
+        return widthMeters * heightMeters
+    }
+}

@@ -1,0 +1,107 @@
+import Foundation
+
+public struct AirflowSettings: Codable, Equatable, Sendable {
+    public var isEnabled: Bool
+    public var disclaimerAcknowledged: Bool
+    public var showStreamlines: Bool
+    /// Spec §60 allows 0.25...0.50 meters.
+    public var gridResolutionMeters: Double
+
+    public init(isEnabled: Bool = false, disclaimerAcknowledged: Bool = false, showStreamlines: Bool = true, gridResolutionMeters: Double = 0.35) {
+        self.isEnabled = isEnabled
+        self.disclaimerAcknowledged = disclaimerAcknowledged
+        self.showStreamlines = showStreamlines
+        self.gridResolutionMeters = gridResolutionMeters
+    }
+}
+
+/// Written next to every estimate so no reader can mistake it for a measurement (spec §57, §67).
+public struct AirflowProvenance: Codable, Equatable, Sendable {
+    public var method: String
+    public var estimated: Bool
+    public var measured: Bool
+
+    public init(method: String = "qualitativePotentialField", estimated: Bool = true, measured: Bool = false) {
+        self.method = method
+        self.estimated = estimated
+        self.measured = measured
+    }
+}
+
+public enum AirflowArrowKind: String, Codable, Sendable {
+    case supplyDischarge, returnIntake, exhaustIntake
+}
+
+public struct AirflowArrow: Codable, Hashable, Sendable {
+    public var hvacID: UUID
+    public var kind: AirflowArrowKind
+    public var origin: CodableVector3
+    /// Unit length and dimensionless. It shows a direction only, never a speed.
+    public var direction: CodableVector3
+
+    public init(hvacID: UUID, kind: AirflowArrowKind, origin: CodableVector3, direction: CodableVector3) {
+        self.hvacID = hvacID
+        self.kind = kind
+        self.origin = origin
+        self.direction = direction
+    }
+}
+
+public enum StreamlineTermination: String, Codable, Sendable {
+    case reachedSink, hitWall, leftRoom, maximumLength, stagnated
+}
+
+public struct AirflowStreamline: Codable, Hashable, Sendable {
+    public var sourceHVACID: UUID
+    public var points: [CodableVector3]
+    public var termination: StreamlineTermination
+
+    public init(sourceHVACID: UUID, points: [CodableVector3], termination: StreamlineTermination) {
+        self.sourceHVACID = sourceHVACID
+        self.points = points
+        self.termination = termination
+    }
+}
+
+public struct AirflowEstimate: Codable, Equatable, Sendable {
+    public var label: String
+    public var provenance: AirflowProvenance
+    public var arrows: [AirflowArrow]
+    public var streamlines: [AirflowStreamline]
+    public var generatedAt: Date
+
+    public init(
+        label: String = "Estimated Air Movement",
+        provenance: AirflowProvenance = AirflowProvenance(),
+        arrows: [AirflowArrow],
+        streamlines: [AirflowStreamline],
+        generatedAt: Date
+    ) {
+        self.label = label
+        self.provenance = provenance
+        self.arrows = arrows
+        self.streamlines = streamlines
+        self.generatedAt = generatedAt
+    }
+}
+
+/// Root of airflow.json
+public struct AirflowDocument: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var roomID: UUID
+    public var settings: AirflowSettings
+    public var estimate: AirflowEstimate?
+
+    /// `AirflowDocument(roomID:)` gives default settings and no estimate.
+    public init(
+        schemaVersion: Int = SchemaVersion.current,
+        roomID: UUID,
+        settings: AirflowSettings = AirflowSettings(),
+        estimate: AirflowEstimate? = nil
+    ) {
+        self.schemaVersion = schemaVersion
+        self.roomID = roomID
+        self.settings = settings
+        self.estimate = estimate
+    }
+}

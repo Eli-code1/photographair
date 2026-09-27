@@ -1,0 +1,90 @@
+import Foundation
+
+// Plain data shared by HVAC detection (Task 4) and annotation editing (Task 7).
+// The tracker, scorer, and estimator that produce these values live in HVACDetection/.
+
+public enum HVACCandidateStatus: String, Codable, Sendable {
+    case tracking, stable
+}
+
+/// A possible HVAC feature built from several camera observations. All values are running means in world space.
+public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var center: CodableVector3
+    /// Normalized running mean.
+    public var normal: CodableVector3
+    public var widthMeters: Float
+    public var heightMeters: Float
+    public var observationCount: Int
+    /// Maximum distance of any observation from the mean.
+    public var positionSpreadMeters: Float
+    public var meanPlaneFitErrorMeters: Float
+    public var meanGrilleScore: Double?
+    public var firstSeen: TimeInterval
+    public var lastSeen: TimeInterval
+    public var status: HVACCandidateStatus
+
+    public init(
+        id: UUID = UUID(),
+        center: CodableVector3,
+        normal: CodableVector3,
+        widthMeters: Float,
+        heightMeters: Float,
+        observationCount: Int,
+        positionSpreadMeters: Float,
+        meanPlaneFitErrorMeters: Float,
+        meanGrilleScore: Double? = nil,
+        firstSeen: TimeInterval,
+        lastSeen: TimeInterval,
+        status: HVACCandidateStatus
+    ) {
+        self.id = id
+        self.center = center
+        self.normal = normal
+        self.widthMeters = widthMeters
+        self.heightMeters = heightMeters
+        self.observationCount = observationCount
+        self.positionSpreadMeters = positionSpreadMeters
+        self.meanPlaneFitErrorMeters = meanPlaneFitErrorMeters
+        self.meanGrilleScore = meanGrilleScore
+        self.firstSeen = firstSeen
+        self.lastSeen = lastSeen
+        self.status = status
+    }
+}
+
+/// Floor and ceiling heights (world Y, meters) when the room scan provides them.
+public struct RoomSpatialContext: Equatable, Sendable {
+    public var floorY: Float?
+    public var ceilingY: Float?
+
+    public init(floorY: Float? = nil, ceilingY: Float? = nil) {
+        self.floorY = floorY
+        self.ceilingY = ceilingY
+    }
+}
+
+public enum HVACSurfaceContext: String, Codable, Sendable {
+    case ceiling, upperWall, lowerWall, floor, furnitureHeightSurface, unknown
+}
+
+/// The only form in which a detection score is shown to people (spec §31).
+public enum HVACConfidenceLevel: String, Codable, Sendable {
+    case low, medium, high
+}
+
+public struct HVACCandidateScore: Equatable, Sendable {
+    /// Heuristic points 0...100. Not a probability.
+    public var total: Int
+    public var level: HVACConfidenceLevel
+    public var surfaceContext: HVACSurfaceContext
+    /// Factor name to points, for diagnostics.
+    public var components: [String: Int]
+
+    public init(total: Int, level: HVACConfidenceLevel, surfaceContext: HVACSurfaceContext, components: [String: Int] = [:]) {
+        self.total = total
+        self.level = level
+        self.surfaceContext = surfaceContext
+        self.components = components
+    }
+}
