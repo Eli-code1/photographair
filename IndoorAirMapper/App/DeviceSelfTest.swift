@@ -128,8 +128,8 @@ final class DeviceSelfTest {
         emit("lidarSupported=\(ARSessionManager.isLiDARSupported)")
         emit("cameraAuthorization=\(SelfTestText.describe(AVCaptureDevice.authorizationStatus(for: .video)))")
         emit("storage \(environment.storageWarning == nil ? "onDisk" : "memoryOnly")")
+        // The app keeps the screen awake while it is in front (IndoorAirMapperApp).
         UIApplication.shared.isIdleTimerDisabled = true
-        defer { UIApplication.shared.isIdleTimerDisabled = false }
         let startedAt = Date()
         printMarkerReadingsOfTheMonitor()
 

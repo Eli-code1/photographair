@@ -5,13 +5,27 @@ import IndoorAirMapperCore
 struct IndoorAirMapperApp: App {
     @State private var environment = AppEnvironment.forLaunchArguments(ProcessInfo.processInfo.arguments)
     @State private var router = AppRouter()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             rootView
                 .environment(environment)
                 .environment(router)
+                .onAppear { keepScreenAwake() }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { keepScreenAwake() }
+        }
+    }
+
+    /// The iPad stays awake for as long as the app is in front. Nobody touches the screen while
+    /// walking around a room, and a screen lock interrupts the AR session, after which the
+    /// position in the room has to be confirmed again. It applies to this app only: the iPad
+    /// follows its own Auto-Lock setting again as soon as the app is left.
+    private func keepScreenAwake() {
+        UIApplication.shared.isIdleTimerDisabled = true
+        AppLog.record("app", "screen stays awake while the app is in front")
     }
 
     @ViewBuilder

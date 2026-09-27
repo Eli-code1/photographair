@@ -43,8 +43,6 @@ struct ScanFlowView: View {
             }
             await model?.prepare()
         }
-        .onAppear { setScreenStaysAwake(true) }
-        .onDisappear { setScreenStaysAwake(false) }
         .fullScreenCover(isPresented: $isShowingAnnotation, onDismiss: { dismiss() }) {
             // The model's room, not the one the flow was opened for: they differ after "Scan as New Room".
             AnnotateView(projectID: projectID, roomID: model?.roomID ?? roomID)
@@ -115,11 +113,5 @@ struct ScanFlowView: View {
     private func leave(_ model: ScanFlowModel) {
         model.cancel()
         dismiss()
-    }
-
-    /// Nobody touches the screen while walking around a room. Without this the iPad would dim and
-    /// lock in the middle of a scan, which interrupts the AR session.
-    private func setScreenStaysAwake(_ staysAwake: Bool) {
-        UIApplication.shared.isIdleTimerDisabled = staysAwake
     }
 }
