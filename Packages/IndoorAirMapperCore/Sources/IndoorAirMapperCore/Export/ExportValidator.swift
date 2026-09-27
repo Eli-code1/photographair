@@ -1,0 +1,171 @@
+import Foundation
+
+/// What the packager put into one room folder, for checking the finished archive against.
+public struct ExportExpectedRoom: Equatable, Sendable {
+    /// For example "room-214".
+    public var folderName: String
+    public var samplerCount: Int
+    public var hvacCount: Int
+    /// Relative to the room folder, as listed in annotations.json.
+    public var photoPaths: [String]
+    public var requiresUSDZ: Bool
+
+    public init(folderName: String, samplerCount: Int, hvacCount: Int, photoPaths: [String], requiresUSDZ: Bool) {
+        self.folderName = folderName
+        self.samplerCount = samplerCount
+        self.hvacCount = hvacCount
+        self.photoPaths = photoPaths
+        self.requiresUSDZ = requiresUSDZ
+    }
+}
+
+public struct ExportExpectation: Equatable, Sendable {
+    /// The single top-level folder of the archive, for example "IndoorAirMapper-Engineering214".
+    public var rootFolderName: String
+    public var rooms: [ExportExpectedRoom]
+
+    public init(rootFolderName: String, rooms: [ExportExpectedRoom]) {
+        self.rootFolderName = rootFolderName
+        self.rooms = rooms
+    }
+}
+
+/// Re-opens a finished archive and checks it against what was meant to go in (spec §81), so an
+/// incomplete archive is never offered for sharing. Reads only the ZIP, never the project.
+public enum ExportValidator {
+    public static func validate(archiveURL: URL, expectation: ExportExpectation) -> ExportValidationReport {
+        let reader: ZipArchiveReader
+        do {
+            reader = try ZipArchiveReader(url: archiveURL)
+        } catch {
+            return ExportValidationReport(checks: [ExportCheck(name: "archive opens", passed: false, detail: "The ZIP archive could not be read.")])
+        }
+        var checks = ArchiveChecks(reader: reader, root: expectation.rootFolderName)
+        checks.checkTopLevel(expectation)
+        for room in expectation.rooms {
+            checks.checkRoom(room)
+        }
+        return ExportValidationReport(checks: checks.results)
+    }
+}
+
+extension ExportValidationReport {
+    /// One line per failed check, for `ExportError.validationFailed(details:)`.
+    var failureDetails: [String] {
+        checks.filter { !$0.passed }.map { $0.detail ?? "\($0.name) failed." }
+    }
+}
+
+private struct ArchiveChecks {
+    let reader: ZipArchiveReader
+    let root: String
+    private(set) var results: [ExportCheck] = []
+
+    init(reader: ZipArchiveReader, root: String) {
+        self.reader = reader
+        self.root = root
+    }
+
+    mutating func checkTopLevel(_ expectation: ExportExpectation) {
+        let manifestData = data("manifest.json")
+        record("manifest.json exists", manifestData != nil, "manifest.json is missing.")
+        let manifest = manifestData.flatMap { try? JSONCoding.decoder().decode(ExportManifest.self, from: $0) }
+        record("manifest.json parses", manifest != nil, "manifest.json failed validation.")
+        let project = data("project.json").flatMap { try? JSONCoding.decoder().decode(ExportProjectDocument.self, from: $0) }
+        record("project.json parses", project != nil, "project.json failed validation.")
+        record("README.txt exists", data("README.txt") != nil, "README.txt is missing.")
+
+        let expected = expectation.rooms.map(\.folderName).sorted()
+        let manifestFolders = manifest?.rooms.map { $0.folder.split(separator: "/").last.map(String.init) ?? "" }.sorted()
+        let projectFolders = project?.rooms.map { $0.folder.split(separator: "/").last.map(String.init) ?? "" }.sorted()
+        let roomsMatch = manifestFolders == expected && projectFolders == expected && archiveRoomFolders() == expected
+        record("expected room count matches", roomsMatch, "Expected \(expected.count) rooms, but the archive does not contain exactly those rooms.")
+    }
+
+    mutating func checkRoom(_ room: ExportExpectedRoom) {
+        let folder = "rooms/\(room.folderName)"
+
+        let roomDocument = data("\(folder)/room.json").flatMap { try? JSONCoding.decoder().decode(ExportRoomDocument.self, from: $0) }
+        record("\(folder)/room.json parses", roomDocument != nil, "\(folder)/room.json failed validation.")
+
+        let annotations = data("\(folder)/annotations.json").flatMap { try? JSONCoding.decoder().decode(ExportAnnotationsDocument.self, from: $0) }
+        record("\(folder)/annotations.json parses", annotations != nil, "\(folder)/annotations.json failed validation.")
+        if let annotations {
+            record("\(folder) expected sampler count matches", annotations.samplers.count == room.samplerCount,
+                   "\(folder)/annotations.json has \(annotations.samplers.count) samplers, expected \(room.samplerCount).")
+            record("\(folder) expected HVAC count matches", annotations.hvac.count == room.hvacCount,
+                   "\(folder)/annotations.json has \(annotations.hvac.count) HVAC features, expected \(room.hvacCount).")
+        }
+
+        checkCSV("\(folder)/samplers.csv", header: CSVExporter.samplerHeader, expectedRows: room.samplerCount)
+        checkCSV("\(folder)/hvac.csv", header: CSVExporter.hvacHeader, expectedRows: room.hvacCount)
+
+        let airflow = data("\(folder)/airflow.json").flatMap { try? JSONCoding.decoder().decode(ExportAirflowDocument.self, from: $0) }
+        record("\(folder)/airflow.json parses", airflow != nil, "\(folder)/airflow.json failed validation.")
+
+        for photo in room.photoPaths {
+            // A path outside photos/ could name another exported file and pass by accident.
+            guard ProjectPackager.isSafePhotoPath(photo) else {
+                record("\(folder) photo path is valid", false, "\(folder): the photo path \"\(photo)\" is not inside photos/.")
+                continue
+            }
+            record("\(folder)/\(photo) exists", data("\(folder)/\(photo)") != nil, "\(folder)/\(photo) is missing.")
+        }
+
+        if room.requiresUSDZ {
+            let usdz = data("\(folder)/room.usdz")
+            record("\(folder)/room.usdz exists", (usdz?.count ?? 0) > 0, "\(folder)/room.usdz is missing or empty.")
+        }
+    }
+
+    private mutating func checkCSV(_ path: String, header: String, expectedRows: Int) {
+        guard let data = data(path) else {
+            record("\(path) row count matches", false, "\(path) is missing.")
+            return
+        }
+        let text = String(decoding: data, as: UTF8.self)
+        let rows = CSVRecordCounter.count(text) - 1
+        let valid = text.hasPrefix(header + "\r\n") && rows == expectedRows
+        record("\(path) row count matches", valid, "\(path) has \(max(rows, 0)) data rows, expected \(expectedRows).")
+    }
+
+    private func data(_ path: String) -> Data? {
+        try? reader.data(forEntryPath: root + "/" + path)
+    }
+
+    private func archiveRoomFolders() -> [String] {
+        let prefix = root + "/rooms/"
+        let folders = reader.entries.compactMap { entry -> String? in
+            guard entry.path.hasPrefix(prefix) else { return nil }
+            return entry.path.dropFirst(prefix.count).split(separator: "/").first.map(String.init)
+        }
+        return Set(folders).sorted()
+    }
+
+    private mutating func record(_ name: String, _ passed: Bool, _ failureDetail: String) {
+        results.append(ExportCheck(name: name, passed: passed, detail: passed ? nil : failureDetail))
+    }
+}
+
+/// Counts RFC 4180 records. Notes may contain line breaks inside quoted fields, so counting lines
+/// would overcount exactly the rows that hostile text produces.
+enum CSVRecordCounter {
+    static func count(_ text: String) -> Int {
+        var records = 0
+        var inQuotes = false
+        var recordHasContent = false
+        // Swift treats "\r\n" as one Character, so a CRLF ending is a single step here.
+        for character in text {
+            if character == "\"" {
+                inQuotes.toggle()
+                recordHasContent = true
+            } else if !inQuotes && (character == "\r\n" || character == "\n") {
+                records += 1
+                recordHasContent = false
+            } else {
+                recordHasContent = true
+            }
+        }
+        return recordHasContent ? records + 1 : records
+    }
+}
