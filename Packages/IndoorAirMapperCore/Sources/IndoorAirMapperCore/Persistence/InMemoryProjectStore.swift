@@ -54,7 +54,7 @@ public actor InMemoryProjectStore: ProjectStoring {
     public func createProject(_ draft: ProjectDraft) async throws -> Project {
         let timestamp = now()
         let project = Project(
-            name: try Self.requiredName(draft.name, what: "Project"),
+            name: try StoreInputValidation.requiredName(draft.name, what: "Project"),
             site: draft.site,
             investigator: draft.investigator,
             date: draft.date,
@@ -72,7 +72,7 @@ public actor InMemoryProjectStore: ProjectStoring {
 
     /// Inserts or replaces, so fixtures can install a project with known IDs.
     public func saveProject(_ project: Project) async throws {
-        _ = try Self.requiredName(project.name, what: "Project")
+        _ = try StoreInputValidation.requiredName(project.name, what: "Project")
         projects[project.id] = project
     }
 
@@ -87,7 +87,7 @@ public actor InMemoryProjectStore: ProjectStoring {
     public func createRoom(projectID: UUID, name: String) async throws -> RoomRecord {
         var project = try existingProject(projectID)
         let timestamp = now()
-        let room = RoomRecord(projectID: projectID, name: try Self.requiredName(name, what: "Room"), createdAt: timestamp, updatedAt: timestamp)
+        let room = RoomRecord(projectID: projectID, name: try StoreInputValidation.requiredName(name, what: "Room"), createdAt: timestamp, updatedAt: timestamp)
         rooms[room.id] = RoomState(record: room)
         project.roomIDs.append(room.id)
         project.updatedAt = timestamp
@@ -114,7 +114,7 @@ public actor InMemoryProjectStore: ProjectStoring {
     /// Inserts or replaces. A new room is appended to its project's `roomIDs`.
     public func saveRoom(_ room: RoomRecord) async throws {
         var project = try existingProject(room.projectID)
-        _ = try Self.requiredName(room.name, what: "Room")
+        _ = try StoreInputValidation.requiredName(room.name, what: "Room")
         if var state = rooms[room.id] {
             guard state.record.projectID == room.projectID else { throw PersistenceError.roomNotFound(room.id) }
             state.record = room
@@ -188,11 +188,11 @@ public actor InMemoryProjectStore: ProjectStoring {
     // MARK: Photos and training samples
 
     public func savePhoto(_ data: Data, fileExtension: String, projectID: UUID, roomID: UUID) async throws -> String {
-        let fileExtension = try Self.validatedExtension(fileExtension)
+        let fileExtension = try StoreInputValidation.validatedExtension(fileExtension)
         var state = try existingRoom(projectID: projectID, roomID: roomID)
         // Numbers only go up, so a deleted photo's path is never handed to a different image.
         state.lastPhotoNumber += 1
-        let relativePath = "photos/" + String(format: "%03d", state.lastPhotoNumber) + "." + fileExtension
+        let relativePath = StoreFileNaming.photoPath(number: state.lastPhotoNumber, fileExtension: fileExtension)
         state.photos[relativePath] = data
         rooms[roomID] = state
         return relativePath
@@ -207,7 +207,7 @@ public actor InMemoryProjectStore: ProjectStoring {
     }
 
     public func saveTrainingSample(image: Data, fileExtension: String, metadata: HVACTrainingSample, projectID: UUID, roomID: UUID) async throws {
-        let fileExtension = try Self.validatedExtension(fileExtension)
+        let fileExtension = try StoreInputValidation.validatedExtension(fileExtension)
         try updateRoom(projectID: projectID, roomID: roomID) {
             $0.trainingSamples.append(TrainingEntry(image: image, fileExtension: fileExtension, metadata: metadata))
         }
@@ -236,20 +236,5 @@ public actor InMemoryProjectStore: ProjectStoring {
         var state = try existingRoom(projectID: projectID, roomID: roomID)
         change(&state)
         rooms[roomID] = state
-    }
-
-    private static func requiredName(_ name: String, what: String) throws -> String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw PersistenceError.invalidData(reason: "\(what) name is required.") }
-        return trimmed
-    }
-
-    /// Accepts "heic" or ".heic". Letters and digits only, so the extension cannot smuggle in a path.
-    private static func validatedExtension(_ fileExtension: String) throws -> String {
-        let trimmed = fileExtension.hasPrefix(".") ? String(fileExtension.dropFirst()) : fileExtension
-        guard !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII }) else {
-            throw PersistenceError.invalidData(reason: "The file type \"\(fileExtension)\" is not supported.")
-        }
-        return trimmed
     }
 }

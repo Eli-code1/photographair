@@ -76,7 +76,7 @@ extension ProjectStore {
 
     public func savePhoto(_ data: Data, fileExtension: String, projectID: UUID, roomID: UUID) async throws -> String {
         try prepare()
-        let fileExtension = try Self.validatedExtension(fileExtension)
+        let fileExtension = try StoreInputValidation.validatedExtension(fileExtension)
         let directory = try requireRoom(projectID: projectID, roomID: roomID)
         let recorded = previousManifest(projectID)?.rooms.first { $0.roomID == roomID }?.lastPhotoNumber ?? 0
         let annotations = try? disk.readIfPresent(RoomAnnotations.self, from: disk.annotationsFile(projectID, roomID))
@@ -84,7 +84,7 @@ extension ProjectStore {
         // The number is recorded before the image is written, so it stays used even if this save
         // fails halfway or the photo is deleted later.
         try writeManifest(projectID, reservingPhoto: (roomID, number))
-        let relativePath = "photos/" + String(format: "%03d", number) + "." + fileExtension
+        let relativePath = StoreFileNaming.photoPath(number: number, fileExtension: fileExtension)
         try files.writeAtomically(data: data, to: directory.appendingPathComponent(relativePath))
         refreshManifest(projectID)
         return relativePath
@@ -95,7 +95,7 @@ extension ProjectStore {
     public func deletePhoto(relativePath: String, projectID: UUID, roomID: UUID) async throws {
         try prepare()
         let directory = try requireRoom(projectID: projectID, roomID: roomID)
-        guard relativePath.split(separator: "/").first == "photos",
+        guard relativePath.split(separator: "/").first.map(String.init) == StoreFileNaming.photosFolder,
               let url = ProjectSerializer.resolve(relativePath: relativePath, in: directory),
               disk.isRegularFile(url) else {
             AppLog.persistence.info("Photo delete skipped: no photo at that path")
@@ -118,14 +118,14 @@ extension ProjectStore {
 
     public func saveTrainingSample(image: Data, fileExtension: String, metadata: HVACTrainingSample, projectID: UUID, roomID: UUID) async throws {
         try prepare()
-        let fileExtension = try Self.validatedExtension(fileExtension)
+        let fileExtension = try StoreInputValidation.validatedExtension(fileExtension)
         // The metadata file is "<name>.json", so a "json" image would be overwritten by it.
         guard fileExtension.lowercased() != "json" else {
             throw PersistenceError.invalidData(reason: "The file type \"\(fileExtension)\" is not supported for training images.")
         }
         _ = try requireRoom(projectID: projectID, roomID: roomID)
         let directory = disk.trainingDirectory(projectID, roomID)
-        let name = "candidate-" + String(format: "%04d", disk.highestTrainingNumber(in: directory) + 1)
+        let name = StoreFileNaming.trainingBaseName(number: disk.highestTrainingNumber(in: directory) + 1)
         let imageURL = directory.appendingPathComponent(name + "." + fileExtension)
         try files.writeAtomically(data: image, to: imageURL)
         do {
