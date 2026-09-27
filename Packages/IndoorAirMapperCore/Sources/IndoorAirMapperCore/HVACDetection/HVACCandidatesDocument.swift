@@ -1,0 +1,59 @@
+import Foundation
+
+/// Root of hvac-candidates.json: the candidates the detector found in a room, kept so the review
+/// screen still has them after the app was closed. They are suggestions, not annotations.
+public struct HVACCandidatesDocument: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var roomID: UUID
+    public var candidates: [HVACCandidate]
+
+    public init(schemaVersion: Int = SchemaVersion.current, roomID: UUID, candidates: [HVACCandidate]) {
+        self.schemaVersion = schemaVersion
+        self.roomID = roomID
+        self.candidates = candidates
+    }
+
+    /// Throws `PersistenceError.corruptFile` for unreadable data and `unsupportedSchemaVersion` for
+    /// a file written by a newer app, so a caller never mistakes either for "no candidates".
+    public static func decode(from data: Data) throws -> HVACCandidatesDocument {
+        let fileName = RoomArtifact.hvacCandidates.fileName
+        let document: HVACCandidatesDocument
+        do {
+            document = try JSONCoding.decoder().decode(HVACCandidatesDocument.self, from: data)
+        } catch {
+            throw PersistenceError.corruptFile(file: fileName)
+        }
+        guard document.schemaVersion <= SchemaVersion.current else {
+            throw PersistenceError.unsupportedSchemaVersion(found: document.schemaVersion, file: fileName)
+        }
+        return document
+    }
+
+    /// The three candidates of the checked-in fixture `sample-hvac-candidates.json`, for UI tests
+    /// and previews (spec §108, §109): two ceiling diffusers and one high wall return grille of the
+    /// demo classroom. A test keeps the two in step.
+    public static func demo(roomID: UUID) -> HVACCandidatesDocument {
+        func candidate(_ idSuffix: String, center: CodableVector3, normal: CodableVector3, width: Float, height: Float) -> HVACCandidate {
+            HVACCandidate(
+                id: UUID(uuidString: "B3D13A10-0000-4000-8000-0000000000" + idSuffix) ?? UUID(),
+                center: center,
+                normal: normal,
+                widthMeters: width,
+                heightMeters: height,
+                observationCount: 4,
+                positionSpreadMeters: 0.01,
+                meanPlaneFitErrorMeters: 0.005,
+                meanGrilleScore: 0.8,
+                firstSeen: 0,
+                lastSeen: 2,
+                status: .stable
+            )
+        }
+        let down = CodableVector3(x: 0, y: -1, z: 0)
+        return HVACCandidatesDocument(roomID: roomID, candidates: [
+            candidate("50", center: CodableVector3(x: -2.5, y: 3, z: 0), normal: down, width: 0.61, height: 0.61),
+            candidate("51", center: CodableVector3(x: 1.5, y: 3, z: 1.5), normal: down, width: 0.61, height: 0.61),
+            candidate("52", center: CodableVector3(x: 3.99, y: 2.4, z: -2), normal: CodableVector3(x: -1, y: 0, z: 0), width: 0.84, height: 0.25),
+        ])
+    }
+}
