@@ -50,7 +50,7 @@ extension AnnotationEditor {
 
     /// A named landmark for lining the saved model up with the real room later (spec §76).
     @discardableResult
-    public func addReferencePoint(label: String, transform: SpatialTransform, trackingQuality: TrackingQuality, now: Date) async throws -> ReferencePointAnnotation {
+    public func addReferencePoint(label: String, transform: SpatialTransform, trackingQuality: TrackingQuality, now: Date, placementMethod: PlacementMethod = .lidarRaycast) async throws -> ReferencePointAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -58,7 +58,7 @@ extension AnnotationEditor {
                 throw PersistenceError.invalidData(reason: "a label is required.")
             }
             let provenance = AnnotationProvenance(
-                placementMethod: .lidarRaycast,
+                placementMethod: placementMethod,
                 classificationMethod: .unclassified,
                 detectionMethod: .notApplicable,
                 estimated: false,

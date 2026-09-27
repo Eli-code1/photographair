@@ -152,6 +152,7 @@ Every annotation records how its values were obtained, so observed, user-entered
 | `placementMethod` | `lidarRaycast` | Measured by aiming at a surface with the iPad's LiDAR during the scan. |
 | | `visionProjection` | Found in the camera image and projected onto the scanned surface. |
 | | `manualEntry` | Typed in by the user. |
+| | `roomModelTap` | Placed on the room model: tapped on the saved 3D room model after the scan, without AR. Only as accurate as the room model. Stored with `trackingQualityAtPlacement` `notAvailable`, because no AR tracking was involved. |
 | | `fixture` | Demonstration data, not from a real room. |
 | `classificationMethod` | `userConfirmed` | Suggested by the app and confirmed by the user. |
 | | `userEntered` | Chosen directly by the user. |

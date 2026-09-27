@@ -33,7 +33,7 @@ public enum DerivedMetrics {
     public static func samplerMetrics(for sampler: SamplerAnnotation, annotations: RoomAnnotations, geometry: RoomGeometry?) -> SamplerMetrics {
         let position = sampler.transform.position
 
-        let heightAboveFloor: Double? = geometry?.floorY.map { Double(position.y - $0) }
+        let heightAboveFloor = heightAboveFloor(of: position, geometry: geometry)
 
         let supplies = annotations.hvac.filter { $0.type == .supply }
         let returns = annotations.hvac.filter { $0.type == .returnAir }
@@ -49,6 +49,13 @@ public enum DerivedMetrics {
             nearestWallMeters: nearestRectangleDistance(from: position, surfaces: wallSurfaces),
             nearestDoorMeters: nearestRectangleDistance(from: position, surfaces: doorSurfaces)
         )
+    }
+
+    /// Height of a point above the room's floor, nil without geometry to measure from. The one
+    /// definition of "height above the floor", for stored samplers and for a position still being
+    /// placed, so the two never disagree.
+    public static func heightAboveFloor(of position: SIMD3<Float>, geometry: RoomGeometry?) -> Double? {
+        geometry?.floorY.map { Double(position.y - $0) }
     }
 
     /// All (supply, return) pairs in the room, for a "supply X is N m from return Y" style readout.

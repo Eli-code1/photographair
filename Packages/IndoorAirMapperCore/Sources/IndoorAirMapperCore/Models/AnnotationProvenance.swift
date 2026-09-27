@@ -1,6 +1,10 @@
 /// How a 3D position was obtained.
+///
+/// `roomModelTap`: tapped on the saved room model in the 3D review, after the scan, without AR. The
+/// position is where the camera ray met the stored RoomPlan geometry (possibly nudged by hand in
+/// 1 cm steps), so it is only as good as that geometry.
 public enum PlacementMethod: String, Codable, Sendable, CaseIterable {
-    case lidarRaycast, visionProjection, manualEntry, fixture
+    case lidarRaycast, visionProjection, manualEntry, fixture, roomModelTap
 }
 
 /// How the kind of an annotation (for example the HVAC type) was decided.
