@@ -1,0 +1,189 @@
+import RealityKit
+import UIKit
+import simd
+import IndoorAirMapperCore
+
+/// Builds one tappable RealityKit entity per annotation. Shared by the 3D review and the live AR
+/// view (Task 12), so it only creates plain `Entity` and `ModelEntity` values and knows nothing
+/// about the screen that shows them.
+///
+/// Every root entity is named with the annotation's UUID string, placed with the annotation's
+/// stored transform exactly (never snapped or nudged, spec §176), and carries collision and
+/// input target components so a tap can find it.
+@MainActor
+enum AnnotationMarkerFactory {
+    /// Vents with no recorded size are drawn at this placeholder size, with a lighter look.
+    static let placeholderVentSideMeters: Float = 0.4
+
+    private static let stemHeight: Float = 0.30
+    private static let samplerBoxSide: Float = 0.14
+
+    /// Spec §24: a point at the exact anchor, a stem, a small box marked "AS", and the sampler ID.
+    static func samplerMarker(for sampler: SamplerAnnotation) -> Entity {
+        let root = placedRoot(name: sampler.id.uuidString, matrix: sampler.transform.simdMatrix)
+        let rig = uprightRig(in: root)
+
+        let anchor = ModelEntity(mesh: .generateSphere(radius: 0.03), materials: [RenderStyle.unlit(RenderStyle.samplerAnchor)])
+        rig.addChild(anchor)
+
+        let stem = ModelEntity(mesh: .generateCylinder(height: stemHeight, radius: 0.008), materials: [RenderStyle.lit(RenderStyle.sampler)])
+        stem.position = SIMD3<Float>(0, stemHeight / 2, 0)
+        rig.addChild(stem)
+
+        let box = ModelEntity(mesh: .generateBox(size: samplerBoxSide, cornerRadius: 0.01), materials: [RenderStyle.lit(RenderStyle.sampler)])
+        box.position = SIMD3<Float>(0, stemHeight + samplerBoxSide / 2, 0)
+        rig.addChild(box)
+        addBoxLettering("AS", to: box)
+
+        let label = RenderStyle.label(sampler.samplerID)
+        label.position = SIMD3<Float>(0, stemHeight + samplerBoxSide + 0.14, 0)
+        rig.addChild(label)
+
+        let height = stemHeight + samplerBoxSide
+        makeTappable(root, rig: rig, size: SIMD3<Float>(0.22, height + 0.1, 0.22), center: SIMD3<Float>(0, height / 2, 0))
+        return root
+    }
+
+    /// A flat rectangle of the recorded vent size in the local XY plane of the stored transform,
+    /// colored by type, with a type label a little way along the normal (local +Z, into the room).
+    static func hvacMarker(for hvac: HVACAnnotation) -> Entity {
+        let root = placedRoot(name: hvac.id.uuidString, matrix: hvac.transform.simdMatrix)
+        let recorded = recordedSize(of: hvac)
+        let isSizeRecorded = recorded != nil
+        let (safeWidth, safeHeight) = recorded ?? (placeholderVentSideMeters, placeholderVentSideMeters)
+
+        let color = RenderStyle.hvacColor(hvac.type)
+        let plate = ModelEntity(
+            mesh: .generateBox(width: safeWidth, height: safeHeight, depth: 0.03),
+            materials: [RenderStyle.unlit(color, opacity: isSizeRecorded ? 0.95 : 0.4)]
+        )
+        root.addChild(plate)
+        if !isSizeRecorded {
+            addOutline(to: root, width: safeWidth, height: safeHeight, color: color)
+        }
+
+        // Above the vent in world space, so a ceiling vent's own plate never hides its label from a
+        // camera looking down into the room.
+        let rig = uprightRig(in: root)
+        let label = RenderStyle.label(ReviewInspectorFormatter.markerLabel(for: hvac.type))
+        label.position = SIMD3<Float>(0, 0.22, 0)
+        rig.addChild(label)
+
+        makeTappable(root, rig: nil, size: SIMD3<Float>(safeWidth, safeHeight, 0.08), center: .zero)
+        return root
+    }
+
+    /// A line between the two measured points with the distance as its label. The root sits at the
+    /// midpoint because a measurement has two points and no transform of its own.
+    static func measurementMarker(for measurement: MeasurementAnnotation) -> Entity {
+        let pointA = measurement.pointA.simd
+        let pointB = measurement.pointB.simd
+        let midpoint = (pointA + pointB) / 2
+        let root = placedRoot(name: measurement.id.uuidString, matrix: simd_float4x4(translation: midpoint))
+
+        let material = RenderStyle.unlit(RenderStyle.measurement)
+        if let line = RenderStyle.tube(from: pointA - midpoint, to: pointB - midpoint, mesh: .generateCylinder(height: 1, radius: 0.006), material: material) {
+            root.addChild(line)
+        }
+        for end in [pointA, pointB] {
+            let dot = ModelEntity(mesh: .generateSphere(radius: 0.02), materials: [material])
+            dot.position = end - midpoint
+            root.addChild(dot)
+        }
+        let distance = LocalizedNumberParser.formatMeters(measurement.distanceMeters)
+        let text = measurement.label.map { "\($0): \(distance)" } ?? distance
+        let label = RenderStyle.label(text, textHeight: 0.07)
+        label.position = SIMD3<Float>(0, 0.12, 0)
+        root.addChild(label)
+
+        let span = simd_abs(pointB - pointA)
+        makeTappable(root, rig: nil, size: simd_max(span, SIMD3<Float>(repeating: 0.08)), center: .zero)
+        return root
+    }
+
+    static func referencePointMarker(for point: ReferencePointAnnotation) -> Entity {
+        let root = placedRoot(name: point.id.uuidString, matrix: point.transform.simdMatrix)
+        let rig = uprightRig(in: root)
+        let dot = ModelEntity(mesh: .generateSphere(radius: 0.035), materials: [RenderStyle.unlit(RenderStyle.referencePoint)])
+        rig.addChild(dot)
+        let label = RenderStyle.label(point.label, textHeight: 0.07)
+        label.position = SIMD3<Float>(0, 0.14, 0)
+        rig.addChild(label)
+        makeTappable(root, rig: rig, size: SIMD3<Float>(repeating: 0.12), center: .zero)
+        return root
+    }
+
+    // MARK: Helpers
+
+    /// Nil when either side is missing or not a drawable length, so the vent gets the placeholder look.
+    private static func recordedSize(of hvac: HVACAnnotation) -> (Float, Float)? {
+        guard let width = hvac.widthMeters.map(Float.init), let height = hvac.heightMeters.map(Float.init),
+              width.isFinite, height.isFinite, width > 0.01, height > 0.01 else { return nil }
+        return (width, height)
+    }
+
+    private static func placedRoot(name: String, matrix: simd_float4x4) -> Entity {
+        let root = Entity()
+        root.name = name
+        root.transform = Transform(matrix: matrix)
+        return root
+    }
+
+    /// A child that cancels the stored rotation, so a sampler's stem points to world up and its
+    /// label sits above it however the stored transform is oriented. The anchor stays at the
+    /// root's origin, so the exact stored position is unchanged.
+    private static func uprightRig(in root: Entity) -> Entity {
+        let rig = Entity()
+        rig.orientation = root.orientation.inverse
+        root.addChild(rig)
+        return rig
+    }
+
+    private static func addBoxLettering(_ text: String, to box: ModelEntity) {
+        let mesh = MeshResource.generateText(text, extrusionDepth: 0.001, font: .systemFont(ofSize: 0.06, weight: .heavy), containerFrame: .zero, alignment: .center, lineBreakMode: .byClipping)
+        let bounds = mesh.bounds
+        // One copy per side face, so "AS" is readable from any direction around the box.
+        for quarterTurns in 0..<4 {
+            let face = Entity()
+            face.orientation = simd_quatf(angle: Float(quarterTurns) * .pi / 2, axis: SIMD3<Float>(0, 1, 0))
+            let letters = ModelEntity(mesh: mesh, materials: [RenderStyle.unlit(.white)])
+            letters.position = SIMD3<Float>(-bounds.center.x, -bounds.center.y, samplerBoxSide / 2 + 0.002)
+            face.addChild(letters)
+            box.addChild(face)
+        }
+    }
+
+    /// Four thin bars around a placeholder-size vent, so it reads as "size not recorded" rather than
+    /// as a real rectangle of that size.
+    private static func addOutline(to root: Entity, width: Float, height: Float, color: UIColor) {
+        let material = RenderStyle.unlit(color)
+        let bar: Float = 0.012
+        let edges: [(SIMD3<Float>, SIMD3<Float>)] = [
+            (SIMD3(0, height / 2, 0.02), SIMD3(width, bar, bar)),
+            (SIMD3(0, -height / 2, 0.02), SIMD3(width, bar, bar)),
+            (SIMD3(width / 2, 0, 0.02), SIMD3(bar, height, bar)),
+            (SIMD3(-width / 2, 0, 0.02), SIMD3(bar, height, bar)),
+        ]
+        for (position, size) in edges {
+            let edge = ModelEntity(mesh: .generateBox(size: size), materials: [material])
+            edge.position = position
+            root.addChild(edge)
+        }
+    }
+
+    /// The collision box is expressed in the root's space; when the visible parts live in an
+    /// upright rig, the box is rotated the same way so the tap target matches what is drawn.
+    private static func makeTappable(_ root: Entity, rig: Entity?, size: SIMD3<Float>, center: SIMD3<Float>) {
+        let rotation = rig?.orientation ?? simd_quatf(angle: 0, axis: SIMD3<Float>(0, 1, 0))
+        let shape = ShapeResource.generateBox(size: size).offsetBy(rotation: rotation, translation: rotation.act(center))
+        root.components.set(CollisionComponent(shapes: [shape]))
+        root.components.set(InputTargetComponent())
+    }
+}
+
+extension simd_float4x4 {
+    init(translation: SIMD3<Float>) {
+        self = matrix_identity_float4x4
+        columns.3 = SIMD4<Float>(translation, 1)
+    }
+}
