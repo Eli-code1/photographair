@@ -22,6 +22,15 @@ final class HVACCandidateTrackerTests: XCTestCase {
         )
     }
 
+    /// Review Focus 3 (degenerate geometry): a non-finite observation must never crash the
+    /// tracker or be silently averaged into a candidate's running mean.
+    func testNonFiniteObservationIsIgnoredWithoutCrashing() {
+        var tracker = HVACCandidateTracker()
+        tracker.ingest(observation(center: SIMD3(Float.nan, 3, 0), timestamp: 0))
+
+        XCTAssertTrue(tracker.candidates.isEmpty)
+    }
+
     /// spec §33: three observations of the same vent, close but not identical.
     func testCloseObservationsMergeIntoOneCandidate() {
         var tracker = HVACCandidateTracker()
