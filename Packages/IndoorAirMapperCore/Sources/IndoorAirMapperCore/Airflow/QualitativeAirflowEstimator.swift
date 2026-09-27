@@ -76,7 +76,7 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
 
     public func estimate(_ input: AirflowInput) throws -> AirflowEstimate {
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
-        let streamlines: [AirflowStreamline] = []
+        let streamlines = input.includeStreamlines ? StreamlineGenerator.streamlines(input: input, estimator: self) : []
         AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines")
         return AirflowEstimate(arrows: arrows, streamlines: streamlines, generatedAt: Date())
     }
