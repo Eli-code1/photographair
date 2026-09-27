@@ -1,0 +1,70 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+final class ErrorMessageTests: XCTestCase {
+    private var everyError: [any LocalizedError] {
+        let id = UUID()
+        return [
+            ScanError.unsupportedDevice,
+            ScanError.cameraPermissionDenied,
+            ScanError.trackingFailed,
+            ScanError.roomProcessingFailed(reason: "RoomPlan stopped"),
+            PlacementError.raycastMissed,
+            PlacementError.trackingTooPoor,
+            PlacementError.invalidTransform,
+            PersistenceError.projectNotFound(id),
+            PersistenceError.roomNotFound(id),
+            PersistenceError.unsupportedSchemaVersion(found: 99, file: "project.json"),
+            PersistenceError.corruptFile(file: "annotations.json"),
+            PersistenceError.writeFailed(file: "room.json", reason: "disk full"),
+            PersistenceError.invalidData(reason: "Project name is required."),
+            ExportError.failedToEncodeMetadata(file: "manifest.json"),
+            ExportError.failedToExportRoom(roomName: "214"),
+            ExportError.failedToCreateArchive(reason: "disk full"),
+            ExportError.validationFailed(details: ["annotations.json failed validation."]),
+        ]
+    }
+
+    func testRaycastMissedUsesSpecText() throws {
+        let message = try XCTUnwrap(PlacementError.raycastMissed.errorDescription)
+        XCTAssertTrue(message.contains("Couldn't determine that 3D position."))
+        XCTAssertTrue(message.contains("Move closer or aim at a visible surface near the sampler and try again."))
+    }
+
+    func testTrackingTooPoorUsesSpecText() throws {
+        let message = try XCTUnwrap(PlacementError.trackingTooPoor.errorDescription)
+        XCTAssertTrue(message.contains("Tracking quality reduced."))
+        XCTAssertTrue(message.contains("Move the iPad slowly and point it toward previously scanned surfaces."))
+    }
+
+    func testValidationFailedListsDetails() throws {
+        let message = try XCTUnwrap(ExportError.validationFailed(details: ["annotations.json failed validation."]).errorDescription)
+        XCTAssertTrue(message.contains("Export could not be completed."))
+        XCTAssertTrue(message.contains("annotations.json failed validation."))
+    }
+
+    func testFailedToExportRoomSaysProjectIsStillSaved() throws {
+        let message = try XCTUnwrap(ExportError.failedToExportRoom(roomName: "214").errorDescription)
+        XCTAssertTrue(message.contains("The room model could not be added to the export package."))
+        XCTAssertTrue(message.contains("Your project is still saved."))
+        XCTAssertTrue(message.contains("214"))
+    }
+
+    func testUnsupportedDeviceUsesSpecText() throws {
+        let message = try XCTUnwrap(ScanError.unsupportedDevice.errorDescription)
+        XCTAssertTrue(message.contains("requires a LiDAR-equipped"))
+        XCTAssertTrue(message.contains("Indoor Air Mapper requires a LiDAR-equipped iPad for spatial room scanning."))
+    }
+
+    func testEveryErrorHasANonEmptyDescription() {
+        for error in everyError {
+            XCTAssertFalse((error.errorDescription ?? "").isEmpty, "\(error)")
+        }
+    }
+
+    func testNoErrorDescriptionContainsAnEmDash() {
+        for error in everyError {
+            XCTAssertFalse((error.errorDescription ?? "").contains("\u{2014}"), "\(error)")
+        }
+    }
+}
