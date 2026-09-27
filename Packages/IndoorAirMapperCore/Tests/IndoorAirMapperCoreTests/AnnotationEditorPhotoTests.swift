@@ -50,10 +50,11 @@ final class AnnotationEditorPhotoTests: XCTestCase {
         XCTAssertTrue(stored.photos.isEmpty)
     }
 
-    func testDeletePhotoRemovesAnnotationAndCallsStoreDeletePhoto() async throws {
-        let store = InMemoryProjectStore()
-        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
-        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+    func testDeletePhotoRemovesAnnotationAndCallsStoreDeletePhotoWithItsRelativePath() async throws {
+        let backing = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
+        let recordingStore = FailingProjectStore(wrapping: backing)
+        let editor = AnnotationEditor(store: recordingStore, projectID: projectID, roomID: roomID)
         _ = try await editor.load()
         let photo = try await editor.addPhoto(imageData: Data([1, 2, 3]), fileExtension: "heic", category: .doorway, note: nil, cameraTransform: nil, now: Support.date)
 
@@ -61,17 +62,34 @@ final class AnnotationEditorPhotoTests: XCTestCase {
 
         let current = await editor.current
         XCTAssertTrue(current.photos.isEmpty)
-        // The store's own deletePhoto must have been called: fileURL is nil either way for the
-        // in-memory store, so the real proof is that saving a new photo reuses no old data and
-        // a second delete of the same (now nonexistent) annotation id fails cleanly.
+        let calls = await recordingStore.recordedDeletePhotoCalls
+        XCTAssertEqual(calls, [photo.relativePath])
+    }
+
+    func testDeletePhotoWhenStoreDeleteFailsLeavesAnnotationIntactAndSurfacesTheError() async throws {
+        // The image file and its annotation must never get out of step silently: if the file
+        // delete fails, the annotation (still pointing at a file that still exists) must remain,
+        // and the caller must see the error rather than a quiet no-op.
+        let backing = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: backing)
+        let failingStore = FailingProjectStore(wrapping: backing)
+        let editor = AnnotationEditor(store: failingStore, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        let photo = try await editor.addPhoto(imageData: Data([1, 2, 3]), fileExtension: "heic", category: .doorway, note: nil, cameraTransform: nil, now: Support.date)
+
+        await failingStore.setFailDeletePhoto(true)
         do {
             try await editor.deletePhoto(id: photo.id)
-            XCTFail("expected an error deleting an already-removed photo")
+            XCTFail("expected an error")
         } catch {
-            guard case .invalidData = error as? PersistenceError else {
-                return XCTFail("got \(error)")
-            }
+            // Expected: the simulated file-delete failure must surface to the caller.
         }
+
+        let current = await editor.current
+        XCTAssertEqual(current.photos.count, 1)
+        XCTAssertEqual(current.photos.first?.id, photo.id)
+        let stored = try await backing.loadAnnotations(projectID: projectID, roomID: roomID)
+        XCTAssertEqual(stored.photos.count, 1)
     }
 
     func testEditBeforeLoadLoadsFirstAndNeverOverwritesExistingAnnotationsWithEmpty() async throws {
