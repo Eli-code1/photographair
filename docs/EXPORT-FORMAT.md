@@ -47,6 +47,8 @@ IndoorAirMapper-<ProjectName>/
 
 Room folder names come from the room's name, reduced to lowercase ASCII letters, digits, and hyphens (for example "Room 214" becomes `room-214`); if two rooms in a project would produce the same folder name, later ones get `-2`, `-3`, and so on appended. A room the project lists but whose files could not be found is left out of `rooms/` and listed instead in `manifest.json`'s `skippedRooms`, with a reason, so it is never silently dropped without a trace.
 
+HVAC candidate pictures are NOT exported. While the app looks for vents it keeps one small JPEG per candidate (`candidate-thumbnails/<candidate-uuid>.jpg` in the room folder on the iPad) so the researcher can see which object a candidate means. These are camera images of the room: they stay on the iPad, are never copied into an export, and are never written to the log. The corner points and orientation that go with them are stored per candidate in the room's `hvac-candidates.json` (key `thumbnails`), which is itself an on-device file that the export does not include either. A candidate's picture is deleted when the candidate is confirmed or rejected, and all pictures of a room are deleted when the room is scanned again.
+
 `captured-room-data.json` (RoomPlan's raw, lower-level capture data) is marked optional by the spec, and on the iPad used during development, saving it failed with an error from Apple's own encoder. When that happens, the app logs it and moves on; the file is simply absent from that room's folder, and nothing else about the export is affected.
 
 ## Top-level files
