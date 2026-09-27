@@ -24,6 +24,7 @@ struct SamplerPlacementForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { model.discardPending() }
+                        .accessibilityIdentifier("annotate.form.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
@@ -72,6 +73,7 @@ struct HVACPlacementForm: View {
                         }
                         TextField("Notes", text: binding.notes, axis: .vertical)
                             .lineLimit(2...6)
+                            .accessibilityIdentifier("annotate.hvac.notes")
                     } header: {
                         Text("HVAC feature")
                     } footer: {
@@ -105,6 +107,7 @@ struct HVACPlacementForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { model.discardPending() }
+                        .accessibilityIdentifier("annotate.form.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
@@ -134,6 +137,7 @@ struct ReferencePointForm: View {
                     let binding = Binding.pending($model.pendingReferencePoint, current: current)
                     Section {
                         TextField("Label", text: binding.label, prompt: Text("Door frame, left corner"))
+                            .accessibilityIdentifier("annotate.referencePoint.label")
                     } footer: {
                         Text("A fixed landmark that helps line the saved room up with the real room later.")
                     }
@@ -145,6 +149,7 @@ struct ReferencePointForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { model.discardPending() }
+                        .accessibilityIdentifier("annotate.form.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
@@ -155,6 +160,7 @@ struct ReferencePointForm: View {
                         }
                     }
                     .disabled(isSaving || (model.pendingReferencePoint?.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true))
+                    .accessibilityIdentifier("annotate.referencePoint.save")
                 }
             }
         }
@@ -177,6 +183,7 @@ struct PhotoForm: View {
                             ForEach(PhotoCategoryChoices.all, id: \.self) { Text(PhotoCategoryChoices.displayName($0)).tag($0) }
                         }
                         TextField("Note", text: binding.note, axis: .vertical)
+                            .accessibilityIdentifier("annotate.photo.note")
                             .lineLimit(2...6)
                     } footer: {
                         Text(binding.wrappedValue.cameraTransform == nil
@@ -190,6 +197,7 @@ struct PhotoForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Discard") { model.discardPending() }
+                        .accessibilityIdentifier("annotate.form.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
@@ -200,6 +208,7 @@ struct PhotoForm: View {
                         }
                     }
                     .disabled(isSaving)
+                    .accessibilityIdentifier("annotate.photo.save")
                 }
             }
         }

@@ -97,6 +97,11 @@ final class AnnotateModel {
         var tap: (CGPoint) -> Void = { _ in }
     }
     @ObservationIgnored var debugHooks = DebugHooks()
+    /// Form harness only (`-annotateFormHarness`, an in-memory store that is thrown away): lets
+    /// saves of fake placements through, because the simulator has no AR frame of a room.
+    @ObservationIgnored var debugBypassesPlacementCheck = false
+    /// Form harness only: shows the lost-frame state so "Try Again" can be exercised.
+    var debugWorldFrameLost = false
     #endif
 
     private(set) var annotations: RoomAnnotations
@@ -155,7 +160,7 @@ final class AnnotateModel {
         var messages: [String] = []
         if let block = sessionManager.placementBlockMessage {
             messages.append(block)
-        } else if sessionManager.worldFrameState == .lost {
+        } else if isWorldFrameLost {
             messages.append(ARSessionManager.worldFrameLostMessage)
         }
         if let tracking = sessionManager.trackingMessage { messages.append(tracking) }
@@ -167,8 +172,18 @@ final class AnnotateModel {
         return messages.isEmpty ? nil : messages.joined(separator: "\n\n")
     }
 
+    private var isWorldFrameLost: Bool {
+        #if DEBUG
+        if debugWorldFrameLost { return true }
+        #endif
+        return sessionManager.worldFrameState == .lost
+    }
+
     var offersRetryWorldFrame: Bool {
-        isRoomActive && sessionManager.worldFrameState == .lost && !isPreparing
+        #if DEBUG
+        if debugWorldFrameLost { return !isPreparing }
+        #endif
+        return isRoomActive && sessionManager.worldFrameState == .lost && !isPreparing
     }
 
     // MARK: - Lifecycle
@@ -219,6 +234,9 @@ final class AnnotateModel {
     /// alignment gate again (rules 2 and 5).
     func retryWorldFrame() async {
         guard offersRetryWorldFrame else { return }
+        #if DEBUG
+        debugWorldFrameLost = false
+        #endif
         isPreparing = true
         defer { isPreparing = false }
         sessionManager.runAnnotationConfiguration()
@@ -519,6 +537,9 @@ final class AnnotateModel {
     /// this room right now. Otherwise nothing is stored and the reason is shown.
     @discardableResult
     func performPlacementSave(_ body: @escaping () async throws -> Void) async -> Bool {
+        #if DEBUG
+        if debugBypassesPlacementCheck { return await performSave(what: "annotations", body) }
+        #endif
         guard isRoomActive, sessionManager.isPlacementAllowed else {
             message = (placementStatusMessage ?? PlacementError.trackingTooPoor.errorDescription ?? "")
                 + "\n\nNothing was saved."

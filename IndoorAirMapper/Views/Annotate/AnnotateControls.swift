@@ -107,8 +107,10 @@ struct AnnotateSelectionPanel: View {
                             .labelStyle(.iconOnly)
                             .disabled(!model.canRotateSelection)
                         Button("Edit", systemImage: "pencil") { model.beginEdit() }
+                        .accessibilityIdentifier("annotate.selection.edit")
                     }
                     Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+                        .accessibilityIdentifier("annotate.selection.delete")
                 }
                 .buttonStyle(.bordered)
                 .disabled(model.isSaving)
@@ -118,6 +120,7 @@ struct AnnotateSelectionPanel: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             .confirmationDialog("Delete \(title(of: selected))?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { Task { await model.deleteSelected() } }
+                    .accessibilityIdentifier("annotate.selection.confirmDelete")
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This removes it from the saved room. It cannot be undone.")

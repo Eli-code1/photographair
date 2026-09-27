@@ -70,23 +70,29 @@ struct AnnotateView: View {
     }
 }
 
-private struct AnnotateScreen: View {
+struct AnnotateScreen: View {
     @Bindable var model: AnnotateModel
     let session: ARSessionManager
     let onClose: () -> Void
+    /// False only in the DEBUG form harness: the simulator has no camera for the AR view.
+    var showsCamera = true
     @State private var presentedSheet: AnnotateModel.Sheet?
 
     var body: some View {
         ZStack {
-            AnnotateARView(
-                model: model,
-                session: session.session,
-                markerRevision: model.markerRevision,
-                mode: model.mode,
-                measurement: model.measurement,
-                sheet: model.sheet
-            )
-            .ignoresSafeArea()
+            if showsCamera {
+                AnnotateARView(
+                    model: model,
+                    session: session.session,
+                    markerRevision: model.markerRevision,
+                    mode: model.mode,
+                    measurement: model.measurement,
+                    sheet: model.sheet
+                )
+                .ignoresSafeArea()
+            } else {
+                Color.black.ignoresSafeArea()
+            }
 
             if model.mode != .idle {
                 AnnotateReticle()
