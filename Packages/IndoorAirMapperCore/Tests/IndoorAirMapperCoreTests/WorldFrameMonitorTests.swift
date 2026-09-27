@@ -486,7 +486,9 @@ final class WorldFrameMonitorTests: XCTestCase {
         for index in 0..<WorldFrameConstants.requiredStableReadings {
             _ = machine.handle(reading(onOrigin), at: 3606 + Double(index) * 0.02)
         }
-        XCTAssertEqual(machine.state, .held)
+        // The marker is on the origin, but it cannot say whether both are still where they were
+        // in the room. See WorldFrameVerificationTests.
+        XCTAssertEqual(machine.state, .unverified)
     }
 
     func testTimeDoesNotRunOutWhileInterrupted() {
@@ -496,7 +498,7 @@ final class WorldFrameMonitorTests: XCTestCase {
         XCTAssertEqual(machine.state, .restoring)
     }
 
-    func testRunningTheConfigurationAfterThePauseVerifiesTheFrameAgain() {
+    func testRunningTheConfigurationAfterThePauseReadsTheMarkerAgainAndLeavesTheFrameUnverified() {
         // Pausing the camera counts as an interruption. Continuing later runs the configuration.
         var machine = heldMachine()
         _ = machine.handle(.interrupted, at: 5)
@@ -507,7 +509,7 @@ final class WorldFrameMonitorTests: XCTestCase {
         for index in 0..<WorldFrameConstants.requiredStableReadings {
             _ = machine.handle(reading(onOrigin), at: 600.4 + Double(index) * 0.02)
         }
-        XCTAssertEqual(machine.state, .held)
+        XCTAssertEqual(machine.state, .unverified)
     }
 
     func testTheTimeLimitRunsAgainAfterTheConfigurationWasRunAfterAPause() {
