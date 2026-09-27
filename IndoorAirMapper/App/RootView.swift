@@ -1,0 +1,53 @@
+import SwiftUI
+import IndoorAirMapperCore
+
+struct RootView: View {
+    let seedsDemoProject: Bool
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(AppRouter.self) private var router
+    @State private var isReady = false
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationStack(path: $router.path) {
+            Group {
+                if isReady {
+                    ProjectsListView()
+                } else {
+                    ProgressView()
+                }
+            }
+            .navigationDestination(for: AppRoute.self, destination: destination)
+        }
+        .task {
+            guard !isReady else { return }
+            if seedsDemoProject {
+                do {
+                    try await DemoSeeder.seed(into: environment.projectStore)
+                } catch {
+                    AppLog.app.error("Demo project could not be seeded: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            isReady = true
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ route: AppRoute) -> some View {
+        switch route {
+        case .project(let projectID):
+            ProjectDetailView(projectID: projectID)
+        case .room(let projectID, let roomID):
+            RoomDetailView(projectID: projectID, roomID: roomID)
+        case .review(let projectID, let roomID):
+            RoomReviewView(projectID: projectID, roomID: roomID)
+        case .hvacCandidates(let projectID, let roomID):
+            HVACCandidateReviewView(projectID: projectID, roomID: roomID)
+        case .export(let projectID):
+            ExportView(projectID: projectID)
+        case .settings:
+            SettingsView()
+        }
+    }
+}
