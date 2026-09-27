@@ -69,7 +69,8 @@ final class AnnotateModel {
     let projectID: UUID
     let roomID: UUID
     @ObservationIgnored private let environment: AppEnvironment
-    @ObservationIgnored private let editor: AnnotationEditor
+    /// Internal, not private, for the extensions in AnnotateModel+Selection.swift.
+    @ObservationIgnored let editor: AnnotationEditor
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var hasPrepared = false
     #if DEBUG
@@ -372,69 +373,6 @@ final class AnnotateModel {
         mode = .measuringVentSize(firstCorner: nil)
     }
 
-    // MARK: - Saving new annotations
-
-    func saveSampler() async -> Bool {
-        guard let pending = pendingSampler else { return false }
-        let provenance = AnnotationProvenance(
-            placementMethod: .lidarRaycast,
-            classificationMethod: .userEntered,
-            detectionMethod: .manual,
-            estimated: false,
-            trackingQualityAtPlacement: pending.hit.trackingQuality
-        )
-        let saved = await performPlacementSave {
-            try await self.editor.addSampler(values: pending.values, transform: pending.hit.transform, surfaceNormal: pending.hit.normal, provenance: provenance, now: Date())
-        }
-        if saved { pendingSampler = nil }
-        return saved
-    }
-
-    func saveHVAC() async -> Bool {
-        guard let pending = pendingHVAC else { return false }
-        let saved = await performPlacementSave {
-            let added = try await self.editor.addManualHVAC(
-                type: pending.type,
-                transform: pending.placement.transform,
-                surfaceNormal: pending.placement.surfaceNormal,
-                widthMeters: pending.size?.widthMeters,
-                heightMeters: pending.size?.heightMeters,
-                trackingQuality: pending.trackingQuality,
-                now: Date()
-            )
-            let trimmedNotes = pending.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-            let pattern: DischargePattern = pending.type == .supply ? pending.dischargePattern : .unknown
-            if pattern != added.dischargePattern || !trimmedNotes.isEmpty {
-                var details = added
-                details.dischargePattern = pattern
-                details.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
-                try await self.editor.updateHVAC(details, now: Date())
-            }
-        }
-        if saved { pendingHVAC = nil }
-        return saved
-    }
-
-    func saveMeasurement() async {
-        guard case .bothPoints(let a, let b) = measurement.stage, let quality = measurement.trackingQuality else { return }
-        let saved = await performPlacementSave {
-            try await self.editor.addMeasurement(pointA: a, pointB: b, label: nil, trackingQuality: quality, now: Date())
-        }
-        if saved {
-            measurement.discard()
-            mode = .idle
-        }
-    }
-
-    func saveReferencePoint() async -> Bool {
-        guard let pending = pendingReferencePoint else { return false }
-        let saved = await performPlacementSave {
-            try await self.editor.addReferencePoint(label: pending.label, transform: pending.hit.transform, trackingQuality: pending.hit.trackingQuality, now: Date())
-        }
-        if saved { pendingReferencePoint = nil }
-        return saved
-    }
-
     func discardPending() {
         pendingSampler = nil
         pendingHVAC = nil
@@ -486,128 +424,12 @@ final class AnnotateModel {
         return saved
     }
 
-    // MARK: - Selection
-
-    var selected: Selected? {
-        guard let selectedID else { return nil }
-        if let item = annotations.samplers.first(where: { $0.id == selectedID }) { return .sampler(item) }
-        if let item = annotations.hvac.first(where: { $0.id == selectedID }) { return .hvac(item) }
-        if let item = annotations.measurements.first(where: { $0.id == selectedID }) { return .measurement(item) }
-        if let item = annotations.referencePoints.first(where: { $0.id == selectedID }) { return .referencePoint(item) }
-        return nil
-    }
-
-    func select(annotationID: UUID?) {
-        guard mode == .idle, sheet == nil else { return }
-        selectedID = annotationID
-    }
-
-    func beginMove() {
-        guard let selectedID else { return }
-        mode = .moving(selectedID)
-        self.selectedID = nil
-    }
-
-    /// Spec §25 Rotate: one 15 degree yaw step about world up. Rotating is not a new placement,
-    /// so the placement method and tracking quality stay as they were.
-    func rotate(steps: Int) async {
-        let radians = Float(steps) * AnnotateConstants.rotationStepRadians
-        switch selected {
-        case .sampler(let sampler):
-            await performSave(what: "annotations") {
-                try await self.editor.moveSampler(
-                    id: sampler.id,
-                    to: sampler.transform.rotatedAboutWorldY(radians: radians),
-                    placementMethod: sampler.provenance.placementMethod,
-                    trackingQuality: sampler.provenance.trackingQualityAtPlacement,
-                    now: Date()
-                )
-            }
-        case .hvac(let hvac):
-            await performSave(what: "annotations") {
-                try await self.editor.moveHVAC(
-                    id: hvac.id,
-                    to: hvac.transform.rotatedAboutWorldY(radians: radians),
-                    placementMethod: hvac.provenance.placementMethod,
-                    trackingQuality: hvac.provenance.trackingQualityAtPlacement,
-                    now: Date()
-                )
-            }
-        case .measurement, .referencePoint, nil:
-            return
-        }
-    }
-
-    func beginEdit() {
-        switch selected {
-        case .sampler: sheet = .editSampler
-        case .hvac: sheet = .editHVAC
-        case .measurement, .referencePoint, nil: return
-        }
-    }
-
-    func deleteSelected() async {
-        guard let selected else { return }
-        let deleted = await performSave(what: "annotations") {
-            switch selected {
-            case .sampler(let item): try await self.editor.deleteSampler(id: item.id)
-            case .hvac(let item): try await self.editor.deleteHVAC(id: item.id)
-            case .measurement(let item): try await self.editor.deleteMeasurement(id: item.id)
-            case .referencePoint(let item): try await self.editor.deleteReferencePoint(id: item.id)
-            }
-        }
-        if deleted { selectedID = nil }
-    }
-
-    /// The same two steps as the review's edit sheet: metadata, then a typed position saved as
-    /// typed by hand (D8).
-    func saveSamplerEdit(id: UUID, values: SamplerFormValues, originalValues: SamplerFormValues, position: ReviewPositionForm) async -> Bool {
-        guard let sampler = annotations.samplers.first(where: { $0.id == id }) else { return false }
-        return await performSave(what: "annotations") {
-            if values != originalValues {
-                try await self.editor.updateSampler(id: id, values: values, now: Date())
-            }
-            if let moved = position.movedTransform(from: sampler.transform) {
-                try await self.editor.moveSampler(id: id, to: moved, placementMethod: .manualEntry, trackingQuality: .notAvailable, now: Date())
-            }
-        }
-    }
-
-    func saveHVACEdit(id: UUID, form: ReviewHVACForm, position: ReviewPositionForm) async -> Bool {
-        guard let hvac = annotations.hvac.first(where: { $0.id == id }), let updated = form.applied(to: hvac) else { return false }
-        return await performSave(what: "annotations") {
-            if updated != hvac {
-                try await self.editor.updateHVAC(updated, now: Date())
-            }
-            if let moved = position.movedTransform(from: hvac.transform) {
-                try await self.editor.moveHVAC(id: id, to: moved, placementMethod: .manualEntry, trackingQuality: .notAvailable, now: Date())
-            }
-        }
-    }
-
-    private func relocate(id: UUID, to hit: RaycastHit) async {
-        if annotations.samplers.contains(where: { $0.id == id }) {
-            await performPlacementSave {
-                try await self.editor.relocateSampler(id: id, to: hit.transform, surfaceNormal: hit.normal, trackingQuality: hit.trackingQuality, now: Date())
-            }
-        } else if annotations.hvac.contains(where: { $0.id == id }) {
-            guard let placement = ManualHVACPlacement.make(position: hit.position, normal: hit.normal) else {
-                message = PlacementError.invalidTransform.errorDescription
-                return
-            }
-            await performPlacementSave {
-                try await self.editor.relocateHVAC(id: id, to: placement.transform, surfaceNormal: placement.surfaceNormal, trackingQuality: hit.trackingQuality, now: Date())
-            }
-        }
-        selectedID = id
-    }
-
     // MARK: - Save plumbing
 
     /// Rule 4: a position measured a moment ago is stored only if placing is still allowed in
     /// this room right now. Otherwise nothing is stored and the reason is shown.
     @discardableResult
-    private func performPlacementSave(_ body: @escaping () async throws -> Void) async -> Bool {
+    func performPlacementSave(_ body: @escaping () async throws -> Void) async -> Bool {
         guard isRoomActive, sessionManager.isPlacementAllowed else {
             message = (placementStatusMessage ?? PlacementError.trackingTooPoor.errorDescription ?? "")
                 + "\n\nNothing was saved."
@@ -618,7 +440,7 @@ final class AnnotateModel {
     }
 
     @discardableResult
-    private func performSave(what: String, _ body: @escaping () async throws -> Void) async -> Bool {
+    func performSave(what: String, _ body: @escaping () async throws -> Void) async -> Bool {
         isSaving = true
         defer { isSaving = false }
         var succeeded = true
