@@ -60,6 +60,17 @@ final class AnnotationEditorRelocationTests: XCTestCase {
         XCTAssertEqual(stored.widthMeters, 0.6)
     }
 
+    func testRelocateHVACCanClearTheSize() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let hvac = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: 0.6, heightMeters: 0.4, trackingQuality: .normal, now: Support.date)
+        try await editor.relocateHVAC(id: hvac.id, to: try Support.transform(x: 1), surfaceNormal: nil, trackingQuality: .normal, clearsSize: true, now: Support.date)
+        let stored = try await store.loadAnnotations(projectID: projectID, roomID: roomID).hvac[0]
+        XCTAssertNil(stored.widthMeters)
+        XCTAssertNil(stored.heightMeters)
+    }
+
     func testRelocatingSomethingThatIsGoneThrowsAndSavesNothing() async throws {
         let (editor, sampler, _, _, _) = try await editorWithSampler()
         do {

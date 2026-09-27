@@ -77,6 +77,44 @@ final class AnnotationEditorEditFormTests: XCTestCase {
         XCTAssertEqual(current.hvac, [hvac])
     }
 
+    func testSamplerEditWithDetailsAndPositionIsOneSave() async throws {
+        let store = FailingProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let sampler = try await addSampler(editor)
+        let before = await store.saveAnnotationsCalls
+        let original = ReviewSamplerForm.values(from: sampler, locale: posix)
+        var values = original
+        values.notes = "near door"
+        var position = ReviewPositionForm(position: sampler.transform.position, locale: posix)
+        position.yText = "0.9"
+
+        try await editor.applySamplerEdit(id: sampler.id, values: values, originalValues: original, position: position, locale: posix, now: Support.date)
+
+        let after = await store.saveAnnotationsCalls
+        XCTAssertEqual(after - before, 1)
+    }
+
+    func testFailedEditSaveChangesNeitherDetailsNorPosition() async throws {
+        let store = FailingProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let hvac = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date)
+        await store.setFailSaveAnnotations(true)
+        var form = ReviewHVACForm(hvac: hvac, locale: posix)
+        form.notes = "changed"
+        var position = ReviewPositionForm(position: hvac.transform.position, locale: posix)
+        position.xText = "4"
+        do {
+            try await editor.applyHVACEdit(id: hvac.id, form: form, position: position, locale: posix, now: Support.date)
+            XCTFail("expected the save to fail")
+        } catch {}
+        let current = await editor.current
+        XCTAssertEqual(current.hvac, [hvac])
+        let stored = try await store.loadAnnotations(projectID: projectID, roomID: roomID).hvac
+        XCTAssertEqual(stored, [hvac])
+    }
+
     func testEditingSomethingThatIsGoneThrows() async throws {
         let (editor, _, _, _) = try await makeEditor()
         do {

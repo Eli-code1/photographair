@@ -87,7 +87,7 @@ extension AnnotationEditor {
 
     /// Throws `PersistenceError.invalidData` when the form has a blocking issue (spec §140).
     /// A non-blocking duplicate ID warning is not an error here: the caller shows it, the save proceeds.
-    private static func validateBlocking(values: SamplerFormValues, existingSamplerIDs: [String]) throws {
+    static func validateBlocking(values: SamplerFormValues, existingSamplerIDs: [String]) throws {
         let issues = SamplerFormValidator.issues(for: values, existingSamplerIDs: existingSamplerIDs)
         let blocking = issues.filter(SamplerFormValidator.isBlocking)
         guard !blocking.isEmpty else { return }

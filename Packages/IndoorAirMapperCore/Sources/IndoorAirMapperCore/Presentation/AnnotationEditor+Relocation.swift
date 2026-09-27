@@ -22,8 +22,9 @@ extension AnnotationEditor {
         }
     }
 
-    /// Move in live AR for a vent. Same reasoning as `relocateSampler`.
-    public func relocateHVAC(id: UUID, to transform: SpatialTransform, surfaceNormal: SIMD3<Float>?, trackingQuality: TrackingQuality, now: Date) async throws {
+    /// Move in live AR for a vent. Same reasoning as `relocateSampler`. `clearsSize` removes a
+    /// size that no longer matches the pose (`VentRelocation`), in the same save.
+    public func relocateHVAC(id: UUID, to transform: SpatialTransform, surfaceNormal: SIMD3<Float>?, trackingQuality: TrackingQuality, clearsSize: Bool = false, now: Date) async throws {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
@@ -32,6 +33,10 @@ extension AnnotationEditor {
             var hvac = annotations.hvac[index]
             hvac.transform = transform
             hvac.surfaceNormal = surfaceNormal.map(CodableVector3.init)
+            if clearsSize {
+                hvac.widthMeters = nil
+                hvac.heightMeters = nil
+            }
             hvac.provenance.placementMethod = .lidarRaycast
             hvac.provenance.trackingQualityAtPlacement = trackingQuality
             hvac.updatedAt = now
