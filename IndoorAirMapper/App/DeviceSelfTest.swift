@@ -15,6 +15,7 @@
 //   keepSession     "Done" after a scan, 30 seconds on the room screen, then "Annotate in AR":
 //                   the AR session must still be active and placing must work
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
+//   annotate        one room, then live AR annotation: two samplers, a supply vent, a measurement, a photo
 //   hvac            one short scan, then 60 seconds of automatic HVAC detection (DeviceSelfTestHVAC.swift)
 //
 // Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls
@@ -48,7 +49,7 @@ final class DeviceSelfTest {
     static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
-        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, hvac
+        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, annotate, hvac
     }
 
     static let captureSeconds = 15.0
@@ -87,6 +88,8 @@ final class DeviceSelfTest {
     @ObservationIgnored let environment: AppEnvironment
     @ObservationIgnored private let mode: Mode
     private(set) var target: Target?
+    /// The annotation screen the `annotate` mode drives, shown over the scan flow.
+    var annotation: AnnotateModel?
     private(set) var lines: [String] = []
 
     var store: any ProjectStoring {
@@ -142,6 +145,7 @@ final class DeviceSelfTest {
             case .delayedCheck: try await runDelayedCheck()
             case .keepSession: try await runKeepSession()
             case .verifyLastScan: try await runVerifyLastScan()
+            case .annotate: try await runAnnotate()
             case .hvac: try await runHVAC()
             }
             failure = nil

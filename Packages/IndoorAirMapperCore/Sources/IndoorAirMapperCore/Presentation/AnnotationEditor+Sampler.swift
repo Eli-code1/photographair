@@ -20,7 +20,6 @@ extension AnnotationEditor {
                 samplerType: Self.nilIfBlank(values.samplerType),
                 transform: transform,
                 surfaceNormal: surfaceNormal.map(CodableVector3.init),
-                intakeHeightMeters: LocalizedNumberParser.parseMeters(values.intakeHeightText),
                 cartridgeID: Self.nilIfBlank(values.cartridgeID),
                 notes: Self.nilIfBlank(values.notes),
                 createdAt: now,
@@ -47,7 +46,6 @@ extension AnnotationEditor {
             var sampler = annotations.samplers[index]
             sampler.samplerID = values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines)
             sampler.samplerType = Self.nilIfBlank(values.samplerType)
-            sampler.intakeHeightMeters = LocalizedNumberParser.parseMeters(values.intakeHeightText)
             sampler.cartridgeID = Self.nilIfBlank(values.cartridgeID)
             sampler.notes = Self.nilIfBlank(values.notes)
             sampler.updatedAt = now
@@ -87,7 +85,7 @@ extension AnnotationEditor {
 
     /// Throws `PersistenceError.invalidData` when the form has a blocking issue (spec §140).
     /// A non-blocking duplicate ID warning is not an error here: the caller shows it, the save proceeds.
-    private static func validateBlocking(values: SamplerFormValues, existingSamplerIDs: [String]) throws {
+    static func validateBlocking(values: SamplerFormValues, existingSamplerIDs: [String]) throws {
         let issues = SamplerFormValidator.issues(for: values, existingSamplerIDs: existingSamplerIDs)
         let blocking = issues.filter(SamplerFormValidator.isBlocking)
         guard !blocking.isEmpty else { return }
@@ -101,10 +99,6 @@ extension AnnotationEditor {
             return "the sampler ID is required."
         case .duplicateSamplerID(let id):
             return "the sampler ID \"\(id)\" is already used."
-        case .intakeHeightNotANumber:
-            return "the intake height is not a number."
-        case .intakeHeightOutOfRange:
-            return "the intake height must be between 0 and 10 meters."
         }
     }
 }

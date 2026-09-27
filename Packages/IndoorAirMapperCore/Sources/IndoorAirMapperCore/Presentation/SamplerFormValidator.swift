@@ -1,43 +1,73 @@
 import Foundation
 
 /// What the "AIR SAMPLER" form (spec §21) holds before it becomes a `SamplerAnnotation`.
-/// Text fields, not parsed values, so the form can show exactly what the person typed
-/// (including an in-progress or locale-formatted number) until they save.
+///
+/// There is no intake height field: the owner's decision is that the height comes from the 3D
+/// reconstruction (height above the floor), never from typing. `SamplerAnnotation.intakeHeightMeters`
+/// stays nil, and exports fill `intake_height_m` with the derived height.
 public struct SamplerFormValues: Equatable, Sendable {
     public var samplerID = ""
     public var samplerType: String? = nil
-    public var intakeHeightText = ""
     public var cartridgeID = ""
     public var notes = ""
 
     public init(
         samplerID: String = "",
         samplerType: String? = nil,
-        intakeHeightText: String = "",
         cartridgeID: String = "",
         notes: String = ""
     ) {
         self.samplerID = samplerID
         self.samplerType = samplerType
-        self.intakeHeightText = intakeHeightText
         self.cartridgeID = cartridgeID
         self.notes = notes
+    }
+
+    /// The form right after a placement: the type picker starts on the lab's usual sampler.
+    public static func newPlacement() -> SamplerFormValues {
+        SamplerFormValues(samplerType: SamplerFormValidator.defaultSamplerType)
     }
 }
 
 public enum SamplerFormIssue: Equatable, Sendable {
     case samplerIDRequired
     case duplicateSamplerID(String)
-    case intakeHeightNotANumber
-    case intakeHeightOutOfRange
+}
+
+/// The type picker: the lab's two sampler models, or "Other" with the type typed in.
+public enum SamplerTypeChoice: String, CaseIterable, Sendable {
+    case aerosolSense = "AerosolSense"
+    case apollo = "Apollo"
+    case other = "Other"
+
+    /// A stored type that is not one of the two models (or none) shows as "Other".
+    public init(samplerType: String?) {
+        switch samplerType {
+        case SamplerTypeChoice.aerosolSense.rawValue: self = .aerosolSense
+        case SamplerTypeChoice.apollo.rawValue: self = .apollo
+        default: self = .other
+        }
+    }
+
+    /// The value to store. For "Other" the typed text, nil when nothing was typed.
+    public func storedType(otherText: String) -> String? {
+        guard self == .other else { return rawValue }
+        let trimmed = otherText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The text for the "Other" field when a stored type is shown.
+    public func otherText(from samplerType: String?) -> String {
+        self == .other ? (samplerType ?? "") : ""
+    }
 }
 
 public enum SamplerFormValidator {
-    public static let knownSamplerTypes = ["AerosolSense", "Other"]
+    /// The owner's lab uses AerosolSense and InBios Apollo samplers; any other type is typed.
+    public static let knownSamplerTypes = SamplerTypeChoice.allCases.map(\.rawValue)
+    public static let defaultSamplerType = SamplerTypeChoice.aerosolSense.rawValue
 
-    /// A plausible range for an intake height inside a room (spec §21 example: 1.24 m).
-    private static let intakeHeightRangeMeters = 0.0...10.0
-
+    /// `locale` is kept for callers; no field of the form is a number any more.
     /// A duplicate ID is a warning: it does not block saving, because two samplers can
     /// legitimately share a label during a mistake the researcher wants to fix later.
     /// Every other issue blocks saving.
@@ -51,17 +81,6 @@ public enum SamplerFormValidator {
             issues.append(.duplicateSamplerID(trimmedID))
         }
 
-        let intakeText = values.intakeHeightText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !intakeText.isEmpty {
-            if let parsed = LocalizedNumberParser.parseMeters(intakeText, locale: locale) {
-                if !intakeHeightRangeMeters.contains(parsed) {
-                    issues.append(.intakeHeightOutOfRange)
-                }
-            } else {
-                issues.append(.intakeHeightNotANumber)
-            }
-        }
-
         return issues
     }
 
@@ -69,7 +88,7 @@ public enum SamplerFormValidator {
         switch issue {
         case .duplicateSamplerID:
             return false
-        case .samplerIDRequired, .intakeHeightNotANumber, .intakeHeightOutOfRange:
+        case .samplerIDRequired:
             return true
         }
     }

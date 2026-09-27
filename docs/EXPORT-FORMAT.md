@@ -86,7 +86,7 @@ Details entered by a person about the room itself: `schemaVersion`, `id`, `proje
 
 Every sampler, HVAC feature, photo, measurement, and reference point in the room, plus `schemaVersion`, `coordinateUnits`, `coordinateSystem` (the same statement as above, as one string), `roomID`, and `roomName`.
 
-**A sampler** (`samplers`): `id`, `samplerID` (the human-readable label, for example "AE-104"), `samplerType` (for example "AerosolSense", or `null`), `position` (`{x, y, z}`), `transform` (16 numbers), `surfaceNormal` (`{x, y, z}` or `null`), `intakeHeightMeters`, `cartridgeID`, `notes`, `createdAt`, `updatedAt`, `provenance` (see below), and `derivedMetrics`.
+**A sampler** (`samplers`): `id`, `samplerID` (the human-readable label, for example "AE-104"), `samplerType` (for example "AerosolSense", or `null`), `position` (`{x, y, z}`), `transform` (16 numbers), `surfaceNormal` (`{x, y, z}` or `null`), `intakeHeightMeters` (height above the floor, derived from the 3D reconstruction, or `null`), `intakeHeightProvenance` (`"derived"` when `intakeHeightMeters` has a value), `cartridgeID`, `notes`, `createdAt`, `updatedAt`, `provenance` (see below), and `derivedMetrics`.
 
 `derivedMetrics` is calculated by the app from other stored values, never observed directly: `provenance` (always the string `"derived"`), `heightAboveFloorMeters`, `nearestVentMeters`, `nearestSupplyMeters`, `nearestReturnMeters`, `nearestWallMeters`, `nearestDoorMeters`. Every one of these is written as an explicit JSON `null`, never as `0`, when it could not be computed (for example, there is no floor height to measure from, or no vents exist in the room yet). Treat a `null` here as "unknown", never as zero.
 
@@ -106,11 +106,13 @@ The instrument fields a future CFD or measurement integration would use (measure
 
 Columns, in order: `room_id, sampler_id, sampler_type, x_m, y_m, z_m, intake_height_m, notes`.
 
+`intake_height_m` is not typed in by the researcher. It is the height of the placed sampler point above the floor, derived from the 3D reconstruction (the floor of the room model). It is empty when the room model has no floor. In `annotations.json` the same value is `intakeHeightMeters`, with `intakeHeightProvenance: "derived"`.
+
 ### `hvac.csv`
 
 Columns, in order: `room_id, hvac_id, type, x_m, y_m, z_m, width_m, height_m, detection_method, user_confirmed`.
 
-Both CSV files follow RFC 4180 (the standard CSV format): lines end with CRLF (`\r\n`), a field is wrapped in double quotes if it contains a comma, a quote, or a line break, and a doubled `""` inside a quoted field means one literal quote character. `room_id` in the CSV files is the room's folder name (for example `room-214`), not its internal UUID; the room's permanent ID is in `room.json` and `manifest.json` if you need to join back to it. Every number uses `.` as the decimal separator no matter what region the iPad or the computer reading the file is set to, and is written to a fixed 4 decimal places. A missing or not-a-number value (for example, no intake height was ever entered) is an empty field, never a `0`; the app never invents a position or a measurement. A text field that starts with `=`, `+`, `-`, or `@` (which some spreadsheet apps would otherwise try to run as a formula) gets a leading `'` added, per standard CSV-injection-safety guidance.
+Both CSV files follow RFC 4180 (the standard CSV format): lines end with CRLF (`\r\n`), a field is wrapped in double quotes if it contains a comma, a quote, or a line break, and a doubled `""` inside a quoted field means one literal quote character. `room_id` in the CSV files is the room's folder name (for example `room-214`), not its internal UUID; the room's permanent ID is in `room.json` and `manifest.json` if you need to join back to it. Every number uses `.` as the decimal separator no matter what region the iPad or the computer reading the file is set to, and is written to a fixed 4 decimal places. A missing or not-a-number value (for example, no intake height because the room model has no floor) is an empty field, never a `0`; the app never invents a position or a measurement. A text field that starts with `=`, `+`, `-`, or `@` (which some spreadsheet apps would otherwise try to run as a formula) gets a leading `'` added, per standard CSV-injection-safety guidance.
 
 #### Worked example: reading `samplers.csv`
 
@@ -119,14 +121,14 @@ Suppose `rooms/room-214/samplers.csv` contains:
 ```
 room_id,sampler_id,sampler_type,x_m,y_m,z_m,intake_height_m,notes
 room-214,AE-104,AerosolSense,1.0000,0.9500,0.5000,1.2000,"Near door, facing hallway"
-room-214,AE-105,AerosolSense,-2.0000,1.2000,-1.0000,,
+room-214,AE-105,Apollo,-2.0000,1.2000,-1.0000,,
 ```
 
 Reading this by hand:
 
 - Both rows are from the room folder `room-214`. To find that room's real name and ID, look up `room-214` in `manifest.json`'s `rooms` list, or open `rooms/room-214/room.json`.
-- The first sampler, `AE-104`, is an AerosolSense unit sitting 1.0 m along the scan's X axis, 0.95 m up (its Y coordinate; remember +Y is up), and 0.5 m along Z, measured from wherever the iPad was standing when the scan for this room started. It has an intake height of 1.2 m above the floor, and a note (quoted here because it contains a comma).
-- The second sampler, `AE-105`, has no recorded intake height (the `intake_height_m` field is empty, not `0`) and no notes.
+- The first sampler, `AE-104`, is an AerosolSense unit sitting 1.0 m along the scan's X axis, 0.95 m up (its Y coordinate; remember +Y is up), and 0.5 m along Z, measured from wherever the iPad was standing when the scan for this room started. Its intake height, derived from the room model, is 1.2 m above the floor (so this room's floor is at Y = -0.25 m), and it has a note (quoted here because it contains a comma).
+- The second sampler, `AE-105`, is an Apollo unit. Its `intake_height_m` field is empty, not `0`, which would mean the height above the floor could not be derived; it has no notes.
 - Because each room has its own coordinate frame, you cannot compare `AE-104`'s position directly to a sampler position from a different room; you can only compare it to other positions inside `room-214`, including its own `hvac.csv` and `annotations.json`.
 
 ### `airflow.json`

@@ -4,11 +4,24 @@ import XCTest
 final class AnnotationEditorSamplerTests: XCTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
-    private func samplerValues(id: String, intake: String = "1.24") -> SamplerFormValues {
+    private func samplerValues(id: String) -> SamplerFormValues {
         var values = SamplerFormValues()
         values.samplerID = id
-        values.intakeHeightText = intake
         return values
+    }
+
+    /// Neither intake height (derived from the room model) nor cartridge ID (it changes as
+    /// cartridges are swapped) is entered when a sampler is placed.
+    func testAPlacedSamplerHasNoIntakeHeightAndNoCartridge() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        var values = SamplerFormValues.newPlacement()
+        values.samplerID = "AE-104"
+        let sampler = try await editor.addSampler(values: values, transform: .identity, surfaceNormal: nil, provenance: Support.manualProvenance, now: Support.date)
+        XCTAssertNil(sampler.intakeHeightMeters)
+        XCTAssertNil(sampler.cartridgeID)
+        XCTAssertEqual(sampler.samplerType, "AerosolSense")
     }
 
     func testAddSamplerStoresBlankOptionalFieldsAsNil() async throws {

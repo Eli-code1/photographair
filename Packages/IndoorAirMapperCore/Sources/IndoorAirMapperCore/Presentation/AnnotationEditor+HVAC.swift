@@ -12,7 +12,10 @@ extension AnnotationEditor {
         widthMeters: Double?,
         heightMeters: Double?,
         trackingQuality: TrackingQuality,
-        now: Date
+        now: Date,
+        dischargePattern: DischargePattern = .unknown,
+        direction: CodableVector3? = nil,
+        notes: String? = nil
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
@@ -23,15 +26,19 @@ extension AnnotationEditor {
                 estimated: false,
                 trackingQualityAtPlacement: trackingQuality
             )
+            // Pattern, direction, and notes go into the same single save as the vent itself.
             let hvac = HVACAnnotation(
                 type: type,
                 transform: transform,
                 widthMeters: widthMeters,
                 heightMeters: heightMeters,
                 surfaceNormal: surfaceNormal.map(CodableVector3.init),
+                direction: direction,
+                dischargePattern: dischargePattern,
                 detectionMethod: .manual,
                 detectionScore: nil,
                 userConfirmed: true,
+                notes: Self.nilIfBlank(notes),
                 createdAt: now,
                 updatedAt: now,
                 provenance: provenance

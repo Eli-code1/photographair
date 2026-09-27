@@ -1,0 +1,231 @@
+import IndoorAirMapperCore
+import SwiftUI
+
+/// Spec §21: the "AIR SAMPLER" form right after the raycast. Only the sampler ID is required.
+struct SamplerPlacementForm: View {
+    @Bindable var model: AnnotateModel
+    @State private var isSaving = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let current = model.pendingSampler {
+                    let binding = Binding.pending($model.pendingSampler, current: current)
+                    SamplerFieldsSection(
+                        values: binding.values,
+                        issues: issues(for: binding.wrappedValue.values),
+                        identifierPrefix: "annotate.sampler"
+                    )
+                    PlacementQualitySection(trackingQuality: binding.wrappedValue.hit.trackingQuality)
+                }
+            }
+            .navigationTitle("Air Sampler")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { model.discardPending() }
+                        .accessibilityIdentifier("annotate.form.cancel")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        isSaving = true
+                        Task {
+                            if await model.saveSampler() { model.sheet = nil }
+                            isSaving = false
+                        }
+                    }
+                    .disabled(!canSave)
+                    .accessibilityIdentifier("annotate.sampler.save")
+                }
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+
+    private func issues(for values: SamplerFormValues) -> [SamplerFormIssue] {
+        SamplerFormValidator.issues(for: values, existingSamplerIDs: model.annotations.samplers.map(\.samplerID))
+    }
+
+    private var canSave: Bool {
+        guard let values = model.pendingSampler?.values else { return false }
+        return !isSaving && !issues(for: values).contains(where: SamplerFormValidator.isBlocking)
+    }
+}
+
+/// Spec §36, §38, §41: a vent placed by hand. The size is optional and comes only from the
+/// "Measure size" step; the discharge pattern is asked for supplies.
+struct HVACPlacementForm: View {
+    @Bindable var model: AnnotateModel
+    @State private var isSaving = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let current = model.pendingHVAC {
+                    let binding = Binding.pending($model.pendingHVAC, current: current)
+                    let pending = binding.wrappedValue
+                    Section {
+                        LabeledContent("Type", value: ReviewInspectorFormatter.title(for: pending.type))
+                        if pending.type == .supply {
+                            Picker("Approximate discharge pattern", selection: binding.dischargePattern) {
+                                ForEach(DischargePattern.allCases, id: \.self) { Text(ReviewInspectorFormatter.title(for: $0)).tag($0) }
+                            }
+                        }
+                        TextField("Notes", text: binding.notes, axis: .vertical)
+                            .lineLimit(2...6)
+                            .accessibilityIdentifier("annotate.hvac.notes")
+                    } header: {
+                        Text("HVAC feature")
+                    } footer: {
+                        if pending.placement.surfaceNormal == nil {
+                            Text(ManualHVACPlacement.normalNotMeasuredNote)
+                        }
+                    }
+                    Section {
+                        if let rectangle = pending.rectangle {
+                            LabeledContent("Width", value: LocalizedNumberParser.formatMeters(rectangle.widthMeters))
+                            LabeledContent("Height", value: LocalizedNumberParser.formatMeters(rectangle.heightMeters))
+                        }
+                        Button(pending.rectangle == nil ? "Measure Size" : "Measure Size Again") { model.beginVentSizeMeasurement() }
+                            .disabled(pending.placement.surfaceNormal == nil)
+                    } header: {
+                        Text("Size")
+                    } footer: {
+                        if pending.placement.surfaceNormal == nil {
+                            Text("The size cannot be measured without the surface direction. You can type it later in Edit.")
+                        } else if pending.rectangle == nil {
+                            Text(ManualHVACPlacement.sizeNotMeasuredNote + " Optional: tap Measure Size and place three points on the vent's edges.")
+                        } else {
+                            Text("Measured from three points on the vent's edges. You can correct the values later in Edit.")
+                        }
+                    }
+                    PlacementQualitySection(trackingQuality: pending.trackingQuality)
+                }
+            }
+            .navigationTitle("Place HVAC Feature")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { model.discardPending() }
+                        .accessibilityIdentifier("annotate.form.cancel")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        isSaving = true
+                        Task {
+                            if await model.saveHVAC() { model.sheet = nil }
+                            isSaving = false
+                        }
+                    }
+                    .disabled(isSaving)
+                    .accessibilityIdentifier("annotate.hvac.save")
+                }
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+}
+
+struct ReferencePointForm: View {
+    @Bindable var model: AnnotateModel
+    @State private var isSaving = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let current = model.pendingReferencePoint {
+                    let binding = Binding.pending($model.pendingReferencePoint, current: current)
+                    Section {
+                        TextField("Label", text: binding.label, prompt: Text("Door frame, left corner"))
+                            .accessibilityIdentifier("annotate.referencePoint.label")
+                    } footer: {
+                        Text("A fixed landmark that helps line the saved room up with the real room later.")
+                    }
+                    PlacementQualitySection(trackingQuality: binding.wrappedValue.hit.trackingQuality)
+                }
+            }
+            .navigationTitle("Reference Point")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { model.discardPending() }
+                        .accessibilityIdentifier("annotate.form.cancel")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        isSaving = true
+                        Task {
+                            if await model.saveReferencePoint() { model.sheet = nil }
+                            isSaving = false
+                        }
+                    }
+                    .disabled(isSaving || (model.pendingReferencePoint?.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true))
+                    .accessibilityIdentifier("annotate.referencePoint.save")
+                }
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+}
+
+/// Spec §46: category and an optional note for the photo that was just taken.
+struct PhotoForm: View {
+    @Bindable var model: AnnotateModel
+    @State private var isSaving = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let current = model.pendingPhoto {
+                    let binding = Binding.pending($model.pendingPhoto, current: current)
+                    Section {
+                        Picker("Category", selection: binding.category) {
+                            ForEach(PhotoCategoryChoices.all, id: \.self) { Text(PhotoCategoryChoices.displayName($0)).tag($0) }
+                        }
+                        TextField("Note", text: binding.note, axis: .vertical)
+                            .accessibilityIdentifier("annotate.photo.note")
+                            .lineLimit(2...6)
+                    } footer: {
+                        Text(binding.wrappedValue.cameraTransform == nil
+                            ? "The camera position is not saved with this photo, because the iPad's position in the room was not certain."
+                            : "The camera position is saved with this photo.")
+                    }
+                }
+            }
+            .navigationTitle("Room Photo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Discard") { model.discardPending() }
+                        .accessibilityIdentifier("annotate.form.cancel")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        isSaving = true
+                        Task {
+                            if await model.savePhoto() { model.sheet = nil }
+                            isSaving = false
+                        }
+                    }
+                    .disabled(isSaving)
+                    .accessibilityIdentifier("annotate.photo.save")
+                }
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+}
+
+/// Tells the user when the position was placed while tracking was limited (spec §137, rule 6).
+private struct PlacementQualitySection: View {
+    let trackingQuality: TrackingQuality
+
+    var body: some View {
+        if trackingQuality != .normal {
+            Section {
+                Text("This position was measured while tracking was limited. It is saved with that note.")
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+}

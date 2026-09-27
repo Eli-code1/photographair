@@ -182,6 +182,10 @@ struct DeviceSelfTestView: View {
             } else {
                 Color(.systemBackground).ignoresSafeArea()
             }
+            if let annotation = selfTest.annotation {
+                AnnotateView(projectID: annotation.projectID, roomID: annotation.roomID, model: annotation)
+                    .id(annotation.roomID)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(selfTest.lines.suffix(6).enumerated()), id: \.offset) { _, line in
                     Text(line)
