@@ -96,6 +96,12 @@ enum ExportReadme {
               visionRectangle      Suggested by automatic rectangle detection in the camera image.
               manual               Added by the user.
               notApplicable        Detection does not apply.
+            detectionConfidence    For HVAC features found automatically: low, medium, or high. This
+                                   is a heuristic level from rectangle detection in the camera image
+                                   plus room context (height, surface, size, stability).
+                                   It is not a probability.
+                                   Every automatically found vent was confirmed by a person before
+                                   it was saved. null for vents added manually.
             estimated              true when the value is an estimate rather than an observation.
             trackingQualityAtPlacement  AR tracking quality when the position was taken: normal,
                                    limited, notAvailable, or unknown.

@@ -98,9 +98,10 @@ public struct ExportSampler: Codable, Equatable, Sendable {
     }
 }
 
-/// The reserved instrument fields of `HVACAnnotation` and its heuristic detection score are left
-/// out on purpose: the first are never measured in this version (spec §67, §68), and the score
-/// must not be read as a percent or probability (spec §31).
+/// The reserved instrument fields of `HVACAnnotation` are left out because they are never measured
+/// in this version (spec §67, §68). The raw heuristic score is also left out, since it must not be
+/// read as a percent or probability (spec §31); its level is exported as `detectionConfidence`,
+/// because for an automatic vent that judgment is part of its provenance (spec §4).
 public struct ExportHVAC: Codable, Equatable, Sendable {
     public var id: UUID
     public var type: HVACType
@@ -115,6 +116,8 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     public var direction: ExportPosition?
     public var dischargePattern: DischargePattern
     public var detectionMethod: DetectionMethod
+    /// Null for manual entries and whenever no score was recorded. Written as an explicit null.
+    public var detectionConfidence: HVACConfidenceLevel?
     public var userConfirmed: Bool
     public var notes: String?
     public var createdAt: Date
@@ -133,11 +136,44 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         direction = hvac.direction.map(ExportPosition.init)
         dischargePattern = hvac.dischargePattern
         detectionMethod = hvac.detectionMethod
+        detectionConfidence = Self.confidence(for: hvac)
         userConfirmed = hvac.userConfirmed
         notes = hvac.notes
         createdAt = hvac.createdAt
         updatedAt = hvac.updatedAt
         provenance = hvac.provenance
+    }
+
+    /// A manual vent was not scored, so a stray score on it is ignored rather than exported.
+    private static func confidence(for hvac: HVACAnnotation) -> HVACConfidenceLevel? {
+        guard hvac.detectionMethod == .visionAutomatic, let score = hvac.detectionScore, score.isFinite else { return nil }
+        return HVACConfidenceLevel(score: Int(score.rounded(.down)))
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, type, position, transform, widthMeters, heightMeters, areaSquareMeters, surfaceNormal, direction
+        case dischargePattern, detectionMethod, detectionConfidence, userConfirmed, notes, createdAt, updatedAt, provenance
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(type, forKey: .type)
+        try container.encode(position, forKey: .position)
+        try container.encode(transform, forKey: .transform)
+        try container.encodeIfPresent(widthMeters, forKey: .widthMeters)
+        try container.encodeIfPresent(heightMeters, forKey: .heightMeters)
+        try container.encodeIfPresent(areaSquareMeters, forKey: .areaSquareMeters)
+        try container.encodeIfPresent(surfaceNormal, forKey: .surfaceNormal)
+        try container.encodeIfPresent(direction, forKey: .direction)
+        try container.encode(dischargePattern, forKey: .dischargePattern)
+        try container.encode(detectionMethod, forKey: .detectionMethod)
+        try container.encode(detectionConfidence, forKey: .detectionConfidence)
+        try container.encode(userConfirmed, forKey: .userConfirmed)
+        try container.encodeIfPresent(notes, forKey: .notes)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encode(provenance, forKey: .provenance)
     }
 }
 
