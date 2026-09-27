@@ -27,8 +27,9 @@ struct RoomDetailView: View {
     var body: some View {
         Form {
             actionsSection
-            if let values = Binding($values) {
-                RoomMetadataFields(values: values)
+            // `Binding($values)` force unwraps on every read; `Binding.pending` never traps.
+            if let current = values {
+                RoomMetadataFields(values: Binding.pending($values, current: current))
             }
         }
         .navigationTitle(values?.name ?? "")

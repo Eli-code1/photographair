@@ -14,7 +14,8 @@ extension AnnotateModel {
             estimated: false,
             trackingQualityAtPlacement: pending.hit.trackingQuality
         )
-        let saved = await performPlacementSave {
+        let item = AnnotateSaveFeedback.Item.sampler(samplerID: pending.values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines), samplerType: pending.values.samplerType)
+        let saved = await performPlacementSave(feedback: item) {
             try await self.editor.addSampler(values: pending.values, transform: pending.hit.transform, surfaceNormal: pending.hit.normal, provenance: provenance, now: Date())
         }
         if saved { pendingSampler = nil }
@@ -26,7 +27,7 @@ extension AnnotateModel {
     func saveHVAC() async -> Bool {
         guard let pending = pendingHVAC else { return false }
         let pattern: DischargePattern = pending.type == .supply ? pending.dischargePattern : .unknown
-        let saved = await performPlacementSave {
+        let saved = await performPlacementSave(feedback: .hvac(pending.type)) {
             try await self.editor.addManualHVAC(
                 type: pending.type,
                 transform: pending.rectangle?.transform ?? pending.placement.transform,
@@ -45,7 +46,7 @@ extension AnnotateModel {
 
     func saveMeasurement() async {
         guard case .bothPoints(let a, let b) = measurement.stage, let quality = measurement.trackingQuality else { return }
-        let saved = await performPlacementSave {
+        let saved = await performPlacementSave(feedback: .measurement(meters: Double(SpatialMath.distance(a, b)))) {
             try await self.editor.addMeasurement(pointA: a, pointB: b, label: nil, trackingQuality: quality, now: Date())
         }
         if saved {
@@ -56,7 +57,8 @@ extension AnnotateModel {
 
     func saveReferencePoint() async -> Bool {
         guard let pending = pendingReferencePoint else { return false }
-        let saved = await performPlacementSave {
+        let item = AnnotateSaveFeedback.Item.referencePoint(label: pending.label.trimmingCharacters(in: .whitespacesAndNewlines))
+        let saved = await performPlacementSave(feedback: item) {
             try await self.editor.addReferencePoint(label: pending.label, transform: pending.hit.transform, trackingQuality: pending.hit.trackingQuality, now: Date())
         }
         if saved { pendingReferencePoint = nil }

@@ -82,7 +82,12 @@ final class AnnotateModel {
     /// Internal, not private, for the extensions in AnnotateModel+Selection.swift.
     @ObservationIgnored let editor: AnnotationEditor
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var confirmationTask: Task<Void, Never>?
+    /// "Saved: Apollo A-01" for about two seconds after a save, nil otherwise.
+    private(set) var savedConfirmation: String?
     @ObservationIgnored private var hasPrepared = false
+    /// How often placing was opened (`prepareForPlacing`), for the harness readout.
+    private(set) var prepareForPlacingCalls = 0
     #if DEBUG
     /// Set by the AR view so the device self test can check markers, projections, and taps
     /// through the real view.
@@ -100,8 +105,8 @@ final class AnnotateModel {
     /// Form harness only (`-annotateFormHarness`, an in-memory store that is thrown away): lets
     /// saves of fake placements through, because the simulator has no AR frame of a room.
     @ObservationIgnored var debugBypassesPlacementCheck = false
-    /// Form harness only: shows the lost-frame state so "Try Again" can be exercised.
-    var debugWorldFrameLost = false
+    /// What `close()` did, for the harness readout.
+    private(set) var debugCloseActions: [String]?
     #endif
 
     private(set) var annotations: RoomAnnotations
@@ -129,18 +134,45 @@ final class AnnotateModel {
     /// Set by the AR view. The captured image is always in sensor landscape orientation.
     var interfaceOrientation: UIInterfaceOrientation = .landscapeRight
 
-    init(projectID: UUID, roomID: UUID, environment: AppEnvironment) {
+    /// The room's coordinate frame as the session reports it. Injected so the form harness can
+    /// drive every frame state; the app uses `SessionManagerFrameSource`.
+    @ObservationIgnored let frameSource: any AnnotateFrameSource
+    /// Sampled from `frameSource`, which reads the newest frame and is not observable.
+    private(set) var frameVerifiedNow = false
+    /// Harness readout: whether the AR view would draw markers now.
+    var showsMarkers: Bool { framePresentation.showsMarkers }
+    @ObservationIgnored private var lastFramePresentation: AnnotateFramePresentation?
+
+    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil) {
         self.projectID = projectID
         self.roomID = roomID
         self.environment = environment
+        self.frameSource = frameSource ?? SessionManagerFrameSource(environment: environment)
         editor = AnnotationEditor(store: environment.projectStore, projectID: projectID, roomID: roomID)
         annotations = RoomAnnotations(roomID: roomID)
     }
 
+    /// The ONE read of whether the session holds the verified frame of this room. Everything
+    /// that draws markers, places, or stores a camera pose goes through it.
+    private var isFrameVerified: Bool {
+        frameSource.isFrameVerified(for: roomID)
+    }
+
+    var frameState: AnnotateFrameState {
+        AnnotateFrameState(
+            isFrameVerified: frameVerifiedNow,
+            isVerifyingFrame: frameSource.isVerifyingFrame,
+            offersTryAgain: frameSource.offersTryAgainForFrame,
+            hasGivenUp: frameSource.hasGivenUpOnFrame
+        )
+    }
+
+    var framePresentation: AnnotateFramePresentation { AnnotateFramePresentation(frameState) }
+
     var sessionManager: ARSessionManager { environment.arSessionManager }
 
     /// The session holds the coordinate frame of this room. Without it nothing can be placed in AR.
-    var isRoomActive: Bool { sessionManager.activeRoomID == roomID }
+    var isRoomActive: Bool { frameSource.holdsRoom(roomID) }
 
     var toolbarState: AnnotateToolbarState {
         AnnotateToolbarState(
@@ -148,7 +180,8 @@ final class AnnotateModel {
             isPlacementAllowed: isPlacementAllowedNow,
             hasCameraFrame: sessionManager.trackingQuality != .unknown,
             isBusy: isPreparing || isSaving || sheet != nil,
-            automaticHVACDetectionEnabled: environment.featureFlags.automaticHVACDetection
+            automaticHVACDetectionEnabled: environment.featureFlags.automaticHVACDetection,
+            isFrameVerified: frameVerifiedNow
         )
     }
 
@@ -158,10 +191,10 @@ final class AnnotateModel {
     /// or the lost frame, and the spec §137 text whenever tracking is reduced.
     var placementStatusMessages: [String] {
         var messages: [String] = []
-        if let block = sessionManager.placementBlockMessage {
+        if !frameVerifiedNow, let frame = frameSource.frameMessage {
+            messages.append(frame)
+        } else if let block = sessionManager.placementBlockMessage {
             messages.append(block)
-        } else if isWorldFrameLost {
-            messages.append(ARSessionManager.worldFrameLostMessage)
         }
         if let tracking = sessionManager.trackingMessage { messages.append(tracking) }
         return messages
@@ -172,18 +205,8 @@ final class AnnotateModel {
         return messages.isEmpty ? nil : messages.joined(separator: "\n\n")
     }
 
-    private var isWorldFrameLost: Bool {
-        #if DEBUG
-        if debugWorldFrameLost { return true }
-        #endif
-        return sessionManager.worldFrameState == .lost
-    }
-
     var offersRetryWorldFrame: Bool {
-        #if DEBUG
-        if debugWorldFrameLost { return !isPreparing }
-        #endif
-        return isRoomActive && sessionManager.worldFrameState == .lost && !isPreparing
+        framePresentation.showsTryAgain && !isPreparing
     }
 
     // MARK: - Lifecycle
@@ -200,17 +223,26 @@ final class AnnotateModel {
         } catch {
             message = "The saved annotations could not be read: \(error.localizedDescription) Close and try again."
         }
+        startRefreshing()
         guard isRoomActive else { return }
         resumeCandidateDetection()
-        startRefreshing()
-        if sessionManager.trackingCondition == .noFrame || sessionManager.worldFrameState == .lost {
-            sessionManager.runAnnotationConfiguration()
-        }
-        if await sessionManager.waitForWorldFrame() {
-            await gate.prepareForPlacement(projectID: projectID, roomID: roomID)
-            continuableVerdict = await continuableDocument()?.result.verdict
-        }
+        await openPlacing()
+    }
+
+    /// The one call that opens placing (rule 5). It makes one attempt to verify the frame when it
+    /// is not verified, runs the alignment gate, and returns the text to show.
+    private func openPlacing() async {
+        prepareForPlacingCalls += 1
+        let text = await frameSource.prepareForPlacing(projectID: projectID, roomID: roomID)
+        logFrame("prepareForPlacing returned \(text == nil ? "ready" : "not ready")")
+        continuableVerdict = await continuableDocument()?.result.verdict
         refreshPlacementAllowed()
+    }
+
+    /// Log line for every change of the frame state. The controller points this at
+    /// `AppLog.record("annotate", ...)` when that exists on this branch (one line).
+    private func logFrame(_ text: String) {
+        AppLog.ar.info("annotate: \(text, privacy: .public)")
     }
 
     /// Continues automatic HVAC detection for this room without dropping its candidates.
@@ -220,31 +252,31 @@ final class AnnotateModel {
         environment.hvacPipeline.resume(projectID: projectID, roomID: roomID)
     }
 
-    /// Leaving the screen switches the camera off. The room keeps its coordinate frame, so
-    /// "Annotate in AR" can continue it while the app runs.
+    /// Done. Everything is already saved. The AR session is NOT paused: the room's coordinate
+    /// frame lives while the user stays in the room, so annotating can continue without a new
+    /// scan (`AnnotateCloseRule`).
     func close() {
         refreshTask?.cancel()
         refreshTask = nil
-        guard isRoomActive else { return }
-        environment.hvacPipeline.stop()
-        sessionManager.pause()
+        confirmationTask?.cancel()
+        let actions = AnnotateCloseRule.actions(isRoomActive: isRoomActive)
+        for action in actions {
+            switch action {
+            case .stopCandidateDetection: environment.hvacPipeline.stop()
+            }
+        }
+        #if DEBUG
+        debugCloseActions = actions.map(\.rawValue)
+        #endif
     }
 
     /// "Try Again" after the frame of the scan was lost: a new attempt to put it back, then the
     /// alignment gate again (rules 2 and 5).
     func retryWorldFrame() async {
         guard offersRetryWorldFrame else { return }
-        #if DEBUG
-        debugWorldFrameLost = false
-        #endif
         isPreparing = true
         defer { isPreparing = false }
-        sessionManager.runAnnotationConfiguration()
-        if await sessionManager.waitForWorldFrame() {
-            await gate.prepareForPlacement(projectID: projectID, roomID: roomID)
-            continuableVerdict = await continuableDocument()?.result.verdict
-        }
-        refreshPlacementAllowed()
+        await openPlacing()
     }
 
     /// Records "Continue Anyway" or "Continue" for a scan that did not pass or could not run the
@@ -287,9 +319,26 @@ final class AnnotateModel {
         }
     }
 
+    /// Samples what is not observable. When the frame becomes verified again the markers are
+    /// rebuilt without any action by the user.
     private func refreshPlacementAllowed() {
-        let allowed = sessionManager.isPlacementAllowed
-        if isPlacementAllowedNow != allowed { isPlacementAllowedNow = allowed }
+        let verified = isFrameVerified
+        if frameVerifiedNow != verified {
+            frameVerifiedNow = verified
+            if verified { markerRevision += 1 }
+        }
+        let allowed = verified && sessionManager.isPlacementAllowed
+        #if DEBUG
+        let placementAllowed = debugBypassesPlacementCheck ? verified : allowed
+        #else
+        let placementAllowed = allowed
+        #endif
+        if isPlacementAllowedNow != placementAllowed { isPlacementAllowedNow = placementAllowed }
+        let presentation = framePresentation
+        if presentation != lastFramePresentation {
+            lastFramePresentation = presentation
+            logFrame("frame verified=\(verified) markers=\(presentation.showsMarkers) progress=\(presentation.showsProgress) tryAgain=\(presentation.showsTryAgain) review=\(presentation.showsOpenReview)")
+        }
     }
 
     // MARK: - Tools
@@ -508,12 +557,7 @@ final class AnnotateModel {
             message = PhotoEncoder.noFrameMessage
             return
         }
-        // The pose is judged by the tracking of this same frame, not by the sampled flag.
-        var state = toolbarState
-        state.isPlacementAllowed = sessionManager.isPlacementAllowed(tracking: ARSessionStatus.condition(of: frame.camera.trackingState))
-        let pose: SpatialTransform? = AnnotateToolbarPolicy.recordsCameraPose(state: state)
-            ? try? SpatialTransform(validating: frame.camera.transform)
-            : nil
+        let pose = cameraPoseForPhoto()
         let source = PhotoEncoder.Source(pixelBuffer: frame.capturedImage, interfaceOrientation: interfaceOrientation)
         isSaving = true
         Task {
@@ -528,9 +572,18 @@ final class AnnotateModel {
         }
     }
 
+    /// The camera pose to store with a photo taken now: the session's verified pose, nil while
+    /// the frame is not verified or tracking is not usable.
+    func cameraPoseForPhoto() -> SpatialTransform? {
+        var state = toolbarState
+        state.isFrameVerified = isFrameVerified
+        guard AnnotateToolbarPolicy.recordsCameraPose(state: state), let pose = frameSource.verifiedCameraTransform(for: roomID) else { return nil }
+        return try? SpatialTransform(validating: pose)
+    }
+
     func savePhoto() async -> Bool {
         guard let pending = pendingPhoto else { return false }
-        let saved = await performSave(what: "photo") {
+        let saved = await performSave(what: "photo", feedback: .photo) {
             try await self.editor.addPhoto(
                 imageData: pending.photo.data,
                 fileExtension: pending.photo.fileExtension,
@@ -549,21 +602,23 @@ final class AnnotateModel {
     /// Rule 4: a position measured a moment ago is stored only if placing is still allowed in
     /// this room right now. Otherwise nothing is stored and the reason is shown.
     @discardableResult
-    func performPlacementSave(_ body: @escaping () async throws -> Void) async -> Bool {
+    func performPlacementSave(feedback: AnnotateSaveFeedback.Item? = nil, _ body: @escaping () async throws -> Void) async -> Bool {
         #if DEBUG
-        if debugBypassesPlacementCheck { return await performSave(what: "annotations", body) }
+        if debugBypassesPlacementCheck { return await performSave(what: "annotations", feedback: feedback, body) }
         #endif
-        guard isRoomActive, sessionManager.isPlacementAllowed else {
+        guard isRoomActive, isFrameVerified, sessionManager.isPlacementAllowed else {
             message = (placementStatusMessage ?? PlacementError.trackingTooPoor.errorDescription ?? "")
                 + "\n\nNothing was saved."
             refreshPlacementAllowed()
             return false
         }
-        return await performSave(what: "annotations", body)
+        return await performSave(what: "annotations", feedback: feedback, body)
     }
 
+    /// Every save names what it saved on success (`showSaved`), so the user sees that nothing
+    /// waits for Done.
     @discardableResult
-    func performSave(what: String, _ body: @escaping () async throws -> Void) async -> Bool {
+    func performSave(what: String, feedback: AnnotateSaveFeedback.Item? = nil, _ body: @escaping () async throws -> Void) async -> Bool {
         isSaving = true
         defer { isSaving = false }
         var succeeded = true
@@ -577,6 +632,34 @@ final class AnnotateModel {
         environment.diagnostics.recordSave(succeeded: succeeded, what: what)
         annotations = await editor.current
         markerRevision += 1
+        if succeeded, let feedback { showSaved(feedback) }
         return succeeded
+    }
+
+    /// A short confirmation that goes away by itself and is announced to VoiceOver. Nothing to
+    /// dismiss, so it never gets in the way of the next placement.
+    func showSaved(_ item: AnnotateSaveFeedback.Item) {
+        let text = AnnotateSaveFeedback.text(for: item)
+        savedConfirmation = text
+        UIAccessibility.post(notification: .announcement, argument: text)
+        confirmationTask?.cancel()
+        confirmationTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(AnnotateSaveFeedback.displaySeconds))
+            guard !Task.isCancelled else { return }
+            self?.savedConfirmation = nil
+        }
+    }
+
+    /// "2 samplers, 3 vents, 1 photo" for what the room has now.
+    var countsText: String { AnnotateSaveFeedback.counts(annotations) }
+
+    /// The name used in "Saved: changes to ..." and "Deleted: ...".
+    func name(of selected: Selected) -> String {
+        switch selected {
+        case .sampler(let sampler): return AnnotateSaveFeedback.samplerName(samplerID: sampler.samplerID, samplerType: sampler.samplerType)
+        case .hvac(let hvac): return AnnotateSaveFeedback.ventName(hvac.type)
+        case .measurement: return "measurement"
+        case .referencePoint(let point): return "reference point \(point.label)"
+        }
     }
 }
