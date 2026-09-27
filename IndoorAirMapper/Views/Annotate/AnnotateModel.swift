@@ -151,6 +151,7 @@ final class AnnotateModel {
             message = "The saved annotations could not be read: \(error.localizedDescription) Close and try again."
         }
         guard isRoomActive else { return }
+        resumeCandidateDetection()
         startRefreshing()
         if sessionManager.trackingCondition == .noFrame || sessionManager.worldFrameState == .lost {
             sessionManager.runAnnotationConfiguration()
@@ -160,6 +161,14 @@ final class AnnotateModel {
             continuableVerdict = await continuableDocument()?.result.verdict
         }
         refreshPlacementAllowed()
+    }
+
+    /// Continues automatic HVAC detection for this room without dropping its candidates. Task 13's
+    /// pipeline has `resume(projectID:roomID:)`; `start` would mean a new scan and clear them.
+    /// The stub in this branch has no `resume`, so the call is completed when Task 13 is merged:
+    /// `environment.hvacPipeline.resume(projectID: projectID, roomID: roomID)`.
+    func resumeCandidateDetection() {
+        guard environment.featureFlags.automaticHVACDetection else { return }
     }
 
     /// Leaving the screen switches the camera off. The room keeps its coordinate frame, so
@@ -265,15 +274,16 @@ final class AnnotateModel {
         measurement.discard()
     }
 
-    /// The candidate review may confirm vents through its own editor, so the stored file is read
-    /// again when it closes. This editor made no change while the review was open.
+    /// The candidate review gets this model's editor (one editor per room), and may have
+    /// confirmed a vent through it, so markers are refreshed from the editor when it closes.
     func sheetDismissed(_ dismissed: Sheet?) async {
         if startsManualHVACAfterSheet {
             startsManualHVACAfterSheet = false
             isChoosingHVACType = true
         }
         if dismissed == .hvacCandidates {
-            await reload()
+            annotations = await editor.current
+            markerRevision += 1
         }
     }
 
@@ -455,14 +465,5 @@ final class AnnotateModel {
         annotations = await editor.current
         markerRevision += 1
         return succeeded
-    }
-
-    private func reload() async {
-        do {
-            annotations = try await editor.load()
-        } catch {
-            message = "The saved annotations could not be read: \(error.localizedDescription) Close and try again."
-        }
-        markerRevision += 1
     }
 }
