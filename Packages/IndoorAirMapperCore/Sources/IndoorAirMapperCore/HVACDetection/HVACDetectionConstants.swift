@@ -1,0 +1,37 @@
+import Foundation
+
+/// Tunable thresholds for HVAC candidate detection (spec §145: magic numbers live in constants
+/// enums, never inline). Every value here is a heuristic knob, not a measured physical constant.
+/// Moving one changes how eagerly observations merge, when a candidate is trusted as stable, or
+/// how the transparent 0...100 score adds up. None of this is a probability (spec §31).
+public enum HVACDetectionConstants {
+    public static let minimumStableObservations = 4
+    public static let mergeDistanceMeters: Float = 0.20
+    public static let mergeNormalAngleDegrees: Float = 25
+    /// Sides may differ by at most this factor before two observations are treated as different vents.
+    public static let mergeSizeRatioLimit: Float = 2.0
+    /// Above this spread, a candidate is still moving too much between observations to call stable (spec §32).
+    public static let maximumPositionSpreadMeters: Float = 0.10
+    public static let minimumPlausibleSideMeters: Float = 0.10
+    public static let maximumPlausibleSideMeters: Float = 1.50
+    public static let obviouslyTooSmallSideMeters: Float = 0.08
+    public static let maximumPlaneFitErrorMeters: Float = 0.03
+    public static let ceilingProximityMeters: Float = 0.30
+    public static let highWallMinimumHeightMeters: Float = 1.80
+    public static let highWallMinimumHeightFraction: Float = 0.60
+    public static let floorProximityMeters: Float = 0.15
+    public static let furnitureHeightRangeMeters: ClosedRange<Float> = 0.30...1.20
+    public static let staleCandidateSeconds: TimeInterval = 10
+    public static let rejectedSuppressionRadiusMeters: Float = 0.35
+    public static let frameIntervalSeconds: TimeInterval = 0.5
+    public static let highConfidenceMinimumScore = 70
+    public static let mediumConfidenceMinimumScore = 45
+    /// How many of a candidate's most recent observation centers `positionSpreadMeters` is
+    /// computed from. A long scan can feed a candidate thousands of observations, so the spread
+    /// window is bounded rather than replaying full history on every ingest.
+    public static let spreadWindowSize = 32
+    /// Caps how many `.tracking` (not yet stable) candidates the tracker holds at once, so a
+    /// noisy scan producing many single-frame candidates cannot grow memory without bound.
+    /// Stable candidates are exempt: they already earned the user's trust.
+    public static let maximumTrackingCandidates = 64
+}
