@@ -16,6 +16,7 @@ struct RoomDetailView: View {
     private static let saveDelay: Duration = .milliseconds(600)
 
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.scenePhase) private var scenePhase
     @State private var values: RoomMetadataFormValues?
     @State private var saveTask: Task<Void, Never>?
     @State private var fullScreenFlow: FullScreenFlow?
@@ -47,8 +48,16 @@ struct RoomDetailView: View {
             guard oldValue != nil else { return }
             scheduleSave()
         }
+        // A debounced edit must not be lost if the app is backgrounded (or killed) before the delay
+        // elapses (spec §94), so leaving .active flushes it immediately instead of waiting it out.
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase != .active else { return }
+            flushPendingSave()
+        }
         .onDisappear { flushPendingSave() }
         .task {
+            environment.diagnostics.currentProjectID = projectID
+            environment.diagnostics.currentRoomID = roomID
             guard values == nil else { return }
             await load()
         }
@@ -116,6 +125,9 @@ struct RoomDetailView: View {
                 return
             }
             await save()
+            // Only a save that ran to completion on its own clears this: a cancelled task returns
+            // above without touching it, so it never clobbers a newer task that superseded it.
+            saveTask = nil
         }
     }
 
@@ -135,9 +147,11 @@ struct RoomDetailView: View {
             let latest = try await store.loadRoom(projectID: projectID, roomID: roomID)
             guard let updated = RoomMetadataForm.updatedRoom(latest, with: values, now: Date()), updated != latest else { return }
             try await store.saveRoom(updated)
+            environment.diagnostics.recordSave(succeeded: true, what: "room")
         } catch {
             AppLog.persistence.error("Room metadata save failed: \(error.localizedDescription, privacy: .public)")
             errorMessage = error.localizedDescription
+            environment.diagnostics.recordSave(succeeded: false, what: "room")
         }
     }
 }

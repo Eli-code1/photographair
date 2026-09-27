@@ -1,0 +1,148 @@
+# Device test checklist
+
+This is a checklist to run on the real iPad, in a real room. Nothing here can be done in the iOS Simulator or on a Mac: it all needs the LiDAR scanner, the camera, and someone actually walking around. Check off each box as you go, and write down anything that fails using the "How to send back results" section at the end.
+
+## Before you start
+
+- [ ] The iPad is charged (at least 50 percent recommended; a scan and annotation session can take a while).
+- [ ] The iPad has enough free storage. Room scans, photos, and USDZ 3D models take real space; a few hundred MB free is a reasonable minimum for one room.
+- [ ] Open **Settings > System Status** in the app and confirm every row is green (LiDAR, camera, scene reconstruction, storage available, current project writable). If anything is not green, fix it before continuing; the row itself tells you what is wrong and, where possible, gives you an "Open Settings" button.
+- [ ] The developer profile is trusted: **Settings > General > VPN & Device Management** on the iPad shows your Apple ID or team as trusted. If the app will not open at all, this is the most likely reason (see the README's Troubleshooting section).
+
+## Device smoke test (spec §102)
+
+A quick pass to catch anything badly broken before testing anything more detailed.
+
+1. Build the project and install it on the iPad. **What you should see:** the build succeeds and the app installs without an error.
+2. Launch the app. **What you should see:** the Projects screen appears within a few seconds.
+3. Create a project. **What you should see:** the project appears in the list.
+4. Start a room scan. **What you should see:** the scan guidance screen, then the camera opens.
+5. Let RoomPlan run for a few seconds. **What you should see:** the on-screen room outline starts appearing as you move the iPad.
+6. Finish the scan. **What you should see:** the app does not crash, and you are taken to a result screen.
+
+If this fails: note exactly which step failed and screenshot the screen (see "How to send back results").
+
+## Real-device verification checkpoints (spec §110)
+
+- [ ] **RoomPlan opens.** Starting a scan actually opens the camera and begins detecting the room.
+- [ ] **Room scan completes.** Walking around a room and tapping Finish Room produces a finished room model, not a stuck or crashed screen.
+- [ ] **AR raycast places a sampler.** Tapping to place a sampler while pointed at a real surface results in a marker appearing at that surface, not an error and not a marker at the wrong place.
+- [ ] **The sampler marker stays aligned while you move around the room.** Walk a full loop around the room after placing a marker; it should stay visually attached to the same real-world spot the whole time.
+- [ ] **HVAC detection gets camera frames.** With automatic HVAC detection turned on (Settings), point the iPad at a real HVAC vent for several seconds; a candidate should eventually be suggested (see the "Does HVAC work?" section below for what to expect from candidates in general).
+- [ ] **Export opens outside the app.** After exporting a project, save the ZIP to Files, and confirm you can open it there (or on a Mac) without the app running.
+
+## "Does it run?" checklist (spec §129)
+
+- [ ] Project compiles
+- [ ] No fatal build errors
+- [ ] App installs
+- [ ] App launches
+- [ ] Home screen (Projects) loads
+- [ ] Existing projects load after relaunching the app
+- [ ] New project creation works
+- [ ] No crash on basic navigation (opening a project, a room, Settings, and back)
+
+## "Does scanning work?" checklist (spec §130)
+
+- [ ] Camera permission is requested the first time
+- [ ] RoomPlan starts
+- [ ] LiDAR geometry appears on screen as you move the iPad
+- [ ] You can tap Finish Room (after the 12-second minimum) to end the scan
+- [ ] The scan's completion callback fires (you are taken to a result screen, not left hanging)
+- [ ] A finished room model (`CapturedRoom`) is generated
+- [ ] The room is stored (visible in the room list afterward)
+- [ ] The room review screen opens and shows the model
+
+## "Does sampler placement work?" checklist (spec §131)
+
+- [ ] Placement mode (Annotate in AR) opens
+- [ ] Tapping on a real surface successfully raycasts (finds a 3D point)
+- [ ] A marker appears at that point
+- [ ] The marker stays spatially stable as you walk around
+- [ ] The sampler form (ID, type, and so on) saves without an error
+- [ ] The metadata you entered is still there if you back out and return
+- [ ] The marker appears correctly placed in the 3D room review afterward
+
+## "Does HVAC work?" checklist (spec §132)
+
+- [ ] A manual supply vent can be added
+- [ ] A manual return vent can be added
+- [ ] The automatic detector visibly receives camera frames while you point at a real vent (for example, a "looking" or "detecting" indicator changes)
+- [ ] Candidates appear after viewing a real vent from a few different angles
+- [ ] A false-positive candidate (a light fixture, ceiling tile, picture frame, or window mistaken for a vent) can be rejected
+- [ ] A real candidate can be confirmed
+- [ ] You can assign its type (supply, return, exhaust, unknown) when confirming
+- [ ] Two candidates that are really the same vent seen from different angles get merged into one, not saved twice
+- [ ] A saved HVAC feature survives an app restart
+
+### Acceptance Test F: automatic HVAC (spec §165)
+
+In a room with a visible diffuser (a ceiling vent cover): view it from multiple angles, wait for a candidate to become stable, confirm it, label it Supply, and check that the dimensions the app estimated are plausible for that vent (not wildly too big or small). Save, and confirm the saved HVAC feature appears in the 3D review. **If detection fails or never stabilizes, manual placement must still succeed** using the same real vent; that is the actual requirement, not a perfect detector.
+
+### Acceptance Test G: false positives (spec §166)
+
+Deliberately point the iPad at a ceiling tile, a light fixture, a monitor, a picture frame, and a window, one at a time. **What you should see:** the app does not instantly declare any of them an HVAC feature with high confidence, you can reject a candidate that does appear, and a rejected object does not immediately come back as a new candidate a few seconds later.
+
+## "Does export work?" checklist (spec §133)
+
+- [ ] The Export button works (does not hang or crash)
+- [ ] A ZIP archive is generated
+- [ ] `room.usdz` exists inside it (for a room that was scanned with RoomPlan)
+- [ ] The JSON files exist
+- [ ] The JSON files parse (open one in a text editor or a JSON viewer and confirm it is not truncated or garbled)
+- [ ] `samplers.csv` exists
+- [ ] `hvac.csv` exists
+- [ ] Row counts in the CSV files match the number of samplers and HVAC features you actually placed
+- [ ] The Share Sheet opens and you can save the file to the Files app (or AirDrop it, email it, and so on)
+
+### Acceptance Test H: export (spec §167)
+
+With a project that has a room, a sampler, and an HVAC feature: export it, save the ZIP to Files, open the ZIP there, and inspect its contents. Parse a JSON file, check a CSV file, and open the USDZ file (Files can preview USDZ directly with a tap). All of it should be readable and consistent with what you actually placed.
+
+## Acceptance tests A to E and I (spec §160 to §164, §168)
+
+- [ ] **Test A, launch:** clean build, install on the LiDAR iPad, launch, Projects screen appears, no crash.
+- [ ] **Test B, room scan:** create a project named "Test", start a room scan, walk around an ordinary room, finish, confirm the room processes and a 3D model appears, then save.
+- [ ] **Test C, persistence:** scan a room, save, force-quit the app (swipe it away in the App Switcher, do not just background it), relaunch, open the project, open the room. The room and its model should still be there.
+- [ ] **Test D, sampler:** with a physical sampler sitting on a table, enter sampler placement mode, place it as TEST-001, walk around the room, confirm the marker stays correctly positioned the whole time, save, then force-quit and reopen the project. TEST-001 should still be correctly aligned in the model.
+- [ ] **Test E, manual HVAC:** add a manual supply vent and a manual return vent, save, review the model, restart the app, and confirm both features are still there.
+- [ ] **Test I, airflow:** set up a room with a supply vent, a sampler, and a return vent roughly in a line. Turn on Estimated Air Movement. Confirm arrows or streamlines appear, that they visibly respect walls (do not pass straight through one), that the sampler marker is still visible, and that nothing on screen shows a speed in m/s, a flow rate in CFM, or any other invented number: everything should be clearly labeled as an estimate.
+
+## Full end-to-end field test (spec §169)
+
+Do this once, in a real room, on the actual deployment iPad, starting from a fresh install, before relying on the app for a real deployment:
+
+1. Create a project.
+2. Scan a real room.
+3. Finish the scan.
+4. Confirm or add HVAC features.
+5. Place a sampler.
+6. Add the sampler's ID.
+7. Take a reference photo.
+8. Review the room in 3D.
+9. Save (this should already have been happening automatically at every step; this is just confirming nothing is pending).
+10. Force-quit the app.
+11. Reopen it.
+12. Confirm every piece of data from steps 2 through 8 is still there and correct.
+13. Export the project.
+14. Open the export outside the app (Files, or a Mac).
+
+## Things only a person can check
+
+These are the parts of the app that the automated device self-test (a debug tool that exercises the store and scan flow with the iPad sitting still) genuinely could not verify, because nobody was holding the iPad while it ran:
+
+- **Walking while scanning.** The self-test could confirm that RoomPlan produces and saves a room while the iPad is stationary, but not what happens during an actual walk around a room, including whether the scan guidance is followed naturally or is confusing in practice.
+- **A marker staying in place while a person walks around an object.** This needs a person to physically circle a table, a sampler, or a vent and watch whether the marker drifts.
+- **Locking and unlocking the iPad, or switching apps, during annotation**, and then coming back to confirm the AR session recovered correctly (or told you plainly that it could not).
+- **A real HVAC vent in view.** All detection logic is unit tested against synthetic rectangles in the package, and a stationary self-test cannot aim a camera at a real diffuser, grille, or return.
+- **The Share Sheet actually reaching the Files app** (or AirDrop, Mail, and so on) from a real export, including confirming the file that lands there opens correctly.
+
+## How to send back results
+
+If anything above fails, or behaves unexpectedly, please include:
+
+- **The exported ZIP file**, if you got far enough to export (even a failed or incomplete one, if the app allowed you to save it).
+- **A screenshot of Settings > Diagnostics** from right after the problem happened. It shows the AR tracking state, RoomPlan state, HVAC candidate count, last save and export status, and other live details that are otherwise gone the moment you leave the screen.
+- **A screenshot of Settings > System Status.**
+- **The exact text of any error message or alert** the app showed (a screenshot is fine, or copy it out if you can).
+- Roughly what you were doing right before it happened (which step in this checklist, what room, how big it was, and anything unusual about the room, like lots of glass or very low light).

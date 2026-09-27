@@ -1,0 +1,82 @@
+import Foundation
+
+/// Root of the feature-flag data kept in `UserDefaults` (spec §92). Separate from `FeatureFlags`,
+/// which is a fixed contract type, because that JSON blob needs its own schema version and its own
+/// tolerant decoding: a flag added in a later build must not make every earlier toggle reset to its
+/// default just because decoding the whole object failed.
+public struct FeatureFlagSnapshot: Equatable, Sendable {
+    public var flags: FeatureFlags
+    public var developerDiagnostics: Bool
+
+    public init(flags: FeatureFlags = .defaults, developerDiagnostics: Bool = false) {
+        self.flags = flags
+        self.developerDiagnostics = developerDiagnostics
+    }
+}
+
+extension FeatureFlagSnapshot: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, flags, developerDiagnostics
+    }
+
+    private enum FlagsCodingKeys: String, CodingKey {
+        case automaticHVACDetection, qualitativeAirflow, airflowStreamlines, hvacTrainingDataCapture, worldMapPersistence
+    }
+
+    /// A missing individual flag inside `flags`, or a missing `developerDiagnostics`, falls back to
+    /// `FeatureFlags.defaults` field by field, so the other stored flags are never disturbed. An
+    /// unknown key anywhere is ignored: it is simply never looked up. The `flags` key itself is
+    /// required (its absence means this is the pre-snapshot bare `FeatureFlags` document, which
+    /// `FeatureFlagSnapshot.decode(_:)` must also turn into `nil` so the caller falls back to
+    /// `decodeLegacyFlags(_:)` instead of quietly losing every stored flag). A `schemaVersion` this
+    /// build does not recognize throws for the same reason.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let storedVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? SchemaVersion.current
+        guard storedVersion == SchemaVersion.current else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .schemaVersion, in: container,
+                debugDescription: "Unsupported feature flag schema version \(storedVersion)."
+            )
+        }
+
+        var flags = FeatureFlags.defaults
+        let flagsContainer = try container.nestedContainer(keyedBy: FlagsCodingKeys.self, forKey: .flags)
+        flags.automaticHVACDetection = try flagsContainer.decodeIfPresent(Bool.self, forKey: .automaticHVACDetection) ?? flags.automaticHVACDetection
+        flags.qualitativeAirflow = try flagsContainer.decodeIfPresent(Bool.self, forKey: .qualitativeAirflow) ?? flags.qualitativeAirflow
+        flags.airflowStreamlines = try flagsContainer.decodeIfPresent(Bool.self, forKey: .airflowStreamlines) ?? flags.airflowStreamlines
+        flags.hvacTrainingDataCapture = try flagsContainer.decodeIfPresent(Bool.self, forKey: .hvacTrainingDataCapture) ?? flags.hvacTrainingDataCapture
+        flags.worldMapPersistence = try flagsContainer.decodeIfPresent(Bool.self, forKey: .worldMapPersistence) ?? flags.worldMapPersistence
+        self.flags = flags
+        self.developerDiagnostics = try container.decodeIfPresent(Bool.self, forKey: .developerDiagnostics) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(SchemaVersion.current, forKey: .schemaVersion)
+        var flagsContainer = container.nestedContainer(keyedBy: FlagsCodingKeys.self, forKey: .flags)
+        try flagsContainer.encode(flags.automaticHVACDetection, forKey: .automaticHVACDetection)
+        try flagsContainer.encode(flags.qualitativeAirflow, forKey: .qualitativeAirflow)
+        try flagsContainer.encode(flags.airflowStreamlines, forKey: .airflowStreamlines)
+        try flagsContainer.encode(flags.hvacTrainingDataCapture, forKey: .hvacTrainingDataCapture)
+        try flagsContainer.encode(flags.worldMapPersistence, forKey: .worldMapPersistence)
+        try container.encode(developerDiagnostics, forKey: .developerDiagnostics)
+    }
+}
+
+extension FeatureFlagSnapshot {
+    /// `nil` for anything the tolerant `init(from:)` above cannot make sense of: an unsupported
+    /// schema version, or data that fails to decode at all (corrupt, truncated, not JSON). Callers
+    /// fall back to `FeatureFlags.defaults` and log once; they never retry or guess at a shape.
+    public static func decode(_ data: Data) -> FeatureFlagSnapshot? {
+        try? JSONCoding.decoder().decode(FeatureFlagSnapshot.self, from: data)
+    }
+
+    /// The format written before this snapshot existed: a bare `FeatureFlags` object with no
+    /// wrapper, no schema version, and no developer-diagnostics switch. Tried once, after
+    /// `decode(_:)` fails, so a user who already toggled a flag under the old format keeps it.
+    public static func decodeLegacyFlags(_ data: Data) -> FeatureFlagSnapshot? {
+        guard let flags = try? JSONCoding.decoder().decode(FeatureFlags.self, from: data) else { return nil }
+        return FeatureFlagSnapshot(flags: flags, developerDiagnostics: false)
+    }
+}

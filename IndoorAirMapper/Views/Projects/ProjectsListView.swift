@@ -31,12 +31,28 @@ struct ProjectsListView: View {
             }
         }
         .accessibilityIdentifier("projects.list")
+        .safeAreaInset(edge: .top) {
+            if let storageWarning = environment.storageWarning {
+                Text(storageWarning)
+                    .font(.footnote)
+                    .foregroundStyle(.white)
+                    .padding(10)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.red)
+                    .accessibilityIdentifier("projects.storageWarning")
+            }
+        }
         .overlay {
             if hasLoaded && summaries.isEmpty {
                 ContentUnavailableView {
                     Label("No Projects Yet", systemImage: "square.stack.3d.up")
                 } description: {
-                    Text("Create a project for each site you document, then scan its rooms.")
+                    VStack(spacing: 8) {
+                        Text("Create a project for each site you document, then scan its rooms.")
+                        Text(SettingsView.privacyText)
+                            .font(.footnote)
+                            .accessibilityIdentifier("projects.emptyState.privacyText")
+                    }
                 } actions: {
                     Button("New Project", systemImage: "plus") { isShowingNewProject = true }
                         .buttonStyle(.borderedProminent)

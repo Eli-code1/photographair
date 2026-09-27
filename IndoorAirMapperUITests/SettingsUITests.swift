@@ -1,0 +1,82 @@
+import XCTest
+
+/// System Status, Diagnostics, and the storage-failure banner (spec §91, §95, §136).
+@MainActor
+final class SettingsUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch(extraArguments: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"] + extraArguments
+        app.launch()
+        return app
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// Kept in the result bundle so each screen can be checked by eye after a run.
+    private func attachScreenshot(_ name: String, of app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testSystemStatusOpensAndShowsTheLiDARRow() {
+        let app = launch()
+        element("projects.settingsButton", in: app).tap()
+        element("settings.systemStatusLink", in: app).tap()
+        XCTAssertTrue(app.navigationBars["System Status"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element("systemStatus.row.lidar", in: app).waitForExistence(timeout: 5))
+        attachScreenshot("system-status", of: app)
+    }
+
+    /// The simulator has no camera permission prompt history and no LiDAR, so at least one row is
+    /// a warning or a cross: this is the everyday state of the field-readiness checklist in CI.
+    func testSystemStatusListsEveryRow() {
+        let app = launch()
+        element("projects.settingsButton", in: app).tap()
+        element("settings.systemStatusLink", in: app).tap()
+        XCTAssertTrue(element("systemStatus.list", in: app).waitForExistence(timeout: 5))
+        for id in ["lidar", "camera", "sceneReconstruction", "storageAvailable", "storageWritable", "automaticHVAC", "airflow"] {
+            XCTAssertTrue(element("systemStatus.row.\(id)", in: app).exists, "missing row \(id)")
+        }
+    }
+
+    /// `-simulateStorageFailure` (DEBUG only) drives `AppEnvironment.storageWarning` without
+    /// actually filling the disk, so this banner is testable at all (spec §95 failure path).
+    func testStorageFailureShowsTheBannerOnProjects() {
+        let app = launch(extraArguments: ["-simulateStorageFailure"])
+        XCTAssertTrue(element("projects.storageWarning", in: app).waitForExistence(timeout: 10))
+        attachScreenshot("storage-warning-banner", of: app)
+    }
+
+    func testNoStorageFailureMeansNoBanner() {
+        let app = launch()
+        XCTAssertTrue(app.navigationBars["Indoor Air Mapper"].waitForExistence(timeout: 10))
+        XCTAssertFalse(element("projects.storageWarning", in: app).exists)
+    }
+
+    /// The UI test bundle only ever runs against a Debug build, so Diagnostics is reachable without
+    /// touching the "Developer diagnostics" toggle first.
+    func testDiagnosticsIsReachableInDebug() {
+        let app = launch()
+        element("projects.settingsButton", in: app).tap()
+        let diagnosticsLink = element("settings.diagnosticsLink", in: app)
+        XCTAssertTrue(diagnosticsLink.waitForExistence(timeout: 5))
+        diagnosticsLink.tap()
+        XCTAssertTrue(app.navigationBars["Diagnostics"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element("diagnostics.list", in: app).exists)
+        attachScreenshot("diagnostics", of: app)
+    }
+
+    func testDeveloperDiagnosticsToggleExistsInSettings() {
+        let app = launch()
+        element("projects.settingsButton", in: app).tap()
+        XCTAssertTrue(element("settings.developerDiagnosticsToggle", in: app).waitForExistence(timeout: 5))
+    }
+}

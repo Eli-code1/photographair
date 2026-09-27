@@ -17,6 +17,32 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.privacyText")
             }
 
+            Section("Status") {
+                NavigationLink {
+                    SystemStatusView()
+                } label: {
+                    Label("System Status", systemImage: "checklist")
+                }
+                .accessibilityIdentifier("settings.systemStatusLink")
+            }
+
+            Section {
+                Toggle("Developer diagnostics", isOn: $environment.developerDiagnostics)
+                    .accessibilityIdentifier("settings.developerDiagnosticsToggle")
+                if isDiagnosticsReachable {
+                    NavigationLink {
+                        DiagnosticsView()
+                    } label: {
+                        Label("Diagnostics", systemImage: "wrench.and.screwdriver")
+                    }
+                    .accessibilityIdentifier("settings.diagnosticsLink")
+                }
+            } header: {
+                Text("Diagnostics")
+            } footer: {
+                Text("Turn this on to reach the diagnostics panel while testing in the field. It shows live AR, save, and export status, never photos or note text.")
+            }
+
             Section {
                 Toggle("Automatic HVAC detection", isOn: $environment.featureFlags.automaticHVACDetection)
                 Toggle("Estimated Air Movement", isOn: $environment.featureFlags.qualitativeAirflow)
@@ -51,6 +77,16 @@ struct SettingsView: View {
         } message: {
             Text(alert?.message ?? "")
         }
+    }
+
+    /// DEBUG builds always reach Diagnostics; a Release build reaches it only once the researcher
+    /// has switched "Developer diagnostics" on, for field debugging without a developer build (spec §91).
+    private var isDiagnosticsReachable: Bool {
+        #if DEBUG
+        true
+        #else
+        environment.developerDiagnostics
+        #endif
     }
 
     private static var appVersion: String {

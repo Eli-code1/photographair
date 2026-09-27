@@ -1,0 +1,41 @@
+import Foundation
+import Observation
+
+/// Live app state for the development diagnostics panel (spec §91). Every field starts at a plain
+/// default so a screen not built yet, or not reached this session, never blocks this panel from
+/// showing something sensible.
+@MainActor
+@Observable
+final class DiagnosticsModel {
+    static let notStarted = "Not started"
+
+    var arTrackingState = DiagnosticsModel.notStarted
+    var worldMappingStatus = DiagnosticsModel.notStarted
+    var meshAnchorCount = 0
+    var roomPlanState = DiagnosticsModel.notStarted
+    var hvacCandidateCount = 0
+    var currentProjectID: UUID?
+    var currentRoomID: UUID?
+    var lastSaveStatus = DiagnosticsModel.notStarted
+    var lastSaveAt: Date?
+    var lastExportStatus = DiagnosticsModel.notStarted
+    var lastExportAt: Date?
+
+    init() {}
+
+    /// `what` is a fixed category such as "annotations" or "room", never user-entered text
+    /// (spec §90): this panel and its backing state are shown on screen and must never leak a note.
+    func recordSave(succeeded: Bool, what: String) {
+        lastSaveStatus = succeeded ? "Saved \(what)" : "Failed to save \(what)"
+        lastSaveAt = Date()
+    }
+
+    func recordExport(succeeded: Bool, archiveName: String?) {
+        if succeeded {
+            lastExportStatus = archiveName.map { "Exported \($0)" } ?? "Export succeeded"
+        } else {
+            lastExportStatus = "Export failed"
+        }
+        lastExportAt = Date()
+    }
+}
