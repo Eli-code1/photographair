@@ -96,12 +96,27 @@ enum RoomSceneBuilder {
         return entity
     }
 
+    /// The measured box, drawn light so markers behind it stay visible, with an icon plate above
+    /// its top center. The plate lives in children only (an upright rig and a screen-scaled group),
+    /// so the object's own stored transform is never changed.
     private static func objectEntity(_ object: RoomObject) -> ModelEntity? {
         let size = object.dimensions.simd
         guard size.x.isFinite, size.y.isFinite, size.z.isFinite, size.min() > 0.001 else { return nil }
-        let entity = ModelEntity(mesh: .generateBox(size: size), materials: [RenderStyle.lit(RenderStyle.furniture, opacity: 0.75)])
+        let entity = ModelEntity(mesh: .generateBox(size: size), materials: [RenderStyle.lit(RenderStyle.furniture, opacity: 0.4)])
         entity.name = "object-\(object.id.uuidString)"
         entity.transform = Transform(matrix: object.transform.simdMatrix)
+
+        let rig = Entity()
+        rig.name = "objectIcon"
+        rig.position = SIMD3<Float>(0, size.y / 2, 0)
+        rig.orientation = entity.orientation.inverse
+        entity.addChild(rig)
+        let head = Entity()
+        head.name = AnnotationMarkerFactory.screenScaledName
+        rig.addChild(head)
+        let label = ObjectIconRenderer.iconLabel(RoomObjectPresentation.forCategory(object.category))
+        label.position = SIMD3<Float>(0, 0.09, 0)
+        head.addChild(label)
         return entity
     }
 
