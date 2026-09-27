@@ -264,11 +264,4 @@ extension WorldFrameVerificationTests {
 
         XCTAssertEqual(machine.state, .unverified)
     }
-
-    func testACameraThatDeliversNoFramesCountsAsTrackingNotAvailable() {
-        XCTAssertEqual(TrackingCondition.observed(.normal, secondsSinceNewestFrame: 0.1), .normal)
-        XCTAssertEqual(TrackingCondition.observed(.normal, secondsSinceNewestFrame: 0.6), .notAvailable)
-        XCTAssertEqual(TrackingCondition.observed(.insufficientFeatures, secondsSinceNewestFrame: 0.6), .notAvailable)
-        XCTAssertEqual(TrackingCondition.observed(.relocalizing, secondsSinceNewestFrame: 0), .relocalizing)
-    }
 }

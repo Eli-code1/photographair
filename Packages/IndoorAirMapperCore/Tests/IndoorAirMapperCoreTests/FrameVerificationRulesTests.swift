@@ -38,7 +38,6 @@ final class FrameVerificationRulesTests: XCTestCase {
         XCTAssertEqual(FrameVerificationRules.minimumSeconds, 1.5)
         XCTAssertEqual(FrameVerificationRules.secondsBetweenSamples, 0.5)
         XCTAssertEqual(FrameVerificationRules.maximumSampleCount, 1200)
-        XCTAssertEqual(WorldFrameConstants.frameGapLimitSeconds, 0.5)
     }
 
     func testTheNewestSamplesAreKept() {

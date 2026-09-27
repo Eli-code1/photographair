@@ -1,0 +1,43 @@
+import Foundation
+
+/// Whether the camera of the AR session really runs.
+///
+/// Measured on an iPad Pro (M4) with iPadOS 26.5: a session can stop delivering frames without
+/// any callback (it did when the view that RoomPlan captured with was released). Its last frame
+/// stays readable and says tracking "normal". So the state of the session cannot be read from
+/// the frame. The age of the newest frame tells: while the camera ran it was 0.05 s, after the
+/// session had stopped it was 1.11 s and growing.
+///
+/// The age is the time of `ProcessInfo.processInfo.systemUptime` minus the timestamp of the
+/// frame. Both count the same clock.
+public enum CameraLiveness {
+    /// A newest frame older than this does not show what the camera sees now.
+    public static let stoppedAfterSeconds: TimeInterval = 1.0
+
+    /// Whether the newest frame may be read as what the camera sees now. Everything that reads
+    /// a frame for tracking, for a raycast, or for a pose asks this first.
+    public static func isLive(newestFrameAgeSeconds: TimeInterval?) -> Bool {
+        guard let age = newestFrameAgeSeconds, age.isFinite else { return false }
+        return age <= stoppedAfterSeconds
+    }
+
+    /// A frame that was captured after the session was last run.
+    public static func isFresh(frameTimestamp: TimeInterval, lastRunTime: TimeInterval) -> Bool {
+        frameTimestamp.isFinite && frameTimestamp > lastRunTime
+    }
+
+    /// Whether the session stopped although the app did not stop it. That is an interruption:
+    /// the coordinate frame is unverified afterwards.
+    ///
+    /// No alarm before fresh frames arrived: right after a run there is no frame yet, or an
+    /// old one from before. No alarm while the app is not active: iPadOS switches the camera
+    /// off then, and that interruption is reported by itself.
+    public static func hasStoppedByItself(
+        newestFrameAgeSeconds: TimeInterval?,
+        freshFramesSeenSinceLastRun: Bool,
+        isAppActive: Bool
+    ) -> Bool {
+        guard isAppActive, freshFramesSeenSinceLastRun else { return false }
+        return !isLive(newestFrameAgeSeconds: newestFrameAgeSeconds)
+    }
+}

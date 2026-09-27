@@ -112,7 +112,7 @@ final class WorldFrameMonitorTests: XCTestCase {
     }
 
     func testAPureYawJumpIsAJump() {
-        XCTAssertTrue(CameraJumpCheck.isJump(before: pose(x: 1), after: pose(x: 1, yawDegrees: 78), seconds: 0.1))
+        XCTAssertTrue(CameraJumpCheck.isJump(before: pose(x: 1), after: pose(x: 1, yawDegrees: 78), seconds: 1.0 / 60.0))
     }
 
     func testTheAllowanceGrowsWithTime() {
@@ -120,8 +120,7 @@ final class WorldFrameMonitorTests: XCTestCase {
         XCTAssertFalse(CameraJumpCheck.isJump(before: pose(), after: pose(x: 1), seconds: 2))
     }
 
-    func testTiltingTheCameraIsNotAYawJump() {
-        // Looking down at the floor and up at the ceiling does not turn about the vertical axis.
+    func testTiltingTheCameraIsNoJump() {
         XCTAssertFalse(CameraJumpCheck.isJump(before: pose(pitchDegrees: -30), after: pose(pitchDegrees: -20), seconds: 0.05))
     }
 
@@ -217,10 +216,15 @@ final class WorldFrameMonitorTests: XCTestCase {
         }
     }
 
-    func testAMarkerThatWasNotCarriedAlongLosesTheFrameAtTheFirstReadingToo() {
+    func testAMarkerThatWasNotCarriedAlongCannotVouchForTheFrame() {
         var machine = machineAfterConfigurationChange(at: 10)
         XCTAssertEqual(machine.handle(reading(onOrigin, cameraJumped: true), at: 10.1), .none)
-        XCTAssertEqual(machine.state, .lost)
+        XCTAssertEqual(machine.state, .restoring)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            _ = machine.handle(reading(onOrigin), at: 10.2 + Double(index) * 0.02)
+        }
+        // The position has to be confirmed against the room.
+        XCTAssertEqual(machine.state, .unverified)
     }
 
     func testAfterAnInterruptionNothingIsCorrectedThatIsWithinTheStableTolerance() {
@@ -439,14 +443,19 @@ final class WorldFrameMonitorTests: XCTestCase {
         XCTAssertEqual(machine.handle(reading(moved), at: 10.10 + WorldFrameConstants.secondsBetweenCorrections + 0.01), .correctOrigin)
     }
 
-    func testACameraJumpWithTheMarkerInPlaceLosesTheFrameOnAnyReading() {
+    func testACameraJumpWithTheMarkerInPlaceLeavesTheFrameUnverified() {
         // The origin moved but the marker was not carried along: the marker cannot be trusted.
+        // The frame is not given up for that: the check against the room decides.
         var machine = restoringMachine(at: 10)
         for index in 0..<5 {
             _ = machine.handle(reading(onOrigin), at: 10 + Double(index) * 0.02)
         }
         XCTAssertEqual(machine.handle(reading(onOrigin, cameraJumped: true), at: 10.2), .none)
-        XCTAssertEqual(machine.state, .lost)
+        XCTAssertEqual(machine.state, .restoring)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            _ = machine.handle(reading(onOrigin), at: 10.3 + Double(index) * 0.02)
+        }
+        XCTAssertEqual(machine.state, .unverified)
     }
 
     func testACameraJumpTogetherWithAMovedMarkerIsCorrected() {

@@ -1,0 +1,73 @@
+import Foundation
+import simd
+
+/// A break in the pose of the camera between two frames that follow each other.
+public struct CameraJump: Equatable, Sendable {
+    public enum Limit: String, Sendable {
+        case position
+        case rotation
+    }
+
+    /// Infinite when a pose was not a number.
+    public var movedMeters: Float
+    public var turnedDegrees: Float
+    /// Time between the two frames.
+    public var seconds: TimeInterval
+    /// The limit that was passed. Position is named when both were.
+    public var exceeded: Limit
+
+    public init(movedMeters: Float, turnedDegrees: Float, seconds: TimeInterval, exceeded: Limit) {
+        self.movedMeters = movedMeters
+        self.turnedDegrees = turnedDegrees
+        self.seconds = seconds
+        self.exceeded = exceeded
+    }
+}
+
+/// Tells a coordinate frame that changed under the camera from a camera that was moved.
+///
+/// A frame that changes does so from one frame to the next, about 1/60 s apart. In that time a
+/// person moves the iPad by centimeters, whatever the person does. So every new frame is
+/// compared with the one before it, and the limits are what the fastest hand can do in the
+/// time between the two.
+///
+/// Before, poses half a second apart were compared, with limits for a fast walk (0.8 m and 65
+/// degrees in that time). In the field that called ordinary movement a jump twice in a minute.
+/// Half a second apart nothing can be told, so such poses are not compared at all.
+public struct CameraJumpDetector: Sendable {
+    private var previous: (time: TimeInterval, pose: simd_float4x4)?
+    private var quietUntil: TimeInterval = -.infinity
+
+    public init() {}
+
+    /// Forgets the frame before. Call when the camera was off or the session was run.
+    public mutating func reset() {
+        previous = nil
+    }
+
+    /// The app moved the world origin itself (by running a configuration, or by putting the
+    /// origin back onto the marker). The break that follows in the camera pose is no jump. It
+    /// can show a frame or two later, so breaks are not counted for a short time.
+    public mutating func originWasMoved(atFrameTime time: TimeInterval) {
+        previous = nil
+        quietUntil = time + WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove
+    }
+
+    /// Call with every new frame. Returns the jump when the pose broke since the frame before.
+    public mutating func observe(pose: simd_float4x4, frameTime: TimeInterval) -> CameraJump? {
+        guard frameTime.isFinite else { return nil }
+        guard let before = previous else {
+            previous = (frameTime, pose)
+            return nil
+        }
+        // The same frame again, or an older one.
+        guard frameTime > before.time else { return nil }
+        previous = (frameTime, pose)
+
+        let seconds = frameTime - before.time
+        guard frameTime > quietUntil, seconds <= WorldFrameConstants.cameraJumpLongestIntervalSeconds else {
+            return nil
+        }
+        return CameraJumpCheck.jump(before: before.pose, after: pose, seconds: seconds)
+    }
+}

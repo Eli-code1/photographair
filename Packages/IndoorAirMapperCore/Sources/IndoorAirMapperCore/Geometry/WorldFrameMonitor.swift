@@ -85,21 +85,26 @@ public enum WorldFrameConstants {
     /// fast motion happens all the time and moves the pose by millimeters. The value is a
     /// judgment, not a measurement.
     public static let trackingLossLimitSeconds: TimeInterval = 2
-    /// A running camera delivers 60 frames a second. When no new frame came for this long, the
-    /// camera was taken away from the app (for example by another app), and ARKit tracked
-    /// without seeing anything. That counts as tracking not available.
-    public static let frameGapLimitSeconds: TimeInterval = 0.5
     /// After this many failed attempts to confirm the position, placing in AR ends for the room.
     public static let maximumVerificationAttempts = 3
 
-    /// The camera cannot really have moved farther than the allowance plus this speed times the
-    /// time between two readings. 1.5 m/s is a fast walk.
+    // 5. A coordinate frame that changes under the camera shows as a break in the camera
+    //    pose between two frames that follow each other (`CameraJumpDetector`). The limits
+    //    are what the fastest hand can do in the time between the two frames, so movement is
+    //    never taken for a break. They are judgments, not measurements: change them here.
+    //    At 60 frames a second they allow 0.13 m and 17 degrees from one frame to the next.
+    /// A break smaller than this is not counted, whatever the time between the frames.
     public static let cameraJumpAllowanceMeters: Float = 0.05
-    public static let fastestPlausibleSpeedMetersPerSecond: Float = 1.5
-    /// A hand can turn an iPad quickly, so the yaw limit is generous. It still catches a frame
-    /// that is turned by tens of degrees from one reading to the next.
-    public static let cameraYawAllowanceDegrees: Float = 5
-    public static let fastestPlausibleTurnDegreesPerSecond: Float = 120
+    /// An iPad swung at arm's length passes 2 m/s. No hand reaches 5 m/s.
+    public static let fastestPlausibleSpeedMetersPerSecond: Float = 5
+    public static let cameraTurnAllowanceDegrees: Float = 5
+    /// A quick turn of the wrist passes 180 degrees per second. Two turns a second is out of reach.
+    public static let fastestPlausibleTurnDegreesPerSecond: Float = 720
+    /// Frames farther apart than this are not compared: too much can happen in between.
+    public static let cameraJumpLongestIntervalSeconds: TimeInterval = 0.1
+    /// After the app moved the world origin itself, breaks are not counted for this long.
+    /// Measured: the marker put the origin back within 0.4 s after a configuration was run.
+    public static let cameraJumpQuietSecondsAfterOriginMove: TimeInterval = 0.5
 
     /// Largest error of a position at `distance` meters from the scan origin that the monitor
     /// leaves uncorrected while the frame is held.
@@ -178,7 +183,7 @@ public struct WorldFrameDeviation: Equatable, Sendable {
         return wrapped > 180 ? 360 - wrapped : wrapped
     }
 
-    private static func rotation(of pose: simd_float4x4) -> simd_float3x3 {
+    static func rotation(of pose: simd_float4x4) -> simd_float3x3 {
         simd_float3x3(
             SIMD3(pose.columns.0.x, pose.columns.0.y, pose.columns.0.z),
             SIMD3(pose.columns.1.x, pose.columns.1.y, pose.columns.1.z),
@@ -186,28 +191,56 @@ public struct WorldFrameDeviation: Equatable, Sendable {
         )
     }
 
-    private static func isFinite(_ pose: simd_float4x4) -> Bool {
+    static func isFinite(_ pose: simd_float4x4) -> Bool {
         [pose.columns.0, pose.columns.1, pose.columns.2, pose.columns.3].allSatisfy {
             $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite
         }
     }
 }
 
-/// Tells a camera that was carried from a camera whose coordinate frame changed under it.
+/// The limits for a break in the camera pose, and the measure of the break.
 public enum CameraJumpCheck {
-    /// True when the camera pose changed more, in position or in heading, than a person could
-    /// have moved the iPad in `seconds`. Input that is not a number counts as a jump.
-    public static func isJump(before: simd_float4x4, after: simd_float4x4, seconds: TimeInterval) -> Bool {
-        guard seconds.isFinite, seconds >= 0,
-              let change = WorldFrameDeviation.between(expected: before, observed: after) else {
-            return true
+    /// How far and how much the camera can have been moved and turned in `seconds`.
+    public static func limits(seconds: TimeInterval) -> (meters: Float, degrees: Float) {
+        let elapsed = Float(max(seconds, 0))
+        return (
+            WorldFrameConstants.cameraJumpAllowanceMeters + WorldFrameConstants.fastestPlausibleSpeedMetersPerSecond * elapsed,
+            WorldFrameConstants.cameraTurnAllowanceDegrees + WorldFrameConstants.fastestPlausibleTurnDegreesPerSecond * elapsed
+        )
+    }
+
+    /// Distance and the whole rotation between two poses. The rotation is not only the turn
+    /// about the vertical axis: for a camera that points at the floor, a twist of the wrist
+    /// is such a turn, and it is movement like any other.
+    /// Nil when a pose contains a value that is not a number.
+    public static func change(before: simd_float4x4, after: simd_float4x4) -> (meters: Float, degrees: Float)? {
+        guard WorldFrameDeviation.isFinite(before), WorldFrameDeviation.isFinite(after) else { return nil }
+        let meters = simd_distance(WorldFrameDeviation.translation(of: before), WorldFrameDeviation.translation(of: after))
+        let relative = simd_quatf(WorldFrameDeviation.rotation(of: after) * WorldFrameDeviation.rotation(of: before).transpose)
+        let halfAngle: Float = atan2(simd_length(relative.imag), abs(relative.real))
+        let degrees: Float = 2 * halfAngle * 180 / Float.pi
+        guard meters.isFinite, degrees.isFinite else { return nil }
+        return (meters, degrees)
+    }
+
+    /// The jump between two poses `seconds` apart, nil when a person can have done it.
+    /// Input that is not a number counts as a jump.
+    public static func jump(before: simd_float4x4, after: simd_float4x4, seconds: TimeInterval) -> CameraJump? {
+        guard seconds.isFinite, seconds >= 0, let change = change(before: before, after: after) else {
+            return CameraJump(movedMeters: .infinity, turnedDegrees: .infinity, seconds: seconds.isFinite ? seconds : 0, exceeded: .position)
         }
-        let elapsed = Float(seconds)
-        let farthest = WorldFrameConstants.cameraJumpAllowanceMeters
-            + WorldFrameConstants.fastestPlausibleSpeedMetersPerSecond * elapsed
-        let widestTurn = WorldFrameConstants.cameraYawAllowanceDegrees
-            + WorldFrameConstants.fastestPlausibleTurnDegreesPerSecond * elapsed
-        return change.positionMeters > farthest || change.yawDegrees > widestTurn
+        let limits = limits(seconds: seconds)
+        if change.meters > limits.meters {
+            return CameraJump(movedMeters: change.meters, turnedDegrees: change.degrees, seconds: seconds, exceeded: .position)
+        }
+        if change.degrees > limits.degrees {
+            return CameraJump(movedMeters: change.meters, turnedDegrees: change.degrees, seconds: seconds, exceeded: .rotation)
+        }
+        return nil
+    }
+
+    public static func isJump(before: simd_float4x4, after: simd_float4x4, seconds: TimeInterval) -> Bool {
+        jump(before: before, after: after, seconds: seconds) != nil
     }
 }
 
@@ -220,8 +253,8 @@ public enum WorldFrameEvent: Equatable, Sendable {
     /// The app left the foreground or the session was interrupted (screen lock, app switch, Control Center).
     case interrupted
     case resumed
-    /// The marker was read from a frame with normal tracking. `cameraJumped` compares the camera
-    /// pose with the one of the previous reading (`CameraJumpCheck`).
+    /// The marker was read from a frame with normal tracking. `cameraJumped` says whether the
+    /// camera pose broke between two frames since the reading before (`CameraJumpDetector`).
     case markerRead(deviation: WorldFrameDeviation, cameraJumped: Bool)
     /// A frame with normal tracking did not contain the marker.
     case markerMissing
@@ -380,10 +413,13 @@ public struct WorldFrameStateMachine: Sendable {
         }
 
         if cameraJumped, deviation.isWithinStableTolerance {
-            // The marker says nothing moved, the camera says the frame changed. So the marker was
-            // not carried along and cannot say where the frame of the scan is.
-            state = .lost
-            return .none
+            // The marker says nothing moved, the camera says the frame changed. So the marker
+            // cannot say where the frame of the scan is. The frame is not given up for that:
+            // the check against the real room decides.
+            markUnverified()
+            if state == .unverified {
+                return .none
+            }
         }
         if owesSystematicCorrection, deviation.showsAnOffset {
             owesSystematicCorrection = false
@@ -484,12 +520,6 @@ public enum TrackingCondition: String, Sendable, CaseIterable {
     }
 
     /// Anchors are only trusted while tracking is normal.
-    /// What counts for the coordinate frame: the condition that the newest frame reports, or
-    /// "not available" when that frame is old, because the camera delivers none.
-    public static func observed(_ reported: TrackingCondition, secondsSinceNewestFrame: TimeInterval) -> TrackingCondition {
-        secondsSinceNewestFrame > WorldFrameConstants.frameGapLimitSeconds ? .notAvailable : reported
-    }
-
     public var allowsReadingAnchors: Bool {
         self == .normal
     }
@@ -562,8 +592,10 @@ public enum WorldFrameTexts {
     public static let givenUpMessage = "Placing in AR is not available for this room anymore. "
         + "You can still edit annotations and type positions in Review in 3D."
 
-    public static let lostMessage = "The iPad lost its position in the scanned room, so new positions would not "
-        + "line up with the room.\n\nYour room scan is still saved.\n\nScan the room again to place annotations."
+    /// Shown with the one button "Try Again".
+    public static let lostMessage = "The iPad lost its position in the room. "
+        + "Your room scan and everything you placed are saved.\n\n"
+        + "Tap Try Again, then look around slowly at the walls and the floor."
 
     public static let tryAgainButtonTitle = "Try Again"
 
