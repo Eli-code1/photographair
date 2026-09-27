@@ -3,7 +3,9 @@ import simd
 
 // The 2 samplers and 3 HVAC features. See the coordinate convention documented on `DemoClassroom`.
 extension DemoClassroom {
-    static func makeAnnotations(roomID: UUID, now: Date) -> RoomAnnotations {
+    /// Throws (rather than substituting a fallback position) if any literal below were ever bad; see
+    /// the comment on `DemoClassroom.build(now:)`.
+    static func makeAnnotations(roomID: UUID, now: Date) throws -> RoomAnnotations {
         let samplerProvenance = AnnotationProvenance(
             placementMethod: .fixture,
             classificationMethod: .userEntered,
@@ -18,19 +20,19 @@ extension DemoClassroom {
         )
 
         let ae104 = SamplerAnnotation(
-            id: fixedUUID(FixedID.sampler104),
+            id: try fixedUUID(FixedID.sampler104),
             samplerID: "AE-104",
             samplerType: "AerosolSense",
-            transform: transform(translation: SIMD3(1.0, 0.95, 0.5)),
+            transform: try transform(translation: SIMD3(1.0, 0.95, 0.5)),
             createdAt: now,
             updatedAt: now,
             provenance: samplerProvenance
         )
         let ae105 = SamplerAnnotation(
-            id: fixedUUID(FixedID.sampler105),
+            id: try fixedUUID(FixedID.sampler105),
             samplerID: "AE-105",
             samplerType: "AerosolSense",
-            transform: transform(translation: SIMD3(-2.0, 1.2, -1.0)),
+            transform: try transform(translation: SIMD3(-2.0, 1.2, -1.0)),
             createdAt: now,
             updatedAt: now,
             provenance: samplerProvenance
@@ -39,9 +41,9 @@ extension DemoClassroom {
         // Ceiling diffusers: rotating +90 degrees about X maps local Z to world -Y, facing down.
         let ceilingRotation = simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(1, 0, 0))
         let supplyA = HVACAnnotation(
-            id: fixedUUID(FixedID.supplyA),
+            id: try fixedUUID(FixedID.supplyA),
             type: .supply,
-            transform: transform(rotation: ceilingRotation, translation: SIMD3(-2.5, 3.0, 0)),
+            transform: try transform(rotation: ceilingRotation, translation: SIMD3(-2.5, 3.0, 0)),
             widthMeters: 0.61,
             heightMeters: 0.61,
             surfaceNormal: CodableVector3(x: 0, y: -1, z: 0),
@@ -53,9 +55,9 @@ extension DemoClassroom {
             provenance: hvacProvenance
         )
         let supplyB = HVACAnnotation(
-            id: fixedUUID(FixedID.supplyB),
+            id: try fixedUUID(FixedID.supplyB),
             type: .supply,
-            transform: transform(rotation: ceilingRotation, translation: SIMD3(1.5, 3.0, 1.5)),
+            transform: try transform(rotation: ceilingRotation, translation: SIMD3(1.5, 3.0, 1.5)),
             widthMeters: 0.61,
             heightMeters: 0.61,
             surfaceNormal: CodableVector3(x: 0, y: -1, z: 0),
@@ -69,9 +71,9 @@ extension DemoClassroom {
         )
         // Same rotation as the east wall, so its normal matches the wall it is set into.
         let returnVent = HVACAnnotation(
-            id: fixedUUID(FixedID.returnVent),
+            id: try fixedUUID(FixedID.returnVent),
             type: .returnAir,
-            transform: transform(rotation: simd_quatf(angle: -.pi / 2, axis: SIMD3(0, 1, 0)), translation: SIMD3(3.99, 2.4, -2.0)),
+            transform: try transform(rotation: simd_quatf(angle: -.pi / 2, axis: SIMD3(0, 1, 0)), translation: SIMD3(3.99, 2.4, -2.0)),
             widthMeters: 0.84,
             heightMeters: 0.25,
             surfaceNormal: CodableVector3(x: -1, y: 0, z: 0),
