@@ -72,6 +72,10 @@ public struct OrbitCamera: Equatable, Sendable {
         target += right * deltaRight + up * deltaUp
     }
 
+    /// At azimuth 0 and elevation 0 the camera sits on the target's world +Z side (offset (0, 0,
+    /// distance)), looking back toward -Z. Increasing azimuth orbits the camera toward world +X;
+    /// increasing elevation lifts it toward world +Y. The app task can rely on this to, for example,
+    /// place a compass or decide which way "orbit right" should turn the dial.
     public var position: SIMD3<Float> {
         let cosElevation = cos(elevationRadians)
         let offset = SIMD3<Float>(
@@ -98,9 +102,14 @@ public struct OrbitCamera: Equatable, Sendable {
     }
 
     /// The camera's right vector for a given forward direction, using world up as the reference.
+    /// `cross(forward, worldUp)`, in that order: this is what makes local +X actually point right and
+    /// local +Y actually point up for a camera that looks down its local -Z axis (RealityKit's
+    /// convention). Swapping the operands (as a previous version of this method did) flips the sign of
+    /// every axis built from it, rolling the whole camera 180 degrees about its own view direction:
+    /// everything upside down and mirrored left/right, and "pan right" moving left.
     /// Kept clamped away from +/-90 degrees elevation (see the comment on `maxElevationRadians`) so
     /// `forward` never lines up with world up and this cross product never collapses to zero.
     private func rightVector(forward: SIMD3<Float>) -> SIMD3<Float> {
-        simd_normalize(simd_cross(Self.worldUp, forward))
+        simd_normalize(simd_cross(forward, Self.worldUp))
     }
 }

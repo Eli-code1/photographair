@@ -1,0 +1,73 @@
+import SwiftUI
+import IndoorAirMapperCore
+
+struct SettingsView: View {
+    /// Spec §153, with the spec's line break joined into one sentence.
+    static let privacyText = "Room scans remain on this iPad unless you choose to export or share them."
+
+    @Environment(AppEnvironment.self) private var environment
+    @State private var isLoadingDemo = false
+    @State private var alert: (title: String, message: String)?
+
+    var body: some View {
+        @Bindable var environment = environment
+        Form {
+            Section("Privacy") {
+                Label(Self.privacyText, systemImage: "lock.shield")
+                    .accessibilityIdentifier("settings.privacyText")
+            }
+
+            Section {
+                Toggle("Automatic HVAC detection", isOn: $environment.featureFlags.automaticHVACDetection)
+                Toggle("Estimated Air Movement", isOn: $environment.featureFlags.qualitativeAirflow)
+                Toggle("Air movement streamlines", isOn: $environment.featureFlags.airflowStreamlines)
+                    .disabled(!environment.featureFlags.qualitativeAirflow)
+                Toggle("Save HVAC training images", isOn: $environment.featureFlags.hvacTrainingDataCapture)
+            } header: {
+                Text("Features")
+            } footer: {
+                Text("Turn off a feature if it causes problems. The rest of the app keeps working. Training images are kept on this iPad.")
+            }
+
+            Section {
+                Button("Load Demo Project", systemImage: "tray.and.arrow.down") {
+                    Task { await loadDemo() }
+                }
+                .disabled(isLoadingDemo)
+                .accessibilityIdentifier("settings.loadDemoButton")
+            } header: {
+                Text("Demo")
+            } footer: {
+                Text("Adds a sample classroom project so you can try the app without scanning.")
+            }
+
+            Section("About") {
+                LabeledContent("Version", value: Self.appVersion)
+            }
+        }
+        .navigationTitle("Settings")
+        .alert(alert?.title ?? "", isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(alert?.message ?? "")
+        }
+    }
+
+    private static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown"
+        let build = info?["CFBundleVersion"] as? String ?? "Unknown"
+        return "\(version) (\(build))"
+    }
+
+    private func loadDemo() async {
+        isLoadingDemo = true
+        defer { isLoadingDemo = false }
+        do {
+            try await DemoSeeder.seed(into: environment.projectStore)
+            alert = ("Demo Project Added", "Demo Classroom is now in your project list.")
+        } catch {
+            alert = ("Demo Project Not Added", error.localizedDescription)
+        }
+    }
+}
