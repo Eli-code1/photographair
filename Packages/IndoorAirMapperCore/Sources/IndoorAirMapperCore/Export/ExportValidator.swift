@@ -80,6 +80,13 @@ private struct ArchiveChecks {
         let projectFolders = project?.rooms.map { $0.folder.split(separator: "/").last.map(String.init) ?? "" }.sorted()
         let roomsMatch = manifestFolders == expected && projectFolders == expected && archiveRoomFolders() == expected
         record("expected room count matches", roomsMatch, "Expected \(expected.count) rooms, but the archive does not contain exactly those rooms.")
+
+        // Informational and passing: the export is still valid, but the person exporting must see
+        // that some listed rooms could not be included.
+        if let skipped = manifest?.skippedRooms, !skipped.isEmpty {
+            let lines = skipped.map { "Room \($0.roomID.uuidString): \($0.reason)" }
+            results.append(ExportCheck(name: "Rooms skipped", passed: true, detail: lines.joined(separator: "\n")))
+        }
     }
 
     mutating func checkRoom(_ room: ExportExpectedRoom) {
@@ -113,8 +120,10 @@ private struct ArchiveChecks {
         }
 
         if room.requiresUSDZ {
-            let usdz = data("\(folder)/room.usdz")
-            record("\(folder)/room.usdz exists", (usdz?.count ?? 0) > 0, "\(folder)/room.usdz is missing or empty.")
+            // Checked from the central directory, so a large model is not decompressed just to see it is there.
+            let path = "\(root)/\(folder)/room.usdz"
+            let size = reader.entries.first { $0.path == path }?.uncompressedSize ?? 0
+            record("\(folder)/room.usdz exists", size > 0, "\(folder)/room.usdz is missing or empty.")
         }
     }
 
