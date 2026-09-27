@@ -122,17 +122,25 @@ struct ScanAlignmentGate {
     /// belongs to the room the session holds. Nothing can be placed in this room then anyway.
     @discardableResult
     func prepareForPlacement(projectID: UUID, roomID: UUID) async -> String? {
-        var document = await storedDocument(projectID: projectID, roomID: roomID)
-        func preparation() -> ScanRules.PlacementPreparation {
-            ScanRules.placementPreparation(
-                document: document,
+        // Taken before the first wait. A new capture, also of the same room, changes it.
+        let generation = sessionManager.scanGeneration
+        func stillValid() -> Bool {
+            ScanRules.mayApplyPreparedResult(
                 sessionHoldsThisRoom: sessionManager.activeRoomID == roomID,
-                frameState: sessionManager.worldFrameState
+                scanGenerationAtStart: generation,
+                scanGenerationNow: sessionManager.scanGeneration
             )
         }
 
-        if preparation() == .runCheck, let pending = document,
-           let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID) {
+        var document = await storedDocument(projectID: projectID, roomID: roomID)
+        let preparation = ScanRules.placementPreparation(
+            document: document,
+            sessionHoldsThisRoom: sessionManager.activeRoomID == roomID,
+            frameState: sessionManager.worldFrameState
+        )
+
+        if preparation == .runCheck, stillValid(), let pending = document,
+           let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID), stillValid() {
             let result = ScanAlignmentCheck.evaluate(samples: samplesAfterSwitch().all, geometry: geometry)
             let checked = ScanRules.documentAfterDelayedCheck(previous: pending, result: result, at: Date())
             AppLog.scan.info("Scan alignment checked later: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree")
@@ -142,12 +150,13 @@ struct ScanAlignmentGate {
             }
         }
 
-        // The session may have moved on to another room while this function waited.
-        guard sessionManager.activeRoomID == roomID else {
-            return ScanRules.placementBlockMessage(for: document)
-        }
+        // While this function waited, the session may have moved on to another room, or a new
+        // capture of this room may have begun. Then nothing is applied: the lock belongs to
+        // the scan the session holds now.
         let message = ScanRules.placementBlockMessage(for: document)
-        sessionManager.setPlacementBlock(message: message)
+        if stillValid() {
+            sessionManager.setPlacementBlock(message: message)
+        }
         return message
     }
 }

@@ -54,9 +54,14 @@ model after every scan and blocks placing when they do not agree).
    while placing is locked ("Placing opens when the scan is finished and checked."). The
    pipeline skips a frame when the call fails.
    **Nothing obtained through this entry point may be stored as the position of an annotation.**
-   What it gathers are candidates only. They become annotations on the candidate review screen,
-   and that screen must call `prepareForPlacement` (rule 5) and respect `isPlacementAllowed`
-   before it confirms one. Positions of annotations always come from `environment.raycaster`.
+   What it gathers are candidates only. They become annotations on the candidate review screen.
+   Confirm on that screen is gated by the alignment document of the room only
+   (`ScanAlignmentDocument.allowsPlacement`, read with `ScanAlignmentGate.storedDocument`), not
+   by the live `isPlacementAllowed`: the positions of the candidates were measured in the frame
+   of the scan during the scan, so what the session does at the time of the review does not
+   matter for them. A room without the document, or with one that does not allow placing, must
+   not get confirmed candidates. Positions that the user places by hand always come from
+   `environment.raycaster`.
    The scan flow starts the pipeline only after the files of the previous scan were deleted,
    so `hvac-candidates.json` written during a capture belongs to that capture.
 8. **Never rely on `ARSessionDelegate` callbacks.** RoomPlan may own the delegate during a scan.

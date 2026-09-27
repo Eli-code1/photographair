@@ -25,6 +25,9 @@ final class ARSessionManager {
 
     /// Room whose coordinate frame the session currently holds.
     private(set) var activeRoomID: UUID?
+    /// Goes up by one every time a room scan begins. Code that waits can tell with it whether
+    /// the session still belongs to the scan it started with, also when the room is the same.
+    @ObservationIgnored private(set) var scanGeneration = 0
     private(set) var worldFrameState: WorldFrameState = .notEstablished
     /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
     private(set) var placementBlockMessage: String?
@@ -113,6 +116,7 @@ final class ARSessionManager {
         removeFrameMarker()
         startFreshFrameIfNeeded()
         activeRoomID = roomID
+        scanGeneration += 1
         // Nothing may be stored as a position while the room is being captured and until its
         // scan has been checked. The alignment gate lifts or replaces this lock afterwards.
         placementBlockMessage = ScanRules.placingOpensAfterScanMessage

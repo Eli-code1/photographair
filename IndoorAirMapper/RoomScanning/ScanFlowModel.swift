@@ -224,7 +224,8 @@ final class ScanFlowModel {
         await waitUntilOnScreen(captureService.captureView)
         guard phase == .starting else { return }
 
-        // This also lifts a placement block of the previous scan: from here on the session
+        // This replaces a placement lock of the previous scan with the lock of a running
+        // capture ("Placing opens when the scan is finished and checked."): from here on the session
         // belongs to the new scan, and nothing can be placed during a capture anyway.
         sessionManager.beginRoom(roomID)
         // From here on the session belongs to the new capture, not to the scan before it.
@@ -366,7 +367,8 @@ final class ScanFlowModel {
 
     /// From the completion screen, when the room model did not line up or could not be checked.
     /// The room was scanned a moment ago and has no annotations yet, so it is scanned again in
-    /// place. Placing stays locked: the lock is lifted when the new capture really starts.
+    /// place. Placing stays locked: when the new capture really starts, the lock is replaced
+    /// by the lock of a running capture, and the check of the new scan decides after that.
     func scanAgain() {
         guard case .complete = phase else { return }
         hvacPipeline.stop()
