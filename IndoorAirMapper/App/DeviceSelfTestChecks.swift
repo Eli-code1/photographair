@@ -43,64 +43,56 @@ extension DeviceSelfTest {
             + "proofStrength=\(motionProof == "passed" ? "direct" : "indirect")")
     }
 
-    /// The check that matters most: do positions found by raycasting line up with the room that
-    /// RoomPlan reported? Points on a grid across the camera image are raycast, and each hit is
-    /// compared with the nearest wall, floor, door, or window of the saved geometry. Hits on
-    /// furniture or clutter are far from every surface, so not all hits can agree, but when the
-    /// two coordinate frames are the same a good share of the hits lies within a few centimeters.
+    /// Compares the verdict the app stored for the scan with the self test's own measurement.
     ///
-    /// This works on an iPad that nobody moves. It is done with hits taken during the capture
-    /// and again after the switch to the annotation configuration.
-    func reportFrameAgreement(of scan: FinishedScan) async {
-        let geometry = try? await store.loadGeometry(projectID: scan.projectID, roomID: scan.model.roomID)
-        guard let surfaces = geometry?.surfaces, !surfaces.isEmpty else {
-            emit("frameAgreement skipped reason=noSurfacesInScan")
+    /// The app's verdict comes from `ScanAlignmentCheck` with hits taken right after the scan.
+    /// The self test repeats the check with hits taken DURING the capture and with fresh hits,
+    /// and it measures the rotation: the hits are turned about the vertical axis in steps of one
+    /// degree, and the angle at which most hits lie on scanned surfaces is reported. About 0
+    /// degrees means the room model lines up. Works on an iPad that nobody moves.
+    func reportAlignment(of scan: FinishedScan, completion: ScanFlowModel.ScanCompletion) async {
+        let appVerdict = completion.alignment.map {
+            "\($0.verdict.rawValue) agreeing=\($0.agreeingCount)/\($0.sampleCount) "
+                + "medianMeters=\(SelfTestText.describe($0.medianDistanceMeters.map { Float($0) }))"
+        } ?? "notChecked"
+        emit("scanAlignment appVerdict=\(appVerdict)")
+
+        let loaded = try? await store.loadGeometry(projectID: scan.projectID, roomID: scan.model.roomID)
+        guard let geometry = loaded, !geometry.surfaces.isEmpty else {
+            emit("scanAlignment selfTest skipped reason=noSurfacesInScan")
             return
         }
-        try? await Task.sleep(for: .seconds(1))
-        let agreementDuring = Self.agreement(of: scan.endState.hitsDuringCapture, with: surfaces)
-        let agreementAfter = Self.agreement(of: raycastGrid(), with: surfaces)
-        emit("frameAgreement when=duringCapture \(agreementDuring)")
-        emit("frameAgreement when=afterSwitch \(agreementAfter)")
+        let samples = [
+            ("duringCapture", scan.endState.hitsDuringCapture),
+            ("afterSwitch", ScanFlowModel.sampleHits(using: environment.raycaster)),
+        ]
+        for (name, hits) in samples {
+            let result = ScanAlignmentCheck.evaluate(hits: hits, geometry: geometry)
+            let rotation = Self.bestRotation(of: hits, onto: geometry)
+            emit("scanAlignment selfTest when=\(name) verdict=\(result.verdict.rawValue) "
+                + "agreeing=\(result.agreeingCount)/\(result.sampleCount) "
+                + "medianMeters=\(SelfTestText.describe(result.medianDistanceMeters.map { Float($0) })) "
+                + "measuredRotationDegrees=\(rotation.degrees) agreeingAtThatRotation=\(rotation.agreeing)")
+        }
     }
 
-    /// Hits of raycasts through a 7 by 7 grid of points across the camera image.
-    func raycastGrid() -> [SIMD3<Float>] {
-        var hits: [SIMD3<Float>] = []
-        for row in 1...7 {
-            for column in 1...7 {
-                let point = CGPoint(x: Double(column) / 8, y: Double(row) / 8)
-                if case .success(let hit) = environment.raycaster.raycast(normalizedImagePoint: point) {
-                    hits.append(hit.position)
-                }
+    /// The turn about the vertical axis (through the world origin) that puts most hits on scanned surfaces.
+    /// Ties go to the smallest turn, so a scan that lines up reports 0.
+    private static func bestRotation(of hits: [SIMD3<Float>], onto geometry: RoomGeometry) -> (degrees: Int, agreeing: Int) {
+        var best = (degrees: 0, agreeing: -1)
+        var candidates: [Int] = [0]
+        for step in 1...180 {
+            candidates.append(step)
+            candidates.append(-step)
+        }
+        for degrees in candidates {
+            let rotation = simd_quatf(angle: Float(degrees) * .pi / 180, axis: SIMD3(0, 1, 0))
+            let agreeing = ScanAlignmentCheck.evaluate(hits: hits.map { rotation.act($0) }, geometry: geometry).agreeingCount
+            if agreeing > best.agreeing {
+                best = (degrees, agreeing)
             }
         }
-        return hits
-    }
-
-    private static func agreement(of hits: [SIMD3<Float>], with surfaces: [RoomSurface]) -> String {
-        let distances = hits.compactMap { hit in
-            surfaces.map { distance(from: hit, to: $0) }.min()
-        }.sorted()
-        guard !distances.isEmpty else { return "hits=0" }
-        let near = distances.filter { $0 < 0.10 }.count
-        // Hits close to the iPad are mostly on furniture and clutter. Hits farther away are
-        // mostly on walls and the floor, which is what RoomPlan reports.
-        let farHits = hits.filter { simd_length($0) > 1.5 }
-        let farNear = farHits.filter { hit in surfaces.contains { distance(from: hit, to: $0) < 0.10 } }.count
-        return "hits=\(distances.count) within10cm=\(near) "
-            + "hitsBeyond1.5m=\(farHits.count) ofThoseWithin10cm=\(farNear) "
-            + "nearestMeters=\(SelfTestText.describe(distances.first)) "
-            + "medianMeters=\(SelfTestText.describe(distances[distances.count / 2])) "
-            + "farthestMeters=\(SelfTestText.describe(distances.last))"
-    }
-
-    /// Distance from a world point to the rectangle of a surface (local XY plane, centered).
-    private static func distance(from point: SIMD3<Float>, to surface: RoomSurface) -> Float {
-        let local = surface.transform.simdMatrix.inverse * SIMD4<Float>(point, 1)
-        let outsideX = max(abs(local.x) - surface.dimensions.x / 2, 0)
-        let outsideY = max(abs(local.y) - surface.dimensions.y / 2, 0)
-        return simd_length(SIMD3<Float>(outsideX, outsideY, local.z))
+        return best
     }
 
     /// Scene reconstruction needs a few seconds before the first mesh anchors appear.

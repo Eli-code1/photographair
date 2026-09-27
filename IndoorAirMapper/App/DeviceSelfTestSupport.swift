@@ -85,6 +85,8 @@ enum SelfTestText {
 
     static func describe(_ phase: ScanFlowModel.Phase) -> String {
         switch phase {
+        case .preparing: return "preparing"
+        case .rescanBlocked: return "rescanBlocked"
         case .guidance: return "guidance"
         case .capturing: return "capturing"
         case .processing: return "processing"
@@ -137,14 +139,30 @@ enum SelfTestText {
 }
 
 /// Shows the device self test instead of `content` when the launch arguments ask for it.
+/// The self test works with the app's own environment, so it saves through the real project store.
 struct DeviceSelfTestGate<Content: View>: View {
-    @State private var selfTest = DeviceSelfTest.requested(in: ProcessInfo.processInfo.arguments)
+    @Environment(AppEnvironment.self) private var environment
+    @State private var selfTest: DeviceSelfTest?
     @ViewBuilder let content: () -> Content
 
+    private var isRequested: Bool {
+        DeviceSelfTest.requestedMode(in: ProcessInfo.processInfo.arguments) != nil
+    }
+
     var body: some View {
-        if let selfTest {
-            DeviceSelfTestView(selfTest: selfTest)
-                .environment(selfTest.environment)
+        if isRequested {
+            Group {
+                if let selfTest {
+                    DeviceSelfTestView(selfTest: selfTest)
+                } else {
+                    Color(.systemBackground).ignoresSafeArea()
+                }
+            }
+            .task {
+                if selfTest == nil {
+                    selfTest = DeviceSelfTest.requested(in: ProcessInfo.processInfo.arguments, environment: environment)
+                }
+            }
         } else {
             content()
         }
@@ -159,6 +177,7 @@ struct DeviceSelfTestView: View {
         ZStack(alignment: .bottomLeading) {
             if let target = selfTest.target {
                 ScanFlowView(projectID: target.projectID, roomID: target.roomID, model: target.model)
+                    .id(target.id)
             } else {
                 Color(.systemBackground).ignoresSafeArea()
             }
@@ -175,97 +194,6 @@ struct DeviceSelfTestView: View {
             .allowsHitTesting(false)
         }
         .task { await selfTest.run() }
-    }
-}
-
-/// Passes every call to the wrapped store and remembers the size of each artifact it was given.
-/// The in-memory store cannot hand artifacts back, so this is how the self test sees what was stored.
-actor ArtifactRecordingStore: ProjectStoring {
-    private let wrapped: any ProjectStoring
-    private var sizes: [UUID: [RoomArtifact: Int]] = [:]
-
-    init(wrapping wrapped: any ProjectStoring) {
-        self.wrapped = wrapped
-    }
-
-    func saveArtifact(_ data: Data, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {
-        try await wrapped.saveArtifact(data, kind: kind, projectID: projectID, roomID: roomID)
-        sizes[roomID, default: [:]][kind] = data.count
-    }
-
-    func importArtifact(from sourceURL: URL, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {
-        let size = try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
-        try await wrapped.importArtifact(from: sourceURL, kind: kind, projectID: projectID, roomID: roomID)
-        sizes[roomID, default: [:]][kind] = size ?? 0
-    }
-
-    func artifactSizes(roomID: UUID) -> [RoomArtifact: Int] {
-        sizes[roomID] ?? [:]
-    }
-
-    func listProjects() async throws -> [ProjectSummary] { try await wrapped.listProjects() }
-    func createProject(_ draft: ProjectDraft) async throws -> Project { try await wrapped.createProject(draft) }
-    func loadProject(id: UUID) async throws -> Project { try await wrapped.loadProject(id: id) }
-    func saveProject(_ project: Project) async throws { try await wrapped.saveProject(project) }
-    func deleteProject(id: UUID) async throws { try await wrapped.deleteProject(id: id) }
-    func createRoom(projectID: UUID, name: String) async throws -> RoomRecord {
-        try await wrapped.createRoom(projectID: projectID, name: name)
-    }
-    func roomSummaries(projectID: UUID) async throws -> [RoomSummary] { try await wrapped.roomSummaries(projectID: projectID) }
-    func loadRoom(projectID: UUID, roomID: UUID) async throws -> RoomRecord {
-        try await wrapped.loadRoom(projectID: projectID, roomID: roomID)
-    }
-    func saveRoom(_ room: RoomRecord) async throws { try await wrapped.saveRoom(room) }
-    func deleteRoom(projectID: UUID, roomID: UUID) async throws {
-        try await wrapped.deleteRoom(projectID: projectID, roomID: roomID)
-    }
-    func loadAnnotations(projectID: UUID, roomID: UUID) async throws -> RoomAnnotations {
-        try await wrapped.loadAnnotations(projectID: projectID, roomID: roomID)
-    }
-    func saveAnnotations(_ annotations: RoomAnnotations, projectID: UUID) async throws {
-        try await wrapped.saveAnnotations(annotations, projectID: projectID)
-    }
-    func loadGeometry(projectID: UUID, roomID: UUID) async throws -> RoomGeometry? {
-        try await wrapped.loadGeometry(projectID: projectID, roomID: roomID)
-    }
-    func saveGeometry(_ geometry: RoomGeometry, projectID: UUID, roomID: UUID) async throws {
-        try await wrapped.saveGeometry(geometry, projectID: projectID, roomID: roomID)
-    }
-    func loadAirflow(projectID: UUID, roomID: UUID) async throws -> AirflowDocument {
-        try await wrapped.loadAirflow(projectID: projectID, roomID: roomID)
-    }
-    func saveAirflow(_ document: AirflowDocument, projectID: UUID) async throws {
-        try await wrapped.saveAirflow(document, projectID: projectID)
-    }
-    func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL? {
-        await wrapped.artifactURL(kind, projectID: projectID, roomID: roomID)
-    }
-    func savePhoto(_ data: Data, fileExtension: String, projectID: UUID, roomID: UUID) async throws -> String {
-        try await wrapped.savePhoto(data, fileExtension: fileExtension, projectID: projectID, roomID: roomID)
-    }
-    func deletePhoto(relativePath: String, projectID: UUID, roomID: UUID) async throws {
-        try await wrapped.deletePhoto(relativePath: relativePath, projectID: projectID, roomID: roomID)
-    }
-    func fileURL(relativePath: String, projectID: UUID, roomID: UUID) async -> URL? {
-        await wrapped.fileURL(relativePath: relativePath, projectID: projectID, roomID: roomID)
-    }
-    func saveTrainingSample(
-        image: Data,
-        fileExtension: String,
-        metadata: HVACTrainingSample,
-        projectID: UUID,
-        roomID: UUID
-    ) async throws {
-        try await wrapped.saveTrainingSample(
-            image: image,
-            fileExtension: fileExtension,
-            metadata: metadata,
-            projectID: projectID,
-            roomID: roomID
-        )
-    }
-    func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL? {
-        await wrapped.roomDirectoryURL(projectID: projectID, roomID: roomID)
     }
 }
 #endif

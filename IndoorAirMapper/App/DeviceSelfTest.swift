@@ -4,11 +4,19 @@
 //
 //   xcrun devicectl device process launch --console --device <id> -- <bundle id> -deviceSelfTest scan
 //
-// Modes: "scan" (one room, then the coordinate frame checks), "twoRooms" (a second room is
-// scanned on the same session after the first one was closed), "cancel" (a scan is cancelled).
+// Modes:
+//   scan            one room, then the coordinate frame and alignment checks
+//   twoRooms        a second room is scanned on the same session after the first one was closed
+//   cancel          a scan is cancelled
+//   rescanGuard     a room with an annotation is not scanned again, a new room is created instead
+//   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //
-// Every step prints one line that starts with "SELFTEST ". The test drives the same
-// ScanFlowModel that ScanFlowView's buttons drive, and shows the real ScanFlowView while it runs.
+// Optional arguments: -selfTestKeepOrigin, -selfTestCaptureSeconds 8
+//
+// Every step prints one line that starts with "SELFTEST ". The test uses the app's own
+// environment (the real project store) and drives the same ScanFlowModel that ScanFlowView's
+// buttons drive, with the real ScanFlowView on screen. Its projects are named
+// "Self Test <time>" and are left on the device.
 
 import ARKit
 import AVFoundation
@@ -23,9 +31,11 @@ final class DeviceSelfTest {
     static let launchArgument = "-deviceSelfTest"
     /// Add this argument to leave the world origin where ARKit put it (on the iPad's starting point).
     static let keepOriginArgument = "-selfTestKeepOrigin"
+    static let captureSecondsKey = "selfTestCaptureSeconds"
+    static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
-        case scan, twoRooms, cancel
+        case scan, twoRooms, cancel, rescanGuard, verifyLastScan
     }
 
     static let captureSeconds = 15.0
@@ -52,29 +62,35 @@ final class DeviceSelfTest {
         var hitsDuringCapture: [SIMD3<Float>]
     }
 
+    struct FinishedScan {
+        var model: ScanFlowModel
+        var endState: ScanEndState
+        var projectID: UUID
+    }
+
     @ObservationIgnored let environment: AppEnvironment
-    @ObservationIgnored let store: ArtifactRecordingStore
     @ObservationIgnored private let mode: Mode
     private(set) var target: Target?
     private(set) var lines: [String] = []
 
-    private init(mode: Mode) {
-        self.mode = mode
-        store = ArtifactRecordingStore(wrapping: InMemoryProjectStore())
-        environment = AppEnvironment(
-            projectStore: store,
-            featureFlags: .defaults,
-            isLiDARSupported: ARSessionManager.isLiDARSupported
-        )
+    var store: any ProjectStoring {
+        environment.projectStore
     }
 
-    static func requested(in arguments: [String]) -> DeviceSelfTest? {
-        guard let index = arguments.firstIndex(of: launchArgument),
-              arguments.indices.contains(index + 1),
-              let mode = Mode(rawValue: arguments[index + 1]) else {
+    private init(mode: Mode, environment: AppEnvironment) {
+        self.mode = mode
+        self.environment = environment
+    }
+
+    static func requestedMode(in arguments: [String]) -> Mode? {
+        guard let index = arguments.firstIndex(of: launchArgument), arguments.indices.contains(index + 1) else {
             return nil
         }
-        return DeviceSelfTest(mode: mode)
+        return Mode(rawValue: arguments[index + 1])
+    }
+
+    static func requested(in arguments: [String], environment: AppEnvironment) -> DeviceSelfTest? {
+        requestedMode(in: arguments).map { DeviceSelfTest(mode: $0, environment: environment) }
     }
 
     // MARK: - Run
@@ -83,6 +99,7 @@ final class DeviceSelfTest {
         emit("BEGIN mode=\(mode.rawValue)")
         emit("lidarSupported=\(ARSessionManager.isLiDARSupported)")
         emit("cameraAuthorization=\(SelfTestText.describe(AVCaptureDevice.authorizationStatus(for: .video)))")
+        emit("storage \(environment.storageWarning == nil ? "onDisk" : "memoryOnly")")
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = false }
         let startedAt = Date()
@@ -93,6 +110,8 @@ final class DeviceSelfTest {
             case .scan: try await runScan()
             case .twoRooms: try await runTwoRooms()
             case .cancel: try await runCancel()
+            case .rescanGuard: try await runRescanGuard()
+            case .verifyLastScan: try await runVerifyLastScan()
             }
             failure = nil
         } catch let error as SelfTestFailure {
@@ -109,17 +128,17 @@ final class DeviceSelfTest {
 
     private func runScan() async throws {
         let session = environment.arSessionManager.session
-        let project = try await store.createProject(ProjectDraft(name: "Self Test", date: Date()))
-        let requestedSeconds = UserDefaults.standard.double(forKey: "selfTestCaptureSeconds")
+        let project = try await makeProject()
+        let requestedSeconds = UserDefaults.standard.double(forKey: Self.captureSecondsKey)
         let scan = try await scanRoom(
             named: "Self Test Room",
             in: project,
             captureSeconds: requestedSeconds > 0 ? requestedSeconds : Self.captureSeconds
         )
         await reportResult(of: scan)
-        if case .complete = scan.model.phase {
+        if case .complete(let completion) = scan.model.phase {
             await reportSessionAfterScan(session: session, endState: scan.endState)
-            await reportFrameAgreement(of: scan)
+            await reportAlignment(of: scan, completion: completion)
         } else {
             // The real flow releases the session after a failed scan, so the frame check cannot
             // run. The annotation configuration and the raycast are still exercised.
@@ -139,7 +158,7 @@ final class DeviceSelfTest {
     /// (camera off, views gone), and a new capture starts on the same ARSession.
     private func runTwoRooms() async throws {
         let session = environment.arSessionManager.session
-        let project = try await store.createProject(ProjectDraft(name: "Self Test", date: Date()))
+        let project = try await makeProject()
 
         emit("room=1")
         let first = try await scanRoom(named: "Room One", in: project, captureSeconds: Self.shortCaptureSeconds)
@@ -156,9 +175,9 @@ final class DeviceSelfTest {
         let frameAfterSecondScan = FrameSample.read(from: session, probeID: nil)?.timestamp
         emit("secondScanRan newFrames=\((frameAfterSecondScan ?? 0) > (frameBeforeSecondScan ?? 0)) "
             + "activeRoomIsSecond=\(environment.arSessionManager.activeRoomID == second.model.roomID)")
-        if case .complete = second.model.phase {
+        if case .complete(let completion) = second.model.phase {
             await reportSessionAfterScan(session: session, endState: second.endState)
-            await reportFrameAgreement(of: second)
+            await reportAlignment(of: second, completion: completion)
         }
         let rooms = try await store.roomSummaries(projectID: project.id)
         emit("projectRooms count=\(rooms.count) complete=\(rooms.filter { $0.room.scanStatus == .complete }.count)")
@@ -168,11 +187,14 @@ final class DeviceSelfTest {
     /// Cancel must leave the room exactly as it was and switch the camera off.
     private func runCancel() async throws {
         let sessionManager = environment.arSessionManager
-        let project = try await store.createProject(ProjectDraft(name: "Self Test", date: Date()))
+        let project = try await makeProject()
         let room = try await store.createRoom(projectID: project.id, name: "Cancelled Room")
         let model = try await startScan(of: room)
         try await Task.sleep(for: .seconds(5))
 
+        emit("finishAllowedAfter5Seconds=\(model.isFinishAllowed(at: Date())) hint=\"\(model.finishHint(at: Date()) ?? "none")\"")
+        model.finish()
+        emit("finishTappedTooEarly phase=\(SelfTestText.describe(model.phase))")
         model.cancel()
         emit("scanCancelled phase=\(SelfTestText.describe(model.phase))")
         try await Task.sleep(for: .seconds(3))
@@ -181,41 +203,38 @@ final class DeviceSelfTest {
         let laterTimestamp = FrameSample.read(from: sessionManager.session, probeID: nil)?.timestamp
         let after = try await store.loadRoom(projectID: project.id, roomID: room.id)
         let geometry = try await store.loadGeometry(projectID: project.id, roomID: room.id)
-        let sizes = await store.artifactSizes(roomID: room.id)
-        emit("afterCancel roomUnchanged=\(after == room) hasGeometry=\(geometry != nil) artifactsSaved=\(sizes.count) "
+        emit("afterCancel roomUnchanged=\(after == room) hasGeometry=\(geometry != nil) "
             + "cameraStopped=\(lastTimestamp == laterTimestamp) activeRoomReleased=\(sessionManager.activeRoomID == nil) "
             + "phase=\(SelfTestText.describe(model.phase))")
+        await reportFiles(projectID: project.id, roomID: room.id)
     }
 
     // MARK: - Scanning
 
-    struct FinishedScan {
-        var model: ScanFlowModel
-        var endState: ScanEndState
-        var projectID: UUID
+    func makeProject() async throws -> Project {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let project = try await store.createProject(
+            ProjectDraft(name: Self.projectNamePrefix + formatter.string(from: Date()), date: Date())
+        )
+        emit("projectCreated name=\"\(project.name)\"")
+        return project
     }
 
-    /// Creates the room, shows the scan flow, and starts the capture through the model.
+    func present(_ model: ScanFlowModel) async throws {
+        target = Target(projectID: model.projectID, roomID: model.roomID, model: model)
+        // Gives SwiftUI a moment to put the scan flow on screen.
+        try await Task.sleep(for: .milliseconds(500))
+        emit("scanFlowPresented phase=\(SelfTestText.describe(model.phase))")
+    }
+
+    /// Shows the scan flow for the room and starts the capture through the model.
     private func startScan(of room: RoomRecord) async throws -> ScanFlowModel {
         let sessionManager = environment.arSessionManager
         emit("roomCreated scanStatus=\(room.scanStatus.rawValue)")
-        let model = ScanFlowModel(
-            projectID: room.projectID,
-            roomID: room.id,
-            store: store,
-            sessionManager: sessionManager,
-            hvacPipeline: environment.hvacPipeline,
-            searchesForHVAC: environment.featureFlags.automaticHVACDetection,
-            captureService: ScanFlowModel.makeCaptureService(
-                isLiDARSupported: environment.isLiDARSupported,
-                launchArguments: ProcessInfo.processInfo.arguments,
-                sessionManager: sessionManager
-            )
-        )
-        target = Target(projectID: room.projectID, roomID: room.id, model: model)
-        emit("scanFlowPresented phase=\(SelfTestText.describe(model.phase))")
-        // Gives SwiftUI a moment to put the scan flow on screen before the capture starts.
-        try await Task.sleep(for: .milliseconds(500))
+        let model = ScanFlowModel(projectID: room.projectID, roomID: room.id, environment: environment)
+        try await present(model)
 
         let frameBeforeStart = sessionManager.session.currentFrame?.timestamp
         await model.start()
@@ -265,17 +284,19 @@ final class DeviceSelfTest {
             sessionIdentifier: session.identifier,
             probeID: probe.identifier,
             farthestCameraDistance: farthest,
-            hitsDuringCapture: raycastGrid()
+            hitsDuringCapture: ScanFlowModel.sampleHits(using: environment.raycaster)
         )
         emit("beforeStop \(endState.sample?.summary ?? "noFrame")")
         emit("roomPlanConfiguration \(SelfTestText.describe(session.configuration))")
 
-        model.finish()
-        emit("roomCaptureStopped pauseARSession=false")
+        let finishAllowed = model.isFinishAllowed(at: Date())
+        // Short captures are measured on purpose, so the minimum capture time is bypassed here.
+        model.finish(ignoringMinimumDuration: true)
+        emit("roomCaptureStopped pauseARSession=false finishButtonWasEnabled=\(finishAllowed)")
         let finished = await wait(upTo: Self.processingLimitSeconds) {
             switch model.phase {
             case .complete, .failed: return true
-            case .guidance, .capturing, .processing, .cancelled: return false
+            case .preparing, .rescanBlocked, .guidance, .capturing, .processing, .cancelled: return false
             }
         }
         guard finished else {
@@ -284,20 +305,6 @@ final class DeviceSelfTest {
         emit("scanFlowFinished phase=\(SelfTestText.describe(model.phase))")
         return FinishedScan(model: model, endState: endState, projectID: project.id)
     }
-
-    private func reportResult(of scan: FinishedScan) async {
-        switch scan.model.phase {
-        case .complete(let completion):
-            await reportSavedScan(model: scan.model, completion: completion, projectID: scan.projectID, roomID: scan.model.roomID)
-        case .failed(let message):
-            emit("scanFailed message=\"\(SelfTestText.oneLine(message))\"")
-            await reportRoomUnchanged(projectID: scan.projectID, roomID: scan.model.roomID)
-        case .guidance, .capturing, .processing, .cancelled:
-            break
-        }
-    }
-
-    // MARK: - Steps
 
     /// Returns the largest distance of the camera from the world origin during the capture.
     private func observeCapture(session: ARSession, model: ScanFlowModel, seconds: Double) async throws -> Float {
@@ -317,87 +324,14 @@ final class DeviceSelfTest {
                     + "camera=\(sample.map { SelfTestText.describe($0.cameraPosition) } ?? "none") "
                     + "meshAnchors=\(sample?.meshAnchorIDs.count ?? 0) "
                     + "polledQuality=\(environment.arSessionManager.trackingQuality.rawValue) "
-                    + "polledMeshAnchors=\(environment.arSessionManager.meshAnchorCount) "
-                    + "worldMapping=\(environment.arSessionManager.worldMappingStatusDescription)")
+                    + "worldMapping=\(environment.arSessionManager.worldMappingStatusDescription) "
+                    + "finishHint=\"\(model.finishHint(at: Date()) ?? "none")\"")
             }
             try await Task.sleep(for: .milliseconds(50))
         }
         emit("captureObserved seconds=\(Int(Date().timeIntervalSince(start))) distinctFrames=\(timestamps.count) "
             + "farthestCameraDistanceFromOrigin=\(SelfTestText.describe(farthest))")
         return farthest
-    }
-
-    private func reportSavedScan(
-        model: ScanFlowModel,
-        completion: ScanFlowModel.ScanCompletion,
-        projectID: UUID,
-        roomID: UUID
-    ) async {
-        if let counts = model.lastSummary?.elementCounts {
-            emit("capturedRoom walls=\(counts.walls) doors=\(counts.doors) windows=\(counts.windows) "
-                + "openings=\(counts.openings) floors=\(counts.floors) objects=\(counts.objects)")
-        }
-        // Byte counts are what the store actually received, not what the saver says it sent.
-        let sizes = await store.artifactSizes(roomID: roomID)
-        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
-        emit("saved capturedRoomBytes=\(SelfTestText.describe(sizes[.capturedRoom])) "
-            + "capturedRoomDataBytes=\(SelfTestText.describe(sizes[.capturedRoomData])) "
-            + "usdzBytes=\(SelfTestText.describe(sizes[.usdz])) "
-            + "geometrySurfaces=\(SelfTestText.describe(geometry?.surfaces.count)) "
-            + "geometryObjects=\(SelfTestText.describe(geometry?.objects.count)) "
-            + "geometrySource=\(geometry?.source.rawValue ?? "none")")
-        for surface in geometry?.surfaces ?? [] {
-            emit("surface kind=\(surface.kind.rawValue) center=\(SelfTestText.describe(surface.transform.position)) "
-                + "size=\(SelfTestText.describe(surface.dimensions.simd)) normal=\(SelfTestText.describe(surface.worldNormal)) "
-                + "confidence=\(surface.confidence.rawValue)")
-        }
-        for warning in completion.warnings {
-            emit("completionWarning=\"\(SelfTestText.oneLine(warning))\"")
-        }
-        if let record = try? await store.loadRoom(projectID: projectID, roomID: roomID) {
-            emit("roomRecord scanStatus=\(record.scanStatus.rawValue) "
-                + "geometrySource=\(record.geometrySource?.rawValue ?? "none") "
-                + "scanCompletedAtSet=\(record.scanCompletedAt != nil) doorState=\(record.doorState.rawValue)")
-        } else {
-            emit("roomRecord unreadable")
-        }
-    }
-
-    private func reportRoomUnchanged(projectID: UUID, roomID: UUID) async {
-        let record = try? await store.loadRoom(projectID: projectID, roomID: roomID)
-        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
-        emit("roomAfterFailure scanStatus=\(record?.scanStatus.rawValue ?? "unreadable") hasGeometry=\(geometry != nil)")
-    }
-
-    private func reportRaycast() async {
-        var last = "notTried"
-        for attempt in 1...5 {
-            switch environment.raycaster.raycastFromScreenCenter() {
-            case .success(let hit):
-                let normal = hit.normal.map(SelfTestText.describe) ?? "none"
-                emit("raycastCenter hit=true attempt=\(attempt) position=\(SelfTestText.describe(hit.position)) normal=\(normal)")
-                return
-            case .failure(let error):
-                last = String(describing: error)
-            }
-            try? await Task.sleep(for: .seconds(1))
-        }
-        emit("raycastCenter hit=false reason=\(last) placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
-    }
-
-    /// Prints what the app logged during the test. The console of devicectl shows only standard
-    /// output, and the log is where the scan code explains skipped elements and failed saves.
-    private func reportAppLog(since start: Date) {
-        do {
-            let logStore = try OSLogStore(scope: .currentProcessIdentifier)
-            let predicate = NSPredicate(format: "subsystem == %@", "edu.wisc.pathology.IndoorAirMapper")
-            let entries = try logStore.getEntries(at: logStore.position(date: start), matching: predicate)
-            for case let entry as OSLogEntryLog in entries {
-                emit("log [\(entry.category)] \(SelfTestText.oneLine(entry.composedMessage))")
-            }
-        } catch {
-            emit("log unavailable reason=\(SelfTestText.oneLine(String(describing: error)))")
-        }
     }
 
     // MARK: - Helpers
@@ -422,6 +356,21 @@ final class DeviceSelfTest {
         // Standard output is a pipe when launched from devicectl, so it is flushed line by line.
         fflush(stdout)
         lines.append(text)
+    }
+
+    /// Prints what the app logged during the test. The console of devicectl shows only standard
+    /// output, and the log is where the scan code explains skipped elements and failed saves.
+    private func reportAppLog(since start: Date) {
+        do {
+            let logStore = try OSLogStore(scope: .currentProcessIdentifier)
+            let predicate = NSPredicate(format: "subsystem == %@", "edu.wisc.pathology.IndoorAirMapper")
+            let entries = try logStore.getEntries(at: logStore.position(date: start), matching: predicate)
+            for case let entry as OSLogEntryLog in entries {
+                emit("log [\(entry.category)] \(SelfTestText.oneLine(entry.composedMessage))")
+            }
+        } catch {
+            emit("log unavailable reason=\(SelfTestText.oneLine(String(describing: error)))")
+        }
     }
 }
 #endif
