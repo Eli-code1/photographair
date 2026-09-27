@@ -31,6 +31,12 @@ struct DiagnosticsView: View {
                     LabeledContent("Last export at") { Text(lastExportAt, format: .dateTime) }
                 }
             }
+            #if DEBUG
+            Section("Tests") {
+                NavigationLink(VentSuggestionText.diagnosticsTitle) { VentSuggestionTestView() }
+                    .accessibilityIdentifier("diagnostics.ventSuggestionTestLink")
+            }
+            #endif
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")

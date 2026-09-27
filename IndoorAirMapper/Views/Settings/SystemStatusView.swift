@@ -35,7 +35,8 @@ struct SystemStatusView: View {
             storageWritable: storageWritable(environment: environment),
             storageWarning: environment.storageWarning,
             automaticHVACEnabled: environment.featureFlags.automaticHVACDetection,
-            airflowEnabled: environment.featureFlags.qualitativeAirflow
+            airflowEnabled: environment.featureFlags.qualitativeAirflow,
+            ventTypeSuggestionDetail: environment.ventTypeSuggestions.availabilityDescription
         )
         return SystemStatusEvaluator.evaluate(input)
     }

@@ -81,6 +81,11 @@ enum LaunchArgument {
     let hvacPipeline: HVACDetectionPipeline
     // MARK: - End of Task 10 additions (properties)
 
+    // MARK: - Task 19 additions
+    /// Vent type suggestions for the candidate confirm sheet. Follows `featureFlags.ventTypeSuggestion`.
+    let ventTypeSuggestions: VentTypeSuggestionService
+    // MARK: - End Task 19 additions
+
     init(
         projectStore: any ProjectStoring,
         featureFlags: FeatureFlags,
@@ -88,7 +93,8 @@ enum LaunchArgument {
         storageWarning: String? = nil,
         developerDiagnostics: Bool = false,
         diagnostics: DiagnosticsModel = DiagnosticsModel(),
-        exportService: (any ProjectExporting)? = nil
+        exportService: (any ProjectExporting)? = nil,
+        ventTypeSuggestions: VentTypeSuggestionService? = nil
     ) {
         self.projectStore = projectStore
         self.featureFlags = featureFlags
@@ -103,6 +109,10 @@ enum LaunchArgument {
             outputDirectory: Self.exportsDirectory(),
             appVersion: Self.currentAppVersion()
         )
+
+        // MARK: - Task 19 additions (stored before any closure below captures self)
+        self.ventTypeSuggestions = ventTypeSuggestions ?? VentTypeSuggestionService()
+        // MARK: - End Task 19 additions
 
         // MARK: - Task 10 additions (initializer)
         // Creating the ARSession does not start the camera. It starts when a scan starts.
@@ -123,6 +133,10 @@ enum LaunchArgument {
         hvacPipeline.featureFlags = { [weak self] in self?.featureFlags ?? .defaults }
         hvacPipeline.observeFeatureFlags()
         // MARK: - End Task 13 additions
+
+        // MARK: - Task 19 additions
+        self.ventTypeSuggestions.isEnabled = { [weak self] in self?.featureFlags.ventTypeSuggestion ?? false }
+        // MARK: - End Task 19 additions
     }
 
     static func live() -> AppEnvironment {

@@ -56,6 +56,16 @@ struct SettingsView: View {
             }
 
             Section {
+                Toggle(VentSuggestionText.settingsToggle, isOn: $environment.featureFlags.ventTypeSuggestion)
+                    .accessibilityIdentifier("settings.ventTypeSuggestionToggle")
+            } header: {
+                Text("Vent types")
+            } footer: {
+                Text(VentSuggestionText.settingsFooter)
+                    .accessibilityIdentifier("settings.ventTypeSuggestionFooter")
+            }
+
+            Section {
                 Button("Load Demo Project", systemImage: "tray.and.arrow.down") {
                     Task { await loadDemo() }
                 }
