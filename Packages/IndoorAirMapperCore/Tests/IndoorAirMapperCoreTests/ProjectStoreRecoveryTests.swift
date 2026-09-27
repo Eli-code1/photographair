@@ -141,6 +141,104 @@ final class ProjectStoreRecoveryTests: ProjectStoreTestCase {
         XCTAssertEqual(annotations, RoomAnnotations(roomID: room.id))
     }
 
+    // MARK: Room delete ordering and dangling room IDs
+
+    private func directoryNames(under folder: URL) -> [String] {
+        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
+        var names: [String] = []
+        while let item = enumerator?.nextObject() as? URL {
+            names.append(item.lastPathComponent)
+        }
+        return names
+    }
+
+    func testFailedProjectWriteDuringDeleteRoomChangesNothing() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        try await store.saveAnnotations(RoomAnnotations(roomID: room.id, samplers: try PersistenceFixtures.threeSamplers()), projectID: project.id)
+        _ = try await store.savePhoto(Data([1]), fileExtension: "heic", projectID: project.id, roomID: room.id)
+        let folder = roomFolder(project.id, room.id)
+        let filesBefore = allFiles(under: folder)
+        let projectBefore = try Data(contentsOf: projectFolder(project.id).appendingPathComponent("project.json"))
+        // project.json cannot be replaced, while rooms/ stays writable, so only the order of steps protects the room.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: projectFolder(project.id).path)
+
+        do {
+            try await store.deleteRoom(projectID: project.id, roomID: room.id)
+            XCTFail("expected an error")
+        } catch {
+            guard case .writeFailed(let file, _) = error as? PersistenceError else { return XCTFail("got \(error)") }
+            XCTAssertEqual(file, "project.json")
+        }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: projectFolder(project.id).path)
+        XCTAssertEqual(allFiles(under: folder), filesBefore)
+        XCTAssertEqual(try Data(contentsOf: projectFolder(project.id).appendingPathComponent("project.json")), projectBefore)
+        XCTAssertEqual(directoryNames(under: root).filter { $0.hasPrefix(".deleting-") }, [])
+        let reopened = makeStore()
+        let loadedRoom = try await reopened.loadRoom(projectID: project.id, roomID: room.id)
+        let annotations = try await reopened.loadAnnotations(projectID: project.id, roomID: room.id)
+        XCTAssertEqual(loadedRoom, room)
+        XCTAssertEqual(annotations.samplers.count, 3)
+    }
+
+    func testDanglingRoomIDIsToleratedAndDroppedByTheNextRoomChange() async throws {
+        // The state a kill leaves when a room folder is gone but project.json still lists the room.
+        func makeDangling(_ name: String) async throws -> (project: Project, kept: RoomRecord, gone: RoomRecord) {
+            let store = makeStore()
+            let project = try await store.createProject(ProjectDraft(name: name, date: PersistenceFixtures.start))
+            let gone = try await store.createRoom(projectID: project.id, name: "Gone")
+            let kept = try await store.createRoom(projectID: project.id, name: "Kept")
+            try FileManager.default.removeItem(at: roomFolder(project.id, gone.id))
+            return (project, kept, gone)
+        }
+        let viaCreate = try await makeDangling("Create")
+        let viaSave = try await makeDangling("Save")
+        let viaDelete = try await makeDangling("Delete")
+
+        let store = makeStore()
+        let summaries = try await store.listProjects()
+        XCTAssertEqual(summaries.count, 3)
+        XCTAssertEqual(summaries.map(\.roomCount), [1, 1, 1])
+        let loaded = try await store.loadProject(id: viaCreate.project.id)
+        XCTAssertEqual(loaded.roomIDs, [viaCreate.gone.id, viaCreate.kept.id])
+        let rooms = try await store.roomSummaries(projectID: viaCreate.project.id).map(\.room)
+        XCTAssertEqual(rooms, [viaCreate.kept])
+
+        let created = try await store.createRoom(projectID: viaCreate.project.id, name: "New")
+        let afterCreate = try await store.loadProject(id: viaCreate.project.id).roomIDs
+        XCTAssertEqual(afterCreate, [viaCreate.kept.id, created.id])
+
+        var edited = viaSave.kept
+        edited.notes = "Edited"
+        try await store.saveRoom(edited)
+        let afterSave = try await store.loadProject(id: viaSave.project.id).roomIDs
+        XCTAssertEqual(afterSave, [viaSave.kept.id])
+
+        let extra = try await store.createRoom(projectID: viaDelete.project.id, name: "Extra")
+        try await store.deleteRoom(projectID: viaDelete.project.id, roomID: extra.id)
+        let afterDelete = try await store.loadProject(id: viaDelete.project.id).roomIDs
+        XCTAssertEqual(afterDelete, [viaDelete.kept.id])
+    }
+
+    func testOrphanRoomFolderIsListedAgainOnSaveRoom() async throws {
+        // The state a kill leaves between writing room.json and writing project.json.
+        let store = makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        var unlisted = try await store.loadProject(id: project.id)
+        unlisted.roomIDs = []
+        try await store.saveProject(unlisted)
+        let hidden = try await store.roomSummaries(projectID: project.id)
+        XCTAssertEqual(hidden, [])
+
+        try await store.saveRoom(room)
+
+        let roomIDs = try await makeStore().loadProject(id: project.id).roomIDs
+        XCTAssertEqual(roomIDs, [room.id])
+        let visible = try await store.roomSummaries(projectID: project.id).map(\.room)
+        XCTAssertEqual(visible, [room])
+    }
+
     // MARK: Path safety
 
     func testFileURLRefusesPathsOutsideTheRoomFolder() async throws {

@@ -59,7 +59,7 @@ struct ProjectSerializer: Sendable {
     }
 
     func trainingDirectory(_ projectID: UUID, _ roomID: UUID) -> URL {
-        roomDirectory(projectID, roomID).appendingPathComponent("training", isDirectory: true)
+        roomDirectory(projectID, roomID).appendingPathComponent(StoreFileNaming.trainingFolder, isDirectory: true)
     }
 
     // MARK: Queries
@@ -129,18 +129,18 @@ struct ProjectSerializer: Sendable {
     /// The highest photo number visible in the room: files in photos/ and paths referenced by
     /// annotations, so a photo whose file went missing still keeps its number.
     func highestPhotoNumber(inRoom directory: URL, annotations: RoomAnnotations?) -> Int {
-        let photos = directory.appendingPathComponent("photos", isDirectory: true)
+        let photos = directory.appendingPathComponent(StoreFileNaming.photosFolder, isDirectory: true)
         let fileNames = (try? FileManager.default.contentsOfDirectory(atPath: photos.path)) ?? []
         let referenced = (annotations?.photos ?? []).compactMap { photo -> String? in
             let components = photo.relativePath.split(separator: "/")
-            return components.count == 2 && components[0] == "photos" ? String(components[1]) : nil
+            return components.count == 2 && components[0] == StoreFileNaming.photosFolder ? String(components[1]) : nil
         }
         return (fileNames + referenced).compactMap { Self.number(inFileName: $0) }.max() ?? 0
     }
 
     func highestTrainingNumber(in directory: URL) -> Int {
         let fileNames = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return fileNames.compactMap { Self.number(inFileName: $0, afterPrefix: "candidate-") }.max() ?? 0
+        return fileNames.compactMap { Self.number(inFileName: $0, afterPrefix: StoreFileNaming.trainingPrefix) }.max() ?? 0
     }
 
     // MARK: Manifest
@@ -179,14 +179,6 @@ struct ProjectSerializer: Sendable {
             throw PersistenceError.writeFailed(file: file, reason: "it could not be deleted")
         }
         return aside
-    }
-
-    func restore(_ aside: URL, to directory: URL) {
-        do {
-            try FileManager.default.moveItem(at: aside, to: directory)
-        } catch {
-            AppLog.persistence.error("Could not restore a folder after a failed delete: \(String(describing: error), privacy: .public)")
-        }
     }
 
     /// A failure here is only logged: the folder is already out of the project and is removed by

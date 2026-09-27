@@ -63,7 +63,7 @@ public actor ProjectStore: ProjectStoring {
         try prepare()
         let timestamp = currentTime()
         let project = Project(
-            name: try Self.requiredName(draft.name, what: "Project"),
+            name: try StoreInputValidation.requiredName(draft.name, what: "Project"),
             site: draft.site,
             investigator: draft.investigator,
             date: draft.date,
@@ -85,7 +85,7 @@ public actor ProjectStore: ProjectStoring {
     /// Inserts or replaces, so fixtures can install a project with known IDs.
     public func saveProject(_ project: Project) async throws {
         try prepare()
-        _ = try Self.requiredName(project.name, what: "Project")
+        _ = try StoreInputValidation.requiredName(project.name, what: "Project")
         try files.writeAtomically(project, to: disk.projectFile(project.id))
         refreshManifest(project.id)
     }
@@ -102,7 +102,8 @@ public actor ProjectStore: ProjectStoring {
         try prepare()
         var project = try readProject(projectID)
         let timestamp = currentTime()
-        let room = RoomRecord(projectID: projectID, name: try Self.requiredName(name, what: "Room"), createdAt: timestamp, updatedAt: timestamp)
+        let room = RoomRecord(projectID: projectID, name: try StoreInputValidation.requiredName(name, what: "Room"), createdAt: timestamp, updatedAt: timestamp)
+        dropDanglingRoomIDs(from: &project)
         project.roomIDs.append(room.id)
         project.updatedAt = timestamp
         try insertRoom(room, into: project)
@@ -119,11 +120,12 @@ public actor ProjectStore: ProjectStoring {
         return try readRoom(projectID: projectID, roomID: roomID)
     }
 
-    /// Inserts or replaces. A new room is appended to its project's `roomIDs`.
+    /// Inserts or replaces. A new room is appended to its project's `roomIDs`, and so is a room
+    /// whose folder exists but which project.json does not list (left by a kill between the two writes).
     public func saveRoom(_ room: RoomRecord) async throws {
         try prepare()
-        var project = try readProject(room.projectID)
-        _ = try Self.requiredName(room.name, what: "Room")
+        let original = try readProject(room.projectID)
+        _ = try StoreInputValidation.requiredName(room.name, what: "Room")
         let isNewRoom = !disk.isRegularFile(disk.roomFile(room.projectID, room.id))
         if isNewRoom {
             // A room ID belongs to one project, as in the in-memory store, so a room is never duplicated.
@@ -131,33 +133,34 @@ public actor ProjectStore: ProjectStoring {
                 throw PersistenceError.roomNotFound(room.id)
             }
         }
-        let listsRoom = project.roomIDs.contains(room.id)
-        if !listsRoom { project.roomIDs.append(room.id) }
+        var project = original
+        dropDanglingRoomIDs(from: &project)
+        if !project.roomIDs.contains(room.id) { project.roomIDs.append(room.id) }
         if isNewRoom {
             try insertRoom(room, into: project)
             return
         }
         try files.writeAtomically(room, to: disk.roomFile(room.projectID, room.id))
-        if !listsRoom { try files.writeAtomically(project, to: disk.projectFile(project.id)) }
+        if project != original { try files.writeAtomically(project, to: disk.projectFile(project.id)) }
         refreshManifest(project.id)
     }
 
-    /// The folder is moved aside first and put back if project.json cannot be updated, so a failed
-    /// delete changes nothing.
+    /// project.json is updated first. If that fails nothing has changed on disk. Once it succeeds
+    /// the room is deleted as far as the project is concerned, and a kill or a failure while the
+    /// folder is removed leaves only an unlisted folder, never a listed room without its data.
     public func deleteRoom(projectID: UUID, roomID: UUID) async throws {
         try prepare()
         var project = try readProject(projectID)
         let directory = try requireRoom(projectID: projectID, roomID: roomID)
-        let aside = try disk.moveAside(directory, file: "room.json")
         project.roomIDs.removeAll { $0 == roomID }
+        dropDanglingRoomIDs(from: &project)
         project.updatedAt = currentTime()
+        try files.writeAtomically(project, to: disk.projectFile(projectID))
         do {
-            try files.writeAtomically(project, to: disk.projectFile(projectID))
+            disk.discard(try disk.moveAside(directory, file: "room.json"))
         } catch {
-            disk.restore(aside, to: directory)
-            throw error
+            AppLog.persistence.error("Room \(roomID.uuidString, privacy: .public) removed from its project but its folder could not be removed yet: \(String(describing: error), privacy: .public)")
         }
-        disk.discard(aside)
         refreshManifest(projectID)
     }
 
@@ -201,6 +204,13 @@ public actor ProjectStore: ProjectStoring {
         let room = try files.read(RoomRecord.self, from: url)
         guard room.id == roomID, room.projectID == projectID else { throw PersistenceError.corruptFile(file: url.lastPathComponent) }
         return room
+    }
+
+    /// Drops IDs whose room.json is gone, for example after a kill during an older delete, so the
+    /// next room change repairs project.json. A room with a damaged room.json is kept listed.
+    private func dropDanglingRoomIDs(from project: inout Project) {
+        let projectID = project.id
+        project.roomIDs.removeAll { !disk.isRegularFile(disk.roomFile(projectID, $0)) }
     }
 
     /// Writes a new room.json, then the project that lists it. If the project cannot be saved the
@@ -270,22 +280,5 @@ public actor ProjectStore: ProjectStoring {
         } catch {
             AppLog.persistence.error("manifest.json of project \(projectID.uuidString, privacy: .public) not updated: \(String(describing: error), privacy: .public)")
         }
-    }
-
-    // Same rules as InMemoryProjectStore, which keeps its copies private.
-
-    private static func requiredName(_ name: String, what: String) throws -> String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw PersistenceError.invalidData(reason: "\(what) name is required.") }
-        return trimmed
-    }
-
-    /// Accepts "heic" or ".heic". ASCII letters and digits only, so the extension cannot smuggle in a path.
-    static func validatedExtension(_ fileExtension: String) throws -> String {
-        let trimmed = fileExtension.hasPrefix(".") ? String(fileExtension.dropFirst()) : fileExtension
-        guard !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII }) else {
-            throw PersistenceError.invalidData(reason: "The file type \"\(fileExtension)\" is not supported.")
-        }
-        return trimmed
     }
 }
