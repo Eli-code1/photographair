@@ -20,13 +20,15 @@ final class WorldFrameMonitorTests: XCTestCase {
         let deviation = WorldFrameDeviation.between(expected: pose(x: 1, yawDegrees: 30), observed: pose(x: 1, yawDegrees: 30))
         XCTAssertEqual(deviation?.positionMeters ?? 1, 0, accuracy: 0.0001)
         XCTAssertEqual(deviation?.yawDegrees ?? 1, 0, accuracy: 0.01)
-        XCTAssertEqual(deviation?.isWithinTolerance, true)
+        XCTAssertEqual(deviation?.isWithinMeasurementFloor, true)
+        XCTAssertEqual(deviation?.isAboveHeldTrigger, false)
     }
 
     func testPositionDeviationIsTheDistance() {
         let deviation = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: pose(x: 0.3, z: -0.4))
         XCTAssertEqual(deviation?.positionMeters ?? 0, 0.5, accuracy: 0.0001)
-        XCTAssertEqual(deviation?.isWithinTolerance, false)
+        XCTAssertEqual(deviation?.isWithinMeasurementFloor, false)
+        XCTAssertEqual(deviation?.isAboveHeldTrigger, true)
     }
 
     func testYawDeviationIsMeasuredAboutTheVerticalAxisInBothDirections() {
@@ -34,7 +36,7 @@ final class WorldFrameMonitorTests: XCTestCase {
         let right = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: pose(yawDegrees: -78))
         XCTAssertEqual(left?.yawDegrees ?? 0, 78, accuracy: 0.05)
         XCTAssertEqual(right?.yawDegrees ?? 0, 78, accuracy: 0.05)
-        XCTAssertEqual(left?.isWithinTolerance, false)
+        XCTAssertEqual(left?.isAboveHeldTrigger, true)
     }
 
     func testYawIsComparedAcrossTheHalfTurn() {
@@ -45,21 +47,41 @@ final class WorldFrameMonitorTests: XCTestCase {
     func testAPureYawJumpIsOutsideToleranceEvenWithoutAnyMove() {
         let deviation = WorldFrameDeviation.between(expected: pose(x: 2), observed: pose(x: 2, yawDegrees: 5))
         XCTAssertEqual(deviation?.positionMeters ?? 1, 0, accuracy: 0.0001)
-        XCTAssertEqual(deviation?.isWithinTolerance, false)
+        XCTAssertEqual(deviation?.isAboveHeldTrigger, true)
+        XCTAssertEqual(deviation?.isWithinMeasurementFloor, false)
     }
 
-    func testToleranceBoundaries() {
-        let position = WorldFrameConstants.positionToleranceMeters
-        let yaw = WorldFrameConstants.yawToleranceDegrees
-        XCTAssertTrue(WorldFrameDeviation(positionMeters: position * 0.9, yawDegrees: yaw * 0.9).isWithinTolerance)
-        XCTAssertFalse(WorldFrameDeviation(positionMeters: position * 1.1, yawDegrees: 0).isWithinTolerance)
-        XCTAssertFalse(WorldFrameDeviation(positionMeters: 0, yawDegrees: yaw * 1.1).isWithinTolerance)
+    func testMeasurementFloorBoundaries() {
+        let position = WorldFrameConstants.measurementFloorPositionMeters
+        let yaw = WorldFrameConstants.measurementFloorYawDegrees
+        XCTAssertTrue(WorldFrameDeviation(positionMeters: position * 0.9, yawDegrees: yaw * 0.9).isWithinMeasurementFloor)
+        XCTAssertFalse(WorldFrameDeviation(positionMeters: position * 1.1, yawDegrees: 0).isWithinMeasurementFloor)
+        XCTAssertFalse(WorldFrameDeviation(positionMeters: 0, yawDegrees: yaw * 1.1).isWithinMeasurementFloor)
     }
 
-    func testTolerancesAreAboveTheMeasuredAnchorNoise() {
-        // Largest marker offset seen on the device right after a configuration change was 14 mm.
-        XCTAssertGreaterThan(WorldFrameConstants.positionToleranceMeters, 0.014)
-        XCTAssertLessThanOrEqual(WorldFrameConstants.positionToleranceMeters, 0.05)
+    func testHeldTriggerBoundaries() {
+        let position = WorldFrameConstants.heldTriggerPositionMeters
+        let yaw = WorldFrameConstants.heldTriggerYawDegrees
+        XCTAssertFalse(WorldFrameDeviation(positionMeters: position * 0.9, yawDegrees: yaw * 0.9).isAboveHeldTrigger)
+        XCTAssertTrue(WorldFrameDeviation(positionMeters: position * 1.1, yawDegrees: 0).isAboveHeldTrigger)
+        XCTAssertTrue(WorldFrameDeviation(positionMeters: 0, yawDegrees: yaw * 1.1).isAboveHeldTrigger)
+    }
+
+    func testConstantsHaveTheRuledValues() {
+        XCTAssertEqual(WorldFrameConstants.measurementFloorPositionMeters, 0.001)
+        XCTAssertEqual(WorldFrameConstants.measurementFloorYawDegrees, 0.05)
+        XCTAssertEqual(WorldFrameConstants.heldTriggerPositionMeters, 0.03)
+        XCTAssertEqual(WorldFrameConstants.heldTriggerYawDegrees, 0.5)
+        XCTAssertEqual(WorldFrameConstants.maximumCorrectionsInWindow, 5)
+        XCTAssertEqual(WorldFrameConstants.correctionWindowSeconds, 10)
+    }
+
+    func testWorstCasePositionErrorFollowsFromTheTrigger() {
+        // Position trigger plus the distance from the scan origin times the tangent of the yaw trigger.
+        XCTAssertEqual(WorldFrameConstants.worstCasePositionErrorMeters(atDistanceFromOrigin: 0), 0.03, accuracy: 0.0001)
+        XCTAssertEqual(WorldFrameConstants.worstCasePositionErrorMeters(atDistanceFromOrigin: 4), 0.03 + 4 * tan(0.5 * .pi / 180), accuracy: 0.0001)
+        XCTAssertEqual(WorldFrameConstants.worstCasePositionErrorMeters(atDistanceFromOrigin: 8), 0.0998, accuracy: 0.001)
+        XCTAssertEqual(WorldFrameConstants.worstCasePositionErrorMeters(atDistanceFromOrigin: -3), 0.03, accuracy: 0.0001)
     }
 
     func testNonFinitePosesGiveNoDeviation() {
@@ -165,6 +187,94 @@ final class WorldFrameMonitorTests: XCTestCase {
         var machine = heldMachine()
         _ = machine.handle(.configurationChanged(hasMarker: false), at: 1)
         XCTAssertEqual(machine.state, .lost)
+    }
+
+    // The offset that ARKit really produced on the device: a few millimeters, equal to the
+    // distance of the camera from the origin. It is a real move of the origin, not noise.
+    private let eightMillimeters = WorldFrameDeviation(positionMeters: 0.008, yawDegrees: 0)
+
+    func testAnOffsetOfEightMillimetersWhileRestoringIsCorrected() {
+        var machine = restoringMachine(at: 10)
+        XCTAssertEqual(machine.handle(reading(eightMillimeters), at: 10.1), .correctOrigin)
+        XCTAssertEqual(machine.state, .restoring)
+    }
+
+    func testAnOffsetOfEightMillimetersDoesNotCountAsAStableReading() {
+        var machine = restoringMachine(at: 10)
+        for index in 0..<(WorldFrameConstants.requiredStableReadings * 2) {
+            _ = machine.handle(reading(eightMillimeters), at: 10 + Double(index) * 0.02)
+        }
+        XCTAssertNotEqual(machine.state, .held)
+    }
+
+    func testASmallYawWhileRestoringIsCorrected() {
+        var machine = restoringMachine(at: 10)
+        let turned = WorldFrameDeviation(positionMeters: 0, yawDegrees: 0.2)
+        XCTAssertEqual(machine.handle(reading(turned), at: 10.1), .correctOrigin)
+    }
+
+    func testAnOffsetOfEightMillimetersWhileHeldIsLeftAlone() {
+        // While held, small changes are ARKit refining its anchors. Chasing them would make
+        // every position jitter.
+        var machine = heldMachine()
+        XCTAssertEqual(machine.handle(reading(eightMillimeters), at: 1), .none)
+        XCTAssertEqual(machine.state, .held)
+    }
+
+    func testAnOffsetOfFourCentimetersWhileHeldStartsRestoring() {
+        var machine = heldMachine()
+        let offset = WorldFrameDeviation(positionMeters: 0.04, yawDegrees: 0)
+        XCTAssertEqual(machine.handle(reading(offset), at: 1), .correctOrigin)
+        XCTAssertEqual(machine.state, .restoring)
+    }
+
+    func testAYawOfSixTenthsOfADegreeWhileHeldStartsRestoring() {
+        var machine = heldMachine()
+        let turned = WorldFrameDeviation(positionMeters: 0, yawDegrees: 0.6)
+        XCTAssertEqual(machine.handle(reading(turned), at: 1), .correctOrigin)
+        XCTAssertEqual(machine.state, .restoring)
+    }
+
+    func testAYawOfFourTenthsOfADegreeWhileHeldIsLeftAlone() {
+        var machine = heldMachine()
+        let turned = WorldFrameDeviation(positionMeters: 0, yawDegrees: 0.4)
+        XCTAssertEqual(machine.handle(reading(turned), at: 1), .none)
+        XCTAssertEqual(machine.state, .held)
+    }
+
+    func testAfterATriggerTheOffsetIsCorrectedDownToTheFloor() {
+        var machine = heldMachine()
+        _ = machine.handle(reading(WorldFrameDeviation(positionMeters: 0.04, yawDegrees: 0)), at: 1)
+        // Back below the trigger is not enough while restoring.
+        XCTAssertEqual(machine.handle(reading(eightMillimeters), at: 1.5), .correctOrigin)
+        XCTAssertEqual(machine.state, .restoring)
+    }
+
+    func testRepeatedCorrectionsLoseTheFrame() {
+        var machine = restoringMachine(at: 10)
+        var time = 10.0
+        for _ in 0..<WorldFrameConstants.maximumCorrectionsInWindow {
+            time += WorldFrameConstants.secondsBetweenCorrections + 0.05
+            XCTAssertEqual(machine.handle(reading(eightMillimeters), at: time), .correctOrigin)
+            XCTAssertEqual(machine.state, .restoring)
+        }
+        time += WorldFrameConstants.secondsBetweenCorrections + 0.05
+        XCTAssertLessThan(time - 10, WorldFrameConstants.correctionWindowSeconds)
+        XCTAssertEqual(machine.handle(reading(eightMillimeters), at: time), .none)
+        XCTAssertEqual(machine.state, .lost)
+    }
+
+    func testCorrectionsSpreadOverALongTimeDoNotLoseTheFrame() {
+        var machine = heldMachine()
+        let offset = WorldFrameDeviation(positionMeters: 0.04, yawDegrees: 0)
+        for round in 0..<(WorldFrameConstants.maximumCorrectionsInWindow * 2) {
+            let start = Double(round) * 60
+            XCTAssertEqual(machine.handle(reading(offset), at: start), .correctOrigin)
+            for index in 0..<WorldFrameConstants.requiredStableReadings {
+                _ = machine.handle(reading(onOrigin), at: start + 0.3 + Double(index) * 0.02)
+            }
+            XCTAssertEqual(machine.state, .held)
+        }
     }
 
     func testRestoringRecoversAfterEnoughStableReadings() {
@@ -317,6 +427,27 @@ final class WorldFrameMonitorTests: XCTestCase {
                 "\(condition)"
             )
         }
+    }
+
+    func testTrackingMessages() {
+        XCTAssertNil(TrackingCondition.normal.userMessage)
+        XCTAssertNil(TrackingCondition.noFrame.userMessage)
+        // Placing is allowed in this state, so the text must not tell the user that it is not.
+        XCTAssertEqual(
+            TrackingCondition.insufficientFeatures.userMessage,
+            "Tracking is limited. Positions placed now are recorded as limited quality."
+        )
+        for condition in [TrackingCondition.excessiveMotion, .initializing, .relocalizing, .limitedForUnknownReason, .notAvailable] {
+            XCTAssertEqual(condition.userMessage, PlacementError.trackingTooPoor.errorDescription, "\(condition)")
+        }
+    }
+
+    func testPlacementCanIgnoreTheBlockForTheAlignmentCheckOnly() {
+        // The alignment check itself must be able to raycast while placing is still locked.
+        XCTAssertTrue(PlacementPolicy.isSamplingAllowed(tracking: .normal, frameState: .held, isSessionRunning: true))
+        XCTAssertFalse(PlacementPolicy.isSamplingAllowed(tracking: .relocalizing, frameState: .held, isSessionRunning: true))
+        XCTAssertFalse(PlacementPolicy.isSamplingAllowed(tracking: .normal, frameState: .restoring, isSessionRunning: true))
+        XCTAssertFalse(PlacementPolicy.isSamplingAllowed(tracking: .normal, frameState: .held, isSessionRunning: false))
     }
 
     func testTrackingQualityForProvenance() {

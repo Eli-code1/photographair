@@ -8,19 +8,18 @@ struct ScanCompleteView: View {
     static let hvacSearchText = "Searching for possible HVAC features..."
 
     let warnings: [String]
-    /// Verdict of the check that the room model lines up with the camera view, nil when it was not checked.
-    let alignment: ScanAlignmentVerdict?
+    /// Verdict of the check that the room model lines up with the camera view.
+    /// Nil when the result could not be saved. Placing is locked then, and only a new scan helps.
+    let verdict: ScanAlignmentVerdict?
+    /// Set when the user's choice to continue could not be saved.
+    let choiceError: String?
     /// The search line is shown only while automatic HVAC detection is switched on, so the screen never claims a search that is not happening.
     let searchesForHVAC: Bool
     let onContinue: () -> Void
-    /// Chosen on a scan whose room model may not line up. Recorded with the room.
-    let onContinueAnyway: () -> Void
+    /// "Continue Anyway" or "Continue". Recorded with the room before annotation opens.
+    let onContinueWithChoice: () -> Void
     let onScanAgain: () -> Void
     let onClose: () -> Void
-
-    private var isSuspect: Bool {
-        alignment == .suspect
-    }
 
     var body: some View {
         VStack(spacing: 24) {
@@ -40,36 +39,64 @@ struct ScanCompleteView: View {
                 warningBox(warning)
                     .accessibilityIdentifier("scan.completeWarning")
             }
-            if isSuspect {
-                warningBox(ScanFlowModel.alignmentSuspectMessage)
+            if let alignmentMessage {
+                warningBox(alignmentMessage)
                     .accessibilityIdentifier("scan.alignmentWarning")
-            } else if alignment == .insufficientData {
-                Text(ScanFlowModel.alignmentUnknownNote)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("scan.alignmentNote")
             }
-            VStack(spacing: 12) {
-                if isSuspect {
-                    Button("Scan Again", action: onScanAgain)
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .accessibilityIdentifier("scan.scanAgainButton")
-                    Button("Continue Anyway", action: onContinueAnyway)
-                        .accessibilityIdentifier("scan.continueAnywayButton")
-                } else {
-                    Button("Continue to Annotation", action: onContinue)
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .accessibilityIdentifier("scan.continueButton")
-                }
-                Button("Close", action: onClose)
-                    .accessibilityIdentifier("scan.completeCloseButton")
+            if let choiceError {
+                warningBox(choiceError)
+                    .accessibilityIdentifier("scan.choiceError")
             }
+            buttons
         }
         .multilineTextAlignment(.center)
         .padding(32)
         .frame(maxWidth: 520)
+    }
+
+    private var alignmentMessage: String? {
+        switch verdict {
+        case .aligned:
+            return nil
+        case .suspect:
+            return ScanRules.alignmentSuspectMessage
+        case .insufficientData:
+            return ScanRules.alignmentUncheckedMessage
+        case nil:
+            return ScanRules.alignmentMissingMessage
+        }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        VStack(spacing: 12) {
+            switch verdict {
+            case .aligned:
+                Button("Continue to Annotation", action: onContinue)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("scan.continueButton")
+            case .suspect:
+                scanAgainButton
+                Button("Continue Anyway", action: onContinueWithChoice)
+                    .accessibilityIdentifier("scan.continueAnywayButton")
+            case .insufficientData:
+                scanAgainButton
+                Button("Continue", action: onContinueWithChoice)
+                    .accessibilityIdentifier("scan.continueUncheckedButton")
+            case nil:
+                scanAgainButton
+            }
+            Button("Close", action: onClose)
+                .accessibilityIdentifier("scan.completeCloseButton")
+        }
+    }
+
+    private var scanAgainButton: some View {
+        Button("Scan Again", action: onScanAgain)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .accessibilityIdentifier("scan.scanAgainButton")
     }
 
     private func warningBox(_ text: String) -> some View {
@@ -135,11 +162,15 @@ struct ScanFailureView: View {
 }
 
 #Preview("Complete") {
-    ScanCompleteView(warnings: [], alignment: .aligned, searchesForHVAC: true, onContinue: {}, onContinueAnyway: {}, onScanAgain: {}, onClose: {})
+    ScanCompleteView(warnings: [], verdict: .aligned, choiceError: nil, searchesForHVAC: true, onContinue: {}, onContinueWithChoice: {}, onScanAgain: {}, onClose: {})
 }
 
 #Preview("Room model may not line up") {
-    ScanCompleteView(warnings: [], alignment: .suspect, searchesForHVAC: false, onContinue: {}, onContinueAnyway: {}, onScanAgain: {}, onClose: {})
+    ScanCompleteView(warnings: [], verdict: .suspect, choiceError: nil, searchesForHVAC: false, onContinue: {}, onContinueWithChoice: {}, onScanAgain: {}, onClose: {})
+}
+
+#Preview("Not checked") {
+    ScanCompleteView(warnings: [], verdict: .insufficientData, choiceError: nil, searchesForHVAC: false, onContinue: {}, onContinueWithChoice: {}, onScanAgain: {}, onClose: {})
 }
 
 #Preview("Rescan blocked") {

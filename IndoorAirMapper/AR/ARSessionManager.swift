@@ -49,6 +49,8 @@ final class ARSessionManager {
     @ObservationIgnored private var lastFrameTime: TimeInterval = 0
     /// The last camera pose that was known to be in the frame of the scan.
     @ObservationIgnored private var cameraReference: (time: TimeInterval, pose: simd_float4x4)?
+    /// How far the marker was from the origin in the last reading, for diagnostics.
+    @ObservationIgnored private(set) var lastMarkerDeviation: WorldFrameDeviation?
 
     /// Spec §8 check. False in the simulator and on iPads without LiDAR.
     static var isLiDARSupported: Bool {
@@ -73,12 +75,30 @@ final class ARSessionManager {
     /// session runs, the frame is held, nothing blocks placing, and tracking is usable
     /// (`PlacementPolicy`). Reads the newest frame, not the polled value.
     var isPlacementAllowed: Bool {
+        isPlacementAllowed(tracking: trackingCondition)
+    }
+
+    /// The same decision for a tracking condition the caller has already read from a frame,
+    /// so the decision and what is done with the frame are based on the same reading.
+    func isPlacementAllowed(tracking: TrackingCondition) -> Bool {
         PlacementPolicy.isAllowed(
-            tracking: trackingCondition,
+            tracking: tracking,
             frameState: worldFrameState,
             isSessionRunning: isRunning,
             isBlocked: placementBlockMessage != nil
         )
+    }
+
+    /// Whether a position may be determined for the scan alignment check. A placement block
+    /// does not count here, because the check is what decides about the block.
+    func isSamplingAllowed(tracking: TrackingCondition) -> Bool {
+        PlacementPolicy.isSamplingAllowed(tracking: tracking, frameState: worldFrameState, isSessionRunning: isRunning)
+    }
+
+    /// The newest frame, or nil while the camera is off. The last frame stays readable on a
+    /// paused session, but it shows where the iPad was, not where it is.
+    var currentFrameWhileRunning: ARFrame? {
+        isRunning ? session.currentFrame : nil
     }
 
     /// Marks the room that owns the coordinate frame. Call this before RoomPlan starts the session.
@@ -144,11 +164,13 @@ final class ARSessionManager {
         // would no longer line up with the scanned room geometry.
         //
         // Even so, the world origin does not stay where it was. Measured on an iPad Pro with
-        // iPadOS 26.5 after a RoomPlan capture: after this call the marker anchor is found away
-        // from the origin by exactly the distance the camera had from the origin (seven scans,
-        // 2 to 14 mm, equal to 0.1 to 0.8 mm), and an origin that was set with setWorldOrigin is
-        // discarded. Tracking continues and anchors stay in their real place. The monitor puts
-        // the origin back onto the marker.
+        // iPadOS 26.5 after a RoomPlan capture, in seven scans with the iPad standing still:
+        // before this call the camera was 2 to 14 mm away from the origin. After it the camera
+        // was reported on the origin, and the marker anchor was found away from the origin by
+        // that same distance (the two numbers differed by less than 1 mm each time). An origin
+        // that was set with setWorldOrigin is discarded by this call too. Tracking continues and
+        // anchors stay in their real place. The monitor puts the origin back onto the marker.
+        // Not yet measured: the same with an iPad that was carried during the scan.
         session.run(configuration)
         isRunning = true
         hasRunBefore = true
@@ -292,9 +314,11 @@ final class ARSessionManager {
         let cameraJumped = cameraReference.map {
             CameraJumpCheck.isJump(before: $0.pose, after: camera, seconds: frame.timestamp - $0.time)
         } ?? false
-        if deviation.isWithinTolerance, !cameraJumped {
+        // Only a pose that is known to be in the frame of the scan may become the reference.
+        if !deviation.isAboveHeldTrigger, !cameraJumped {
             cameraReference = (frame.timestamp, camera)
         }
+        lastMarkerDeviation = deviation
 
         let action = handle(.markerRead(deviation: deviation, cameraJumped: cameraJumped))
         if action == .correctOrigin {

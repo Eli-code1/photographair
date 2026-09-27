@@ -19,9 +19,94 @@ public enum ScanRules {
             && annotations.photos.isEmpty
     }
 
-    /// Name of the room that is created instead of scanning an annotated room again.
-    public static func rescanRoomName(for name: String) -> String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines) + rescanSuffix
+    /// Name of the room that is created instead of scanning an annotated room again:
+    /// "Room 214 (rescan)", then "Room 214 (rescan 2)", and so on. A name that already ends in a
+    /// rescan suffix continues its own series instead of getting a second suffix, and a name
+    /// that another room of the project already has is skipped.
+    public static func rescanRoomName(for name: String, existingNames: [String] = []) -> String {
+        let base = baseName(of: name.trimmingCharacters(in: .whitespacesAndNewlines))
+        let taken = Set(existingNames.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        var number = max(rescanNumber(of: name) ?? 0, 0) + 1
+        while true {
+            let candidate = number == 1 ? base + rescanSuffix : "\(base) (rescan \(number))"
+            if !taken.contains(candidate.lowercased()) {
+                return candidate
+            }
+            number += 1
+        }
+    }
+
+    /// 1 for "X (rescan)", 2 for "X (rescan 2)", nil for a name without a rescan suffix.
+    private static func rescanNumber(of name: String) -> Int? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasSuffix(")"), let open = trimmed.range(of: " (rescan", options: .backwards) else { return nil }
+        let inside = trimmed[open.upperBound...].dropLast().trimmingCharacters(in: .whitespaces)
+        if inside.isEmpty {
+            return 1
+        }
+        guard let number = Int(inside), number >= 2 else { return nil }
+        return number
+    }
+
+    private static func baseName(of name: String) -> String {
+        guard rescanNumber(of: name) != nil, let open = name.range(of: " (rescan", options: .backwards) else { return name }
+        return String(name[..<open.lowerBound])
+    }
+
+    // MARK: - A new scan of a room
+
+    /// The room record at the moment a new capture has really started. From then on the files of
+    /// the previous scan are gone, so the record must say "not scanned" until the new scan is
+    /// saved. What the user entered stays. Nil when the record already says so.
+    public static func roomRecordForNewScan(_ room: RoomRecord, at date: Date) -> RoomRecord? {
+        guard room.scanStatus != .notScanned || room.geometrySource != nil || room.scanCompletedAt != nil else {
+            return nil
+        }
+        var reset = room
+        reset.scanStatus = .notScanned
+        reset.geometrySource = nil
+        reset.scanCompletedAt = nil
+        reset.updatedAt = date
+        return reset
+    }
+
+    // MARK: - Placing after a scan
+
+    public static let alignmentSuspectMessage = "The room model may not line up with the camera view. Annotations placed "
+        + "now could be in the wrong place. Scan the room again, moving slowly for at least 15 seconds."
+
+    public static let alignmentUncheckedMessage = "The app could not check whether the room model lines up with the "
+        + "camera view, because too few walls were seen. Scan again and point the iPad at the walls, "
+        + "or continue and check positions in Review in 3D."
+
+    public static let alignmentMissingMessage = "This room has no result of the check that its model lines up with "
+        + "the camera view, so placing is locked. Scan the room again."
+
+    public static let choiceNotSavedMessage = "The choice could not be saved, so placing stays locked. "
+        + "Free up storage space and try again."
+
+    /// Why nothing may be placed in a scanned room, nil when placing is allowed.
+    /// Placing needs verdict aligned, or insufficientData that the user acknowledged, or suspect
+    /// that the user overrode. A room without the document never allows placing.
+    public static func placementBlockMessage(for document: ScanAlignmentDocument?) -> String? {
+        guard let document else { return alignmentMissingMessage }
+        guard !document.allowsPlacement else { return nil }
+        switch document.result.verdict {
+        case .suspect:
+            return alignmentSuspectMessage
+        case .insufficientData, .aligned:
+            return alignmentUncheckedMessage
+        }
+    }
+
+    /// The same after the user chose "Continue Anyway" or "Continue". The choice only counts
+    /// once it is in the file: a choice that could not be saved would be gone after a restart,
+    /// and an export would not show it.
+    public static func placementBlockMessage(afterChoosing document: ScanAlignmentDocument, wasSaved: Bool) -> String? {
+        if let message = placementBlockMessage(for: document) {
+            return message
+        }
+        return wasSaved ? nil : choiceNotSavedMessage
     }
 
     public static let modelFileMissingNote = "The 3D model file for this room is missing. Export needs it. "

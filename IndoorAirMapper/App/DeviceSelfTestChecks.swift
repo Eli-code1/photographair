@@ -37,57 +37,69 @@ extension DeviceSelfTest {
             + "cameraAfter=\(SelfTestText.describe(after.cameraPosition)) motionProof=\(motionProof)")
         let frameState = environment.arSessionManager.worldFrameState
         emit("worldFrameState=\(frameState) placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
-        let preserved = frameState == .held && trackingContinued && motionProof != "failed"
+        // The origin counts as preserved only when the marker is on it as exactly as can be
+        // measured. An offset that was left uncorrected is an origin that moved.
+        let markerOffset = Self.markerDeviation(in: session)
+        let markerOnOrigin = markerOffset?.isWithinMeasurementFloor ?? false
+        emit("markerAfterScan positionMillimeters=\(markerOffset.map { String(format: "%.2f", $0.positionMeters * 1000) } ?? "none") "
+            + "yawDegrees=\(markerOffset.map { String(format: "%.4f", $0.yawDegrees) } ?? "none") onOrigin=\(markerOnOrigin)")
+        let preserved = frameState == .held && trackingContinued && markerOnOrigin && motionProof != "failed"
             && (motionProof == "passed" || probeKept)
         emit("sessionStillRunningAfterScan=\(stillRunning) worldOriginPreserved=\(preserved) "
             + "proofStrength=\(motionProof == "passed" ? "direct" : "indirect")")
+        await reportMarkerReadings(session: session)
     }
 
     /// Compares the verdict the app stored for the scan with the self test's own measurement.
     ///
-    /// The app's verdict comes from `ScanAlignmentCheck` with hits taken right after the scan.
-    /// The self test repeats the check with hits taken DURING the capture and with fresh hits,
-    /// and it measures the rotation: the hits are turned about the vertical axis in steps of one
-    /// degree, and the angle at which most hits lie on scanned surfaces is reported. About 0
-    /// degrees means the room model lines up. Works on an iPad that nobody moves.
+    /// The app's verdict comes from `ScanAlignmentCheck` with the samples it took during the
+    /// capture and right after it. The self test evaluates the samples of the capture and fresh
+    /// samples separately, and it measures the rotation: the samples are turned about the
+    /// vertical axis in steps of one degree, and the angle at which most of them lie on scanned
+    /// walls is reported. About 0 degrees means the room model lines up.
     func reportAlignment(of scan: FinishedScan, completion: ScanFlowModel.ScanCompletion) async {
-        let appVerdict = completion.alignment.map {
-            "\($0.verdict.rawValue) agreeing=\($0.agreeingCount)/\($0.sampleCount) "
-                + "medianMeters=\(SelfTestText.describe($0.medianDistanceMeters.map { Float($0) }))"
-        } ?? "notChecked"
-        emit("scanAlignment appVerdict=\(appVerdict) placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
-        if completion.blocksPlacement {
-            // What the "Continue Anyway" button does.
-            await scan.model.continueAnyway()
-            let url = await store.artifactURL(.scanAlignment, projectID: scan.projectID, roomID: scan.model.roomID)
-            let stored = url.flatMap { try? Data(contentsOf: $0) }
-                .flatMap { try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: $0) }
-            emit("continueAnyway storedUserOverride=\(stored.map { String($0.userOverride) } ?? "unreadable") "
-                + "placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
+        let manager = environment.arSessionManager
+        if let document = completion.alignment {
+            emit("scanAlignment appVerdict=\(document.result.verdict.rawValue) "
+                + "agreeing=\(document.result.agreeingCount)/\(document.result.sampleCount) "
+                + "ignoredSamples=\(document.result.ignoredSampleCount) "
+                + "medianMeters=\(SelfTestText.describe(document.result.medianDistanceMeters.map { Float($0) })) "
+                + "notChecked=\(document.notChecked?.rawValue ?? "no") "
+                + "placementLocked=\(completion.placementBlockMessage != nil) placementAllowed=\(manager.isPlacementAllowed)")
+        } else {
+            emit("scanAlignment appVerdict=notSaved placementLocked=\(completion.placementBlockMessage != nil) "
+                + "placementAllowed=\(manager.isPlacementAllowed)")
         }
 
         let loaded = try? await store.loadGeometry(projectID: scan.projectID, roomID: scan.model.roomID)
-        guard let geometry = loaded, !geometry.surfaces.isEmpty else {
-            emit("scanAlignment selfTest skipped reason=noSurfacesInScan")
-            return
+        if let geometry = loaded {
+            let samples = [
+                ("duringCapture", scan.endState.samplesDuringCapture),
+                ("afterSwitch", gate.samples(gridSide: ScanAlignmentGate.fullGridSide)),
+            ]
+            for (name, taken) in samples {
+                let result = ScanAlignmentCheck.evaluate(samples: taken, geometry: geometry)
+                let rotation = Self.bestRotation(of: taken, onto: geometry)
+                emit("scanAlignment selfTest when=\(name) verdict=\(result.verdict.rawValue) "
+                    + "agreeing=\(result.agreeingCount)/\(result.sampleCount) ignoredSamples=\(result.ignoredSampleCount) "
+                    + "medianMeters=\(SelfTestText.describe(result.medianDistanceMeters.map { Float($0) })) "
+                    + "measuredRotationDegrees=\(rotation.degrees) agreeingAtThatRotation=\(rotation.agreeing)")
+            }
         }
-        let samples = [
-            ("duringCapture", scan.endState.hitsDuringCapture),
-            ("afterSwitch", ScanFlowModel.sampleHits(using: environment.raycaster)),
-        ]
-        for (name, hits) in samples {
-            let result = ScanAlignmentCheck.evaluate(hits: hits, geometry: geometry)
-            let rotation = Self.bestRotation(of: hits, onto: geometry)
-            emit("scanAlignment selfTest when=\(name) verdict=\(result.verdict.rawValue) "
-                + "agreeing=\(result.agreeingCount)/\(result.sampleCount) "
-                + "medianMeters=\(SelfTestText.describe(result.medianDistanceMeters.map { Float($0) })) "
-                + "measuredRotationDegrees=\(rotation.degrees) agreeingAtThatRotation=\(rotation.agreeing)")
+
+        if completion.placementBlockMessage != nil, completion.alignment != nil {
+            // What "Continue Anyway" and "Continue" do.
+            let unlocked = await scan.model.recordChoiceToContinue()
+            let stored = await gate.storedDocument(projectID: scan.projectID, roomID: scan.model.roomID)
+            emit("choiceToContinue unlocked=\(unlocked) storedUserOverride=\(stored.map { String($0.userOverride) } ?? "unreadable") "
+                + "storedAcknowledgedUnchecked=\(stored.map { String($0.acknowledgedUnchecked) } ?? "unreadable") "
+                + "placementAllowed=\(manager.isPlacementAllowed)")
         }
     }
 
-    /// The turn about the vertical axis (through the world origin) that puts most hits on scanned surfaces.
+    /// The turn about the vertical axis (through the world origin) that puts most samples on scanned walls.
     /// Ties go to the smallest turn, so a scan that lines up reports 0.
-    private static func bestRotation(of hits: [SIMD3<Float>], onto geometry: RoomGeometry) -> (degrees: Int, agreeing: Int) {
+    private static func bestRotation(of samples: [ScanAlignmentSample], onto geometry: RoomGeometry) -> (degrees: Int, agreeing: Int) {
         var best = (degrees: 0, agreeing: -1)
         var candidates: [Int] = [0]
         for step in 1...180 {
@@ -96,12 +108,55 @@ extension DeviceSelfTest {
         }
         for degrees in candidates {
             let rotation = simd_quatf(angle: Float(degrees) * .pi / 180, axis: SIMD3(0, 1, 0))
-            let agreeing = ScanAlignmentCheck.evaluate(hits: hits.map { rotation.act($0) }, geometry: geometry).agreeingCount
+            let turned = samples.map {
+                ScanAlignmentSample(position: rotation.act($0.position), normal: $0.normal.map { rotation.act($0) })
+            }
+            let agreeing = ScanAlignmentCheck.evaluate(samples: turned, geometry: geometry).agreeingCount
             if agreeing > best.agreeing {
                 best = (degrees, agreeing)
             }
         }
         return best
+    }
+
+    /// Prints where the frame marker is, reading after reading. The numbers are the noise of
+    /// the marker while the frame is held: position in millimeters and turn about the vertical
+    /// axis in degrees. They are what the limits in `WorldFrameConstants` must be judged by.
+    /// Returns the largest values seen, nil when the marker could not be read at all.
+    @discardableResult
+    func reportMarkerReadings(session: ARSession, count: Int = 40) async -> WorldFrameDeviation? {
+        var largest: WorldFrameDeviation?
+        var lastTimestamp: TimeInterval = 0
+        var readings = 0
+        let deadline = Date().addingTimeInterval(15)
+        while readings < count, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard let frame = session.currentFrame, frame.timestamp > lastTimestamp else { continue }
+            lastTimestamp = frame.timestamp
+            let tracking = SelfTestText.describe(frame.camera.trackingState)
+            guard let marker = frame.anchors.first(where: { $0.name == ARSessionManager.markerName }),
+                  let deviation = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: marker.transform) else {
+                emit("markerReading n=\(readings) marker=missing tracking=\(tracking)")
+                readings += 1
+                continue
+            }
+            readings += 1
+            emit("markerReading n=\(readings) positionMillimeters=\(String(format: "%.2f", deviation.positionMeters * 1000)) "
+                + "yawDegrees=\(String(format: "%.4f", deviation.yawDegrees)) tracking=\(tracking) "
+                + "frameState=\(environment.arSessionManager.worldFrameState.rawValue)")
+            largest = WorldFrameDeviation(
+                positionMeters: max(largest?.positionMeters ?? 0, deviation.positionMeters),
+                yawDegrees: max(largest?.yawDegrees ?? 0, deviation.yawDegrees)
+            )
+        }
+        if let largest {
+            emit("markerNoise readings=\(readings) largestPositionMillimeters=\(String(format: "%.2f", largest.positionMeters * 1000)) "
+                + "largestYawDegrees=\(String(format: "%.4f", largest.yawDegrees)) "
+                + "withinMeasurementFloor=\(largest.isWithinMeasurementFloor) aboveHeldTrigger=\(largest.isAboveHeldTrigger)")
+        } else {
+            emit("markerNoise readings=0")
+        }
+        return largest
     }
 
     /// Scene reconstruction needs a few seconds before the first mesh anchors appear.
@@ -178,6 +233,14 @@ extension DeviceSelfTest {
     }
 
     // MARK: - Evidence
+
+    static func markerDeviation(in session: ARSession) -> WorldFrameDeviation? {
+        guard let frame = session.currentFrame,
+              let marker = frame.anchors.first(where: { $0.name == ARSessionManager.markerName }) else {
+            return nil
+        }
+        return WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: marker.transform)
+    }
 
     /// How far the probe anchor moved as seen from the camera. On an iPad that is not being moved
     /// this is zero when the anchor kept its place in the real room.

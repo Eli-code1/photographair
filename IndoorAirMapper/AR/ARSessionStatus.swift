@@ -25,12 +25,7 @@ struct ARSessionStatus: Equatable {
     }
 
     var trackingMessage: String? {
-        switch trackingQuality {
-        case .limited, .notAvailable:
-            return PlacementError.trackingTooPoor.errorDescription
-        case .normal, .unknown:
-            return nil
-        }
+        trackingCondition.userMessage
     }
 
     @MainActor

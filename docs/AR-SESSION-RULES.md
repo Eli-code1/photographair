@@ -37,18 +37,49 @@ model after every scan and blocks placing when they do not agree).
 
    `RaycastService` already refuses to raycast while `isPlacementAllowed` is false. The room
    check is the caller's job.
-5. **Record the tracking quality** at the moment of placement in the provenance of the annotation.
+5. **Before the user may place anything in a room**, after `waitForWorldFrame()` returned true,
+   call `ScanAlignmentGate(store:sessionManager:sampler:).prepareForPlacement(projectID:roomID:)`.
+   It reads `scan-alignment.json`, runs the alignment check if it could not run after the scan,
+   and locks or unlocks placing. It returns the text to show when placing is locked. A room
+   without `scan-alignment.json` never allows placing.
+6. **Record the tracking quality** at the moment of placement in the provenance of the annotation.
    `RaycastHit.trackingQuality` has it. Placing is allowed while tracking is `normal` and while it
    is limited for lack of visual features (recorded as `limited`). It is not allowed while
    tracking is initializing, relocalizing, limited by fast motion, or not available.
-6. **The HVAC pipeline skips frames** while `isPlacementAllowed` is false. Observations from such
+7. **The HVAC pipeline skips frames** while `isPlacementAllowed` is false. Observations from such
    frames would be in an unknown frame.
-7. **Never rely on `ARSessionDelegate` callbacks.** RoomPlan may own the delegate during a scan.
+8. **Never rely on `ARSessionDelegate` callbacks.** RoomPlan may own the delegate during a scan.
    Read `session.currentFrame` on a timer, use the frame inside one function, and never keep an
    `ARFrame`.
-8. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
-9. **A room is never scanned again in place once it has annotations.** `ScanFlowView` enforces
+9. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
+10. **A room is never scanned again in place once it has annotations.** `ScanFlowView` enforces
    this (`ScanRules.canRescanInPlace`). Do not work around it.
+
+## Position accuracy
+
+This is the text that `ScanAccuracyNotes.exportReadmeSection()` returns for the README of an
+export. A package test compares the two, so change the constants, not this text.
+
+```
+Position accuracy
+
+Positions of samplers, vents, measurements, and reference points were determined by LiDAR raycasts in the coordinate frame of the room scan. They are estimates, not survey measurements.
+
+While annotations are placed, the app keeps the coordinate frame on the frame of the scan. It corrects the frame when it is off by more than 3 cm or 0.5 degrees about the vertical axis. Smaller differences are not corrected. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
+
+After every scan the app checks whether the room model lines up with positions from the camera: raycast samples on walls must lie within 10 cm of a wall, door, window, or opening of the room model, and at least 30 percent of them must. The result is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
+
+verdict "aligned": the room model and the positions line up.
+verdict "suspect" with userOverride true: the check failed and the user continued anyway. Positions may not line up with the room model.
+verdict "insufficientData" with acknowledgedUnchecked true: the check could not be made and the user continued. Whether positions line up with the room model is not known.
+```
+
+The limits are in `WorldFrameConstants` (frame monitor) and `ScanAlignmentConstants` (alignment
+check). While the frame is being put back after a configuration change or after the app came back
+to the foreground, every offset of the marker above 1 mm or 0.05 degrees is corrected. While the
+frame is held, only an offset above the trigger (3 cm or 0.5 degrees) starts a correction, so
+ordinary refinement of anchors by ARKit does not make positions jitter. More than 5 corrections
+within 10 seconds count as a lost frame.
 
 ## What to show the user
 
@@ -58,7 +89,8 @@ model after every scan and blocks placing when they do not agree).
 | `worldFrameState == .restoring` | The frame is being verified (after a configuration change or after the app came back to the foreground). Usually under one second | Disable placing, no message needed |
 | `worldFrameState == .lost` | The frame could not be verified | Show `ARSessionManager.worldFrameLostMessage`. Calling `runAnnotationConfiguration()` again starts a new attempt |
 | `worldFrameState == .notEstablished` or `activeRoomID != roomID` | This session has no scan of this room (for example after the app was restarted) | Placing in AR is not possible. Editing typed positions in the review screen still is |
-| `placementBlockMessage != nil` | The room model may not line up with the camera view and the user has not chosen "Continue Anyway" | Show the message. Read `scan-alignment.json` (`ScanAlignmentDocument.blocksPlacement`) when the room is opened later |
+| `placementBlockMessage != nil` | The room model may not line up with the camera view, or could not be checked, and the user has not chosen to continue. Or the room has no `scan-alignment.json` | Show the message. Offer what the scan completion screen offers: scan again, or continue (`ScanAlignmentGate.recordChoice`, which writes the choice into the file first) |
+| `trackingMessage` is the "limited quality" text | Tracking is limited for lack of visual features. Placing is allowed | Show the message, allow placing, record the quality as `limited` |
 | `trackingMessage != nil` | Tracking is reduced | Show the message (spec section 137) |
 
 ## Files
