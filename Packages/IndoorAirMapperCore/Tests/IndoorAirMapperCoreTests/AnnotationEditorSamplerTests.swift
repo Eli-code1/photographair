@@ -11,6 +11,24 @@ final class AnnotationEditorSamplerTests: XCTestCase {
         return values
     }
 
+    func testAddSamplerStoresBlankOptionalFieldsAsNil() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        var values = SamplerFormValues()
+        values.samplerID = "AE-104"
+        values.samplerType = "   "
+        values.cartridgeID = ""
+        values.notes = "  "
+
+        let sampler = try await editor.addSampler(values: values, transform: .identity, surfaceNormal: nil, provenance: Support.manualProvenance, now: Support.date)
+
+        XCTAssertNil(sampler.samplerType)
+        XCTAssertNil(sampler.cartridgeID)
+        XCTAssertNil(sampler.notes)
+    }
+
     func testAddSamplerPersistsSoANewEditorLoadsAnEqualTransform() async throws {
         let store = InMemoryProjectStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
