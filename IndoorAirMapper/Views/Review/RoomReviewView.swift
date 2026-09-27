@@ -58,6 +58,17 @@ private struct ReviewContent: View {
     @Bindable var model: RoomReviewModel
     @Binding var segment: ReviewSegment
 
+    /// Below this width a side panel would squeeze the model, so the panel goes underneath instead.
+    private static let stackedLayoutMaximumWidth: CGFloat = 1000
+    private static let sidePanelMaximumWidth: CGFloat = 420
+
+    private var scene: some View {
+        ZStack {
+            ReviewSceneView(model: model)
+            ReviewSceneOverlay(model: model)
+        }
+    }
+
     private var segments: [ReviewSegment] {
         ReviewSegment.allCases.filter { $0 != .airflow || model.isAirflowAvailable }
     }
@@ -75,14 +86,23 @@ private struct ReviewContent: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
 
-            HStack(spacing: 0) {
-                ZStack {
-                    ReviewSceneView(model: model)
-                    ReviewSceneOverlay(model: model)
+            GeometryReader { geometry in
+                if geometry.size.width < Self.stackedLayoutMaximumWidth {
+                    // Portrait: the model gets the full width and most of the height.
+                    VStack(spacing: 0) {
+                        scene
+                            .frame(height: geometry.size.height * 0.6)
+                        Divider()
+                        sidePanel
+                    }
+                } else {
+                    HStack(spacing: 0) {
+                        scene
+                        Divider()
+                        sidePanel
+                            .frame(width: min(geometry.size.width * 0.34, Self.sidePanelMaximumWidth))
+                    }
                 }
-                Divider()
-                sidePanel
-                    .frame(width: 380)
             }
         }
         .alert(ReviewAirflowText.disclaimerTitle, isPresented: $model.isShowingAirflowDisclaimer) {
@@ -129,6 +149,16 @@ private struct ReviewSceneOverlay: View {
             }
             if model.isCategoryVisible("airflow") {
                 ReviewAirflowLegend()
+            }
+            // Shown over the model, so it is visible on every segment, and only while airflow is on.
+            if model.airflowStatus == .failed {
+                Label(ReviewAirflowText.failureNote, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .padding(10)
+                    .frame(maxWidth: 340, alignment: .leading)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("review.airflowFailureNote")
             }
             Spacer()
             HStack(spacing: 10) {

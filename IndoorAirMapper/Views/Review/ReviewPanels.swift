@@ -24,25 +24,19 @@ struct ReviewRoomPanel: View {
             }
             Section("Annotations") {
                 LabeledContent("Samplers", value: "\(model.annotations.samplers.count)")
+                    .accessibilityIdentifier("review.samplerCount")
                 LabeledContent("HVAC features", value: "\(model.annotations.hvac.count)")
             }
             let pairs = DerivedMetrics.supplyToReturnDistances(annotations: model.annotations)
             if !pairs.isEmpty {
                 Section("Supply to return") {
                     ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
-                        LabeledContent("\(ventName(pair.supplyID)) to \(ventName(pair.returnID))", value: ReviewInspectorFormatter.distance(pair.meters))
+                        LabeledContent("\(ReviewInspectorFormatter.ventName(pair.supplyID, in: model.annotations.hvac)) to \(ReviewInspectorFormatter.ventName(pair.returnID, in: model.annotations.hvac))", value: ReviewInspectorFormatter.distance(pair.meters))
                     }
                 }
             }
         }
         .accessibilityIdentifier("review.roomPanel")
-    }
-
-    private func ventName(_ id: UUID) -> String {
-        guard let hvac = model.annotations.hvac.first(where: { $0.id == id }) else { return "Vent" }
-        let sameType = model.annotations.hvac.filter { $0.type == hvac.type }
-        let number = (sameType.firstIndex(where: { $0.id == id }) ?? 0) + 1
-        return "\(ReviewInspectorFormatter.title(for: hvac.type)) \(number)"
     }
 }
 
@@ -84,7 +78,7 @@ struct ReviewHVACListPanel: View {
                     model.selection = .hvac(hvac.id)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(ReviewInspectorFormatter.title(for: hvac.type)).font(.headline)
+                        Text(ReviewInspectorFormatter.ventName(hvac.id, in: model.annotations.hvac)).font(.headline)
                         Text(ReviewInspectorFormatter.position(hvac.transform.position))
                             .font(.callout)
                             .foregroundStyle(.secondary)
@@ -122,13 +116,9 @@ struct ReviewAirflowPanel: View {
             switch model.airflowStatus {
             case .computing:
                 ProgressView("Estimating")
-            case .failed:
-                Text(ReviewAirflowText.failureNote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("review.airflowFailureNote")
             case .shown where model.hasNoAirflowVents:
                 Text(ReviewAirflowText.noVentsNote).foregroundStyle(.secondary)
-            case .shown, .off:
+            case .shown, .off, .failed:
                 EmptyView()
             }
         }

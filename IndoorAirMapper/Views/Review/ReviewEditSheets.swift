@@ -54,6 +54,7 @@ struct ReviewSamplerEditSheet: View {
                     TextField("Cartridge ID", text: $values.cartridgeID)
                     TextField("Notes", text: $values.notes, axis: .vertical)
                         .lineLimit(2...6)
+                        .accessibilityIdentifier("review.edit.notes")
                 } header: {
                     Text("Air sampler")
                 } footer: {
@@ -184,9 +185,9 @@ private struct ReviewPositionSection: View {
 
     var body: some View {
         Section {
-            axisField("X", text: $position.xText)
-            axisField("Y (height)", text: $position.yText)
-            axisField("Z", text: $position.zText)
+            axisField("X", text: $position.xText, identifier: "review.edit.x")
+            axisField("Y (height)", text: $position.yText, identifier: "review.edit.y")
+            axisField("Z", text: $position.zText, identifier: "review.edit.z")
         } header: {
             Text("Position in meters")
         } footer: {
@@ -200,11 +201,12 @@ private struct ReviewPositionSection: View {
         }
     }
 
-    private func axisField(_ label: String, text: Binding<String>) -> some View {
+    private func axisField(_ label: String, text: Binding<String>, identifier: String) -> some View {
         LabeledContent(label) {
             TextField(label, text: text)
                 .keyboardType(.numbersAndPunctuation)
                 .multilineTextAlignment(.trailing)
+                .accessibilityIdentifier(identifier)
         }
     }
 }

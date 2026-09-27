@@ -36,7 +36,7 @@ enum ReviewAirflowStatus: Equatable {
     private(set) var sceneRevision = 0
 
     var flags: FeatureFlags
-    var camera = OrbitCamera(target: .zero, distance: 8, azimuthRadians: .pi / 4, elevationRadians: .pi / 6)
+    private(set) var camera = ReviewCameraFraming.defaultCamera
     var visibility = ReviewLayerVisibility()
     var selection: ReviewSelection?
     var isShowingAirflowDisclaimer = false
@@ -113,29 +113,94 @@ enum ReviewAirflowStatus: Equatable {
 
     // MARK: Camera
 
-    /// `OrbitCamera` frames with 1.5 times the box diagonal so the whole box is always in view for
-    /// any field of view. With the review's 60 degree horizontal view that leaves the room small in
-    /// the middle, so the review moves in to fill the view while keeping every wall on screen.
-    private static let framingZoom: Float = 0.7
+    enum FramingMode { case perspective, top }
 
-    func resetCamera() {
-        guard let bounds = ReviewSceneBounds.bounds(geometry: geometry, annotations: annotations) else { return }
-        camera = OrbitCamera.framing(boundsMin: bounds.min, boundsMax: bounds.max)
-        camera.zoom(scale: Self.framingZoom)
+    /// The render camera's vertical field of view. The framing and tap math use the same value.
+    static let verticalFOVDegrees: Float = 50
+    static var verticalFOVRadians: Float { verticalFOVDegrees * .pi / 180 }
+
+    /// Size of the 3D view in points, reported by the view whenever it changes.
+    private(set) var viewportSize: CGSize = .zero
+    /// True from a Reset or Top until the person moves the camera, so a rotation re-frames only a
+    /// camera nobody has touched.
+    private(set) var isCameraFramed = true
+    private var framingMode: FramingMode = .perspective
+
+    var viewportAspect: Float {
+        guard viewportSize.width > 0, viewportSize.height > 0 else { return 1 }
+        return Float(viewportSize.width / viewportSize.height)
     }
 
-    func showTopView() {
-        guard let bounds = ReviewSceneBounds.bounds(geometry: geometry, annotations: annotations) else { return }
-        camera = OrbitCamera.topView(boundsMin: bounds.min, boundsMax: bounds.max)
-        camera.zoom(scale: Self.framingZoom)
+    func updateViewport(_ size: CGSize) {
+        guard size != viewportSize, size.width > 0, size.height > 0 else { return }
+        viewportSize = size
+        if isCameraFramed { frame(framingMode) }
     }
 
-    /// Perspective keeps the current target and zoom and only restores the three-quarter angles.
+    func resetCamera() { frame(.perspective) }
+    func showTopView() { frame(.top) }
+
+    /// Back to the three-quarter angles. A camera nobody moved is re-framed; a moved one keeps its
+    /// target and zoom so the person does not lose their place.
     func showPerspective() {
-        guard let bounds = ReviewSceneBounds.bounds(geometry: geometry, annotations: annotations) else { return }
-        let framing = OrbitCamera.framing(boundsMin: bounds.min, boundsMax: bounds.max)
-        camera.azimuthRadians = framing.azimuthRadians
-        camera.elevationRadians = framing.elevationRadians
+        if isCameraFramed {
+            frame(.perspective)
+            return
+        }
+        let framed = framedCamera(.perspective)
+        camera.azimuthRadians = framed.azimuthRadians
+        camera.elevationRadians = framed.elevationRadians
+    }
+
+    func orbit(deltaAzimuth: Float, deltaElevation: Float) {
+        camera.orbit(deltaAzimuth: deltaAzimuth, deltaElevation: deltaElevation)
+        isCameraFramed = false
+    }
+
+    func pan(deltaRight: Float, deltaUp: Float) {
+        camera.pan(deltaRight: deltaRight, deltaUp: deltaUp)
+        isCameraFramed = false
+    }
+
+    func zoom(scale: Float) {
+        camera.zoom(scale: scale)
+        isCameraFramed = false
+    }
+
+    /// Normalized viewport point (-1...1, y up) of a world point, or nil when behind the camera.
+    func project(_ point: SIMD3<Float>) -> SIMD2<Float>? {
+        ReviewCameraFraming.project(point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians)
+    }
+
+    func ray(throughNormalized point: SIMD2<Float>) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {
+        ReviewCameraFraming.ray(throughNormalized: point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians)
+    }
+
+    /// Camera state as text, exposed as the scene's accessibility value so UI tests can check gestures.
+    var cameraDescription: String {
+        String(
+            format: "az=%.1f el=%.1f dist=%.2f tx=%.2f ty=%.2f tz=%.2f",
+            locale: Locale(identifier: "en_US_POSIX"),
+            camera.azimuthRadians * 180 / .pi, camera.elevationRadians * 180 / .pi, camera.distance,
+            camera.target.x, camera.target.y, camera.target.z
+        )
+    }
+
+    private func frame(_ mode: FramingMode) {
+        framingMode = mode
+        camera = framedCamera(mode)
+        isCameraFramed = true
+    }
+
+    private func framedCamera(_ mode: FramingMode) -> OrbitCamera {
+        guard let bounds = ReviewSceneBounds.bounds(geometry: geometry, annotations: annotations) else { return ReviewCameraFraming.defaultCamera }
+        return ReviewCameraFraming.camera(
+            boundsMin: bounds.min,
+            boundsMax: bounds.max,
+            viewportAspect: viewportAspect,
+            verticalFOVRadians: Self.verticalFOVRadians,
+            topView: mode == .top
+        )
     }
 
     // MARK: Selection
@@ -205,6 +270,8 @@ enum ReviewAirflowStatus: Equatable {
         case .failure(let error):
             // Airflow fails, airflow hides; the rest of the review keeps working (spec §134).
             AppLog.airflow.error("Airflow estimate failed: \(error.localizedDescription, privacy: .public)")
+            // Never keep an estimate that no longer matches the vents, in airflow.json or in exports.
+            airflowDocument.estimate = nil
             airflowStatus = .failed
         }
         sceneRevision += 1
@@ -246,15 +313,16 @@ enum ReviewAirflowStatus: Equatable {
     }
 
     func deleteSelection() async {
+        let deleted: Bool
         switch selection {
         case .sampler(let id):
-            _ = await performEdit { try await editor.deleteSampler(id: id) }
+            deleted = await performEdit { try await editor.deleteSampler(id: id) }
         case .hvac(let id):
-            _ = await performEdit(affectsAirflow: true) { try await editor.deleteHVAC(id: id) }
+            deleted = await performEdit(affectsAirflow: true) { try await editor.deleteHVAC(id: id) }
         case nil:
             return
         }
-        selection = nil
+        if deleted { selection = nil }
     }
 
     /// Runs one edit, then refreshes from what the editor actually saved. A failed save leaves the

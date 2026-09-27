@@ -22,7 +22,16 @@ enum LaunchArgument {
 
     // MARK: - Task 11 additions
     /// A settable service rather than a hard-coded call, so a test or preview can swap the estimator (spec §85).
-    @ObservationIgnored var airflowEstimator: any AirflowEstimating = QualitativeAirflowEstimator()
+    @ObservationIgnored var airflowEstimator: any AirflowEstimating = AppEnvironment.makeAirflowEstimator(arguments: ProcessInfo.processInfo.arguments)
+
+    /// `-forceAirflowFailure` (DEBUG builds only) swaps in an estimator that always throws, so UI
+    /// tests can check that a failed estimate hides airflow and leaves the review working (spec §134).
+    private static func makeAirflowEstimator(arguments: [String]) -> any AirflowEstimating {
+        #if DEBUG
+        if arguments.contains(FailingAirflowEstimator.launchArgument) { return FailingAirflowEstimator() }
+        #endif
+        return QualitativeAirflowEstimator()
+    }
     // MARK: - End Task 11 additions
 
     /// Nil for test environments, so toggling a flag in a UI test never changes the real settings.

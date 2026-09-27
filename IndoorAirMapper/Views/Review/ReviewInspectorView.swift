@@ -11,10 +11,15 @@ struct ReviewInspectorView: View {
 
     var body: some View {
         List {
+            // Actions first, so they stay on screen when the panel is short (portrait layout).
             Section {
-                ForEach(rows) { row in
-                    LabeledContent(row.label, value: row.value)
+                HStack(spacing: 12) {
+                    Button("Edit", systemImage: "pencil") { isEditing = true }
+                        .accessibilityIdentifier("review.inspector.edit")
+                    Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+                        .accessibilityIdentifier("review.inspector.delete")
                 }
+                .buttonStyle(.bordered)
             } header: {
                 HStack {
                     Text(title).font(.title3.bold()).foregroundStyle(.primary).textCase(nil)
@@ -25,10 +30,9 @@ struct ReviewInspectorView: View {
                 }
             }
             Section {
-                Button("Edit", systemImage: "pencil") { isEditing = true }
-                    .accessibilityIdentifier("review.inspector.edit")
-                Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
-                    .accessibilityIdentifier("review.inspector.delete")
+                ForEach(rows) { row in
+                    LabeledContent(row.label, value: row.value)
+                }
             }
         }
         .accessibilityIdentifier("review.inspector")
@@ -40,7 +44,10 @@ struct ReviewInspectorView: View {
             }
         }
         .confirmationDialog("Delete \(title)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { Task { await model.deleteSelection() } }
+            Button(model.selectedSampler != nil ? "Delete Sampler" : "Delete HVAC Feature", role: .destructive) {
+                Task { await model.deleteSelection() }
+            }
+            .accessibilityIdentifier("review.inspector.confirmDelete")
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes it from the saved room. It cannot be undone.")
