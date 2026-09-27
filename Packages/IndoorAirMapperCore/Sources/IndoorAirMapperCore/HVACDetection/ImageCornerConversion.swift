@@ -1,0 +1,75 @@
+import CoreGraphics
+
+/// Moves rectangle corners from Vision's image coordinates to the coordinates ARKit raycasts use.
+///
+/// Vision reports normalized points with the origin at the BOTTOM left of the image. ARKit's
+/// `ARFrame.raycastQuery(from:)` takes normalized points in the captured image with the origin at
+/// the TOP left. The captured image is in the sensor's native landscape orientation and is given
+/// to Vision with orientation `.up`, so the only difference is the direction of y. If the image
+/// were ever passed to Vision rotated, this mapping would be wrong, and the device self test's
+/// center raycast check (corner mapping proof) would show it as a large distance.
+public enum ImageCornerConversion {
+    /// Vision corners may lie a little outside the image. Anything beyond this is not a rectangle
+    /// Vision actually saw, so it is refused instead of clamped into a made-up shape.
+    public static let outsideImageTolerance: CGFloat = 0.02
+
+    public static func imagePoint(fromVision point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x, y: 1 - point.y)
+    }
+
+    /// Vision's corner names already mean the visual corners of the upright image, so each corner
+    /// keeps its role and only y changes. Returns nil for non-finite or far out of image corners.
+    public static func candidate(
+        visionTopLeft: CGPoint,
+        visionTopRight: CGPoint,
+        visionBottomRight: CGPoint,
+        visionBottomLeft: CGPoint,
+        confidence: Float
+    ) -> HVACImageCandidate? {
+        let corners = [visionTopLeft, visionTopRight, visionBottomRight, visionBottomLeft].map(imagePoint(fromVision:))
+        let range = -outsideImageTolerance...(1 + outsideImageTolerance)
+        guard confidence.isFinite, corners.allSatisfy({ range.contains($0.x) && range.contains($0.y) }) else {
+            // NaN fails every range check, so non-finite corners are refused here too.
+            return nil
+        }
+        return HVACImageCandidate(
+            topLeft: corners[0],
+            topRight: corners[1],
+            bottomRight: corners[2],
+            bottomLeft: corners[3],
+            visionConfidence: confidence
+        )
+    }
+
+    /// Top left, top right, bottom right, bottom left: the order `WorldRectangleEstimator` expects.
+    public static func corners(of candidate: HVACImageCandidate) -> [CGPoint] {
+        [candidate.topLeft, candidate.topRight, candidate.bottomRight, candidate.bottomLeft]
+    }
+
+    /// Where the diagonals cross. A perspective projection keeps straight lines straight, so this is
+    /// the image of the real rectangle's center, which the mean of the four image corners is not.
+    /// Nil when the diagonals are parallel or the corners coincide.
+    public static func center(of candidate: HVACImageCandidate) -> CGPoint? {
+        let p = candidate.topLeft
+        let r = CGPoint(x: candidate.bottomRight.x - p.x, y: candidate.bottomRight.y - p.y)
+        let q = candidate.topRight
+        let s = CGPoint(x: candidate.bottomLeft.x - q.x, y: candidate.bottomLeft.y - q.y)
+        let denominator = r.x * s.y - r.y * s.x
+        guard denominator.isFinite, abs(denominator) > 1e-12 else { return nil }
+        let t = ((q.x - p.x) * s.y - (q.y - p.y) * s.x) / denominator
+        let center = CGPoint(x: p.x + t * r.x, y: p.y + t * r.y)
+        guard center.x.isFinite, center.y.isFinite else { return nil }
+        return center
+    }
+
+    /// Normalized x, y, width, height of the axis aligned box around the corners, the form
+    /// `HVACTrainingSample.boundingBox` stores.
+    public static func boundingBox(of candidate: HVACImageCandidate) -> [Double] {
+        let corners = corners(of: candidate)
+        let xs = corners.map { Double($0.x) }
+        let ys = corners.map { Double($0.y) }
+        let minX = xs.min() ?? 0
+        let minY = ys.min() ?? 0
+        return [minX, minY, (xs.max() ?? 0) - minX, (ys.max() ?? 0) - minY]
+    }
+}
