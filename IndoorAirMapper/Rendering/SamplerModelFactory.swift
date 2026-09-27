@@ -85,13 +85,15 @@ enum SamplerModelFactory {
     private static func mesh(for shape: SamplerPartShape) -> MeshResource? {
         switch shape {
         case let .box(size, cornerRadius):
-            return .generateBox(size: size, cornerRadius: cornerRadius)
+            // RealityKit's rounded box is about 13,000 triangles; this one is under 600.
+            guard cornerRadius > 0 else { return .generateBox(size: size) }
+            return roundedBox(size: size, radius: min(cornerRadius, size.min() / 2), bandSteps: 3)
         case let .cylinder(radius, height):
-            return .generateCylinder(height: height, radius: radius)
+            return cylinder(radius: radius, height: height, segments: 32)
         case let .sphere(radius):
             return .generateSphere(radius: radius)
         case let .ring(innerRadius, outerRadius, thickness):
-            let segments = 48
+            let segments = 32
             return extrudedBand(
                 outer: circle(radius: outerRadius, segments: segments),
                 inner: circle(radius: innerRadius, segments: segments),
@@ -104,6 +106,89 @@ enum SamplerModelFactory {
                 thickness: thickness
             )
         }
+    }
+
+    /// A box with every edge and corner rounded. Each face is a grid whose lines bunch up in the
+    /// rounded band; each grid point is pushed out from the inner box by `radius`, which gives the
+    /// exact rounded surface and its normal.
+    private static func roundedBox(size: SIMD3<Float>, radius: Float, bandSteps: Int) -> MeshResource? {
+        let half = size / 2
+        let inner = half - radius
+        func samples(_ axis: Int) -> [Float] {
+            let band = (1...bandSteps).map { radius * tan(Float($0) / Float(bandSteps) * .pi / 4) }
+            return band.reversed().map { -inner[axis] - $0 } + [-inner[axis], inner[axis]] + band.map { inner[axis] + $0 }
+        }
+        var positions: [SIMD3<Float>] = []
+        var normals: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+        for axis in 0..<3 {
+            let u = (axis + 1) % 3, v = (axis + 2) % 3
+            let us = samples(u), vs = samples(v)
+            for sign in [Float(-1), 1] {
+                let base = UInt32(positions.count)
+                for vValue in vs {
+                    for uValue in us {
+                        var point = SIMD3<Float>(repeating: 0)
+                        point[axis] = sign * half[axis]
+                        point[u] = uValue
+                        point[v] = vValue
+                        let core = simd_clamp(point, -inner, inner)
+                        let normal = simd_normalize(point - core)
+                        positions.append(core + normal * radius)
+                        normals.append(normal)
+                    }
+                }
+                let columns = UInt32(us.count)
+                for row in 0..<UInt32(vs.count - 1) {
+                    for column in 0..<(columns - 1) {
+                        let a = base + row * columns + column
+                        let b = a + 1, c = a + columns + 1, d = a + columns
+                        indices += sign > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]
+                    }
+                }
+            }
+        }
+        return mesh(positions: positions, normals: normals, indices: indices, name: "roundedBox")
+    }
+
+    /// Axis along +Y, centered on the origin, with flat caps.
+    private static func cylinder(radius: Float, height: Float, segments: Int) -> MeshResource? {
+        let top = height / 2
+        var positions: [SIMD3<Float>] = []
+        var normals: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+        let ring = circle(radius: radius, segments: segments)
+        for index in 0..<segments {
+            let next = (index + 1) % segments
+            let p0 = ring[index], p1 = ring[next]
+            let base = UInt32(positions.count)
+            positions += [SIMD3(p0.x, -top, p0.y), SIMD3(p1.x, -top, p1.y), SIMD3(p1.x, top, p1.y), SIMD3(p0.x, top, p0.y)]
+            let n0 = simd_normalize(SIMD3(p0.x, 0, p0.y)), n1 = simd_normalize(SIMD3(p1.x, 0, p1.y))
+            normals += [n0, n1, n1, n0]
+            indices += [base, base + 2, base + 1, base, base + 3, base + 2]
+        }
+        for (y, normal) in [(top, SIMD3<Float>(0, 1, 0)), (-top, SIMD3<Float>(0, -1, 0))] {
+            let center = UInt32(positions.count)
+            positions.append(SIMD3(0, y, 0))
+            normals.append(normal)
+            for point in ring {
+                positions.append(SIMD3(point.x, y, point.y))
+                normals.append(normal)
+            }
+            for index in 0..<UInt32(segments) {
+                let a = center + 1 + index, b = center + 1 + (index + 1) % UInt32(segments)
+                indices += y > 0 ? [center, b, a] : [center, a, b]
+            }
+        }
+        return mesh(positions: positions, normals: normals, indices: indices, name: "cylinder")
+    }
+
+    private static func mesh(positions: [SIMD3<Float>], normals: [SIMD3<Float>], indices: [UInt32], name: String) -> MeshResource? {
+        var descriptor = MeshDescriptor(name: name)
+        descriptor.positions = MeshBuffers.Positions(positions)
+        descriptor.normals = MeshBuffers.Normals(normals)
+        descriptor.primitives = .triangles(indices)
+        return try? MeshResource.generate(from: [descriptor])
     }
 
     private static func circle(radius: Float, segments: Int) -> [SIMD2<Float>] {
@@ -122,7 +207,7 @@ enum SamplerModelFactory {
         let arcCenterY = -height / 2 + width / 2
         var points: [SIMD2<Float>] = []
         let straight = 6
-        let arc = 36
+        let arc = 24
         for index in 0..<straight {  // top, right to left
             let t = Float(index) / Float(straight)
             points.append(SIMD2(half - 2 * half * t, top))
@@ -169,11 +254,7 @@ enum SamplerModelFactory {
             quad(SIMD3(i0, front), SIMD3(i1, front), SIMD3(i1, -front), SIMD3(i0, -front), normal: -edgeNormal(from: i0, to: i1))
         }
 
-        var descriptor = MeshDescriptor(name: "band")
-        descriptor.positions = MeshBuffers.Positions(positions)
-        descriptor.normals = MeshBuffers.Normals(normals)
-        descriptor.primitives = .triangles(indices)
-        return try? MeshResource.generate(from: [descriptor])
+        return mesh(positions: positions, normals: normals, indices: indices, name: "band")
     }
 
     /// Outward normal of a counter-clockwise outline edge.

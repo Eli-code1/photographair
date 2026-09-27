@@ -94,7 +94,7 @@ private struct SamplerPreviewStage: View {
             content.camera = .virtual
             let camera = PerspectiveCamera()
             camera.camera.fieldOfViewInDegrees = 35
-            camera.look(at: SIMD3<Float>(0, 0, 0), from: SIMD3<Float>(0, 0.18, 0.62), relativeTo: nil)
+            camera.look(at: SIMD3<Float>(0, 0, 0), from: SIMD3<Float>(0, 0.25, 0.85), relativeTo: nil)
             content.add(camera)
 
             for (from, intensity) in [(SIMD3<Float>(1, 2, 2), Float(2800)), (SIMD3<Float>(-2, 1, 1), 1400), (SIMD3<Float>(0, 1, -2), 900)] {
