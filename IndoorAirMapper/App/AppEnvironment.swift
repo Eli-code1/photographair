@@ -43,13 +43,29 @@ enum LaunchArgument {
     /// Nil for test environments, so toggling a flag in a UI test never changes the real settings.
     @ObservationIgnored private var featureFlagStorage: FeatureFlagStorage?
 
+    // MARK: - Task 14 additions
+    let exportService: any ProjectExporting
+
+    /// `<Caches>/Exports`, shared by `live()` and the in-memory UI-testing environment so a produced
+    /// archive always lands in the same place regardless of which store backs the app.
+    private static func exportsDirectory() -> URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+        return caches.appendingPathComponent("Exports", isDirectory: true)
+    }
+
+    private static func currentAppVersion() -> String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+    }
+    // MARK: - End Task 14 additions
+
     init(
         projectStore: any ProjectStoring,
         featureFlags: FeatureFlags,
         isLiDARSupported: Bool,
         storageWarning: String? = nil,
         developerDiagnostics: Bool = false,
-        diagnostics: DiagnosticsModel = DiagnosticsModel()
+        diagnostics: DiagnosticsModel = DiagnosticsModel(),
+        exportService: (any ProjectExporting)? = nil
     ) {
         self.projectStore = projectStore
         self.featureFlags = featureFlags
@@ -57,6 +73,13 @@ enum LaunchArgument {
         self.storageWarning = storageWarning
         self.developerDiagnostics = developerDiagnostics
         self.diagnostics = diagnostics
+        // The export service must read from the same store the screens write to. Building it here
+        // by default makes it impossible to pair an environment with an exporter over another store.
+        self.exportService = exportService ?? ExportService(
+            store: projectStore,
+            outputDirectory: Self.exportsDirectory(),
+            appVersion: Self.currentAppVersion()
+        )
     }
 
     static func live() -> AppEnvironment {
