@@ -336,6 +336,64 @@ class ProjectStoringConformanceTests: XCTestCase {
         }
     }
 
+    func testDeletingGeometryRemovesIt() async throws {
+        let store = try makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        try await store.saveGeometry(try PersistenceFixtures.geometry(), projectID: project.id, roomID: room.id)
+
+        try await store.deleteGeometry(projectID: project.id, roomID: room.id)
+
+        let geometry = try await store.loadGeometry(projectID: project.id, roomID: room.id)
+        XCTAssertNil(geometry)
+        let loadedRoom = try await store.loadRoom(projectID: project.id, roomID: room.id)
+        XCTAssertEqual(loadedRoom.id, room.id)
+    }
+
+    func testDeletingWhatDoesNotExistIsNotAnError() async throws {
+        let store = try makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+
+        try await store.deleteGeometry(projectID: project.id, roomID: room.id)
+        for kind in RoomArtifact.allCases {
+            try await store.deleteArtifact(kind, projectID: project.id, roomID: room.id)
+        }
+    }
+
+    func testDeletingAnArtifactLeavesTheOthers() async throws {
+        let store = try makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        for kind in RoomArtifact.allCases {
+            try await store.saveArtifact(Data([7]), kind: kind, projectID: project.id, roomID: room.id)
+        }
+
+        try await store.deleteArtifact(.usdz, projectID: project.id, roomID: room.id)
+
+        let deleted = await store.artifactURL(.usdz, projectID: project.id, roomID: room.id)
+        XCTAssertNil(deleted)
+        // Only a store with disk backing can hand out URLs, so the others are checked only there.
+        if await store.roomDirectoryURL(projectID: project.id, roomID: room.id) != nil {
+            for kind in RoomArtifact.allCases where kind != .usdz {
+                let url = await store.artifactURL(kind, projectID: project.id, roomID: room.id)
+                XCTAssertNotNil(url, kind.fileName)
+            }
+        }
+        // Saving again after a delete works.
+        try await store.saveArtifact(Data([8]), kind: .usdz, projectID: project.id, roomID: room.id)
+    }
+
+    func testDeletingInAnUnknownRoomThrowsRoomNotFound() async throws {
+        let store = try makeStore()
+        let (project, _) = try await makeProjectAndRoom(store)
+        let unknown = UUID()
+
+        await assertPersistenceError({ $0 == .roomNotFound(unknown) }) {
+            try await store.deleteArtifact(.usdz, projectID: project.id, roomID: unknown)
+        }
+        await assertPersistenceError({ $0 == .roomNotFound(unknown) }) {
+            try await store.deleteGeometry(projectID: project.id, roomID: unknown)
+        }
+    }
+
     func testEveryArtifactKindCanBeSaved() async throws {
         let store = try makeStore()
         let (project, room) = try await makeProjectAndRoom(store)

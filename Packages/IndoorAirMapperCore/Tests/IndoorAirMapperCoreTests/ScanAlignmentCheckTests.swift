@@ -157,8 +157,40 @@ final class ScanAlignmentCheckTests: XCTestCase {
 
         XCTAssertEqual(decoded, document)
         XCTAssertEqual(json["schemaVersion"] as? Int, 1)
-        XCTAssertEqual(Set(json.keys), ["schemaVersion", "roomID", "checkedAt", "result"])
+        XCTAssertEqual(Set(json.keys), ["schemaVersion", "roomID", "checkedAt", "result", "userOverride"])
         XCTAssertEqual((json["result"] as? [String: Any])?["verdict"] as? String, "suspect")
+        XCTAssertEqual(json["userOverride"] as? Bool, false)
+    }
+
+    func testDocumentRecordsThatTheUserContinuedAnyway() throws {
+        let result = ScanAlignmentResult(sampleCount: 20, agreeingCount: 3, medianDistanceMeters: 1.25, verdict: .suspect)
+        let document = ScanAlignmentDocument(roomID: UUID(), checkedAt: now, result: result, userOverride: true)
+
+        let data = try JSONCoding.encoder().encode(document)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        XCTAssertEqual(json["userOverride"] as? Bool, true)
+        XCTAssertEqual(try JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data), document)
+    }
+
+    func testADocumentWithoutTheOverrideFieldDecodesAsNotOverridden() throws {
+        let json = """
+        {"schemaVersion":1,"roomID":"\(UUID().uuidString)","checkedAt":"2026-09-27T12:00:00Z",
+         "result":{"sampleCount":9,"agreeingCount":9,"medianDistanceMeters":0.01,"verdict":"aligned"}}
+        """
+        let document = try JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: Data(json.utf8))
+        XCTAssertFalse(document.userOverride)
+    }
+
+    func testPlacementIsBlockedOnlyForASuspectScanThatWasNotOverridden() {
+        func document(_ verdict: ScanAlignmentVerdict, userOverride: Bool) -> ScanAlignmentDocument {
+            let result = ScanAlignmentResult(sampleCount: 20, agreeingCount: 3, medianDistanceMeters: 1, verdict: verdict)
+            return ScanAlignmentDocument(roomID: UUID(), checkedAt: now, result: result, userOverride: userOverride)
+        }
+        XCTAssertTrue(document(.suspect, userOverride: false).blocksPlacement)
+        XCTAssertFalse(document(.suspect, userOverride: true).blocksPlacement)
+        XCTAssertFalse(document(.aligned, userOverride: false).blocksPlacement)
+        XCTAssertFalse(document(.insufficientData, userOverride: false).blocksPlacement)
     }
 
     func testScanAlignmentArtifactFileName() {

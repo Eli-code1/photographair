@@ -181,6 +181,14 @@ public actor InMemoryProjectStore: ProjectStoring {
         try updateRoom(projectID: projectID, roomID: roomID) { $0.artifacts[kind] = data }
     }
 
+    public func deleteArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {
+        try updateRoom(projectID: projectID, roomID: roomID) { $0.artifacts[kind] = nil }
+    }
+
+    public func deleteGeometry(projectID: UUID, roomID: UUID) async throws {
+        try updateRoom(projectID: projectID, roomID: roomID) { $0.geometry = nil }
+    }
+
     public func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL? {
         nil
     }

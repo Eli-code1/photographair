@@ -149,6 +149,28 @@ final class ProjectStoreTests: ProjectStoreTestCase {
         }
     }
 
+    func testDeletedScanFilesLeaveTheDiskAndTheManifest() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        try await store.saveGeometry(try PersistenceFixtures.geometry(), projectID: project.id, roomID: room.id)
+        try await store.saveArtifact(Data([1]), kind: .usdz, projectID: project.id, roomID: room.id)
+        try await store.saveArtifact(Data([2]), kind: .capturedRoom, projectID: project.id, roomID: room.id)
+
+        try await store.deleteArtifact(.usdz, projectID: project.id, roomID: room.id)
+        try await store.deleteGeometry(projectID: project.id, roomID: room.id)
+
+        let p = project.id.uuidString
+        let r = "rooms/\(room.id.uuidString)"
+        XCTAssertEqual(allFiles(under: projectsFolder), [
+            "\(p)/manifest.json",
+            "\(p)/project.json",
+            "\(p)/\(r)/captured-room.json",
+            "\(p)/\(r)/room.json",
+        ])
+        let manifest = try FileStore().read(ProjectManifest.self, from: projectFolder(project.id).appendingPathComponent("manifest.json"))
+        XCTAssertEqual(manifest.rooms.first?.files, ["captured-room.json", "room.json"])
+    }
+
     func testManifestListsRoomsAndFilesAndIsRewrittenOnSave() async throws {
         let store = makeStore()
         let (project, createdRoom) = try await makeProjectAndRoom(store)

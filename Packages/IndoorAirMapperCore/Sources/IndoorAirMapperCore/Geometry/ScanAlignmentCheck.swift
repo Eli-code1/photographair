@@ -46,12 +46,41 @@ public struct ScanAlignmentDocument: Codable, Equatable, Sendable {
     public var roomID: UUID
     public var checkedAt: Date
     public var result: ScanAlignmentResult
+    /// True when the verdict was `suspect` and the user chose "Continue Anyway". Annotations of
+    /// such a room may not line up with the room model, and readers of an export must be able to see that.
+    public var userOverride: Bool
 
-    public init(schemaVersion: Int = SchemaVersion.current, roomID: UUID, checkedAt: Date, result: ScanAlignmentResult) {
+    public init(
+        schemaVersion: Int = SchemaVersion.current,
+        roomID: UUID,
+        checkedAt: Date,
+        result: ScanAlignmentResult,
+        userOverride: Bool = false
+    ) {
         self.schemaVersion = schemaVersion
         self.roomID = roomID
         self.checkedAt = checkedAt
         self.result = result
+        self.userOverride = userOverride
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, roomID, checkedAt, result, userOverride
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        roomID = try container.decode(UUID.self, forKey: .roomID)
+        checkedAt = try container.decode(Date.self, forKey: .checkedAt)
+        result = try container.decode(ScanAlignmentResult.self, forKey: .result)
+        userOverride = try container.decodeIfPresent(Bool.self, forKey: .userOverride) ?? false
+    }
+
+    /// Nothing may be placed in a room whose model may not line up, until the user scans again
+    /// or explicitly chooses to continue.
+    public var blocksPlacement: Bool {
+        result.verdict == .suspect && !userOverride
     }
 }
 
