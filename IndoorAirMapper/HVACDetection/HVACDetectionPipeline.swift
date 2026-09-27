@@ -54,6 +54,8 @@ final class HVACDetectionPipeline {
         var tracker: HVACCandidateTracker
         /// Candidates from hvac-candidates.json that this session's tracker did not find itself.
         var carried: [HVACCandidate]
+        /// Thumbnail info of carried candidates, from the same file. Their images stay on disk.
+        var carriedThumbnails: [HVACCandidateThumbnailInfo] = []
 
         var published: [HVACCandidate] { carried + tracker.stableCandidates }
     }
@@ -67,6 +69,12 @@ final class HVACDetectionPipeline {
     @ObservationIgnored var memory: [UUID: RoomMemory] = [:]
     /// Crops of the current room only. Empty unless training data capture is on.
     @ObservationIgnored var crops = HVACCandidateCropCache<HVACTrainingCrop>()
+    /// Thumbnails of the current room's tracked candidates, one each, always kept (Task 18). Small
+    /// encoded JPEGs only: the frame and its pixel buffer are released as before (spec §150).
+    @ObservationIgnored var thumbnails = HVACCandidateCropCache<HVACCandidateThumbnail>()
+    /// Vision confidence of the thumbnail last written to disk per candidate, so an unchanged
+    /// thumbnail is not written again with every list save.
+    @ObservationIgnored var writtenThumbnailQuality: [UUID: Float] = [:]
     @ObservationIgnored var saveSchedule = HVACCandidateSaveSchedule()
     @ObservationIgnored var saveTask: Task<Void, Never>?
     @ObservationIgnored private var timerTask: Task<Void, Never>?
@@ -127,6 +135,8 @@ final class HVACDetectionPipeline {
         stop()
         if currentRoom?.roomID != room.roomID || isNewScan {
             crops.removeAll()
+            thumbnails.removeAll()
+            writtenThumbnailQuality = [:]
         }
         currentRoom = room
         lastError = nil
@@ -176,13 +186,13 @@ final class HVACDetectionPipeline {
             lastError = HVACCandidateText.detectionPausedMessage
             return false
         }
-        let carried = carryFileCandidates ? ((try? await loadSavedCandidates(of: room)) ?? []) : []
+        let saved = carryFileCandidates ? (try? await loadSavedDocument(of: room)) ?? nil : nil
         guard generation == runGeneration else { return false }
         let tracker = HVACCandidateTracker(
             rejected: annotations.rejectedHVACCandidates,
             suppressedCenters: annotations.hvac.map(\.transform.position)
         )
-        memory[room.roomID] = RoomMemory(tracker: tracker, carried: carried)
+        memory[room.roomID] = RoomMemory(tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [])
         stableCandidates = memory[room.roomID]?.published ?? []
         return true
     }
@@ -244,10 +254,15 @@ final class HVACDetectionPipeline {
         let timestamp = frame.timestamp
         let detector = detector
         let keepsCrops = featureFlags().hvacTrainingDataCapture
+        let camera = frame.camera.transform
+        let orientation = HVACThumbnailOrientation.upright(
+            cameraRightInWorld: SIMD3<Float>(camera.columns.0.x, camera.columns.0.y, camera.columns.0.z),
+            cameraUpInWorld: SIMD3<Float>(camera.columns.1.x, camera.columns.1.y, camera.columns.1.z)
+        )
         let runGeneration = generation
         Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
-                try await HVACFrameAnalysis.analyze(pixelBuffer: handoff.pixelBuffer, detector: detector, keepsCrops: keepsCrops)
+                try await HVACFrameAnalysis.analyze(pixelBuffer: handoff.pixelBuffer, detector: detector, keepsCrops: keepsCrops, orientation: orientation)
             }.result
             self?.handle(outcome, generation: runGeneration, cameraPosition: cameraPosition, timestamp: timestamp)
         }
@@ -270,6 +285,7 @@ final class HVACDetectionPipeline {
             return
         }
         stats.detectionMilliseconds.add(result.detectionMilliseconds)
+        stats.thumbnailMilliseconds.add(result.thumbnailMilliseconds)
         stats.rectanglesDetected += result.rectangles.count
         if result.ranOnMainThread { stats.detectionsOnMainThread += 1 }
 
@@ -290,10 +306,16 @@ final class HVACDetectionPipeline {
             if let crop = rectangle.crop {
                 crops.store(crop, observationCenter: observation.center, candidates: roomMemory.tracker.candidates)
             }
+            if let thumbnail = rectangle.thumbnail {
+                thumbnails.storeBest(thumbnail, quality: thumbnail.visionConfidence, observationCenter: observation.center, candidates: roomMemory.tracker.candidates)
+            }
         }
         stats.raycastMilliseconds.add(Self.milliseconds(since: raycastStart))
         roomMemory.tracker.pruneStale(now: timestamp)
-        crops.retainOnly(candidateIDs: Set(roomMemory.tracker.candidates.map(\.id)))
+        let trackedIDs = Set(roomMemory.tracker.candidates.map(\.id))
+        crops.retainOnly(candidateIDs: trackedIDs)
+        // Pruned and capped-away candidates lose their thumbnail at once.
+        thumbnails.retainOnly(candidateIDs: trackedIDs)
         memory[room.roomID] = roomMemory
         publish(for: room)
     }

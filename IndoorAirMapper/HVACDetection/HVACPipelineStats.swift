@@ -17,6 +17,7 @@ struct HVACPipelineStats: Equatable {
     var detectionsOnMainThread = 0
     var detectionMilliseconds = RunningSummary()
     var raycastMilliseconds = RunningSummary()
+    var thumbnailMilliseconds = RunningSummary()
     /// Distance between a raycast through the rectangle's image center and the center computed from
     /// the four corner hits. Recorded only while `recordsCenterCheck` is on (device self test).
     var centerCheckMeters = RunningSummary()

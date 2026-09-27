@@ -1,3 +1,4 @@
+import CoreImage
 import CoreVideo
 import Foundation
 import IndoorAirMapperCore
@@ -9,15 +10,41 @@ struct HVACTrainingCrop: Sendable {
     var boundingBox: [Double]
 }
 
+/// A small JPEG of what the camera saw around a candidate, for the review screen (Task 18).
+/// It is a camera image of the room: kept on the iPad only, never exported, never logged.
+struct HVACCandidateThumbnail: Sendable {
+    var jpeg: Data
+    /// Top left, top right, bottom right, bottom left of the rectangle, normalized in the thumbnail.
+    var corners: [CGPoint]
+    var orientation: HVACThumbnailOrientation
+    var pixelWidth: Int
+    var pixelHeight: Int
+    var visionConfidence: Float
+
+    func info(candidateID: UUID) -> HVACCandidateThumbnailInfo {
+        HVACCandidateThumbnailInfo(
+            candidateID: candidateID,
+            corners: corners.map(HVACThumbnailPoint.init),
+            orientation: orientation,
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
+            visionConfidence: visionConfidence
+        )
+    }
+}
+
 struct AnalyzedRectangle: Sendable {
     var candidate: HVACImageCandidate
     /// Nil unless training data capture is on.
     var crop: HVACTrainingCrop?
+    /// Nil when this frame had better rectangles to encode, or the encoding failed.
+    var thumbnail: HVACCandidateThumbnail?
 }
 
 struct HVACFrameAnalysisResult: Sendable {
     var rectangles: [AnalyzedRectangle]
     var detectionMilliseconds: Double
+    var thumbnailMilliseconds: Double
     /// Evidence for spec §45 that Vision did not run on the main thread.
     var ranOnMainThread: Bool
 }
@@ -27,19 +54,76 @@ enum HVACFrameAnalysis {
     /// Owns `pixelBuffer` for the whole call: Vision reads it, then the luminance inside each
     /// rectangle is sampled while the base address is locked. Only small value types come back,
     /// so the buffer is released when this returns and no camera image outlives the call (spec §150).
-    static func analyze(pixelBuffer: CVPixelBuffer, detector: any HVACDetecting, keepsCrops: Bool) async throws -> HVACFrameAnalysisResult {
+    static func analyze(
+        pixelBuffer: CVPixelBuffer,
+        detector: any HVACDetecting,
+        keepsCrops: Bool,
+        orientation: HVACThumbnailOrientation
+    ) async throws -> HVACFrameAnalysisResult {
         let ranOnMainThread = pthread_main_np() != 0
         let started = ContinuousClock.now
         // The captured image is in the sensor's native landscape orientation, and ARKit's
         // normalized image points are in that same orientation, so Vision gets it unrotated.
         let candidates = try await detector.detect(pixelBuffer: pixelBuffer, orientation: .up)
         let elapsed = ContinuousClock.now - started
-        let milliseconds = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+        let milliseconds = Self.milliseconds(elapsed)
+        let rectangles = sampleLuminance(of: pixelBuffer, for: candidates, keepsCrops: keepsCrops)
+        let thumbnailStart = ContinuousClock.now
+        let withThumbnails = addThumbnails(to: rectangles, from: pixelBuffer, orientation: orientation)
         return HVACFrameAnalysisResult(
-            rectangles: sampleLuminance(of: pixelBuffer, for: candidates, keepsCrops: keepsCrops),
+            rectangles: withThumbnails,
             detectionMilliseconds: milliseconds,
+            thumbnailMilliseconds: Self.milliseconds(ContinuousClock.now - thumbnailStart),
             ranOnMainThread: ranOnMainThread
         )
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
+    }
+
+    /// Created once: a CIContext is expensive to make and safe to use from several threads.
+    private static let imageContext = CIContext(options: [.cacheIntermediates: false])
+
+    /// Encodes a thumbnail for the most confident rectangles of the frame
+    /// (`HVACThumbnailGeometry.maximumEncodesPerFrame`). Which candidate a rectangle belongs to is
+    /// known only after the raycasts on the main actor, so the pipeline keeps a thumbnail only when
+    /// it beats the one its candidate already has; the others are dropped with the frame.
+    private static func addThumbnails(to rectangles: [AnalyzedRectangle], from pixelBuffer: CVPixelBuffer, orientation: HVACThumbnailOrientation) -> [AnalyzedRectangle] {
+        guard !rectangles.isEmpty, let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return rectangles }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let image = CIImage(cvPixelBuffer: pixelBuffer)
+        let chosen = Set(rectangles.indices.sorted { rectangles[$0].candidate.visionConfidence > rectangles[$1].candidate.visionConfidence }
+            .prefix(HVACThumbnailGeometry.maximumEncodesPerFrame))
+        var result = rectangles
+        for index in chosen {
+            let candidate = rectangles[index].candidate
+            guard let crop = HVACThumbnailGeometry.crop(for: candidate, imageWidth: width, imageHeight: height) else { continue }
+            // Core Image puts the origin at the bottom left; the crop is normalized from the top left.
+            let rect = CGRect(
+                x: crop.cropRect.minX * CGFloat(width),
+                y: (1 - crop.cropRect.maxY) * CGFloat(height),
+                width: crop.cropRect.width * CGFloat(width),
+                height: crop.cropRect.height * CGFloat(height)
+            )
+            guard rect.width >= 1, rect.height >= 1 else { continue }
+            let scale = CGFloat(crop.outputWidth) / rect.width
+            let scaled = image.cropped(to: rect)
+                .transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+                .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            let options = [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.7]
+            guard let jpeg = imageContext.jpegRepresentation(of: scaled, colorSpace: colorSpace, options: options) else { continue }
+            result[index].thumbnail = HVACCandidateThumbnail(
+                jpeg: jpeg,
+                corners: crop.corners,
+                orientation: orientation,
+                pixelWidth: crop.outputWidth,
+                pixelHeight: crop.outputHeight,
+                visionConfidence: candidate.visionConfidence
+            )
+        }
+        return result
     }
 
     /// ARKit delivers bi-planar YCbCr. Plane 0 is full resolution luminance, the only part the
@@ -48,7 +132,7 @@ enum HVACFrameAnalysis {
         guard !candidates.isEmpty else { return [] }
         guard CVPixelBufferIsPlanar(pixelBuffer), CVPixelBufferGetPlaneCount(pixelBuffer) >= 1,
               CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else {
-            return candidates.map { AnalyzedRectangle(candidate: $0, crop: nil) }
+            return candidates.map { AnalyzedRectangle(candidate: $0, crop: nil, thumbnail: nil) }
         }
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
 
@@ -56,7 +140,7 @@ enum HVACFrameAnalysis {
         let height = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
         let bytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
         guard let base = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0), width > 0, height > 0 else {
-            return candidates.map { AnalyzedRectangle(candidate: $0, crop: nil) }
+            return candidates.map { AnalyzedRectangle(candidate: $0, crop: nil, thumbnail: nil) }
         }
         let plane = UnsafeBufferPointer(start: base.assumingMemoryBound(to: UInt8.self), count: bytesPerRow * height)
 
@@ -65,12 +149,12 @@ enum HVACFrameAnalysis {
                 plane: plane, width: width, height: height, bytesPerRow: bytesPerRow,
                 quadrilateral: ImageCornerConversion.corners(of: candidate)
             ) else {
-                return AnalyzedRectangle(candidate: candidate, crop: nil)
+                return AnalyzedRectangle(candidate: candidate, crop: nil, thumbnail: nil)
             }
             var scored = candidate
             scored.grilleScore = GrilleTextureAnalyzer.score(luminance: samples.values, width: samples.width, height: samples.height)
             let crop = keepsCrops ? HVACTrainingCrop(samples: samples, boundingBox: ImageCornerConversion.boundingBox(of: candidate)) : nil
-            return AnalyzedRectangle(candidate: scored, crop: crop)
+            return AnalyzedRectangle(candidate: scored, crop: crop, thumbnail: nil)
         }
     }
 }
