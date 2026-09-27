@@ -30,8 +30,6 @@ actor FailingProjectStore: ProjectStoring {
         self.wrapped = store
     }
 
-    var saveAnnotationsCalls: Int { saveAnnotationsCallCount }
-
     func setFailSaveAnnotations(_ value: Bool) { failSaveAnnotations = value }
     func setFailSavePhoto(_ value: Bool) { failSavePhoto = value }
     func setFailDeletePhoto(_ value: Bool) { failDeletePhoto = value }
