@@ -217,14 +217,108 @@ final class AnnotateFormsUITests: XCTestCase {
         assertAppAlive()
     }
 
-    func testLostFrameTryAgain() {
-        element("harness.lostFrame").tap()
+    // MARK: Saving is obvious
+
+    /// Written to TEST_RUNNER_ANNOTATE_SCREENSHOT_DIR when that is set, for the report.
+    private func saveScreenshot(_ name: String) {
+        guard let directory = ProcessInfo.processInfo.environment["ANNOTATE_SCREENSHOT_DIR"] else { return }
+        let url = URL(fileURLWithPath: directory).appendingPathComponent(name + ".png")
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
+    }
+
+    private func assertSavedConfirmation(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let confirmation = element("annotate.savedConfirmation")
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5), "no saved confirmation", file: file, line: line)
+        XCTAssertTrue(confirmation.label.contains(text), confirmation.label, file: file, line: line)
+    }
+
+    func testDoneButtonAutosaveNoteAndCounts() {
+        XCTAssertTrue(element("annotate.done").exists)
+        XCTAssertEqual(element("annotate.done").label, "Done")
+        XCTAssertFalse(app.buttons["Close"].exists)
+        XCTAssertEqual(element("annotate.autosaveNote").label, "Everything is saved automatically.")
+        let counts = element("annotate.counts").label
+        XCTAssertTrue(counts.contains("sampler") && counts.contains("vent") && counts.contains("photo"), counts)
+        saveScreenshot("annotate-done-button")
+    }
+
+    func testSavedConfirmationNamesTheSamplerThenGoesAway() {
+        let before = element("annotate.counts").label
+        element("harness.saveSamplerNow").tap()
+        assertSavedConfirmation("Saved: Apollo A-01")
+        saveScreenshot("annotate-saved-confirmation")
+        XCTAssertNotEqual(element("annotate.counts").label, before, "counts did not update")
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element("annotate.savedConfirmation"))
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 8), .completed, "the confirmation did not go away by itself")
+    }
+
+    func testSavedConfirmationAfterEachKindOfSave() {
+        open("harness.hvacForm", field: "annotate.hvac.notes")
+        element("annotate.hvac.save").tap()
+        assertSavedConfirmation("Saved: supply vent")
+        open("harness.referencePointForm", field: "annotate.referencePoint.label")
+        type("Door frame", into: "annotate.referencePoint.label")
+        element("annotate.referencePoint.save").tap()
+        assertSavedConfirmation("Saved: reference point Door frame")
+        open("harness.photoForm", field: "annotate.photo.note")
+        element("annotate.photo.save").tap()
+        assertSavedConfirmation("Saved: photo")
+        open("harness.samplerForm", field: "annotate.sampler.samplerID")
+        type("UI-002", into: "annotate.sampler.samplerID")
+        element("annotate.sampler.save").tap()
+        assertSavedConfirmation("UI-002")
+    }
+
+    func testDoneClosesWithoutPausingTheSession() {
+        element("annotate.done").tap()
+        assertAppAlive()
+        XCTAssertTrue(readout()["events"]?.contains("done") ?? false)
+        XCTAssertEqual(readout()["closeActions"], "stopCandidateDetection")
+        XCTAssertEqual(readout()["sessionPaused"], "false")
+    }
+
+    // MARK: Frame not verified
+
+    func testUnverifiedFrameHidesMarkersDisablesToolsAndStoresNoPhotoPose() {
+        XCTAssertEqual(readout()["markersShown"], "true")
+        XCTAssertEqual(readout()["samplerTool"], "true")
+        element("harness.frameUnverified").tap()
+        let hidden = NSPredicate { _, _ in self.readout()["markersShown"] == "false" }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hidden, object: nil)], timeout: 5), .completed)
+        XCTAssertEqual(readout()["samplerTool"], "false")
+        XCTAssertFalse(element("annotate.tool.sampler").isEnabled)
+        XCTAssertTrue(element("annotate.status").label.contains("Checking the iPad's position"))
+        element("harness.photoForm").tap()
+        XCTAssertTrue(element("annotate.photo.note").waitForExistence(timeout: 10))
+        XCTAssertEqual(readout()["photoPose"], "nil")
+        element("annotate.form.cancel").tap()
+        waitForSheetGone("annotate.photo.note")
+    }
+
+    func testTryAgainCallsPrepareOnceAndMarkersReturn() {
+        let callsBefore = Int(readout()["prepareCalls"] ?? "") ?? -1
+        element("harness.frameUnverified").tap()
         let retry = element("annotate.retryWorldFrame")
         XCTAssertTrue(retry.waitForExistence(timeout: 5))
         retry.tap()
+        let returned = NSPredicate { _, _ in self.readout()["markersShown"] == "true" }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: returned, object: nil)], timeout: 5), .completed, "markers did not come back")
+        XCTAssertEqual(Int(readout()["prepareCalls"] ?? ""), callsBefore + 1)
+        XCTAssertEqual(readout()["samplerTool"], "true")
+    }
+
+    func testVerifyingShowsProgressAndGivingUpOffersTheReview() {
+        element("harness.frameVerifying").tap()
+        XCTAssertTrue(element("annotate.frameProgress").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("annotate.retryWorldFrame").exists)
+        element("harness.frameGaveUp").tap()
+        let review = element("annotate.openReview")
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertEqual(review.label, "Open 3D Review")
+        XCTAssertFalse(element("annotate.retryWorldFrame").exists)
+        review.tap()
         assertAppAlive()
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: retry)
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed)
+        XCTAssertTrue(readout()["events"]?.contains("openReview") ?? false)
     }
 
     func testMessageAlertDismisses() {
