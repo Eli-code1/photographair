@@ -43,6 +43,17 @@ final class ARSessionManager {
     @ObservationIgnored private var hasRunBefore = false
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
     @ObservationIgnored private var lifecycleObservers: [any NSObjectProtocol] = []
+    /// The capture of the room whose frame the session holds, kept alive on purpose.
+    ///
+    /// Measured on an iPad Pro (M4) with iPadOS 26.5: when a RoomCaptureView that was made with
+    /// the shared ARSession is released, the session stops delivering frames within a second.
+    /// No callback reports it, the last frame stays readable with tracking "normal", and a
+    /// camera view opened afterwards is black. So the capture lives as long as the session of
+    /// its room. It is released only where the camera is switched off or reset anyway.
+    @ObservationIgnored private var heldCapture: AnyObject?
+    /// True while the newest frame is older than `FrameLiveness.stalledAfterSeconds` although
+    /// the camera should be on. Kept so a stall is recorded once, not on every reading.
+    @ObservationIgnored private var framesAreStalled = false
 
     // World frame monitoring. The decisions are made by `WorldFrameStateMachine` in the package.
     @ObservationIgnored private var frameMachine = WorldFrameStateMachine()
@@ -113,6 +124,9 @@ final class ARSessionManager {
 
     /// Marks the room that owns the coordinate frame. Call this before RoomPlan starts the session.
     func beginRoom(_ roomID: UUID) {
+        // The capture of the scan before goes first: releasing it stops the session, and the
+        // session is started again right below, by the reset or by RoomPlan.
+        heldCapture = nil
         removeFrameMarker()
         startFreshFrameIfNeeded()
         activeRoomID = roomID
@@ -124,8 +138,15 @@ final class ARSessionManager {
         // RoomPlan starts the session itself, right after this call.
         isRunning = true
         handle(.roomBegan)
+        AppLog.record("ar", "beginRoom room=\(roomID.uuidString) generation=\(scanGeneration) \(sessionDescription)")
         AppLog.ar.info("AR session now holds the coordinate frame of room \(roomID.uuidString, privacy: .public)")
         startMonitoring()
+    }
+
+    /// Keeps `capture` alive until the session of the room ends or the next scan begins.
+    /// Call it right after `beginRoom`, with the object that owns the RoomCaptureView.
+    func holdCapture(_ capture: AnyObject) {
+        heldCapture = capture
     }
 
     /// A new scan defines a new coordinate frame, so this is the one place where the session is
@@ -141,6 +162,7 @@ final class ARSessionManager {
         // the way it left it. After a reset with a newly created configuration, anchors were no
         // longer carried along by the next configuration change, which the frame marker needs.
         session.run(session.configuration ?? ARWorldTrackingConfiguration(), options: [.resetTracking, .removeExistingAnchors])
+        AppLog.record("ar", "session reset for a new scan")
         AppLog.ar.info("AR session reset for a new room scan")
     }
 
@@ -151,6 +173,7 @@ final class ARSessionManager {
         let marker = ARAnchor(name: Self.markerName, transform: matrix_identity_float4x4)
         session.add(anchor: marker)
         frameMarker = marker
+        AppLog.record("ar", "markScanFrame \(sessionDescription)")
     }
 
     /// World tracking with classified scene reconstruction and plane detection, for annotation.
@@ -184,9 +207,11 @@ final class ARSessionManager {
         // that was set with setWorldOrigin is discarded by this call too. Tracking continues and
         // anchors stay in their real place. The monitor puts the origin back onto the marker.
         // Not yet measured: the same with an iPad that was carried during the scan.
+        AppLog.record("ar", "runAnnotationConfiguration before: wasRunning=\(isRunning) \(sessionDescription)")
         session.run(configuration)
         isRunning = true
         hasRunBefore = true
+        framesAreStalled = false
         handle(.configurationChanged(hasMarker: frameMarker != nil))
         startMonitoring()
     }
@@ -234,6 +259,7 @@ final class ARSessionManager {
     func suspendForScreenClose() {
         guard activeRoomID == nil else {
             AppLog.ar.info("A screen was closed. The AR session of the room stays active.")
+            AppLog.record("ar", "screen closed, session kept \(sessionDescription)")
             return
         }
         stopCamera()
@@ -252,7 +278,9 @@ final class ARSessionManager {
     /// Positions from the next session will be in a different frame, so nothing can be placed
     /// in AR for this room any more until it is scanned again.
     func endRoom() {
+        AppLog.record("ar", "endRoom room=\(activeRoomID?.uuidString ?? "none")")
         stopCamera()
+        heldCapture = nil
         removeFrameMarker()
         activeRoomID = nil
         placementBlockMessage = nil
@@ -261,8 +289,10 @@ final class ARSessionManager {
 
     private func stopCamera() {
         guard isRunning || monitorTask != nil else { return }
+        AppLog.record("ar", "stopCamera: session.pause() \(sessionDescription)")
         session.pause()
         isRunning = false
+        framesAreStalled = false
         cameraReference = nil
         handle(.interrupted)
         stopMonitoring()
@@ -300,6 +330,7 @@ final class ARSessionManager {
         // Where the iPad was before the interruption says nothing about where it is afterwards.
         cameraReference = nil
         handle(isActive ? .resumed : .interrupted)
+        AppLog.record("ar", "app became \(isActive ? "active" : "inactive") \(sessionDescription)")
         AppLog.ar.info("App became \(isActive ? "active" : "inactive", privacy: .public), world frame is \(self.worldFrameState.rawValue, privacy: .public)")
     }
 
@@ -326,6 +357,7 @@ final class ARSessionManager {
     /// Returns how long to wait until the next reading.
     private func monitorOnce() -> Duration {
         apply(ARSessionStatus.read(from: session))
+        recordFrameLiveness()
         checkWorldFrame()
         return worldFrameState == .restoring ? ARSessionStatus.restoringInterval : ARSessionStatus.pollingInterval
     }
@@ -352,6 +384,11 @@ final class ARSessionManager {
         let cameraJumped = cameraReference.map {
             CameraJumpCheck.isJump(before: $0.pose, after: camera, seconds: frame.timestamp - $0.time)
         } ?? false
+        if cameraJumped, let reference = cameraReference {
+            let moved = simd_distance(reference.pose.columns.3, camera.columns.3)
+            let seconds = frame.timestamp - reference.time
+            AppLog.record("ar", "camera jump reported: moved \(moved) m in \(seconds) s, marker \(deviation.positionMeters) m off")
+        }
         // Only a pose that is known to be in the frame of the scan may become the reference.
         if !deviation.isAboveHeldTrigger, !cameraJumped {
             cameraReference = (frame.timestamp, camera)
@@ -365,8 +402,41 @@ final class ARSessionManager {
         #endif
         if action == .correctOrigin {
             session.setWorldOrigin(relativeTransform: marker.transform)
+            AppLog.record("ar", "world origin put back: was \(deviation.positionMeters) m and \(deviation.yawDegrees) degrees off")
             AppLog.ar.info("World origin was \(deviation.positionMeters, privacy: .public) m and \(deviation.yawDegrees, privacy: .public) degrees off the scan frame, put back")
         }
+    }
+
+    // MARK: - Flight recorder
+
+    /// Seconds since the newest frame was captured, nil when the session has no frame.
+    /// ARFrame timestamps and `systemUptime` count the same clock.
+    var newestFrameAgeSeconds: TimeInterval? {
+        session.currentFrame.map { ProcessInfo.processInfo.systemUptime - $0.timestamp }
+    }
+
+    /// What the session looks like right now, for the flight recorder.
+    var sessionDescription: String {
+        let age = newestFrameAgeSeconds.map { String(format: "%.2f", $0) } ?? "none"
+        let tracking = session.currentFrame.map { String(describing: ARSessionStatus.condition(of: $0.camera.trackingState)) } ?? "noFrame"
+        let delegate = session.delegate.map { String(describing: type(of: $0)) } ?? "none"
+        let configuration = session.configuration.map { String(describing: type(of: $0)) } ?? "none"
+        return "[isRunning=\(isRunning) frameAge=\(age)s tracking=\(tracking) frame=\(worldFrameState.rawValue) "
+            + "block=\(placementBlockMessage != nil) delegate=\(delegate) configuration=\(configuration)]"
+    }
+
+    /// The camera should be on, so a newest frame that keeps getting older means something
+    /// else stopped the session, or it was interrupted. Recorded when it begins and when it ends.
+    private func recordFrameLiveness() {
+        guard isRunning else { return }
+        let stalled = (newestFrameAgeSeconds ?? .infinity) > FrameLiveness.stalledAfterSeconds
+        guard stalled != framesAreStalled else { return }
+        framesAreStalled = stalled
+        AppLog.record("ar", (stalled ? "FRAMES STALLED " : "frames arrive again ") + sessionDescription)
+    }
+
+    enum FrameLiveness {
+        static let stalledAfterSeconds: TimeInterval = 1
     }
 
     @discardableResult
@@ -374,6 +444,7 @@ final class ARSessionManager {
         let action = frameMachine.handle(event, at: ProcessInfo.processInfo.systemUptime)
         if worldFrameState != frameMachine.state {
             AppLog.ar.info("World frame: \(self.worldFrameState.rawValue, privacy: .public) to \(self.frameMachine.state.rawValue, privacy: .public)")
+            AppLog.record("ar", "world frame \(worldFrameState.rawValue) to \(frameMachine.state.rawValue) on \(String(describing: event).prefix(260))")
             worldFrameState = frameMachine.state
         }
         return action

@@ -67,7 +67,9 @@ final class ScanFlowModel {
     private(set) var roomID: UUID
     let searchesForHVAC: Bool
 
-    private(set) var phase: Phase
+    private(set) var phase: Phase {
+        didSet { AppLog.record("scan", "phase \(String(describing: phase).prefix(24)) \(sessionManager.sessionDescription)") }
+    }
     /// True when the room already has a scan that the new one will replace.
     private(set) var replacesExistingScan = false
     /// When the running capture started. Drives the "Keep scanning" hint.
@@ -242,6 +244,8 @@ final class ScanFlowModel {
             roomSession.handle(.scanOfAnotherRoomBegan, roomID: held)
         }
         sessionManager.beginRoom(roomID)
+        // Releasing the capture view would stop the shared session (see `holdCapture`).
+        sessionManager.holdCapture(captureService)
         // From here on the session belongs to the new capture, not to the scan before it.
         producedScanThatWasNotAccepted = false
         captureService.startCapture()

@@ -200,6 +200,7 @@ final class AnnotateModel {
         } catch {
             message = "The saved annotations could not be read: \(error.localizedDescription) Close and try again."
         }
+        AppLog.record("annotate", "prepare roomActive=\(isRoomActive) \(sessionManager.sessionDescription)")
         guard isRoomActive else { return }
         resumeCandidateDetection()
         startRefreshing()
@@ -211,6 +212,7 @@ final class AnnotateModel {
             continuableVerdict = await continuableDocument()?.result.verdict
         }
         refreshPlacementAllowed()
+        AppLog.record("annotate", "prepared placementAllowed=\(sessionManager.isPlacementAllowed) \(sessionManager.sessionDescription)")
     }
 
     /// Continues automatic HVAC detection for this room without dropping its candidates.
@@ -223,6 +225,7 @@ final class AnnotateModel {
     /// Leaving the screen switches the camera off. The room keeps its coordinate frame, so
     /// "Annotate in AR" can continue it while the app runs.
     func close() {
+        AppLog.record("annotate", "close \(sessionManager.sessionDescription)")
         refreshTask?.cancel()
         refreshTask = nil
         guard isRoomActive else { return }

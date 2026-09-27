@@ -30,6 +30,7 @@ struct AnnotateARView: UIViewRepresentable {
         arView.renderOptions.insert(.disableMotionBlur)
         arView.environment.sceneUnderstanding.options = []
         context.coordinator.attach(to: arView)
+        AppLog.record("annotate", "camera view made \(model.sessionManager.sessionDescription)")
         return arView
     }
 
@@ -39,6 +40,7 @@ struct AnnotateARView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ arView: ARView, coordinator: Coordinator) {
+        AppLog.record("annotate", "camera view removed \(coordinator.model.sessionManager.sessionDescription)")
         coordinator.detach()
     }
 
@@ -54,6 +56,9 @@ struct AnnotateARView: UIViewRepresentable {
         private var renderedPreview: PreviewState?
         private var updateSubscription: (any Cancellable)?
         private var lastLabelUpdate: TimeInterval = 0
+        /// Watches whether the view really shows the camera, for the flight recorder.
+        private var livenessTask: Task<Void, Never>?
+        private var renderedUpdates = 0
 
         /// What the preview shows. Compared, so it is rebuilt only when it changes.
         private struct PreviewState: Equatable {
@@ -78,12 +83,63 @@ struct AnnotateARView: UIViewRepresentable {
             )
             #endif
             updateSubscription = arView.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in
-                MainActor.assumeIsolated { self?.sceneDidUpdate() }
+                MainActor.assumeIsolated {
+                    self?.renderedUpdates += 1
+                    self?.sceneDidUpdate()
+                }
             }
             syncMarkers()
+            startLivenessRecording()
+        }
+
+        /// Records once a second for the first seconds, then every ten seconds: how many times
+        /// the view was drawn, how old the newest camera frame is, and how bright the picture
+        /// on screen is. A black screen shows as brightness near 0.
+        private func startLivenessRecording() {
+            livenessTask = Task { [weak self] in
+                var tick = 0
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(tick < 8 ? 1 : 10))
+                    guard let self, !Task.isCancelled, let arView = self.arView else { return }
+                    tick += 1
+                    let updates = self.renderedUpdates
+                    self.renderedUpdates = 0
+                    let brightness = await Self.brightness(of: arView)
+                    let window = arView.window != nil
+                    let size = "\(Int(arView.bounds.width))x\(Int(arView.bounds.height))"
+                    let text = brightness.map { String(format: "%.3f", $0) } ?? "no picture"
+                    AppLog.record(
+                        "annotate",
+                        "camera view tick=\(tick) drawn=\(updates) brightness=\(text) inWindow=\(window) size=\(size) "
+                            + "sameSession=\(arView.session === self.model.sessionManager.session) \(self.model.sessionManager.sessionDescription)"
+                    )
+                }
+            }
+        }
+
+        /// Mean brightness of what the view shows, 0 (black) to 1 (white).
+        private static func brightness(of arView: ARView) async -> Double? {
+            let image: UIImage? = await withCheckedContinuation { continuation in
+                arView.snapshot(saveToHDR: false) { continuation.resume(returning: $0) }
+            }
+            guard let cgImage = image?.cgImage else { return nil }
+            let side = 16
+            var pixels = [UInt8](repeating: 0, count: side * side * 4)
+            guard let context = CGContext(
+                data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return nil }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+            var sum = 0.0
+            for index in stride(from: 0, to: pixels.count, by: 4) {
+                sum += (Double(pixels[index]) + Double(pixels[index + 1]) + Double(pixels[index + 2])) / 3
+            }
+            return sum / Double(side * side) / 255
         }
 
         func detach() {
+            livenessTask?.cancel()
+            livenessTask = nil
             updateSubscription?.cancel()
             updateSubscription = nil
             arView?.scene.removeAnchor(markerAnchor)
