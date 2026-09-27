@@ -31,7 +31,6 @@ struct RoomDetailView: View {
     var body: some View {
         Form {
             actionsSection
-            RoomSessionSection(roomID: roomID, scanStatus: scanState.status, geometrySource: scanState.source)
             if let values = Binding($values) {
                 RoomMetadataFields(values: values)
             }
@@ -83,6 +82,15 @@ struct RoomDetailView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("room.modelFileMissingNote")
             }
+            // Task 10: whether samplers and vents can be placed in AR, and "End AR Session".
+            RoomSessionRows(
+                roomID: roomID,
+                scanStatus: scanState.status,
+                geometrySource: scanState.source,
+                sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
+                frameIsLost: environment.arSessionManager.worldFrameState == .lost,
+                onEndSession: { RoomSessionController(environment: environment).handle(.endSessionTapped, roomID: roomID) }
+            )
             Button("Scan Room", systemImage: "camera.viewfinder") { open(.scan) }
                 .disabled(!environment.isLiDARSupported)
                 .accessibilityIdentifier("room.scanButton")
