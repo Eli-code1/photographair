@@ -36,3 +36,21 @@ final class ScanAccuracyNotesTests: XCTestCase {
         XCTAssertFalse(text.contains("0,5"))
     }
 }
+
+extension ScanAccuracyNotesTests {
+    /// docs/AR-SESSION-RULES.md shows the same section to developers. It must not drift away
+    /// from what the export tells its readers.
+    func testTheRulesFileContainsTheSameSection() throws {
+        let repository = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let rulesFile = repository.appendingPathComponent("docs/AR-SESSION-RULES.md")
+        guard let rules = try? String(contentsOf: rulesFile, encoding: .utf8) else {
+            throw XCTSkip("docs/AR-SESSION-RULES.md is not next to this package")
+        }
+        func normalized(_ text: String) -> String {
+            text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        XCTAssertTrue(normalized(rules).contains(normalized(ScanAccuracyNotes.exportReadmeSection())))
+    }
+}
