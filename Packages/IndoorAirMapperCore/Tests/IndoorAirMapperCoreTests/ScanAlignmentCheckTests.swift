@@ -1,0 +1,320 @@
+import XCTest
+import simd
+@testable import IndoorAirMapperCore
+
+final class ScanAlignmentCheckTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_790_000_000)
+    private let up = SIMD3<Float>(0, 1, 0)
+
+    private func demoGeometry() -> RoomGeometry {
+        DemoClassroom.make(now: now).geometry
+    }
+
+    /// Samples spread over every wall of the geometry, between 0.6 m and 2.4 m above the floor,
+    /// the way raycasts from a camera at head height would land. The normal is the wall's normal.
+    private func samplesOnWalls(of geometry: RoomGeometry) -> [ScanAlignmentSample] {
+        geometry.surfaces.filter { $0.kind == .wall }.flatMap { wall -> [ScanAlignmentSample] in
+            let matrix = wall.transform.simdMatrix
+            let halfWidth = wall.dimensions.x / 2
+            return [-0.8, -0.3, 0.2, 0.7].flatMap { (along: Float) -> [ScanAlignmentSample] in
+                [-0.3, 0.3].map { (upward: Float) -> ScanAlignmentSample in
+                    let world = matrix * SIMD4<Float>(along * halfWidth, upward * wall.dimensions.y, 0, 1)
+                    return ScanAlignmentSample(position: SIMD3(world.x, world.y, world.z), normal: wall.worldNormal)
+                }
+            }
+        }
+    }
+
+    /// Samples on the floor around the world origin, where a camera that looks down would hit it.
+    private func samplesOnFloor(count: Int = 16) -> [ScanAlignmentSample] {
+        (0..<count).map { index in
+            let angle = Float(index) / Float(count) * 2 * .pi
+            return ScanAlignmentSample(position: SIMD3(cos(angle) * 0.8, 0, sin(angle) * 0.8), normal: up)
+        }
+    }
+
+    /// The same physical situation as a room model that is turned against the camera view.
+    private func turned(_ samples: [ScanAlignmentSample], degrees: Float) -> [ScanAlignmentSample] {
+        let rotation = simd_quatf(angle: degrees * .pi / 180, axis: SIMD3(0, 1, 0))
+        return samples.map { ScanAlignmentSample(position: rotation.act($0.position), normal: $0.normal.map { rotation.act($0) }) }
+    }
+
+    private func inTheAir(count: Int) -> [ScanAlignmentSample] {
+        // The middle of the room at 1.5 m height is far from every wall. The normal is a wall's.
+        Array(repeating: ScanAlignmentSample(position: SIMD3(0, 1.5, 0), normal: SIMD3(1, 0, 0)), count: count)
+    }
+
+    // MARK: - Verdicts
+
+    func testWallSamplesOnAModelThatLinesUpAreAligned() {
+        let geometry = demoGeometry()
+        let samples = samplesOnWalls(of: geometry)
+
+        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+
+        XCTAssertEqual(result.verdict, .aligned)
+        XCTAssertEqual(result.sampleCount, samples.count)
+        XCTAssertEqual(result.agreeingCount, samples.count)
+        XCTAssertEqual(result.ignoredSampleCount, 0)
+        XCTAssertEqual(result.medianDistanceMeters ?? 1, 0, accuracy: 0.001)
+    }
+
+    func testWallSamplesOnAModelTurned78DegreesAreSuspect() {
+        let geometry = demoGeometry()
+        let samples = turned(samplesOnWalls(of: geometry), degrees: 78)
+
+        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+
+        XCTAssertEqual(result.verdict, .suspect)
+        XCTAssertEqual(result.sampleCount, samples.count)
+        XCTAssertLessThan(Double(result.agreeingCount), Double(result.sampleCount) * ScanAlignmentConstants.minimumAgreeingFraction)
+        XCTAssertGreaterThan(result.medianDistanceMeters ?? 0, ScanAlignmentConstants.toleranceMeters)
+    }
+
+    func testFloorOnlySamplesOnAModelTurned78DegreesAreNotEnoughData() {
+        // A turn about the vertical axis hardly moves floor points near the origin, so they
+        // would all "agree" with the floor of a turned model. They must not count.
+        let geometry = demoGeometry()
+        let samples = turned(samplesOnFloor(), degrees: 78)
+
+        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+
+        XCTAssertEqual(result.verdict, .insufficientData)
+        XCTAssertEqual(result.sampleCount, 0)
+        XCTAssertEqual(result.ignoredSampleCount, samples.count)
+    }
+
+    func testMixedSamplesAreJudgedByTheWallSamplesOnly() {
+        let geometry = demoGeometry()
+        let walls = turned(samplesOnWalls(of: geometry), degrees: 78)
+        let floor = turned(samplesOnFloor(count: 100), degrees: 78)
+
+        let result = ScanAlignmentCheck.evaluate(samples: floor + walls, geometry: geometry)
+
+        XCTAssertEqual(result.verdict, .suspect)
+        XCTAssertEqual(result.sampleCount, walls.count)
+        XCTAssertEqual(result.ignoredSampleCount, floor.count)
+    }
+
+    func testWallSamplesAreComparedWithVerticalSurfacesOnly() {
+        // A sample with a wall's normal that lies on the floor of the model is not on a wall of the model.
+        let samples = Array(repeating: ScanAlignmentSample(position: SIMD3(0.5, 0.02, 0.5), normal: SIMD3(0, 0, 1)), count: 8)
+
+        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: demoGeometry())
+
+        XCTAssertEqual(result.sampleCount, 8)
+        XCTAssertEqual(result.agreeingCount, 0)
+        XCTAssertEqual(result.verdict, .suspect)
+    }
+
+    func testSevenWallSamplesAreNotEnoughData() {
+        let geometry = demoGeometry()
+        let samples = Array(samplesOnWalls(of: geometry).prefix(ScanAlignmentConstants.minimumSampleCount - 1))
+
+        let result = ScanAlignmentCheck.evaluate(samples: samples + samplesOnFloor(), geometry: geometry)
+
+        XCTAssertEqual(result.verdict, .insufficientData)
+        XCTAssertEqual(result.sampleCount, 7)
+    }
+
+    func testAModelWithoutVerticalSurfacesIsNotEnoughData() {
+        let samples = samplesOnWalls(of: demoGeometry())
+        var floorOnly = demoGeometry()
+        floorOnly.surfaces.removeAll { $0.kind != .floor }
+        let empty = RoomGeometry(source: .roomPlan, capturedAt: now)
+
+        for geometry in [floorOnly, empty] {
+            let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+            XCTAssertEqual(result.verdict, .insufficientData)
+            XCTAssertEqual(result.agreeingCount, 0)
+            XCTAssertNil(result.medianDistanceMeters)
+        }
+    }
+
+    func testNoSamplesAreNotEnoughData() {
+        let result = ScanAlignmentCheck.evaluate(samples: [], geometry: demoGeometry())
+
+        XCTAssertEqual(result.verdict, .insufficientData)
+        XCTAssertEqual(result.sampleCount, 0)
+        XCTAssertNil(result.medianDistanceMeters)
+    }
+
+    func testSamplesWithoutAUsableNormalOrPositionAreIgnored() {
+        let geometry = demoGeometry()
+        let good = Array(samplesOnWalls(of: geometry).prefix(ScanAlignmentConstants.minimumSampleCount))
+        let position = good[0].position
+        let bad = [
+            ScanAlignmentSample(position: position, normal: nil),
+            ScanAlignmentSample(position: position, normal: SIMD3(0, 0, 0)),
+            ScanAlignmentSample(position: position, normal: SIMD3(.nan, 0, 1)),
+            ScanAlignmentSample(position: SIMD3(.nan, 0, 0), normal: SIMD3(1, 0, 0)),
+            ScanAlignmentSample(position: SIMD3(0, .infinity, 0), normal: SIMD3(1, 0, 0)),
+        ]
+
+        let result = ScanAlignmentCheck.evaluate(samples: bad + good + bad, geometry: geometry)
+
+        XCTAssertEqual(result.sampleCount, good.count)
+        XCTAssertEqual(result.agreeingCount, good.count)
+        XCTAssertEqual(result.ignoredSampleCount, bad.count * 2)
+        XCTAssertEqual(result.verdict, .aligned)
+    }
+
+    func testASampleCountsAsVerticalWithin30DegreesOfHorizontal() {
+        func sample(tiltDegrees: Float) -> ScanAlignmentSample {
+            let tilt = tiltDegrees * .pi / 180
+            return ScanAlignmentSample(position: SIMD3(0, 1, 0), normal: SIMD3(cos(tilt), sin(tilt), 0) * 3)
+        }
+        XCTAssertEqual(sample(tiltDegrees: 0).isOnVerticalSurface, true)
+        XCTAssertEqual(sample(tiltDegrees: 29).isOnVerticalSurface, true)
+        XCTAssertEqual(sample(tiltDegrees: -29).isOnVerticalSurface, true)
+        XCTAssertEqual(sample(tiltDegrees: 31).isOnVerticalSurface, false)
+        XCTAssertEqual(sample(tiltDegrees: 90).isOnVerticalSurface, false)
+        XCTAssertNil(ScanAlignmentSample(position: SIMD3(0, 1, 0), normal: nil).isOnVerticalSurface)
+    }
+
+    // MARK: - Threshold
+
+    func testThreeOfEightAgreeingIsAligned() {
+        // 3 of 8 is 37.5 percent, above the limit of 30 percent.
+        let geometry = demoGeometry()
+        let samples = Array(samplesOnWalls(of: geometry).prefix(3)) + inTheAir(count: 5)
+
+        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+
+        XCTAssertEqual(result.sampleCount, 8)
+        XCTAssertEqual(result.agreeingCount, 3)
+        XCTAssertEqual(result.verdict, .aligned)
+    }
+
+    func testTwoOfEightAgreeingIsSuspect() {
+        // 2 of 8 is 25 percent, below the limit of 30 percent.
+        let geometry = demoGeometry()
+        let samples = Array(samplesOnWalls(of: geometry).prefix(2)) + inTheAir(count: 6)
+
+        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+
+        XCTAssertEqual(result.agreeingCount, 2)
+        XCTAssertEqual(result.verdict, .suspect)
+    }
+
+    func testExactlyThirtyPercentAgreeingIsAligned() {
+        let geometry = demoGeometry()
+        let samples = Array(samplesOnWalls(of: geometry).prefix(3)) + inTheAir(count: 7)
+
+        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+
+        XCTAssertEqual(result.sampleCount, 10)
+        XCTAssertEqual(result.agreeingCount, 3)
+        XCTAssertEqual(result.verdict, .aligned)
+    }
+
+    func testASampleJustInsideTheToleranceAgreesAndJustOutsideDoesNot() {
+        let geometry = demoGeometry()
+        let wall = geometry.surfaces.first { $0.kind == .wall }
+        let normal = wall?.worldNormal ?? SIMD3(0, 0, 1)
+        let onWall = (wall?.transform.position ?? .zero)
+        let inside = Array(repeating: ScanAlignmentSample(position: onWall + normal * 0.09, normal: normal), count: 8)
+        let outside = Array(repeating: ScanAlignmentSample(position: onWall + normal * 0.11, normal: normal), count: 8)
+
+        XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: inside, geometry: geometry).agreeingCount, 8)
+        XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: outside, geometry: geometry).agreeingCount, 0)
+    }
+
+    func testConstantsHaveTheRuledValues() {
+        XCTAssertEqual(ScanAlignmentConstants.toleranceMeters, 0.10)
+        XCTAssertEqual(ScanAlignmentConstants.minimumSampleCount, 8)
+        XCTAssertEqual(ScanAlignmentConstants.minimumAgreeingFraction, 0.3)
+        XCTAssertEqual(ScanAlignmentConstants.verticalNormalLimitDegrees, 30)
+        XCTAssertEqual(ScanAlignmentConstants.maximumSamplesDuringCapture, 200)
+        XCTAssertEqual(ScanAlignmentConstants.secondsBetweenSamplesDuringCapture, 2)
+    }
+
+    // MARK: - Collecting samples during a capture
+
+    func testTheCollectorKeepsAtMostTheMaximum() {
+        var collector = ScanAlignmentSampleCollector()
+        let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 16)
+        for round in 0..<20 {
+            collector.add(batch, at: Double(round) * ScanAlignmentConstants.secondsBetweenSamplesDuringCapture)
+        }
+        XCTAssertEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture)
+    }
+
+    func testTheCollectorSaysWhenTheNextSamplesAreDue() {
+        var collector = ScanAlignmentSampleCollector()
+        XCTAssertTrue(collector.isDue(at: 100))
+        collector.add([], at: 100)
+        XCTAssertFalse(collector.isDue(at: 101.9))
+        XCTAssertTrue(collector.isDue(at: 102))
+    }
+
+    func testAFullCollectorIsNeverDue() {
+        var collector = ScanAlignmentSampleCollector()
+        let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 200)
+        collector.add(batch, at: 0)
+        XCTAssertFalse(collector.isDue(at: 1_000))
+    }
+
+    // MARK: - Document
+
+    func testDocumentRoundTripsWithSchemaVersion() throws {
+        let roomID = UUID()
+        let result = ScanAlignmentResult(sampleCount: 20, agreeingCount: 3, ignoredSampleCount: 7, medianDistanceMeters: 1.25, verdict: .suspect)
+        let document = ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: result)
+
+        let data = try JSONCoding.encoder().encode(document)
+        let decoded = try JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        XCTAssertEqual(decoded, document)
+        XCTAssertEqual(json["schemaVersion"] as? Int, 1)
+        XCTAssertEqual(Set(json.keys), ["schemaVersion", "roomID", "checkedAt", "result", "userOverride", "acknowledgedUnchecked"])
+        XCTAssertEqual((json["result"] as? [String: Any])?["verdict"] as? String, "suspect")
+        XCTAssertEqual(json["userOverride"] as? Bool, false)
+        XCTAssertEqual(json["acknowledgedUnchecked"] as? Bool, false)
+    }
+
+    func testDocumentRecordsTheChoicesOfTheUser() throws {
+        let result = ScanAlignmentResult(sampleCount: 20, agreeingCount: 3, ignoredSampleCount: 0, medianDistanceMeters: 1.25, verdict: .suspect)
+        var document = ScanAlignmentDocument(roomID: UUID(), checkedAt: now, result: result, userOverride: true)
+        document.acknowledgedUnchecked = true
+
+        let data = try JSONCoding.encoder().encode(document)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        XCTAssertEqual(json["userOverride"] as? Bool, true)
+        XCTAssertEqual(json["acknowledgedUnchecked"] as? Bool, true)
+        XCTAssertEqual(try JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data), document)
+    }
+
+    func testADocumentForAScanThatCouldNotBeCheckedSaysWhy() throws {
+        let document = ScanAlignmentDocument.notChecked(roomID: UUID(), at: now, reason: .frameNotHeld)
+
+        let data = try JSONCoding.encoder().encode(document)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        XCTAssertEqual(json["notChecked"] as? String, "frameNotHeld")
+        XCTAssertEqual(document.result.verdict, .insufficientData)
+        XCTAssertEqual(document.result.sampleCount, 0)
+        XCTAssertTrue(document.needsCheck)
+        XCTAssertEqual(try JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data), document)
+    }
+
+    func testADocumentFromAnEarlierVersionDecodes() throws {
+        // Written by the first version of the check: no override fields, no ignored count.
+        let json = """
+        {"schemaVersion":1,"roomID":"\(UUID().uuidString)","checkedAt":"2026-09-27T12:00:00Z",
+         "result":{"sampleCount":9,"agreeingCount":9,"medianDistanceMeters":0.01,"verdict":"aligned"}}
+        """
+        let document = try JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: Data(json.utf8))
+        XCTAssertFalse(document.userOverride)
+        XCTAssertFalse(document.acknowledgedUnchecked)
+        XCTAssertNil(document.notChecked)
+        XCTAssertEqual(document.result.ignoredSampleCount, 0)
+        XCTAssertFalse(document.needsCheck)
+    }
+
+    func testScanAlignmentArtifactFileName() {
+        XCTAssertEqual(RoomArtifact.scanAlignment.fileName, "scan-alignment.json")
+    }
+}

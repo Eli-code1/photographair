@@ -1,0 +1,362 @@
+import ARKit
+import IndoorAirMapperCore
+import Observation
+import UIKit
+
+/// Owns the single ARSession of the app (spec §7, design decision D3).
+///
+/// RoomPlan, scene reconstruction, annotation placement, HVAC detection, and photo poses all use
+/// `session`. Every position the app stores is expressed in the world coordinate frame that this
+/// session had while the room was scanned. A second ARSession would have its own world origin,
+/// and positions from the two would not line up.
+///
+/// Nothing outside this class may call `session.run` or `session.setWorldOrigin`
+/// (see docs/AR-SESSION-RULES.md).
+@MainActor
+@Observable
+final class ARSessionManager {
+    /// Shown when `worldFrameState` is `lost`.
+    static let worldFrameLostMessage = "The iPad lost its position in the scanned room, so new positions would not "
+        + "line up with the room.\n\nYour room scan is still saved.\n\nScan the room again to place annotations."
+
+    static let markerName = "IndoorAirMapper.scanFrameOrigin"
+
+    let session: ARSession
+
+    /// Room whose coordinate frame the session currently holds.
+    private(set) var activeRoomID: UUID?
+    private(set) var worldFrameState: WorldFrameState = .notEstablished
+    /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
+    private(set) var placementBlockMessage: String?
+    private(set) var trackingQuality: TrackingQuality = .unknown
+    /// Spec §137 text while tracking is reduced, nil while tracking is normal or not started.
+    private(set) var trackingMessage: String?
+    private(set) var meshAnchorCount = 0
+    private(set) var worldMappingStatusDescription = ARSessionStatus.noFrameDescription
+
+    /// False while the camera is off. The last frame stays readable then, but it is old.
+    @ObservationIgnored private var isRunning = false
+    /// True once the session has been started at least once since the app launched.
+    @ObservationIgnored private var hasRunBefore = false
+    @ObservationIgnored private var monitorTask: Task<Void, Never>?
+    @ObservationIgnored private var lifecycleObservers: [any NSObjectProtocol] = []
+
+    // World frame monitoring. The decisions are made by `WorldFrameStateMachine` in the package.
+    @ObservationIgnored private var frameMachine = WorldFrameStateMachine()
+    /// An anchor placed on the world origin of the scan. ARKit keeps it in its real place, so
+    /// its transform shows where the origin of the scan is in the current frame.
+    @ObservationIgnored private var frameMarker: ARAnchor?
+    @ObservationIgnored private var lastFrameTime: TimeInterval = 0
+    /// The last camera pose that was known to be in the frame of the scan.
+    @ObservationIgnored private var cameraReference: (time: TimeInterval, pose: simd_float4x4)?
+    /// How far the marker was from the origin in the last reading, for diagnostics.
+    @ObservationIgnored private(set) var lastMarkerDeviation: WorldFrameDeviation?
+    #if DEBUG
+    /// Called for every reading of the marker, with the state before the reading and what was
+    /// done about it. The device self test prints these, so the real noise of the marker is known.
+    @ObservationIgnored var onMarkerReading: ((WorldFrameDeviation, WorldFrameState, WorldFrameAction) -> Void)?
+    #endif
+
+    /// Spec §8 check. False in the simulator and on iPads without LiDAR.
+    static var isLiDARSupported: Bool {
+        ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification)
+    }
+
+    init() {
+        session = ARSession()
+        observeAppLifecycle()
+    }
+
+    var currentFrame: ARFrame? {
+        session.currentFrame
+    }
+
+    /// Tracking as the newest frame reports it, with the reason when it is limited.
+    var trackingCondition: TrackingCondition {
+        isRunning ? ARSessionStatus.read(from: session).trackingCondition : .noFrame
+    }
+
+    /// True only when a position determined now is in the coordinate frame of the scan: the
+    /// session runs, the frame is held, nothing blocks placing, and tracking is usable
+    /// (`PlacementPolicy`). Reads the newest frame, not the polled value.
+    var isPlacementAllowed: Bool {
+        isPlacementAllowed(tracking: trackingCondition)
+    }
+
+    /// The same decision for a tracking condition the caller has already read from a frame,
+    /// so the decision and what is done with the frame are based on the same reading.
+    func isPlacementAllowed(tracking: TrackingCondition) -> Bool {
+        PlacementPolicy.isAllowed(
+            tracking: tracking,
+            frameState: worldFrameState,
+            isSessionRunning: isRunning,
+            isBlocked: placementBlockMessage != nil
+        )
+    }
+
+    /// Whether a position may be determined for something that is not stored as the position of
+    /// an annotation: samples of the scan alignment check and observations of the HVAC pipeline.
+    /// Needs a running session, a held frame, and usable tracking. A placement lock does not
+    /// count here (see `PlacementPolicy.isSamplingAllowed`).
+    func isSamplingAllowed(tracking: TrackingCondition) -> Bool {
+        PlacementPolicy.isSamplingAllowed(tracking: tracking, frameState: worldFrameState, isSessionRunning: isRunning)
+    }
+
+    /// The newest frame, or nil while the camera is off. The last frame stays readable on a
+    /// paused session, but it shows where the iPad was, not where it is.
+    var currentFrameWhileRunning: ARFrame? {
+        isRunning ? session.currentFrame : nil
+    }
+
+    /// Marks the room that owns the coordinate frame. Call this before RoomPlan starts the session.
+    func beginRoom(_ roomID: UUID) {
+        removeFrameMarker()
+        startFreshFrameIfNeeded()
+        activeRoomID = roomID
+        // Nothing may be stored as a position while the room is being captured and until its
+        // scan has been checked. The alignment gate lifts or replaces this lock afterwards.
+        placementBlockMessage = ScanRules.placingOpensAfterScanMessage
+        cameraReference = nil
+        // RoomPlan starts the session itself, right after this call.
+        isRunning = true
+        handle(.roomBegan)
+        AppLog.ar.info("AR session now holds the coordinate frame of room \(roomID.uuidString, privacy: .public)")
+        startMonitoring()
+    }
+
+    /// A new scan defines a new coordinate frame, so this is the one place where the session is
+    /// reset on purpose. Without it, a session that ran before keeps trying to find the place of
+    /// the previous scan again (tracking state "relocalizing"). Measured on an iPad Pro with
+    /// iPadOS 26.5: RoomPlan then reports an empty room, because tracking never becomes normal.
+    /// The anchors and the mesh of the previous room are removed too, so they cannot be hit by
+    /// raycasts in the new room.
+    private func startFreshFrameIfNeeded() {
+        defer { hasRunBefore = true }
+        guard hasRunBefore, ARWorldTrackingConfiguration.isSupported else { return }
+        // The configuration the session already has is run again, so RoomPlan finds the session
+        // the way it left it. After a reset with a newly created configuration, anchors were no
+        // longer carried along by the next configuration change, which the frame marker needs.
+        session.run(session.configuration ?? ARWorldTrackingConfiguration(), options: [.resetTracking, .removeExistingAnchors])
+        AppLog.ar.info("AR session reset for a new room scan")
+    }
+
+    /// Remembers the coordinate frame of the scan by placing the marker on the world origin.
+    /// Call this when the scan is about to end, before `runAnnotationConfiguration()`.
+    func markScanFrame() {
+        removeFrameMarker()
+        let marker = ARAnchor(name: Self.markerName, transform: matrix_identity_float4x4)
+        session.add(anchor: marker)
+        frameMarker = marker
+    }
+
+    /// World tracking with classified scene reconstruction and plane detection, for annotation.
+    ///
+    /// Returns at once. `worldFrameState` is `restoring` until the frame of the scan is verified,
+    /// and `isPlacementAllowed` is false until then. Use `waitForWorldFrame()` to wait for it.
+    func runAnnotationConfiguration() {
+        guard ARWorldTrackingConfiguration.isSupported else {
+            AppLog.ar.notice("World tracking is not supported here. The annotation configuration was not started.")
+            return
+        }
+        let configuration = Self.annotationConfiguration(continuing: session.configuration)
+        // A pose from before the camera was switched off says nothing about where the iPad is now.
+        if isRunning, let frame = session.currentFrame {
+            cameraReference = (frame.timestamp, frame.camera.transform)
+            lastFrameTime = frame.timestamp
+        } else {
+            cameraReference = nil
+        }
+
+        // RoomPlan and annotations must share the same ARSession, and this call must not pass
+        // .resetTracking or .removeExistingAnchors. Either option (or starting a new session here)
+        // would invalidate the common world coordinate frame, and every annotation placed afterwards
+        // would no longer line up with the scanned room geometry.
+        //
+        // Even so, the world origin does not stay where it was. Measured on an iPad Pro with
+        // iPadOS 26.5 after a RoomPlan capture, in seven scans with the iPad standing still:
+        // before this call the camera was 2 to 14 mm away from the origin. After it the camera
+        // was reported on the origin, and the marker anchor was found away from the origin by
+        // that same distance (the two numbers differed by less than 1 mm each time). An origin
+        // that was set with setWorldOrigin is discarded by this call too. Tracking continues and
+        // anchors stay in their real place. The monitor puts the origin back onto the marker.
+        // Not yet measured: the same with an iPad that was carried during the scan.
+        session.run(configuration)
+        isRunning = true
+        hasRunBefore = true
+        handle(.configurationChanged(hasMarker: frameMarker != nil))
+        startMonitoring()
+    }
+
+    /// Suspends until the coordinate frame is verified after `runAnnotationConfiguration()` or
+    /// after the app came back to the foreground. Returns false when it could not be put back.
+    func waitForWorldFrame() async -> Bool {
+        while worldFrameState == .restoring, isRunning, !Task.isCancelled {
+            try? await Task.sleep(for: ARSessionStatus.restoringInterval)
+        }
+        return worldFrameState == .held
+    }
+
+    /// Builds the annotation configuration from the configuration the session is already running.
+    ///
+    /// RoomPlan runs the session with its own subclass of ARWorldTrackingConfiguration. Measured on
+    /// an iPad Pro with iPadOS 26.5: switching from that to a newly created
+    /// ARWorldTrackingConfiguration makes ARKit start tracking again (the tracking state goes back
+    /// to "initializing" and the session identifier changes) even with no reset options. Running a
+    /// copy of the current configuration with only the needed properties changed keeps tracking
+    /// and all anchors. A new configuration is used only when the session has nothing to continue.
+    static func annotationConfiguration(continuing current: ARConfiguration?) -> ARWorldTrackingConfiguration {
+        let configuration = (current?.copy() as? ARWorldTrackingConfiguration) ?? ARWorldTrackingConfiguration()
+        if isLiDARSupported {
+            configuration.sceneReconstruction = .meshWithClassification
+        }
+        configuration.planeDetection = [.horizontal, .vertical]
+        return configuration
+    }
+
+    /// Blocks or allows placing for a reason that has nothing to do with tracking, for example a
+    /// room model that may not line up with the camera view. Pass nil to allow placing again.
+    func setPlacementBlock(message: String?) {
+        placementBlockMessage = message
+    }
+
+    /// Switches the camera off. The room keeps the coordinate frame and its marker, so
+    /// `runAnnotationConfiguration()` can continue it later. The frame is verified again then.
+    func pause() {
+        session.pause()
+        isRunning = false
+        cameraReference = nil
+        handle(.interrupted)
+        stopMonitoring()
+        apply(ARSessionStatus.notRunning)
+        AppLog.ar.info("AR session paused")
+    }
+
+    /// Pauses the session and releases the coordinate frame. Positions from the next session will
+    /// be in a different frame, so nothing may be placed for this room until it is scanned again.
+    func endRoom() {
+        pause()
+        removeFrameMarker()
+        activeRoomID = nil
+        placementBlockMessage = nil
+        handle(.roomEnded)
+    }
+
+    private func removeFrameMarker() {
+        if let frameMarker {
+            session.remove(anchor: frameMarker)
+        }
+        frameMarker = nil
+    }
+
+    // MARK: - App lifecycle
+
+    /// After a screen lock, an app switch, or Control Center, ARKit may come back with a
+    /// different world frame. RoomPlan may own the session delegate, so session interruption
+    /// callbacks cannot be relied on. The app's own activity is observed instead, and the frame
+    /// is verified again before anything may be placed.
+    private func observeAppLifecycle() {
+        let center = NotificationCenter.default
+        lifecycleObservers = [
+            center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.appChangedActivity(isActive: false) }
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.appChangedActivity(isActive: true) }
+            },
+        ]
+    }
+
+    private func appChangedActivity(isActive: Bool) {
+        guard activeRoomID != nil else { return }
+        // Where the iPad was before the interruption says nothing about where it is afterwards.
+        cameraReference = nil
+        handle(isActive ? .resumed : .interrupted)
+        AppLog.ar.info("App became \(isActive ? "active" : "inactive", privacy: .public), world frame is \(self.worldFrameState.rawValue, privacy: .public)")
+    }
+
+    // MARK: - Monitoring
+
+    // RoomPlan may install itself as the ARSession delegate while it captures, so delegate
+    // callbacks cannot be relied on during a scan. The status and the frame marker are read
+    // from the newest frame on a timer instead (design decision D3).
+    private func startMonitoring() {
+        guard monitorTask == nil else { return }
+        monitorTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let interval = self?.monitorOnce() else { return }
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    private func stopMonitoring() {
+        monitorTask?.cancel()
+        monitorTask = nil
+    }
+
+    /// Returns how long to wait until the next reading.
+    private func monitorOnce() -> Duration {
+        apply(ARSessionStatus.read(from: session))
+        checkWorldFrame()
+        return worldFrameState == .restoring ? ARSessionStatus.restoringInterval : ARSessionStatus.pollingInterval
+    }
+
+    /// Reads the marker from the newest frame and lets the state machine decide.
+    /// The frame is used only inside this function.
+    private func checkWorldFrame() {
+        guard isRunning, activeRoomID != nil, let frameMarker else { return }
+        guard let frame = session.currentFrame, frame.timestamp > lastFrameTime else {
+            handle(.timePassed)
+            return
+        }
+        lastFrameTime = frame.timestamp
+        guard ARSessionStatus.condition(of: frame.camera.trackingState).allowsReadingAnchors else {
+            handle(.timePassed)
+            return
+        }
+        guard let marker = frame.anchors.first(where: { $0.identifier == frameMarker.identifier }),
+              let deviation = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: marker.transform) else {
+            handle(.markerMissing)
+            return
+        }
+        let camera = frame.camera.transform
+        let cameraJumped = cameraReference.map {
+            CameraJumpCheck.isJump(before: $0.pose, after: camera, seconds: frame.timestamp - $0.time)
+        } ?? false
+        // Only a pose that is known to be in the frame of the scan may become the reference.
+        if !deviation.isAboveHeldTrigger, !cameraJumped {
+            cameraReference = (frame.timestamp, camera)
+        }
+        lastMarkerDeviation = deviation
+
+        let stateBefore = worldFrameState
+        let action = handle(.markerRead(deviation: deviation, cameraJumped: cameraJumped))
+        #if DEBUG
+        onMarkerReading?(deviation, stateBefore, action)
+        #endif
+        if action == .correctOrigin {
+            session.setWorldOrigin(relativeTransform: marker.transform)
+            AppLog.ar.info("World origin was \(deviation.positionMeters, privacy: .public) m and \(deviation.yawDegrees, privacy: .public) degrees off the scan frame, put back")
+        }
+    }
+
+    @discardableResult
+    private func handle(_ event: WorldFrameEvent) -> WorldFrameAction {
+        let action = frameMachine.handle(event, at: ProcessInfo.processInfo.systemUptime)
+        if worldFrameState != frameMachine.state {
+            AppLog.ar.info("World frame: \(self.worldFrameState.rawValue, privacy: .public) to \(self.frameMachine.state.rawValue, privacy: .public)")
+            worldFrameState = frameMachine.state
+        }
+        return action
+    }
+
+    /// Assigns only what changed, because every assignment to an observed property redraws the views that read it.
+    private func apply(_ status: ARSessionStatus) {
+        if trackingQuality != status.trackingQuality { trackingQuality = status.trackingQuality }
+        if trackingMessage != status.trackingMessage { trackingMessage = status.trackingMessage }
+        if meshAnchorCount != status.meshAnchorCount { meshAnchorCount = status.meshAnchorCount }
+        if worldMappingStatusDescription != status.worldMappingDescription {
+            worldMappingStatusDescription = status.worldMappingDescription
+        }
+    }
+}

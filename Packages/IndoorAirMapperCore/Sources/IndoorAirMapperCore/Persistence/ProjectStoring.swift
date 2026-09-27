@@ -3,6 +3,8 @@ import Foundation
 /// Opaque files kept in a room folder next to the app's own JSON.
 public enum RoomArtifact: String, Sendable, CaseIterable {
     case capturedRoom, capturedRoomData, usdz, worldMap, hvacCandidates
+    /// Result of the check that the room model lines up with positions from the camera.
+    case scanAlignment
 
     public var fileName: String {
         switch self {
@@ -11,6 +13,7 @@ public enum RoomArtifact: String, Sendable, CaseIterable {
         case .usdz: return "room.usdz"
         case .worldMap: return "world-map.data"
         case .hvacCandidates: return "hvac-candidates.json"
+        case .scanAlignment: return "scan-alignment.json"
         }
     }
 }
@@ -37,6 +40,8 @@ public protocol ProjectStoring: Sendable {
 
     func loadGeometry(projectID: UUID, roomID: UUID) async throws -> RoomGeometry?
     func saveGeometry(_ geometry: RoomGeometry, projectID: UUID, roomID: UUID) async throws
+    /// Geometry that does not exist is not an error.
+    func deleteGeometry(projectID: UUID, roomID: UUID) async throws
 
     /// Returns the default document if missing.
     func loadAirflow(projectID: UUID, roomID: UUID) async throws -> AirflowDocument
@@ -44,6 +49,8 @@ public protocol ProjectStoring: Sendable {
 
     func saveArtifact(_ data: Data, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws
     func importArtifact(from sourceURL: URL, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws
+    /// A file that does not exist is not an error.
+    func deleteArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws
     /// Nil if the file does not exist.
     func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL?
 

@@ -1,0 +1,78 @@
+import Foundation
+import IndoorAirMapperCore
+import os
+import RoomPlan
+
+/// What RoomPlan reported, in the order it reported it.
+enum RoomCaptureEvent: Sendable {
+    case started
+    /// The capture session ended. RoomPlan has not processed the room yet.
+    case ended(error: (any Error)?)
+    /// RoomPlan handed over the raw scan and is about to process it.
+    case rawDataReady(CapturedRoomData)
+    case processed(CapturedRoom)
+    case failed(any Error)
+}
+
+/// Receives RoomPlan's delegate callbacks and forwards them as an ordered stream of events.
+///
+/// RoomPlan does not document which thread it calls its delegates on, so this class is not tied
+/// to the main actor. It holds only a stream continuation and a locked flag, both safe from any thread.
+final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptureSessionDelegate, NSCoding, Sendable {
+    private let continuation: AsyncStream<RoomCaptureEvent>.Continuation
+    private let isCancelled = OSAllocatedUnfairLock(initialState: false)
+
+    init(continuation: AsyncStream<RoomCaptureEvent>.Continuation) {
+        self.continuation = continuation
+        super.init()
+    }
+
+    /// After this, the raw scan that RoomPlan delivers is declined and no events are sent.
+    func cancel() {
+        isCancelled.withLock { $0 = true }
+        continuation.finish()
+    }
+
+    // MARK: - NSCoding
+
+    // RoomCaptureViewDelegate inherits NSCoding, so these two members must exist.
+    // The coordinator is never archived. It has no state worth restoring.
+    required init?(coder: NSCoder) {
+        return nil
+    }
+
+    func encode(with coder: NSCoder) {}
+
+    // MARK: - RoomCaptureSessionDelegate
+
+    func captureSession(_ session: RoomCaptureSession, didStartWith configuration: RoomCaptureSession.Configuration) {
+        continuation.yield(.started)
+    }
+
+    func captureSession(_ session: RoomCaptureSession, didEndWith data: CapturedRoomData, error: (any Error)?) {
+        continuation.yield(.ended(error: error))
+    }
+
+    // MARK: - RoomCaptureViewDelegate
+
+    /// Returning true tells RoomCaptureView to process the raw scan and then call `captureView(didPresent:error:)`.
+    func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: (any Error)?) -> Bool {
+        if isCancelled.withLock({ $0 }) {
+            return false
+        }
+        if let error {
+            continuation.yield(.failed(error))
+            return false
+        }
+        continuation.yield(.rawDataReady(roomDataForProcessing))
+        return true
+    }
+
+    func captureView(didPresent processedResult: CapturedRoom, error: (any Error)?) {
+        if let error {
+            continuation.yield(.failed(error))
+        } else {
+            continuation.yield(.processed(processedResult))
+        }
+    }
+}

@@ -66,6 +66,30 @@ extension ProjectStore {
         refreshManifest(projectID)
     }
 
+    public func deleteArtifact(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        try removeIfPresent(disk.artifactFile(kind, projectID, roomID))
+        refreshManifest(projectID)
+    }
+
+    public func deleteGeometry(projectID: UUID, roomID: UUID) async throws {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        try removeIfPresent(disk.geometryFile(projectID, roomID))
+        refreshManifest(projectID)
+    }
+
+    /// Only ever called with one of the fixed file names inside a room folder.
+    private func removeIfPresent(_ url: URL) throws {
+        guard disk.isRegularFile(url) else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            throw PersistenceError.writeFailed(file: url.lastPathComponent, reason: "the file could not be deleted")
+        }
+    }
+
     public func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL? {
         guard (try? requireRoom(projectID: projectID, roomID: roomID)) != nil else { return nil }
         let url = disk.artifactFile(kind, projectID, roomID)

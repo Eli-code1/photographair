@@ -1,0 +1,512 @@
+import Foundation
+import IndoorAirMapperCore
+import Observation
+import UIKit
+
+/// The steps of one room scan: guidance, capture, processing, and the result.
+/// `ScanFlowView` draws the current phase and forwards the buttons. All decisions are made here
+/// or in the package (`ScanRules`, `ScanAlignmentCheck`).
+@MainActor
+@Observable
+final class ScanFlowModel {
+    enum Phase: Equatable {
+        /// Looking up whether the room may be scanned.
+        case preparing
+        /// The room has annotations, so it must not be scanned again in place.
+        case rescanBlocked
+        case guidance
+        /// Start was tapped. The camera permission is checked and the capture view is put on screen.
+        case starting
+        case capturing
+        case processing
+        case complete(ScanCompletion)
+        case failed(message: String)
+        /// The user left the flow. It is over.
+        case cancelled
+    }
+
+    struct ScanCompletion: Equatable {
+        /// Shown on the completion screen. The scan is saved, but the user should know about these.
+        var warnings: [String]
+        /// Result of the check that the room model lines up with the camera view, as it was
+        /// saved. Nil when it could not be saved.
+        var alignment: ScanAlignmentDocument?
+        /// Why nothing may be placed yet, nil when placing is allowed.
+        var placementBlockMessage: String?
+        /// Set when "Continue Anyway" or "Continue" could not be recorded.
+        var choiceError: String?
+
+        var verdict: ScanAlignmentVerdict? {
+            alignment?.result.verdict
+        }
+    }
+
+    static let rescanBlockedMessage = "This room already has annotations. A new scan would use a different "
+        + "coordinate frame, so they would no longer line up. Scan it as a new room instead."
+
+    /// Spec §134: the room is kept even though the model file is missing.
+    static let modelFileWarning = "The 3D model file (room.usdz) could not be created. "
+        + "The room scan is still saved and can be reviewed and annotated.\n\n"
+        + "To get the model file, scan the room again later."
+
+    /// RoomPlan returns an empty room without an error when it saw too little, for example when
+    /// the iPad was not moved. The user must not be left thinking the walls were captured.
+    static let emptyScanWarning = "No walls or floor were found in this scan.\n\n"
+        + "Scan the room again and walk around the whole room."
+
+    /// How long the capture waits for its view to be on screen before it starts anyway.
+    static let captureViewTimeout: Duration = .seconds(3)
+    /// How long the flow waits for RoomPlan to report that the capture is running.
+    static let captureStartTimeout: Duration = .seconds(10)
+
+    let projectID: UUID
+    /// The room being scanned. Changes when the user chooses "Scan as New Room".
+    private(set) var roomID: UUID
+    let searchesForHVAC: Bool
+
+    private(set) var phase: Phase
+    /// True when the room already has a scan that the new one will replace.
+    private(set) var replacesExistingScan = false
+    /// When the running capture started. Drives the "Keep scanning" hint.
+    private(set) var captureStartedAt: Date?
+    /// Details of the last save, for diagnostics.
+    private(set) var lastSummary: ScanSaveSummary?
+    /// How many samples for the alignment check were taken during the running or last capture.
+    private(set) var samplesDuringCapture: [ScanAlignmentSample] = []
+
+    @ObservationIgnored private let store: any ProjectStoring
+    @ObservationIgnored private let sessionManager: ARSessionManager
+    @ObservationIgnored private let gate: ScanAlignmentGate
+    @ObservationIgnored private let hvacPipeline: HVACDetectionPipeline
+    @ObservationIgnored private let makeCaptureService: () -> (any RoomCapturing)?
+    /// One capture service per capture. A finished or cancelled one cannot be started again.
+    @ObservationIgnored private var captureService: (any RoomCapturing)?
+    @ObservationIgnored private var resultTask: Task<Void, Never>?
+    /// Removes the previous scan once the capture runs, then takes samples until it ends.
+    @ObservationIgnored private var captureTask: Task<Bool, Never>?
+    @ObservationIgnored private var collector = ScanAlignmentSampleCollector()
+    /// True after "Scan Again": this flow made a scan that the user did not accept, and the
+    /// session still holds its frame. See `ScanRules.releasesSessionWhenLeaving`.
+    @ObservationIgnored private var producedScanThatWasNotAccepted = false
+    /// How the samples after the switch were found, for diagnostics.
+    private(set) var lastSamplesAfterSwitch: ScanAlignmentGate.PostSwitchSamples?
+
+    #if DEBUG
+    /// For the device self test only: the next scan is treated as if the coordinate frame had
+    /// not been held when it ended, to exercise the path of the delayed check.
+    @ObservationIgnored var debugTreatsFrameAsNotHeld = false
+    /// For the device self test only: the verdict the next scan gets, whatever was measured.
+    @ObservationIgnored var debugForcedVerdict: ScanAlignmentVerdict?
+    #endif
+
+    /// `makeCaptureService` returns nil on a device that cannot scan. The flow then shows only
+    /// the unsupported device message (spec §8: no silent fake LiDAR mode).
+    init(
+        projectID: UUID,
+        roomID: UUID,
+        store: any ProjectStoring,
+        sessionManager: ARSessionManager,
+        sampler: any ScanSampling,
+        hvacPipeline: HVACDetectionPipeline,
+        searchesForHVAC: Bool,
+        makeCaptureService: @escaping () -> (any RoomCapturing)?
+    ) {
+        self.projectID = projectID
+        self.roomID = roomID
+        self.store = store
+        self.sessionManager = sessionManager
+        self.gate = ScanAlignmentGate(store: store, sessionManager: sessionManager, sampler: sampler)
+        self.hvacPipeline = hvacPipeline
+        self.searchesForHVAC = searchesForHVAC
+        self.makeCaptureService = makeCaptureService
+        captureService = makeCaptureService()
+        phase = captureService == nil ? .failed(message: Self.message(for: ScanError.unsupportedDevice)) : .preparing
+    }
+
+    /// The model every caller uses: services from the app environment, capture service for this device.
+    convenience init(projectID: UUID, roomID: UUID, environment: AppEnvironment) {
+        let sessionManager = environment.arSessionManager
+        let isLiDARSupported = environment.isLiDARSupported
+        self.init(
+            projectID: projectID,
+            roomID: roomID,
+            store: environment.projectStore,
+            sessionManager: sessionManager,
+            sampler: RaycastService(sessionManager: sessionManager),
+            hvacPipeline: environment.hvacPipeline,
+            searchesForHVAC: environment.featureFlags.automaticHVACDetection,
+            makeCaptureService: {
+                Self.makeCaptureService(
+                    isLiDARSupported: isLiDARSupported,
+                    launchArguments: ProcessInfo.processInfo.arguments,
+                    sessionManager: sessionManager
+                )
+            }
+        )
+    }
+
+    /// Picks the capture service for this device and launch.
+    static func makeCaptureService(
+        isLiDARSupported: Bool,
+        launchArguments: [String],
+        sessionManager: ARSessionManager
+    ) -> (any RoomCapturing)? {
+        if isLiDARSupported {
+            return RoomCaptureService(sessionManager: sessionManager)
+        }
+        if launchArguments.contains(MockRoomCaptureService.launchArgument) {
+            return MockRoomCaptureService()
+        }
+        return nil
+    }
+
+    /// The live capture view, while there is one to show.
+    var captureView: UIView? {
+        switch phase {
+        case .starting, .capturing, .processing:
+            return captureService?.captureView
+        case .preparing, .rescanBlocked, .guidance, .complete, .failed, .cancelled:
+            return nil
+        }
+    }
+
+    /// True once RoomPlan has reported that the capture is really running.
+    var captureHasStarted: Bool {
+        captureService?.hasStarted ?? false
+    }
+
+    // MARK: - Before the capture
+
+    /// Decides whether this room may be scanned. Safe to call more than once.
+    func prepare() async {
+        guard phase == .preparing else { return }
+        do {
+            let annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+            let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
+            guard phase == .preparing else { return }
+            replacesExistingScan = room.scanStatus == .complete
+            phase = ScanRules.canRescanInPlace(annotations: annotations) ? .guidance : .rescanBlocked
+        } catch {
+            fail(with: error)
+        }
+    }
+
+    /// Creates "<name> (rescan)" in the same project and scans that room instead.
+    /// The annotated room and its annotations stay exactly as they are.
+    func scanAsNewRoom() async {
+        guard phase == .rescanBlocked else { return }
+        do {
+            let original = try await store.loadRoom(projectID: projectID, roomID: roomID)
+            let existing = try await store.roomSummaries(projectID: projectID).map(\.room.name)
+            let name = ScanRules.rescanRoomName(for: original.name, existingNames: existing)
+            let room = try await store.createRoom(projectID: projectID, name: name)
+            guard phase == .rescanBlocked else { return }
+            roomID = room.id
+            replacesExistingScan = false
+            phase = .guidance
+            AppLog.scan.info("Created a new room for the rescan of an annotated room")
+        } catch {
+            fail(with: error)
+        }
+    }
+
+    func start() async {
+        await prepare()
+        guard phase == .guidance, let captureService else { return }
+        // Set before the first wait, so a second tap on Start finds nothing to start.
+        phase = .starting
+        guard await CameraPermission.ensureGranted() else {
+            fail(with: ScanError.cameraPermissionDenied)
+            return
+        }
+        // RoomPlan is started only once its view is in the window at its real size.
+        // The view shows the capture view as soon as the phase is `starting`.
+        await waitUntilOnScreen(captureService.captureView)
+        guard phase == .starting else { return }
+
+        // This also lifts a placement block of the previous scan: from here on the session
+        // belongs to the new scan, and nothing can be placed during a capture anyway.
+        sessionManager.beginRoom(roomID)
+        // From here on the session belongs to the new capture, not to the scan before it.
+        producedScanThatWasNotAccepted = false
+        captureService.startCapture()
+        collector = ScanAlignmentSampleCollector()
+        samplesDuringCapture = []
+        captureStartedAt = Date()
+        phase = .capturing
+
+        captureTask = Task { [weak self] in
+            await self?.runCapture(of: captureService) ?? false
+        }
+        resultTask = Task { [weak self] in
+            do {
+                let result = try await captureService.result()
+                await self?.save(result)
+            } catch is CancellationError {
+                // Cancelled by the user. `cancel()` already put everything back.
+            } catch {
+                self?.fail(with: error)
+            }
+        }
+    }
+
+    private func waitUntilOnScreen(_ view: UIView) async {
+        let deadline = ContinuousClock.now + Self.captureViewTimeout
+        while ContinuousClock.now < deadline {
+            if view.window != nil, view.bounds.width > 0, view.bounds.height > 0 {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        AppLog.scan.notice("The capture view was not on screen in time. The capture starts anyway.")
+    }
+
+    // MARK: - During the capture
+
+    /// Returns true when the previous scan was removed, which is the condition for saving a new one.
+    private func runCapture(of service: any RoomCapturing) async -> Bool {
+        let deadline = ContinuousClock.now + Self.captureStartTimeout
+        while !service.hasStarted, phase == .capturing, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard phase == .capturing, service.hasStarted else { return false }
+        do {
+            try await ScanResultSaver(store: store).beginNewScan(projectID: projectID, roomID: roomID, at: Date())
+        } catch {
+            AppLog.scan.error("The previous scan could not be removed: \(String(describing: error), privacy: .public)")
+            if phase == .capturing {
+                service.cancelCapture()
+                fail(with: error)
+            }
+            return false
+        }
+        guard phase == .capturing else { return true }
+        // Only now: the pipeline writes hvac-candidates.json, and `beginNewScan` has just
+        // deleted the file of the previous scan. Started earlier, its first candidates could
+        // be deleted with it.
+        if searchesForHVAC {
+            hvacPipeline.start(projectID: projectID, roomID: roomID)
+        }
+        // Walls that are seen during the walk must be part of the alignment check, not only
+        // what the camera looks at when the scan ends.
+        while phase == .capturing, !Task.isCancelled {
+            let now = ProcessInfo.processInfo.systemUptime
+            if collector.isDue(at: now) {
+                collector.add(gate.samples(gridSide: ScanAlignmentGate.captureGridSide), at: now)
+                samplesDuringCapture = collector.samples
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return true
+    }
+
+    /// True once the capture has run for the minimum time (`ScanRules.minimumCaptureSeconds`).
+    func isFinishAllowed(at date: Date) -> Bool {
+        guard phase == .capturing, let captureStartedAt else { return false }
+        return ScanRules.isFinishAllowed(elapsedSeconds: date.timeIntervalSince(captureStartedAt))
+    }
+
+    /// "Keep scanning: 8 s" while "Finish Room" is still disabled.
+    func finishHint(at date: Date) -> String? {
+        guard phase == .capturing, let captureStartedAt else { return nil }
+        return ScanRules.finishHint(elapsedSeconds: date.timeIntervalSince(captureStartedAt))
+    }
+
+    /// `ignoringMinimumDuration` exists for the device self test, which measures short scans on purpose.
+    func finish(ignoringMinimumDuration: Bool = false) {
+        guard phase == .capturing else { return }
+        guard ignoringMinimumDuration || isFinishAllowed(at: Date()) else { return }
+        phase = .processing
+        // The marker must be in the session before RoomPlan stops, so ARKit carries it along
+        // when the configuration changes afterwards.
+        sessionManager.markScanFrame()
+        captureService?.finishCapture()
+    }
+
+    /// Leaves the flow. A capture that has not started yet leaves the room exactly as it was,
+    /// and the session too, unless this flow made a scan that was not accepted.
+    /// Once a capture runs, the previous scan of the room is already gone (see `beginNewScan`),
+    /// so the room is left without a scan. Once "Finish Room" was tapped the files of the scan
+    /// are being saved, and the flow cannot be left until that is done.
+    func cancel() {
+        switch phase {
+        case .capturing:
+            captureService?.cancelCapture()
+            resultTask?.cancel()
+            captureTask?.cancel()
+            releaseSession()
+            phase = .cancelled
+        case .starting, .guidance, .rescanBlocked, .preparing:
+            // No capture runs. `start()` sees the phase and stops if it was on its way.
+            releaseSessionIfThisFlowMustGiveItUp()
+            phase = .cancelled
+        case .processing, .complete, .failed, .cancelled:
+            break
+        }
+    }
+
+    // MARK: - After the capture
+
+    /// "Continue Anyway" on a scan whose room model may not line up, or "Continue" on a scan
+    /// that could not be checked. The choice is recorded in scan-alignment.json, so everyone who
+    /// reads the room or an export can see it. Returns true when placing is allowed afterwards.
+    func recordChoiceToContinue() async -> Bool {
+        guard case .complete(var completion) = phase, let document = completion.alignment else { return false }
+        let outcome = await gate.recordChoice(for: document, projectID: projectID)
+        guard case .complete = phase else { return false }
+        completion.alignment = outcome.document
+        completion.placementBlockMessage = outcome.blockMessage
+        completion.choiceError = outcome.blockMessage
+        phase = .complete(completion)
+        if outcome.blockMessage == nil {
+            AppLog.scan.notice("The user continued with a scan that did not pass the alignment check")
+        }
+        return outcome.blockMessage == nil
+    }
+
+    /// From the completion screen, when the room model did not line up or could not be checked.
+    /// The room was scanned a moment ago and has no annotations yet, so it is scanned again in
+    /// place. Placing stays locked: the lock is lifted when the new capture really starts.
+    func scanAgain() {
+        guard case .complete = phase else { return }
+        hvacPipeline.stop()
+        captureService = makeCaptureService()
+        lastSummary = nil
+        replacesExistingScan = true
+        producedScanThatWasNotAccepted = true
+        phase = captureService == nil ? .failed(message: Self.message(for: ScanError.unsupportedDevice)) : .guidance
+    }
+
+    /// Called when the user leaves the completion screen without going on to annotation.
+    /// The camera is switched off, but the room keeps the coordinate frame, so annotation can
+    /// resume the same session later.
+    func closeAfterCompletion() {
+        guard case .complete = phase else { return }
+        hvacPipeline.stop()
+        sessionManager.pause()
+    }
+
+    // MARK: - Result handling
+
+    private func save(_ result: RoomCaptureResult) async {
+        guard phase == .capturing || phase == .processing else { return }
+        if phase == .capturing {
+            // RoomPlan ended the capture by itself, for example because the scanned area got too
+            // large. "Finish Room" was never tapped, so the frame of the scan is marked here.
+            // Saving takes long enough for ARKit to take the marker in before the configuration changes.
+            sessionManager.markScanFrame()
+        }
+        phase = .processing
+        do {
+            // Nothing of a new scan is saved next to files of the previous one.
+            guard await captureTask?.value == true else {
+                throw ScanError.roomProcessingFailed(reason: "the capture ended before it had really started")
+            }
+            guard phase == .processing else { return }
+            let saver = ScanResultSaver(store: store)
+            let summary = try await saver.save(result, projectID: projectID, roomID: roomID, capturedAt: Date())
+            guard phase == .processing else { return }
+            lastSummary = summary
+            sessionManager.runAnnotationConfiguration()
+            var frameKept = await sessionManager.waitForWorldFrame()
+            #if DEBUG
+            if debugTreatsFrameAsNotHeld {
+                frameKept = false
+            }
+            #endif
+            guard phase == .processing else { return }
+
+            var warnings = Self.warnings(for: summary)
+            let alignment = await gate.record(alignmentDocument(for: summary, frameKept: frameKept), projectID: projectID)
+            guard phase == .processing else { return }
+            if !frameKept {
+                // The scan itself is saved. The camera is switched off, but the room keeps its
+                // marker, so a later attempt to continue the session can still succeed.
+                warnings.append(ARSessionManager.worldFrameLostMessage)
+                hvacPipeline.stop()
+                sessionManager.pause()
+            }
+            phase = .complete(ScanCompletion(
+                warnings: warnings,
+                alignment: alignment,
+                placementBlockMessage: ScanRules.placementBlockMessage(for: alignment)
+            ))
+            AppLog.scan.info("Room scan saved with \(summary.geometry.surfaces.count, privacy: .public) surfaces and \(summary.geometry.objects.count, privacy: .public) objects")
+        } catch {
+            fail(with: error)
+        }
+    }
+
+    /// Every scan gets a document, also when the check could not run. A room without one never
+    /// allows placing.
+    private func alignmentDocument(for summary: ScanSaveSummary, frameKept: Bool) -> ScanAlignmentDocument {
+        let now = Date()
+        guard summary.geometry.source == .roomPlan else {
+            return .notChecked(roomID: roomID, at: now, reason: .simulatedCapture)
+        }
+        guard frameKept else {
+            return .notChecked(roomID: roomID, at: now, reason: .frameNotHeld)
+        }
+        let afterSwitch = gate.samplesAfterSwitch()
+        lastSamplesAfterSwitch = afterSwitch
+        var result = ScanAlignmentCheck.evaluate(samples: collector.samples + afterSwitch.all, geometry: summary.geometry)
+        #if DEBUG
+        if let debugForcedVerdict {
+            result.verdict = debugForcedVerdict
+        }
+        #endif
+        AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree, \(result.ignoredSampleCount, privacy: .public) samples not on walls")
+        return ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: result)
+    }
+
+    private func fail(with error: any Error) {
+        AppLog.scan.error("Room scan failed: \(String(describing: error), privacy: .public)")
+        if phase == .capturing || phase == .processing {
+            captureTask?.cancel()
+            releaseSession()
+        } else {
+            // For example camera access was refused after "Scan Again".
+            releaseSessionIfThisFlowMustGiveItUp()
+        }
+        phase = .failed(message: Self.message(for: error))
+    }
+
+    /// For every way out of the flow while no capture runs. A session that holds this room
+    /// from an earlier, accepted scan is left alone, so opening the scan flow and leaving it
+    /// again changes nothing. After "Scan Again" the session holds a scan that was not
+    /// accepted, and nothing may be placed in that.
+    private func releaseSessionIfThisFlowMustGiveItUp() {
+        let mustRelease = ScanRules.releasesSessionWhenLeaving(
+            sessionHoldsThisRoom: sessionManager.activeRoomID == roomID,
+            flowProducedAScanThatWasNotAccepted: producedScanThatWasNotAccepted,
+            captureIsRunning: false
+        )
+        if mustRelease {
+            releaseSession()
+        }
+    }
+
+    private func releaseSession() {
+        hvacPipeline.stop()
+        sessionManager.endRoom()
+    }
+
+    static func warnings(for summary: ScanSaveSummary) -> [String] {
+        var warnings: [String] = []
+        if summary.geometry.surfaces.isEmpty {
+            warnings.append(emptyScanWarning)
+        }
+        if summary.modelFileFailed {
+            warnings.append(modelFileWarning)
+        }
+        return warnings
+    }
+
+    static func message(for error: any Error) -> String {
+        if let described = (error as? any LocalizedError)?.errorDescription {
+            return described
+        }
+        return ScanError.roomProcessingFailed(reason: "an unexpected error happened").errorDescription
+            ?? "The room scan could not be processed.\n\nTry scanning the room again."
+    }
+}

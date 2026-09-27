@@ -72,6 +72,15 @@ enum LaunchArgument {
     }
     // MARK: - End Task 14 additions
 
+    // MARK: - Task 10 additions (properties)
+    /// Owns the only ARSession in the app (spec §7).
+    let arSessionManager: ARSessionManager
+    let raycaster: any Raycasting
+    /// For the HVAC detection pipeline only (see docs/AR-SESSION-RULES.md).
+    let candidateRaycaster: any CandidateRaycasting
+    let hvacPipeline: HVACDetectionPipeline
+    // MARK: - End of Task 10 additions (properties)
+
     init(
         projectStore: any ProjectStoring,
         featureFlags: FeatureFlags,
@@ -94,6 +103,16 @@ enum LaunchArgument {
             outputDirectory: Self.exportsDirectory(),
             appVersion: Self.currentAppVersion()
         )
+
+        // MARK: - Task 10 additions (initializer)
+        // Creating the ARSession does not start the camera. It starts when a scan starts.
+        let sessionManager = ARSessionManager()
+        arSessionManager = sessionManager
+        let raycastService = RaycastService(sessionManager: sessionManager)
+        raycaster = raycastService
+        candidateRaycaster = raycastService
+        hvacPipeline = HVACDetectionPipeline()
+        // MARK: - End of Task 10 additions (initializer)
     }
 
     static func live() -> AppEnvironment {
