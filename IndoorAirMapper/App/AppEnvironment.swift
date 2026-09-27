@@ -119,8 +119,9 @@ enum LaunchArgument {
         // through `candidateRaycaster` (docs/AR-SESSION-RULES.md rule 7).
         hvacPipeline = HVACDetectionPipeline(sessionManager: sessionManager, raycaster: candidateRaycaster, store: projectStore)
         hvacPipeline.diagnostics = diagnostics
-        // Read on every start, so a flag switched off in Settings stops the next run.
+        // Observed: switching detection off stops a running pipeline, switching training data off drops crops.
         hvacPipeline.featureFlags = { [weak self] in self?.featureFlags ?? .defaults }
+        hvacPipeline.observeFeatureFlags()
         // MARK: - End Task 13 additions
     }
 

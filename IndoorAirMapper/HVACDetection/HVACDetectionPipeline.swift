@@ -26,7 +26,10 @@ private struct CapturedImageHandoff: @unchecked Sendable {
 @MainActor
 @Observable
 final class HVACDetectionPipeline {
-    static let stoppedMessage = "Automatic HVAC detection stopped. You can still add HVAC features by hand."
+    enum PipelineError: Error {
+        /// A detection did not return within `HVACDetectionConstants.detectionTimeoutSeconds`.
+        case detectionTimedOut
+    }
 
     /// Stable candidates of the room the pipeline was last started for.
     private(set) var stableCandidates: [HVACCandidate] = []
@@ -68,6 +71,8 @@ final class HVACDetectionPipeline {
     @ObservationIgnored var saveTask: Task<Void, Never>?
     @ObservationIgnored private var timerTask: Task<Void, Never>?
     @ObservationIgnored private var isDetecting = false
+    /// System uptime when the running detection started, for the watchdog.
+    @ObservationIgnored private var detectionStartedAt: TimeInterval?
     @ObservationIgnored private var lastFrameTimestamp: TimeInterval?
     /// Changes on every start and stop, so a detection that comes back late is ignored.
     @ObservationIgnored private var generation = 0
@@ -105,6 +110,7 @@ final class HVACDetectionPipeline {
         timerTask?.cancel()
         timerTask = nil
         isDetecting = false
+        detectionStartedAt = nil
         // Always written when detection ends (the end of a scan), so the file holds the final list.
         if let currentRoom, saveSchedule.shouldSaveOnStop() || !(memory[currentRoom.roomID]?.published.isEmpty ?? true) {
             saveCandidates(of: currentRoom)
@@ -144,7 +150,7 @@ final class HVACDetectionPipeline {
         let runGeneration = generation
         timerTask = Task { [weak self] in
             if needsSetup {
-                await self?.prepareMemory(for: room, carryFileCandidates: !isNewScan, generation: runGeneration)
+                guard await self?.prepareMemory(for: room, carryFileCandidates: !isNewScan, generation: runGeneration) == true else { return }
             }
             while !Task.isCancelled {
                 guard let self, self.generation == runGeneration else { return }
@@ -155,20 +161,60 @@ final class HVACDetectionPipeline {
         AppLog.hvac.info("HVAC detection started for room \(room.roomID.uuidString, privacy: .public)")
     }
 
-    /// Rejected spots come from the saved annotations, so a vent rejected in an earlier session is
-    /// not suggested again (spec §166).
-    private func prepareMemory(for room: RoomKey, carryFileCandidates: Bool, generation runGeneration: Int) async {
-        let rejected = (try? await store.loadAnnotations(projectID: room.projectID, roomID: room.roomID))?.rejectedHVACCandidates ?? []
+    /// Rejected spots and every saved HVAC feature (confirmed or placed by hand) come from the
+    /// saved annotations, so a resolved vent is not suggested again (spec §33, §166). When the
+    /// annotations cannot be read, detection is not started for the room: candidates without
+    /// knowing what was already resolved would invite duplicates. Returns false then.
+    private func prepareMemory(for room: RoomKey, carryFileCandidates: Bool, generation runGeneration: Int) async -> Bool {
+        let annotations: RoomAnnotations
+        do {
+            annotations = try await store.loadAnnotations(projectID: room.projectID, roomID: room.roomID)
+        } catch {
+            AppLog.hvac.error("HVAC detection paused, the room's annotations could not be read: \(String(describing: error), privacy: .public)")
+            guard generation == runGeneration else { return false }
+            stop()
+            lastError = HVACCandidateText.detectionPausedMessage
+            return false
+        }
         let carried = carryFileCandidates ? ((try? await loadSavedCandidates(of: room)) ?? []) : []
-        guard generation == runGeneration else { return }
-        memory[room.roomID] = RoomMemory(tracker: HVACCandidateTracker(rejected: rejected), carried: carried)
+        guard generation == runGeneration else { return false }
+        let tracker = HVACCandidateTracker(
+            rejected: annotations.rejectedHVACCandidates,
+            suppressedCenters: annotations.hvac.map(\.transform.position)
+        )
+        memory[room.roomID] = RoomMemory(tracker: tracker, carried: carried)
         stableCandidates = memory[room.roomID]?.published ?? []
+        return true
+    }
+
+    // MARK: - Feature flags
+
+    /// Switching automatic detection off stops a running pipeline, and switching training data
+    /// capture off drops every kept crop at once (spec §44: no image data without the opt-in).
+    /// Call once; it re-registers itself after every change.
+    func observeFeatureFlags() {
+        let flags = withObservationTracking {
+            featureFlags()
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeFeatureFlags() }
+        }
+        if !flags.automaticHVACDetection, isRunning {
+            AppLog.hvac.info("Automatic HVAC detection was switched off")
+            stop()
+        }
+        if !flags.hvacTrainingDataCapture {
+            crops.removeAll()
+        }
     }
 
     // MARK: - Frames
 
     private func tick() {
         guard isRunning, let room = currentRoom, memory[room.roomID] != nil else { return }
+        if HVACPipelinePolicy.isDetectionOverdue(startedAt: detectionStartedAt, now: ProcessInfo.processInfo.systemUptime) {
+            fail(with: PipelineError.detectionTimedOut)
+            return
+        }
         // The frame is a local of this function and is released when it returns (spec §150).
         guard let frame = sessionManager.currentFrame else {
             count(.skipNoNewFrame)
@@ -191,6 +237,7 @@ final class HVACDetectionPipeline {
         lastFrameTimestamp = frame.timestamp
         stats.framesAnalyzed += 1
         isDetecting = true
+        detectionStartedAt = ProcessInfo.processInfo.systemUptime
 
         let handoff = CapturedImageHandoff(pixelBuffer: frame.capturedImage)
         let cameraPosition = SIMD3<Float>(frame.camera.transform.columns.3.x, frame.camera.transform.columns.3.y, frame.camera.transform.columns.3.z)
@@ -213,6 +260,7 @@ final class HVACDetectionPipeline {
     private func handle(_ outcome: Result<HVACFrameAnalysisResult, any Error>, generation runGeneration: Int, cameraPosition: SIMD3<Float>, timestamp: TimeInterval) {
         guard runGeneration == generation, isRunning, let room = currentRoom, var roomMemory = memory[room.roomID] else { return }
         isDetecting = false
+        detectionStartedAt = nil
         let result: HVACFrameAnalysisResult
         switch outcome {
         case .success(let value):
@@ -308,7 +356,7 @@ final class HVACDetectionPipeline {
     private func fail(with error: any Error) {
         AppLog.hvac.error("HVAC detection stopped after an error: \(String(describing: error), privacy: .public)")
         stop()
-        lastError = Self.stoppedMessage
+        lastError = HVACCandidateText.detectionStoppedMessage
     }
 
     private static func milliseconds(since start: ContinuousClock.Instant) -> Double {

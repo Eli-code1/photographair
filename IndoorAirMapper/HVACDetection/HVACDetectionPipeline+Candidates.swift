@@ -43,6 +43,9 @@ extension HVACDetectionPipeline {
             case .confirmed: roomMemory.tracker.remove(candidateID: candidateID)
             case .rejected: _ = roomMemory.tracker.reject(candidateID: candidateID, at: date)
             }
+            // A candidate carried over from the file was never tracked by this tracker, so its
+            // spot is suppressed explicitly. For a tracked one this repeats what remove/reject did.
+            roomMemory.tracker.suppress(center: row.candidate.center.simd)
             roomMemory.carried.removeAll { $0.id == candidateID }
             memory[roomID] = roomMemory
             publish(for: room)
