@@ -368,13 +368,26 @@ final class AnnotateModel {
     var hint: String? {
         switch mode {
         case .idle: return nil
-        case .placingSampler: return "Aim at the sampler"
+        case .placingSampler: return samplerAimHint(forSamplerType: lastSamplerType)
         case .placingHVAC(let type): return "Aim at the center of the \(ReviewInspectorFormatter.title(for: type).lowercased()) vent"
         case .measuringVentSize(let corners): return VentCorners.hints[corners.nextIndex ?? 0]
         case .measuring: return measurement.distanceText ?? "Aim at the first point"
         case .placingReferencePoint: return "Aim at a fixed landmark, such as a door frame corner"
         case .moving: return "Aim at the new position"
         }
+    }
+
+    /// The type of the sampler placed last, or the lab's usual one: the form that sets the type
+    /// only appears after the raycast, so this is the best guess while aiming.
+    var lastSamplerType: String {
+        annotations.samplers.max { $0.createdAt < $1.createdAt }?.samplerType ?? SamplerFormValidator.defaultSamplerType
+    }
+
+    /// Where to aim for a sampler of this type. Task 17 adds `SamplerCatalog.aimHint(forSamplerType:)`
+    /// to the package; at merge the controller replaces the one marked line with
+    /// `SamplerCatalog.aimHint(forSamplerType: samplerType)`.
+    func samplerAimHint(forSamplerType samplerType: String) -> String {
+        "Aim at the sampler's air intake." // MERGE: replace with SamplerCatalog.aimHint(forSamplerType: samplerType)
     }
 
     var placeButtonTitle: String? {

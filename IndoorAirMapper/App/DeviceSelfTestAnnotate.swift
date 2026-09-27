@@ -43,7 +43,9 @@ extension DeviceSelfTest {
         aimed["SELFTEST-002"] = Self.secondSamplerImagePoint
         try await placeSupplyVent(model: model)
         try await measureBetweenSamplers(model: model)
+        try await placeReferencePoint(model: model)
         try await takePhoto(model: model)
+        try await editSheetsCancelAndSave(model: model)
 
         try await Task.sleep(for: .seconds(1))
         await reportAnnotations(model: model, projectID: project.id, roomID: roomID, aimed: aimed)
@@ -53,9 +55,25 @@ extension DeviceSelfTest {
         annotation = nil
     }
 
+    /// How long a sheet is given to be really on screen. Cancel and Save must run while the form
+    /// is presented, as they do when a person taps them: that is where the forms crashed.
+    static let presentationSeconds = 1.0
+
+    /// Cancel on a presented form, through the same call as the form's Cancel button.
+    private func cancelPresentedForm(_ name: String, model: AnnotateModel) async throws {
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
+        model.discardPending()
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
+        emit("formCancelled form=\(name) sheet=\(model.sheet?.rawValue ?? "none") alive=true")
+    }
+
     private func placeSampler(_ samplerID: String, at point: CGPoint?, model: AnnotateModel) async throws {
         model.choose(.sampler)
         try await placeWithRetries(at: point, model: model) { model.sheet == .samplerForm }
+        try await cancelPresentedForm("sampler", model: model)
+        model.choose(.sampler)
+        try await placeWithRetries(at: point, model: model) { model.sheet == .samplerForm }
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
         model.pendingSampler?.values.samplerID = samplerID
         let saved = await model.saveSampler()
         if saved { model.sheet = nil }
@@ -66,12 +84,17 @@ extension DeviceSelfTest {
     private func placeSupplyVent(model: AnnotateModel) async throws {
         model.chooseHVACType(.supply)
         try await placeWithRetries(at: nil, model: model) { model.sheet == .hvacForm }
+        try await cancelPresentedForm("hvac", model: model)
+        model.chooseHVACType(.supply)
+        try await placeWithRetries(at: nil, model: model) { model.sheet == .hvacForm }
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
         let normal = model.pendingHVAC?.placement.surfaceNormal
         emit("ventPlaced normalMeasured=\(normal != nil) normal=\(normal.map(SelfTestText.describe) ?? "none")")
         if normal != nil {
             await measureVentSize(model: model)
         }
         model.pendingHVAC?.dischargePattern = .downward
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
         let saved = await model.saveHVAC()
         if saved { model.sheet = nil }
         emit("ventSaved saved=\(saved)")
@@ -109,11 +132,54 @@ extension DeviceSelfTest {
         emit("measurementSaved saved=\(model.mode == .idle)")
     }
 
+    private func placeReferencePoint(model: AnnotateModel) async throws {
+        model.choose(.referencePoint)
+        try await placeWithRetries(at: nil, model: model) { model.sheet == .referencePointForm }
+        try await cancelPresentedForm("referencePoint", model: model)
+        model.choose(.referencePoint)
+        try await placeWithRetries(at: nil, model: model) { model.sheet == .referencePointForm }
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
+        model.pendingReferencePoint?.label = "SELFTEST-REF"
+        let saved = await model.saveReferencePoint()
+        if saved { model.sheet = nil }
+        emit("referencePointSaved saved=\(saved)")
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
+    }
+
+    /// The edit sheets: Cancel (the sheet's Cancel dismisses it), then a notes change saved
+    /// through the same model call as the sheet's Save, while the sheet is presented.
+    private func editSheetsCancelAndSave(model: AnnotateModel) async throws {
+        guard let sampler = model.annotations.samplers.first else { return }
+        model.select(annotationID: sampler.id)
+        model.beginEdit()
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
+        model.sheet = nil
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
+        emit("editSheetCancelled sheet=\(model.sheet?.rawValue ?? "none")")
+        model.select(annotationID: sampler.id)
+        model.beginEdit()
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
+        let original = ReviewSamplerForm.values(from: sampler)
+        var values = original
+        values.notes = "self test edit"
+        let saved = await model.saveSamplerEdit(id: sampler.id, values: values, originalValues: original, position: ReviewPositionForm(position: sampler.transform.position))
+        if saved { model.sheet = nil }
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
+        emit("editSheetSaved saved=\(saved) notesStored=\(model.annotations.samplers.first { $0.id == sampler.id }?.notes == "self test edit")")
+        model.select(annotationID: nil)
+    }
+
     private func takePhoto(model: AnnotateModel) async throws {
         model.choose(.photo)
         guard await wait(upTo: 10, until: { model.sheet == .photoForm }) else {
             throw SelfTestFailure("photo form did not appear, message=\(SelfTestText.oneLine(model.message ?? "none"))")
         }
+        try await cancelPresentedForm("photo", model: model)
+        model.choose(.photo)
+        guard await wait(upTo: 10, until: { model.sheet == .photoForm }) else {
+            throw SelfTestFailure("photo form did not appear again, message=\(SelfTestText.oneLine(model.message ?? "none"))")
+        }
+        try await Task.sleep(for: .seconds(Self.presentationSeconds))
         model.pendingPhoto?.category = .roomOverview
         let saved = await model.savePhoto()
         if saved { model.sheet = nil }

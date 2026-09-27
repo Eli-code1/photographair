@@ -63,11 +63,10 @@ struct SamplerEditSheet: View {
     }
 }
 
-/// The spec §21 sampler fields (Sampler ID, Type, Intake Height, Cartridge ID, Notes) with the
-/// validator's messages. Used by the edit sheet and by the form shown right after AR placement.
-/// The spec §21 sampler fields (Sampler ID, Type, Cartridge ID, Notes) with the validator's
-/// messages. Used by the edit sheet and by the form shown right after AR placement. There is no
-/// intake height field: it is derived from the 3D reconstruction (height above the floor).
+/// The sampler fields (Sampler ID, Type, Notes) with the validator's messages. Used by the edit
+/// sheet and by the form shown right after AR placement. There is no intake height field (it is
+/// derived from the 3D reconstruction, height above the floor) and no cartridge ID field (the
+/// cartridge changes as people swap it, so it is not a property of the placement; owner decision).
 struct SamplerFieldsSection: View {
     @Binding var values: SamplerFormValues
     let issues: [SamplerFormIssue]
@@ -99,7 +98,6 @@ struct SamplerFieldsSection: View {
                 TextField("Sampler type", text: otherType, prompt: Text("Type of sampler"))
                     .accessibilityIdentifier("\(identifierPrefix).otherType")
             }
-            TextField("Cartridge ID", text: $values.cartridgeID)
             TextField("Notes", text: $values.notes, axis: .vertical)
                 .lineLimit(2...6)
                 .accessibilityIdentifier("\(identifierPrefix).notes")

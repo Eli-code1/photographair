@@ -10,12 +10,18 @@ final class AnnotationEditorSamplerTests: XCTestCase {
         return values
     }
 
-    func testIntakeHeightIsNeverTypedSoANewSamplerHasNone() async throws {
+    /// Neither intake height (derived from the room model) nor cartridge ID (it changes as
+    /// cartridges are swapped) is entered when a sampler is placed.
+    func testAPlacedSamplerHasNoIntakeHeightAndNoCartridge() async throws {
         let store = InMemoryProjectStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
-        let sampler = try await editor.addSampler(values: samplerValues(id: "AE-104"), transform: .identity, surfaceNormal: nil, provenance: Support.manualProvenance, now: Support.date)
+        var values = SamplerFormValues.newPlacement()
+        values.samplerID = "AE-104"
+        let sampler = try await editor.addSampler(values: values, transform: .identity, surfaceNormal: nil, provenance: Support.manualProvenance, now: Support.date)
         XCTAssertNil(sampler.intakeHeightMeters)
+        XCTAssertNil(sampler.cartridgeID)
+        XCTAssertEqual(sampler.samplerType, "AerosolSense")
     }
 
     func testAddSamplerStoresBlankOptionalFieldsAsNil() async throws {
