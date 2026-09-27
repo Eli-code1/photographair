@@ -1,0 +1,19 @@
+{
+  "activity" : "Lecture",
+  "approximateOccupancy" : 24,
+  "building" : "Demo Building",
+  "createdAt" : "2026-09-21T14:13:20Z",
+  "doorState" : "closed",
+  "floor" : "1",
+  "geometrySource" : "fixture",
+  "hvacOperatingState" : "on",
+  "id" : "B3D13A10-0000-4000-8000-000000000002",
+  "name" : "Classroom 101",
+  "projectID" : "B3D13A10-0000-4000-8000-000000000001",
+  "roomNumber" : "101",
+  "scanCompletedAt" : "2026-09-21T14:13:20Z",
+  "scanStatus" : "complete",
+  "schemaVersion" : 1,
+  "updatedAt" : "2026-09-21T14:13:20Z",
+  "windowState" : "closed"
+}
