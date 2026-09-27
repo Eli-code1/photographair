@@ -28,6 +28,19 @@ public enum WorldFrameConstants {
     public static let stablePositionToleranceMeters: Float = 0.004
     public static let stableYawToleranceDegrees: Float = 0.15
 
+    //    Measured later on the device, 16 scans, iPad standing still: the offset right after the
+    //    change was 1.3 to 9.4 mm and 0.0000 degrees (a pure shift, equal to the distance of the
+    //    camera from the origin). After the correction the marker read 0.00 mm and 0.0000
+    //    degrees in every reading, while restoring and while held. So the marker has no jitter
+    //    that can be seen at this resolution, and the tolerance has ample margin.
+    //
+    //    In 1 of the 16 scans the first frame after the change still showed the marker on the
+    //    origin, and the move appeared one frame later. A reading without any offset therefore
+    //    does not use up the expected correction.
+    /// Below this the marker shows no offset at all.
+    public static let smallestOffsetPositionMeters: Float = 0.0001
+    public static let smallestOffsetYawDegrees: Float = 0.005
+
     // 3. While the frame is held, ARKit keeps refining where its anchors are. Following every
     //    such change would make all positions jitter. So while held, the frame is only restored
     //    again when the marker is off by more than the trigger.
@@ -101,6 +114,12 @@ public struct WorldFrameDeviation: Equatable, Sendable {
     public var isWithinStableTolerance: Bool {
         positionMeters <= WorldFrameConstants.stablePositionToleranceMeters
             && yawDegrees <= WorldFrameConstants.stableYawToleranceDegrees
+    }
+
+    /// True when the marker shows any offset that can be told from none.
+    public var showsAnOffset: Bool {
+        positionMeters > WorldFrameConstants.smallestOffsetPositionMeters
+            || yawDegrees > WorldFrameConstants.smallestOffsetYawDegrees
     }
 
     /// True when the marker is so far off that a held frame must be restored.
@@ -264,7 +283,7 @@ public struct WorldFrameStateMachine: Sendable {
             state = .lost
             return .none
         }
-        if owesSystematicCorrection {
+        if owesSystematicCorrection, deviation.showsAnOffset {
             owesSystematicCorrection = false
             stableReadings = 0
             lastCorrection = time

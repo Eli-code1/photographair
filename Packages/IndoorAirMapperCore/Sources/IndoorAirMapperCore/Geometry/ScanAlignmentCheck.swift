@@ -8,11 +8,17 @@ public enum ScanAlignmentConstants {
     public static let toleranceMeters: Double = 0.10
     /// Fewer usable samples than this say nothing either way.
     public static let minimumSampleCount = 8
-    /// Samples on furniture and clutter never agree, because only walls, doors, windows, and
-    /// openings are compared. So an aligned scan is far from 100 percent: on the test device
-    /// 52 to 64 percent of all hits agreed in scans that lined up, and 0 percent in scans whose
-    /// model was turned. 30 percent leaves room on both sides.
-    public static let minimumAgreeingFraction: Double = 0.3
+    /// Samples on furniture with upright faces never agree, and neither do samples on walls
+    /// that RoomPlan left out of its model. So a scan that lines up is far from 100 percent.
+    /// Measured on the test device with samples on vertical surfaces only, 16 scans: in the 11
+    /// scans that lined up, 24 to 40 percent of the samples agreed (16 to 27 samples). In the
+    /// 5 scans whose model was turned by 76 to 81 degrees, none of 55 to 57 samples agreed.
+    /// A limit of 30 percent called 5 of the 11 good scans suspect. 10 percent is less than half
+    /// of the lowest good value and still far above what a turned scan reached.
+    public static let minimumAgreeingFraction: Double = 0.1
+    /// A share alone is not enough when there are few samples: one or two can agree by chance.
+    /// The good scans had at least 16 agreeing samples.
+    public static let minimumAgreeingCount = 5
     /// A sample counts as lying on a vertical surface when the normal of the surface is at most
     /// this far from horizontal.
     public static let verticalNormalLimitDegrees: Float = 30
@@ -220,6 +226,7 @@ public enum ScanAlignmentCheck {
 
     private static func verdict(comparedCount: Int, agreeingCount: Int) -> ScanAlignmentVerdict {
         guard comparedCount >= ScanAlignmentConstants.minimumSampleCount else { return .insufficientData }
+        guard agreeingCount >= ScanAlignmentConstants.minimumAgreeingCount else { return .suspect }
         let fraction = Double(agreeingCount) / Double(comparedCount)
         return fraction >= ScanAlignmentConstants.minimumAgreeingFraction ? .aligned : .suspect
     }

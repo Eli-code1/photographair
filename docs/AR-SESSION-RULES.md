@@ -83,7 +83,7 @@ Positions of samplers, vents, measurements, and reference points were determined
 
 While annotations are placed, the app keeps the coordinate frame on the frame of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards it corrects the frame again when it is off by more than 3 cm or 0.5 degrees. Smaller differences are not corrected. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
 
-After every scan the app checks whether the room model lines up with positions from the camera: raycast samples on walls must lie within 10 cm of a wall, door, window, or opening of the room model, and at least 30 percent of them must. The result is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
+After every scan the app checks whether the room model lines up with positions from the camera: raycast samples on walls must lie within 10 cm of a wall, door, window, or opening of the room model, and at least 10 percent of them and at least 5 of them must. The result is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
 verdict "aligned": the room model and the positions line up.
 verdict "suspect" with userOverride true: the check failed and the user continued anyway. Positions may not line up with the room model.

@@ -32,7 +32,8 @@ final class ScanAccuracyNotesTests: XCTestCase {
     func testTheSectionNamesTheAlignmentCheckValues() {
         let text = ScanAccuracyNotes.exportReadmeSection()
         XCTAssertTrue(text.contains("\(Int(ScanAlignmentConstants.toleranceMeters * 100)) cm"))
-        XCTAssertTrue(text.contains("\(Int(ScanAlignmentConstants.minimumAgreeingFraction * 100)) percent"))
+        XCTAssertTrue(text.contains("\(Int((ScanAlignmentConstants.minimumAgreeingFraction * 100).rounded())) percent of them"))
+        XCTAssertTrue(text.contains("at least \(ScanAlignmentConstants.minimumAgreeingCount) of them"))
         XCTAssertTrue(text.contains("scan-alignment.json"))
         XCTAssertTrue(text.contains("userOverride"))
         XCTAssertTrue(text.contains("acknowledgedUnchecked"))
