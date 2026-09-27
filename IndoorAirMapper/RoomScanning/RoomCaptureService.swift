@@ -38,6 +38,10 @@ final class RoomCaptureService: RoomCapturing {
         }
     }
 
+    deinit {
+        AppLog.record("scan", "RoomCaptureService released (its RoomCaptureView goes with it)")
+    }
+
     var captureView: UIView {
         roomCaptureView
     }
@@ -54,6 +58,7 @@ final class RoomCaptureService: RoomCapturing {
             return
         }
         captureSession.run(configuration: RoomCaptureSession.Configuration())
+        AppLog.record("scan", "RoomPlan run requested")
         AppLog.scan.info("RoomPlan capture requested")
     }
 
@@ -61,6 +66,7 @@ final class RoomCaptureService: RoomCapturing {
         // pauseARSession is false so the ARSession keeps tracking. The annotation configuration
         // is started on the same session afterwards, which keeps the world origin of the scan (spec §18).
         captureSession?.stop(pauseARSession: false)
+        AppLog.record("scan", "RoomPlan stop(pauseARSession: false)")
         AppLog.scan.info("RoomPlan capture stopped, ARSession kept running")
         startProcessingTimeout()
     }
@@ -68,6 +74,7 @@ final class RoomCaptureService: RoomCapturing {
     func cancelCapture() {
         coordinator.cancel()
         captureSession?.stop(pauseARSession: true)
+        AppLog.record("scan", "RoomPlan stop(pauseARSession: true) for cancel")
         timeoutTask?.cancel()
         outcome.resolve(.failure(CancellationError()))
         AppLog.scan.info("RoomPlan capture cancelled")
@@ -80,6 +87,7 @@ final class RoomCaptureService: RoomCapturing {
     // MARK: - Events
 
     private func handle(_ event: RoomCaptureEvent) {
+        AppLog.record("scan", "RoomPlan event \(String(describing: event).prefix(24)) viewInWindow=\(roomCaptureView.window != nil)")
         switch event {
         case .started:
             hasStarted = true

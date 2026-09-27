@@ -142,6 +142,7 @@ enum LaunchArgument {
     }
 
     static func forLaunchArguments(_ arguments: [String]) -> AppEnvironment {
+        AppRecorder.startForThisLaunch(arguments: arguments)
         #if DEBUG
         if arguments.contains(LaunchArgument.simulateStorageFailure) {
             return AppEnvironment(
