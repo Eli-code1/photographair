@@ -1,0 +1,32 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+final class ReviewLayerTests: XCTestCase {
+    /// Spec §54: seven toggles, everything on except the airflow estimate.
+    func testSevenTogglesWithSpecDefaults() {
+        XCTAssertEqual(ReviewLayer.allCases.map(\.title), ["Walls", "Doors", "Windows", "Furniture", "Samplers", "HVAC", "Airflow estimate"])
+        XCTAssertEqual(ReviewLayer.allCases.filter { !$0.isVisibleByDefault }, [.airflow])
+    }
+
+    func testEverySceneCategoryBelongsToExactlyOneLayerOrIsAlwaysShown() {
+        let fromLayers = ReviewLayer.allCases.flatMap(\.sceneCategories)
+        XCTAssertEqual(Set(fromLayers).count, fromLayers.count, "No category is switched by two toggles.")
+        let all = Set(fromLayers).union(ReviewLayer.alwaysVisibleCategories)
+        XCTAssertEqual(all, ["walls", "doors", "windows", "openings", "floor", "furniture", "samplers", "hvac", "airflow", "measurements", "referencePoints"])
+    }
+
+    func testVisibilityDefaults() {
+        let visibility = ReviewLayerVisibility()
+        XCTAssertTrue(visibility.isVisible(.walls))
+        XCTAssertFalse(visibility.isVisible(.airflow))
+    }
+
+    func testCategoryVisibilityFollowsItsLayer() {
+        var visibility = ReviewLayerVisibility()
+        visibility.set(.doors, visible: false)
+        XCTAssertFalse(visibility.isCategoryVisible("openings"))
+        XCTAssertFalse(visibility.isCategoryVisible("doors"))
+        XCTAssertTrue(visibility.isCategoryVisible("walls"))
+        XCTAssertTrue(visibility.isCategoryVisible("measurements"))
+    }
+}
