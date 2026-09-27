@@ -10,71 +10,79 @@ extension AnnotationEditor {
         provenance: AnnotationProvenance,
         now: Date
     ) async throws -> SamplerAnnotation {
-        var annotations = try await ensureLoaded()
-        let existingIDs = annotations.samplers.map(\.samplerID)
-        try Self.validateBlocking(values: values, existingSamplerIDs: existingIDs)
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            let existingIDs = annotations.samplers.map(\.samplerID)
+            try Self.validateBlocking(values: values, existingSamplerIDs: existingIDs)
 
-        let sampler = SamplerAnnotation(
-            samplerID: values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines),
-            samplerType: Self.nilIfBlank(values.samplerType),
-            transform: transform,
-            surfaceNormal: surfaceNormal.map(CodableVector3.init),
-            intakeHeightMeters: LocalizedNumberParser.parseMeters(values.intakeHeightText),
-            cartridgeID: Self.nilIfBlank(values.cartridgeID),
-            notes: Self.nilIfBlank(values.notes),
-            createdAt: now,
-            updatedAt: now,
-            provenance: provenance
-        )
-        annotations.samplers.append(sampler)
-        try await persist(annotations)
-        return sampler
+            let sampler = SamplerAnnotation(
+                samplerID: values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines),
+                samplerType: Self.nilIfBlank(values.samplerType),
+                transform: transform,
+                surfaceNormal: surfaceNormal.map(CodableVector3.init),
+                intakeHeightMeters: LocalizedNumberParser.parseMeters(values.intakeHeightText),
+                cartridgeID: Self.nilIfBlank(values.cartridgeID),
+                notes: Self.nilIfBlank(values.notes),
+                createdAt: now,
+                updatedAt: now,
+                provenance: provenance
+            )
+            annotations.samplers.append(sampler)
+            try await persist(annotations)
+            return sampler
+        }
     }
 
     public func updateSampler(id: UUID, values: SamplerFormValues, now: Date) async throws {
-        var annotations = try await ensureLoaded()
-        guard let index = annotations.samplers.firstIndex(where: { $0.id == id }) else {
-            throw Self.notFound("sampler")
-        }
-        let otherIDs = annotations.samplers.enumerated()
-            .filter { $0.offset != index }
-            .map(\.element.samplerID)
-        try Self.validateBlocking(values: values, existingSamplerIDs: otherIDs)
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            guard let index = annotations.samplers.firstIndex(where: { $0.id == id }) else {
+                throw Self.notFound("sampler")
+            }
+            let otherIDs = annotations.samplers.enumerated()
+                .filter { $0.offset != index }
+                .map(\.element.samplerID)
+            try Self.validateBlocking(values: values, existingSamplerIDs: otherIDs)
 
-        var sampler = annotations.samplers[index]
-        sampler.samplerID = values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines)
-        sampler.samplerType = Self.nilIfBlank(values.samplerType)
-        sampler.intakeHeightMeters = LocalizedNumberParser.parseMeters(values.intakeHeightText)
-        sampler.cartridgeID = Self.nilIfBlank(values.cartridgeID)
-        sampler.notes = Self.nilIfBlank(values.notes)
-        sampler.updatedAt = now
-        annotations.samplers[index] = sampler
-        try await persist(annotations)
+            var sampler = annotations.samplers[index]
+            sampler.samplerID = values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines)
+            sampler.samplerType = Self.nilIfBlank(values.samplerType)
+            sampler.intakeHeightMeters = LocalizedNumberParser.parseMeters(values.intakeHeightText)
+            sampler.cartridgeID = Self.nilIfBlank(values.cartridgeID)
+            sampler.notes = Self.nilIfBlank(values.notes)
+            sampler.updatedAt = now
+            annotations.samplers[index] = sampler
+            try await persist(annotations)
+        }
     }
 
     /// Replaces `placementMethod` and `trackingQualityAtPlacement`; every other field, including
     /// `createdAt`, is kept as it was.
     public func moveSampler(id: UUID, to transform: SpatialTransform, placementMethod: PlacementMethod, trackingQuality: TrackingQuality, now: Date) async throws {
-        var annotations = try await ensureLoaded()
-        guard let index = annotations.samplers.firstIndex(where: { $0.id == id }) else {
-            throw Self.notFound("sampler")
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            guard let index = annotations.samplers.firstIndex(where: { $0.id == id }) else {
+                throw Self.notFound("sampler")
+            }
+            var sampler = annotations.samplers[index]
+            sampler.transform = transform
+            sampler.provenance.placementMethod = placementMethod
+            sampler.provenance.trackingQualityAtPlacement = trackingQuality
+            sampler.updatedAt = now
+            annotations.samplers[index] = sampler
+            try await persist(annotations)
         }
-        var sampler = annotations.samplers[index]
-        sampler.transform = transform
-        sampler.provenance.placementMethod = placementMethod
-        sampler.provenance.trackingQualityAtPlacement = trackingQuality
-        sampler.updatedAt = now
-        annotations.samplers[index] = sampler
-        try await persist(annotations)
     }
 
     public func deleteSampler(id: UUID) async throws {
-        var annotations = try await ensureLoaded()
-        guard let index = annotations.samplers.firstIndex(where: { $0.id == id }) else {
-            throw Self.notFound("sampler")
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            guard let index = annotations.samplers.firstIndex(where: { $0.id == id }) else {
+                throw Self.notFound("sampler")
+            }
+            annotations.samplers.remove(at: index)
+            try await persist(annotations)
         }
-        annotations.samplers.remove(at: index)
-        try await persist(annotations)
     }
 
     /// Throws `PersistenceError.invalidData` when the form has a blocking issue (spec §140).

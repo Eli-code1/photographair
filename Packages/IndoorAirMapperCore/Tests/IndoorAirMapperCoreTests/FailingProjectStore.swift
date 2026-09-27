@@ -9,6 +9,18 @@ actor FailingProjectStore: ProjectStoring {
     var failSavePhoto = false
     var failDeletePhoto = false
 
+    /// How many times `saveAnnotations` has been called, and after how many `await Task.yield()`
+    /// calls each invocation reports success, so tests can force a real suspension inside the
+    /// save without needing a real disk. Used to prove `AnnotationEditor` serializes edits instead
+    /// of letting two overlapping saves interleave.
+    private var saveAnnotationsCallCount = 0
+    private var saveAnnotationsYieldCount = 0
+    private var failOnSaveAnnotationsCallNumber: Int?
+
+    /// Every call `deletePhoto` received, in order, so tests can assert it was called with the
+    /// expected relative path instead of only inferring it indirectly.
+    var recordedDeletePhotoCalls: [String] = []
+
     private static let failure = PersistenceError.writeFailed(file: "test-file", reason: "simulated failure")
 
     init(wrapping store: InMemoryProjectStore = InMemoryProjectStore()) {
@@ -18,6 +30,8 @@ actor FailingProjectStore: ProjectStoring {
     func setFailSaveAnnotations(_ value: Bool) { failSaveAnnotations = value }
     func setFailSavePhoto(_ value: Bool) { failSavePhoto = value }
     func setFailDeletePhoto(_ value: Bool) { failDeletePhoto = value }
+    func setSaveAnnotationsYieldCount(_ value: Int) { saveAnnotationsYieldCount = value }
+    func setFailOnSaveAnnotationsCallNumber(_ value: Int?) { failOnSaveAnnotationsCallNumber = value }
 
     func listProjects() async throws -> [ProjectSummary] { try await wrapped.listProjects() }
     func createProject(_ draft: ProjectDraft) async throws -> Project { try await wrapped.createProject(draft) }
@@ -39,7 +53,14 @@ actor FailingProjectStore: ProjectStoring {
         try await wrapped.loadAnnotations(projectID: projectID, roomID: roomID)
     }
     func saveAnnotations(_ annotations: RoomAnnotations, projectID: UUID) async throws {
-        if failSaveAnnotations { throw Self.failure }
+        saveAnnotationsCallCount += 1
+        let callNumber = saveAnnotationsCallCount
+        for _ in 0..<saveAnnotationsYieldCount {
+            await Task.yield()
+        }
+        if failSaveAnnotations || failOnSaveAnnotationsCallNumber == callNumber {
+            throw Self.failure
+        }
         try await wrapped.saveAnnotations(annotations, projectID: projectID)
     }
 
@@ -72,6 +93,7 @@ actor FailingProjectStore: ProjectStoring {
         return try await wrapped.savePhoto(data, fileExtension: fileExtension, projectID: projectID, roomID: roomID)
     }
     func deletePhoto(relativePath: String, projectID: UUID, roomID: UUID) async throws {
+        recordedDeletePhotoCalls.append(relativePath)
         if failDeletePhoto { throw Self.failure }
         try await wrapped.deletePhoto(relativePath: relativePath, projectID: projectID, roomID: roomID)
     }
