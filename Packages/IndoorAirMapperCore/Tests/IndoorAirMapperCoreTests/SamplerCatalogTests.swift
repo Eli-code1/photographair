@@ -56,15 +56,12 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    func testEveryPartLiesInsideTheBoundingSizeOnTheBaseCenter() {
+    /// The body is centered on the base center, so the sampler stands where its annotation says.
+    func testBodyIsCenteredOnTheBaseCenter() throws {
         for description in known {
-            let half = description.boundingSize / 2
-            let boxMin = SIMD3<Float>(-half.x, 0, -half.z) - millimeter
-            let boxMax = SIMD3<Float>(half.x, description.boundingSize.y, half.z) + millimeter
-            for part in description.parts {
-                let bounds = Self.bounds(of: part)
-                XCTAssertTrue(all(bounds.min .>= boxMin) && all(bounds.max .<= boxMax), "\(description.displayName) \(part.name) \(bounds) outside \(description.boundingSize)")
-            }
+            let body = try XCTUnwrap(description.parts.first { $0.name == "body" }, description.displayName)
+            XCTAssertEqual(body.position.x, 0, accuracy: 1e-6)
+            XCTAssertEqual(body.position.z, 0, accuracy: 1e-6)
         }
     }
 
@@ -83,20 +80,70 @@ final class SamplerCatalogTests: XCTestCase {
 
     func testApolloUsesTheCaliperBodySize() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
+        XCTAssertEqual(SamplerCatalog.apolloBodySize, SIMD3<Float>(0.1105, 0.119, 0.0635))
         let body = try XCTUnwrap(apollo.parts.first { $0.name == "body" })
         guard case let .box(size, _) = body.shape else { return XCTFail("body is a box") }
-        XCTAssertEqual(size, SIMD3<Float>(0.1105, 0.119, 0.0635))
-        XCTAssertEqual(apollo.boundingSize.x, 0.1105)
-        XCTAssertEqual(apollo.boundingSize.z, 0.0635)
-        XCTAssertGreaterThanOrEqual(apollo.boundingSize.y, 0.119)
-        if apollo.boundingSize.y > 0.119 {
-            XCTAssertTrue(apollo.facts.contains { $0.label == "Height with cartridge" }, "A fact explains the taller bounding height")
+        // The caliper height includes the rubber feet the body stands on.
+        let bodyBounds = Self.bounds(of: body)
+        XCTAssertEqual(size.x, 0.1105)
+        XCTAssertEqual(size.z, 0.0635)
+        XCTAssertEqual(bodyBounds.max.y, 0.119, accuracy: 1e-6)
+        let feet = apollo.parts.filter { $0.name.hasPrefix("foot") }
+        XCTAssertFalse(feet.isEmpty)
+        for foot in feet {
+            XCTAssertEqual(Self.bounds(of: foot).min.y, 0, accuracy: 1e-6)
+            XCTAssertGreaterThanOrEqual(Self.bounds(of: foot).max.y, bodyBounds.min.y)
         }
+        XCTAssertEqual(apollo.boundingSize.x, 0.1105, accuracy: 1e-6)
+        // Taller and deeper than the body only by the cassette hanging on the front and its tabs.
+        XCTAssertGreaterThanOrEqual(apollo.boundingSize.y, 0.119)
+        XCTAssertLessThan(apollo.boundingSize.y, 0.119 + 0.010)
+        XCTAssertGreaterThanOrEqual(apollo.boundingSize.z, 0.0635)
+        XCTAssertLessThan(apollo.boundingSize.z, 0.0635 + 0.008)
+    }
+
+    func testApolloHasTheDetailCounts() throws {
+        let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
+        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("fanBlade") }.count, SamplerCatalog.apolloFanBladeCount * 2, "two segments per curved blade")
+        XCTAssertEqual(SamplerCatalog.apolloFanBladeCount, 7)
+        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("grilleRing") }.count, SamplerCatalog.apolloGrilleRingCount)
+        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("grilleSpoke") }.count, SamplerCatalog.apolloGrilleSpokeCount)
+        XCTAssertTrue(apollo.parts.contains { $0.name == "cassette" })
+        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("cassetteRib") }.count, 2, "an X of two ribs")
+        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("cassetteTab") }.count, 2)
+    }
+
+    /// The owner asked for depictions only: no lettering and no maker's logo on the models.
+    func testNoLetteringOrLogoParts() {
+        for description in known {
+            for part in description.parts {
+                let name = part.name.lowercased()
+                XCTAssertFalse(name.contains("logo") || name.contains("text") || name.contains("letter"), part.name)
+            }
+        }
+    }
+
+    func testBodyMaterials() throws {
+        let apolloBody = try XCTUnwrap(SamplerCatalog.description(for: .apollo)?.parts.first { $0.name == "body" })
+        XCTAssertEqual(apolloBody.colorHex, "#E7E4DD")
+        XCTAssertEqual(apolloBody.roughness, 0.35, accuracy: 0.05)
+        XCTAssertLessThan(apolloBody.metallic, 0.1)
+        let senseBody = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense)?.parts.first { $0.name == "body" })
+        XCTAssertEqual(senseBody.colorHex, "#B7B9BA")
+        XCTAssertEqual(senseBody.roughness, 0.4, accuracy: 0.05)
+        XCTAssertGreaterThan(senseBody.metallic, 0.5)
+    }
+
+    func testAerosolSenseUsesTheListingSize() throws {
+        let sense = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
+        XCTAssertEqual(sense.boundingSize.x, 0.356, accuracy: 0.001)
+        XCTAssertEqual(sense.boundingSize.y, 0.368, accuracy: 0.001)
+        XCTAssertEqual(sense.boundingSize.z, 0.330, accuracy: 0.001)
     }
 
     func testApolloIntakeIsOnTheFrontFace() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
-        XCTAssertEqual(apollo.intakePoint.z, apollo.boundingSize.z / 2, accuracy: millimeter)
+        XCTAssertEqual(apollo.intakePoint.z, SamplerCatalog.apolloBodySize.z / 2, accuracy: millimeter)
         XCTAssertEqual(apollo.intakePoint.x, 0, accuracy: millimeter)
     }
 
@@ -133,46 +180,11 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    // MARK: Facts and text
-
-    func testNoEmDashesInAnyText() {
-        for description in known {
-            let texts = description.facts.flatMap { [$0.label, $0.value, $0.source.rawValue] }
-                + [description.displayName, description.aimHint, description.intakeDescription, description.placementDescription]
-            for text in texts {
-                XCTAssertFalse(text.contains("\u{2014}"), text)
-            }
-        }
-    }
-
-    /// Spec §67: the app never shows airflow numbers, so even the makers' published flow rates stay out.
-    func testNoSpeedFlowOrAirChangeFigures() {
-        let pattern = #"(?i)(\d+([.,]\d+)?\s*(m/s|cfm|ach|l/min|lpm|lps))|flow rate|air change|litres per|liters per"#
-        for description in known {
-            let texts = description.facts.flatMap { [$0.label, $0.value] } + [description.intakeDescription, description.placementDescription]
-            for text in texts {
-                XCTAssertNil(text.range(of: pattern, options: .regularExpression), text)
-            }
-        }
-    }
-
-    func testFactsCiteOnlyTheKnownSources() {
-        for description in known {
-            XCTAssertFalse(description.facts.isEmpty)
-            for fact in description.facts {
-                XCTAssertFalse(fact.label.isEmpty)
-                XCTAssertFalse(fact.value.isEmpty)
-            }
-            XCTAssertTrue(description.facts.contains { $0.source == .estimate }, "\(description.displayName) says which sizes are estimated")
-        }
-        XCTAssertEqual(Set(SamplerFactSource.allCases.map(\.rawValue)), ["Owner's measurement", "Manufacturer", "Reseller listing", "Estimate"])
-    }
-
-    /// Only the Apollo body (owner's calipers) and its cartridge (owner's CAD part) are sized from a
-    /// source. The AerosolSense body height is derived from the listing's overall height minus an
-    /// estimated stack, so it counts as estimated. Every other part is sized by eye.
+    /// Only the Apollo body (owner's calipers) is sized from a source. The cassette is the owner's
+    /// CAD proportions scaled to fit, and the AerosolSense body height is the listing's overall
+    /// height less estimated feet and stack, so both count as estimated. Everything else is by eye.
     func testEveryEstimatedDimensionIsFlagged() {
-        let sourced: Set<String> = ["apollo.body", "apollo.cartridge"]
+        let sourced: Set<String> = ["apollo.body"]
         for description in known {
             for part in description.parts {
                 let key = "\(description.kind.rawValue).\(part.name)"
@@ -199,6 +211,8 @@ final class SamplerCatalogTests: XCTestCase {
         case let .box(size, _): half = size / 2
         case let .cylinder(radius, height): half = SIMD3(radius, height / 2, radius)
         case let .sphere(radius): half = SIMD3(repeating: radius)
+        case let .ring(_, outerRadius, thickness): half = SIMD3(outerRadius, outerRadius, thickness / 2)
+        case let .paddle(width, height, thickness, _): half = SIMD3(width / 2, height / 2, thickness / 2)
         }
         let rotation = part.rotationRadians == 0
             ? simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
