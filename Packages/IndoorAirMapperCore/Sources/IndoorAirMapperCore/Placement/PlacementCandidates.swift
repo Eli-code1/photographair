@@ -67,7 +67,11 @@ enum PlacementCandidateGenerator {
     static let coveredCheckHeightMeters: Float = 0.05
 
     static func allCandidates(in room: PlacementGeometry, footprint: PlacementSamplerFootprint) -> [PlacementCandidate] {
-        room.objects.flatMap { surfaceCandidates(on: $0, in: room, footprint: footprint) } + floorCandidates(in: room, footprint: footprint)
+        let spots = room.objects.flatMap { surfaceCandidates(on: $0, in: room, footprint: footprint) } + floorCandidates(in: room, footprint: footprint)
+        // A placed sampler already occupies its spot. Its size is not stored, so it is taken to be the same size as
+        // the unit being placed: two units closer than two clearance radii would overlap.
+        let occupied = 2 * footprint.clearanceRadiusMeters
+        return spots.filter { spot in room.samplers.allSatisfy { simd_distance($0, spot.position) >= occupied } }
     }
 
     /// One spot per surface first (the floor first, then furniture in scan order), each the spot closest to the

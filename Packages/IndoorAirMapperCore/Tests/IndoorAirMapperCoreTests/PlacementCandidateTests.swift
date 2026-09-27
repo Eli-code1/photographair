@@ -103,4 +103,18 @@ final class PlacementCandidateTests: XCTestCase {
         XCTAssertFalse(found.isEmpty)
         XCTAssertTrue(found.allSatisfy { abs($0.position.x) <= 2.5 && abs($0.position.z) <= 2 })
     }
+
+    func testSpotsWhereAPlacedSamplerAlreadyStandsAreNotCandidates() throws {
+        let geometry = try AirflowTestRooms.standardRoom()
+        let placed = SamplerAnnotation(
+            samplerID: "S-1", transform: try SpatialTransform(translation: SIMD3(0, 0, 0)),
+            createdAt: PlacementTestRooms.date, updatedAt: PlacementTestRooms.date,
+            provenance: AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        )
+        let room = try XCTUnwrap(PlacementGeometry(geometry: geometry, annotations: RoomAnnotations(roomID: UUID(), samplers: [placed])))
+        let footprint = PlacementSamplerFootprint.forKind("AerosolSense")
+        let spots = PlacementCandidateGenerator.allCandidates(in: room, footprint: footprint)
+        XCTAssertFalse(spots.isEmpty)
+        XCTAssertTrue(spots.allSatisfy { simd_distance($0.position, SIMD3(0, 0, 0)) >= 2 * footprint.clearanceRadiusMeters })
+    }
 }
