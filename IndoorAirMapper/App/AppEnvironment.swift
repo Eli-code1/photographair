@@ -27,6 +27,8 @@ enum LaunchArgument {
     /// Owns the only ARSession in the app (spec §7).
     let arSessionManager: ARSessionManager
     let raycaster: any Raycasting
+    /// For the HVAC detection pipeline only (see docs/AR-SESSION-RULES.md).
+    let candidateRaycaster: any CandidateRaycasting
     let hvacPipeline: HVACDetectionPipeline
     // MARK: - End of Task 10 additions (properties)
 
@@ -45,7 +47,9 @@ enum LaunchArgument {
         // Creating the ARSession does not start the camera. It starts when a scan starts.
         let sessionManager = ARSessionManager()
         arSessionManager = sessionManager
-        raycaster = RaycastService(sessionManager: sessionManager)
+        let raycastService = RaycastService(sessionManager: sessionManager)
+        raycaster = raycastService
+        candidateRaycaster = raycastService
         hvacPipeline = HVACDetectionPipeline()
         // MARK: - End of Task 10 additions (initializer)
     }
