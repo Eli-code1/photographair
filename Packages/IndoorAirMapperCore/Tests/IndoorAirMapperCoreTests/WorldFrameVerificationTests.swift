@@ -245,3 +245,30 @@ final class WorldFrameVerificationTests: XCTestCase {
         XCTAssertFalse(WorldFrameTexts.offersTryAgain(for: .held, hasGivenUp: false))
     }
 }
+
+extension WorldFrameVerificationTests {
+    /// "Try Again" after a lost frame runs the configuration again. A marker that was missing
+    /// or jumping cannot vouch for the frame afterwards.
+    func testAFrameThatComesBackAfterItWasLostIsUnverified() {
+        var machine = WorldFrameStateMachine()
+        _ = machine.handle(.roomBegan, at: 0)
+        _ = machine.handle(.configurationChanged(hasMarker: true), at: 20)
+        _ = machine.handle(.timePassed, at: 20 + WorldFrameConstants.restoreTimeLimitSeconds + 1)
+        XCTAssertEqual(machine.state, .lost)
+        XCTAssertFalse(machine.hasGivenUp)
+
+        _ = machine.handle(.configurationChanged(hasMarker: true), at: 60)
+        for index in 0..<(WorldFrameConstants.requiredStableReadings + 1) {
+            _ = machine.handle(.markerRead(deviation: WorldFrameDeviation(positionMeters: 0, yawDegrees: 0), cameraJumped: false), at: 60.1 + Double(index) * 0.02)
+        }
+
+        XCTAssertEqual(machine.state, .unverified)
+    }
+
+    func testACameraThatDeliversNoFramesCountsAsTrackingNotAvailable() {
+        XCTAssertEqual(TrackingCondition.observed(.normal, secondsSinceNewestFrame: 0.1), .normal)
+        XCTAssertEqual(TrackingCondition.observed(.normal, secondsSinceNewestFrame: 0.6), .notAvailable)
+        XCTAssertEqual(TrackingCondition.observed(.insufficientFeatures, secondsSinceNewestFrame: 0.6), .notAvailable)
+        XCTAssertEqual(TrackingCondition.observed(.relocalizing, secondsSinceNewestFrame: 0), .relocalizing)
+    }
+}

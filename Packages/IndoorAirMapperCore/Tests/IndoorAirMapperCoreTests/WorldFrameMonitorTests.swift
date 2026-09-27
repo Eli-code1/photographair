@@ -250,7 +250,8 @@ final class WorldFrameMonitorTests: XCTestCase {
         for index in 0..<WorldFrameConstants.requiredStableReadings {
             _ = machine.handle(reading(onOrigin), at: time + 1 + Double(index) * 0.02)
         }
-        XCTAssertEqual(machine.state, .held)
+        // The marker is steady again, but a marker that kept jumping cannot vouch for the frame.
+        XCTAssertEqual(machine.state, .unverified)
     }
 
     // MARK: Readings while restoring and while held

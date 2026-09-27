@@ -85,6 +85,10 @@ public enum WorldFrameConstants {
     /// fast motion happens all the time and moves the pose by millimeters. The value is a
     /// judgment, not a measurement.
     public static let trackingLossLimitSeconds: TimeInterval = 2
+    /// A running camera delivers 60 frames a second. When no new frame came for this long, the
+    /// camera was taken away from the app (for example by another app), and ARKit tracked
+    /// without seeing anything. That counts as tracking not available.
+    public static let frameGapLimitSeconds: TimeInterval = 0.5
     /// After this many failed attempts to confirm the position, placing in AR ends for the room.
     public static let maximumVerificationAttempts = 3
 
@@ -272,6 +276,10 @@ public struct WorldFrameStateMachine: Sendable {
             self = WorldFrameStateMachine()
         case .configurationChanged(let hasMarker):
             guard state != .notEstablished, !hasGivenUp else { break }
+            if state == .lost {
+                // A marker that was missing or jumping cannot vouch for what comes back.
+                needsPhysicalVerification = true
+            }
             isCapturing = false
             trackingNotNormalSince = nil
             if hasMarker {
@@ -476,6 +484,12 @@ public enum TrackingCondition: String, Sendable, CaseIterable {
     }
 
     /// Anchors are only trusted while tracking is normal.
+    /// What counts for the coordinate frame: the condition that the newest frame reports, or
+    /// "not available" when that frame is old, because the camera delivers none.
+    public static func observed(_ reported: TrackingCondition, secondsSinceNewestFrame: TimeInterval) -> TrackingCondition {
+        secondsSinceNewestFrame > WorldFrameConstants.frameGapLimitSeconds ? .notAvailable : reported
+    }
+
     public var allowsReadingAnchors: Bool {
         self == .normal
     }
@@ -552,6 +566,10 @@ public enum WorldFrameTexts {
         + "line up with the room.\n\nYour room scan is still saved.\n\nScan the room again to place annotations."
 
     public static let tryAgainButtonTitle = "Try Again"
+
+    /// Shown while an attempt to confirm the position runs.
+    public static let verifyingMessage = "Checking the iPad's position in the room. "
+        + "Look around slowly at the walls and the floor."
 
     /// Nil when there is nothing to tell.
     public static func message(for state: WorldFrameState, hasGivenUp: Bool) -> String? {
