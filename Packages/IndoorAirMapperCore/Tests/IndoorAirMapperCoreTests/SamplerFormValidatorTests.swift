@@ -2,11 +2,10 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 final class SamplerFormValidatorTests: XCTestCase {
-    private func values(id: String = "AE-104", type: String? = nil, intake: String = "", cartridge: String = "", notes: String = "") -> SamplerFormValues {
+    private func values(id: String = "AE-104", type: String? = nil, cartridge: String = "", notes: String = "") -> SamplerFormValues {
         var values = SamplerFormValues()
         values.samplerID = id
         values.samplerType = type
-        values.intakeHeightText = intake
         values.cartridgeID = cartridge
         values.notes = notes
         return values
@@ -34,30 +33,27 @@ final class SamplerFormValidatorTests: XCTestCase {
         XCTAssertTrue(issues.isEmpty)
     }
 
-    func testIntakeHeightNotANumberIsBlocking() {
-        let issues = SamplerFormValidator.issues(for: values(intake: "abc"), existingSamplerIDs: [])
-        XCTAssertEqual(issues, [.intakeHeightNotANumber])
-        XCTAssertTrue(SamplerFormValidator.isBlocking(.intakeHeightNotANumber))
-    }
-
-    func testIntakeHeightBelowRangeIsBlocking() {
-        let issues = SamplerFormValidator.issues(for: values(intake: "-1"), existingSamplerIDs: [])
-        XCTAssertEqual(issues, [.intakeHeightOutOfRange])
-    }
-
-    func testIntakeHeightAboveRangeIsBlocking() {
-        let issues = SamplerFormValidator.issues(for: values(intake: "12"), existingSamplerIDs: [])
-        XCTAssertEqual(issues, [.intakeHeightOutOfRange])
-        XCTAssertTrue(SamplerFormValidator.isBlocking(.intakeHeightOutOfRange))
-    }
-
-    func testEmptyIntakeTextGivesNoIssue() {
-        let issues = SamplerFormValidator.issues(for: values(intake: ""), existingSamplerIDs: [])
-        XCTAssertTrue(issues.isEmpty)
-    }
-
     func testValidFormHasNoIssues() {
-        let issues = SamplerFormValidator.issues(for: values(intake: "1.24"), existingSamplerIDs: [])
+        let issues = SamplerFormValidator.issues(for: values(type: "Apollo"), existingSamplerIDs: [])
         XCTAssertTrue(issues.isEmpty)
+    }
+
+    /// The owner's lab uses AerosolSense and InBios Apollo samplers; anything else is typed.
+    func testKnownSamplerTypesAreTheLabsTwoPlusOther() {
+        XCTAssertEqual(SamplerFormValidator.knownSamplerTypes, ["AerosolSense", "Apollo", "Other"])
+        XCTAssertEqual(SamplerFormValidator.defaultSamplerType, "AerosolSense")
+        XCTAssertEqual(SamplerFormValues.newPlacement().samplerType, "AerosolSense")
+    }
+
+    func testSamplerTypeChoiceMapsStoredTypes() {
+        XCTAssertEqual(SamplerTypeChoice(samplerType: "AerosolSense"), .aerosolSense)
+        XCTAssertEqual(SamplerTypeChoice(samplerType: "Apollo"), .apollo)
+        XCTAssertEqual(SamplerTypeChoice(samplerType: "SASS 3100"), .other)
+        XCTAssertEqual(SamplerTypeChoice(samplerType: nil), .other)
+        XCTAssertEqual(SamplerTypeChoice.aerosolSense.storedType(otherText: "x"), "AerosolSense")
+        XCTAssertEqual(SamplerTypeChoice.other.storedType(otherText: "  SASS 3100 "), "SASS 3100")
+        XCTAssertNil(SamplerTypeChoice.other.storedType(otherText: "  "))
+        XCTAssertEqual(SamplerTypeChoice.other.otherText(from: "SASS 3100"), "SASS 3100")
+        XCTAssertEqual(SamplerTypeChoice.other.otherText(from: nil), "")
     }
 }

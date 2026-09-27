@@ -4,11 +4,18 @@ import XCTest
 final class AnnotationEditorSamplerTests: XCTestCase {
     private typealias Support = AnnotationEditorTestSupport
 
-    private func samplerValues(id: String, intake: String = "1.24") -> SamplerFormValues {
+    private func samplerValues(id: String) -> SamplerFormValues {
         var values = SamplerFormValues()
         values.samplerID = id
-        values.intakeHeightText = intake
         return values
+    }
+
+    func testIntakeHeightIsNeverTypedSoANewSamplerHasNone() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let sampler = try await editor.addSampler(values: samplerValues(id: "AE-104"), transform: .identity, surfaceNormal: nil, provenance: Support.manualProvenance, now: Support.date)
+        XCTAssertNil(sampler.intakeHeightMeters)
     }
 
     func testAddSamplerStoresBlankOptionalFieldsAsNil() async throws {

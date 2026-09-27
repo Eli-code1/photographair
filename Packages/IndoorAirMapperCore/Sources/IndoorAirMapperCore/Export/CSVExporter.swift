@@ -25,9 +25,12 @@ public enum CSVExporter {
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
-    public static func samplersCSV(roomID: String, samplers: [SamplerAnnotation]) -> String {
+    /// `intake_height_m` is the height of the sampler above the floor, derived from the room
+    /// model (`floorY`), empty when the model has no floor. It is never typed by the user.
+    public static func samplersCSV(roomID: String, samplers: [SamplerAnnotation], floorY: Float? = nil) -> String {
         let rows = samplers.map { sampler -> [String] in
             let position = sampler.transform.position
+            let heightAboveFloor = floorY.map { Double(position.y - $0) }
             return [
                 escape(roomID),
                 escape(sampler.samplerID),
@@ -35,7 +38,7 @@ public enum CSVExporter {
                 number(Double(position.x)),
                 number(Double(position.y)),
                 number(Double(position.z)),
-                number(sampler.intakeHeightMeters),
+                number(heightAboveFloor),
                 escape(sampler.notes ?? "")
             ]
         }

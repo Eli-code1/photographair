@@ -53,7 +53,6 @@ public enum ReviewSamplerForm {
         SamplerFormValues(
             samplerID: sampler.samplerID,
             samplerType: sampler.samplerType,
-            intakeHeightText: sampler.intakeHeightMeters.map { ReviewNumberText.editable($0, locale: locale) } ?? "",
             cartridgeID: sampler.cartridgeID ?? "",
             notes: sampler.notes ?? ""
         )

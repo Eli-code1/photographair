@@ -15,7 +15,6 @@ extension AnnotationEditor {
                 try Self.validateBlocking(values: values, existingSamplerIDs: otherIDs)
                 sampler.samplerID = values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines)
                 sampler.samplerType = Self.nilIfBlank(values.samplerType)
-                sampler.intakeHeightMeters = LocalizedNumberParser.parseMeters(values.intakeHeightText, locale: locale)
                 sampler.cartridgeID = Self.nilIfBlank(values.cartridgeID)
                 sampler.notes = Self.nilIfBlank(values.notes)
             }

@@ -98,7 +98,7 @@ struct ProjectPackager: Sendable {
         let directory = root.appendingPathComponent("rooms", isDirectory: true).appendingPathComponent(folderName, isDirectory: true)
         try write(try encode(ExportRoomDocument(room, folder: folder), file: "room.json"), to: directory.appendingPathComponent("room.json"))
         try write(try encode(ExportAnnotationsDocument(room: room, annotations: annotations, geometry: geometry), file: "annotations.json"), to: directory.appendingPathComponent("annotations.json"))
-        try write(Data(CSVExporter.samplersCSV(roomID: folderName, samplers: annotations.samplers).utf8), to: directory.appendingPathComponent("samplers.csv"))
+        try write(Data(CSVExporter.samplersCSV(roomID: folderName, samplers: annotations.samplers, floorY: geometry?.floorY).utf8), to: directory.appendingPathComponent("samplers.csv"))
         try write(Data(CSVExporter.hvacCSV(roomID: folderName, hvac: annotations.hvac).utf8), to: directory.appendingPathComponent("hvac.csv"))
         try write(try encode(ExportAirflowDocument(airflow), file: "airflow.json"), to: directory.appendingPathComponent("airflow.json"))
         if let geometry {
