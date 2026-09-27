@@ -93,8 +93,16 @@ enum LaunchArgument {
         let sessionManager = ARSessionManager()
         arSessionManager = sessionManager
         raycaster = RaycastService(sessionManager: sessionManager)
-        hvacPipeline = HVACDetectionPipeline()
         // MARK: - End of Task 10 additions (initializer)
+
+        // MARK: - Task 13 additions
+        // The pipeline reads the same session, raycaster, and store as every screen, so its
+        // candidates are in the frame of the scan and its file lands next to the room's other files.
+        hvacPipeline = HVACDetectionPipeline(sessionManager: sessionManager, raycaster: raycaster, store: projectStore)
+        hvacPipeline.diagnostics = diagnostics
+        // Read on every start, so a flag switched off in Settings stops the next run.
+        hvacPipeline.featureFlags = { [weak self] in self?.featureFlags ?? .defaults }
+        // MARK: - End Task 13 additions
     }
 
     static func live() -> AppEnvironment {

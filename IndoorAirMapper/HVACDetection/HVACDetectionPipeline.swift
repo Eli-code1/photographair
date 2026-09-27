@@ -1,25 +1,295 @@
+import ARKit
 import Foundation
 import IndoorAirMapperCore
 import Observation
 
-/// Finds possible HVAC features in camera frames while the AR session runs.
+/// Carries the camera image of one frame from the main actor to the detection task.
+/// CVPixelBuffer is not Sendable. This is safe here because the main actor creates the box from a
+/// frame that is a local of one tick and drops its own reference when the tick returns, ARKit never
+/// writes into a captured image after delivering it, and from then on only the detection task reads
+/// the buffer, until `HVACFrameAnalysis.analyze` returns.
+private struct CapturedImageHandoff: @unchecked Sendable {
+    let pixelBuffer: CVPixelBuffer
+}
+
+/// Finds possible HVAC features in camera frames while the AR session runs (spec §26, §45).
 ///
-/// Stub from Task 10: it records which room it was started for and never produces candidates.
-/// Task 13 replaces the body with the Vision based detector, which polls the shared ARSession
-/// for frames (design decision D3).
+/// Advisory and experimental: nothing here can block scanning or manual annotation (spec §135).
+/// It never runs the session, never relies on the session delegate, and never keeps an ARFrame
+/// (docs/AR-SESSION-RULES.md). A timer reads `session.currentFrame`, the image goes to Vision off
+/// the main actor, and the corners that come back are raycast and fed to the tracker here.
+/// Candidates are scored only when the review screen opens, because the floor and ceiling of the
+/// room are known only after the scan.
 @MainActor
 @Observable
 final class HVACDetectionPipeline {
+    static let stoppedMessage = "Automatic HVAC detection stopped. You can still add HVAC features by hand."
+
+    /// Stable candidates of the room the pipeline was last started for.
     private(set) var stableCandidates: [HVACCandidate] = []
     private(set) var isRunning = false
+    /// Set when a detection threw. The pipeline then stays stopped until it is started again.
+    private(set) var lastError: String?
+    @ObservationIgnored private(set) var stats = HVACPipelineStats()
 
+    /// Read on every start, so switching the flag off in Settings stops future runs.
+    @ObservationIgnored var featureFlags: @MainActor () -> FeatureFlags = { .defaults }
+    @ObservationIgnored var diagnostics: DiagnosticsModel?
+    /// Device self test only: one extra raycast per rectangle through its image center.
+    @ObservationIgnored var recordsCenterCheck = false
+
+    struct RoomKey: Equatable {
+        var projectID: UUID
+        var roomID: UUID
+    }
+
+    /// What is known about one room during this app session.
+    struct RoomMemory {
+        var tracker: HVACCandidateTracker
+        /// Candidates from hvac-candidates.json that this session's tracker did not find itself.
+        var carried: [HVACCandidate]
+
+        var published: [HVACCandidate] { carried + tracker.stableCandidates }
+    }
+
+    @ObservationIgnored let sessionManager: ARSessionManager
+    @ObservationIgnored let raycaster: any Raycasting
+    @ObservationIgnored let store: any ProjectStoring
+    @ObservationIgnored private let detector: any HVACDetecting
+
+    @ObservationIgnored private(set) var currentRoom: RoomKey?
+    @ObservationIgnored var memory: [UUID: RoomMemory] = [:]
+    /// Crops of the current room only. Empty unless training data capture is on.
+    @ObservationIgnored var crops = HVACCandidateCropCache<HVACTrainingCrop>()
+    @ObservationIgnored var saveSchedule = HVACCandidateSaveSchedule()
+    @ObservationIgnored var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var timerTask: Task<Void, Never>?
+    @ObservationIgnored private var isDetecting = false
+    @ObservationIgnored private var lastFrameTimestamp: TimeInterval?
+    /// Changes on every start and stop, so a detection that comes back late is ignored.
+    @ObservationIgnored private var generation = 0
+
+    init(
+        sessionManager: ARSessionManager,
+        raycaster: any Raycasting,
+        store: any ProjectStoring,
+        detector: any HVACDetecting = RectangleHVACDetector()
+    ) {
+        self.sessionManager = sessionManager
+        self.raycaster = raycaster
+        self.store = store
+        self.detector = detector
+    }
+
+    // MARK: - Lifecycle
+
+    /// For a new scan of the room: a new scan is a new coordinate frame, so candidates from an
+    /// earlier scan are dropped, and hvac-candidates.json is rewritten with this scan's candidates.
     func start(projectID: UUID, roomID: UUID) {
-        stableCandidates = []
-        isRunning = true
-        AppLog.hvac.info("HVAC detection requested for room \(roomID.uuidString, privacy: .public). Automatic detection is not built yet.")
+        begin(RoomKey(projectID: projectID, roomID: roomID), isNewScan: true)
+    }
+
+    /// For annotation in the frame of the scan that is still held (Task 12's AnnotateView):
+    /// keeps what this session already found for the room.
+    func resume(projectID: UUID, roomID: UUID) {
+        begin(RoomKey(projectID: projectID, roomID: roomID), isNewScan: false)
     }
 
     func stop() {
+        guard isRunning else { return }
         isRunning = false
+        generation += 1
+        timerTask?.cancel()
+        timerTask = nil
+        isDetecting = false
+        if let currentRoom, saveSchedule.shouldSaveOnStop() {
+            saveCandidates(of: currentRoom)
+        }
+        AppLog.hvac.info("HVAC detection stopped")
+    }
+
+    private func begin(_ room: RoomKey, isNewScan: Bool) {
+        guard featureFlags().automaticHVACDetection else {
+            AppLog.hvac.info("Automatic HVAC detection is switched off, not started")
+            return
+        }
+        if isRunning, currentRoom == room, !isNewScan { return }
+        stop()
+        if currentRoom?.roomID != room.roomID || isNewScan {
+            crops.removeAll()
+        }
+        currentRoom = room
+        lastError = nil
+        stats = HVACPipelineStats()
+        lastFrameTimestamp = nil
+        saveSchedule = HVACCandidateSaveSchedule()
+        let needsSetup = isNewScan || memory[room.roomID] == nil
+        if needsSetup {
+            memory[room.roomID] = nil
+            // A new scan must replace the file of an earlier scan even when it finds nothing.
+            saveSchedule.markChanged()
+        }
+        stableCandidates = memory[room.roomID]?.published ?? []
+        isRunning = true
+        generation += 1
+        let runGeneration = generation
+        timerTask = Task { [weak self] in
+            if needsSetup {
+                await self?.prepareMemory(for: room, carryFileCandidates: !isNewScan, generation: runGeneration)
+            }
+            while !Task.isCancelled {
+                guard let self, self.generation == runGeneration else { return }
+                self.tick()
+                try? await Task.sleep(for: .seconds(HVACDetectionConstants.frameIntervalSeconds))
+            }
+        }
+        AppLog.hvac.info("HVAC detection started for room \(room.roomID.uuidString, privacy: .public)")
+    }
+
+    /// Rejected spots come from the saved annotations, so a vent rejected in an earlier session is
+    /// not suggested again (spec §166).
+    private func prepareMemory(for room: RoomKey, carryFileCandidates: Bool, generation runGeneration: Int) async {
+        let rejected = (try? await store.loadAnnotations(projectID: room.projectID, roomID: room.roomID))?.rejectedHVACCandidates ?? []
+        let carried = carryFileCandidates ? ((try? await loadSavedCandidates(of: room)) ?? []) : []
+        guard generation == runGeneration else { return }
+        memory[room.roomID] = RoomMemory(tracker: HVACCandidateTracker(rejected: rejected), carried: carried)
+        stableCandidates = memory[room.roomID]?.published ?? []
+    }
+
+    // MARK: - Frames
+
+    private func tick() {
+        guard isRunning, let room = currentRoom, memory[room.roomID] != nil else { return }
+        // The frame is a local of this function and is released when it returns (spec §150).
+        guard let frame = sessionManager.currentFrame else {
+            count(.skipNoNewFrame)
+            return
+        }
+        let frameIsNew = frame.timestamp != lastFrameTimestamp
+        if frameIsNew { stats.framesRead += 1 }
+        let decision = HVACPipelinePolicy.decide(
+            isDetectionRunning: isDetecting,
+            isPlacementAllowed: sessionManager.isPlacementAllowed,
+            activeRoomMatches: sessionManager.activeRoomID == room.roomID,
+            trackingIsNormal: ARSessionStatus.condition(of: frame.camera.trackingState) == .normal,
+            frameIsNew: frameIsNew
+        )
+        guard decision == .process else {
+            count(decision)
+            return
+        }
+        lastFrameTimestamp = frame.timestamp
+        stats.framesAnalyzed += 1
+        isDetecting = true
+
+        let handoff = CapturedImageHandoff(pixelBuffer: frame.capturedImage)
+        let cameraPosition = SIMD3<Float>(frame.camera.transform.columns.3.x, frame.camera.transform.columns.3.y, frame.camera.transform.columns.3.z)
+        let timestamp = frame.timestamp
+        let detector = detector
+        let keepsCrops = featureFlags().hvacTrainingDataCapture
+        let runGeneration = generation
+        Task { [weak self] in
+            let outcome = await Task.detached(priority: .userInitiated) {
+                try await HVACFrameAnalysis.analyze(pixelBuffer: handoff.pixelBuffer, detector: detector, keepsCrops: keepsCrops)
+            }.result
+            self?.handle(outcome, generation: runGeneration, cameraPosition: cameraPosition, timestamp: timestamp)
+        }
+    }
+
+    private func count(_ decision: HVACFrameDecision) {
+        stats.skipped[decision, default: 0] += 1
+    }
+
+    private func handle(_ outcome: Result<HVACFrameAnalysisResult, any Error>, generation runGeneration: Int, cameraPosition: SIMD3<Float>, timestamp: TimeInterval) {
+        guard runGeneration == generation, isRunning, let room = currentRoom, var roomMemory = memory[room.roomID] else { return }
+        isDetecting = false
+        let result: HVACFrameAnalysisResult
+        switch outcome {
+        case .success(let value):
+            result = value
+        case .failure(let error):
+            fail(with: error)
+            return
+        }
+        stats.detectionMilliseconds.add(result.detectionMilliseconds)
+        stats.rectanglesDetected += result.rectangles.count
+        if result.ranOnMainThread { stats.detectionsOnMainThread += 1 }
+
+        // Checked again immediately before anything is stored (docs/AR-SESSION-RULES.md rule 4):
+        // the frame of the scan may have been lost while Vision ran.
+        guard sessionManager.isPlacementAllowed, sessionManager.activeRoomID == room.roomID else {
+            stats.resultsDroppedAfterDetection += 1
+            return
+        }
+        let raycastStart = ContinuousClock.now
+        for rectangle in result.rectangles {
+            // The raycasts use the newest frame, not the analyzed one, which is a few tens of
+            // milliseconds older. Slow hand movement shifts the hits by a few centimeters, well
+            // inside the tracker's merge distance.
+            guard let observation = observe(rectangle.candidate, cameraPosition: cameraPosition, timestamp: timestamp) else { continue }
+            roomMemory.tracker.ingest(observation)
+            stats.observationsIngested += 1
+            if let crop = rectangle.crop {
+                crops.store(crop, observationCenter: observation.center, candidates: roomMemory.tracker.candidates)
+            }
+        }
+        stats.raycastMilliseconds.add(Self.milliseconds(since: raycastStart))
+        roomMemory.tracker.pruneStale(now: timestamp)
+        crops.retainOnly(candidateIDs: Set(roomMemory.tracker.candidates.map(\.id)))
+        memory[room.roomID] = roomMemory
+        publish(for: room)
+    }
+
+    /// Four corner raycasts and the plane fit (spec §29). Nil unless all four corners hit.
+    private func observe(_ candidate: HVACImageCandidate, cameraPosition: SIMD3<Float>, timestamp: TimeInterval) -> HVACWorldObservation? {
+        var hits: [SIMD3<Float>] = []
+        for corner in ImageCornerConversion.corners(of: candidate) {
+            guard case .success(let hit) = raycaster.raycast(normalizedImagePoint: corner) else { return nil }
+            hits.append(hit.position)
+        }
+        stats.rectanglesWithFourCornerHits += 1
+        let observation = WorldRectangleEstimator.estimate(
+            corners: hits,
+            cameraPosition: cameraPosition,
+            visionConfidence: candidate.visionConfidence,
+            grilleScore: candidate.grilleScore,
+            timestamp: timestamp
+        )
+        if recordsCenterCheck, let observation, let center = ImageCornerConversion.center(of: candidate),
+           case .success(let hit) = raycaster.raycast(normalizedImagePoint: center) {
+            stats.centerCheckMeters.add(Double(simd_distance(hit.position, observation.center)))
+        }
+        return observation
+    }
+
+    func publish(for room: RoomKey) {
+        let published = memory[room.roomID]?.published ?? []
+        if currentRoom == room, published != stableCandidates {
+            stableCandidates = published
+            saveSchedule.markChanged()
+        }
+        diagnostics?.hvacCandidateCount = published.count
+        if saveSchedule.shouldSave(now: ProcessInfo.processInfo.systemUptime) {
+            saveCandidates(of: room)
+        }
+    }
+
+    func recordSave(succeeded: Bool) {
+        if succeeded {
+            stats.savesSucceeded += 1
+        } else {
+            stats.savesFailed += 1
+        }
+    }
+
+    private func fail(with error: any Error) {
+        AppLog.hvac.error("HVAC detection stopped after an error: \(String(describing: error), privacy: .public)")
+        stop()
+        lastError = Self.stoppedMessage
+    }
+
+    private static func milliseconds(since start: ContinuousClock.Instant) -> Double {
+        let elapsed = ContinuousClock.now - start
+        return Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
     }
 }

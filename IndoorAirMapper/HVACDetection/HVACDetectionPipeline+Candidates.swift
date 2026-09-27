@@ -1,0 +1,117 @@
+import Foundation
+import IndoorAirMapperCore
+
+/// What the researcher decided about a candidate on the review screen.
+enum HVACCandidateResolution: Equatable {
+    case confirmed(HVACType)
+    case rejected
+}
+
+/// hvac-candidates.json and the review screen's side of the pipeline.
+extension HVACDetectionPipeline {
+    /// Stable candidates this app session found for the room, nil when it found none there
+    /// (for example after a restart). The review screen then reads hvac-candidates.json.
+    func candidates(for roomID: UUID) -> [HVACCandidate]? {
+        memory[roomID]?.published
+    }
+
+    /// Stable candidates of the room: from this session's memory if there is any, else from the file.
+    func loadCandidates(projectID: UUID, roomID: UUID) async throws -> [HVACCandidate] {
+        if let inMemory = candidates(for: roomID) { return inMemory }
+        return try await loadSavedCandidates(of: RoomKey(projectID: projectID, roomID: roomID)) ?? []
+    }
+
+    /// Nil when the file does not exist (or the store has no files, like the in-memory store).
+    func loadSavedCandidates(of room: RoomKey) async throws -> [HVACCandidate]? {
+        guard let url = await store.artifactURL(.hvacCandidates, projectID: room.projectID, roomID: room.roomID) else { return nil }
+        let data = try Data(contentsOf: url)
+        let document = try HVACCandidatesDocument.decode(from: data)
+        // A file copied from another room must not show up here.
+        return document.roomID == room.roomID ? document.candidates : []
+    }
+
+    /// Call after the annotation change was saved. Removes the candidate from memory and from
+    /// hvac-candidates.json, remembers a rejected spot in the tracker, and saves the training
+    /// sample when that is switched on. Failures here are logged: the annotation is already saved.
+    func resolve(_ row: HVACCandidateRow, as resolution: HVACCandidateResolution, projectID: UUID, roomID: UUID, at date: Date) async {
+        let room = RoomKey(projectID: projectID, roomID: roomID)
+        let candidateID = row.candidate.id
+        await saveTrainingSample(for: row, resolution: resolution, room: room, at: date)
+
+        if var roomMemory = memory[roomID] {
+            switch resolution {
+            case .confirmed: roomMemory.tracker.remove(candidateID: candidateID)
+            case .rejected: _ = roomMemory.tracker.reject(candidateID: candidateID, at: date)
+            }
+            roomMemory.carried.removeAll { $0.id == candidateID }
+            memory[roomID] = roomMemory
+            publish(for: room)
+            // Saved now, not on the throttle: a restart must not bring the candidate back.
+            saveCandidates(of: room)
+        } else {
+            do {
+                let remaining = (try await loadSavedCandidates(of: room) ?? []).filter { $0.id != candidateID }
+                enqueueSave(remaining, of: room)
+            } catch {
+                AppLog.hvac.error("hvac-candidates.json could not be read to remove a candidate: \(String(describing: error), privacy: .public)")
+            }
+        }
+        await saveTask?.value
+    }
+
+    /// Saves the stable candidates the room has in memory.
+    func saveCandidates(of room: RoomKey) {
+        enqueueSave(memory[room.roomID]?.published ?? [], of: room)
+    }
+
+    /// Saves run one after another, so an older list can never overwrite a newer one.
+    private func enqueueSave(_ candidates: [HVACCandidate], of room: RoomKey) {
+        let data: Data
+        do {
+            data = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: room.roomID, candidates: candidates))
+        } catch {
+            AppLog.hvac.error("hvac-candidates.json could not be encoded: \(String(describing: error), privacy: .public)")
+            return
+        }
+        let previous = saveTask
+        let store = store
+        saveTask = Task { [weak self] in
+            await previous?.value
+            do {
+                try await store.saveArtifact(data, kind: .hvacCandidates, projectID: room.projectID, roomID: room.roomID)
+                self?.recordSave(succeeded: true)
+            } catch {
+                AppLog.hvac.error("hvac-candidates.json could not be saved: \(String(describing: error), privacy: .public)")
+                self?.recordSave(succeeded: false)
+            }
+        }
+    }
+
+    /// Opt-in only (spec §44). Without a crop there is nothing to save, which is normal after a restart.
+    private func saveTrainingSample(for row: HVACCandidateRow, resolution: HVACCandidateResolution, room: RoomKey, at date: Date) async {
+        guard featureFlags().hvacTrainingDataCapture, currentRoom == room else { return }
+        guard let crop = crops.removeCrop(for: row.candidate.id), let image = HVACTrainingCropEncoder.encode(crop.samples) else {
+            AppLog.hvac.info("No training crop was kept for this candidate")
+            return
+        }
+        let assignedType: HVACType?
+        switch resolution {
+        case .confirmed(let type): assignedType = type
+        case .rejected: assignedType = nil
+        }
+        let metadata = HVACTrainingSample(
+            accepted: resolution != .rejected,
+            assignedType: assignedType,
+            boundingBox: crop.boundingBox,
+            widthMeters: Double(row.candidate.widthMeters),
+            heightMeters: Double(row.candidate.heightMeters),
+            surfaceContext: row.score.surfaceContext.rawValue,
+            capturedAt: date
+        )
+        do {
+            try await store.saveTrainingSample(image: image.data, fileExtension: image.fileExtension, metadata: metadata, projectID: room.projectID, roomID: room.roomID)
+        } catch {
+            AppLog.hvac.error("HVAC training sample could not be saved: \(String(describing: error), privacy: .public)")
+        }
+    }
+}
