@@ -103,6 +103,26 @@ final class ReviewInspectorFormatterTests: XCTestCase {
         XCTAssertNil(text.range(of: #"\d\s*(m/s|CFM|ACH)"#, options: .regularExpression))
     }
 
+    func testVentNamesNumberEachTypeInStoredOrder() throws {
+        var supplyA = try makeHVAC(width: 0.5, height: 0.5, score: nil)
+        var returnVent = try makeHVAC(width: 0.5, height: 0.5, score: nil)
+        returnVent.type = .returnAir
+        var supplyB = try makeHVAC(width: 0.5, height: 0.5, score: nil)
+        supplyA.id = UUID(); returnVent.id = UUID(); supplyB.id = UUID()
+        let all = [supplyA, returnVent, supplyB]
+        XCTAssertEqual(ReviewInspectorFormatter.ventName(supplyA.id, in: all), "Supply 1")
+        XCTAssertEqual(ReviewInspectorFormatter.ventName(supplyB.id, in: all), "Supply 2")
+        XCTAssertEqual(ReviewInspectorFormatter.ventName(returnVent.id, in: all), "Return 1")
+        XCTAssertEqual(ReviewInspectorFormatter.ventName(UUID(), in: all), "Vent")
+    }
+
+    /// A non-finite stored score never crashes and is not shown as a level.
+    func testNonFiniteScoreIsShownAsManual() throws {
+        var hvac = try makeHVAC(width: 0.5, height: 0.5, score: 50)
+        hvac.detectionScore = .nan
+        XCTAssertEqual(ReviewInspectorFormatter.hvacRows(hvac, locale: enUS).first { $0.label == "Detection" }?.value, "Automatic, confidence not available")
+    }
+
     // MARK: Helpers
 
     private var emptyMetrics: SamplerMetrics {

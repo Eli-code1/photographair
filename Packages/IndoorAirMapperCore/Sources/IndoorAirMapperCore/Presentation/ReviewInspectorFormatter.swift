@@ -74,6 +74,15 @@ public enum ReviewInspectorFormatter {
         }
     }
 
+    /// "Supply 1", "Return 2": vents numbered by type in stored order, so the HVAC list and the
+    /// supply-to-return rows always use the same name for the same vent.
+    public static func ventName(_ id: UUID, in hvac: [HVACAnnotation]) -> String {
+        guard let vent = hvac.first(where: { $0.id == id }) else { return "Vent" }
+        let sameType = hvac.filter { $0.type == vent.type }
+        let number = (sameType.firstIndex { $0.id == id } ?? 0) + 1
+        return "\(title(for: vent.type)) \(number)"
+    }
+
     public static func samplerRows(_ sampler: SamplerAnnotation, metrics: SamplerMetrics, locale: Locale = .current) -> [ReviewInspectorRow] {
         [
             ReviewInspectorRow(label: "Sampler ID", value: sampler.samplerID),
@@ -126,18 +135,11 @@ public enum ReviewInspectorFormatter {
         return "\(LocalizedNumberParser.formatMeters(width, locale: locale)) × \(LocalizedNumberParser.formatMeters(height, locale: locale))"
     }
 
-    /// Spec §31: the heuristic score is only ever shown as low, medium, or high.
+    /// Spec §31: the heuristic score is only ever shown as low, medium, or high, using the one shared mapping.
     private static func detection(_ hvac: HVACAnnotation) -> String {
         guard hvac.detectionMethod == .visionAutomatic, let score = hvac.detectionScore else { return "Manual" }
-        let level: HVACConfidenceLevel
-        if score >= Double(HVACDetectionConstants.highConfidenceMinimumScore) {
-            level = .high
-        } else if score >= Double(HVACDetectionConstants.mediumConfidenceMinimumScore) {
-            level = .medium
-        } else {
-            level = .low
-        }
-        return "Automatic, confidence \(level.rawValue)"
+        guard score.isFinite else { return "Automatic, confidence not available" }
+        return "Automatic, confidence \(HVACConfidenceLevel(score: Int(score)).rawValue)"
     }
 
     private static func recorded(_ text: String?) -> String {
