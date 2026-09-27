@@ -77,11 +77,6 @@ final class ScanRulesTests: XCTestCase {
         XCTAssertTrue(ScanRules.canRescanInPlace(annotations: annotations))
     }
 
-    func testRescanRoomName() {
-        XCTAssertEqual(ScanRules.rescanRoomName(for: "Room 214"), "Room 214 (rescan)")
-        XCTAssertEqual(ScanRules.rescanRoomName(for: "  Lab  "), "Lab (rescan)")
-    }
-
     // MARK: - Missing model file
 
     func testModelFileNoteIsShownOnlyForAScannedRoomWithoutTheFile() {

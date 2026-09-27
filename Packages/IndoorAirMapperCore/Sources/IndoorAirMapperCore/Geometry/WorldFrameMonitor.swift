@@ -10,16 +10,40 @@ import simd
 
 /// Limits of the world frame monitor (spec §145).
 public enum WorldFrameConstants {
-    /// The marker counts as in place within these limits. Measured on the device: right after a
-    /// configuration change the marker was off by 2 to 14 mm in seven scans with the iPad standing
-    /// still. The limits are about twice that, so ordinary refinement of anchors by ARKit does not
-    /// count as a moved frame. 3 cm is also below what matters for placing a sampler or a vent.
-    public static let positionToleranceMeters: Float = 0.03
-    public static let yawToleranceDegrees: Float = 1.5
-    /// Readings in a row that must show the marker in place before the frame counts as restored.
+    // Two different limits are needed, because two different things move the marker.
+    //
+    // 1. When the session is run with another configuration, the world origin moves. Measured on
+    //    the device: the marker is then found away from the origin by the distance the camera
+    //    had from the origin, seven times out of seven to a fraction of a millimeter. That is a
+    //    real, systematic move and must always be corrected, however small. So while the frame is
+    //    being restored, every offset above what can be measured at all is corrected.
+    /// Below this, an offset of the marker cannot be told from rounding in the anchor transform.
+    public static let measurementFloorPositionMeters: Float = 0.001
+    public static let measurementFloorYawDegrees: Float = 0.05
+
+    // 2. While the frame is held, ARKit keeps refining where its anchors are, by millimeters.
+    //    Following every such change would make all positions jitter. So while held, the frame
+    //    is only restored again when the marker is off by more than the trigger.
+    //
+    //    What the trigger costs: a point at distance r from the scan origin can be off by up to
+    //        heldTriggerPositionMeters + r * tan(heldTriggerYawDegrees)
+    //    before anything is corrected: 3 cm at the origin, about 6 cm at 4 m, about 10 cm at 8 m.
+    //    The yaw part grows with the distance, which is why the yaw trigger is tight.
+    //    `worstCasePositionErrorMeters` computes this, and `ScanAccuracyNotes` tells the readers
+    //    of an export. The yaw noise of the marker has not been measured on a device yet. The
+    //    device self test prints it for every reading, so the value can be checked.
+    public static let heldTriggerPositionMeters: Float = 0.03
+    public static let heldTriggerYawDegrees: Float = 0.5
+
+    /// Readings in a row that must show the marker within the measurement floor before the
+    /// frame counts as restored.
     public static let requiredStableReadings = 15
     /// ARKit needs a few frames to apply a new world origin. A second correction is not tried before that.
     public static let secondsBetweenCorrections: TimeInterval = 0.25
+    /// If the origin has to be corrected more often than this within the window, something keeps
+    /// moving it. The frame then counts as lost instead of being chased forever.
+    public static let maximumCorrectionsInWindow = 5
+    public static let correctionWindowSeconds: TimeInterval = 10
     /// Normally the frame is back within half a second. When tracking stays poor the marker cannot
     /// be read, and after this long the frame counts as lost.
     public static let restoreTimeLimitSeconds: TimeInterval = 10
@@ -32,6 +56,13 @@ public enum WorldFrameConstants {
     /// that is turned by tens of degrees from one reading to the next.
     public static let cameraYawAllowanceDegrees: Float = 5
     public static let fastestPlausibleTurnDegreesPerSecond: Float = 120
+
+    /// Largest error of a position at `distance` meters from the scan origin that the monitor
+    /// leaves uncorrected while the frame is held.
+    public static func worstCasePositionErrorMeters(atDistanceFromOrigin distance: Float) -> Float {
+        let reach = distance.isFinite ? max(distance, 0) : 0
+        return heldTriggerPositionMeters + reach * tan(heldTriggerYawDegrees * .pi / 180)
+    }
 }
 
 /// Whether positions from the session can be trusted to be in the coordinate frame of the room scan.
@@ -57,9 +88,16 @@ public struct WorldFrameDeviation: Equatable, Sendable {
         self.yawDegrees = yawDegrees
     }
 
-    public var isWithinTolerance: Bool {
-        positionMeters <= WorldFrameConstants.positionToleranceMeters
-            && yawDegrees <= WorldFrameConstants.yawToleranceDegrees
+    /// True when the marker is on the origin as exactly as can be measured.
+    public var isWithinMeasurementFloor: Bool {
+        positionMeters <= WorldFrameConstants.measurementFloorPositionMeters
+            && yawDegrees <= WorldFrameConstants.measurementFloorYawDegrees
+    }
+
+    /// True when the marker is so far off that a held frame must be restored.
+    public var isAboveHeldTrigger: Bool {
+        positionMeters > WorldFrameConstants.heldTriggerPositionMeters
+            || yawDegrees > WorldFrameConstants.heldTriggerYawDegrees
     }
 
     /// Nil when a pose contains a value that is not a number.
@@ -148,7 +186,8 @@ public struct WorldFrameStateMachine: Sendable {
     private var stableReadings = 0
     /// Nil while the app is interrupted: time in the background does not count against the limit.
     private var restoringSince: TimeInterval?
-    private var lastCorrection: TimeInterval?
+    /// Times of the corrections inside the current window, oldest first.
+    private var corrections: [TimeInterval] = []
     private var isInterrupted = false
 
     public init() {}
@@ -203,16 +242,14 @@ public struct WorldFrameStateMachine: Sendable {
         loseFrameIfOutOfTime(at: time)
         guard state != .lost else { return .none }
 
-        guard deviation.isWithinTolerance else {
+        // While held only the trigger counts, while restoring everything that can be measured.
+        let needsCorrection = state == .held ? deviation.isAboveHeldTrigger : !deviation.isWithinMeasurementFloor
+        if needsCorrection {
             if state == .held {
                 beginRestoring(at: time)
             }
             stableReadings = 0
-            if let lastCorrection, time - lastCorrection <= WorldFrameConstants.secondsBetweenCorrections {
-                return .none
-            }
-            lastCorrection = time
-            return .correctOrigin
+            return correct(at: time)
         }
 
         if cameraJumped {
@@ -231,12 +268,24 @@ public struct WorldFrameStateMachine: Sendable {
         return .none
     }
 
+    private mutating func correct(at time: TimeInterval) -> WorldFrameAction {
+        if let last = corrections.last, time - last <= WorldFrameConstants.secondsBetweenCorrections {
+            return .none
+        }
+        corrections.removeAll { time - $0 > WorldFrameConstants.correctionWindowSeconds }
+        guard corrections.count < WorldFrameConstants.maximumCorrectionsInWindow else {
+            state = .lost
+            return .none
+        }
+        corrections.append(time)
+        return .correctOrigin
+    }
+
     private mutating func beginRestoring(at time: TimeInterval) {
         state = .restoring
         isInterrupted = false
         stableReadings = 0
         restoringSince = time
-        lastCorrection = nil
     }
 
     private mutating func loseFrameIfOutOfTime(at time: TimeInterval) {
@@ -273,6 +322,19 @@ public enum TrackingCondition: String, Sendable, CaseIterable {
         }
     }
 
+    /// What the user is told about tracking, nil when there is nothing to tell.
+    public var userMessage: String? {
+        switch self {
+        case .normal, .noFrame:
+            return nil
+        case .insufficientFeatures:
+            // Placing is allowed in this state, so the text must not say that it is not.
+            return "Tracking is limited. Positions placed now are recorded as limited quality."
+        case .initializing, .relocalizing, .excessiveMotion, .limitedForUnknownReason, .notAvailable:
+            return PlacementError.trackingTooPoor.errorDescription
+        }
+    }
+
     /// Anchors are only trusted while tracking is normal.
     public var allowsReadingAnchors: Bool {
         self == .normal
@@ -297,7 +359,13 @@ public enum PlacementPolicy {
         isSessionRunning: Bool,
         isBlocked: Bool
     ) -> Bool {
-        guard isSessionRunning, !isBlocked, frameState == .held else { return false }
+        !isBlocked && isSamplingAllowed(tracking: tracking, frameState: frameState, isSessionRunning: isSessionRunning)
+    }
+
+    /// Whether a position may be determined for the alignment check. The same conditions as for
+    /// placing, except that a placement block does not count: the check is what lifts the block.
+    public static func isSamplingAllowed(tracking: TrackingCondition, frameState: WorldFrameState, isSessionRunning: Bool) -> Bool {
+        guard isSessionRunning, frameState == .held else { return false }
         switch tracking {
         case .normal, .insufficientFeatures:
             return true
