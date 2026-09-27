@@ -1,0 +1,70 @@
+name: IndoorAirMapper
+options:
+  bundleIdPrefix: edu.wisc.pathology
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  defaultSourceDirectoryType: syncedFolder
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    TARGETED_DEVICE_FAMILY: "2"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  IndoorAirMapperCore:
+    path: Packages/IndoorAirMapperCore
+targets:
+  IndoorAirMapper:
+    type: application
+    platform: iOS
+    sources:
+      - path: IndoorAirMapper
+    dependencies:
+      - package: IndoorAirMapperCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER)
+        PRODUCT_NAME: Indoor Air Mapper
+        PRODUCT_MODULE_NAME: IndoorAirMapper
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_CFBundleDisplayName: Indoor Air Mapper
+        INFOPLIST_KEY_NSCameraUsageDescription: Indoor Air Mapper uses the camera and LiDAR scanner to capture room geometry, place samplers and vents, and take reference photos. Scans stay on this iPad unless you export them.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: NO
+        INFOPLIST_KEY_UIFileSharingEnabled: NO
+        ENABLE_PREVIEWS: YES
+  IndoorAirMapperUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: IndoorAirMapperUITests
+    dependencies:
+      - target: IndoorAirMapper
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: IndoorAirMapper
+schemes:
+  IndoorAirMapper:
+    build:
+      targets:
+        IndoorAirMapper: all
+        IndoorAirMapperUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - IndoorAirMapperUITests
+    archive:
+      config: Release

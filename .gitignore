@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+.derivedData/
+*.xcuserstate
+xcuserdata/
+*.xcresult
+*.xctestproducts
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Tooling
+.xcodebuildmcp/
+.claude/worktrees/
+
+# Exports produced while testing
+*.zip
+!Packages/IndoorAirMapperCore/Tests/**/Fixtures/*.zip
+
+# Agent scratch space
+.superpowers/

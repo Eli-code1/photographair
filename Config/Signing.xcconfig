@@ -1,0 +1,12 @@
+// Code signing for Indoor Air Mapper.
+//
+// To sign with a different Apple developer team (for example a second developer team):
+//   1. Add that account in Xcode > Settings > Accounts.
+//   2. Replace DEVELOPMENT_TEAM below with that team's 10 character ID.
+//   3. Change APP_BUNDLE_IDENTIFIER to the ID you want to ship under.
+//
+// The default is the a free personal team with a ".dev" bundle ID, so the
+// production bundle ID is never claimed by a personal team by accident.
+DEVELOPMENT_TEAM = 
+APP_BUNDLE_IDENTIFIER = edu.wisc.pathology.IndoorAirMapper.dev
+CODE_SIGN_STYLE = Automatic
