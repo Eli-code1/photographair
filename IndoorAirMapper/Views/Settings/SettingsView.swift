@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var isLoadingDemo = false
     @State private var alert: (title: String, message: String)?
+    @State private var samplerInfo: SamplerInfoRequest?
 
     var body: some View {
         @Bindable var environment = environment
@@ -67,11 +68,27 @@ struct SettingsView: View {
                 Text("Adds a sample classroom project so you can try the app without scanning.")
             }
 
+            Section {
+                ForEach([SamplerKind.aerosolSense, .apollo], id: \.self) { kind in
+                    if let request = SamplerInfoRequest(kind: kind) {
+                        Button(request.description.displayName, systemImage: "cube") { samplerInfo = request }
+                            .accessibilityIdentifier("settings.sampler.\(kind.rawValue)")
+                    }
+                }
+            } header: {
+                Text("Samplers")
+            } footer: {
+                Text("See what each sampler looks like and where its air intake is.")
+            }
+
             Section("About") {
                 LabeledContent("Version", value: Self.appVersion)
             }
         }
         .navigationTitle("Settings")
+        .sheet(item: $samplerInfo) { request in
+            SamplerInfoView(description: request.description)
+        }
         .alert(alert?.title ?? "", isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

@@ -26,7 +26,8 @@ enum AnnotationMarkerFactory {
     private static let stemHeight: Float = 0.30
     private static let samplerBoxSide: Float = 0.14
 
-    /// Spec §24: a point at the exact anchor, a stem, a small box marked "AS", and the sampler ID.
+    /// Spec §24: a point at the exact anchor, a stem, a head, and the sampler ID. For a known
+    /// sampler type the head is that model's illustration (Task 17); otherwise a small box marked "AS".
     static func samplerMarker(for sampler: SamplerAnnotation) -> Entity {
         let root = placedRoot(name: sampler.id.uuidString, matrix: sampler.transform.simdMatrix)
         let rig = uprightRig(in: root)
@@ -39,19 +40,42 @@ enum AnnotationMarkerFactory {
         stem.position = SIMD3<Float>(0, stemHeight / 2, 0)
         head.addChild(stem)
 
-        let box = ModelEntity(mesh: .generateBox(size: samplerBoxSide, cornerRadius: 0.01), materials: [RenderStyle.lit(RenderStyle.sampler)])
-        box.position = SIMD3<Float>(0, stemHeight + samplerBoxSide / 2, 0)
-        head.addChild(box)
-        addBoxLettering("AS", to: box)
+        let headTop: Float
+        if let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType)) {
+            headTop = addModelHead(description, to: head)
+        } else {
+            let box = ModelEntity(mesh: .generateBox(size: samplerBoxSide, cornerRadius: 0.01), materials: [RenderStyle.lit(RenderStyle.sampler)])
+            box.position = SIMD3<Float>(0, stemHeight + samplerBoxSide / 2, 0)
+            head.addChild(box)
+            addBoxLettering("AS", to: box)
+            headTop = stemHeight + samplerBoxSide
+        }
 
         let label = RenderStyle.label(sampler.samplerID)
-        label.position = SIMD3<Float>(0, stemHeight + samplerBoxSide + 0.14, 0)
+        label.position = SIMD3<Float>(0, headTop + 0.14, 0)
         head.addChild(label)
         makeGroupTappable(head)
 
-        let height = stemHeight + samplerBoxSide
-        makeTappable(root, rig: rig, size: SIMD3<Float>(0.22, height + 0.1, 0.22), center: SIMD3<Float>(0, height / 2, 0))
+        makeTappable(root, rig: rig, size: SIMD3<Float>(0.22, headTop + 0.1, 0.22), center: SIMD3<Float>(0, headTop / 2, 0))
         return root
+    }
+
+    /// The model is scaled so its largest side matches the generic box, stays upright, and is
+    /// placed so its air intake sits on the top of the stem: the stem runs from the exact anchor
+    /// to the intake, the point that matters scientifically. An orange dot marks that point.
+    /// Returns the height of the model's top above the anchor.
+    private static func addModelHead(_ description: SamplerModelDescription, to head: Entity) -> Float {
+        let scale = samplerBoxSide / max(description.boundingSize.max(), 0.001)
+        let model = SamplerModelFactory.makeEntity(for: description, scale: scale)
+        let intakeOnStem = SIMD3<Float>(0, stemHeight, 0)
+        model.position = intakeOnStem - description.intakePoint * scale
+        head.addChild(model)
+
+        let intakeDot = ModelEntity(mesh: .generateSphere(radius: 0.016), materials: [RenderStyle.unlit(RenderStyle.sampler)])
+        intakeDot.name = SamplerModelFactory.intakeName
+        intakeDot.position = intakeOnStem
+        head.addChild(intakeDot)
+        return model.position.y + description.boundingSize.y * scale
     }
 
     /// A flat rectangle of the recorded vent size in the local XY plane of the stored transform,

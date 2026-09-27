@@ -8,6 +8,7 @@ struct ReviewInspectorView: View {
 
     @State private var isEditing = false
     @State private var isConfirmingDelete = false
+    @State private var samplerInfo: SamplerInfoRequest?
 
     var body: some View {
         List {
@@ -34,6 +35,12 @@ struct ReviewInspectorView: View {
                     LabeledContent(row.label, value: row.value)
                 }
             }
+            if let request = model.selectedSampler.flatMap({ SamplerInfoRequest(samplerType: $0.samplerType) }) {
+                Section {
+                    Button("About this sampler type", systemImage: "cube") { samplerInfo = request }
+                        .accessibilityIdentifier("review.inspector.aboutSampler")
+                }
+            }
         }
         .accessibilityIdentifier("review.inspector")
         .sheet(isPresented: $isEditing) {
@@ -42,6 +49,9 @@ struct ReviewInspectorView: View {
             } else if let hvac = model.selectedHVAC {
                 ReviewHVACEditSheet(model: model, hvac: hvac)
             }
+        }
+        .sheet(item: $samplerInfo) { request in
+            SamplerInfoView(description: request.description)
         }
         .confirmationDialog("Delete \(title)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button(model.selectedSampler != nil ? "Delete Sampler" : "Delete HVAC Feature", role: .destructive) {
