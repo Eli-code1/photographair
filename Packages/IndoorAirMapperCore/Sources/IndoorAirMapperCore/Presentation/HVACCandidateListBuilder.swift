@@ -8,14 +8,20 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var contextText: String
     public var sizeText: String
     public var confidenceText: String
+    /// The candidate's number on this screen, in the list, the pictures, and the 3D view.
+    public var number: Int
+    /// For example "Position was unsteady". Nil when there is nothing to add.
+    public var note: String?
     public var id: UUID { candidate.id }
 
-    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String) {
+    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String, number: Int = 0, note: String? = nil) {
         self.candidate = candidate
         self.score = score
         self.contextText = contextText
         self.sizeText = sizeText
         self.confidenceText = confidenceText
+        self.number = number
+        self.note = note
     }
 }
 
@@ -39,6 +45,26 @@ public struct HVACCandidateList: Equatable, Sendable {
     }
 }
 
+/// Numbers candidates in the order they first appear and keeps each number for as long as the
+/// screen is open, so resolving candidate 2 does not turn candidate 3 into 2.
+public struct HVACCandidateNumbering: Equatable, Sendable {
+    private var numbers: [UUID: Int] = [:]
+    private var next = 1
+
+    public init() {}
+
+    public mutating func assign(_ ids: [UUID]) {
+        for id in ids where numbers[id] == nil {
+            numbers[id] = next
+            next += 1
+        }
+    }
+
+    public func number(for id: UUID) -> Int? {
+        numbers[id]
+    }
+}
+
 /// Decides which candidates the review screen lists and in which section. Scoring happens here,
 /// when the screen opens, because the floor and ceiling heights of the room exist only after the scan.
 public enum HVACCandidateListBuilder {
@@ -52,9 +78,27 @@ public enum HVACCandidateListBuilder {
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         locale: Locale = .current
     ) -> HVACCandidateList {
+        var numbering = HVACCandidateNumbering()
+        return build(candidates: candidates, context: context, annotations: annotations, numbering: &numbering, scorer: scorer, locale: locale)
+    }
+
+    /// Rules (Task 18, from the owner's real scans): a candidate with a side under
+    /// `obviouslyTooSmallSideMeters` is not listed or counted; one whose position spread is above
+    /// `maximumPositionSpreadMeters` goes to "Less likely" with a note, whatever its score (it stays
+    /// stable in the tracker, because status is one-way); the main section lists ceiling
+    /// candidates first, then upper wall, then the rest by score.
+    public static func build(
+        candidates: [HVACCandidate],
+        context: RoomSpatialContext,
+        annotations: RoomAnnotations,
+        numbering: inout HVACCandidateNumbering,
+        scorer: HVACCandidateScorer = HVACCandidateScorer(),
+        locale: Locale = .current
+    ) -> HVACCandidateList {
         let resolvedSpots = annotations.rejectedHVACCandidates.map(\.center.simd) + annotations.hvac.map(\.transform.position)
         let rows = candidates
             .filter { $0.status == .stable && isFinite($0) }
+            .filter { min($0.widthMeters, $0.heightMeters) >= HVACDetectionConstants.obviouslyTooSmallSideMeters }
             .filter { candidate in
                 !resolvedSpots.contains { simd_distance($0, candidate.center.simd) <= HVACDetectionConstants.rejectedSuppressionRadiusMeters }
             }
@@ -65,14 +109,33 @@ public enum HVACCandidateListBuilder {
                     score: score,
                     contextText: HVACCandidateText.context(score.surfaceContext),
                     sizeText: HVACCandidateText.size(widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters), locale: locale),
-                    confidenceText: HVACCandidateText.confidence(score.level)
+                    confidenceText: HVACCandidateText.confidence(score.level),
+                    note: isUnsteady(candidate) ? HVACCandidateText.unsteadyNote : nil
                 )
             }
             .sorted(by: isListedBefore)
-        return HVACCandidateList(
-            likely: rows.filter { $0.score.level != .low },
-            lessLikely: rows.filter { $0.score.level == .low }
-        )
+        let isLessLikely: (HVACCandidateRow) -> Bool = { $0.score.level == .low || $0.note != nil }
+        var likely = rows.filter { !isLessLikely($0) }.sorted {
+            locationRank($0) != locationRank($1) ? locationRank($0) < locationRank($1) : isListedBefore($0, $1)
+        }
+        var lessLikely = rows.filter(isLessLikely)
+        numbering.assign((likely + lessLikely).map(\.id))
+        for index in likely.indices { likely[index].number = numbering.number(for: likely[index].id) ?? 0 }
+        for index in lessLikely.indices { lessLikely[index].number = numbering.number(for: lessLikely[index].id) ?? 0 }
+        return HVACCandidateList(likely: likely, lessLikely: lessLikely)
+    }
+
+    private static func isUnsteady(_ candidate: HVACCandidate) -> Bool {
+        candidate.positionSpreadMeters > HVACDetectionConstants.maximumPositionSpreadMeters
+    }
+
+    /// Vents are mostly on ceilings and high on walls (spec §30). Within a rank the score decides.
+    private static func locationRank(_ row: HVACCandidateRow) -> Int {
+        switch row.score.surfaceContext {
+        case .ceiling: return 0
+        case .upperWall: return 1
+        case .lowerWall, .floor, .furnitureHeightSurface, .unknown: return 2
+        }
     }
 
     /// Best score first. Ties go to the candidate seen more often, then to the id, so the order
@@ -107,6 +170,15 @@ public enum HVACCandidateText {
 
     public static let title = "HVAC Features"
     public static let confirmSheetTitle = "Confirm HVAC Feature"
+    public static let noPicture = "No picture was saved for this candidate."
+    public static let showInRoom = "Show in Room"
+    public static let unsteadyNote = "Position was unsteady"
+    public static let roomViewTitle = "Candidates in the Room"
+    public static let noRoomModel = "This room has no saved room model, so the candidates cannot be shown in 3D."
+
+    public static func candidateTitle(_ number: Int) -> String {
+        "Candidate \(number)"
+    }
     public static let manualNoteTitle = "Add an HVAC feature by hand"
     public static let errorTitle = "Something went wrong"
     public static let saveFailedMessage = "Couldn't save that change.\n\nYour project is still saved.\n\nTry again."

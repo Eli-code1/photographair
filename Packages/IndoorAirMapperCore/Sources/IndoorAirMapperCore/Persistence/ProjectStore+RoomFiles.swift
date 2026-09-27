@@ -162,6 +162,37 @@ extension ProjectStore {
         refreshManifest(projectID)
     }
 
+    // MARK: Candidate thumbnails
+
+    public func saveCandidateThumbnail(_ data: Data, candidateID: UUID, projectID: UUID, roomID: UUID) async throws {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        try FileManager.default.createDirectory(at: disk.candidateThumbnailsDirectory(projectID, roomID), withIntermediateDirectories: true)
+        try files.writeAtomically(data: data, to: disk.candidateThumbnailFile(candidateID, projectID, roomID))
+    }
+
+    public func candidateThumbnailURL(candidateID: UUID, projectID: UUID, roomID: UUID) async -> URL? {
+        guard (try? requireRoom(projectID: projectID, roomID: roomID)) != nil else { return nil }
+        let url = disk.candidateThumbnailFile(candidateID, projectID, roomID)
+        return disk.isRegularFile(url) ? url : nil
+    }
+
+    /// Only regular files named `<uuid>.jpg` directly inside candidate-thumbnails/ are removed.
+    /// Anything else there (a folder, a symbolic link, another name) is left alone, and nothing
+    /// outside the folder is ever touched.
+    public func deleteCandidateThumbnails(projectID: UUID, roomID: UUID, keeping: Set<UUID>) async throws {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        let directory = disk.candidateThumbnailsDirectory(projectID, roomID)
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
+        for name in names {
+            let parts = name.split(separator: ".")
+            guard parts.count == 2, parts[1] == Substring(StoreFileNaming.candidateThumbnailExtension),
+                  let id = UUID(uuidString: String(parts[0])), !keeping.contains(id) else { continue }
+            try removeIfPresent(disk.candidateThumbnailFile(id, projectID, roomID))
+        }
+    }
+
     public func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL? {
         try? requireRoom(projectID: projectID, roomID: roomID)
     }

@@ -6,11 +6,32 @@ public struct HVACCandidatesDocument: Codable, Equatable, Sendable {
     public var schemaVersion: Int
     public var roomID: UUID
     public var candidates: [HVACCandidate]
+    /// One entry per candidate that has a thumbnail. Files written before thumbnails existed
+    /// have none. The images themselves are camera pictures of the room: they stay on the iPad
+    /// in candidate-thumbnails/ and are never exported.
+    public var thumbnails: [HVACCandidateThumbnailInfo]
 
-    public init(schemaVersion: Int = SchemaVersion.current, roomID: UUID, candidates: [HVACCandidate]) {
+    public init(schemaVersion: Int = SchemaVersion.current, roomID: UUID, candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo] = []) {
         self.schemaVersion = schemaVersion
         self.roomID = roomID
         self.candidates = candidates
+        self.thumbnails = thumbnails
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, roomID, candidates, thumbnails
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        roomID = try container.decode(UUID.self, forKey: .roomID)
+        candidates = try container.decode([HVACCandidate].self, forKey: .candidates)
+        thumbnails = try container.decodeIfPresent([HVACCandidateThumbnailInfo].self, forKey: .thumbnails) ?? []
+    }
+
+    public func thumbnail(for candidateID: UUID) -> HVACCandidateThumbnailInfo? {
+        thumbnails.first { $0.candidateID == candidateID }
     }
 
     /// Throws `PersistenceError.corruptFile` for unreadable data and `unsupportedSchemaVersion` for

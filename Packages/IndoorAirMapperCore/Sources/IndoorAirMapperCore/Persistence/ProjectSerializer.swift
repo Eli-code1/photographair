@@ -58,6 +58,14 @@ struct ProjectSerializer: Sendable {
         roomDirectory(projectID, roomID).appendingPathComponent(kind.fileName)
     }
 
+    func candidateThumbnailsDirectory(_ projectID: UUID, _ roomID: UUID) -> URL {
+        roomDirectory(projectID, roomID).appendingPathComponent(StoreFileNaming.candidateThumbnailsFolder, isDirectory: true)
+    }
+
+    func candidateThumbnailFile(_ candidateID: UUID, _ projectID: UUID, _ roomID: UUID) -> URL {
+        candidateThumbnailsDirectory(projectID, roomID).appendingPathComponent(candidateID.uuidString + "." + StoreFileNaming.candidateThumbnailExtension)
+    }
+
     func trainingDirectory(_ projectID: UUID, _ roomID: UUID) -> URL {
         roomDirectory(projectID, roomID).appendingPathComponent(StoreFileNaming.trainingFolder, isDirectory: true)
     }

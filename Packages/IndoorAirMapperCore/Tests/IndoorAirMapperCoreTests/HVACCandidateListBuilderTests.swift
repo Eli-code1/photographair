@@ -166,4 +166,70 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         XCTAssertEqual(HVACCandidateText.errorTitle, "Something went wrong")
         XCTAssertEqual(HVACCandidateText.detectionPausedMessage, "Automatic detection is paused because saved annotations could not be read.")
     }
+
+    // MARK: Task 18 rules
+
+    private static func variant(of base: HVACCandidate, center: SIMD3<Float>? = nil, width: Float? = nil, height: Float? = nil, spread: Float? = nil) -> HVACCandidate {
+        var copy = base
+        copy.id = UUID()
+        if let center { copy.center = CodableVector3(center) }
+        if let width { copy.widthMeters = width }
+        if let height { copy.heightMeters = height }
+        if let spread { copy.positionSpreadMeters = spread }
+        return copy
+    }
+
+    /// Owner data: several stable candidates had sides of 1 to 5 cm. They are not vents.
+    func testTooSmallCandidatesAreNotListedOrCounted() {
+        let tiny = Self.variant(of: ceilingVent, center: SIMD3(2, 2.98, 0), width: 0.05, height: 0.4)
+        let list = HVACCandidateListBuilder.build(candidates: [tiny, ceilingVent], context: room, annotations: noAnnotations, locale: english)
+        XCTAssertEqual(list.count, 1)
+        XCTAssertEqual(list.headline, "Possible features detected: 1")
+        XCTAssertNil(list.row(for: tiny.id))
+    }
+
+    func testUnsteadyCandidateGoesToLessLikelyWithANote() throws {
+        let unsteady = Self.variant(of: ceilingVent, spread: 0.197)
+        let list = HVACCandidateListBuilder.build(candidates: [unsteady], context: room, annotations: noAnnotations, locale: english)
+        XCTAssertTrue(list.likely.isEmpty)
+        let row = try XCTUnwrap(list.lessLikely.first)
+        XCTAssertEqual(row.note, "Position was unsteady")
+        XCTAssertEqual(row.score.level, .high, "the score is kept; only the section changes")
+        XCTAssertNil(HVACCandidateListBuilder.build(candidates: [ceilingVent], context: room, annotations: noAnnotations, locale: english).likely.first?.note)
+    }
+
+    /// Ceiling first, then upper wall, then the rest by score, whatever the scores are.
+    func testMainSectionIsOrderedCeilingThenUpperWallThenScore() {
+        // The upper wall grille scores 75 and the ceiling vent without grille and plane agreement
+        // 70, yet the ceiling vent is listed first.
+        var plain = Self.variant(of: ceilingVent)
+        plain.meanGrilleScore = nil
+        plain.meanPlaneFitErrorMeters = 0.1
+        var wallWithGrille = Self.variant(of: upperWallGrille)
+        wallWithGrille.meanGrilleScore = 0.9
+        let lowerWall = HVACCandidateListBuilderTests.candidate(center: SIMD3(-3.99, 1.2, 0), normal: SIMD3(1, 0, 0))
+        let list = HVACCandidateListBuilder.build(candidates: [lowerWall, wallWithGrille, plain], context: room, annotations: noAnnotations, locale: english)
+        XCTAssertEqual(list.likely.map(\.contextText), ["Ceiling", "Upper wall", "Lower wall"])
+    }
+
+    /// Numbers stay with their candidate while the screen is open: resolving 2 does not make 3 into 2.
+    func testNumberingIsStableWhenACandidateIsResolved() throws {
+        var numbering = HVACCandidateNumbering()
+        let first = HVACCandidateListBuilder.build(candidates: [ceilingVent, upperWallGrille, tableTop], context: room, annotations: noAnnotations, numbering: &numbering, locale: english)
+        XCTAssertEqual((first.likely + first.lessLikely).map(\.number), [1, 2, 3])
+        let third = try XCTUnwrap(first.row(for: tableTop.id))
+        let second = HVACCandidateListBuilder.build(candidates: [ceilingVent, tableTop], context: room, annotations: noAnnotations, numbering: &numbering, locale: english)
+        XCTAssertEqual(second.row(for: tableTop.id)?.number, third.number)
+        XCTAssertEqual(second.row(for: ceilingVent.id)?.number, 1)
+        let newcomer = Self.variant(of: ceilingVent, center: SIMD3(-1.5, 2.98, 1))
+        let third2 = HVACCandidateListBuilder.build(candidates: [ceilingVent, tableTop, newcomer], context: room, annotations: noAnnotations, numbering: &numbering, locale: english)
+        XCTAssertEqual(third2.row(for: newcomer.id)?.number, 4, "a new candidate gets the next unused number")
+    }
+
+    func testThumbnailTexts() {
+        XCTAssertEqual(HVACCandidateText.noPicture, "No picture was saved for this candidate.")
+        XCTAssertEqual(HVACCandidateText.showInRoom, "Show in Room")
+        XCTAssertEqual(HVACCandidateText.unsteadyNote, "Position was unsteady")
+        XCTAssertEqual(HVACCandidateText.candidateTitle(3), "Candidate 3")
+    }
 }

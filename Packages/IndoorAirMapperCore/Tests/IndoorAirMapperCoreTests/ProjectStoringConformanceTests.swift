@@ -404,6 +404,96 @@ class ProjectStoringConformanceTests: XCTestCase {
     }
 }
 
+// MARK: - Candidate thumbnails (Task 18)
+
+extension ProjectStoringConformanceTests {
+    /// The bytes a store holds for a thumbnail: through its file URL, or for the in-memory store
+    /// (which has no files) through its test accessor.
+    func thumbnailData(_ store: any ProjectStoring, _ candidateID: UUID, _ projectID: UUID, _ roomID: UUID) async -> Data? {
+        if let url = await store.candidateThumbnailURL(candidateID: candidateID, projectID: projectID, roomID: roomID) {
+            return try? Data(contentsOf: url)
+        }
+        if let memory = store as? InMemoryProjectStore {
+            return await memory.candidateThumbnailData(candidateID: candidateID, projectID: projectID, roomID: roomID)
+        }
+        return nil
+    }
+
+    func testCandidateThumbnailIsSavedAndReplaced() async throws {
+        let store = try makeStore()
+        let project = try await store.createProject(ProjectDraft(name: "Engineering 214", date: PersistenceFixtures.start))
+        let room = try await store.createRoom(projectID: project.id, name: "Room 214")
+        let candidateID = UUID()
+        let noThumbnail = await thumbnailData(store, candidateID, project.id, room.id)
+        XCTAssertNil(noThumbnail)
+        try await store.saveCandidateThumbnail(Data([1, 2, 3]), candidateID: candidateID, projectID: project.id, roomID: room.id)
+        try await store.saveCandidateThumbnail(Data([4, 5]), candidateID: candidateID, projectID: project.id, roomID: room.id)
+        let stored = await thumbnailData(store, candidateID, project.id, room.id)
+        XCTAssertEqual(stored, Data([4, 5]))
+        if let url = await store.candidateThumbnailURL(candidateID: candidateID, projectID: project.id, roomID: room.id) {
+            XCTAssertEqual(url.lastPathComponent, "\(candidateID.uuidString).jpg")
+            XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "candidate-thumbnails")
+        }
+    }
+
+    func testDeletingThumbnailsKeepsTheNamedOnesAndTouchesNothingElse() async throws {
+        let store = try makeStore()
+        let project = try await store.createProject(ProjectDraft(name: "Engineering 214", date: PersistenceFixtures.start))
+        let room = try await store.createRoom(projectID: project.id, name: "Room 214")
+        let kept = UUID()
+        let dropped = UUID()
+        for id in [kept, dropped] {
+            try await store.saveCandidateThumbnail(Data([9]), candidateID: id, projectID: project.id, roomID: room.id)
+        }
+        try await store.saveArtifact(Data("{}".utf8), kind: .hvacCandidates, projectID: project.id, roomID: room.id)
+        _ = try await store.savePhoto(Data([7]), fileExtension: "heic", projectID: project.id, roomID: room.id)
+        try await store.saveTrainingSample(image: Data([1]), fileExtension: "heic", metadata: PersistenceFixtures.trainingSample(), projectID: project.id, roomID: room.id)
+        let roomDirectory = await store.roomDirectoryURL(projectID: project.id, roomID: room.id)
+        let filesBefore = roomDirectory.map(Self.filesOutsideThumbnails(in:))
+
+        try await store.deleteCandidateThumbnails(projectID: project.id, roomID: room.id, keeping: [kept])
+
+        let keptData = await thumbnailData(store, kept, project.id, room.id)
+        let droppedData = await thumbnailData(store, dropped, project.id, room.id)
+        XCTAssertEqual(keptData, Data([9]))
+        XCTAssertNil(droppedData)
+        if let roomDirectory {
+            XCTAssertEqual(Self.filesOutsideThumbnails(in: roomDirectory), filesBefore)
+        }
+
+        try await store.deleteCandidateThumbnails(projectID: project.id, roomID: room.id, keeping: [])
+        let afterAll = await thumbnailData(store, kept, project.id, room.id)
+        XCTAssertNil(afterAll)
+        if let roomDirectory {
+            XCTAssertEqual(Self.filesOutsideThumbnails(in: roomDirectory), filesBefore)
+        }
+    }
+
+    func testThumbnailsInAnUnknownRoomThrowRoomNotFound() async throws {
+        let store = try makeStore()
+        let project = try await store.createProject(ProjectDraft(name: "Engineering 214", date: PersistenceFixtures.start))
+        let unknown = UUID()
+        do {
+            try await store.saveCandidateThumbnail(Data([1]), candidateID: UUID(), projectID: project.id, roomID: unknown)
+            XCTFail("expected roomNotFound")
+        } catch let error as PersistenceError {
+            XCTAssertEqual(error, .roomNotFound(unknown))
+        }
+        let url = await store.candidateThumbnailURL(candidateID: UUID(), projectID: project.id, roomID: unknown)
+        XCTAssertNil(url)
+    }
+
+    private static func filesOutsideThumbnails(in directory: URL) -> Set<String> {
+        let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)
+        var result = Set<String>()
+        while let url = enumerator?.nextObject() as? URL {
+            let relative = url.path.replacingOccurrences(of: directory.path, with: "")
+            if !relative.contains("candidate-thumbnails") { result.insert(relative) }
+        }
+        return result
+    }
+}
+
 final class InMemoryProjectStoreConformanceTests: ProjectStoringConformanceTests {
     override func makeStore() throws -> any ProjectStoring {
         InMemoryProjectStore(now: clock.function)
