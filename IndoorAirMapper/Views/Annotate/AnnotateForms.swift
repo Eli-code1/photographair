@@ -9,7 +9,8 @@ struct SamplerPlacementForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let binding = Binding($model.pendingSampler) {
+                if let current = model.pendingSampler {
+                    let binding = Binding.pending($model.pendingSampler, current: current)
                     SamplerFieldsSection(
                         values: binding.values,
                         issues: issues(for: binding.wrappedValue.values),
@@ -60,7 +61,8 @@ struct HVACPlacementForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let binding = Binding($model.pendingHVAC) {
+                if let current = model.pendingHVAC {
+                    let binding = Binding.pending($model.pendingHVAC, current: current)
                     let pending = binding.wrappedValue
                     Section {
                         LabeledContent("Type", value: ReviewInspectorFormatter.title(for: pending.type))
@@ -129,7 +131,8 @@ struct ReferencePointForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let binding = Binding($model.pendingReferencePoint) {
+                if let current = model.pendingReferencePoint {
+                    let binding = Binding.pending($model.pendingReferencePoint, current: current)
                     Section {
                         TextField("Label", text: binding.label, prompt: Text("Door frame, left corner"))
                     } footer: {
@@ -168,7 +171,8 @@ struct PhotoForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let binding = Binding($model.pendingPhoto) {
+                if let current = model.pendingPhoto {
+                    let binding = Binding.pending($model.pendingPhoto, current: current)
                     Section {
                         Picker("Category", selection: binding.category) {
                             ForEach(PhotoCategoryChoices.all, id: \.self) { Text(PhotoCategoryChoices.displayName($0)).tag($0) }
