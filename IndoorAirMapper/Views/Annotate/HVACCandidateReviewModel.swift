@@ -7,9 +7,6 @@ import Observation
 @MainActor
 @Observable
 final class HVACCandidateReviewModel {
-    static let saveFailedMessage = "Couldn't save that change.\n\nYour project is still saved.\n\nTry again."
-    static let loadFailedMessage = "Couldn't load the HVAC candidates.\n\nYour project is still saved.\n\nYou can still add HVAC features by hand."
-
     enum LoadState: Equatable {
         case loading, loaded, failed
     }
@@ -28,6 +25,7 @@ final class HVACCandidateReviewModel {
     var errorMessage: String?
 
     @ObservationIgnored private var spatialContext = RoomSpatialContext()
+    @ObservationIgnored private var annotations: RoomAnnotations
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let pipeline: HVACDetectionPipeline
     @ObservationIgnored private let diagnostics: DiagnosticsModel
@@ -43,6 +41,7 @@ final class HVACCandidateReviewModel {
         store = environment.projectStore
         pipeline = environment.hvacPipeline
         diagnostics = environment.diagnostics
+        annotations = RoomAnnotations(roomID: roomID)
         self.editor = editor ?? AnnotationEditor(store: environment.projectStore, projectID: projectID, roomID: roomID)
         gate = ScanAlignmentGate(
             store: environment.projectStore,
@@ -59,11 +58,13 @@ final class HVACCandidateReviewModel {
     func load() async {
         do {
             let candidates = try await pipeline.loadCandidates(projectID: projectID, roomID: roomID)
+            // What the room already resolved, so no candidate there is offered again.
+            annotations = try await editor.load()
             // Without geometry every location reads "Location unknown", which is honest.
             let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
             let alignment = await loadAlignment()
             spatialContext = geometry?.spatialContext ?? RoomSpatialContext()
-            list = HVACCandidateListBuilder.build(candidates: candidates, context: spatialContext)
+            list = HVACCandidateListBuilder.build(candidates: candidates, context: spatialContext, annotations: annotations)
             // A room without scan-alignment.json never allows placing (docs/AR-SESSION-RULES.md
             // rule 5), and a confirmed candidate is a placed annotation.
             let allowsPlacement = alignment?.allowsPlacement ?? false
@@ -83,22 +84,28 @@ final class HVACCandidateReviewModel {
         defer { savingCandidateID = nil }
         let now = Date()
         do {
-            let annotation = try await editor.confirmCandidate(row.candidate, score: row.score, type: type, now: now)
-            // Spec §41: the discharge pattern is asked only for supplies.
-            if type == .supply, dischargePattern != annotation.dischargePattern {
-                var updated = annotation
-                updated.dischargePattern = dischargePattern
-                try await editor.updateHVAC(updated, now: now)
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains(HVACCandidateSeeder.forceConfirmFailureArgument) {
+                throw PersistenceError.writeFailed(file: "annotations.json", reason: "forced for a UI test")
             }
+            #endif
+            // One save: the discharge pattern is part of the confirm (spec §41 applies it to supplies only).
+            _ = try await editor.confirmCandidate(
+                row.candidate,
+                score: row.score,
+                type: type,
+                dischargePattern: HVACCandidateText.dischargePattern(for: type, chosen: dischargePattern),
+                now: now
+            )
             diagnostics.recordSave(succeeded: true, what: "HVAC feature")
         } catch {
             AppLog.hvac.error("Confirming an HVAC candidate failed: \(String(describing: error), privacy: .public)")
             diagnostics.recordSave(succeeded: false, what: "HVAC feature")
-            errorMessage = Self.saveFailedMessage
+            errorMessage = HVACCandidateText.saveFailedMessage
             return false
         }
         await pipeline.resolve(row, as: .confirmed(type), projectID: projectID, roomID: roomID, at: now)
-        removeFromList(row.id)
+        await removeFromList(row.id)
         return true
     }
 
@@ -113,17 +120,18 @@ final class HVACCandidateReviewModel {
         } catch {
             AppLog.hvac.error("Rejecting an HVAC candidate failed: \(String(describing: error), privacy: .public)")
             diagnostics.recordSave(succeeded: false, what: "rejected HVAC candidate")
-            errorMessage = Self.saveFailedMessage
+            errorMessage = HVACCandidateText.saveFailedMessage
             return
         }
         await pipeline.resolve(row, as: .rejected, projectID: projectID, roomID: roomID, at: now)
-        removeFromList(row.id)
+        await removeFromList(row.id)
     }
 
     /// Only the resolved candidate changes, so the list is rebuilt without it instead of read again.
-    private func removeFromList(_ candidateID: UUID) {
+    private func removeFromList(_ candidateID: UUID) async {
         let remaining = (list.likely + list.lessLikely).map(\.candidate).filter { $0.id != candidateID }
-        list = HVACCandidateListBuilder.build(candidates: remaining, context: spatialContext)
+        annotations = await editor.current
+        list = HVACCandidateListBuilder.build(candidates: remaining, context: spatialContext, annotations: annotations)
     }
 
     /// Rule 5 of docs/AR-SESSION-RULES.md: `prepareForPlacement` runs a pending alignment check

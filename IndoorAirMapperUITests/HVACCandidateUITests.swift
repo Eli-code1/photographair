@@ -11,16 +11,17 @@ final class HVACCandidateUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func openReview(seedingCandidates: Bool, suspectAlignment: Bool = false) -> XCUIApplication {
+    private func openReview(seedingCandidates: Bool, suspectAlignment: Bool = false, failingConfirm: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
             + (seedingCandidates ? ["-seedHVACCandidates"] : [])
             + (suspectAlignment ? ["-seedSuspectAlignment"] : [])
+            + (failingConfirm ? ["-forceHVACConfirmFailure"] : [])
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         card.tap()
-        let room = element("project.viewRoom.Room 101", in: app)
+        let room = element("project.viewRoom.\(seedingCandidates ? "HVAC Candidate Test Room" : "Classroom 101")", in: app)
         XCTAssertTrue(room.waitForExistence(timeout: 5))
         room.tap()
         let candidatesButton = element("room.hvacCandidatesButton", in: app)
@@ -46,6 +47,7 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Possible features detected: 3"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Approx. 0.61 × 0.61 m"].exists)
         XCTAssertTrue(app.staticTexts["Approx. 0.84 × 0.25 m"].exists)
+        XCTAssertTrue(app.staticTexts["Ceiling"].exists, "the test room has the demo geometry")
         let confidence = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence: ")).firstMatch
         XCTAssertTrue(confidence.exists)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "%")).firstMatch.exists)
@@ -99,6 +101,27 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertFalse(app.buttons["hvacReview.confirm.\(ceilingVentA)"].isEnabled)
         XCTAssertTrue(app.buttons["hvacReview.reject.\(ceilingVentA)"].isEnabled)
         attachScreenshot("hvac-review-suspect-alignment", of: app)
+    }
+
+    /// A failed save is shown inside the confirm sheet, and the candidate stays listed exactly once.
+    func testFailedConfirmShowsTheErrorInTheSheetAndKeepsTheCandidate() {
+        let app = openReview(seedingCandidates: true, failingConfirm: true)
+        let confirm = element("hvacReview.confirm.\(ceilingVentA)", in: app)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
+        element("hvacConfirm.saveButton", in: app).tap()
+
+        let error = element("hvacConfirm.error", in: app)
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        let message = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "save that change")).firstMatch
+        XCTAssertTrue(message.exists, "the save failure text is shown inside the sheet")
+        attachScreenshot("hvac-confirm-failed", of: app)
+
+        element("hvacConfirm.cancelButton", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Possible features detected: 3"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "hvacReview.confirm.\(ceilingVentA)").count, 1)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 
     func testAddMissedFeatureIsAvailableNextToCandidates() {

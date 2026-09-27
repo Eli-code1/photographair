@@ -48,8 +48,9 @@ struct HVACCandidateReviewView: View {
                 model = newModel
                 await newModel.load()
             }
-            .sheet(item: $confirmingRow) { row in
-                HVACCandidateConfirmSheet(row: row, isSaving: model?.savingCandidateID != nil) { type, pattern in
+            .sheet(item: $confirmingRow, onDismiss: { model?.errorMessage = nil }) { row in
+                HVACCandidateConfirmSheet(row: row, isSaving: model?.savingCandidateID != nil, errorMessage: model?.errorMessage) { type, pattern in
+                    model?.errorMessage = nil
                     Task {
                         if await model?.confirm(row, type: type, dischargePattern: pattern) == true {
                             confirmingRow = nil
@@ -57,12 +58,12 @@ struct HVACCandidateReviewView: View {
                     }
                 }
             }
-            .alert("Add an HVAC feature by hand", isPresented: $showsManualNote) {
+            .alert(HVACCandidateText.manualNoteTitle, isPresented: $showsManualNote) {
                 Button("OK") { dismiss() }
             } message: {
                 Text(HVACCandidateText.manualPlacementNote)
             }
-            .alert("Something went wrong", isPresented: errorBinding) {
+            .alert(HVACCandidateText.errorTitle, isPresented: errorBinding) {
                 Button("OK") { model?.errorMessage = nil }
             } message: {
                 Text(model?.errorMessage ?? "")
@@ -82,7 +83,7 @@ struct HVACCandidateReviewView: View {
                 }
                 if model.state == .failed {
                     Section {
-                        Text(HVACCandidateReviewModel.loadFailedMessage)
+                        Text(HVACCandidateText.loadFailedMessage)
                             .accessibilityIdentifier("hvacReview.loadError")
                     }
                 } else {
@@ -155,9 +156,11 @@ struct HVACCandidateReviewView: View {
         }
     }
 
+    /// While the confirm sheet is open its own error text is shown instead: an alert on this view
+    /// would sit behind the sheet and never appear.
     private var errorBinding: Binding<Bool> {
         Binding(
-            get: { model?.errorMessage != nil },
+            get: { model?.errorMessage != nil && confirmingRow == nil },
             set: { if !$0 { model?.errorMessage = nil } }
         )
     }

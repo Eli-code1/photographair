@@ -5,6 +5,8 @@ import SwiftUI
 struct HVACCandidateConfirmSheet: View {
     let row: HVACCandidateRow
     let isSaving: Bool
+    /// Shown inside the sheet, because an alert of the presenting view would sit behind it.
+    let errorMessage: String?
     let onSave: (HVACType, DischargePattern) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var type = HVACCandidateText.defaultType
@@ -13,6 +15,13 @@ struct HVACCandidateConfirmSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let errorMessage {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("hvacConfirm.error")
+                    }
+                }
                 Section {
                     LabeledContent("Location", value: row.contextText)
                     Text(row.sizeText)
@@ -28,7 +37,7 @@ struct HVACCandidateConfirmSheet: View {
                     .labelsHidden()
                     .accessibilityIdentifier("hvacConfirm.typePicker")
                 }
-                if type == .supply {
+                if HVACCandidateText.asksDischargePattern(for: type) {
                     Section(HVACCandidateText.dischargeQuestion) {
                         Picker(HVACCandidateText.dischargeQuestion, selection: $dischargePattern) {
                             ForEach(HVACCandidateText.dischargeChoices, id: \.value) { choice in
@@ -41,7 +50,7 @@ struct HVACCandidateConfirmSheet: View {
                     }
                 }
             }
-            .navigationTitle("Confirm HVAC Feature")
+            .navigationTitle(HVACCandidateText.confirmSheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -49,7 +58,7 @@ struct HVACCandidateConfirmSheet: View {
                         .accessibilityIdentifier("hvacConfirm.cancelButton")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onSave(type, type == .supply ? dischargePattern : .unknown) }
+                    Button("Save") { onSave(type, HVACCandidateText.dischargePattern(for: type, chosen: dischargePattern)) }
                         .disabled(isSaving)
                         .accessibilityIdentifier("hvacConfirm.saveButton")
                 }
