@@ -74,6 +74,28 @@ final class AnnotationEditorHVACTests: XCTestCase {
         XCTAssertTrue(hvac.provenance.estimated)
     }
 
+    func testConfirmCandidateWithACeilingCandidateAlignsTheTransformToTheObservedNormal() async throws {
+        // The Room geometry convention (spec: a rectangle lies in the local XY plane of its
+        // transform, normal = local Z) must hold for a vision-confirmed HVAC feature too, or a
+        // renderer drawing width/height from this transform would draw the vent flat and wrong.
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        _ = try await editor.load()
+        let candidate = makeCandidate(center: SIMD3<Float>(2, 3, -1), normal: SIMD3<Float>(0, -1, 0))
+
+        let hvac = try await editor.confirmCandidate(candidate, score: makeScore(), type: .supply, now: Support.date)
+
+        XCTAssertEqual(hvac.transform.position.x, candidate.center.simd.x, accuracy: 1e-5)
+        XCTAssertEqual(hvac.transform.position.y, candidate.center.simd.y, accuracy: 1e-5)
+        XCTAssertEqual(hvac.transform.position.z, candidate.center.simd.z, accuracy: 1e-5)
+        let localZColumn = hvac.transform.simdMatrix.columns.2
+        let localZ = SIMD3<Float>(localZColumn.x, localZColumn.y, localZColumn.z)
+        XCTAssertEqual(localZ.x, candidate.normal.simd.x, accuracy: 1e-5)
+        XCTAssertEqual(localZ.y, candidate.normal.simd.y, accuracy: 1e-5)
+        XCTAssertEqual(localZ.z, candidate.normal.simd.z, accuracy: 1e-5)
+    }
+
     func testConfirmCandidateWithNonFiniteCenterThrowsInvalidDataAndSavesNothing() async throws {
         // Review Focus 3 (degenerate geometry): a candidate that somehow carries a non-finite
         // center must be rejected with a handled error, never stored.

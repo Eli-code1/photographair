@@ -14,120 +14,135 @@ extension AnnotationEditor {
         trackingQuality: TrackingQuality,
         now: Date
     ) async throws -> HVACAnnotation {
-        var annotations = try await ensureLoaded()
-        let provenance = AnnotationProvenance(
-            placementMethod: .lidarRaycast,
-            classificationMethod: .userEntered,
-            detectionMethod: .manual,
-            estimated: false,
-            trackingQualityAtPlacement: trackingQuality
-        )
-        let hvac = HVACAnnotation(
-            type: type,
-            transform: transform,
-            widthMeters: widthMeters,
-            heightMeters: heightMeters,
-            surfaceNormal: surfaceNormal.map(CodableVector3.init),
-            detectionMethod: .manual,
-            detectionScore: nil,
-            userConfirmed: true,
-            createdAt: now,
-            updatedAt: now,
-            provenance: provenance
-        )
-        annotations.hvac.append(hvac)
-        try await persist(annotations)
-        return hvac
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            let provenance = AnnotationProvenance(
+                placementMethod: .lidarRaycast,
+                classificationMethod: .userEntered,
+                detectionMethod: .manual,
+                estimated: false,
+                trackingQualityAtPlacement: trackingQuality
+            )
+            let hvac = HVACAnnotation(
+                type: type,
+                transform: transform,
+                widthMeters: widthMeters,
+                heightMeters: heightMeters,
+                surfaceNormal: surfaceNormal.map(CodableVector3.init),
+                detectionMethod: .manual,
+                detectionScore: nil,
+                userConfirmed: true,
+                createdAt: now,
+                updatedAt: now,
+                provenance: provenance
+            )
+            annotations.hvac.append(hvac)
+            try await persist(annotations)
+            return hvac
+        }
     }
 
     /// A stable auto-detected candidate the user confirmed is really an HVAC feature (spec §34, §35).
-    /// The position is the candidate's own running-mean center: this method does not invent an
-    /// orientation the detector never observed, so the transform is translation only. The plane
-    /// normal the detector did observe is kept separately in `surfaceNormal`.
+    /// The position is the candidate's own running-mean center, and the orientation is built from
+    /// the candidate's observed plane normal via `SpatialTransform.planeAligned`, matching the
+    /// Room geometry convention that a rectangle lies in the local XY plane of its transform with
+    /// the normal as local Z (see that helper's doc comment: the in-plane rotation is a rendering
+    /// convention, not something the detector observed).
     @discardableResult
     public func confirmCandidate(_ candidate: HVACCandidate, score: HVACCandidateScore, type: HVACType, now: Date) async throws -> HVACAnnotation {
-        var annotations = try await ensureLoaded()
-        let transform: SpatialTransform
-        do {
-            transform = try SpatialTransform(translation: candidate.center.simd)
-        } catch {
-            // Review Focus 3 (degenerate geometry): a candidate with a non-finite center is
-            // rejected with a handled error instead of ever reaching storage.
-            throw PersistenceError.invalidData(reason: "the candidate's position is invalid.")
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            let transform: SpatialTransform
+            do {
+                transform = try SpatialTransform.planeAligned(center: candidate.center.simd, normal: candidate.normal.simd)
+            } catch {
+                // Review Focus 3 (degenerate geometry): a candidate with a non-finite or
+                // zero-length center/normal is rejected with a handled error instead of ever
+                // reaching storage.
+                throw PersistenceError.invalidData(reason: "the candidate's position or orientation is invalid.")
+            }
+            let provenance = AnnotationProvenance(
+                placementMethod: .visionProjection,
+                classificationMethod: .userConfirmed,
+                detectionMethod: .visionRectangle,
+                estimated: true
+            )
+            let hvac = HVACAnnotation(
+                type: type,
+                transform: transform,
+                widthMeters: Double(candidate.widthMeters),
+                heightMeters: Double(candidate.heightMeters),
+                surfaceNormal: candidate.normal,
+                detectionMethod: .visionAutomatic,
+                detectionScore: Double(score.total),
+                userConfirmed: true,
+                createdAt: now,
+                updatedAt: now,
+                provenance: provenance
+            )
+            annotations.hvac.append(hvac)
+            try await persist(annotations)
+            return hvac
         }
-        let provenance = AnnotationProvenance(
-            placementMethod: .visionProjection,
-            classificationMethod: .userConfirmed,
-            detectionMethod: .visionRectangle,
-            estimated: true
-        )
-        let hvac = HVACAnnotation(
-            type: type,
-            transform: transform,
-            widthMeters: Double(candidate.widthMeters),
-            heightMeters: Double(candidate.heightMeters),
-            surfaceNormal: candidate.normal,
-            detectionMethod: .visionAutomatic,
-            detectionScore: Double(score.total),
-            userConfirmed: true,
-            createdAt: now,
-            updatedAt: now,
-            provenance: provenance
-        )
-        annotations.hvac.append(hvac)
-        try await persist(annotations)
-        return hvac
     }
 
     /// Stored with the candidate's center, width, and height (spec §33) so the same spot is not
     /// suggested again.
     public func rejectCandidate(_ candidate: HVACCandidate, now: Date) async throws {
-        var annotations = try await ensureLoaded()
-        let rejected = RejectedHVACCandidate(
-            center: candidate.center,
-            widthMeters: Double(candidate.widthMeters),
-            heightMeters: Double(candidate.heightMeters),
-            rejectedAt: now
-        )
-        annotations.rejectedHVACCandidates.append(rejected)
-        try await persist(annotations)
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            let rejected = RejectedHVACCandidate(
+                center: candidate.center,
+                widthMeters: Double(candidate.widthMeters),
+                heightMeters: Double(candidate.heightMeters),
+                rejectedAt: now
+            )
+            annotations.rejectedHVACCandidates.append(rejected)
+            try await persist(annotations)
+        }
     }
 
     /// Replaces the stored HVAC feature by id. `createdAt` always comes from what is already
     /// stored, never from the caller, so a stale copy cannot rewrite history.
     public func updateHVAC(_ annotation: HVACAnnotation, now: Date) async throws {
-        var annotations = try await ensureLoaded()
-        guard let index = annotations.hvac.firstIndex(where: { $0.id == annotation.id }) else {
-            throw Self.notFound("HVAC feature")
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            guard let index = annotations.hvac.firstIndex(where: { $0.id == annotation.id }) else {
+                throw Self.notFound("HVAC feature")
+            }
+            var updated = annotation
+            updated.createdAt = annotations.hvac[index].createdAt
+            updated.updatedAt = now
+            annotations.hvac[index] = updated
+            try await persist(annotations)
         }
-        var updated = annotation
-        updated.createdAt = annotations.hvac[index].createdAt
-        updated.updatedAt = now
-        annotations.hvac[index] = updated
-        try await persist(annotations)
     }
 
     /// Replaces `placementMethod` and `trackingQualityAtPlacement`; every other field is kept.
     public func moveHVAC(id: UUID, to transform: SpatialTransform, placementMethod: PlacementMethod, trackingQuality: TrackingQuality, now: Date) async throws {
-        var annotations = try await ensureLoaded()
-        guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
-            throw Self.notFound("HVAC feature")
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
+                throw Self.notFound("HVAC feature")
+            }
+            var hvac = annotations.hvac[index]
+            hvac.transform = transform
+            hvac.provenance.placementMethod = placementMethod
+            hvac.provenance.trackingQualityAtPlacement = trackingQuality
+            hvac.updatedAt = now
+            annotations.hvac[index] = hvac
+            try await persist(annotations)
         }
-        var hvac = annotations.hvac[index]
-        hvac.transform = transform
-        hvac.provenance.placementMethod = placementMethod
-        hvac.provenance.trackingQualityAtPlacement = trackingQuality
-        hvac.updatedAt = now
-        annotations.hvac[index] = hvac
-        try await persist(annotations)
     }
 
     public func deleteHVAC(id: UUID) async throws {
-        var annotations = try await ensureLoaded()
-        guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
-            throw Self.notFound("HVAC feature")
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
+                throw Self.notFound("HVAC feature")
+            }
+            annotations.hvac.remove(at: index)
+            try await persist(annotations)
         }
-        annotations.hvac.remove(at: index)
-        try await persist(annotations)
     }
 }
