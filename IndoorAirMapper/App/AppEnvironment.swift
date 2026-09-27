@@ -16,6 +16,11 @@ enum LaunchArgument {
     }
     let isLiDARSupported: Bool
 
+    // MARK: - Task 11 additions
+    /// A settable service rather than a hard-coded call, so a test or preview can swap the estimator (spec §85).
+    @ObservationIgnored var airflowEstimator: any AirflowEstimating = QualitativeAirflowEstimator()
+    // MARK: - End Task 11 additions
+
     /// Nil for test environments, so toggling a flag in a UI test never changes the real settings.
     @ObservationIgnored private var featureFlagStorage: FeatureFlagStorage?
 
