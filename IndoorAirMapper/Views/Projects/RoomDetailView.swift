@@ -1,0 +1,195 @@
+import SwiftUI
+import IndoorAirMapperCore
+
+/// A room's actions and its metadata form (spec §48 to §52). Edits save on their own shortly
+/// after the user stops typing (spec §94), so there is no Save button to forget.
+struct RoomDetailView: View {
+    let projectID: UUID
+    let roomID: UUID
+
+    private enum FullScreenFlow: String, Identifiable {
+        case scan, annotate
+        var id: String { rawValue }
+    }
+
+    /// Long enough to avoid a write per keystroke, short enough that a quick exit loses nothing.
+    private static let saveDelay: Duration = .milliseconds(600)
+
+    @Environment(AppEnvironment.self) private var environment
+    @State private var values: RoomMetadataFormValues?
+    @State private var saveTask: Task<Void, Never>?
+    @State private var fullScreenFlow: FullScreenFlow?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Form {
+            actionsSection
+            if let values = Binding($values) {
+                RoomMetadataFields(values: values)
+            }
+        }
+        .navigationTitle(values?.name ?? "")
+        .fullScreenCover(item: $fullScreenFlow, onDismiss: { Task { await load() } }) { flow in
+            switch flow {
+            case .scan: ScanFlowView(projectID: projectID, roomID: roomID)
+            case .annotate: AnnotateView(projectID: projectID, roomID: roomID)
+            }
+        }
+        .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .onChange(of: values) { oldValue, _ in
+            // The first assignment is the load itself, not a user edit.
+            guard oldValue != nil else { return }
+            scheduleSave()
+        }
+        .onDisappear { flushPendingSave() }
+        .task {
+            guard values == nil else { return }
+            await load()
+        }
+    }
+
+    private var actionsSection: some View {
+        Section {
+            Button("Scan Room", systemImage: "camera.viewfinder") { open(.scan) }
+                .disabled(!environment.isLiDARSupported)
+                .accessibilityIdentifier("room.scanButton")
+            if !environment.isLiDARSupported {
+                Text(ScanError.unsupportedDevice.localizedDescription)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("room.unsupportedDeviceMessage")
+            }
+            Button("Annotate in AR", systemImage: "mappin.and.ellipse") { open(.annotate) }
+                .accessibilityIdentifier("room.annotateButton")
+            if environment.featureFlags.automaticHVACDetection {
+                NavigationLink(value: AppRoute.hvacCandidates(projectID: projectID, roomID: roomID)) {
+                    Label("HVAC Candidates", systemImage: "fan")
+                }
+                .accessibilityIdentifier("room.hvacCandidatesButton")
+            }
+            NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
+                Label("Review in 3D", systemImage: "cube")
+            }
+            .accessibilityIdentifier("room.reviewButton")
+        }
+        .font(.headline)
+    }
+
+    private func open(_ flow: FullScreenFlow) {
+        flushPendingSave()
+        fullScreenFlow = flow
+    }
+
+    private func load() async {
+        do {
+            let room = try await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID)
+            values = RoomMetadataFormValues(room: room)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task {
+            do {
+                try await Task.sleep(for: Self.saveDelay)
+            } catch {
+                return
+            }
+            await save()
+        }
+    }
+
+    private func flushPendingSave() {
+        guard let pending = saveTask else { return }
+        pending.cancel()
+        saveTask = nil
+        Task { await save() }
+    }
+
+    /// Applies the form to the freshest stored record, so fields other screens own (scan status,
+    /// geometry source) are never overwritten with a stale copy.
+    private func save() async {
+        guard let values else { return }
+        let store = environment.projectStore
+        do {
+            let latest = try await store.loadRoom(projectID: projectID, roomID: roomID)
+            guard let updated = RoomMetadataForm.updatedRoom(latest, with: values, now: Date()), updated != latest else { return }
+            try await store.saveRoom(updated)
+        } catch {
+            AppLog.persistence.error("Room metadata save failed: \(error.localizedDescription, privacy: .public)")
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct RoomMetadataFields: View {
+    @Binding var values: RoomMetadataFormValues
+
+    private var issues: [RoomMetadataIssue] { RoomMetadataForm.issues(for: values) }
+
+    var body: some View {
+        Section {
+            TextField("Room name", text: $values.name)
+            TextField("Room number", text: $values.roomNumber)
+                .accessibilityIdentifier("room.roomNumberField")
+            TextField("Building", text: $values.building)
+            TextField("Floor", text: $values.floor)
+        } header: {
+            Text("Room")
+        } footer: {
+            if issues.contains(.nameRequired) {
+                Text(RoomMetadataForm.message(for: .nameRequired)).foregroundStyle(.red)
+            }
+        }
+
+        Section {
+            statePicker("Door", selection: $values.doorState, options: OpeningState.allCases, title: RoomMetadataForm.title(for:))
+            statePicker("Window", selection: $values.windowState, options: OpeningState.allCases, title: RoomMetadataForm.title(for:))
+            statePicker("HVAC appears:", selection: $values.hvacOperatingState, options: HVACOperatingState.allCases, title: RoomMetadataForm.title(for:))
+        } header: {
+            Text("Conditions")
+        } footer: {
+            Text("Record what you observe. The iPad cannot tell whether the HVAC system is running.")
+        }
+
+        Section {
+            LabeledContent("Approximate occupants") {
+                TextField("Approximate occupants", text: $values.occupancyText, prompt: Text("24"))
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+            }
+            LabeledContent("Activity") {
+                TextField("Activity", text: $values.activity, prompt: Text("Classroom / seated"))
+                    .multilineTextAlignment(.trailing)
+            }
+        } header: {
+            Text("Occupancy")
+        } footer: {
+            if issues.contains(.occupancyNotAWholeNumber) {
+                Text(RoomMetadataForm.message(for: .occupancyNotAWholeNumber)).foregroundStyle(.red)
+            }
+        }
+
+        Section("Notes") {
+            TextField("Notes", text: $values.notes, axis: .vertical)
+                .lineLimit(3...8)
+        }
+    }
+
+    private func statePicker<Option: Hashable>(_ label: String, selection: Binding<Option>, options: [Option], title: @escaping (Option) -> String) -> some View {
+        LabeledContent(label) {
+            Picker(label, selection: selection) {
+                ForEach(options, id: \.self) { Text(title($0)).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 480)
+        }
+    }
+}
