@@ -96,7 +96,10 @@ final class ARSessionManager {
     private func startFreshFrameIfNeeded() {
         defer { hasRunBefore = true }
         guard hasRunBefore, ARWorldTrackingConfiguration.isSupported else { return }
-        session.run(ARWorldTrackingConfiguration(), options: [.resetTracking, .removeExistingAnchors])
+        // The configuration the session already has is run again, so RoomPlan finds the session
+        // the way it left it. After a reset with a newly created configuration, anchors were no
+        // longer carried along by the next configuration change, which `WorldFrameRestorer` needs.
+        session.run(session.configuration ?? ARWorldTrackingConfiguration(), options: [.resetTracking, .removeExistingAnchors])
         AppLog.ar.info("AR session reset for a new room scan")
     }
 
@@ -119,7 +122,7 @@ final class ARSessionManager {
             return
         }
         let configuration = Self.annotationConfiguration(continuing: session.configuration)
-        let lastFrameTime = session.currentFrame?.timestamp ?? 0
+        let lastFrame = session.currentFrame.map { (time: $0.timestamp, camera: $0.camera.transform) }
 
         // RoomPlan and annotations must share the same ARSession, and this call must not pass
         // .resetTracking or .removeExistingAnchors. Either option (or starting a new session here)
@@ -143,7 +146,12 @@ final class ARSessionManager {
             return
         }
         worldFrameState = .restoring
-        let restorer = WorldFrameRestorer(session: session, markerID: frameMarker.identifier, lastFrameTime: lastFrameTime)
+        let restorer = WorldFrameRestorer(
+            session: session,
+            markerID: frameMarker.identifier,
+            lastFrameTime: lastFrame?.time ?? 0,
+            lastCameraTransform: lastFrame?.camera
+        )
         restoreTask = Task { [weak self] in
             let restored = await restorer.restore()
             guard !Task.isCancelled else { return false }

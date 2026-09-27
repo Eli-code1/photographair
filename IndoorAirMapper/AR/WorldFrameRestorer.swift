@@ -31,10 +31,19 @@ struct WorldFrameRestorer {
     static let timeLimitSeconds: TimeInterval = 10
     static let checkInterval: Duration = .milliseconds(15)
 
+    /// Safety net for the case that ARKit moved the origin but did not carry the marker along
+    /// (seen once, after a session reset with a newly created configuration). The camera cannot
+    /// really have moved farther than this between the last frame before the change and a frame
+    /// after it: a fixed allowance plus a fast walking speed times the time between the frames.
+    static let cameraJumpAllowanceMeters: Float = 0.05
+    static let fastestPlausibleSpeedMetersPerSecond: Float = 1.5
+
     let session: ARSession
     let markerID: UUID
     /// Timestamp of the last frame before the configuration was changed.
     let lastFrameTime: TimeInterval
+    /// Camera pose in that frame, in the coordinate frame of the scan.
+    let lastCameraTransform: simd_float4x4?
 
     /// Returns true when the frame of the scan is in place again.
     func restore() async -> Bool {
@@ -49,6 +58,12 @@ struct WorldFrameRestorer {
             if let reading = readMarker(after: lastSeenFrame) {
                 lastSeenFrame = reading.timestamp
                 if Self.isOnOrigin(reading.transform) {
+                    if corrections == 0, stableFrames == 0, cameraJumped(in: reading) {
+                        // The marker says nothing moved, the camera says the origin moved.
+                        // The marker cannot be trusted, so the frame of the scan is unknown.
+                        AppLog.ar.error("World origin moved without the marker. The frame of the scan is lost.")
+                        return false
+                    }
                     stableFrames += 1
                     if stableFrames >= Self.requiredStableFrames {
                         AppLog.ar.info("World frame of the scan is in place, corrections: \(corrections, privacy: .public)")
@@ -74,11 +89,24 @@ struct WorldFrameRestorer {
     /// The marker as the newest frame shows it. Nil when there is no new frame, when tracking is
     /// not normal (the anchor is not reliable then), or when the marker is not in the frame.
     /// The frame is used only inside this function.
-    private func readMarker(after timestamp: TimeInterval) -> (timestamp: TimeInterval, transform: simd_float4x4)? {
+    private func readMarker(after timestamp: TimeInterval) -> MarkerReading? {
         guard let frame = session.currentFrame, frame.timestamp > timestamp else { return nil }
         guard case .normal = frame.camera.trackingState else { return nil }
         guard let marker = frame.anchors.first(where: { $0.identifier == markerID }) else { return nil }
-        return (frame.timestamp, marker.transform)
+        return MarkerReading(timestamp: frame.timestamp, transform: marker.transform, camera: frame.camera.transform)
+    }
+
+    private func cameraJumped(in reading: MarkerReading) -> Bool {
+        guard let lastCameraTransform else { return false }
+        let moved = simd_distance(reading.camera.columns.3.xyz, lastCameraTransform.columns.3.xyz)
+        let seconds = Float(max(reading.timestamp - lastFrameTime, 0))
+        return moved > Self.cameraJumpAllowanceMeters + Self.fastestPlausibleSpeedMetersPerSecond * seconds
+    }
+
+    private struct MarkerReading {
+        var timestamp: TimeInterval
+        var transform: simd_float4x4
+        var camera: simd_float4x4
     }
 
     static func isOnOrigin(_ transform: simd_float4x4) -> Bool {
