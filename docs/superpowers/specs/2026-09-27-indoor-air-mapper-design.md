@@ -140,3 +140,21 @@ The final report will state plainly which items were verified and which were onl
 | RoomPlan owns the ARSession delegate | Frame polling (D3) |
 | Vision rectangle noise | Stability threshold, dedup, rejected-region memory, scoring, always-available manual path |
 | Parallel agents produce mismatched interfaces | All shared types and protocols are fixed in the plan before any parallel work starts |
+
+## 7. Changes made during implementation
+
+This section is written after the fact (Task 15b), once real device evidence existed to compare against the plan above. "Evidence" cites the task report or ruling that established the fact; see `.superpowers/sdd/2026-09-27-indoor-air-mapper/progress.md` for the full ledger of rulings.
+
+| Design said | Built instead | Why | Evidence |
+|---|---|---|---|
+| D3: after the scan, run a fresh `ARWorldTrackingConfiguration` with no reset options | Run a copy of the configuration RoomPlan was already using, keep a marker anchor on the scan's origin, and continuously verify and restore that origin | On the real iPad, running a brand new configuration restarts tracking from nothing, which is worse than keeping RoomPlan's own configuration going | Task 10 device session; `docs/AR-SESSION-RULES.md` |
+| Spec §42: `HVACDetecting` takes an `ARFrame` | Takes a `CVPixelBuffer` and a `CGImagePropertyOrientation` | `ARFrame` is not `Sendable`, and holding one alive while Vision processes it starves ARKit's frame pool | Task 13 report |
+| Spec §83: one Xcode target | A pure Swift package (`IndoorAirMapperCore`) plus the app target | Tests run on the Mac with `swift test` in seconds, with no simulator or device, which is what made test-first development practical for every task | Design decision D1 (this document, written before implementation started) |
+| Spec §59: the airflow disclaimer has only a Continue button | Continue and Cancel | A person must be able to decline an experimental overlay rather than being forced through it | Ruling in progress.md; surfaced to Eli in the final report as a deliberate deviation from the spec's mockup |
+| HVAC `detectionScore` (0 to 100) is exported | Exported instead as `detectionConfidence`: `low`, `medium`, `high`, or `null` | Spec §31 requires that a heuristic score never be presented as if it were a probability or percentage | Ruling in progress.md; `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/HVACDetection/HVACConfidenceLevel+Score.swift` |
+| Spec §11: rooms can be rescanned | A room that already has annotations cannot be rescanned in place; "Scan as New Room" is offered instead | A rescan produces a new coordinate frame, which would silently move every existing annotation to the wrong place, since positions are not automatically re-aligned between scans | Task 10 device session; `docs/AR-SESSION-RULES.md` rule 10 |
+| (not in the original design) | An alignment check runs after every scan (raycast samples on walls compared against the finished room model), and "Finish Room" is disabled for the first 12 seconds of every scan | On the real device, 7 of 11 eight-second scans produced a room model turned 73 to 80 degrees from the true camera frame, with nothing artificial injected; 0 of 3 fifteen-second scans did. The alignment check caught all 7 turned scans and blocked placing in them | Task 10 device session; `docs/AR-SESSION-RULES.md` |
+| (not in the original design) | Feature flag toggles (automatic HVAC, airflow, and so on) are saved and reloaded across app launches | A feature switched off in the field must stay off after the app restarts, matching the intent of spec §92 | Ruling in progress.md; `IndoorAirMapper/App/FeatureFlagStorage.swift` |
+| (not in the original design) | A ZIP writer and reader (`ZipArchiveWriter`, `ZipArchiveReader`) are implemented directly in the package | No third-party code is allowed, and iOS has no built-in ZIP writer | Design decision D6 (this document, written before implementation started) |
+
+Two smaller points worth recording here even though they were already called out in this document before implementation began: D1 (the two-layer split) and D6 (the in-package ZIP implementation) both turned out exactly as planned, and are listed above only because Task 15b's brief asked for the complete comparison table rather than just the surprises.
