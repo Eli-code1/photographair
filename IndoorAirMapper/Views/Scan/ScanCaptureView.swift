@@ -9,6 +9,8 @@ struct ScanCaptureView: View {
     let captureView: UIView?
     let isProcessing: Bool
     let trackingMessage: String?
+    /// "Keep scanning: 8 s" while the capture is too short to be finished, nil afterwards.
+    let finishHint: (Date) -> String?
     let onCancel: () -> Void
     let onFinish: () -> Void
 
@@ -19,35 +21,43 @@ struct ScanCaptureView: View {
                 RoomPlanView(captureView: captureView)
                     .ignoresSafeArea()
             }
-            VStack(spacing: 12) {
-                topBar
-                if let trackingMessage {
-                    banner(trackingMessage)
-                        .accessibilityIdentifier("scan.trackingMessage")
+            // Redrawn every second so the countdown to "Finish Room" moves.
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let keepScanning = isProcessing ? nil : finishHint(timeline.date)
+                VStack(spacing: 12) {
+                    topBar(isFinishEnabled: !isProcessing && keepScanning == nil)
+                    if let trackingMessage {
+                        banner(trackingMessage)
+                            .accessibilityIdentifier("scan.trackingMessage")
+                    }
+                    Spacer()
+                    if isProcessing {
+                        processingIndicator
+                    } else {
+                        if let keepScanning {
+                            banner(keepScanning)
+                                .accessibilityIdentifier("scan.keepScanningHint")
+                        }
+                        banner(Self.hint)
+                            .accessibilityIdentifier("scan.hint")
+                    }
                 }
-                Spacer()
-                if isProcessing {
-                    processingIndicator
-                } else {
-                    banner(Self.hint)
-                        .accessibilityIdentifier("scan.hint")
-                }
+                .padding()
             }
-            .padding()
         }
     }
 
-    private var topBar: some View {
+    private func topBar(isFinishEnabled: Bool) -> some View {
         HStack {
-            // Cancel promises that the room stays unchanged, which is no longer true once the
-            // finished scan is being saved.
+            // Cancel works during the whole capture. It promises that the room stays unchanged,
+            // which is no longer true once the finished scan is being saved.
             Button("Cancel", role: .cancel, action: onCancel)
                 .disabled(isProcessing)
                 .accessibilityIdentifier("scan.cancelButton")
             Spacer()
             Button("Finish Room", action: onFinish)
                 .fontWeight(.semibold)
-                .disabled(isProcessing)
+                .disabled(!isFinishEnabled)
                 .accessibilityIdentifier("scan.finishButton")
         }
         .buttonStyle(.bordered)
@@ -86,6 +96,7 @@ struct ScanCaptureView: View {
         captureView: nil,
         isProcessing: false,
         trackingMessage: nil,
+        finishHint: { _ in "Keep scanning: 8 s" },
         onCancel: {},
         onFinish: {}
     )

@@ -39,19 +39,28 @@ struct ScanFlowView: View {
         }
         .task {
             if model == nil {
-                createdModel = makeModel()
+                createdModel = ScanFlowModel(projectID: projectID, roomID: roomID, environment: environment)
             }
+            await model?.prepare()
         }
         .onAppear { setScreenStaysAwake(true) }
         .onDisappear { setScreenStaysAwake(false) }
         .fullScreenCover(isPresented: $isShowingAnnotation, onDismiss: { dismiss() }) {
-            AnnotateView(projectID: projectID, roomID: roomID)
+            // The model's room, not the one the flow was opened for: they differ after "Scan as New Room".
+            AnnotateView(projectID: projectID, roomID: model?.roomID ?? roomID)
         }
     }
 
     @ViewBuilder
     private func content(for model: ScanFlowModel) -> some View {
         switch model.phase {
+        case .preparing:
+            ProgressView()
+        case .rescanBlocked:
+            ScanRescanBlockedView(
+                onScanAsNewRoom: { Task { await model.scanAsNewRoom() } },
+                onCancel: { dismiss() }
+            )
         case .guidance:
             ScanGuidanceView(
                 onStart: { Task { await model.start() } },
@@ -62,6 +71,7 @@ struct ScanFlowView: View {
                 captureView: model.captureView,
                 isProcessing: model.phase == .processing,
                 trackingMessage: environment.arSessionManager.trackingMessage,
+                finishHint: { model.finishHint(at: $0) },
                 onCancel: {
                     model.cancel()
                     dismiss()
@@ -71,8 +81,10 @@ struct ScanFlowView: View {
         case .complete(let completion):
             ScanCompleteView(
                 warnings: completion.warnings,
+                alignment: completion.alignment?.verdict,
                 searchesForHVAC: model.searchesForHVAC,
                 onContinue: { isShowingAnnotation = true },
+                onScanAgain: { model.scanAgain() },
                 onClose: {
                     model.closeAfterCompletion()
                     dismiss()
@@ -84,22 +96,6 @@ struct ScanFlowView: View {
             // The flow is being dismissed. Nothing is left to show.
             Color.clear
         }
-    }
-
-    private func makeModel() -> ScanFlowModel {
-        ScanFlowModel(
-            projectID: projectID,
-            roomID: roomID,
-            store: environment.projectStore,
-            sessionManager: environment.arSessionManager,
-            hvacPipeline: environment.hvacPipeline,
-            searchesForHVAC: environment.featureFlags.automaticHVACDetection,
-            captureService: ScanFlowModel.makeCaptureService(
-                isLiDARSupported: environment.isLiDARSupported,
-                launchArguments: ProcessInfo.processInfo.arguments,
-                sessionManager: environment.arSessionManager
-            )
-        )
     }
 
     /// Nobody touches the screen while walking around a room. Without this the iPad would dim and
