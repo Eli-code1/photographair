@@ -14,6 +14,9 @@ enum ExportReadme {
 
     static func text(projectName: String, appVersion: String, exportedAt: Date) -> String {
         let date = ISO8601DateFormatter().string(from: exportedAt)
+        let accuracySection = ScanAccuracyNotes.exportReadmeSection()
+            .replacingOccurrences(of: "Position accuracy\n\n", with: "")
+            .replacingOccurrences(of: "\n", with: "\n    ")
         return """
             Indoor Air Mapper export
             ========================
@@ -37,7 +40,8 @@ enum ExportReadme {
             README.txt            This file.
             manifest.json         Inventory of the export: app version, export time, and for each room
                                   its folder, every file with its size in bytes, whether room.usdz is
-                                  present, the geometry source, and sampler, HVAC, and photo counts.
+                                  present, the geometry source, sampler, HVAC, and photo counts, and
+                                  the result of the scan alignment check (see SCAN ALIGNMENT).
                                   Rooms the project lists but whose data was missing are listed under
                                   skippedRooms with the reason.
             project.json          Project name, site, investigator, date, notes, and the list of rooms.
@@ -63,6 +67,8 @@ enum ExportReadme {
                                   rectangles, present when the room has geometry.
               captured-room.json  The RoomPlan scan result as saved on the iPad, when present.
               captured-room-data.json  Raw RoomPlan capture data, when present.
+              scan-alignment.json Result of the check that the room model lines up with positions
+                                  from the camera, when present (see SCAN ALIGNMENT).
               photos/             Reference photographs. annotations.json refers to them by path, for
                                   example photos/001.heic.
               training/           Optional HVAC detection training images with their metadata, only
@@ -71,6 +77,42 @@ enum ExportReadme {
             In the CSV files room_id is the room folder name. The room's permanent ID is in
             room.json and manifest.json. CSV files follow RFC 4180 and are UTF-8. A text field that
             starts with =, +, -, or @ is prefixed with ' so spreadsheet apps do not run it as a formula.
+
+            POSITION ACCURACY
+
+            \(accuracySection)
+
+            SCAN ALIGNMENT
+
+            The room model comes from RoomPlan. The positions of samplers and vents come from LiDAR
+            raycasts of the AR session. Both should be in the same coordinate system, but a scan can
+            come out with its room model turned against the positions. So after every scan the app
+            compares the two: it takes positions on walls with the camera and measures how far each
+            is from the nearest wall, door, window, or opening of the room model.
+
+            scan-alignment.json holds the result for one room:
+              result.sampleCount      Positions on walls that were compared.
+              result.agreeingCount    How many of them lie on the room model.
+              result.verdict          aligned: the room model and the positions line up.
+                                      suspect: too few positions lie on the room model. The room
+                                      model may be turned or shifted against the positions.
+                                      insufficientData: too few walls were seen, or the check could
+                                      not run, so nothing can be said.
+              notChecked              Present when the check did not run, with the reason.
+              userOverride            true when the verdict was suspect and the user chose to go on.
+              acknowledgedUnchecked   true when the check could not be made and the user chose to go on.
+
+            manifest.json repeats the result for every room:
+              alignmentVerdict                aligned, suspect, insufficientData, or null when the
+                                              room has no scan-alignment.json (rooms scanned before
+                                              the check existed, and demonstration data).
+              alignmentUserOverride           as userOverride above.
+              alignmentAcknowledgedUnchecked  as acknowledgedUnchecked above.
+
+            A suspect verdict with user override means positions in that room may not line up with
+            the room model. The positions are still correct relative to each other. Distances
+            between samplers and vents can be used. Distances to walls and doors, and everything
+            shown on top of the room model, should not be trusted for that room.
 
             AIRFLOW
 

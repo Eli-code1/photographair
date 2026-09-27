@@ -10,6 +10,6 @@ public enum ExportChecklistRowStyle: Equatable, Sendable {
 
     public static func style(for check: ExportCheck) -> ExportChecklistRowStyle {
         guard check.passed else { return .failed }
-        return check.name == ExportCheckNames.roomsSkipped ? .warning : .passed
+        return ExportCheckNames.warnings.contains(check.name) ? .warning : .passed
     }
 }

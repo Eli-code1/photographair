@@ -132,9 +132,17 @@ public struct ExportManifestRoom: Codable, Equatable, Sendable {
     public var samplerCount: Int
     public var hvacCount: Int
     public var photoCount: Int
+    /// Verdict of the check that the room model lines up with positions from the camera
+    /// (scan-alignment.json). Null when the room has no such file.
+    public var alignmentVerdict: ScanAlignmentVerdict?
+    /// True when the verdict was suspect and the user continued anyway.
+    public var alignmentUserOverride = false
+    /// True when the check could not be made and the user continued.
+    public var alignmentAcknowledgedUnchecked = false
 
     private enum CodingKeys: String, CodingKey {
         case roomID, roomName, folder, files, hasUSDZ, geometrySource, samplerCount, hvacCount, photoCount
+        case alignmentVerdict, alignmentUserOverride, alignmentAcknowledgedUnchecked
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -148,6 +156,10 @@ public struct ExportManifestRoom: Codable, Equatable, Sendable {
         try container.encode(samplerCount, forKey: .samplerCount)
         try container.encode(hvacCount, forKey: .hvacCount)
         try container.encode(photoCount, forKey: .photoCount)
+        // Written also when null, so a reader sees that the room was not checked.
+        try container.encode(alignmentVerdict, forKey: .alignmentVerdict)
+        try container.encode(alignmentUserOverride, forKey: .alignmentUserOverride)
+        try container.encode(alignmentAcknowledgedUnchecked, forKey: .alignmentAcknowledgedUnchecked)
     }
 }
 
