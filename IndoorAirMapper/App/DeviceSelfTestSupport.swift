@@ -136,6 +136,21 @@ enum SelfTestText {
     }
 }
 
+/// Shows the device self test instead of `content` when the launch arguments ask for it.
+struct DeviceSelfTestGate<Content: View>: View {
+    @State private var selfTest = DeviceSelfTest.requested(in: ProcessInfo.processInfo.arguments)
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if let selfTest {
+            DeviceSelfTestView(selfTest: selfTest)
+                .environment(selfTest.environment)
+        } else {
+            content()
+        }
+    }
+}
+
 /// Shows the real scan flow while the self test drives it, and the printed lines underneath.
 struct DeviceSelfTestView: View {
     let selfTest: DeviceSelfTest

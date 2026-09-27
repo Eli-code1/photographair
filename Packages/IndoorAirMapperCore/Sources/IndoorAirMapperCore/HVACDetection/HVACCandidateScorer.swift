@@ -1,0 +1,106 @@
+import simd
+
+/// Applies the transparent heuristic from the scoring table (spec §26 to §31, §104) to a
+/// tracked candidate. This is advisory only: the result is shown to people as "low", "medium",
+/// or "high" (spec §31), never as a percent or a probability, and the `components` dictionary
+/// exists so a developer (or a curious user) can see exactly why a candidate scored the way it did.
+public struct HVACCandidateScorer: Sendable {
+    public init() {}
+
+    public func score(_ candidate: HVACCandidate, context: RoomSpatialContext) -> HVACCandidateScore {
+        var components: [String: Int] = ["rectangleDetection": 20]
+
+        let isStable = candidate.observationCount >= HVACDetectionConstants.minimumStableObservations
+            && candidate.positionSpreadMeters <= HVACDetectionConstants.maximumPositionSpreadMeters
+        if isStable {
+            components["stableOverTime"] = 15
+        }
+
+        let surfaceContext = scoreLocation(candidate, context: context, into: &components)
+
+        let sides = [candidate.widthMeters, candidate.heightMeters]
+        let plausibleRange = HVACDetectionConstants.minimumPlausibleSideMeters...HVACDetectionConstants.maximumPlausibleSideMeters
+        if sides.allSatisfy({ plausibleRange.contains($0) }) {
+            components["plausibleDimensions"] = 10
+        }
+
+        if let grilleScore = candidate.meanGrilleScore, grilleScore >= 0.5 {
+            components["grilleStructure"] = 10
+        }
+
+        if candidate.meanPlaneFitErrorMeters <= HVACDetectionConstants.maximumPlaneFitErrorMeters {
+            components["planeAgreement"] = 5
+        }
+
+        if sides.contains(where: { $0 < HVACDetectionConstants.obviouslyTooSmallSideMeters }) {
+            components["tooSmall"] = -20
+        }
+
+        let rawTotal = components.values.reduce(0, +)
+        let total = min(100, max(0, rawTotal))
+
+        return HVACCandidateScore(total: total, level: HVACConfidenceLevel(score: total), surfaceContext: surfaceContext, components: components)
+    }
+
+    /// The four location-based factors all depend on knowing both the floor and the ceiling
+    /// height (spec: "When floorY or ceilingY is nil the location factors score 0"), so they are
+    /// scored together and none of them apply when either is missing.
+    private func scoreLocation(
+        _ candidate: HVACCandidate,
+        context: RoomSpatialContext,
+        into components: inout [String: Int]
+    ) -> HVACSurfaceContext {
+        guard let floorY = context.floorY, let ceilingY = context.ceilingY else {
+            return .unknown
+        }
+
+        // A zero-length normal carries no orientation at all (for example a degenerate candidate
+        // whose observations happened to cancel out). Without this guard, 0 falls inside the
+        // wall-like Y range below and would be misread as a wall-facing surface.
+        guard simd_length(candidate.normal.simd) > .ulpOfOne else {
+            return .unknown
+        }
+
+        let normalY = candidate.normal.y
+        let facesDown = normalY < -0.8
+        let facesUp = normalY > 0.8
+        let isWallLike = abs(normalY) < 0.3
+
+        let centerY = candidate.center.y
+        let heightAboveFloor = centerY - floorY
+        let roomHeight = ceilingY - floorY
+
+        let isNearCeiling = abs(centerY - ceilingY) <= HVACDetectionConstants.ceilingProximityMeters
+        let highWallThreshold = max(
+            HVACDetectionConstants.highWallMinimumHeightMeters,
+            HVACDetectionConstants.highWallMinimumHeightFraction * roomHeight
+        )
+        let isHighWall = heightAboveFloor >= highWallThreshold
+        let isNearFloor = abs(centerY - floorY) <= HVACDetectionConstants.floorProximityMeters
+        let isFurnitureHeight = HVACDetectionConstants.furnitureHeightRangeMeters.contains(heightAboveFloor)
+
+        var surfaceContext: HVACSurfaceContext = .unknown
+
+        if facesDown && isNearCeiling {
+            components["ceilingLocation"] = 25
+            surfaceContext = .ceiling
+        }
+        if isWallLike && isHighWall {
+            components["highWallLocation"] = 15
+        }
+        if facesUp && isNearFloor {
+            components["onFloor"] = -40
+            surfaceContext = .floor
+        }
+        if facesUp && isFurnitureHeight {
+            components["furnitureHeightSurface"] = -30
+            surfaceContext = .furnitureHeightSurface
+        }
+
+        if surfaceContext == .unknown && isWallLike {
+            surfaceContext = isHighWall ? .upperWall : .lowerWall
+        }
+
+        return surfaceContext
+    }
+}

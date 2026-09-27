@@ -1,0 +1,229 @@
+import Foundation
+
+/// What `ProjectPackager` staged, and what the finished archive must therefore contain.
+struct PackagedProject: Sendable {
+    var archiveBaseName: String
+    var expectation: ExportExpectation
+    var roomCount: Int
+    var samplerCount: Int
+    var hvacCount: Int
+}
+
+/// Lays out one project in a staging folder (spec §78, plus room-geometry.json,
+/// captured-room-data.json, and training/). The store is only read, never written (spec §134).
+///
+/// The app may still be saving while this runs. Files are copied with a plain read rather than a
+/// memory map, because a mapped file that is replaced mid-copy can crash the process; a plain read
+/// either gets a complete old or new file, or fails and is reported.
+struct ProjectPackager: Sendable {
+    let store: any ProjectStoring
+    let appVersion: String
+    let exportedAt: Date
+
+    /// Copied as they are when present. The world map and HVAC candidate cache are device-only
+    /// working files, not part of the scientific record.
+    private static let copiedArtifacts: [RoomArtifact] = [.usdz, .capturedRoom, .capturedRoomData]
+    private static let skippedRoomReason = "The project lists this room, but its room.json is missing or could not be read, so it was left out of this export."
+
+    func stage(projectID: UUID, into directory: URL) async throws -> PackagedProject {
+        let project: Project
+        let summaries: [RoomSummary]
+        do {
+            project = try await store.loadProject(id: projectID)
+            summaries = try await store.roomSummaries(projectID: projectID)
+        } catch {
+            AppLog.export.error("Export could not read project: \(String(describing: error), privacy: .public)")
+            throw ExportError.failedToCreateArchive(reason: "the project could not be read")
+        }
+        let rooms = summaries.map(\.room)
+        let exportedIDs = Set(rooms.map(\.id))
+        var skipped: [ExportSkippedRoom] = []
+        for roomID in project.roomIDs where !exportedIDs.contains(roomID) && !skipped.contains(where: { $0.roomID == roomID }) {
+            AppLog.export.error("Room \(roomID.uuidString, privacy: .public) skipped: room data missing")
+            skipped.append(ExportSkippedRoom(roomID: roomID, reason: Self.skippedRoomReason))
+        }
+
+        let folderNames = ExportNaming.roomFolderNames(for: rooms)
+        var manifestRooms: [ExportManifestRoom] = []
+        var expectedRooms: [ExportExpectedRoom] = []
+        var references: [ExportRoomReference] = []
+        for room in rooms {
+            let folderName = folderNames[room.id] ?? ExportNaming.fallbackRoomFolder
+            let staged = try await stageRoom(room, projectID: projectID, folderName: folderName, root: directory)
+            manifestRooms.append(staged.manifest)
+            expectedRooms.append(staged.expectation)
+            references.append(ExportRoomReference(id: room.id, name: room.name, folder: staged.manifest.folder))
+        }
+
+        try write(try encode(ExportProjectDocument(project, rooms: references), file: "project.json"), to: directory.appendingPathComponent("project.json"))
+        try write(Data(ExportReadme.text(projectName: project.name, appVersion: appVersion, exportedAt: exportedAt).utf8), to: directory.appendingPathComponent("README.txt"))
+        let manifest = ExportManifest(
+            schemaVersion: SchemaVersion.current,
+            appVersion: appVersion,
+            exportedAt: exportedAt,
+            projectID: project.id,
+            projectName: project.name,
+            coordinateUnits: CoordinateUnits.meters,
+            rooms: manifestRooms,
+            skippedRooms: skipped
+        )
+        try write(try encode(manifest, file: "manifest.json"), to: directory.appendingPathComponent("manifest.json"))
+
+        let baseName = ExportNaming.archiveBaseName(projectName: project.name)
+        return PackagedProject(
+            archiveBaseName: baseName,
+            expectation: ExportExpectation(rootFolderName: baseName, rooms: expectedRooms),
+            roomCount: manifestRooms.count,
+            samplerCount: manifestRooms.reduce(0) { $0 + $1.samplerCount },
+            hvacCount: manifestRooms.reduce(0) { $0 + $1.hvacCount }
+        )
+    }
+
+    // MARK: Rooms
+
+    private func stageRoom(_ room: RoomRecord, projectID: UUID, folderName: String, root: URL) async throws -> (manifest: ExportManifestRoom, expectation: ExportExpectedRoom) {
+        let annotations: RoomAnnotations
+        let geometry: RoomGeometry?
+        let airflow: AirflowDocument
+        do {
+            annotations = try await store.loadAnnotations(projectID: projectID, roomID: room.id)
+            geometry = try await store.loadGeometry(projectID: projectID, roomID: room.id)
+            airflow = try await store.loadAirflow(projectID: projectID, roomID: room.id)
+        } catch {
+            AppLog.export.error("Room \(room.id.uuidString, privacy: .public) could not be read: \(String(describing: error), privacy: .public)")
+            throw ExportError.failedToExportRoom(roomName: room.name)
+        }
+
+        let folder = "rooms/\(folderName)"
+        let directory = root.appendingPathComponent("rooms", isDirectory: true).appendingPathComponent(folderName, isDirectory: true)
+        try write(try encode(ExportRoomDocument(room, folder: folder), file: "room.json"), to: directory.appendingPathComponent("room.json"))
+        try write(try encode(ExportAnnotationsDocument(room: room, annotations: annotations, geometry: geometry), file: "annotations.json"), to: directory.appendingPathComponent("annotations.json"))
+        try write(Data(CSVExporter.samplersCSV(roomID: folderName, samplers: annotations.samplers).utf8), to: directory.appendingPathComponent("samplers.csv"))
+        try write(Data(CSVExporter.hvacCSV(roomID: folderName, hvac: annotations.hvac).utf8), to: directory.appendingPathComponent("hvac.csv"))
+        try write(try encode(ExportAirflowDocument(airflow), file: "airflow.json"), to: directory.appendingPathComponent("airflow.json"))
+        if let geometry {
+            try write(try encode(geometry, file: "room-geometry.json"), to: directory.appendingPathComponent("room-geometry.json"))
+        }
+
+        for kind in Self.copiedArtifacts {
+            guard let source = await store.artifactURL(kind, projectID: projectID, roomID: room.id) else { continue }
+            guard let data = readPlainly(source) else {
+                AppLog.export.error("Room \(room.id.uuidString, privacy: .public): \(kind.fileName, privacy: .public) could not be read")
+                throw ExportError.failedToExportRoom(roomName: room.name)
+            }
+            try write(data, to: directory.appendingPathComponent(kind.fileName))
+        }
+        await copyPhotos(annotations.photos, room: room, projectID: projectID, into: directory)
+        try await copyTraining(room: room, projectID: projectID, into: directory)
+
+        let files = listFiles(in: directory)
+        let manifest = ExportManifestRoom(
+            roomID: room.id,
+            roomName: room.name,
+            folder: folder,
+            files: files,
+            hasUSDZ: files.contains { $0.path == RoomArtifact.usdz.fileName },
+            geometrySource: room.geometrySource,
+            samplerCount: annotations.samplers.count,
+            hvacCount: annotations.hvac.count,
+            photoCount: annotations.photos.count
+        )
+        let expectation = ExportExpectedRoom(
+            folderName: folderName,
+            samplerCount: annotations.samplers.count,
+            hvacCount: annotations.hvac.count,
+            photoPaths: annotations.photos.map(\.relativePath),
+            requiresUSDZ: room.geometrySource == .roomPlan
+        )
+        return (manifest, expectation)
+    }
+
+    /// A photo that cannot be found or read is left out here, and validation then fails naming
+    /// it, so the user learns which photo is missing instead of getting a silently incomplete
+    /// archive (spec §81). Only paths inside photos/ are copied, so a hand-edited path such as
+    /// "room.json" or "../x" can never overwrite or escape the staged room.
+    private func copyPhotos(_ photos: [PhotoAnnotation], room: RoomRecord, projectID: UUID, into directory: URL) async {
+        for photo in photos {
+            guard Self.isSafePhotoPath(photo.relativePath),
+                  let source = await store.fileURL(relativePath: photo.relativePath, projectID: projectID, roomID: room.id),
+                  let data = readPlainly(source) else {
+                AppLog.export.error("Room \(room.id.uuidString, privacy: .public): a listed photo is missing or unreadable")
+                continue
+            }
+            do {
+                try write(data, to: directory.appendingPathComponent(photo.relativePath))
+            } catch {
+                AppLog.export.error("Room \(room.id.uuidString, privacy: .public): a photo could not be staged")
+            }
+        }
+    }
+
+    static func isSafePhotoPath(_ path: String) -> Bool {
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard components.count >= 2, components.first == Substring(StoreFileNaming.photosFolder) else { return false }
+        return components.allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("\\") }
+    }
+
+    /// training/ holds flat pairs of image and metadata files. Symbolic links and subfolders are
+    /// ignored so nothing outside the room can be pulled in.
+    private func copyTraining(room: RoomRecord, projectID: UUID, into directory: URL) async throws {
+        guard let roomDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: room.id) else { return }
+        let source = roomDirectory.appendingPathComponent(StoreFileNaming.trainingFolder, isDirectory: true)
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory), isDirectory.boolValue else { return }
+        let children: [URL]
+        do {
+            children = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
+        } catch {
+            // The folder exists, so its data would be lost without a trace if this were skipped.
+            AppLog.export.error("Room \(room.id.uuidString, privacy: .public): training folder could not be listed: \(String(describing: error), privacy: .public)")
+            throw ExportError.failedToExportRoom(roomName: room.name)
+        }
+        let destination = directory.appendingPathComponent(StoreFileNaming.trainingFolder, isDirectory: true)
+        for child in children {
+            let values = try? child.resourceValues(forKeys: keys)
+            guard values?.isRegularFile == true, values?.isSymbolicLink != true else { continue }
+            guard let data = readPlainly(child) else {
+                throw ExportError.failedToExportRoom(roomName: room.name)
+            }
+            try write(data, to: destination.appendingPathComponent(child.lastPathComponent))
+        }
+    }
+
+    // MARK: Files
+
+    private func readPlainly(_ url: URL) -> Data? {
+        try? Data(contentsOf: url, options: [])
+    }
+
+    private func encode<T: Encodable>(_ value: T, file: String) throws -> Data {
+        do {
+            return try JSONCoding.encoder().encode(value)
+        } catch {
+            throw ExportError.failedToEncodeMetadata(file: file)
+        }
+    }
+
+    private func write(_ data: Data, to url: URL) throws {
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        } catch {
+            throw ExportError.failedToCreateArchive(reason: "\(url.lastPathComponent) could not be written to the export folder")
+        }
+    }
+
+    /// Every file in the staged room with its size, relative to the room folder, sorted.
+    private func listFiles(in directory: URL) -> [ExportManifestFile] {
+        let base = directory.resolvingSymlinksInPath().pathComponents.count
+        var files: [ExportManifestFile] = []
+        let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])
+        while let item = enumerator?.nextObject() as? URL {
+            guard let values = try? item.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true else { continue }
+            let path = item.resolvingSymlinksInPath().pathComponents.dropFirst(base).joined(separator: "/")
+            files.append(ExportManifestFile(path: path, bytes: values.fileSize ?? 0))
+        }
+        return files.sorted { $0.path < $1.path }
+    }
+}

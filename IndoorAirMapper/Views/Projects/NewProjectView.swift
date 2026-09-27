@@ -1,0 +1,77 @@
+import SwiftUI
+import IndoorAirMapperCore
+
+/// Project form (spec §10). The project is saved as soon as Create is tapped (spec §94).
+struct NewProjectView: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var site = ""
+    @State private var investigator = ""
+    @State private var date = Date()
+    @State private var notes = ""
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    private var canCreate: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Project name", text: $name)
+                        .accessibilityIdentifier("newProject.nameField")
+                } header: {
+                    Text("Name")
+                } footer: {
+                    Text("Required.")
+                }
+                Section("Details") {
+                    TextField("Building or site", text: $site)
+                    TextField("Investigator", text: $investigator)
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                }
+                Section("Notes") {
+                    TextField("Notes", text: $notes, axis: .vertical)
+                        .lineLimit(3...8)
+                }
+            }
+            .navigationTitle("New Project")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Create") { Task { await create() } }
+                        .disabled(!canCreate)
+                        .accessibilityIdentifier("newProject.createButton")
+                }
+            }
+            .alert("Project Not Created", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+
+    private func create() async {
+        isSaving = true
+        defer { isSaving = false }
+        let draft = ProjectDraft(name: name, site: optional(site), investigator: optional(investigator), date: date, notes: optional(notes))
+        do {
+            _ = try await environment.projectStore.createProject(draft)
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func optional(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
