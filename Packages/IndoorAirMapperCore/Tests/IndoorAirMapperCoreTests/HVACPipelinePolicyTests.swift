@@ -74,4 +74,13 @@ final class HVACPipelinePolicyTests: XCTestCase {
         XCTAssertTrue(schedule.shouldSaveOnStop())
         XCTAssertFalse(schedule.shouldSaveOnStop())
     }
+
+    // MARK: - Watchdog
+
+    func testDetectionIsOverdueOnlyAfterTheTimeout() {
+        XCTAssertEqual(HVACDetectionConstants.detectionTimeoutSeconds, 5)
+        XCTAssertFalse(HVACPipelinePolicy.isDetectionOverdue(startedAt: nil, now: 100))
+        XCTAssertFalse(HVACPipelinePolicy.isDetectionOverdue(startedAt: 100, now: 104.9))
+        XCTAssertTrue(HVACPipelinePolicy.isDetectionOverdue(startedAt: 100, now: 105))
+    }
 }

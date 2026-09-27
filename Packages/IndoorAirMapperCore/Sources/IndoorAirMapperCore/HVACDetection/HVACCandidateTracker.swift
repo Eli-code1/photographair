@@ -104,10 +104,24 @@ public struct HVACCandidateTracker: Sendable {
     }
 
     private var tracked: [Tracked] = []
-    private var rejected: [RejectedHVACCandidate]
+    /// Resolved spots: rejected candidates and HVAC features that already exist (confirmed or
+    /// placed by hand). An observation near one is dropped, so a resolved vent never comes back
+    /// as a new candidate (spec §33, §166).
+    private var suppressedCenters: [SIMD3<Float>] = []
 
-    public init(rejected: [RejectedHVACCandidate] = []) {
-        self.rejected = rejected
+    /// `suppressedCenters`: positions of the room's saved HVAC annotations, so a vent that is
+    /// already recorded is not suggested again.
+    public init(rejected: [RejectedHVACCandidate] = [], suppressedCenters: [SIMD3<Float>] = []) {
+        for center in rejected.map(\.center.simd) + suppressedCenters {
+            suppress(center: center)
+        }
+    }
+
+    /// Ignores future observations within `rejectedSuppressionRadiusMeters` of `center`, also for
+    /// a spot this tracker never tracked (for example a candidate carried over from the file).
+    public mutating func suppress(center: SIMD3<Float>) {
+        guard center.x.isFinite, center.y.isFinite, center.z.isFinite else { return }
+        suppressedCenters.append(center)
     }
 
     public mutating func ingest(_ observation: HVACWorldObservation) {
@@ -115,10 +129,10 @@ public struct HVACCandidateTracker: Sendable {
         // that is not finite cannot usefully be clustered or averaged, so it is dropped.
         guard isFinite(observation) else { return }
 
-        let isNearRejectedSpot = rejected.contains {
-            simd_distance(observation.center, $0.center.simd) <= HVACDetectionConstants.rejectedSuppressionRadiusMeters
+        let isNearResolvedSpot = suppressedCenters.contains {
+            simd_distance(observation.center, $0) <= HVACDetectionConstants.rejectedSuppressionRadiusMeters
         }
-        if isNearRejectedSpot { return }
+        if isNearResolvedSpot { return }
 
         for index in tracked.indices where matches(observation, tracked[index]) {
             tracked[index].absorb(observation)
@@ -155,14 +169,15 @@ public struct HVACCandidateTracker: Sendable {
             heightMeters: Double(candidate.meanHeight),
             rejectedAt: date
         )
-        rejected.append(rejectedCandidate)
+        suppress(center: candidate.meanCenter)
         return rejectedCandidate
     }
 
-    /// Drops a candidate without recording a rejection, for the case where it was just confirmed
-    /// as a real HVAC annotation and no longer needs to be tracked as a candidate.
+    /// Drops a candidate that was just confirmed as a real HVAC annotation. Its spot is
+    /// suppressed, so the same vent is not tracked again and offered a second time.
     public mutating func remove(candidateID: UUID) {
-        tracked.removeAll { $0.id == candidateID }
+        guard let index = tracked.firstIndex(where: { $0.id == candidateID }) else { return }
+        suppress(center: tracked.remove(at: index).meanCenter)
     }
 
     /// Removes candidates still only `.tracking` that have not been seen recently. Stable

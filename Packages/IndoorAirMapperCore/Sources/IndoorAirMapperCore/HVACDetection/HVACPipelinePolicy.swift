@@ -32,6 +32,12 @@ public enum HVACPipelinePolicy {
         if isDetectionRunning { return .skipBusy }
         return .process
     }
+
+    /// `startedAt` is when the running detection started, nil when none runs. Same clock as `now`.
+    public static func isDetectionOverdue(startedAt: TimeInterval?, now: TimeInterval) -> Bool {
+        guard let startedAt else { return false }
+        return now - startedAt >= HVACDetectionConstants.detectionTimeoutSeconds
+    }
 }
 
 /// When hvac-candidates.json is written: whenever the list changed, but at most once every

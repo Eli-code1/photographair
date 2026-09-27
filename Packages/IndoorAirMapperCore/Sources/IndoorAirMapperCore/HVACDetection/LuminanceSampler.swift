@@ -23,6 +23,8 @@ public enum LuminanceSampler {
     public static let maximumSide = 64
     /// A region under two pixels on a side has no texture to read at all.
     public static let minimumSide = 2
+    /// Corners further outside the image than this are not a rectangle that was seen.
+    public static let outsideImageTolerance: CGFloat = 0.5
 
     /// `quadrilateral`: top left, top right, bottom right, bottom left, normalized with the origin at
     /// the top left of the plane. `bytesPerRow` may be larger than `width` (row padding).
@@ -38,7 +40,9 @@ public enum LuminanceSampler {
     ) -> LuminanceSamples? {
         guard width > 0, height > 0, bytesPerRow >= width, maximumSide >= minimumSide,
               plane.count >= (height - 1) * bytesPerRow + width else { return nil }
-        guard quadrilateral.count == 4, quadrilateral.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+        // A range check also refuses NaN, and keeps finite but absurd corners (1e12) away from Int conversion.
+        let plausible = -outsideImageTolerance...(1 + outsideImageTolerance)
+        guard quadrilateral.count == 4, quadrilateral.allSatisfy({ plausible.contains($0.x) && plausible.contains($0.y) }) else { return nil }
 
         let pixels = quadrilateral.map { CGPoint(x: $0.x * CGFloat(width), y: $0.y * CGFloat(height)) }
         let topLeft = pixels[0], topRight = pixels[1], bottomRight = pixels[2], bottomLeft = pixels[3]

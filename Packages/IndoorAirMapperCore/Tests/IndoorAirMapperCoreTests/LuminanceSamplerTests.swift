@@ -79,4 +79,21 @@ final class LuminanceSamplerTests: XCTestCase {
         XCTAssertGreaterThan(stripes, flat)
         XCTAssertGreaterThanOrEqual(stripes, 0.5)
     }
+
+    func testQuadrilateralTouchingTheImageEdgeReadsTheEdgePixels() throws {
+        let plane = gradientPlane(width: 10, height: 10, padding: 0)
+        let rightEdge = [CGPoint(x: 0.8, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0.8, y: 1)]
+        let samples = try XCTUnwrap(LuminanceSampler.sample(plane: plane, width: 10, height: 10, bytesPerRow: 10, quadrilateral: rightEdge))
+        XCTAssertEqual(samples.width, 2)
+        XCTAssertEqual(Set(samples.values.map { Int($0) % 10 }), [8, 9])
+    }
+
+    /// Finite but absurd corners must be refused, never converted to Int.
+    func testHugeCornersReturnNil() {
+        let plane = [UInt8](repeating: 0, count: 100)
+        let huge = [CGPoint(x: 0, y: 0), CGPoint(x: 1e12, y: 0), CGPoint(x: 1e12, y: 1e12), CGPoint(x: 0, y: 1e12)]
+        XCTAssertNil(LuminanceSampler.sample(plane: plane, width: 10, height: 10, bytesPerRow: 10, quadrilateral: huge))
+        let negative = [CGPoint(x: -1e12, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+        XCTAssertNil(LuminanceSampler.sample(plane: plane, width: 10, height: 10, bytesPerRow: 10, quadrilateral: negative))
+    }
 }

@@ -49,7 +49,15 @@ extension AnnotationEditor {
     /// the normal as local Z (see that helper's doc comment: the in-plane rotation is a rendering
     /// convention, not something the detector observed).
     @discardableResult
-    public func confirmCandidate(_ candidate: HVACCandidate, score: HVACCandidateScore, type: HVACType, now: Date) async throws -> HVACAnnotation {
+    /// `dischargePattern` is set before the one save, so a confirm is never half stored (a second
+    /// save that failed would leave an annotation behind that a retry would duplicate).
+    public func confirmCandidate(
+        _ candidate: HVACCandidate,
+        score: HVACCandidateScore,
+        type: HVACType,
+        dischargePattern: DischargePattern = .unknown,
+        now: Date
+    ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             let transform: SpatialTransform
@@ -73,6 +81,7 @@ extension AnnotationEditor {
                 widthMeters: Double(candidate.widthMeters),
                 heightMeters: Double(candidate.heightMeters),
                 surfaceNormal: candidate.normal,
+                dischargePattern: dischargePattern,
                 detectionMethod: .visionAutomatic,
                 detectionScore: Double(score.total),
                 userConfirmed: true,

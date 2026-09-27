@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// One stable candidate as the review screen shows it (spec §34).
 public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
@@ -41,14 +42,22 @@ public struct HVACCandidateList: Equatable, Sendable {
 /// Decides which candidates the review screen lists and in which section. Scoring happens here,
 /// when the screen opens, because the floor and ceiling heights of the room exist only after the scan.
 public enum HVACCandidateListBuilder {
+    /// `annotations`: the room's saved annotations. A candidate near a rejected spot or near ANY
+    /// saved HVAC feature (confirmed or placed by hand) is not listed, so a resolved vent is never
+    /// offered twice, even when hvac-candidates.json could not be updated (spec §33, §166).
     public static func build(
         candidates: [HVACCandidate],
         context: RoomSpatialContext,
+        annotations: RoomAnnotations,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         locale: Locale = .current
     ) -> HVACCandidateList {
+        let resolvedSpots = annotations.rejectedHVACCandidates.map(\.center.simd) + annotations.hvac.map(\.transform.position)
         let rows = candidates
             .filter { $0.status == .stable && isFinite($0) }
+            .filter { candidate in
+                !resolvedSpots.contains { simd_distance($0, candidate.center.simd) <= HVACDetectionConstants.rejectedSuppressionRadiusMeters }
+            }
             .map { candidate -> HVACCandidateRow in
                 let score = scorer.score(candidate, context: context)
                 return HVACCandidateRow(
@@ -97,6 +106,13 @@ public enum HVACCandidateText {
     }
 
     public static let title = "HVAC Features"
+    public static let confirmSheetTitle = "Confirm HVAC Feature"
+    public static let manualNoteTitle = "Add an HVAC feature by hand"
+    public static let errorTitle = "Something went wrong"
+    public static let saveFailedMessage = "Couldn't save that change.\n\nYour project is still saved.\n\nTry again."
+    public static let loadFailedMessage = "Couldn't load the HVAC candidates.\n\nYour project is still saved.\n\nYou can still add HVAC features by hand."
+    public static let detectionStoppedMessage = "Automatic HVAC detection stopped. You can still add HVAC features by hand."
+    public static let detectionPausedMessage = "Automatic detection is paused because saved annotations could not be read."
     // Spec §139, verbatim.
     public static let emptyTitle = "No HVAC features were detected automatically."
     public static let emptyMessage = "You can add them manually."
@@ -125,6 +141,15 @@ public enum HVACCandidateText {
         Choice(title: "Unknown", value: .unknown),
     ]
     public static let defaultDischargePattern = DischargePattern.unknown
+
+    /// Spec §41: the discharge pattern is asked, and kept, only for supplies.
+    public static func asksDischargePattern(for type: HVACType) -> Bool {
+        type == .supply
+    }
+
+    public static func dischargePattern(for type: HVACType, chosen: DischargePattern) -> DischargePattern {
+        asksDischargePattern(for: type) ? chosen : .unknown
+    }
 
     public static func detectedCount(_ count: Int) -> String {
         "Possible features detected: \(count)"
