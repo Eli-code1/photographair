@@ -121,6 +121,7 @@ final class ProjectStoreTests: ProjectStoreTestCase {
             "\(p)/\(r)/room-geometry.json",
             "\(p)/\(r)/room.json",
             "\(p)/\(r)/room.usdz",
+            "\(p)/\(r)/scan-alignment.json",
             "\(p)/\(r)/training/candidate-0001.heic",
             "\(p)/\(r)/training/candidate-0001.json",
             "\(p)/\(r)/world-map.data"
