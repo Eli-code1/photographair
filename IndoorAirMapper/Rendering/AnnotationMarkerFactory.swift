@@ -26,10 +26,20 @@ enum AnnotationMarkerFactory {
     private static let stemHeight: Float = 0.30
     private static let samplerBoxSide: Float = 0.14
 
+    static let trueScaleModelName = "trueScaleModel"
+
     /// Spec §24: a point at the exact anchor, a stem, a head, and the sampler ID. For a known
-    /// sampler type the head is that model's illustration (Task 17); otherwise a small box marked "AS".
-    static func samplerMarker(for sampler: SamplerAnnotation) -> Entity {
+    /// sampler type the head is a small copy of that model (Task 17); otherwise a small box marked "AS".
+    ///
+    /// `includesTrueScaleModel` adds the model at its real size with its air intake exactly on
+    /// the anchor, for the 3D review. The live AR view leaves it off, because the real sampler is
+    /// right there in the camera image.
+    static func samplerMarker(for sampler: SamplerAnnotation, includesTrueScaleModel: Bool = false) -> Entity {
         let root = placedRoot(name: sampler.id.uuidString, matrix: sampler.transform.simdMatrix)
+        let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType))
+        if includesTrueScaleModel, let description {
+            addTrueScaleModel(description, for: sampler, to: root)
+        }
         let rig = uprightRig(in: root)
         let head = screenScaledGroup(in: rig)
 
@@ -41,7 +51,7 @@ enum AnnotationMarkerFactory {
         head.addChild(stem)
 
         let headTop: Float
-        if let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType)) {
+        if let description {
             headTop = addModelHead(description, to: head)
         } else {
             let box = ModelEntity(mesh: .generateBox(size: samplerBoxSide, cornerRadius: 0.01), materials: [RenderStyle.lit(RenderStyle.sampler)])
@@ -58,6 +68,25 @@ enum AnnotationMarkerFactory {
 
         makeTappable(root, rig: rig, size: SIMD3<Float>(0.22, headTop + 0.1, 0.22), center: SIMD3<Float>(0, headTop / 2, 0))
         return root
+    }
+
+    /// An illustration only: it hangs off the root without touching the stored transform. It stands
+    /// upright with its front turned along the recorded surface, and its intake on the anchor.
+    /// It carries its own collision box so a tap on the model selects the sampler too.
+    private static func addTrueScaleModel(_ description: SamplerModelDescription, for sampler: SamplerAnnotation, to root: Entity) {
+        let yaw = SamplerModelPlacement.facingYaw(surfaceNormal: sampler.surfaceNormal?.simd, transform: sampler.transform.simdMatrix)
+        let rig = Entity()
+        rig.name = trueScaleModelName
+        rig.orientation = root.orientation.inverse * simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+        let model = SamplerModelFactory.makeEntity(for: description)
+        model.position = -description.intakePoint
+        rig.addChild(model)
+        root.addChild(rig)
+
+        let bounds = model.visualBounds(relativeTo: rig)
+        if bounds.extents.x.isFinite, bounds.extents.max() > 0 {
+            rig.components.set(CollisionComponent(shapes: [ShapeResource.generateBox(size: bounds.extents).offsetBy(translation: bounds.center)]))
+        }
     }
 
     /// The model is scaled so its largest side matches the generic box, stays upright, and is
