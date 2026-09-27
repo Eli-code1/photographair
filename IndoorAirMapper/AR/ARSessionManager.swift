@@ -25,6 +25,9 @@ final class ARSessionManager {
 
     /// Room whose coordinate frame the session currently holds.
     private(set) var activeRoomID: UUID?
+    /// Goes up by one every time a room scan begins. Code that waits can tell with it whether
+    /// the session still belongs to the scan it started with, also when the room is the same.
+    @ObservationIgnored private(set) var scanGeneration = 0
     private(set) var worldFrameState: WorldFrameState = .notEstablished
     /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
     private(set) var placementBlockMessage: String?
@@ -113,6 +116,7 @@ final class ARSessionManager {
         removeFrameMarker()
         startFreshFrameIfNeeded()
         activeRoomID = roomID
+        scanGeneration += 1
         // Nothing may be stored as a position while the room is being captured and until its
         // scan has been checked. The alignment gate lifts or replaces this lock afterwards.
         placementBlockMessage = ScanRules.placingOpensAfterScanMessage
@@ -219,9 +223,44 @@ final class ARSessionManager {
         placementBlockMessage = message
     }
 
-    /// Switches the camera off. The room keeps the coordinate frame and its marker, so
-    /// `runAnnotationConfiguration()` can continue it later. The frame is verified again then.
+    /// Call when a screen that used the camera is closed. While the session holds the frame of
+    /// a room, this does NOTHING: the camera stays on.
+    ///
+    /// Why: measured on the device, once the camera was switched off ARKit did not find its
+    /// place in the room again (tracking stayed in "relocalizing" for 30 seconds in three
+    /// attempts), and the coordinate frame of the scan was lost. So the camera is only switched
+    /// off together with the end of the room's session (`endRoom()`). When the session ends is
+    /// decided by `SessionLifetimeRules`.
+    func suspendForScreenClose() {
+        guard activeRoomID == nil else {
+            AppLog.ar.info("A screen was closed. The AR session of the room stays active.")
+            return
+        }
+        stopCamera()
+    }
+
+    /// Old name of `suspendForScreenClose()`, kept so that callers written before the session
+    /// lifetime rules existed keep compiling and do the right thing. It no longer switches the
+    /// camera off while a room's session is held. New code calls `suspendForScreenClose()` or
+    /// `endRoom()`. It carries no deprecation attribute, because that would put a warning into
+    /// code of another task.
     func pause() {
+        suspendForScreenClose()
+    }
+
+    /// Ends the session of the room: switches the camera off and releases the coordinate frame.
+    /// Positions from the next session will be in a different frame, so nothing can be placed
+    /// in AR for this room any more until it is scanned again.
+    func endRoom() {
+        stopCamera()
+        removeFrameMarker()
+        activeRoomID = nil
+        placementBlockMessage = nil
+        handle(.roomEnded)
+    }
+
+    private func stopCamera() {
+        guard isRunning || monitorTask != nil else { return }
         session.pause()
         isRunning = false
         cameraReference = nil
@@ -229,16 +268,6 @@ final class ARSessionManager {
         stopMonitoring()
         apply(ARSessionStatus.notRunning)
         AppLog.ar.info("AR session paused")
-    }
-
-    /// Pauses the session and releases the coordinate frame. Positions from the next session will
-    /// be in a different frame, so nothing may be placed for this room until it is scanned again.
-    func endRoom() {
-        pause()
-        removeFrameMarker()
-        activeRoomID = nil
-        placementBlockMessage = nil
-        handle(.roomEnded)
     }
 
     private func removeFrameMarker() {

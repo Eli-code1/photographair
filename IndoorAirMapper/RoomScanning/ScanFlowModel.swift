@@ -35,6 +35,9 @@ final class ScanFlowModel {
         var placementBlockMessage: String?
         /// Set when "Continue Anyway" or "Continue" could not be recorded.
         var choiceError: String?
+        /// True when the coordinate frame of the scan could not be verified. The camera stays
+        /// on, and "Try Again" makes another attempt.
+        var frameIsLost = false
 
         var verdict: ScanAlignmentVerdict? {
             alignment?.result.verdict
@@ -77,6 +80,7 @@ final class ScanFlowModel {
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let sessionManager: ARSessionManager
     @ObservationIgnored private let gate: ScanAlignmentGate
+    @ObservationIgnored private let roomSession: RoomSessionController
     @ObservationIgnored private let hvacPipeline: HVACDetectionPipeline
     @ObservationIgnored private let makeCaptureService: () -> (any RoomCapturing)?
     /// One capture service per capture. A finished or cancelled one cannot be started again.
@@ -115,7 +119,9 @@ final class ScanFlowModel {
         self.roomID = roomID
         self.store = store
         self.sessionManager = sessionManager
-        self.gate = ScanAlignmentGate(store: store, sessionManager: sessionManager, sampler: sampler)
+        let gate = ScanAlignmentGate(store: store, sessionManager: sessionManager, sampler: sampler)
+        self.gate = gate
+        roomSession = RoomSessionController(store: store, sessionManager: sessionManager, hvacPipeline: hvacPipeline, gate: gate)
         self.hvacPipeline = hvacPipeline
         self.searchesForHVAC = searchesForHVAC
         self.makeCaptureService = makeCaptureService
@@ -216,7 +222,11 @@ final class ScanFlowModel {
         // Set before the first wait, so a second tap on Start finds nothing to start.
         phase = .starting
         guard await CameraPermission.ensureGranted() else {
-            fail(with: ScanError.cameraPermissionDenied)
+            // The user may have left the flow while the permission question was on screen.
+            // Then there is nobody to show a failure to, and `cancel()` has done what was needed.
+            if phase == .starting {
+                fail(with: ScanError.cameraPermissionDenied)
+            }
             return
         }
         // RoomPlan is started only once its view is in the window at its real size.
@@ -224,8 +234,13 @@ final class ScanFlowModel {
         await waitUntilOnScreen(captureService.captureView)
         guard phase == .starting else { return }
 
-        // This also lifts a placement block of the previous scan: from here on the session
+        // This replaces a placement lock of the previous scan with the lock of a running
+        // capture ("Placing opens when the scan is finished and checked."): from here on the session
         // belongs to the new scan, and nothing can be placed during a capture anyway.
+        if let held = sessionManager.activeRoomID, held != roomID {
+            // A scan takes the session over. What ran for the room before it ends here.
+            roomSession.handle(.scanOfAnotherRoomBegan, roomID: held)
+        }
         sessionManager.beginRoom(roomID)
         // From here on the session belongs to the new capture, not to the scan before it.
         producedScanThatWasNotAccepted = false
@@ -366,7 +381,8 @@ final class ScanFlowModel {
 
     /// From the completion screen, when the room model did not line up or could not be checked.
     /// The room was scanned a moment ago and has no annotations yet, so it is scanned again in
-    /// place. Placing stays locked: the lock is lifted when the new capture really starts.
+    /// place. Placing stays locked: when the new capture really starts, the lock is replaced
+    /// by the lock of a running capture, and the check of the new scan decides after that.
     func scanAgain() {
         guard case .complete = phase else { return }
         hvacPipeline.stop()
@@ -374,16 +390,36 @@ final class ScanFlowModel {
         lastSummary = nil
         replacesExistingScan = true
         producedScanThatWasNotAccepted = true
-        phase = captureService == nil ? .failed(message: Self.message(for: ScanError.unsupportedDevice)) : .guidance
+        if captureService == nil {
+            // No new capture can start, so the scan that was not accepted is all there is.
+            releaseSessionIfThisFlowMustGiveItUp()
+            phase = .failed(message: Self.message(for: ScanError.unsupportedDevice))
+        } else {
+            phase = .guidance
+        }
     }
 
-    /// Called when the user leaves the completion screen without going on to annotation.
-    /// The camera is switched off, but the room keeps the coordinate frame, so annotation can
-    /// resume the same session later.
+    /// "Done" on the completion screen. The session of the room is kept: the camera stays on
+    /// until the user leaves the room (`SessionLifetimeRules`), because a session that was
+    /// switched off does not find the coordinate frame of the scan again.
     func closeAfterCompletion() {
         guard case .complete = phase else { return }
-        hvacPipeline.stop()
-        sessionManager.pause()
+        roomSession.handle(.scanCompletionClosed, roomID: roomID)
+    }
+
+    /// "Try Again" on the completion screen, when the coordinate frame could not be verified.
+    func tryAgainToVerifyFrame() async {
+        guard case .complete(var completion) = phase, completion.frameIsLost else { return }
+        let message = await roomSession.prepareForPlacing(projectID: projectID, roomID: roomID)
+        guard case .complete = phase else { return }
+        let held = sessionManager.worldFrameState == .held
+        completion.frameIsLost = !held
+        if held {
+            completion.warnings.removeAll { $0 == ARSessionManager.worldFrameLostMessage }
+            completion.alignment = await gate.storedDocument(projectID: projectID, roomID: roomID) ?? completion.alignment
+            completion.placementBlockMessage = message
+        }
+        phase = .complete(completion)
     }
 
     // MARK: - Result handling
@@ -420,16 +456,15 @@ final class ScanFlowModel {
             let alignment = await gate.record(alignmentDocument(for: summary, frameKept: frameKept), projectID: projectID)
             guard phase == .processing else { return }
             if !frameKept {
-                // The scan itself is saved. The camera is switched off, but the room keeps its
-                // marker, so a later attempt to continue the session can still succeed.
+                // The scan itself is saved. The camera stays on, so "Try Again" can verify the
+                // frame once tracking is good again. Placing is locked until then.
                 warnings.append(ARSessionManager.worldFrameLostMessage)
-                hvacPipeline.stop()
-                sessionManager.pause()
             }
             phase = .complete(ScanCompletion(
                 warnings: warnings,
                 alignment: alignment,
-                placementBlockMessage: ScanRules.placementBlockMessage(for: alignment)
+                placementBlockMessage: ScanRules.placementBlockMessage(for: alignment),
+                frameIsLost: !frameKept
             ))
             AppLog.scan.info("Room scan saved with \(summary.geometry.surfaces.count, privacy: .public) surfaces and \(summary.geometry.objects.count, privacy: .public) objects")
         } catch {

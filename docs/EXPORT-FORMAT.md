@@ -167,22 +167,42 @@ Every annotation records how its values were obtained, so observed, user-entered
 
 `README.txt` also includes a "Position accuracy" section describing exactly how far a stored position can be trusted, in plain language, with the app's actual tolerance numbers filled in. The authoritative copy of that text and its numbers lives in `docs/AR-SESSION-RULES.md`; read it there. As of this writing that section explains that positions can be off by a small fixed amount plus a distance-dependent term, and points to a per-room `scan-alignment.json` file that records whether raycast samples agreed with the finished room model closely enough to trust.
 
-## `scan-alignment.json` (added by the scanning task, verify after merge)
+## `scan-alignment.json`
 
-The scanning work (not yet merged into this branch as this document was written) adds a per-room `scan-alignment.json`, describing the result of the check mentioned above. Based on its current definition:
+Every room that was scanned gets a `scan-alignment.json`. It is copied into the room's folder of the export, and `manifest.json` repeats its result for every room.
 
-| Key | Meaning |
+What the check compares: the room model comes from RoomPlan, the positions of samplers and vents come from LiDAR raycasts of the AR session. After every scan the app takes positions on walls with the camera and measures how far each is from the nearest wall, door, window, or opening of the room model.
+
+```json
+{
+  "schemaVersion": 1,
+  "roomID": "…",
+  "checkedAt": "2026-09-27T14:24:49Z",
+  "result": {
+    "sampleCount": 81,
+    "agreeingCount": 28,
+    "ignoredSampleCount": 34,
+    "medianDistanceMeters": 0.36,
+    "verdict": "aligned"
+  },
+  "userOverride": false,
+  "acknowledgedUnchecked": false
+}
+```
+
+| Field | Meaning |
 |---|---|
-| `schemaVersion` | Currently `1`. |
-| `roomID` | The room this check belongs to. |
-| `checkedAt` | When the check ran. |
-| `result.sampleCount` | How many raycast samples on vertical surfaces (walls, doors, windows, openings) were compared. |
-| `result.agreeingCount` | How many of those samples landed within 10 cm of a matching surface in the room model. |
-| `result.ignoredSampleCount` | Samples left out because they were on a floor, ceiling, or sloped surface, or had no usable normal. |
-| `result.medianDistanceMeters` | The median distance between a compared sample and the room model, or `null` if nothing could be compared. |
-| `result.verdict` | `"aligned"` (the room model and real-world positions line up), `"suspect"` (too few samples agreed; positions may be wrong), or `"insufficientData"` (not enough usable samples to say anything). |
-| `userOverride` | `true` if the verdict was `"suspect"` and the user chose to continue placing annotations anyway. |
-| `acknowledgedUnchecked` | `true` if the verdict was `"insufficientData"` and the user chose to continue. |
-| `notChecked` | Set only when the check never ran at all (for example `"frameNotHeld"` or `"simulatedCapture"`); otherwise absent. |
+| `result.sampleCount` | Positions on walls that were compared |
+| `result.agreeingCount` | How many of them lie within 10 cm of the room model |
+| `result.ignoredSampleCount` | Positions that were left out because they were on a floor, a ceiling, or a sloped surface |
+| `result.verdict` | `aligned`: the room model and the positions line up. `suspect`: too few positions lie on the room model. `insufficientData`: too few walls were seen, or the check could not run |
+| `notChecked` | Only present when the check did not run, with the reason (`frameNotHeld`, `simulatedCapture`) |
+| `userOverride` | `true` when the verdict was `suspect` and the user chose "Continue Anyway" |
+| `acknowledgedUnchecked` | `true` when the check could not be made and the user chose "Continue" |
 
-**Verify after merge:** whether `scan-alignment.json` is copied into the export ZIP itself, or only kept in the app's own on-disk room folder (readable through Settings > Diagnostics or by connecting the iPad to a Mac), was still being decided as this document was written. Check the finished `rooms/<room-folder>/` listing in `manifest.json` after the scanning work is merged to confirm whether it is present in real exports.
+In `manifest.json` every room has `alignmentVerdict` (`aligned`, `suspect`, `insufficientData`, or `null` when the room has no `scan-alignment.json`), `alignmentUserOverride`, and `alignmentAcknowledgedUnchecked`.
+
+**A `suspect` verdict with `userOverride` `true` means positions in that room may not line up with the room model.** The positions are still correct relative to each other, so distances between samplers and vents can be used. Distances to walls and doors, and everything shown on top of the room model, should not be trusted for that room.
+
+The export screen shows a warning (not a failure) for a scanned room without the file ("Scan alignment not recorded", rooms scanned before the check existed) and for a room whose suspect verdict was overridden ("Scan alignment overridden").
+

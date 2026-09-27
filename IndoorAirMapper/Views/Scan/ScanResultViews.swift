@@ -15,12 +15,17 @@ struct ScanCompleteView: View {
     var notChecked: ScanAlignmentNotCheckedReason?
     /// Set when the user's choice to continue could not be saved.
     let choiceError: String?
+    /// True when the coordinate frame of the scan could not be verified. "Try Again" is offered.
+    var frameIsLost = false
+    /// True while the AR session of this room is active.
+    var sessionIsActive = true
     /// The search line is shown only while automatic HVAC detection is switched on, so the screen never claims a search that is not happening.
     let searchesForHVAC: Bool
     let onContinue: () -> Void
     /// "Continue Anyway" or "Continue". Recorded with the room before annotation opens.
     let onContinueWithChoice: () -> Void
     let onScanAgain: () -> Void
+    var onTryAgain: () -> Void = {}
     let onClose: () -> Void
 
     var body: some View {
@@ -48,6 +53,16 @@ struct ScanCompleteView: View {
             if let choiceError {
                 warningBox(choiceError)
                     .accessibilityIdentifier("scan.choiceError")
+            }
+            if frameIsLost {
+                Button(SessionLifetimeRules.tryAgainButtonTitle, action: onTryAgain)
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("scan.tryAgainButton")
+            } else if sessionIsActive {
+                // Placing in AR is only possible while this session is active.
+                Text(SessionLifetimeRules.placeNowNote)
+                    .font(.callout.weight(.medium))
+                    .accessibilityIdentifier("scan.placeNowNote")
             }
             buttons
         }
@@ -89,7 +104,7 @@ struct ScanCompleteView: View {
             case nil:
                 scanAgainButton
             }
-            Button("Close", action: onClose)
+            Button(SessionLifetimeRules.doneButtonTitle, action: onClose)
                 .accessibilityIdentifier("scan.completeCloseButton")
         }
     }

@@ -187,6 +187,15 @@ final class ScanPlacementRulesTests: XCTestCase {
         )
     }
 
+    func testAPreparedResultIsOnlyUsedForTheScanItWasPreparedFor() {
+        XCTAssertTrue(ScanRules.mayApplyPreparedResult(sessionHoldsThisRoom: true, scanGenerationAtStart: 3, scanGenerationNow: 3))
+        // A new capture of the same room began while the preparation was waiting.
+        XCTAssertFalse(ScanRules.mayApplyPreparedResult(sessionHoldsThisRoom: true, scanGenerationAtStart: 3, scanGenerationNow: 4))
+        // The session moved on to another room.
+        XCTAssertFalse(ScanRules.mayApplyPreparedResult(sessionHoldsThisRoom: false, scanGenerationAtStart: 3, scanGenerationNow: 3))
+        XCTAssertFalse(ScanRules.mayApplyPreparedResult(sessionHoldsThisRoom: false, scanGenerationAtStart: 3, scanGenerationNow: 4))
+    }
+
     func testTheDelayedCheckReplacesTheDocumentWhenItCouldDecide() {
         let roomID = UUID()
         let pending = ScanAlignmentDocument.notChecked(roomID: roomID, at: now, reason: .frameNotHeld)

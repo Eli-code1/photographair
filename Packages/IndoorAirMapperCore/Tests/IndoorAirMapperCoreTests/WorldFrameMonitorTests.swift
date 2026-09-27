@@ -81,6 +81,8 @@ final class WorldFrameMonitorTests: XCTestCase {
         XCTAssertEqual(WorldFrameConstants.heldTriggerPositionMeters, 0.03)
         XCTAssertEqual(WorldFrameConstants.heldTriggerYawDegrees, 0.5)
         XCTAssertEqual(WorldFrameConstants.maximumCorrectionsInWindow, 5)
+        XCTAssertEqual(WorldFrameConstants.smallestOffsetPositionMeters, 0.0001)
+        XCTAssertEqual(WorldFrameConstants.smallestOffsetYawDegrees, 0.005)
         XCTAssertEqual(WorldFrameConstants.correctionWindowSeconds, 10)
     }
 
@@ -155,8 +157,31 @@ final class WorldFrameMonitorTests: XCTestCase {
 
     // MARK: The systematic correction after a configuration change
 
+    func testAFirstReadingThatShowsNoOffsetYetDoesNotUseUpTheSystematicCorrection() {
+        // Seen on the device: the first frame after the change can still be from before the
+        // origin moved. The marker reads 0.00 mm there, and the move shows one frame later.
+        var machine = machineAfterConfigurationChange(at: 10)
+        XCTAssertEqual(machine.handle(reading(onOrigin), at: 10.05), .none)
+        XCTAssertEqual(machine.handle(reading(eightMillimeters, cameraJumped: true), at: 10.07), .correctOrigin)
+        // That was the expected correction, so five more are still allowed.
+        var time = 10.07
+        for _ in 0..<WorldFrameConstants.maximumCorrectionsInWindow {
+            time += WorldFrameConstants.secondsBetweenCorrections + 0.05
+            XCTAssertEqual(machine.handle(reading(eightMillimeters), at: time), .correctOrigin)
+        }
+        XCTAssertEqual(machine.state, .restoring)
+    }
+
+    func testReadingsWithoutAnyOffsetAfterAConfigurationChangeReachHeld() {
+        var machine = machineAfterConfigurationChange(at: 10)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            XCTAssertEqual(machine.handle(reading(onOrigin), at: 10.05 + Double(index) * 0.02), .none)
+        }
+        XCTAssertEqual(machine.state, .held)
+    }
+
     func testTheFirstReadingAfterAConfigurationChangeIsAlwaysCorrected() {
-        for deviation in [onOrigin, WorldFrameDeviation(positionMeters: 0.0003, yawDegrees: 0), eightMillimeters, moved] {
+        for deviation in [WorldFrameDeviation(positionMeters: 0.0003, yawDegrees: 0), WorldFrameDeviation(positionMeters: 0, yawDegrees: 0.02), eightMillimeters, moved] {
             var machine = machineAfterConfigurationChange(at: 10)
             XCTAssertEqual(machine.handle(reading(deviation), at: 10.1), .correctOrigin, "\(deviation)")
             XCTAssertEqual(machine.state, .restoring)
@@ -172,7 +197,7 @@ final class WorldFrameMonitorTests: XCTestCase {
 
     func testTheSystematicCorrectionDoesNotCountAsAStableReading() {
         var machine = machineAfterConfigurationChange(at: 10)
-        _ = machine.handle(reading(onOrigin), at: 10.1)
+        _ = machine.handle(reading(WorldFrameDeviation(positionMeters: 0.002, yawDegrees: 0)), at: 10.1)
         for index in 0..<(WorldFrameConstants.requiredStableReadings - 1) {
             _ = machine.handle(reading(onOrigin), at: 10.5 + Double(index) * 0.02)
         }

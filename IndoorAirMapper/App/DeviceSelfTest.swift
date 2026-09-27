@@ -11,7 +11,9 @@
 //   rescanGuard     a room with an annotation is not scanned again, a new room is created instead
 //   rescan          a scanned room is scanned again in place: the old files go when the capture starts
 //   scanAgainLeave  "Scan Again" on the completion screen, then Cancel: nothing may be placed
-//   delayedCheck    a scan whose check could not run gets checked when the room is opened for placing
+//   delayedCheck    a scan whose check could not run gets checked when "Try Again" is tapped
+//   keepSession     "Done" after a scan, 30 seconds on the room screen, then "Annotate in AR":
+//                   the AR session must still be active and placing must work
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //   hvac            one short scan, then 60 seconds of automatic HVAC detection (DeviceSelfTestHVAC.swift)
 //
@@ -46,7 +48,7 @@ final class DeviceSelfTest {
     static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
-        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, verifyLastScan, hvac
+        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, hvac
     }
 
     static let captureSeconds = 15.0
@@ -71,6 +73,9 @@ final class DeviceSelfTest {
         var farthestCameraDistance: Float
         /// The samples for the alignment check that the app took while RoomPlan was capturing.
         var samplesDuringCapture: [ScanAlignmentSample]
+        /// When each group of those samples was taken: seconds since the capture was observed,
+        /// and the number of samples that existed after the group.
+        var sampleBatches: [(seconds: Double, countAfter: Int)]
     }
 
     struct FinishedScan {
@@ -135,6 +140,7 @@ final class DeviceSelfTest {
             case .rescan: try await runRescan()
             case .scanAgainLeave: try await runScanAgainLeave()
             case .delayedCheck: try await runDelayedCheck()
+            case .keepSession: try await runKeepSession()
             case .verifyLastScan: try await runVerifyLastScan()
             case .hvac: try await runHVAC()
             }
@@ -249,6 +255,11 @@ final class DeviceSelfTest {
         return project
     }
 
+    /// Takes the scan flow off the screen, as when its full screen cover is dismissed.
+    func dismissScanFlow() {
+        target = nil
+    }
+
     func present(_ model: ScanFlowModel) async throws {
         target = Target(projectID: model.projectID, roomID: model.roomID, model: model)
         // Gives SwiftUI a moment to put the scan flow on screen.
@@ -307,7 +318,8 @@ final class DeviceSelfTest {
             session.setWorldOrigin(relativeTransform: shift)
             emit("worldOriginShifted meters=1.0")
         }
-        let farthest = try await observeCapture(session: session, model: model, seconds: captureSeconds)
+        let observed = try await observeCapture(session: session, model: model, seconds: captureSeconds)
+        let farthest = observed.farthest
         guard model.phase == .capturing else {
             throw SelfTestFailure("capture ended by itself, phase=\(SelfTestText.describe(model.phase))")
         }
@@ -320,7 +332,8 @@ final class DeviceSelfTest {
             sessionIdentifier: session.identifier,
             probeID: probe.identifier,
             farthestCameraDistance: farthest,
-            samplesDuringCapture: model.samplesDuringCapture
+            samplesDuringCapture: model.samplesDuringCapture,
+            sampleBatches: observed.batches
         )
         emit("beforeStop \(endState.sample?.summary ?? "noFrame")")
         emit("roomPlanConfiguration \(SelfTestText.describe(session.configuration))")
@@ -342,10 +355,16 @@ final class DeviceSelfTest {
         return FinishedScan(model: model, endState: endState, projectID: project.id)
     }
 
-    /// Returns the largest distance of the camera from the world origin during the capture.
-    private func observeCapture(session: ARSession, model: ScanFlowModel, seconds: Double) async throws -> Float {
+    /// Returns the largest distance of the camera from the world origin during the capture,
+    /// and when the app took its samples for the alignment check.
+    private func observeCapture(
+        session: ARSession,
+        model: ScanFlowModel,
+        seconds: Double
+    ) async throws -> (farthest: Float, batches: [(seconds: Double, countAfter: Int)]) {
         var timestamps = Set<TimeInterval>()
         var farthest: Float = 0
+        var batches: [(seconds: Double, countAfter: Int)] = []
         let start = Date()
         var nextReport = 3.0
         while Date().timeIntervalSince(start) < seconds, model.phase == .capturing {
@@ -353,6 +372,9 @@ final class DeviceSelfTest {
             if let sample {
                 timestamps.insert(sample.timestamp)
                 farthest = max(farthest, simd_length(sample.cameraPosition))
+            }
+            if model.samplesDuringCapture.count != (batches.last?.countAfter ?? 0) {
+                batches.append((Date().timeIntervalSince(start), model.samplesDuringCapture.count))
             }
             if Date().timeIntervalSince(start) >= nextReport {
                 nextReport += 3.0
@@ -366,14 +388,26 @@ final class DeviceSelfTest {
             try await Task.sleep(for: .milliseconds(50))
         }
         let vertical = model.samplesDuringCapture.filter { $0.isOnVerticalSurface == true }.count
-        let candidate = environment.candidateRaycaster.candidateRaycast(normalizedImagePoint: CGPoint(x: 0.5, y: 0.5))
-        let stored = environment.raycaster.raycastFromScreenCenter()
-        emit("duringCapture candidateRaycastWorks=\((try? candidate.get()) != nil) placingRaycastRefused=\((try? stored.get()) == nil) "
+        // A single raycast can miss, so nine points are tried.
+        var candidateHits = 0
+        var placingHits = 0
+        for row in 1...3 {
+            for column in 1...3 {
+                let point = CGPoint(x: Double(column) / 4, y: Double(row) / 4)
+                if case .success = environment.candidateRaycaster.candidateRaycast(normalizedImagePoint: point) {
+                    candidateHits += 1
+                }
+                if case .success = environment.raycaster.raycast(normalizedImagePoint: point) {
+                    placingHits += 1
+                }
+            }
+        }
+        emit("duringCapture candidateRaycastHits=\(candidateHits)/9 placingRaycastHits=\(placingHits)/9 "
             + "hvacPipelineRunning=\(environment.hvacPipeline.isRunning)")
         emit("captureObserved seconds=\(Int(Date().timeIntervalSince(start))) distinctFrames=\(timestamps.count) "
             + "farthestCameraDistanceFromOrigin=\(SelfTestText.describe(farthest)) "
             + "alignmentSamples=\(model.samplesDuringCapture.count) onVerticalSurfaces=\(vertical)")
-        return farthest
+        return (farthest, batches)
     }
 
     // MARK: - Helpers

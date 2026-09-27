@@ -174,38 +174,36 @@ final class ScanAlignmentCheckTests: XCTestCase {
 
     // MARK: - Threshold
 
-    func testThreeOfEightAgreeingIsAligned() {
-        // 3 of 8 is 37.5 percent, above the limit of 30 percent.
+    private func verdict(agreeing: Int, of total: Int) -> ScanAlignmentVerdict {
         let geometry = demoGeometry()
-        let samples = Array(samplesOnWalls(of: geometry).prefix(3)) + inTheAir(count: 5)
-
+        let samples = Array(samplesOnWalls(of: geometry).prefix(agreeing)) + inTheAir(count: total - agreeing)
         let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
-
-        XCTAssertEqual(result.sampleCount, 8)
-        XCTAssertEqual(result.agreeingCount, 3)
-        XCTAssertEqual(result.verdict, .aligned)
+        XCTAssertEqual(result.sampleCount, total)
+        XCTAssertEqual(result.agreeingCount, agreeing)
+        return result.verdict
     }
 
-    func testTwoOfEightAgreeingIsSuspect() {
-        // 2 of 8 is 25 percent, below the limit of 30 percent.
-        let geometry = demoGeometry()
-        let samples = Array(samplesOnWalls(of: geometry).prefix(2)) + inTheAir(count: 6)
-
-        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
-
-        XCTAssertEqual(result.agreeingCount, 2)
-        XCTAssertEqual(result.verdict, .suspect)
+    func testWhatTheDeviceMeasuredIsJudgedCorrectly() {
+        // Scans that lined up, measured on the device: between 20 of 82 and 23 of 57 wall samples agreed.
+        XCTAssertEqual(verdict(agreeing: 20, of: 82), .aligned)
+        XCTAssertEqual(verdict(agreeing: 21, of: 73), .aligned)
+        XCTAssertEqual(verdict(agreeing: 23, of: 57), .aligned)
+        // Scans whose model was turned: none of 55 to 57 agreed.
+        XCTAssertEqual(verdict(agreeing: 0, of: 56), .suspect)
     }
 
-    func testExactlyThirtyPercentAgreeingIsAligned() {
-        let geometry = demoGeometry()
-        let samples = Array(samplesOnWalls(of: geometry).prefix(3)) + inTheAir(count: 7)
+    func testExactlyTenPercentAgreeingIsAligned() {
+        XCTAssertEqual(verdict(agreeing: 6, of: 60), .aligned)
+    }
 
-        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+    func testLessThanTenPercentAgreeingIsSuspect() {
+        XCTAssertEqual(verdict(agreeing: 5, of: 60), .suspect)
+    }
 
-        XCTAssertEqual(result.sampleCount, 10)
-        XCTAssertEqual(result.agreeingCount, 3)
-        XCTAssertEqual(result.verdict, .aligned)
+    func testAFewAgreeingSamplesAreNotEnoughEvenWhenTheirShareIsLarge() {
+        // 4 of 8 is half, but four samples can agree by chance.
+        XCTAssertEqual(verdict(agreeing: 4, of: 8), .suspect)
+        XCTAssertEqual(verdict(agreeing: 5, of: 8), .aligned)
     }
 
     func testASampleJustInsideTheToleranceAgreesAndJustOutsideDoesNot() {
@@ -223,7 +221,8 @@ final class ScanAlignmentCheckTests: XCTestCase {
     func testConstantsHaveTheRuledValues() {
         XCTAssertEqual(ScanAlignmentConstants.toleranceMeters, 0.10)
         XCTAssertEqual(ScanAlignmentConstants.minimumSampleCount, 8)
-        XCTAssertEqual(ScanAlignmentConstants.minimumAgreeingFraction, 0.3)
+        XCTAssertEqual(ScanAlignmentConstants.minimumAgreeingFraction, 0.1)
+        XCTAssertEqual(ScanAlignmentConstants.minimumAgreeingCount, 5)
         XCTAssertEqual(ScanAlignmentConstants.verticalNormalLimitDegrees, 30)
         XCTAssertEqual(ScanAlignmentConstants.maximumSamplesDuringCapture, 200)
         XCTAssertEqual(ScanAlignmentConstants.secondsBetweenSamplesDuringCapture, 2)

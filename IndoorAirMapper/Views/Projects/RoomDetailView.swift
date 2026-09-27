@@ -16,6 +16,8 @@ struct RoomDetailView: View {
     private static let saveDelay: Duration = .milliseconds(600)
 
     @Environment(AppEnvironment.self) private var environment
+    /// Task 10: to tell "the room screen was left" from "another screen covers it".
+    @Environment(AppRouter.self) private var router
     @Environment(\.scenePhase) private var scenePhase
     @State private var values: RoomMetadataFormValues?
     @State private var saveTask: Task<Void, Never>?
@@ -23,6 +25,8 @@ struct RoomDetailView: View {
     @State private var errorMessage: String?
     /// Task 10: true when the room was scanned but its room.usdz is not on disk.
     @State private var isModelFileMissing = false
+    /// Task 10: what the AR session note of the room screen needs from the room record.
+    @State private var scanState: (status: ScanStatus, source: GeometrySource?) = (.notScanned, nil)
 
     var body: some View {
         Form {
@@ -54,7 +58,14 @@ struct RoomDetailView: View {
             guard newPhase != .active else { return }
             flushPendingSave()
         }
-        .onDisappear { flushPendingSave() }
+        .onDisappear {
+            flushPendingSave()
+            // Task 10: leaving the room ends its AR session, covering the room screen does not.
+            RoomSessionController(environment: environment).handle(
+                .roomScreenDisappeared(roomIsStillOnNavigationPath: router.path.contains(.room(projectID: projectID, roomID: roomID))),
+                roomID: roomID
+            )
+        }
         .task {
             environment.diagnostics.currentProjectID = projectID
             environment.diagnostics.currentRoomID = roomID
@@ -71,6 +82,15 @@ struct RoomDetailView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("room.modelFileMissingNote")
             }
+            // Task 10: whether samplers and vents can be placed in AR, and "End AR Session".
+            RoomSessionRows(
+                roomID: roomID,
+                scanStatus: scanState.status,
+                geometrySource: scanState.source,
+                sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
+                frameIsLost: environment.arSessionManager.worldFrameState == .lost,
+                onEndSession: { RoomSessionController(environment: environment).handle(.endSessionTapped, roomID: roomID) }
+            )
             Button("Scan Room", systemImage: "camera.viewfinder") { open(.scan) }
                 .disabled(!environment.isLiDARSupported)
                 .accessibilityIdentifier("room.scanButton")
@@ -98,13 +118,23 @@ struct RoomDetailView: View {
 
     private func open(_ flow: FullScreenFlow) {
         flushPendingSave()
-        fullScreenFlow = flow
+        guard flow == .annotate else {
+            fullScreenFlow = flow
+            return
+        }
+        // Task 10: the session of the room is verified and the alignment lock is set before
+        // the annotation screen opens.
+        Task {
+            await RoomSessionController(environment: environment).prepareForPlacing(projectID: projectID, roomID: roomID)
+            fullScreenFlow = flow
+        }
     }
 
     private func load() async {
         do {
             let room = try await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID)
             values = RoomMetadataFormValues(room: room)
+            scanState = (room.scanStatus, room.geometrySource)
             let store = environment.projectStore
             isModelFileMissing = ScanRules.isModelFileMissing(
                 geometrySource: room.geometrySource,

@@ -45,6 +45,7 @@ public enum ExportValidator {
         for room in expectation.rooms {
             checks.checkRoom(room)
         }
+        checks.addAlignmentWarnings()
         return ExportValidationReport(checks: checks.results)
     }
 }
@@ -60,6 +61,10 @@ private struct ArchiveChecks {
     let reader: ZipArchiveReader
     let root: String
     private(set) var results: [ExportCheck] = []
+    /// Rooms from the manifest, for naming a room in a check and for its geometry source.
+    private var manifestRooms: [ExportManifestRoom] = []
+    private var roomsWithoutAlignment: [String] = []
+    private var roomsWithOverride: [String] = []
 
     init(reader: ZipArchiveReader, root: String) {
         self.reader = reader
@@ -71,6 +76,7 @@ private struct ArchiveChecks {
         record("manifest.json exists", manifestData != nil, "manifest.json is missing.")
         let manifest = manifestData.flatMap { try? JSONCoding.decoder().decode(ExportManifest.self, from: $0) }
         record("manifest.json parses", manifest != nil, "manifest.json failed validation.")
+        manifestRooms = manifest?.rooms ?? []
         let project = data("project.json").flatMap { try? JSONCoding.decoder().decode(ExportProjectDocument.self, from: $0) }
         record("project.json parses", project != nil, "project.json failed validation.")
         record("README.txt exists", data("README.txt") != nil, "README.txt is missing.")
@@ -119,11 +125,49 @@ private struct ArchiveChecks {
             record("\(folder)/\(photo) exists", data("\(folder)/\(photo)") != nil, "\(folder)/\(photo) is missing.")
         }
 
+        checkAlignment(folder: folder)
+
         if room.requiresUSDZ {
             // Checked from the central directory, so a large model is not decompressed just to see it is there.
             let path = "\(root)/\(folder)/room.usdz"
             let size = reader.entries.first { $0.path == path }?.uncompressedSize ?? 0
             record("\(folder)/room.usdz exists", size > 0, "\(folder)/room.usdz is missing or empty.")
+        }
+    }
+
+    /// scan-alignment.json says whether the positions of a scanned room can be trusted to line
+    /// up with its room model. A missing file is not a failure, because scans made before the
+    /// check existed do not have one. But the person exporting must see it.
+    private mutating func checkAlignment(folder: String) {
+        let manifestRoom = manifestRooms.first { $0.folder == folder }
+        let roomName = manifestRoom?.roomName ?? folder
+        let path = "\(folder)/\(RoomArtifact.scanAlignment.fileName)"
+        guard let data = data(path) else {
+            if manifestRoom?.geometrySource == .roomPlan {
+                roomsWithoutAlignment.append(roomName)
+            }
+            return
+        }
+        let document = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data)
+        record("\(path) parses", document != nil, "\(path) failed validation.")
+        if let document, document.result.verdict == .suspect, document.userOverride {
+            roomsWithOverride.append(roomName)
+        }
+    }
+
+    /// Informational and passing, one check for all rooms of a kind, each room on its own line.
+    mutating func addAlignmentWarnings() {
+        if !roomsWithoutAlignment.isEmpty {
+            let lines = roomsWithoutAlignment.map {
+                "Room \($0): the scan has no record of whether its positions line up with the room model."
+            }
+            results.append(ExportCheck(name: ExportCheckNames.alignmentNotRecorded, passed: true, detail: lines.joined(separator: "\n")))
+        }
+        if !roomsWithOverride.isEmpty {
+            let lines = roomsWithOverride.map {
+                "Room \($0): the room model may not line up with the positions, and the user continued anyway."
+            }
+            results.append(ExportCheck(name: ExportCheckNames.alignmentOverridden, passed: true, detail: lines.joined(separator: "\n")))
         }
     }
 

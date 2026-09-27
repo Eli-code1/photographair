@@ -21,8 +21,9 @@ struct ProjectPackager: Sendable {
     let exportedAt: Date
 
     /// Copied as they are when present. The world map and HVAC candidate cache are device-only
-    /// working files, not part of the scientific record.
-    private static let copiedArtifacts: [RoomArtifact] = [.usdz, .capturedRoom, .capturedRoomData]
+    /// working files, not part of the scientific record. scan-alignment.json is part of it: it
+    /// says whether the positions of a room can be trusted to line up with its room model.
+    private static let copiedArtifacts: [RoomArtifact] = [.usdz, .capturedRoom, .capturedRoomData, .scanAlignment]
     private static let skippedRoomReason = "The project lists this room, but its room.json is missing or could not be read, so it was left out of this export."
 
     func stage(projectID: UUID, into directory: URL) async throws -> PackagedProject {
@@ -105,6 +106,7 @@ struct ProjectPackager: Sendable {
             try write(try encode(geometry, file: "room-geometry.json"), to: directory.appendingPathComponent("room-geometry.json"))
         }
 
+        var alignment: ScanAlignmentDocument?
         for kind in Self.copiedArtifacts {
             guard let source = await store.artifactURL(kind, projectID: projectID, roomID: room.id) else { continue }
             guard let data = readPlainly(source) else {
@@ -112,6 +114,10 @@ struct ProjectPackager: Sendable {
                 throw ExportError.failedToExportRoom(roomName: room.name)
             }
             try write(data, to: directory.appendingPathComponent(kind.fileName))
+            if kind == .scanAlignment {
+                // A file that cannot be read stays in the archive, and validation reports it.
+                alignment = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data)
+            }
         }
         await copyPhotos(annotations.photos, room: room, projectID: projectID, into: directory)
         try await copyTraining(room: room, projectID: projectID, into: directory)
@@ -126,7 +132,10 @@ struct ProjectPackager: Sendable {
             geometrySource: room.geometrySource,
             samplerCount: annotations.samplers.count,
             hvacCount: annotations.hvac.count,
-            photoCount: annotations.photos.count
+            photoCount: annotations.photos.count,
+            alignmentVerdict: alignment?.result.verdict,
+            alignmentUserOverride: alignment?.userOverride ?? false,
+            alignmentAcknowledgedUnchecked: alignment?.acknowledgedUnchecked ?? false
         )
         let expectation = ExportExpectedRoom(
             folderName: folderName,

@@ -113,6 +113,13 @@ public enum ScanRules {
         return .setLock(message: placementBlockMessage(for: document))
     }
 
+    /// Whether what `prepareForPlacement` found out may still be written and applied after it
+    /// waited. It may not when the session holds another room by now, and not when a new capture
+    /// has begun in the meantime (also of the same room): the result belongs to the scan before.
+    public static func mayApplyPreparedResult(sessionHoldsThisRoom: Bool, scanGenerationAtStart: Int, scanGenerationNow: Int) -> Bool {
+        sessionHoldsThisRoom && scanGenerationAtStart == scanGenerationNow
+    }
+
     /// The document after a check that ran later than the scan. A check that still could not
     /// decide changes nothing: it stays due, and what the user already chose stays.
     public static func documentAfterDelayedCheck(

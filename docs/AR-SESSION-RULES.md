@@ -28,6 +28,9 @@ model after every scan and blocks placing when they do not agree).
    shared session. Only `ARSessionManager` does that. To start or continue the annotation
    configuration call `arSessionManager.runAnnotationConfiguration()` and then
    `await arSessionManager.waitForWorldFrame()`.
+   When a screen that used the camera is closed, call `arSessionManager.suspendForScreenClose()`.
+   It does nothing while the session holds the frame of a room (see "How long the session of a
+   room lives"). `arSessionManager.pause()` is the old name of the same function.
 3. **`ARView`:** set `arView.automaticallyConfigureSession = false` BEFORE assigning
    `arView.session = environment.arSessionManager.session`. Otherwise RealityKit runs its own
    configuration and the frame of the scan is gone.
@@ -54,9 +57,14 @@ model after every scan and blocks placing when they do not agree).
    while placing is locked ("Placing opens when the scan is finished and checked."). The
    pipeline skips a frame when the call fails.
    **Nothing obtained through this entry point may be stored as the position of an annotation.**
-   What it gathers are candidates only. They become annotations on the candidate review screen,
-   and that screen must call `prepareForPlacement` (rule 5) and respect `isPlacementAllowed`
-   before it confirms one. Positions of annotations always come from `environment.raycaster`.
+   What it gathers are candidates only. They become annotations on the candidate review screen.
+   Confirm on that screen is gated by the alignment document of the room only
+   (`ScanAlignmentDocument.allowsPlacement`, read with `ScanAlignmentGate.storedDocument`), not
+   by the live `isPlacementAllowed`: the positions of the candidates were measured in the frame
+   of the scan during the scan, so what the session does at the time of the review does not
+   matter for them. A room without the document, or with one that does not allow placing, must
+   not get confirmed candidates. Positions that the user places by hand always come from
+   `environment.raycaster`.
    The scan flow starts the pipeline only after the files of the previous scan were deleted,
    so `hvac-candidates.json` written during a capture belongs to that capture.
 8. **Never rely on `ARSessionDelegate` callbacks.** RoomPlan may own the delegate during a scan.
@@ -65,6 +73,38 @@ model after every scan and blocks placing when they do not agree).
 9. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
 10. **A room is never scanned again in place once it has annotations.** `ScanFlowView` enforces
    this (`ScanRules.canRescanInPlace`). Do not work around it.
+
+## How long the session of a room lives
+
+Measured on the device: once the camera was switched off, ARKit did not find its place in the
+room again (tracking stayed in "relocalizing" for 30 seconds in three attempts), and the
+coordinate frame of the scan was lost. So the ordinary workflow must not depend on that. The
+camera stays on for as long as the user stays in the room. The decisions are in
+`SessionLifetimeRules` (package, tested), and `RoomSessionController` applies them.
+
+| Event | What happens to the session of the room |
+|---|---|
+| "Done" on the scan completion screen | kept |
+| The annotation screen is closed | kept |
+| Another screen covers the room screen (Review in 3D, scan flow, annotation) | kept |
+| The user leaves the room screen (navigation back) | ended |
+| A scan of another room begins | ended |
+| "End AR Session" on the room screen | ended |
+| The app goes to the background or the screen locks | kept, the frame is verified again before anything can be placed. If that fails the state is `lost` and "Try Again" is offered |
+
+What this means for a screen:
+
+- Do not switch the camera off when your screen closes. Call `suspendForScreenClose()` and
+  report the event: `RoomSessionController(environment:).handle(.annotationClosed, roomID:)`.
+- Before your screen lets the user place anything, call
+  `RoomSessionController(environment:).prepareForPlacing(projectID:roomID:)`. It returns the
+  text to show when placing is not possible (session ended, frame lost, alignment lock), nil
+  when it is. It never switches the camera on again for a room whose session has ended. The room
+  screen calls it when "Annotate in AR" is tapped.
+- "Try Again" is the same call.
+- A session that has ended does not come back. The room screen then says: "AR placement was
+  available right after the scan. You can still edit annotations and type positions in Review
+  in 3D. To place in AR again, scan the room as a new room."
 
 ## Position accuracy
 
@@ -78,7 +118,7 @@ Positions of samplers, vents, measurements, and reference points were determined
 
 While annotations are placed, the app keeps the coordinate frame on the frame of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards it corrects the frame again when it is off by more than 3 cm or 0.5 degrees. Smaller differences are not corrected. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
 
-After every scan the app checks whether the room model lines up with positions from the camera: raycast samples on walls must lie within 10 cm of a wall, door, window, or opening of the room model, and at least 30 percent of them must. The result is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
+After every scan the app checks whether the room model lines up with positions from the camera: raycast samples on walls must lie within 10 cm of a wall, door, window, or opening of the room model, and at least 10 percent of them and at least 5 of them must. The result is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
 verdict "aligned": the room model and the positions line up.
 verdict "suspect" with userOverride true: the check failed and the user continued anyway. Positions may not line up with the room model.
@@ -104,7 +144,7 @@ check):
 |---|---|---|
 | `worldFrameState == .held` and `isPlacementAllowed` | Positions are in the frame of the scan | Allow placing |
 | `worldFrameState == .restoring` | The frame is being verified (after a configuration change or after the app came back to the foreground). Usually under one second | Disable placing, no message needed |
-| `worldFrameState == .lost` | The frame could not be verified | Show `ARSessionManager.worldFrameLostMessage`. Calling `runAnnotationConfiguration()` again starts a new attempt |
+| `worldFrameState == .lost` | The frame could not be verified | Show `ARSessionManager.worldFrameLostMessage` with a "Try Again" button that calls `RoomSessionController.prepareForPlacing` |
 | `worldFrameState == .notEstablished` or `activeRoomID != roomID` | This session has no scan of this room (for example after the app was restarted) | Placing in AR is not possible. Editing typed positions in the review screen still is |
 | `placementBlockMessage != nil` | The room model may not line up with the camera view, or could not be checked, and the user has not chosen to continue. Or the room has no `scan-alignment.json` | Show the message. Offer what the scan completion screen offers: scan again, or continue (`ScanAlignmentGate.recordChoice`, which writes the choice into the file first) |
 | `trackingMessage` is the "limited quality" text | Tracking is limited for lack of visual features. Placing is allowed | Show the message, allow placing, record the quality as `limited` |

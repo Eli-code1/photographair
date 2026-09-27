@@ -17,6 +17,7 @@ public enum ScanAccuracyNotes {
         let stableYaw = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), WorldFrameConstants.stableYawToleranceDegrees)
         let tolerance = Int((ScanAlignmentConstants.toleranceMeters * 100).rounded())
         let fraction = Int((ScanAlignmentConstants.minimumAgreeingFraction * 100).rounded())
+        let count = ScanAlignmentConstants.minimumAgreeingCount
 
         return """
         Position accuracy
@@ -35,7 +36,7 @@ public enum ScanAccuracyNotes {
 
         After every scan the app checks whether the room model lines up with positions from the \
         camera: raycast samples on walls must lie within \(tolerance) cm of a wall, door, window, or \
-        opening of the room model, and at least \(fraction) percent of them must. The result is in \
+        opening of the room model, and at least \(fraction) percent of them and at least \(count) of them must. The result is in \
         scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
         verdict "aligned": the room model and the positions line up.
