@@ -26,4 +26,12 @@ public enum HVACDetectionConstants {
     public static let frameIntervalSeconds: TimeInterval = 0.5
     public static let highConfidenceMinimumScore = 70
     public static let mediumConfidenceMinimumScore = 45
+    /// How many of a candidate's most recent observation centers `positionSpreadMeters` is
+    /// computed from. A long scan can feed a candidate thousands of observations, so the spread
+    /// window is bounded rather than replaying full history on every ingest.
+    public static let spreadWindowSize = 32
+    /// Caps how many `.tracking` (not yet stable) candidates the tracker holds at once, so a
+    /// noisy scan producing many single-frame candidates cannot grow memory without bound.
+    /// Stable candidates are exempt: they already earned the user's trust.
+    public static let maximumTrackingCandidates = 64
 }

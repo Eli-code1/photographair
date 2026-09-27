@@ -170,6 +170,30 @@ final class HVACCandidateScorerTests: XCTestCase {
         XCTAssertNil(score.components["furnitureHeightSurface"])
     }
 
+    /// A zero-length normal carries no orientation at all. It must not be read as "wall-like"
+    /// just because 0 happens to fall inside the wall-like Y range: no location factor should
+    /// apply, and the surface context must be unknown rather than a guess.
+    func testZeroVectorNormalGivesUnknownContextAndNoLocationFactors() {
+        let candidate = candidate(
+            center: SIMD3(0, 2.95, 0),
+            normal: SIMD3(0, 0, 0),
+            width: 0.6,
+            height: 0.6,
+            observationCount: 6,
+            positionSpread: 0.05,
+            planeFitError: 0.01
+        )
+        let context = RoomSpatialContext(floorY: 0, ceilingY: 3)
+
+        let score = scorer.score(candidate, context: context)
+
+        XCTAssertEqual(score.surfaceContext, .unknown)
+        XCTAssertNil(score.components["ceilingLocation"])
+        XCTAssertNil(score.components["highWallLocation"])
+        XCTAssertNil(score.components["onFloor"])
+        XCTAssertNil(score.components["furnitureHeightSurface"])
+    }
+
     func testTotalStaysWithinZeroToOneHundredForRandomCandidates() {
         var generator = SeededGenerator(seed: 42)
 

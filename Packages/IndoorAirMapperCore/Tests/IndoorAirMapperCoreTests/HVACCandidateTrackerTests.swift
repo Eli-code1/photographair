@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 import simd
 @testable import IndoorAirMapperCore
 
@@ -125,6 +126,76 @@ final class HVACCandidateTrackerTests: XCTestCase {
 
         XCTAssertEqual(tracker.candidates.count, 1)
         XCTAssertEqual(tracker.candidates.first?.status, .stable)
+    }
+
+    /// The merge cosine threshold must be derived from `mergeNormalAngleDegrees`, not a hardcoded
+    /// literal, so this boundary is exercised directly rather than only trusted to match by luck.
+    func testNormalAngleThresholdMergesAtBoundary() {
+        func tiltedNormal(degrees: Float) -> SIMD3<Float> {
+            let radians = degrees * Float.pi / 180
+            return SIMD3<Float>(sin(radians), -cos(radians), 0)
+        }
+
+        var withinThreshold = HVACCandidateTracker()
+        withinThreshold.ingest(observation(center: SIMD3(0, 3, 0), normal: tiltedNormal(degrees: 0), timestamp: 0))
+        withinThreshold.ingest(observation(center: SIMD3(0, 3, 0), normal: tiltedNormal(degrees: 24), timestamp: 1))
+        XCTAssertEqual(withinThreshold.candidates.count, 1, "24 degrees is within mergeNormalAngleDegrees and should merge")
+
+        var beyondThreshold = HVACCandidateTracker()
+        beyondThreshold.ingest(observation(center: SIMD3(0, 3, 0), normal: tiltedNormal(degrees: 0), timestamp: 0))
+        beyondThreshold.ingest(observation(center: SIMD3(0, 3, 0), normal: tiltedNormal(degrees: 26), timestamp: 1))
+        XCTAssertEqual(beyondThreshold.candidates.count, 2, "26 degrees is beyond mergeNormalAngleDegrees and should not merge")
+    }
+
+    /// A long scan can feed a candidate thousands of observations. Means must stay O(1) per
+    /// ingest (running sums, not a replay of full history) and the spread window must stay bounded.
+    func testTenThousandObservationsKeepAnAccurateMeanAndABoundedSpreadWindow() throws {
+        var tracker = HVACCandidateTracker()
+        var generator = SeededGenerator(seed: 99)
+        let baseCenter = SIMD3<Float>(2, 3, -1)
+        var trueSum = SIMD3<Float>.zero
+        let observationTotal = 10_000
+
+        for i in 0..<observationTotal {
+            let jitter = SIMD3<Float>(
+                Float.random(in: -0.02...0.02, using: &generator),
+                Float.random(in: -0.02...0.02, using: &generator),
+                Float.random(in: -0.02...0.02, using: &generator)
+            )
+            let center = baseCenter + jitter
+            trueSum += center
+            tracker.ingest(observation(center: center, timestamp: TimeInterval(i)))
+        }
+
+        XCTAssertEqual(tracker.candidates.count, 1)
+        let candidate = try XCTUnwrap(tracker.candidates.first)
+        XCTAssertEqual(candidate.observationCount, observationTotal)
+
+        let trueMean = trueSum / Float(observationTotal)
+        XCTAssertEqual(simd_distance(candidate.center.simd, trueMean), 0, accuracy: 0.005)
+
+        let windowCount = try XCTUnwrap(tracker.spreadWindowCount(forCandidateID: candidate.id))
+        XCTAssertLessThanOrEqual(windowCount, HVACDetectionConstants.spreadWindowSize)
+    }
+
+    /// Noise (single-frame rectangles that never repeat) must not let memory grow without bound.
+    /// A previously earned stable candidate is exempt from the cap no matter how old it is.
+    func testTrackingCandidateCapDropsOldestTrackingCandidateButKeepsStableOne() {
+        var tracker = HVACCandidateTracker()
+        let stableCenter = SIMD3<Float>(-100, 3, 0)
+        for i in 0..<4 {
+            tracker.ingest(observation(center: stableCenter, timestamp: TimeInterval(i)))
+        }
+        XCTAssertEqual(tracker.stableCandidates.count, 1)
+
+        for i in 0..<200 {
+            let center = SIMD3<Float>(Float(i) * 2, 3, 0)
+            tracker.ingest(observation(center: center, timestamp: TimeInterval(10 + i)))
+        }
+
+        let trackingCount = tracker.candidates.count - tracker.stableCandidates.count
+        XCTAssertLessThanOrEqual(trackingCount, HVACDetectionConstants.maximumTrackingCandidates)
+        XCTAssertEqual(tracker.stableCandidates.count, 1, "the cap must never drop a stable candidate")
     }
 
     func testRunningMeanOfCentersMatchesArithmeticMean() throws {

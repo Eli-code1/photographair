@@ -1,3 +1,5 @@
+import simd
+
 /// Applies the transparent heuristic from the scoring table (spec §26 to §31, §104) to a
 /// tracked candidate. This is advisory only: the result is shown to people as "low", "medium",
 /// or "high" (spec §31), never as a percent or a probability, and the `components` dictionary
@@ -58,6 +60,13 @@ public struct HVACCandidateScorer: Sendable {
         into components: inout [String: Int]
     ) -> HVACSurfaceContext {
         guard let floorY = context.floorY, let ceilingY = context.ceilingY else {
+            return .unknown
+        }
+
+        // A zero-length normal carries no orientation at all (for example a degenerate candidate
+        // whose observations happened to cancel out). Without this guard, 0 falls inside the
+        // wall-like Y range below and would be misread as a wall-facing surface.
+        guard simd_length(candidate.normal.simd) > .ulpOfOne else {
             return .unknown
         }
 

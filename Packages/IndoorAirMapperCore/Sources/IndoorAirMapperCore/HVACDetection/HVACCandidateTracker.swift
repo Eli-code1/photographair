@@ -2,30 +2,37 @@ import Foundation
 import simd
 
 /// Clusters a stream of `HVACWorldObservation`s into stable candidates (spec §32, §33): the same
-/// vent seen across many frames should become one candidate, not one per frame. All the running
-/// sums needed for the means and the position spread live here, privately; `HVACCandidate` only
-/// ever exposes the public summary of a cluster, never the raw observation history.
+/// vent seen across many frames should become one candidate, not one per frame. A live scan can
+/// last many minutes at roughly 2 observations per second per visible rectangle, and noise can
+/// create many short-lived candidates, so every candidate is kept as O(1)-per-ingest running sums
+/// rather than a replayed history, and the number of unconfirmed candidates is bounded. Only the
+/// public `HVACCandidate` summary of a cluster is ever exposed; the running sums stay private.
 public struct HVACCandidateTracker: Sendable {
-    /// cos(25 degrees), computed once so merging a normal never needs a runtime trig call.
-    private static let mergeNormalCosineThreshold: Float = 0.9063078
+    /// cos(mergeNormalAngleDegrees), computed once so merging a normal never needs a runtime
+    /// trig call on the hot path. Derived from the constant (not hardcoded) so the two can never drift apart.
+    private static let mergeNormalCosineThreshold: Float = cos(HVACDetectionConstants.mergeNormalAngleDegrees * .pi / 180)
 
     private struct Tracked {
         var id: UUID
-        var centers: [SIMD3<Float>]
+        var observationCount: Int
+        var centerSum: SIMD3<Float>
         var normalSum: SIMD3<Float>
         var widthSum: Float
         var heightSum: Float
         var planeFitErrorSum: Float
         var grilleScoreSum: Double
         var grilleScoreCount: Int
+        /// Only the most recent `spreadWindowSize` centers, used solely for `positionSpread`.
+        /// This bounds memory and per-ingest cost for a candidate seen thousands of times; it
+        /// answers "has this candidate settled down recently", not "what was the largest spread
+        /// ever seen across the candidate's whole lifetime".
+        var centerWindow: [SIMD3<Float>]
         var firstSeen: TimeInterval
         var lastSeen: TimeInterval
         var status: HVACCandidateStatus
 
-        var observationCount: Int { centers.count }
-
         var meanCenter: SIMD3<Float> {
-            centers.reduce(SIMD3<Float>.zero, +) / Float(centers.count)
+            centerSum / Float(observationCount)
         }
 
         /// Falls back to the accumulated (unnormalized) sum's direction only in the degenerate
@@ -45,11 +52,12 @@ public struct HVACCandidateTracker: Sendable {
 
         var positionSpread: Float {
             let mean = meanCenter
-            return centers.map { simd_distance($0, mean) }.max() ?? 0
+            return centerWindow.map { simd_distance($0, mean) }.max() ?? 0
         }
 
         mutating func absorb(_ observation: HVACWorldObservation) {
-            centers.append(observation.center)
+            observationCount += 1
+            centerSum += observation.center
             normalSum += observation.normal
             widthSum += observation.widthMeters
             heightSum += observation.heightMeters
@@ -58,6 +66,12 @@ public struct HVACCandidateTracker: Sendable {
                 grilleScoreSum += grilleScore
                 grilleScoreCount += 1
             }
+
+            centerWindow.append(observation.center)
+            if centerWindow.count > HVACDetectionConstants.spreadWindowSize {
+                centerWindow.removeFirst()
+            }
+
             firstSeen = min(firstSeen, observation.timestamp)
             lastSeen = max(lastSeen, observation.timestamp)
 
@@ -113,17 +127,21 @@ public struct HVACCandidateTracker: Sendable {
 
         tracked.append(Tracked(
             id: UUID(),
-            centers: [observation.center],
+            observationCount: 1,
+            centerSum: observation.center,
             normalSum: observation.normal,
             widthSum: observation.widthMeters,
             heightSum: observation.heightMeters,
             planeFitErrorSum: observation.planeFitErrorMeters,
             grilleScoreSum: observation.grilleScore ?? 0,
             grilleScoreCount: observation.grilleScore == nil ? 0 : 1,
+            centerWindow: [observation.center],
             firstSeen: observation.timestamp,
             lastSeen: observation.timestamp,
             status: .tracking
         ))
+
+        enforceTrackingCandidateCap()
     }
 
     /// Removes the candidate and remembers its spot so future observations there are ignored
@@ -163,6 +181,13 @@ public struct HVACCandidateTracker: Sendable {
         candidates.filter { $0.status == .stable }
     }
 
+    /// Test-only introspection of the bounded spread window's actual size for a candidate. Not
+    /// part of the Shared Contract's public API: it exists so a test can prove the window really
+    /// stays bounded across thousands of observations, without exposing tracker internals publicly.
+    internal func spreadWindowCount(forCandidateID id: UUID) -> Int? {
+        tracked.first(where: { $0.id == id })?.centerWindow.count
+    }
+
     /// An observation merges into an existing candidate when its center is close, its normal
     /// points nearly the same way, and neither side has grown or shrunk by more than the
     /// allowed ratio; otherwise it is a different vent (spec §33).
@@ -188,6 +213,17 @@ public struct HVACCandidateTracker: Sendable {
         guard a > 0, b > 0 else { return false }
         let ratio = a >= b ? a / b : b / a
         return ratio <= HVACDetectionConstants.mergeSizeRatioLimit
+    }
+
+    /// Keeps the number of unconfirmed candidates bounded so a long, noisy scan cannot grow
+    /// memory without limit. Only ever needs to drop at most one entry, since `ingest` appends
+    /// at most one new candidate per call. Stable candidates are never counted or dropped here.
+    private mutating func enforceTrackingCandidateCap() {
+        let trackingIndices = tracked.indices.filter { tracked[$0].status == .tracking }
+        guard trackingIndices.count > HVACDetectionConstants.maximumTrackingCandidates else { return }
+        if let oldestIndex = trackingIndices.min(by: { tracked[$0].lastSeen < tracked[$1].lastSeen }) {
+            tracked.remove(at: oldestIndex)
+        }
     }
 
     private func isFinite(_ observation: HVACWorldObservation) -> Bool {
