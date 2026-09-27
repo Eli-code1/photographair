@@ -1,0 +1,144 @@
+import Foundation
+
+// Room documents, artifacts, photos, and training samples. Split from ProjectStore.swift to keep
+// each file to one responsibility; the rules in ProjectStore's documentation apply here too.
+extension ProjectStore {
+    // MARK: Annotations, geometry, airflow
+
+    public func loadAnnotations(projectID: UUID, roomID: UUID) async throws -> RoomAnnotations {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        let url = disk.annotationsFile(projectID, roomID)
+        guard let annotations = try disk.readIfPresent(RoomAnnotations.self, from: url) else { return RoomAnnotations(roomID: roomID) }
+        guard annotations.roomID == roomID else { throw PersistenceError.corruptFile(file: url.lastPathComponent) }
+        return annotations
+    }
+
+    public func saveAnnotations(_ annotations: RoomAnnotations, projectID: UUID) async throws {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: annotations.roomID)
+        try files.writeAtomically(annotations, to: disk.annotationsFile(projectID, annotations.roomID))
+        refreshManifest(projectID)
+    }
+
+    public func loadGeometry(projectID: UUID, roomID: UUID) async throws -> RoomGeometry? {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        return try disk.readIfPresent(RoomGeometry.self, from: disk.geometryFile(projectID, roomID))
+    }
+
+    public func saveGeometry(_ geometry: RoomGeometry, projectID: UUID, roomID: UUID) async throws {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        try files.writeAtomically(geometry, to: disk.geometryFile(projectID, roomID))
+        refreshManifest(projectID)
+    }
+
+    public func loadAirflow(projectID: UUID, roomID: UUID) async throws -> AirflowDocument {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        let url = disk.airflowFile(projectID, roomID)
+        guard let document = try disk.readIfPresent(AirflowDocument.self, from: url) else { return AirflowDocument(roomID: roomID) }
+        guard document.roomID == roomID else { throw PersistenceError.corruptFile(file: url.lastPathComponent) }
+        return document
+    }
+
+    public func saveAirflow(_ document: AirflowDocument, projectID: UUID) async throws {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: document.roomID)
+        try files.writeAtomically(document, to: disk.airflowFile(projectID, document.roomID))
+        refreshManifest(projectID)
+    }
+
+    // MARK: Artifacts
+
+    public func saveArtifact(_ data: Data, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        try files.writeAtomically(data: data, to: disk.artifactFile(kind, projectID, roomID))
+        refreshManifest(projectID)
+    }
+
+    public func importArtifact(from sourceURL: URL, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {
+        try prepare()
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        try files.copyAtomically(from: sourceURL, to: disk.artifactFile(kind, projectID, roomID))
+        refreshManifest(projectID)
+    }
+
+    public func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL? {
+        guard (try? requireRoom(projectID: projectID, roomID: roomID)) != nil else { return nil }
+        let url = disk.artifactFile(kind, projectID, roomID)
+        return disk.isRegularFile(url) ? url : nil
+    }
+
+    // MARK: Photos and training samples
+
+    public func savePhoto(_ data: Data, fileExtension: String, projectID: UUID, roomID: UUID) async throws -> String {
+        try prepare()
+        let fileExtension = try Self.validatedExtension(fileExtension)
+        let directory = try requireRoom(projectID: projectID, roomID: roomID)
+        let recorded = previousManifest(projectID)?.rooms.first { $0.roomID == roomID }?.lastPhotoNumber ?? 0
+        let annotations = try? disk.readIfPresent(RoomAnnotations.self, from: disk.annotationsFile(projectID, roomID))
+        let number = max(recorded, disk.highestPhotoNumber(inRoom: directory, annotations: annotations)) + 1
+        // The number is recorded before the image is written, so it stays used even if this save
+        // fails halfway or the photo is deleted later.
+        try writeManifest(projectID, reservingPhoto: (roomID, number))
+        let relativePath = "photos/" + String(format: "%03d", number) + "." + fileExtension
+        try files.writeAtomically(data: data, to: directory.appendingPathComponent(relativePath))
+        refreshManifest(projectID)
+        return relativePath
+    }
+
+    /// Only regular files inside photos/ are deleted. A missing photo or a path that points
+    /// elsewhere (possible after a hand edit of annotations.json) does nothing, as in the in-memory store.
+    public func deletePhoto(relativePath: String, projectID: UUID, roomID: UUID) async throws {
+        try prepare()
+        let directory = try requireRoom(projectID: projectID, roomID: roomID)
+        guard relativePath.split(separator: "/").first == "photos",
+              let url = ProjectSerializer.resolve(relativePath: relativePath, in: directory),
+              disk.isRegularFile(url) else {
+            AppLog.persistence.info("Photo delete skipped: no photo at that path")
+            return
+        }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            throw PersistenceError.writeFailed(file: url.lastPathComponent, reason: "the photo could not be deleted")
+        }
+        refreshManifest(projectID)
+    }
+
+    public func fileURL(relativePath: String, projectID: UUID, roomID: UUID) async -> URL? {
+        guard let directory = try? requireRoom(projectID: projectID, roomID: roomID),
+              let url = ProjectSerializer.resolve(relativePath: relativePath, in: directory),
+              disk.isRegularFile(url) else { return nil }
+        return url
+    }
+
+    public func saveTrainingSample(image: Data, fileExtension: String, metadata: HVACTrainingSample, projectID: UUID, roomID: UUID) async throws {
+        try prepare()
+        let fileExtension = try Self.validatedExtension(fileExtension)
+        // The metadata file is "<name>.json", so a "json" image would be overwritten by it.
+        guard fileExtension.lowercased() != "json" else {
+            throw PersistenceError.invalidData(reason: "The file type \"\(fileExtension)\" is not supported for training images.")
+        }
+        _ = try requireRoom(projectID: projectID, roomID: roomID)
+        let directory = disk.trainingDirectory(projectID, roomID)
+        let name = "candidate-" + String(format: "%04d", disk.highestTrainingNumber(in: directory) + 1)
+        let imageURL = directory.appendingPathComponent(name + "." + fileExtension)
+        try files.writeAtomically(data: image, to: imageURL)
+        do {
+            try files.writeAtomically(metadata, to: directory.appendingPathComponent(name + ".json"))
+        } catch {
+            // An image without its metadata is useless for training, so both are dropped together.
+            try? FileManager.default.removeItem(at: imageURL)
+            throw error
+        }
+        refreshManifest(projectID)
+    }
+
+    public func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL? {
+        try? requireRoom(projectID: projectID, roomID: roomID)
+    }
+}
