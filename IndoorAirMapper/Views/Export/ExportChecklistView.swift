@@ -1,15 +1,11 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// One row per validation check (spec §81, §133). A passing check that still carries a detail
-/// (for example "Rooms skipped") is shown as a warning, not a green check mark, so a researcher
-/// does not mistake a partial export for a complete one.
+/// One row per validation check (spec §81, §133). Classification (pass, fail, or warning) is decided
+/// by the package's `ExportChecklistRowStyle`, not by comparing strings here, so the Export screen
+/// and the validator that produces the checks can never drift apart on what "Rooms skipped" means.
 struct ExportChecklistView: View {
     let checks: [ExportCheck]
-
-    /// Task 9 may add a check with this exact name whose `passed` is true but which still needs a
-    /// warning presentation, because it lists rooms the export left out.
-    private static let warningCheckName = "Rooms skipped"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -21,9 +17,10 @@ struct ExportChecklistView: View {
     }
 
     private func row(for check: ExportCheck) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: iconName(for: check))
-                .foregroundStyle(iconColor(for: check))
+        let style = ExportChecklistRowStyle.style(for: check)
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: iconName(for: style))
+                .foregroundStyle(iconColor(for: style))
             VStack(alignment: .leading, spacing: 2) {
                 Text(check.name)
                 if let detail = check.detail {
@@ -35,17 +32,19 @@ struct ExportChecklistView: View {
         }
     }
 
-    private func isWarning(_ check: ExportCheck) -> Bool {
-        check.name == Self.warningCheckName
+    private func iconName(for style: ExportChecklistRowStyle) -> String {
+        switch style {
+        case .passed: return "checkmark.circle.fill"
+        case .failed: return "xmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        }
     }
 
-    private func iconName(for check: ExportCheck) -> String {
-        if isWarning(check) { return "exclamationmark.triangle.fill" }
-        return check.passed ? "checkmark.circle.fill" : "xmark.circle.fill"
-    }
-
-    private func iconColor(for check: ExportCheck) -> Color {
-        if isWarning(check) { return .orange }
-        return check.passed ? .green : .red
+    private func iconColor(for style: ExportChecklistRowStyle) -> Color {
+        switch style {
+        case .passed: return .green
+        case .failed: return .red
+        case .warning: return .orange
+        }
     }
 }
