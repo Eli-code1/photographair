@@ -1,0 +1,99 @@
+import XCTest
+
+/// The HVAC candidate review screen (spec §34 to §36, §139). Nothing is detected in the simulator,
+/// so the three fixture candidates are seeded with `-seedHVACCandidates`.
+@MainActor
+final class HVACCandidateUITests: XCTestCase {
+    private let ceilingVentA = "B3D13A10-0000-4000-8000-000000000050"
+    private let ceilingVentB = "B3D13A10-0000-4000-8000-000000000051"
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func openReview(seedingCandidates: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + (seedingCandidates ? ["-seedHVACCandidates"] : [])
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.Room 101", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 5))
+        room.tap()
+        let candidatesButton = element("room.hvacCandidatesButton", in: app)
+        XCTAssertTrue(candidatesButton.waitForExistence(timeout: 5))
+        candidatesButton.tap()
+        XCTAssertTrue(app.navigationBars["HVAC Features"].waitForExistence(timeout: 5))
+        return app
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func attachScreenshot(_ name: String, of app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testSeededCandidatesAreListedWithContextSizeAndConfidence() {
+        let app = openReview(seedingCandidates: true)
+        XCTAssertTrue(app.staticTexts["Possible features detected: 3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Approx. 0.61 × 0.61 m"].exists)
+        XCTAssertTrue(app.staticTexts["Approx. 0.84 × 0.25 m"].exists)
+        let confidence = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence: ")).firstMatch
+        XCTAssertTrue(confidence.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "%")).firstMatch.exists)
+        XCTAssertTrue(element("hvacReview.addMissedFeatureButton", in: app).exists)
+        attachScreenshot("hvac-review-candidates", of: app)
+    }
+
+    func testConfirmAsSupplyThenRejectAnother() {
+        let app = openReview(seedingCandidates: true)
+        let confirm = element("hvacReview.confirm.\(ceilingVentA)", in: app)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+
+        XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Approximate discharge pattern"].exists, "asked only for supplies")
+        app.buttons["Supply"].tap()
+        XCTAssertTrue(app.staticTexts["Approximate discharge pattern"].waitForExistence(timeout: 5))
+        app.buttons["Four-way"].tap()
+        attachScreenshot("hvac-confirm-supply", of: app)
+        element("hvacConfirm.saveButton", in: app).tap()
+
+        XCTAssertTrue(app.staticTexts["Possible features detected: 2"].waitForExistence(timeout: 5))
+        XCTAssertFalse(element("hvacReview.confirm.\(ceilingVentA)", in: app).exists)
+
+        element("hvacReview.reject.\(ceilingVentB)", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Possible features detected: 1"].waitForExistence(timeout: 5))
+        XCTAssertFalse(element("hvacReview.reject.\(ceilingVentB)", in: app).exists)
+        attachScreenshot("hvac-review-after-decisions", of: app)
+    }
+
+    /// Spec §139 text verbatim, and the manual fallback is always offered (spec §36).
+    func testEmptyStateOffersManualPlacement() {
+        let app = openReview(seedingCandidates: false)
+        XCTAssertTrue(app.staticTexts["Possible features detected: 0"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element("hvacReview.emptyState", in: app).exists)
+        XCTAssertTrue(app.staticTexts["No HVAC features were detected automatically."].exists)
+        XCTAssertTrue(app.staticTexts["You can add them manually."].exists)
+        attachScreenshot("hvac-review-empty", of: app)
+
+        element("hvacReview.addFeatureButton", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Use Annotate in AR to place a vent by hand."].waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertFalse(app.navigationBars["HVAC Features"].waitForExistence(timeout: 2))
+    }
+
+    func testAddMissedFeatureIsAvailableNextToCandidates() {
+        let app = openReview(seedingCandidates: true)
+        let addMissed = element("hvacReview.addMissedFeatureButton", in: app)
+        XCTAssertTrue(addMissed.waitForExistence(timeout: 5))
+        addMissed.tap()
+        XCTAssertTrue(app.staticTexts["Use Annotate in AR to place a vent by hand."].waitForExistence(timeout: 5))
+    }
+}

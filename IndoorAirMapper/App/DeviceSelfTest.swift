@@ -10,6 +10,7 @@
 //   cancel          a scan is cancelled
 //   rescanGuard     a room with an annotation is not scanned again, a new room is created instead
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
+//   hvac            one short scan, then 60 seconds of automatic HVAC detection (DeviceSelfTestHVAC.swift)
 //
 // Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls
 //
@@ -42,7 +43,7 @@ final class DeviceSelfTest {
     static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
-        case scan, twoRooms, cancel, rescanGuard, verifyLastScan
+        case scan, twoRooms, cancel, rescanGuard, verifyLastScan, hvac
     }
 
     static let captureSeconds = 15.0
@@ -119,6 +120,7 @@ final class DeviceSelfTest {
             case .cancel: try await runCancel()
             case .rescanGuard: try await runRescanGuard()
             case .verifyLastScan: try await runVerifyLastScan()
+            case .hvac: try await runHVAC()
             }
             failure = nil
         } catch let error as SelfTestFailure {
@@ -265,7 +267,7 @@ final class DeviceSelfTest {
         return model
     }
 
-    private func scanRoom(named name: String, in project: Project, captureSeconds: Double) async throws -> FinishedScan {
+    func scanRoom(named name: String, in project: Project, captureSeconds: Double) async throws -> FinishedScan {
         let session = environment.arSessionManager.session
         let room = try await store.createRoom(projectID: project.id, name: name)
         let model = try await startScan(of: room)

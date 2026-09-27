@@ -20,6 +20,10 @@ struct HVACPipelineStats: Equatable {
     /// Distance between a raycast through the rectangle's image center and the center computed from
     /// the four corner hits. Recorded only while `recordsCenterCheck` is on (device self test).
     var centerCheckMeters = RunningSummary()
+    var centerChecksWithinTolerance = 0
+    /// The same check with the Vision y coordinate used as is, which is what a wrong mapping would do.
+    var unflippedCenterCheckMeters = RunningSummary()
+    static let centerCheckToleranceMeters = 0.10
     var savesSucceeded = 0
     var savesFailed = 0
 

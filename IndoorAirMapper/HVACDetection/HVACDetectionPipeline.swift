@@ -255,11 +255,24 @@ final class HVACDetectionPipeline {
             grilleScore: candidate.grilleScore,
             timestamp: timestamp
         )
-        if recordsCenterCheck, let observation, let center = ImageCornerConversion.center(of: candidate),
-           case .success(let hit) = raycaster.raycast(normalizedImagePoint: center) {
-            stats.centerCheckMeters.add(Double(simd_distance(hit.position, observation.center)))
+        if recordsCenterCheck, let observation, let center = ImageCornerConversion.center(of: candidate) {
+            recordCenterCheck(center: center, observedCenter: observation.center)
         }
         return observation
+    }
+
+    /// Corner mapping proof: the image center of the rectangle, mapped the same way as the corners,
+    /// must hit next to the center computed from the corner hits. The same center with y NOT
+    /// flipped shows how far off a wrong mapping would land, for comparison.
+    private func recordCenterCheck(center: CGPoint, observedCenter: SIMD3<Float>) {
+        if case .success(let hit) = raycaster.raycast(normalizedImagePoint: center) {
+            let distance = Double(simd_distance(hit.position, observedCenter))
+            stats.centerCheckMeters.add(distance)
+            if distance <= HVACPipelineStats.centerCheckToleranceMeters { stats.centerChecksWithinTolerance += 1 }
+        }
+        if case .success(let hit) = raycaster.raycast(normalizedImagePoint: CGPoint(x: center.x, y: 1 - center.y)) {
+            stats.unflippedCenterCheckMeters.add(Double(simd_distance(hit.position, observedCenter)))
+        }
     }
 
     func publish(for room: RoomKey) {
