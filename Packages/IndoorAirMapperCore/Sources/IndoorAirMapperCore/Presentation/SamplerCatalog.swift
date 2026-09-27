@@ -12,11 +12,18 @@ public enum SamplerPartShape: Equatable, Sendable {
     /// Axis along local +Y before the part's rotation, like RealityKit's generated cylinders.
     case cylinder(radius: Float, height: Float)
     case sphere(radius: Float)
-    /// A flat annulus in the local XY plane, facing +Z, centered on the part position.
-    case ring(innerRadius: Float, outerRadius: Float, thickness: Float)
-    /// A flat open frame in the local XY plane, facing +Z: straight sides and top, a half-round
-    /// bottom, and a band `border` wide. Centered on the part position.
-    case paddle(width: Float, height: Float, thickness: Float, border: Float)
+    /// A slab along Z whose outline seen from the front is a rounded rectangle (`cornerRadius`),
+    /// with its front and back edges rounded by the smaller `edgeRadius`. Centered on the part.
+    /// `frontHole` (x, y center and radius on the front face; radius 0 for none) leaves a round
+    /// hole in the front face, so parts behind it show through.
+    case roundedPrism(size: SIMD3<Float>, cornerRadius: Float, edgeRadius: Float, frontHole: SIMD3<Float>)
+    /// A shallow cone band facing +Z, centered on the part position: the outer edge sits at
+    /// z = +depth/2 and the inner edge at z = -depth/2, so a face dishes inward toward a hole.
+    case bevelRing(innerRadius: Float, outerRadius: Float, depth: Float)
+    /// A one-piece fan grille in the local XY plane, facing +Z: a solid hub, `slatCount` thin
+    /// slats that each curve by `sweepRadians` from hub to rim (clockwise seen from the front for
+    /// a negative sweep), gaps as wide as the slats, and an outer rim band.
+    case swirlGrille(hubRadius: Float, outerRadius: Float, slatCount: Int, sweepRadians: Float, thickness: Float)
 }
 
 public struct SamplerPart: Equatable, Sendable {
@@ -31,6 +38,8 @@ public struct SamplerPart: Equatable, Sendable {
     /// Physically based material values, 0...1.
     public var roughness: Float
     public var metallic: Float
+    /// 1 is opaque. Below 1 the part is see-through.
+    public var opacity: Float
     public var isIntake: Bool
     public var dimensionsAreEstimated: Bool
 
@@ -43,6 +52,7 @@ public struct SamplerPart: Equatable, Sendable {
         colorHex: String,
         roughness: Float = 0.8,
         metallic: Float = 0,
+        opacity: Float = 1,
         isIntake: Bool = false,
         dimensionsAreEstimated: Bool
     ) {
@@ -54,6 +64,7 @@ public struct SamplerPart: Equatable, Sendable {
         self.colorHex = colorHex
         self.roughness = roughness
         self.metallic = metallic
+        self.opacity = opacity
         self.isIntake = isIntake
         self.dimensionsAreEstimated = dimensionsAreEstimated
     }
@@ -151,8 +162,9 @@ public enum SamplerCatalog {
         case let .box(size, _): return size / 2
         case let .cylinder(radius, height): return SIMD3(radius, height / 2, radius)
         case let .sphere(radius): return SIMD3(repeating: radius)
-        case let .ring(_, outerRadius, thickness): return SIMD3(outerRadius, outerRadius, thickness / 2)
-        case let .paddle(width, height, thickness, _): return SIMD3(width / 2, height / 2, thickness / 2)
+        case let .roundedPrism(size, _, _, _): return size / 2
+        case let .bevelRing(_, outerRadius, depth): return SIMD3(outerRadius, outerRadius, depth / 2)
+        case let .swirlGrille(_, outerRadius, _, _, thickness): return SIMD3(outerRadius, outerRadius, thickness / 2)
         }
     }
 
@@ -164,13 +176,14 @@ public enum SamplerCatalog {
         color: String,
         roughness: Float = 0.8,
         metallic: Float = 0,
+        opacity: Float = 1,
         isIntake: Bool = false,
         estimated: Bool = true
     ) -> SamplerPart {
         let (axis, radians) = rotation.map(axisAngle) ?? (SIMD3(0, 1, 0), 0)
         return SamplerPart(
             name: name, shape: shape, position: position, rotationAxis: axis, rotationRadians: radians,
-            colorHex: color, roughness: roughness, metallic: metallic, isIntake: isIntake, dimensionsAreEstimated: estimated
+            colorHex: color, roughness: roughness, metallic: metallic, opacity: opacity, isIntake: isIntake, dimensionsAreEstimated: estimated
         )
     }
 }

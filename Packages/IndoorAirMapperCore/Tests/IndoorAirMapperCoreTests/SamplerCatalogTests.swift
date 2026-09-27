@@ -82,35 +82,34 @@ final class SamplerCatalogTests: XCTestCase {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
         XCTAssertEqual(SamplerCatalog.apolloBodySize, SIMD3<Float>(0.1105, 0.119, 0.0635))
         let body = try XCTUnwrap(apollo.parts.first { $0.name == "body" })
-        guard case let .box(size, _) = body.shape else { return XCTFail("body is a box") }
-        // The caliper height includes the rubber feet the body stands on.
-        let bodyBounds = Self.bounds(of: body)
-        XCTAssertEqual(size.x, 0.1105)
-        XCTAssertEqual(size.z, 0.0635)
-        XCTAssertEqual(bodyBounds.max.y, 0.119, accuracy: 1e-6)
-        let feet = apollo.parts.filter { $0.name.hasPrefix("foot") }
-        XCTAssertFalse(feet.isEmpty)
-        for foot in feet {
-            XCTAssertEqual(Self.bounds(of: foot).min.y, 0, accuracy: 1e-6)
-            XCTAssertGreaterThanOrEqual(Self.bounds(of: foot).max.y, bodyBounds.min.y)
-        }
-        XCTAssertEqual(apollo.boundingSize.x, 0.1105, accuracy: 1e-6)
-        // Taller and deeper than the body only by the cassette hanging on the front and its tabs.
-        XCTAssertGreaterThanOrEqual(apollo.boundingSize.y, 0.119)
-        XCTAssertLessThan(apollo.boundingSize.y, 0.119 + 0.010)
-        XCTAssertGreaterThanOrEqual(apollo.boundingSize.z, 0.0635)
-        XCTAssertLessThan(apollo.boundingSize.z, 0.0635 + 0.008)
+        guard case let .roundedPrism(size, cornerRadius, _, hole) = body.shape else { return XCTFail("body is a rounded prism") }
+        XCTAssertEqual(size, SamplerCatalog.apolloBodySize)
+        XCTAssertEqual(cornerRadius, size.x / 5, accuracy: 0.002, "corners about a fifth of the width")
+        XCTAssertGreaterThan(hole.z, 0, "the front face is open where the grille is")
+        XCTAssertEqual(Self.bounds(of: body).min.y, 0, accuracy: 1e-6, "stands on its flat bottom")
+        XCTAssertFalse(apollo.parts.contains { $0.name.hasPrefix("foot") }, "no feet")
+        XCTAssertEqual(apollo.boundingSize.x, 0.1105, accuracy: 0.001)
+        XCTAssertEqual(apollo.boundingSize.z, 0.0635, accuracy: 0.002, "only the jack and back details stand proud")
+        // The collection strip stands about 35 mm above the body.
+        XCTAssertEqual(apollo.boundingSize.y, 0.119 + 0.035, accuracy: 0.002)
     }
 
-    func testApolloHasTheDetailCounts() throws {
+    func testApolloGrilleMatchesThePhotos() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
-        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("fanBlade") }.count, SamplerCatalog.apolloFanBladeCount * 2, "two segments per curved blade")
-        XCTAssertEqual(SamplerCatalog.apolloFanBladeCount, 7)
-        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("grilleRing") }.count, SamplerCatalog.apolloGrilleRingCount)
-        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("grilleSpoke") }.count, SamplerCatalog.apolloGrilleSpokeCount)
-        XCTAssertTrue(apollo.parts.contains { $0.name == "cassette" })
-        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("cassetteRib") }.count, 2, "an X of two ribs")
-        XCTAssertEqual(apollo.parts.filter { $0.name.hasPrefix("cassetteTab") }.count, 2)
+        let grille = try XCTUnwrap(apollo.parts.first { $0.name == "grille" })
+        guard case let .swirlGrille(hub, outer, slats, sweep, _) = grille.shape else { return XCTFail("grille is a swirl grille") }
+        XCTAssertEqual(slats, 28)
+        XCTAssertLessThan(sweep, 0, "slats curve clockwise going outward")
+        XCTAssertEqual(hub / outer, 0.3, accuracy: 0.05)
+        XCTAssertEqual(outer * 2 / SamplerCatalog.apolloBodySize.x, 0.8, accuracy: 0.08, "opening about 80 percent of the face")
+        XCTAssertGreaterThan(grille.position.y, SamplerCatalog.apolloBodySize.y / 2, "a little above the middle")
+        XCTAssertTrue(grille.isIntake)
+        let strip = try XCTUnwrap(apollo.parts.first { $0.name == "collectionStrip" })
+        XCTAssertLessThan(strip.opacity, 1, "translucent")
+        XCTAssertLessThan(strip.position.x, 0, "slightly left of center seen from the front")
+        for removed in ["cassette", "grilleRing0", "grilleSpoke0", "statusLight", "accentDot"] {
+            XCTAssertFalse(apollo.parts.contains { $0.name == removed }, removed)
+        }
     }
 
     /// The owner asked for depictions only: no lettering and no maker's logo on the models.
@@ -123,15 +122,34 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
+    /// Both are matte plastic in the owner's photos: white Apollo, white to light warm gray AerosolSense.
     func testBodyMaterials() throws {
-        let apolloBody = try XCTUnwrap(SamplerCatalog.description(for: .apollo)?.parts.first { $0.name == "body" })
-        XCTAssertEqual(apolloBody.colorHex, "#E7E4DD")
-        XCTAssertEqual(apolloBody.roughness, 0.35, accuracy: 0.05)
-        XCTAssertLessThan(apolloBody.metallic, 0.1)
-        let senseBody = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense)?.parts.first { $0.name == "body" })
-        XCTAssertEqual(senseBody.colorHex, "#B7B9BA")
-        XCTAssertEqual(senseBody.roughness, 0.4, accuracy: 0.05)
-        XCTAssertGreaterThan(senseBody.metallic, 0.5)
+        for kind in [SamplerKind.apollo, .aerosolSense] {
+            let body = try XCTUnwrap(SamplerCatalog.description(for: kind)?.parts.first { $0.name == "body" })
+            let rgb = try XCTUnwrap(ColorHex.rgb(body.colorHex))
+            XCTAssertGreaterThan(rgb.min(), 0.85, "\(kind) body is white or very light")
+            XCTAssertGreaterThanOrEqual(body.roughness, 0.5, "\(kind) is matte")
+            XCTAssertEqual(body.metallic, 0, "\(kind) is plastic")
+        }
+    }
+
+    func testAerosolSenseHeadAndLid() throws {
+        let sense = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
+        let width = SamplerCatalog.aerosolSenseOverallSize.x
+        let head = try XCTUnwrap(sense.parts.first { $0.name == "samplingHead" })
+        let cap = try XCTUnwrap(sense.parts.first { $0.name == "headCap" })
+        guard case let .cylinder(headRadius, headHeight) = head.shape, case let .cylinder(capRadius, _) = cap.shape else { return XCTFail("cylinders") }
+        XCTAssertEqual(headRadius * 2 / width, 0.25, accuracy: 0.03)
+        XCTAssertEqual(headHeight / width, 0.20, accuracy: 0.03)
+        XCTAssertEqual(capRadius / headRadius, 1.4, accuracy: 0.1)
+        XCTAssertEqual(head.position.x, 0, accuracy: 1e-6)
+        XCTAssertLessThan(head.position.z, 0, "toward the back")
+        XCTAssertTrue(cap.isIntake)
+        XCTAssertTrue(sense.parts.contains { $0.name == "lid" })
+        XCTAssertTrue(sense.parts.contains { $0.name == "frontSlot" })
+        for removed in ["door", "doorLock", "statusLight", "controlPanel", "intakeSlot", "stackCollar"] {
+            XCTAssertFalse(sense.parts.contains { $0.name.hasPrefix(removed) }, removed)
+        }
     }
 
     func testAerosolSenseUsesTheListingSize() throws {
@@ -143,7 +161,9 @@ final class SamplerCatalogTests: XCTestCase {
 
     func testApolloIntakeIsOnTheFrontFace() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
-        XCTAssertEqual(apollo.intakePoint.z, SamplerCatalog.apolloBodySize.z / 2, accuracy: millimeter)
+        // The grille sits a few millimeters behind the front face, at the bottom of the dished bevel.
+        XCTAssertLessThanOrEqual(apollo.intakePoint.z, SamplerCatalog.apolloBodySize.z / 2)
+        XCTAssertGreaterThan(apollo.intakePoint.z, SamplerCatalog.apolloBodySize.z / 2 - 0.008)
         XCTAssertEqual(apollo.intakePoint.x, 0, accuracy: millimeter)
     }
 
@@ -180,9 +200,8 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// Only the Apollo body (owner's calipers) is sized from a source. The cassette is the owner's
-    /// CAD proportions scaled to fit, and the AerosolSense body height is the listing's overall
-    /// height less estimated feet and stack, so both count as estimated. Everything else is by eye.
+    /// Only the Apollo body (owner's calipers) is sized from a source. The AerosolSense body height
+    /// is the listing's overall height less an estimated head and feet. Everything else is by eye.
     func testEveryEstimatedDimensionIsFlagged() {
         let sourced: Set<String> = ["apollo.body"]
         for description in known {
@@ -211,8 +230,9 @@ final class SamplerCatalogTests: XCTestCase {
         case let .box(size, _): half = size / 2
         case let .cylinder(radius, height): half = SIMD3(radius, height / 2, radius)
         case let .sphere(radius): half = SIMD3(repeating: radius)
-        case let .ring(_, outerRadius, thickness): half = SIMD3(outerRadius, outerRadius, thickness / 2)
-        case let .paddle(width, height, thickness, _): half = SIMD3(width / 2, height / 2, thickness / 2)
+        case let .roundedPrism(size, _, _, _): half = size / 2
+        case let .bevelRing(_, outerRadius, depth): half = SIMD3(outerRadius, outerRadius, depth / 2)
+        case let .swirlGrille(_, outerRadius, _, _, thickness): half = SIMD3(outerRadius, outerRadius, thickness / 2)
         }
         let rotation = part.rotationRadians == 0
             ? simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)

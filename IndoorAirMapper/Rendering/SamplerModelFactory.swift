@@ -77,6 +77,9 @@ enum SamplerModelFactory {
         material.baseColor = .init(tint: color(part.colorHex))
         material.roughness = .init(floatLiteral: part.roughness)
         material.metallic = .init(floatLiteral: part.metallic)
+        if part.opacity < 1 {
+            material.blending = .transparent(opacity: .init(floatLiteral: part.opacity))
+        }
         // The generated flat meshes are seen from both sides in the review's orbit camera.
         material.faceCulling = .none
         return material
@@ -92,19 +95,12 @@ enum SamplerModelFactory {
             return cylinder(radius: radius, height: height, segments: 32)
         case let .sphere(radius):
             return .generateSphere(radius: radius)
-        case let .ring(innerRadius, outerRadius, thickness):
-            let segments = 32
-            return extrudedBand(
-                outer: circle(radius: outerRadius, segments: segments),
-                inner: circle(radius: innerRadius, segments: segments),
-                thickness: thickness
-            )
-        case let .paddle(width, height, thickness, border):
-            return extrudedBand(
-                outer: paddleOutline(width: width, height: height, inset: 0),
-                inner: paddleOutline(width: width, height: height, inset: border),
-                thickness: thickness
-            )
+        case let .roundedPrism(size, cornerRadius, edgeRadius, frontHole):
+            return roundedPrism(size: size, cornerRadius: cornerRadius, edgeRadius: edgeRadius, frontHole: frontHole)
+        case let .bevelRing(innerRadius, outerRadius, depth):
+            return bevelRing(innerRadius: innerRadius, outerRadius: outerRadius, depth: depth, segments: 48)
+        case let .swirlGrille(hubRadius, outerRadius, slatCount, sweepRadians, thickness):
+            return swirlGrille(hubRadius: hubRadius, outerRadius: outerRadius, slatCount: slatCount, sweepRadians: sweepRadians, thickness: thickness)
         }
     }
 
@@ -198,70 +194,177 @@ enum SamplerModelFactory {
         }
     }
 
-    /// Counter-clockwise outline of the cassette, centered on its box: flat top, straight sides,
-    /// a half-round bottom. The outer and inset outlines have matching points, so the band
-    /// between them is a simple strip.
-    private static func paddleOutline(width: Float, height: Float, inset: Float) -> [SIMD2<Float>] {
-        let half = width / 2 - inset
-        let top = height / 2 - inset
-        let arcCenterY = -height / 2 + width / 2
+    /// A rounded rectangle outline, counter-clockwise, centered on the origin.
+    private static func roundedRectangle(half: SIMD2<Float>, radius: Float, segmentsPerCorner: Int) -> [SIMD2<Float>] {
+        let r = max(min(radius, half.min()), 0)
+        let centers = [SIMD2(half.x - r, half.y - r), SIMD2(-half.x + r, half.y - r), SIMD2(-half.x + r, -half.y + r), SIMD2(half.x - r, -half.y + r)]
         var points: [SIMD2<Float>] = []
-        let straight = 6
-        let arc = 24
-        for index in 0..<straight {  // top, right to left
-            let t = Float(index) / Float(straight)
-            points.append(SIMD2(half - 2 * half * t, top))
-        }
-        for index in 0..<straight {  // left side, top to arc
-            let t = Float(index) / Float(straight)
-            points.append(SIMD2(-half, top + (arcCenterY - top) * t))
-        }
-        for index in 0..<arc {  // bottom half circle, left to right
-            let angle = Float.pi + Float(index) / Float(arc) * .pi
-            points.append(SIMD2(0, arcCenterY) + half * SIMD2(cos(angle), sin(angle)))
-        }
-        for index in 0..<straight {  // right side, arc to top
-            let t = Float(index) / Float(straight)
-            points.append(SIMD2(half, arcCenterY + (top - arcCenterY) * t))
+        for (corner, center) in centers.enumerated() {
+            for step in 0...segmentsPerCorner {
+                let angle = (Float(corner) + Float(step) / Float(segmentsPerCorner)) * .pi / 2
+                points.append(center + r * SIMD2(cos(angle), sin(angle)))
+            }
         }
         return points
     }
 
-    /// A flat band between two closed outlines, `thickness` deep along Z, with front, back, and
-    /// both edge walls. Nil when the outlines do not match.
-    private static func extrudedBand(outer: [SIMD2<Float>], inner: [SIMD2<Float>], thickness: Float) -> MeshResource? {
-        guard outer.count == inner.count, outer.count >= 3 else { return nil }
-        let count = outer.count
-        let front = thickness / 2
+    /// Outward normal of each outline point, averaged from its two edges.
+    private static func outlineNormals(_ outline: [SIMD2<Float>]) -> [SIMD2<Float>] {
+        let count = outline.count
+        return (0..<count).map { index in
+            let previous = outline[(index + count - 1) % count], next = outline[(index + 1) % count]
+            let edge = next - previous
+            let length = simd_length(edge)
+            return length > 1e-7 ? SIMD2(edge.y / length, -edge.x / length) : SIMD2(0, 0)
+        }
+    }
+
+    /// Rings of the outline from back to front: the side wall, then a quarter-round fillet into
+    /// the flat front and back faces, closed with flat caps.
+    private static func roundedPrism(size: SIMD3<Float>, cornerRadius: Float, edgeRadius: Float, frontHole: SIMD3<Float>) -> MeshResource? {
+        let half = size / 2
+        let fillet = max(min(edgeRadius, half.z, cornerRadius), 0)
+        let base = roundedRectangle(half: SIMD2(half.x, half.y), radius: cornerRadius, segmentsPerCorner: 12)
+        let baseNormals = outlineNormals(base)
+        let steps = fillet > 0 ? 4 : 1
+        // (z, inset, side weight, front weight) per ring, back cap edge to front cap edge.
+        var rings: [(z: Float, inset: Float, side: Float, face: Float)] = []
+        for step in stride(from: steps, through: 0, by: -1) {
+            let angle = Float(step) / Float(steps) * .pi / 2
+            rings.append((-half.z + fillet - fillet * sin(angle), fillet * (1 - cos(angle)), cos(angle), -sin(angle)))
+        }
+        for step in 0...steps {
+            let angle = Float(step) / Float(steps) * .pi / 2
+            rings.append((half.z - fillet + fillet * sin(angle), fillet * (1 - cos(angle)), cos(angle), sin(angle)))
+        }
         var positions: [SIMD3<Float>] = []
         var normals: [SIMD3<Float>] = []
         var indices: [UInt32] = []
+        let count = UInt32(base.count)
+        for ring in rings {
+            for (point, normal) in zip(base, baseNormals) {
+                let inset = point - normal * ring.inset
+                positions.append(SIMD3(inset.x, inset.y, ring.z))
+                normals.append(simd_normalize(SIMD3(normal.x * ring.side, normal.y * ring.side, ring.face)))
+            }
+        }
+        for ring in 0..<UInt32(rings.count - 1) {
+            for index in 0..<count {
+                let a = ring * count + index, b = ring * count + (index + 1) % count
+                let c = b + count, d = a + count
+                indices += [a, b, c, a, c, d]
+            }
+        }
+        for (ringIndex, z, faceNormal) in [(0, -half.z, Float(-1)), (rings.count - 1, half.z, Float(1))] {
+            let center = UInt32(positions.count)
+            positions.append(SIMD3(0, 0, z))
+            normals.append(SIMD3(0, 0, faceNormal))
+            let start = UInt32(positions.count)
+            for index in 0..<Int(count) {
+                positions.append(positions[ringIndex * Int(count) + index])
+                normals.append(SIMD3(0, 0, faceNormal))
+            }
+            if faceNormal > 0, frontHole.z > 0 {
+                // A strip from the outline in to a circle, each outline point paired with the circle
+                // point in the same direction from the hole center, so the face gets a round hole.
+                let holeCenter = SIMD2<Float>(frontHole.x, frontHole.y)
+                let inner = UInt32(positions.count)
+                for index in 0..<Int(count) {
+                    let outline = positions[ringIndex * Int(count) + index]
+                    let direction = simd_normalize(SIMD2(outline.x, outline.y) - holeCenter)
+                    let point = holeCenter + direction * frontHole.z
+                    positions.append(SIMD3(point, z))
+                    normals.append(SIMD3(0, 0, 1))
+                }
+                for index in 0..<count {
+                    let a = start + index, b = start + (index + 1) % count
+                    let c = inner + (index + 1) % count, d = inner + index
+                    indices += [a, b, c, a, c, d]
+                }
+                continue
+            }
+            for index in 0..<count {
+                let a = start + index, b = start + (index + 1) % count
+                indices += faceNormal > 0 ? [center, a, b] : [center, b, a]
+            }
+        }
+        return mesh(positions: positions, normals: normals, indices: indices, name: "roundedPrism")
+    }
 
-        func quad(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, _ d: SIMD3<Float>, normal: SIMD3<Float>) {
+    /// A cone band from the outer edge at the front to the inner edge `depth` behind it.
+    private static func bevelRing(innerRadius: Float, outerRadius: Float, depth: Float, segments: Int) -> MeshResource? {
+        let outer = circle(radius: outerRadius, segments: segments)
+        let inner = circle(radius: innerRadius, segments: segments)
+        let slope = depth / max(outerRadius - innerRadius, 1e-5)
+        var positions: [SIMD3<Float>] = []
+        var normals: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+        for index in 0..<segments {
+            let direction = simd_normalize(outer[index])
+            let normal = simd_normalize(SIMD3(-direction.x * slope, -direction.y * slope, 1))
+            positions += [SIMD3(outer[index], depth / 2), SIMD3(inner[index], -depth / 2)]
+            normals += [normal, normal]
+        }
+        for index in 0..<UInt32(segments) {
+            let next = (index + 1) % UInt32(segments)
+            let a = index * 2, b = a + 1, c = next * 2 + 1, d = next * 2
+            indices += [a, b, c, a, c, d]
+        }
+        return mesh(positions: positions, normals: normals, indices: indices, name: "bevelRing")
+    }
+
+    /// Hub disc, rim band, and curved slats, all flat at the front of a thin slab. Each slat runs
+    /// from hub to rim while its angle advances by `sweepRadians`, half a pitch wide, so the gaps
+    /// match the slats.
+    private static func swirlGrille(hubRadius: Float, outerRadius: Float, slatCount: Int, sweepRadians: Float, thickness: Float) -> MeshResource? {
+        guard slatCount > 0, outerRadius > hubRadius else { return nil }
+        let front = thickness / 2
+        let rimInner = outerRadius - 0.0018
+        var positions: [SIMD3<Float>] = []
+        var normals: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+        let facing = SIMD3<Float>(0, 0, 1)
+
+        func quad(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, _ d: SIMD2<Float>, z: Float) {
             let base = UInt32(positions.count)
-            positions += [a, b, c, d]
-            normals += [normal, normal, normal, normal]
+            positions += [SIMD3(a, z), SIMD3(b, z), SIMD3(c, z), SIMD3(d, z)]
+            normals += [facing, facing, facing, facing]
             indices += [base, base + 1, base + 2, base, base + 2, base + 3]
         }
 
-        for index in 0..<count {
-            let next = (index + 1) % count
-            let o0 = outer[index], o1 = outer[next], i0 = inner[index], i1 = inner[next]
-            quad(SIMD3(o0, front), SIMD3(o1, front), SIMD3(i1, front), SIMD3(i0, front), normal: SIMD3(0, 0, 1))
-            quad(SIMD3(i0, -front), SIMD3(i1, -front), SIMD3(o1, -front), SIMD3(o0, -front), normal: SIMD3(0, 0, -1))
-            let outward = edgeNormal(from: o0, to: o1)
-            quad(SIMD3(o0, -front), SIMD3(o1, -front), SIMD3(o1, front), SIMD3(o0, front), normal: outward)
-            quad(SIMD3(i0, front), SIMD3(i1, front), SIMD3(i1, -front), SIMD3(i0, -front), normal: -edgeNormal(from: i0, to: i1))
+        let ringSegments = 40
+        let hubOuter = circle(radius: hubRadius, segments: ringSegments)
+        let rimOutline = circle(radius: outerRadius, segments: ringSegments)
+        let rimInside = circle(radius: rimInner, segments: ringSegments)
+        let hubCenter = UInt32(positions.count)
+        positions.append(SIMD3(0, 0, front))
+        normals.append(facing)
+        for point in hubOuter {
+            positions.append(SIMD3(point, front))
+            normals.append(facing)
+        }
+        for index in 0..<UInt32(ringSegments) {
+            indices += [hubCenter, hubCenter + 1 + index, hubCenter + 1 + (index + 1) % UInt32(ringSegments)]
+        }
+        for index in 0..<ringSegments {
+            let next = (index + 1) % ringSegments
+            quad(rimInside[index], rimOutline[index], rimOutline[next], rimInside[next], z: front)
         }
 
-        return mesh(positions: positions, normals: normals, indices: indices, name: "band")
-    }
-
-    /// Outward normal of a counter-clockwise outline edge.
-    private static func edgeNormal(from a: SIMD2<Float>, to b: SIMD2<Float>) -> SIMD3<Float> {
-        let edge = b - a
-        let length = simd_length(edge)
-        guard length > 1e-7 else { return SIMD3(0, 0, 1) }
-        return SIMD3(edge.y / length, -edge.x / length, 0)
+        let pitch = 2 * Float.pi / Float(slatCount)
+        let halfWidth = pitch / 4
+        let steps = 6
+        for slat in 0..<slatCount {
+            let start = Float(slat) * pitch
+            for step in 0..<steps {
+                let t0 = Float(step) / Float(steps), t1 = Float(step + 1) / Float(steps)
+                let r0 = hubRadius * 0.9 + (rimInner + 0.0005 - hubRadius * 0.9) * t0
+                let r1 = hubRadius * 0.9 + (rimInner + 0.0005 - hubRadius * 0.9) * t1
+                let a0 = start + sweepRadians * t0, a1 = start + sweepRadians * t1
+                func point(_ radius: Float, _ angle: Float) -> SIMD2<Float> { radius * SIMD2(cos(angle), sin(angle)) }
+                quad(point(r0, a0 - halfWidth), point(r1, a1 - halfWidth), point(r1, a1 + halfWidth), point(r0, a0 + halfWidth), z: front)
+            }
+        }
+        return mesh(positions: positions, normals: normals, indices: indices, name: "swirlGrille")
     }
 }
