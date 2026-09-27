@@ -221,35 +221,63 @@ extension DeviceSelfTest {
     /// A scan whose check could not run when it ended (frame not held) is checked when the room
     /// is opened for placing. The frame-not-held branch is forced with the DEBUG switch of the
     /// model, because it cannot be produced on demand.
+    ///
+    /// Part 1 keeps the camera on, so only the delayed check itself is tested. Part 2 is the
+    /// real sequence: the camera is switched off after the scan, and continuing the session
+    /// depends on ARKit finding its place in the room again.
     func runDelayedCheck() async throws {
-        let manager = environment.arSessionManager
         let project = try await makeProject()
-        let scan = try await scanRoom(named: "Delayed Check Room", in: project, captureSeconds: Self.captureSeconds) {
+        try await delayedCheck(in: project, part: 1, keepsSessionRunning: true)
+        try await delayedCheck(in: project, part: 2, keepsSessionRunning: false)
+    }
+
+    private func delayedCheck(in project: Project, part: Int, keepsSessionRunning: Bool) async throws {
+        let manager = environment.arSessionManager
+        emit("part=\(part) cameraStaysOn=\(keepsSessionRunning)")
+        let scan = try await scanRoom(named: "Delayed Check Room \(part)", in: project, captureSeconds: Self.captureSeconds) {
             $0.debugTreatsFrameAsNotHeld = true
+            $0.debugKeepsSessionRunning = keepsSessionRunning
         }
-        await reportResult(of: scan)
         guard case .complete(let completion) = scan.model.phase else {
-            throw SelfTestFailure("the scan did not complete")
+            throw SelfTestFailure("the scan of part \(part) did not complete")
         }
         let roomID = scan.model.roomID
         emit("afterScan verdict=\(completion.verdict?.rawValue ?? "notSaved") notChecked=\(completion.alignment?.notChecked?.rawValue ?? "no") "
-            + "placementLocked=\(completion.placementBlockMessage != nil) "
+            + "placementLocked=\(completion.placementBlockMessage != nil) placementAllowed=\(manager.isPlacementAllowed) "
             + "lockText=\"\(SelfTestText.oneLine(completion.placementBlockMessage ?? "none"))\"")
         await reportStoredAlignment(projectID: project.id, roomID: roomID, label: "before")
 
         // Another room must not change the lock of the room the session holds.
-        let other = try await store.createRoom(projectID: project.id, name: "Other Room")
+        let other = try await store.createRoom(projectID: project.id, name: "Other Room \(part)")
         let lockBefore = manager.placementBlockMessage
         _ = await gate.prepareForPlacement(projectID: project.id, roomID: other.id)
         emit("prepareForOtherRoom lockUnchanged=\(manager.placementBlockMessage == lockBefore)")
 
-        // What the annotation screen does when it opens the room.
-        manager.runAnnotationConfiguration()
-        let held = await manager.waitForWorldFrame()
-        emit("frameRestored held=\(held) worldFrameState=\(manager.worldFrameState.rawValue)")
+        // What the annotation screen does when it opens the room. ARKit may need a while to
+        // find its place again after the camera was off, so up to three attempts are made.
+        var held = manager.worldFrameState == .held
+        var attempt = 0
+        while !held, attempt < 3 {
+            attempt += 1
+            let started = Date()
+            manager.runAnnotationConfiguration()
+            var states = Set<String>()
+            while manager.worldFrameState == .restoring {
+                if let frame = manager.session.currentFrame {
+                    states.insert(SelfTestText.describe(frame.camera.trackingState))
+                }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            held = manager.worldFrameState == .held
+            emit("continueSession attempt=\(attempt) held=\(held) worldFrameState=\(manager.worldFrameState.rawValue) "
+                + "seconds=\(String(format: "%.1f", Date().timeIntervalSince(started))) "
+                + "trackingStatesSeen=\(states.sorted().joined(separator: "+"))")
+        }
+        emit("frameRestored held=\(held) attempts=\(attempt)")
         let message = await gate.prepareForPlacement(projectID: project.id, roomID: roomID)
         emit("prepareForPlacement lockText=\"\(SelfTestText.oneLine(message ?? "none"))\" placementAllowed=\(manager.isPlacementAllowed)")
         await reportStoredAlignment(projectID: project.id, roomID: roomID, label: "after")
+        scan.model.closeAfterCompletion()
     }
 
     // MARK: - Reading the last scan back

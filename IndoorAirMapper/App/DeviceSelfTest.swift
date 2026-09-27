@@ -378,9 +378,21 @@ final class DeviceSelfTest {
             try await Task.sleep(for: .milliseconds(50))
         }
         let vertical = model.samplesDuringCapture.filter { $0.isOnVerticalSurface == true }.count
-        let candidate = environment.candidateRaycaster.candidateRaycast(normalizedImagePoint: CGPoint(x: 0.5, y: 0.5))
-        let stored = environment.raycaster.raycastFromScreenCenter()
-        emit("duringCapture candidateRaycastWorks=\((try? candidate.get()) != nil) placingRaycastRefused=\((try? stored.get()) == nil) "
+        // A single raycast can miss, so nine points are tried.
+        var candidateHits = 0
+        var placingHits = 0
+        for row in 1...3 {
+            for column in 1...3 {
+                let point = CGPoint(x: Double(column) / 4, y: Double(row) / 4)
+                if case .success = environment.candidateRaycaster.candidateRaycast(normalizedImagePoint: point) {
+                    candidateHits += 1
+                }
+                if case .success = environment.raycaster.raycast(normalizedImagePoint: point) {
+                    placingHits += 1
+                }
+            }
+        }
+        emit("duringCapture candidateRaycastHits=\(candidateHits)/9 placingRaycastHits=\(placingHits)/9 "
             + "hvacPipelineRunning=\(environment.hvacPipeline.isRunning)")
         emit("captureObserved seconds=\(Int(Date().timeIntervalSince(start))) distinctFrames=\(timestamps.count) "
             + "farthestCameraDistanceFromOrigin=\(SelfTestText.describe(farthest)) "

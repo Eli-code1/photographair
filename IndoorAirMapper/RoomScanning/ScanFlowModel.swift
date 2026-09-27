@@ -95,6 +95,9 @@ final class ScanFlowModel {
     /// For the device self test only: the next scan is treated as if the coordinate frame had
     /// not been held when it ended, to exercise the path of the delayed check.
     @ObservationIgnored var debugTreatsFrameAsNotHeld = false
+    /// For the device self test only: with `debugTreatsFrameAsNotHeld`, the camera stays on,
+    /// so the delayed check can be exercised without depending on ARKit finding its place again.
+    @ObservationIgnored var debugKeepsSessionRunning = false
     /// For the device self test only: the verdict the next scan gets, whatever was measured.
     @ObservationIgnored var debugForcedVerdict: ScanAlignmentVerdict?
     #endif
@@ -426,7 +429,13 @@ final class ScanFlowModel {
                 // marker, so a later attempt to continue the session can still succeed.
                 warnings.append(ARSessionManager.worldFrameLostMessage)
                 hvacPipeline.stop()
-                sessionManager.pause()
+                var keepsRunning = false
+                #if DEBUG
+                keepsRunning = debugKeepsSessionRunning
+                #endif
+                if !keepsRunning {
+                    sessionManager.pause()
+                }
             }
             phase = .complete(ScanCompletion(
                 warnings: warnings,
