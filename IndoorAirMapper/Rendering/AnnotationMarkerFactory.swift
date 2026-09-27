@@ -10,8 +10,16 @@ import IndoorAirMapperCore
 /// Every root entity is named with the annotation's UUID string, placed with the annotation's
 /// stored transform exactly (never snapped or nudged, spec §176), and carries collision and
 /// input target components so a tap can find it.
+///
+/// Labels and marker heads live in a child named `screenScaledName`, pivoting on the annotation's
+/// exact anchor. A screen may scale that child (never the root) so the marker keeps a readable size
+/// on screen; the anchor and the stored position do not move when it does. Labels are named
+/// `labelName` and carry a `BillboardComponent`; a screen may replace that with its own orientation.
 @MainActor
 enum AnnotationMarkerFactory {
+    static let screenScaledName = "screenScaled"
+    static let labelName = "label"
+
     /// Vents with no recorded size are drawn at this placeholder size, with a lighter look.
     static let placeholderVentSideMeters: Float = 0.4
 
@@ -22,22 +30,24 @@ enum AnnotationMarkerFactory {
     static func samplerMarker(for sampler: SamplerAnnotation) -> Entity {
         let root = placedRoot(name: sampler.id.uuidString, matrix: sampler.transform.simdMatrix)
         let rig = uprightRig(in: root)
+        let head = screenScaledGroup(in: rig)
 
         let anchor = ModelEntity(mesh: .generateSphere(radius: 0.03), materials: [RenderStyle.unlit(RenderStyle.samplerAnchor)])
-        rig.addChild(anchor)
+        head.addChild(anchor)
 
         let stem = ModelEntity(mesh: .generateCylinder(height: stemHeight, radius: 0.008), materials: [RenderStyle.lit(RenderStyle.sampler)])
         stem.position = SIMD3<Float>(0, stemHeight / 2, 0)
-        rig.addChild(stem)
+        head.addChild(stem)
 
         let box = ModelEntity(mesh: .generateBox(size: samplerBoxSide, cornerRadius: 0.01), materials: [RenderStyle.lit(RenderStyle.sampler)])
         box.position = SIMD3<Float>(0, stemHeight + samplerBoxSide / 2, 0)
-        rig.addChild(box)
+        head.addChild(box)
         addBoxLettering("AS", to: box)
 
         let label = RenderStyle.label(sampler.samplerID)
         label.position = SIMD3<Float>(0, stemHeight + samplerBoxSide + 0.14, 0)
-        rig.addChild(label)
+        head.addChild(label)
+        makeGroupTappable(head)
 
         let height = stemHeight + samplerBoxSide
         makeTappable(root, rig: rig, size: SIMD3<Float>(0.22, height + 0.1, 0.22), center: SIMD3<Float>(0, height / 2, 0))
@@ -64,10 +74,13 @@ enum AnnotationMarkerFactory {
 
         // Above the vent in world space, so a ceiling vent's own plate never hides its label from a
         // camera looking down into the room.
+        // The plate keeps its recorded size; only the label is screen scaled.
         let rig = uprightRig(in: root)
+        let head = screenScaledGroup(in: rig)
         let label = RenderStyle.label(ReviewInspectorFormatter.markerLabel(for: hvac.type))
         label.position = SIMD3<Float>(0, 0.22, 0)
-        rig.addChild(label)
+        head.addChild(label)
+        makeGroupTappable(head)
 
         makeTappable(root, rig: nil, size: SIMD3<Float>(safeWidth, safeHeight, 0.08), center: .zero)
         return root
@@ -92,9 +105,11 @@ enum AnnotationMarkerFactory {
         }
         let distance = LocalizedNumberParser.formatMeters(measurement.distanceMeters)
         let text = measurement.label.map { "\($0): \(distance)" } ?? distance
+        let head = screenScaledGroup(in: root)
         let label = RenderStyle.label(text, textHeight: 0.07)
         label.position = SIMD3<Float>(0, 0.12, 0)
-        root.addChild(label)
+        head.addChild(label)
+        makeGroupTappable(head)
 
         let span = simd_abs(pointB - pointA)
         makeTappable(root, rig: nil, size: simd_max(span, SIMD3<Float>(repeating: 0.08)), center: .zero)
@@ -104,16 +119,35 @@ enum AnnotationMarkerFactory {
     static func referencePointMarker(for point: ReferencePointAnnotation) -> Entity {
         let root = placedRoot(name: point.id.uuidString, matrix: point.transform.simdMatrix)
         let rig = uprightRig(in: root)
+        let head = screenScaledGroup(in: rig)
         let dot = ModelEntity(mesh: .generateSphere(radius: 0.035), materials: [RenderStyle.unlit(RenderStyle.referencePoint)])
-        rig.addChild(dot)
+        head.addChild(dot)
         let label = RenderStyle.label(point.label, textHeight: 0.07)
         label.position = SIMD3<Float>(0, 0.14, 0)
-        rig.addChild(label)
+        head.addChild(label)
+        makeGroupTappable(head)
         makeTappable(root, rig: rig, size: SIMD3<Float>(repeating: 0.12), center: .zero)
         return root
     }
 
     // MARK: Helpers
+
+    /// The child a screen may scale. It sits at its parent's origin, which is the exact anchor.
+    private static func screenScaledGroup(in parent: Entity) -> Entity {
+        let group = Entity()
+        group.name = screenScaledName
+        parent.addChild(group)
+        return group
+    }
+
+    /// A collision box around the scaled head, so a tap still finds a marker whose head a screen has
+    /// enlarged. It scales with the group; the root's own collision box keeps the unscaled size.
+    private static func makeGroupTappable(_ group: Entity) {
+        let bounds = group.visualBounds(relativeTo: group)
+        guard bounds.extents.x.isFinite, bounds.extents.max() > 0 else { return }
+        let shape = ShapeResource.generateBox(size: simd_max(bounds.extents, SIMD3<Float>(repeating: 0.05))).offsetBy(translation: bounds.center)
+        group.components.set(CollisionComponent(shapes: [shape]))
+    }
 
     /// Nil when either side is missing or not a drawable length, so the vent gets the placeholder look.
     private static func recordedSize(of hvac: HVACAnnotation) -> (Float, Float)? {

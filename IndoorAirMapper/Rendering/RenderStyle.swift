@@ -101,7 +101,7 @@ enum RenderStyle {
         )
 
         let label = Entity()
-        label.name = "label"
+        label.name = AnnotationMarkerFactory.labelName
         label.addChild(plate)
         label.addChild(textEntity)
         label.components.set(BillboardComponent())
