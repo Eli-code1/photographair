@@ -53,6 +53,25 @@ final class ExportUITests: XCTestCase {
         attachScreenshot("export-success", of: app)
     }
 
+    /// A fast double tap must never start two exports of the same project (review fix round 1,
+    /// finding 1): `ExportViewModel.startExport()` refuses to start a second run while one is
+    /// already in flight, so the screen should settle on exactly one checklist and no error.
+    func testDoubleTappingStartButtonProducesExactlyOneChecklistAndNoError() {
+        let app = launch()
+        openExportScreen(app)
+
+        let startButton = element("export.startButton", in: app)
+        XCTAssertTrue(startButton.waitForExistence(timeout: 5))
+        startButton.tap()
+        startButton.tap()
+
+        let checklist = element("export.checklist", in: app)
+        XCTAssertTrue(checklist.waitForExistence(timeout: 15))
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "export.checklist").count, 1)
+        XCTAssertFalse(element("export.errorMessage", in: app).exists)
+        attachScreenshot("export-double-tap", of: app)
+    }
+
     func testForcedFailureShowsActionableErrorAndRetryButton() {
         let app = launch(extraArguments: ["-forceExportFailure"])
         openExportScreen(app)
