@@ -24,8 +24,9 @@ extension AnnotateModel {
         self.selectedID = nil
     }
 
-    /// Spec §25 Rotate: one 15 degree yaw step about world up. Rotating is not a new placement,
-    /// so the placement method and tracking quality stay as they were.
+    /// Spec §25 Rotate: one 15 degree step about the annotation's own surface
+    /// (`AnnotationRotation`). Rotating is not a new placement, so the placement method and
+    /// tracking quality stay as they were.
     func rotate(steps: Int) async {
         let radians = Float(steps) * AnnotateConstants.rotationStepRadians
         switch selected {
@@ -33,17 +34,19 @@ extension AnnotateModel {
             await performSave(what: "annotations") {
                 try await self.editor.moveSampler(
                     id: sampler.id,
-                    to: sampler.transform.rotatedAboutWorldY(radians: radians),
+                    to: AnnotationRotation.rotatedSampler(sampler.transform, surfaceNormal: sampler.surfaceNormal?.simd, radians: radians),
                     placementMethod: sampler.provenance.placementMethod,
                     trackingQuality: sampler.provenance.trackingQualityAtPlacement,
                     now: Date()
                 )
             }
         case .hvac(let hvac):
+            // A vent without a measured normal has no measured orientation to turn.
+            guard let rotated = AnnotationRotation.rotatedVent(hvac.transform, surfaceNormal: hvac.surfaceNormal?.simd, radians: radians) else { return }
             await performSave(what: "annotations") {
                 try await self.editor.moveHVAC(
                     id: hvac.id,
-                    to: hvac.transform.rotatedAboutWorldY(radians: radians),
+                    to: rotated,
                     placementMethod: hvac.provenance.placementMethod,
                     trackingQuality: hvac.provenance.trackingQualityAtPlacement,
                     now: Date()
@@ -51,6 +54,14 @@ extension AnnotateModel {
             }
         case .measurement, .referencePoint, nil:
             return
+        }
+    }
+
+    var canRotateSelection: Bool {
+        switch selected {
+        case .sampler: return true
+        case .hvac(let hvac): return AnnotationRotation.canRotateVent(surfaceNormal: hvac.surfaceNormal?.simd)
+        case .measurement, .referencePoint, nil: return false
         }
     }
 
@@ -75,29 +86,15 @@ extension AnnotateModel {
         if deleted { selectedID = nil }
     }
 
-    /// The same two steps as the review's edit sheet: metadata, then a typed position saved as
-    /// typed by hand (D8).
     func saveSamplerEdit(id: UUID, values: SamplerFormValues, originalValues: SamplerFormValues, position: ReviewPositionForm) async -> Bool {
-        guard let sampler = annotations.samplers.first(where: { $0.id == id }) else { return false }
-        return await performSave(what: "annotations") {
-            if values != originalValues {
-                try await self.editor.updateSampler(id: id, values: values, now: Date())
-            }
-            if let moved = position.movedTransform(from: sampler.transform) {
-                try await self.editor.moveSampler(id: id, to: moved, placementMethod: .manualEntry, trackingQuality: .notAvailable, now: Date())
-            }
+        await performSave(what: "annotations") {
+            try await self.editor.applySamplerEdit(id: id, values: values, originalValues: originalValues, position: position, now: Date())
         }
     }
 
     func saveHVACEdit(id: UUID, form: ReviewHVACForm, position: ReviewPositionForm) async -> Bool {
-        guard let hvac = annotations.hvac.first(where: { $0.id == id }), let updated = form.applied(to: hvac) else { return false }
-        return await performSave(what: "annotations") {
-            if updated != hvac {
-                try await self.editor.updateHVAC(updated, now: Date())
-            }
-            if let moved = position.movedTransform(from: hvac.transform) {
-                try await self.editor.moveHVAC(id: id, to: moved, placementMethod: .manualEntry, trackingQuality: .notAvailable, now: Date())
-            }
+        await performSave(what: "annotations") {
+            try await self.editor.applyHVACEdit(id: id, form: form, position: position, now: Date())
         }
     }
 

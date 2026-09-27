@@ -102,8 +102,10 @@ struct AnnotateSelectionPanel: View {
                         Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") { model.beginMove() }
                         Button("Rotate Left", systemImage: "rotate.left") { Task { await model.rotate(steps: 1) } }
                             .labelStyle(.iconOnly)
+                            .disabled(!model.canRotateSelection)
                         Button("Rotate Right", systemImage: "rotate.right") { Task { await model.rotate(steps: -1) } }
                             .labelStyle(.iconOnly)
+                            .disabled(!model.canRotateSelection)
                         Button("Edit", systemImage: "pencil") { model.beginEdit() }
                     }
                     Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
@@ -154,6 +156,11 @@ struct AnnotateStatusBanner: View {
                 if model.sessionManager.placementBlockMessage != nil, let title = model.continueChoiceTitle {
                     Button(title) { Task { await model.continueDespiteAlignment() } }
                         .buttonStyle(.borderedProminent)
+                }
+                if model.offersRetryWorldFrame {
+                    Button("Try Again") { Task { await model.retryWorldFrame() } }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("annotate.retryWorldFrame")
                 }
             }
             .padding(14)

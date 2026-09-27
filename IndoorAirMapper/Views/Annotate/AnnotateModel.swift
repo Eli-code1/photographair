@@ -18,8 +18,8 @@ final class AnnotateModel {
         case idle
         case placingSampler
         case placingHVAC(HVACType)
-        /// Two opposite corners of the vent in `pendingHVAC`. `firstCorner` is nil until one is set.
-        case measuringVentSize(firstCorner: SIMD3<Float>?)
+        /// The three-corner size step for the vent in `pendingHVAC` (spec §38).
+        case measuringVentSize(VentCorners)
         case measuring
         case placingReferencePoint
         case moving(UUID)
@@ -35,11 +35,23 @@ final class AnnotateModel {
         var values = SamplerFormValues()
     }
 
+    /// Corner A, corner B at the other end of the same edge, then any point C on the opposite
+    /// edge. A rejected corner is cleared alone, so the others are kept.
+    struct VentCorners: Equatable {
+        var points: [SIMD3<Float>?] = [nil, nil, nil]
+
+        var nextIndex: Int? { points.firstIndex { $0 == nil } }
+
+        static let hints = ["Aim at one corner", "Aim at the next corner along the same edge", "Aim at any point on the opposite edge"]
+        static let buttonTitles = ["Set Corner", "Set Next Corner", "Set Opposite Edge"]
+    }
+
     struct PendingHVAC {
         var type: HVACType
         var placement: ManualHVACPlacement
         var trackingQuality: TrackingQuality
-        var size: VentSize?
+        /// Set only by the three-corner step. Its pose then replaces `placement.transform`.
+        var rectangle: VentRectangle?
         var dischargePattern: DischargePattern = .unknown
         var notes = ""
     }
@@ -63,8 +75,6 @@ final class AnnotateModel {
         case referencePoint(ReferencePointAnnotation)
     }
 
-    static let ventCornersMessage = "Those two corners do not span the vent. Place two opposite corners of the vent and try again."
-    static let samePointMessage = "Point B is at the same spot as point A. Aim at the other end and try again."
 
     let projectID: UUID
     let roomID: UUID
@@ -129,11 +139,26 @@ final class AnnotateModel {
 
     var canPlace: Bool { AnnotateToolbarPolicy.canPlace(state: toolbarState) }
 
-    /// The one message that explains why placing is not possible now, from the session manager.
+    /// Why placing is not possible or limited now, with the session manager's texts: the lock
+    /// or the lost frame, and the spec §137 text whenever tracking is reduced.
+    var placementStatusMessages: [String] {
+        var messages: [String] = []
+        if let block = sessionManager.placementBlockMessage {
+            messages.append(block)
+        } else if sessionManager.worldFrameState == .lost {
+            messages.append(ARSessionManager.worldFrameLostMessage)
+        }
+        if let tracking = sessionManager.trackingMessage { messages.append(tracking) }
+        return messages
+    }
+
     var placementStatusMessage: String? {
-        if let block = sessionManager.placementBlockMessage { return block }
-        if sessionManager.worldFrameState == .lost { return ARSessionManager.worldFrameLostMessage }
-        return sessionManager.trackingMessage
+        let messages = placementStatusMessages
+        return messages.isEmpty ? nil : messages.joined(separator: "\n\n")
+    }
+
+    var offersRetryWorldFrame: Bool {
+        isRoomActive && sessionManager.worldFrameState == .lost && !isPreparing
     }
 
     // MARK: - Lifecycle
@@ -179,6 +204,20 @@ final class AnnotateModel {
         guard isRoomActive else { return }
         environment.hvacPipeline.stop()
         sessionManager.pause()
+    }
+
+    /// "Try Again" after the frame of the scan was lost: a new attempt to put it back, then the
+    /// alignment gate again (rules 2 and 5).
+    func retryWorldFrame() async {
+        guard offersRetryWorldFrame else { return }
+        isPreparing = true
+        defer { isPreparing = false }
+        sessionManager.runAnnotationConfiguration()
+        if await sessionManager.waitForWorldFrame() {
+            await gate.prepareForPlacement(projectID: projectID, roomID: roomID)
+            continuableVerdict = await continuableDocument()?.result.verdict
+        }
+        refreshPlacementAllowed()
     }
 
     /// Records "Continue Anyway" or "Continue" for a scan that did not pass or could not run the
@@ -230,6 +269,7 @@ final class AnnotateModel {
 
     func choose(_ tool: AnnotateTool) {
         guard AnnotateToolbarPolicy.isEnabled(tool, state: toolbarState) else { return }
+        leaveVentSizeStep()
         selectedID = nil
         measurement.discard()
         switch tool {
@@ -245,6 +285,7 @@ final class AnnotateModel {
     }
 
     func chooseHVACType(_ type: HVACType) {
+        leaveVentSizeStep()
         selectedID = nil
         mode = .placingHVAC(type)
     }
@@ -261,6 +302,14 @@ final class AnnotateModel {
         } else {
             isChoosingHVACType = true
         }
+    }
+
+    /// Choosing another tool during the size step abandons the vent that was being measured.
+    private func leaveVentSizeStep() {
+        guard case .measuringVentSize = mode else { return }
+        pendingHVAC = nil
+        mode = .idle
+        markerRevision += 1
     }
 
     func cancelMode() {
@@ -294,7 +343,7 @@ final class AnnotateModel {
         case .idle: return nil
         case .placingSampler: return "Aim at the sampler"
         case .placingHVAC(let type): return "Aim at the center of the \(ReviewInspectorFormatter.title(for: type).lowercased()) vent"
-        case .measuringVentSize(let first): return first == nil ? "Aim at one corner of the vent" : "Aim at the opposite corner"
+        case .measuringVentSize(let corners): return VentCorners.hints[corners.nextIndex ?? 0]
         case .measuring: return measurement.distanceText ?? "Aim at the first point"
         case .placingReferencePoint: return "Aim at a fixed landmark, such as a door frame corner"
         case .moving: return "Aim at the new position"
@@ -306,7 +355,7 @@ final class AnnotateModel {
         case .idle: return nil
         case .placingSampler: return "Place Sampler"
         case .placingHVAC: return "Place"
-        case .measuringVentSize(let first): return first == nil ? "Set Corner 1" : "Set Corner 2"
+        case .measuringVentSize(let corners): return VentCorners.buttonTitles[corners.nextIndex ?? 0]
         case .measuring: return measurement.nextPointTitle
         case .placingReferencePoint: return "Place Reference Point"
         case .moving: return "Place Here"
@@ -347,23 +396,11 @@ final class AnnotateModel {
             pendingHVAC = PendingHVAC(type: type, placement: placement, trackingQuality: hit.trackingQuality, dischargePattern: .unknown)
             mode = .idle
             sheet = .hvacForm
-        case .measuringVentSize(let first):
-            guard let first else {
-                mode = .measuringVentSize(firstCorner: hit.position)
-                return
-            }
-            guard let pending = pendingHVAC,
-                  let size = VentSizeFromCorners.size(cornerA: first, cornerB: hit.position, plane: pending.placement.transform) else {
-                message = Self.ventCornersMessage
-                mode = .measuringVentSize(firstCorner: nil)
-                return
-            }
-            pendingHVAC?.size = size
-            mode = .idle
-            sheet = .hvacForm
+        case .measuringVentSize(var corners):
+            addVentCorner(hit.position, to: &corners)
         case .measuring:
             if !measurement.setPoint(hit.position, trackingQuality: hit.trackingQuality) {
-                message = Self.samePointMessage
+                message = MeasurementSession.pointsTooCloseMessage
             }
         case .placingReferencePoint:
             pendingReferencePoint = PendingReferencePoint(hit: hit)
@@ -380,7 +417,37 @@ final class AnnotateModel {
     func beginVentSizeMeasurement() {
         guard pendingHVAC?.placement.surfaceNormal != nil else { return }
         sheet = nil
-        mode = .measuringVentSize(firstCorner: nil)
+        mode = .measuringVentSize(VentCorners())
+    }
+
+    /// Checks the three corners against the vent's surface (`VentRectangleFromCorners`). A corner
+    /// that is off the surface is cleared alone and the user aims at it again.
+    private func addVentCorner(_ point: SIMD3<Float>, to corners: inout VentCorners) {
+        guard let index = corners.nextIndex else { return }
+        corners.points[index] = point
+        let filled = corners.points.compactMap { $0 }
+        guard filled.count == 3 else {
+            mode = .measuringVentSize(corners)
+            return
+        }
+        guard let pending = pendingHVAC, let normal = pending.placement.surfaceNormal else {
+            mode = .idle
+            return
+        }
+        switch VentRectangleFromCorners.rectangle(a: filled[0], b: filled[1], c: filled[2], planePoint: pending.placement.transform.position, planeNormal: normal) {
+        case .success(let rectangle):
+            pendingHVAC?.rectangle = rectangle
+            mode = .idle
+            sheet = .hvacForm
+        case .failure(let reason):
+            message = reason.message
+            if let repeated = reason.cornerToRepeat {
+                corners.points[repeated] = nil
+            } else {
+                corners = VentCorners()
+            }
+            mode = .measuringVentSize(corners)
+        }
     }
 
     func discardPending() {
@@ -401,7 +468,10 @@ final class AnnotateModel {
             message = PhotoEncoder.noFrameMessage
             return
         }
-        let pose: SpatialTransform? = AnnotateToolbarPolicy.recordsCameraPose(state: toolbarState)
+        // The pose is judged by the tracking of this same frame, not by the sampled flag.
+        var state = toolbarState
+        state.isPlacementAllowed = sessionManager.isPlacementAllowed(tracking: ARSessionStatus.condition(of: frame.camera.trackingState))
+        let pose: SpatialTransform? = AnnotateToolbarPolicy.recordsCameraPose(state: state)
             ? try? SpatialTransform(validating: frame.camera.transform)
             : nil
         let source = PhotoEncoder.Source(pixelBuffer: frame.capturedImage, interfaceOrientation: interfaceOrientation)

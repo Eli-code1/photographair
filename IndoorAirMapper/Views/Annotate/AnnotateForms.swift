@@ -79,18 +79,22 @@ struct HVACPlacementForm: View {
                         }
                     }
                     Section {
-                        if let size = pending.size {
-                            LabeledContent("Width", value: LocalizedNumberParser.formatMeters(size.widthMeters))
-                            LabeledContent("Height", value: LocalizedNumberParser.formatMeters(size.heightMeters))
+                        if let rectangle = pending.rectangle {
+                            LabeledContent("Width", value: LocalizedNumberParser.formatMeters(rectangle.widthMeters))
+                            LabeledContent("Height", value: LocalizedNumberParser.formatMeters(rectangle.heightMeters))
                         }
-                        Button(pending.size == nil ? "Measure Size" : "Measure Size Again") { model.beginVentSizeMeasurement() }
+                        Button(pending.rectangle == nil ? "Measure Size" : "Measure Size Again") { model.beginVentSizeMeasurement() }
                             .disabled(pending.placement.surfaceNormal == nil)
                     } header: {
                         Text("Size")
                     } footer: {
-                        Text(pending.placement.surfaceNormal == nil
-                            ? "The size cannot be measured without the surface direction. You can type it later in Edit."
-                            : "Optional. Place two opposite corners of the vent. You can correct the values later in Edit.")
+                        if pending.placement.surfaceNormal == nil {
+                            Text("The size cannot be measured without the surface direction. You can type it later in Edit.")
+                        } else if pending.rectangle == nil {
+                            Text(ManualHVACPlacement.sizeNotMeasuredNote + " Optional: tap Measure Size and place three points on the vent's edges.")
+                        } else {
+                            Text("Measured from three points on the vent's edges. You can correct the values later in Edit.")
+                        }
                     }
                     PlacementQualitySection(trackingQuality: pending.trackingQuality)
                 }

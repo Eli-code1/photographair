@@ -21,26 +21,23 @@ extension AnnotateModel {
         return saved
     }
 
+    /// One save: with a measured rectangle the vent gets that pose and size, which agree;
+    /// without one it keeps the plane-aligned pose and no size.
     func saveHVAC() async -> Bool {
         guard let pending = pendingHVAC else { return false }
+        let pattern: DischargePattern = pending.type == .supply ? pending.dischargePattern : .unknown
         let saved = await performPlacementSave {
-            let added = try await self.editor.addManualHVAC(
+            try await self.editor.addManualHVAC(
                 type: pending.type,
-                transform: pending.placement.transform,
+                transform: pending.rectangle?.transform ?? pending.placement.transform,
                 surfaceNormal: pending.placement.surfaceNormal,
-                widthMeters: pending.size?.widthMeters,
-                heightMeters: pending.size?.heightMeters,
+                widthMeters: pending.rectangle?.widthMeters,
+                heightMeters: pending.rectangle?.heightMeters,
                 trackingQuality: pending.trackingQuality,
-                now: Date()
+                now: Date(),
+                dischargePattern: pattern,
+                notes: pending.notes
             )
-            let trimmedNotes = pending.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-            let pattern: DischargePattern = pending.type == .supply ? pending.dischargePattern : .unknown
-            if pattern != added.dischargePattern || !trimmedNotes.isEmpty {
-                var details = added
-                details.dischargePattern = pattern
-                details.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
-                try await self.editor.updateHVAC(details, now: Date())
-            }
         }
         if saved { pendingHVAC = nil }
         return saved
