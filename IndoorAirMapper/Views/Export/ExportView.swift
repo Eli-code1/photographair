@@ -42,7 +42,7 @@ struct ExportView: View {
 
     @ViewBuilder
     private func phaseView(_ viewModel: ExportViewModel) -> some View {
-        switch viewModel.phase {
+        switch viewModel.flowState {
         case .idle:
             ExportSummaryView(summary: summary) {
                 Task { await viewModel.startExport() }
@@ -50,10 +50,10 @@ struct ExportView: View {
         case .exporting:
             ProgressView("Exporting…")
                 .accessibilityIdentifier("export.progress")
-        case .success(let result, let archiveSizeBytes):
-            ExportResultView(result: result, archiveSizeBytes: archiveSizeBytes)
-        case .failure(let error):
-            ExportFailureView(error: error) {
+        case .succeeded(let result):
+            ExportResultView(result: result, archiveSizeBytes: viewModel.archiveSizeBytes)
+        case .failed(let message, let details):
+            ExportFailureView(message: message, details: details) {
                 viewModel.retry()
             }
         }

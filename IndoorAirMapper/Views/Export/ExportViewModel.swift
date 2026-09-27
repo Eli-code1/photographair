@@ -2,9 +2,13 @@ import Foundation
 import Observation
 import IndoorAirMapperCore
 
-/// Drives the Export screen (spec §77, §80, §81, §140). The view reads `phase`, which only ever
+/// Drives the Export screen (spec §77, §80, §81, §140). The view reads `flowState`, which only ever
 /// changes on the main actor; the export itself is handed to a detached task so a large archive
 /// never blocks the UI (spec §88).
+///
+/// `ExportFlowState` (package) is the source of truth for what is allowed to happen next: this class
+/// only generates a run ID per export attempt and feeds the service's outcome back into it. That
+/// keeps the double-export guard and the stale-result guard testable without SwiftUI.
 @MainActor
 @Observable
 final class ExportViewModel {
@@ -14,14 +18,10 @@ final class ExportViewModel {
     static let forceExportFailureArgument = "-forceExportFailure"
     #endif
 
-    enum Phase: Equatable {
-        case idle
-        case exporting
-        case success(ExportResult, archiveSizeBytes: Int)
-        case failure(ExportError)
-    }
-
-    private(set) var phase: Phase = .idle
+    private(set) var flowState: ExportFlowState = .idle
+    /// Set only when `flowState` actually becomes `.succeeded` for this instance's own result, so a
+    /// superseded run's size never gets attached to whatever the flow is now showing.
+    private(set) var archiveSizeBytes: Int = 0
 
     private let exportService: any ProjectExporting
     private let projectID: UUID
@@ -33,10 +33,15 @@ final class ExportViewModel {
         self.forcedFailure = forcedFailure
     }
 
+    /// Returns immediately, without starting anything, if an export is already running (a fast
+    /// double tap of the start button lands two calls here; only the first may proceed).
     func startExport() async {
-        phase = .exporting
+        let runID = UUID()
+        guard let exporting = flowState.startingExport(runID: runID) else { return }
+        flowState = exporting
+
         if let forcedFailure {
-            phase = .failure(forcedFailure)
+            flowState = flowState.applyingFailure(message: forcedFailure.localizedDescription, details: failureDetails(of: forcedFailure), runID: runID)
             return
         }
 
@@ -48,19 +53,29 @@ final class ExportViewModel {
                 let size = (try? FileManager.default.attributesOfItem(atPath: result.archiveURL.path)[.size] as? Int) ?? 0
                 return ExportOutcome(result: result, archiveSizeBytes: size)
             }.value
-            phase = .success(outcome.result, archiveSizeBytes: outcome.archiveSizeBytes)
+            let next = flowState.applyingResult(outcome.result, runID: runID)
+            if next == .succeeded(outcome.result) {
+                archiveSizeBytes = outcome.archiveSizeBytes
+            }
+            flowState = next
         } catch let error as ExportError {
-            phase = .failure(error)
+            flowState = flowState.applyingFailure(message: error.localizedDescription, details: failureDetails(of: error), runID: runID)
         } catch {
             // The protocol only documents ExportError, but nothing stops a future conformer from
             // throwing something else. Wrap it rather than crash or show a bare "Error 17".
-            phase = .failure(.failedToCreateArchive(reason: error.localizedDescription))
+            let wrapped = ExportError.failedToCreateArchive(reason: error.localizedDescription)
+            flowState = flowState.applyingFailure(message: wrapped.localizedDescription, details: [], runID: runID)
         }
     }
 
     /// Returns to the pre-export screen so the researcher can try again without losing their place.
     func retry() {
-        phase = .idle
+        flowState = .idle
+    }
+
+    private func failureDetails(of error: ExportError) -> [String] {
+        if case .validationFailed(let details) = error { return details }
+        return []
     }
 }
 
