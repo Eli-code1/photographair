@@ -179,8 +179,15 @@ struct DeviceSelfTestView: View {
             if let target = selfTest.target {
                 ScanFlowView(projectID: target.projectID, roomID: target.roomID, model: target.model)
                     .id(target.id)
+            } else if selfTest.showsCamera {
+                SelfTestCameraView()
             } else {
                 Color(.systemBackground).ignoresSafeArea()
+            }
+            if let instruction = selfTest.instruction {
+                SelfTestInstructionView(text: instruction, countdown: selfTest.countdown)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
             }
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(selfTest.lines.suffix(6).enumerated()), id: \.offset) { _, line in
