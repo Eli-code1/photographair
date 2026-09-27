@@ -1,0 +1,58 @@
+import Foundation
+
+/// Opaque files kept in a room folder next to the app's own JSON.
+public enum RoomArtifact: String, Sendable, CaseIterable {
+    case capturedRoom, capturedRoomData, usdz, worldMap, hvacCandidates
+
+    public var fileName: String {
+        switch self {
+        case .capturedRoom: return "captured-room.json"
+        case .capturedRoomData: return "captured-room-data.json"
+        case .usdz: return "room.usdz"
+        case .worldMap: return "world-map.data"
+        case .hvacCandidates: return "hvac-candidates.json"
+        }
+    }
+}
+
+/// Everything the app saves goes through this protocol, so views and view models can be tested
+/// with `InMemoryProjectStore` and the app can use the disk-backed store (spec §85, §86).
+public protocol ProjectStoring: Sendable {
+    /// Newest first. Corrupt projects are skipped and logged, never thrown.
+    func listProjects() async throws -> [ProjectSummary]
+    func createProject(_ draft: ProjectDraft) async throws -> Project
+    func loadProject(id: UUID) async throws -> Project
+    func saveProject(_ project: Project) async throws
+    func deleteProject(id: UUID) async throws
+
+    func createRoom(projectID: UUID, name: String) async throws -> RoomRecord
+    func roomSummaries(projectID: UUID) async throws -> [RoomSummary]
+    func loadRoom(projectID: UUID, roomID: UUID) async throws -> RoomRecord
+    func saveRoom(_ room: RoomRecord) async throws
+    func deleteRoom(projectID: UUID, roomID: UUID) async throws
+
+    /// Returns empty annotations if the file does not exist yet.
+    func loadAnnotations(projectID: UUID, roomID: UUID) async throws -> RoomAnnotations
+    func saveAnnotations(_ annotations: RoomAnnotations, projectID: UUID) async throws
+
+    func loadGeometry(projectID: UUID, roomID: UUID) async throws -> RoomGeometry?
+    func saveGeometry(_ geometry: RoomGeometry, projectID: UUID, roomID: UUID) async throws
+
+    /// Returns the default document if missing.
+    func loadAirflow(projectID: UUID, roomID: UUID) async throws -> AirflowDocument
+    func saveAirflow(_ document: AirflowDocument, projectID: UUID) async throws
+
+    func saveArtifact(_ data: Data, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws
+    func importArtifact(from sourceURL: URL, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws
+    /// Nil if the file does not exist.
+    func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL?
+
+    /// Returns the relative path, for example "photos/001.heic".
+    func savePhoto(_ data: Data, fileExtension: String, projectID: UUID, roomID: UUID) async throws -> String
+    func deletePhoto(relativePath: String, projectID: UUID, roomID: UUID) async throws
+    func fileURL(relativePath: String, projectID: UUID, roomID: UUID) async -> URL?
+
+    func saveTrainingSample(image: Data, fileExtension: String, metadata: HVACTrainingSample, projectID: UUID, roomID: UUID) async throws
+    /// Nil for stores with no disk backing.
+    func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL?
+}
