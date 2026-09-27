@@ -8,6 +8,9 @@ actor FailingProjectStore: ProjectStoring {
     var failSaveAnnotations = false
     var failSavePhoto = false
     var failDeletePhoto = false
+    var failSaveArtifact = false
+    /// How many times `saveAnnotations` was called, successful or not.
+    var saveAnnotationsCalls: Int { saveAnnotationsCallCount }
 
     /// How many times `saveAnnotations` has been called, and after how many `await Task.yield()`
     /// calls each invocation reports success, so tests can force a real suspension inside the
@@ -32,6 +35,7 @@ actor FailingProjectStore: ProjectStoring {
     func setFailSaveAnnotations(_ value: Bool) { failSaveAnnotations = value }
     func setFailSavePhoto(_ value: Bool) { failSavePhoto = value }
     func setFailDeletePhoto(_ value: Bool) { failDeletePhoto = value }
+    func setFailSaveArtifact(_ value: Bool) { failSaveArtifact = value }
     func setSaveAnnotationsYieldCount(_ value: Int) { saveAnnotationsYieldCount = value }
     func setFailOnSaveAnnotationsCallNumber(_ value: Int?) { failOnSaveAnnotationsCallNumber = value }
 
@@ -81,6 +85,7 @@ actor FailingProjectStore: ProjectStoring {
     }
 
     func saveArtifact(_ data: Data, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {
+        if failSaveArtifact { throw Self.failure }
         try await wrapped.saveArtifact(data, kind: kind, projectID: projectID, roomID: roomID)
     }
     func importArtifact(from sourceURL: URL, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {

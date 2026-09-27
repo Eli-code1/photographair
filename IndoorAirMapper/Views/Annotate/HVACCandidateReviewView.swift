@@ -1,24 +1,196 @@
+import IndoorAirMapperCore
 import SwiftUI
 
-/// Placeholder until Task 13 replaces it. The initializer is fixed so navigation does not change.
-/// Pushed onto the main navigation stack, so it has no stack of its own.
+/// Review of the HVAC candidates found automatically (spec §34 to §36, §139).
+///
+/// Advisory only: every candidate needs a person to confirm it, and adding a feature by hand is
+/// always offered. The screen never places anything in AR itself. "Add HVAC Feature" and "Add
+/// Missed HVAC Feature" call `onAddManually`, which the presenting screen supplies (AnnotateView
+/// starts its manual placement). Without one, the screen says where manual placement lives.
 struct HVACCandidateReviewView: View {
     let projectID: UUID
     let roomID: UUID
+    private let editor: AnnotationEditor?
+    private let onAddManually: (() -> Void)?
+
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
+    @State private var model: HVACCandidateReviewModel?
+    @State private var confirmingRow: HVACCandidateRow?
+    @State private var showsLessLikely = false
+    @State private var showsManualNote = false
 
     init(projectID: UUID, roomID: UUID) {
+        self.init(projectID: projectID, roomID: roomID, editor: nil, onAddManually: nil)
+    }
+
+    /// `editor`: pass the AnnotationEditor of a screen open for the same room at the same time.
+    init(projectID: UUID, roomID: UUID, editor: AnnotationEditor?, onAddManually: (() -> Void)?) {
         self.projectID = projectID
         self.roomID = roomID
+        self.editor = editor
+        self.onAddManually = onAddManually
     }
 
     var body: some View {
-        ContentUnavailableView("HVACCandidateReviewView", systemImage: "fan", description: Text("This screen is not built yet."))
+        content
+            .navigationTitle(HVACCandidateText.title)
             .navigationBarBackButtonHidden()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
+                        .accessibilityIdentifier("hvacReview.closeButton")
                 }
             }
+            .task {
+                guard model == nil else { return }
+                let newModel = HVACCandidateReviewModel(projectID: projectID, roomID: roomID, environment: environment, editor: editor)
+                model = newModel
+                await newModel.load()
+            }
+            .sheet(item: $confirmingRow, onDismiss: { model?.errorMessage = nil }) { row in
+                HVACCandidateConfirmSheet(row: row, isSaving: model?.savingCandidateID != nil, errorMessage: model?.errorMessage) { type, pattern in
+                    model?.errorMessage = nil
+                    Task {
+                        if await model?.confirm(row, type: type, dischargePattern: pattern) == true {
+                            confirmingRow = nil
+                        }
+                    }
+                }
+            }
+            .alert(HVACCandidateText.manualNoteTitle, isPresented: $showsManualNote) {
+                Button("OK") { dismiss() }
+            } message: {
+                Text(HVACCandidateText.manualPlacementNote)
+            }
+            .alert(HVACCandidateText.errorTitle, isPresented: errorBinding) {
+                Button("OK") { model?.errorMessage = nil }
+            } message: {
+                Text(model?.errorMessage ?? "")
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let model, model.state != .loading {
+            List {
+                if model.alignmentWarningIsShown {
+                    Section {
+                        Label(HVACCandidateText.alignmentWarning, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                            .accessibilityIdentifier("hvacReview.alignmentWarning")
+                    }
+                }
+                if model.state == .failed {
+                    Section {
+                        Text(HVACCandidateText.loadFailedMessage)
+                            .accessibilityIdentifier("hvacReview.loadError")
+                    }
+                } else {
+                    Section {
+                        Text(model.list.headline)
+                            .font(.headline)
+                            .accessibilityIdentifier("hvacReview.headline")
+                        if let detectionError = model.detectionError {
+                            Text(detectionError).foregroundStyle(.secondary)
+                        }
+                    }
+                    if model.list.isEmpty {
+                        emptyState
+                    } else {
+                        candidateSections(model)
+                    }
+                }
+                Section {
+                    Button(HVACCandidateText.addMissedFeature, systemImage: "plus") { addManually() }
+                        .accessibilityIdentifier("hvacReview.addMissedFeatureButton")
+                }
+            }
+        } else {
+            ProgressView()
+        }
+    }
+
+    /// Spec §139: a normal state, not an error.
+    private var emptyState: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(HVACCandidateText.emptyTitle).font(.headline)
+                Text(HVACCandidateText.emptyMessage)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("hvacReview.emptyState")
+            Button(HVACCandidateText.addFeature) { addManually() }
+                .accessibilityIdentifier("hvacReview.addFeatureButton")
+        }
+    }
+
+    @ViewBuilder
+    private func candidateSections(_ model: HVACCandidateReviewModel) -> some View {
+        if !model.list.likely.isEmpty {
+            Section {
+                ForEach(model.list.likely) { row in
+                    HVACCandidateRowView(row: row, model: model, onConfirm: { confirmingRow = row })
+                }
+            }
+        }
+        if !model.list.lessLikely.isEmpty {
+            Section {
+                DisclosureGroup(isExpanded: $showsLessLikely) {
+                    ForEach(model.list.lessLikely) { row in
+                        HVACCandidateRowView(row: row, model: model, onConfirm: { confirmingRow = row })
+                    }
+                } label: {
+                    Text("\(HVACCandidateText.lessLikelySection) (\(model.list.lessLikely.count))")
+                }
+                .accessibilityIdentifier("hvacReview.lessLikely")
+            }
+        }
+    }
+
+    private func addManually() {
+        if let onAddManually {
+            onAddManually()
+        } else {
+            showsManualNote = true
+        }
+    }
+
+    /// While the confirm sheet is open its own error text is shown instead: an alert on this view
+    /// would sit behind the sheet and never appear.
+    private var errorBinding: Binding<Bool> {
+        Binding(
+            get: { model?.errorMessage != nil && confirmingRow == nil },
+            set: { if !$0 { model?.errorMessage = nil } }
+        )
+    }
+}
+
+/// One candidate: where, how big, how likely, and the two decisions (spec §34).
+private struct HVACCandidateRowView: View {
+    let row: HVACCandidateRow
+    let model: HVACCandidateReviewModel
+    let onConfirm: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(row.contextText).font(.headline)
+            Text(row.sizeText)
+            Text(row.confidenceText).foregroundStyle(.secondary)
+            HStack {
+                Button("Confirm", action: onConfirm)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
+                    .accessibilityIdentifier("hvacReview.confirm.\(row.id.uuidString)")
+                Button("Reject", role: .destructive) {
+                    Task { await model.reject(row) }
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.savingCandidateID != nil)
+                .accessibilityIdentifier("hvacReview.reject.\(row.id.uuidString)")
+            }
+            .padding(.top, 4)
+        }
+        .padding(.vertical, 4)
     }
 }

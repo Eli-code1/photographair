@@ -198,12 +198,11 @@ final class AnnotateModel {
         refreshPlacementAllowed()
     }
 
-    /// Continues automatic HVAC detection for this room without dropping its candidates. Task 13's
-    /// pipeline has `resume(projectID:roomID:)`; `start` would mean a new scan and clear them.
-    /// The stub in this branch has no `resume`, so the call is completed when Task 13 is merged:
-    /// `environment.hvacPipeline.resume(projectID: projectID, roomID: roomID)`.
+    /// Continues automatic HVAC detection for this room without dropping its candidates.
+    /// `start` would mean a new scan and clear them.
     func resumeCandidateDetection() {
-        guard environment.featureFlags.automaticHVACDetection else { return }
+        guard environment.featureFlags.automaticHVACDetection, isRoomActive else { return }
+        environment.hvacPipeline.resume(projectID: projectID, roomID: roomID)
     }
 
     /// Leaving the screen switches the camera off. The room keeps its coordinate frame, so
@@ -300,8 +299,8 @@ final class AnnotateModel {
         mode = .placingHVAC(type)
     }
 
-    /// For the HVAC candidate review (Task 13): "Add Missed HVAC Feature" (spec §36) closes the
-    /// review and starts manual placement here.
+    /// "Add Missed HVAC Feature" on the candidate review (spec §36) closes the review and
+    /// starts manual placement here.
     func beginManualHVACPlacement() {
         mode = .idle
         if sheet == .hvacCandidates {

@@ -1,0 +1,71 @@
+import Foundation
+
+/// What the detection pipeline does with the newest camera frame on one timer tick.
+public enum HVACFrameDecision: String, Equatable, Sendable {
+    case process
+    /// The session holds the coordinate frame of another room (or none).
+    case skipOtherRoom
+    /// Positions determined now would not be in the frame of the scan: the session is not running,
+    /// the frame is not held, or tracking is not usable (docs/AR-SESSION-RULES.md rule 7).
+    case skipSamplingNotAllowed
+    /// Limited tracking makes raycasts drift, and an unstable position would only add noise to the tracker.
+    case skipTrackingNotNormal
+    /// The timer ran faster than the camera, or the camera stopped.
+    case skipNoNewFrame
+    /// A detection is still running. The frame is dropped, never queued (spec §45).
+    case skipBusy
+}
+
+public enum HVACPipelinePolicy {
+    /// The order matters only for the counts the self test prints: the first reason that applies is reported.
+    public static func decide(
+        isDetectionRunning: Bool,
+        isSamplingAllowed: Bool,
+        activeRoomMatches: Bool,
+        trackingIsNormal: Bool,
+        frameIsNew: Bool
+    ) -> HVACFrameDecision {
+        if !activeRoomMatches { return .skipOtherRoom }
+        if !isSamplingAllowed { return .skipSamplingNotAllowed }
+        if !trackingIsNormal { return .skipTrackingNotNormal }
+        if !frameIsNew { return .skipNoNewFrame }
+        if isDetectionRunning { return .skipBusy }
+        return .process
+    }
+
+    /// `startedAt` is when the running detection started, nil when none runs. Same clock as `now`.
+    public static func isDetectionOverdue(startedAt: TimeInterval?, now: TimeInterval) -> Bool {
+        guard let startedAt else { return false }
+        return now - startedAt >= HVACDetectionConstants.detectionTimeoutSeconds
+    }
+}
+
+/// When hvac-candidates.json is written: whenever the list changed, but at most once every
+/// `minimumIntervalSeconds`, and once more when the pipeline stops if a change is still unsaved.
+/// A scan can change the list twice a second, and each save rewrites the whole file.
+public struct HVACCandidateSaveSchedule: Sendable {
+    public static let minimumIntervalSeconds: TimeInterval = 2
+
+    private var hasUnsavedChanges = false
+    private var lastSave: TimeInterval?
+
+    public init() {}
+
+    public mutating func markChanged() {
+        hasUnsavedChanges = true
+    }
+
+    /// True when a save is due now. Assumes the caller then saves.
+    public mutating func shouldSave(now: TimeInterval) -> Bool {
+        guard hasUnsavedChanges else { return false }
+        if let lastSave, now - lastSave < Self.minimumIntervalSeconds { return false }
+        hasUnsavedChanges = false
+        lastSave = now
+        return true
+    }
+
+    public mutating func shouldSaveOnStop() -> Bool {
+        defer { hasUnsavedChanges = false }
+        return hasUnsavedChanges
+    }
+}

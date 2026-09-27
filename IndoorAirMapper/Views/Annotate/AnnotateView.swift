@@ -164,12 +164,13 @@ private struct AnnotateScreen: View {
         }
     }
 
-    /// The only place the candidate review is presented. With Task 13 merged this becomes
-    /// `HVACCandidateReviewView(projectID: model.projectID, roomID: model.roomID, editor: model.editor,
-    /// onAddManually: { model.beginManualHVACPlacement() })`, so both screens share one editor.
+    /// The only place the candidate review is presented. It gets this screen's editor, so the
+    /// room has one editor while both are open (spec §94).
     private func candidateReview() -> some View {
         NavigationStack {
-            HVACCandidateReviewView(projectID: model.projectID, roomID: model.roomID)
+            HVACCandidateReviewView(projectID: model.projectID, roomID: model.roomID, editor: model.editor) {
+                model.beginManualHVACPlacement()
+            }
         }
     }
 

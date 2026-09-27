@@ -24,6 +24,10 @@ public enum HVACDetectionConstants {
     public static let staleCandidateSeconds: TimeInterval = 10
     public static let rejectedSuppressionRadiusMeters: Float = 0.35
     public static let frameIntervalSeconds: TimeInterval = 0.5
+    /// A detection that has not returned after this long is treated as hung: the pipeline stops
+    /// and says so instead of silently skipping every later frame as busy. Measured detections
+    /// take about 13 ms on an iPad Pro (2nd generation).
+    public static let detectionTimeoutSeconds: TimeInterval = 5
     public static let highConfidenceMinimumScore = 70
     public static let mediumConfidenceMinimumScore = 45
     /// How many of a candidate's most recent observation centers `positionSpreadMeters` is
