@@ -18,6 +18,9 @@ private struct CapturedImageHandoff: @unchecked Sendable {
 /// It never runs the session, never relies on the session delegate, and never keeps an ARFrame
 /// (docs/AR-SESSION-RULES.md). A timer reads `session.currentFrame`, the image goes to Vision off
 /// the main actor, and the corners that come back are raycast and fed to the tracker here.
+/// Raycasts go only through `CandidateRaycasting` (rule 7), which works during a capture. What it
+/// finds are candidates only: they become annotations solely through
+/// `AnnotationEditor.confirmCandidate` on the review screen, which is gated by the alignment check.
 /// Candidates are scored only when the review screen opens, because the floor and ceiling of the
 /// room are known only after the scan.
 @MainActor
@@ -53,7 +56,7 @@ final class HVACDetectionPipeline {
     }
 
     @ObservationIgnored let sessionManager: ARSessionManager
-    @ObservationIgnored let raycaster: any Raycasting
+    @ObservationIgnored let raycaster: any CandidateRaycasting
     @ObservationIgnored let store: any ProjectStoring
     @ObservationIgnored private let detector: any HVACDetecting
 
@@ -71,7 +74,7 @@ final class HVACDetectionPipeline {
 
     init(
         sessionManager: ARSessionManager,
-        raycaster: any Raycasting,
+        raycaster: any CandidateRaycasting,
         store: any ProjectStoring,
         detector: any HVACDetecting = RectangleHVACDetector()
     ) {
@@ -102,8 +105,7 @@ final class HVACDetectionPipeline {
         timerTask?.cancel()
         timerTask = nil
         isDetecting = false
-        // Always written when detection ends (the end of a scan), so the file holds the final list
-        // even if an earlier write of this run was removed by the scan flow's delete at capture start.
+        // Always written when detection ends (the end of a scan), so the file holds the final list.
         if let currentRoom, saveSchedule.shouldSaveOnStop() || !(memory[currentRoom.roomID]?.published.isEmpty ?? true) {
             saveCandidates(of: currentRoom)
         }
@@ -130,12 +132,10 @@ final class HVACDetectionPipeline {
             memory[room.roomID] = nil
         }
         if isNewScan {
-            // The scan flow deletes the previous scan's hvac-candidates.json once the capture has
-            // really started, which is AFTER this call. A save of the previous run can still be in
-            // flight here, so the file is deleted here too, queued behind that save, so the old
-            // list cannot land after the scan flow's delete. A write of this run that the scan
-            // flow's delete removes is repaired by the next change (every 2 seconds while
-            // candidates are observed) and by the save in `stop()`, which always writes.
+            // The scan flow starts the pipeline only after it deleted the previous scan's files
+            // (rule 7). A save of this pipeline's previous run can still be in flight, though, so
+            // the file is deleted again, queued behind that save: the old list cannot land in the
+            // new scan.
             enqueueDeleteOfSavedCandidates(of: room)
         }
         stableCandidates = memory[room.roomID]?.published ?? []
@@ -176,11 +176,12 @@ final class HVACDetectionPipeline {
         }
         let frameIsNew = frame.timestamp != lastFrameTimestamp
         if frameIsNew { stats.framesRead += 1 }
+        let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
         let decision = HVACPipelinePolicy.decide(
             isDetectionRunning: isDetecting,
-            isPlacementAllowed: sessionManager.isPlacementAllowed,
+            isSamplingAllowed: sessionManager.isSamplingAllowed(tracking: tracking),
             activeRoomMatches: sessionManager.activeRoomID == room.roomID,
-            trackingIsNormal: ARSessionStatus.condition(of: frame.camera.trackingState) == .normal,
+            trackingIsNormal: tracking == .normal,
             frameIsNew: frameIsNew
         )
         guard decision == .process else {
@@ -224,9 +225,9 @@ final class HVACDetectionPipeline {
         stats.rectanglesDetected += result.rectangles.count
         if result.ranOnMainThread { stats.detectionsOnMainThread += 1 }
 
-        // Checked again immediately before anything is stored (docs/AR-SESSION-RULES.md rule 4):
-        // the frame of the scan may have been lost while Vision ran.
-        guard sessionManager.isPlacementAllowed, sessionManager.activeRoomID == room.roomID else {
+        // Checked again before anything reaches the tracker: the frame of the scan may have been
+        // lost, or the session may have moved to another room, while Vision ran.
+        guard sessionManager.isSamplingAllowed(tracking: sessionManager.trackingCondition), sessionManager.activeRoomID == room.roomID else {
             stats.resultsDroppedAfterDetection += 1
             return
         }
@@ -253,7 +254,7 @@ final class HVACDetectionPipeline {
     private func observe(_ candidate: HVACImageCandidate, cameraPosition: SIMD3<Float>, timestamp: TimeInterval) -> HVACWorldObservation? {
         var hits: [SIMD3<Float>] = []
         for corner in ImageCornerConversion.corners(of: candidate) {
-            guard case .success(let hit) = raycaster.raycast(normalizedImagePoint: corner) else { return nil }
+            guard case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: corner) else { return nil }
             hits.append(hit.position)
         }
         stats.rectanglesWithFourCornerHits += 1
@@ -274,12 +275,12 @@ final class HVACDetectionPipeline {
     /// must hit next to the center computed from the corner hits. The same center with y NOT
     /// flipped shows how far off a wrong mapping would land, for comparison.
     private func recordCenterCheck(center: CGPoint, observedCenter: SIMD3<Float>) {
-        if case .success(let hit) = raycaster.raycast(normalizedImagePoint: center) {
+        if case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: center) {
             let distance = Double(simd_distance(hit.position, observedCenter))
             stats.centerCheckMeters.add(distance)
             if distance <= HVACPipelineStats.centerCheckToleranceMeters { stats.centerChecksWithinTolerance += 1 }
         }
-        if case .success(let hit) = raycaster.raycast(normalizedImagePoint: CGPoint(x: center.x, y: 1 - center.y)) {
+        if case .success(let hit) = raycaster.candidateRaycast(normalizedImagePoint: CGPoint(x: center.x, y: 1 - center.y)) {
             stats.unflippedCenterCheckMeters.add(Double(simd_distance(hit.position, observedCenter)))
         }
     }

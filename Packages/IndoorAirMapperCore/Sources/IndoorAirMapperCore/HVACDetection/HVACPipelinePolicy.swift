@@ -5,8 +5,9 @@ public enum HVACFrameDecision: String, Equatable, Sendable {
     case process
     /// The session holds the coordinate frame of another room (or none).
     case skipOtherRoom
-    /// Positions determined now would not be in the frame of the scan (docs/AR-SESSION-RULES.md rule 6).
-    case skipPlacementNotAllowed
+    /// Positions determined now would not be in the frame of the scan: the session is not running,
+    /// the frame is not held, or tracking is not usable (docs/AR-SESSION-RULES.md rule 7).
+    case skipSamplingNotAllowed
     /// Limited tracking makes raycasts drift, and an unstable position would only add noise to the tracker.
     case skipTrackingNotNormal
     /// The timer ran faster than the camera, or the camera stopped.
@@ -19,13 +20,13 @@ public enum HVACPipelinePolicy {
     /// The order matters only for the counts the self test prints: the first reason that applies is reported.
     public static func decide(
         isDetectionRunning: Bool,
-        isPlacementAllowed: Bool,
+        isSamplingAllowed: Bool,
         activeRoomMatches: Bool,
         trackingIsNormal: Bool,
         frameIsNew: Bool
     ) -> HVACFrameDecision {
         if !activeRoomMatches { return .skipOtherRoom }
-        if !isPlacementAllowed { return .skipPlacementNotAllowed }
+        if !isSamplingAllowed { return .skipSamplingNotAllowed }
         if !trackingIsNormal { return .skipTrackingNotNormal }
         if !frameIsNew { return .skipNoNewFrame }
         if isDetectionRunning { return .skipBusy }

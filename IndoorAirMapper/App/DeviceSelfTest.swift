@@ -11,6 +11,7 @@
 //   rescanGuard     a room with an annotation is not scanned again, a new room is created instead
 //   rescan          a scanned room is scanned again in place: the old files go when the capture starts
 //   scanAgainLeave  "Scan Again" on the completion screen, then Cancel: nothing may be placed
+//   delayedCheck    a scan whose check could not run gets checked when the room is opened for placing
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //   hvac            one short scan, then 60 seconds of automatic HVAC detection (DeviceSelfTestHVAC.swift)
 //
@@ -45,7 +46,7 @@ final class DeviceSelfTest {
     static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
-        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, verifyLastScan, hvac
+        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, verifyLastScan, hvac
     }
 
     static let captureSeconds = 15.0
@@ -122,6 +123,7 @@ final class DeviceSelfTest {
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = false }
         let startedAt = Date()
+        printMarkerReadingsOfTheMonitor()
 
         let failure: String?
         do {
@@ -132,6 +134,7 @@ final class DeviceSelfTest {
             case .rescanGuard: try await runRescanGuard()
             case .rescan: try await runRescan()
             case .scanAgainLeave: try await runScanAgainLeave()
+            case .delayedCheck: try await runDelayedCheck()
             case .verifyLastScan: try await runVerifyLastScan()
             case .hvac: try await runHVAC()
             }
@@ -254,10 +257,11 @@ final class DeviceSelfTest {
     }
 
     /// Shows the scan flow for the room and starts the capture through the model.
-    private func startScan(of room: RoomRecord) async throws -> ScanFlowModel {
+    private func startScan(of room: RoomRecord, configure: (ScanFlowModel) -> Void = { _ in }) async throws -> ScanFlowModel {
         let sessionManager = environment.arSessionManager
         emit("roomCreated scanStatus=\(room.scanStatus.rawValue)")
         let model = ScanFlowModel(projectID: room.projectID, roomID: room.id, environment: environment)
+        configure(model)
         try await present(model)
 
         let frameBeforeStart = sessionManager.session.currentFrame?.timestamp
@@ -265,7 +269,9 @@ final class DeviceSelfTest {
         guard model.phase == .capturing else {
             throw SelfTestFailure("scan did not start, phase=\(SelfTestText.describe(model.phase))")
         }
-        emit("scanStartRequested activeRoomMatches=\(sessionManager.activeRoomID == room.id)")
+        emit("scanStartRequested activeRoomMatches=\(sessionManager.activeRoomID == room.id) "
+            + "placementAllowedDuringCapture=\(sessionManager.isPlacementAllowed) "
+            + "lockText=\"\(sessionManager.placementBlockMessage ?? "none")\"")
 
         let gotFrame = await wait(upTo: 10) {
             guard let timestamp = sessionManager.session.currentFrame?.timestamp else { return false }
@@ -280,10 +286,16 @@ final class DeviceSelfTest {
         return model
     }
 
-    func scanRoom(named name: String, in project: Project, captureSeconds: Double) async throws -> FinishedScan {
+    /// `configure` can set the DEBUG switches of the model before the capture starts.
+    func scanRoom(
+        named name: String,
+        in project: Project,
+        captureSeconds: Double,
+        configure: (ScanFlowModel) -> Void = { _ in }
+    ) async throws -> FinishedScan {
         let session = environment.arSessionManager.session
         let room = try await store.createRoom(projectID: project.id, name: name)
-        let model = try await startScan(of: room)
+        let model = try await startScan(of: room, configure: configure)
 
         if ProcessInfo.processInfo.arguments.contains(Self.shiftOriginArgument) {
             // Makes a lost coordinate frame visible on an iPad that nobody moves. Without this the
@@ -354,6 +366,10 @@ final class DeviceSelfTest {
             try await Task.sleep(for: .milliseconds(50))
         }
         let vertical = model.samplesDuringCapture.filter { $0.isOnVerticalSurface == true }.count
+        let candidate = environment.candidateRaycaster.candidateRaycast(normalizedImagePoint: CGPoint(x: 0.5, y: 0.5))
+        let stored = environment.raycaster.raycastFromScreenCenter()
+        emit("duringCapture candidateRaycastWorks=\((try? candidate.get()) != nil) placingRaycastRefused=\((try? stored.get()) == nil) "
+            + "hvacPipelineRunning=\(environment.hvacPipeline.isRunning)")
         emit("captureObserved seconds=\(Int(Date().timeIntervalSince(start))) distinctFrames=\(timestamps.count) "
             + "farthestCameraDistanceFromOrigin=\(SelfTestText.describe(farthest)) "
             + "alignmentSamples=\(model.samplesDuringCapture.count) onVerticalSurfaces=\(vertical)")

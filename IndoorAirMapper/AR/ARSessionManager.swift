@@ -51,6 +51,11 @@ final class ARSessionManager {
     @ObservationIgnored private var cameraReference: (time: TimeInterval, pose: simd_float4x4)?
     /// How far the marker was from the origin in the last reading, for diagnostics.
     @ObservationIgnored private(set) var lastMarkerDeviation: WorldFrameDeviation?
+    #if DEBUG
+    /// Called for every reading of the marker, with the state before the reading and what was
+    /// done about it. The device self test prints these, so the real noise of the marker is known.
+    @ObservationIgnored var onMarkerReading: ((WorldFrameDeviation, WorldFrameState, WorldFrameAction) -> Void)?
+    #endif
 
     /// Spec §8 check. False in the simulator and on iPads without LiDAR.
     static var isLiDARSupported: Bool {
@@ -89,8 +94,10 @@ final class ARSessionManager {
         )
     }
 
-    /// Whether a position may be determined for the scan alignment check. A placement block
-    /// does not count here, because the check is what decides about the block.
+    /// Whether a position may be determined for something that is not stored as the position of
+    /// an annotation: samples of the scan alignment check and observations of the HVAC pipeline.
+    /// Needs a running session, a held frame, and usable tracking. A placement lock does not
+    /// count here (see `PlacementPolicy.isSamplingAllowed`).
     func isSamplingAllowed(tracking: TrackingCondition) -> Bool {
         PlacementPolicy.isSamplingAllowed(tracking: tracking, frameState: worldFrameState, isSessionRunning: isRunning)
     }
@@ -106,7 +113,9 @@ final class ARSessionManager {
         removeFrameMarker()
         startFreshFrameIfNeeded()
         activeRoomID = roomID
-        placementBlockMessage = nil
+        // Nothing may be stored as a position while the room is being captured and until its
+        // scan has been checked. The alignment gate lifts or replaces this lock afterwards.
+        placementBlockMessage = ScanRules.placingOpensAfterScanMessage
         cameraReference = nil
         // RoomPlan starts the session itself, right after this call.
         isRunning = true
@@ -320,7 +329,11 @@ final class ARSessionManager {
         }
         lastMarkerDeviation = deviation
 
+        let stateBefore = worldFrameState
         let action = handle(.markerRead(deviation: deviation, cameraJumped: cameraJumped))
+        #if DEBUG
+        onMarkerReading?(deviation, stateBefore, action)
+        #endif
         if action == .correctOrigin {
             session.setWorldOrigin(relativeTransform: marker.transform)
             AppLog.ar.info("World origin was \(deviation.positionMeters, privacy: .public) m and \(deviation.yawDegrees, privacy: .public) degrees off the scan frame, put back")

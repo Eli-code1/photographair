@@ -4,14 +4,14 @@ import XCTest
 final class HVACPipelinePolicyTests: XCTestCase {
     private func decide(
         busy: Bool = false,
-        placementAllowed: Bool = true,
+        samplingAllowed: Bool = true,
         roomMatches: Bool = true,
         trackingNormal: Bool = true,
         frameIsNew: Bool = true
     ) -> HVACFrameDecision {
         HVACPipelinePolicy.decide(
             isDetectionRunning: busy,
-            isPlacementAllowed: placementAllowed,
+            isSamplingAllowed: samplingAllowed,
             activeRoomMatches: roomMatches,
             trackingIsNormal: trackingNormal,
             frameIsNew: frameIsNew
@@ -27,9 +27,9 @@ final class HVACPipelinePolicyTests: XCTestCase {
         XCTAssertEqual(decide(busy: true), .skipBusy)
     }
 
-    /// Observations from such frames would be in an unknown coordinate frame (AR session rule 6).
-    func testPlacementNotAllowedOrOtherRoomSkips() {
-        XCTAssertEqual(decide(placementAllowed: false), .skipPlacementNotAllowed)
+    /// Observations from such frames would be in an unknown coordinate frame (AR session rule 7).
+    func testSamplingNotAllowedOrOtherRoomSkips() {
+        XCTAssertEqual(decide(samplingAllowed: false), .skipSamplingNotAllowed)
         XCTAssertEqual(decide(roomMatches: false), .skipOtherRoom)
     }
 
@@ -43,7 +43,7 @@ final class HVACPipelinePolicyTests: XCTestCase {
 
     /// The room check comes first: a frame of another room is never "busy" or "limited", it is simply not ours.
     func testOtherRoomWinsOverOtherReasons() {
-        XCTAssertEqual(decide(busy: true, placementAllowed: false, roomMatches: false, trackingNormal: false), .skipOtherRoom)
+        XCTAssertEqual(decide(busy: true, samplingAllowed: false, roomMatches: false, trackingNormal: false), .skipOtherRoom)
     }
 
     // MARK: - Save schedule

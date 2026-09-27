@@ -38,7 +38,7 @@ final class ScanPlacementRulesTests: XCTestCase {
     }
 
     func testAnUncheckedScanBlocksUntilTheUserAcknowledges() {
-        XCTAssertEqual(ScanRules.placementBlockMessage(for: document(.insufficientData)), ScanRules.alignmentUncheckedMessage)
+        XCTAssertEqual(ScanRules.placementBlockMessage(for: document(.insufficientData)), ScanRules.alignmentUncheckedMessage(reason: nil))
         XCTAssertNil(ScanRules.placementBlockMessage(for: document(.insufficientData, acknowledgedUnchecked: true)))
     }
 
@@ -48,7 +48,7 @@ final class ScanPlacementRulesTests: XCTestCase {
 
     func testAScanWhoseFrameWasNotHeldBlocksLikeAnyUncheckedScan() {
         let unchecked = ScanAlignmentDocument.notChecked(roomID: UUID(), at: now, reason: .frameNotHeld)
-        XCTAssertEqual(ScanRules.placementBlockMessage(for: unchecked), ScanRules.alignmentUncheckedMessage)
+        XCTAssertEqual(ScanRules.placementBlockMessage(for: unchecked), ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld))
         XCTAssertFalse(unchecked.allowsPlacement)
     }
 
@@ -80,14 +80,159 @@ final class ScanPlacementRulesTests: XCTestCase {
                 + "Scan the room again, moving slowly for at least 15 seconds."
         )
         XCTAssertEqual(
-            ScanRules.alignmentUncheckedMessage,
+            ScanRules.alignmentUncheckedMessage(reason: nil),
             "The app could not check whether the room model lines up with the camera view, because too few walls were seen. "
                 + "Scan again and point the iPad at the walls, or continue and check positions in Review in 3D."
+        )
+        XCTAssertEqual(
+            ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld),
+            "The app could not check whether the room model lines up with the camera view, because tracking was interrupted "
+                + "at the end of the scan. Scan again, or continue and check positions in Review in 3D."
+        )
+        XCTAssertEqual(
+            ScanRules.alignmentUncheckedMessage(reason: .simulatedCapture),
+            "The app could not check whether the room model lines up with the camera view, because this capture was simulated."
+        )
+        XCTAssertEqual(ScanRules.placingOpensAfterScanMessage, "Placing opens when the scan is finished and checked.")
+        XCTAssertEqual(
+            ScanRules.replacesScanNote,
+            "This room already has a scan. The new scan replaces it as soon as the capture starts. "
+                + "If you cancel the new scan, the room will have no scan."
         )
         XCTAssertEqual(
             ScanRules.choiceNotSavedMessage,
             "The choice could not be saved, so placing stays locked. Free up storage space and try again."
         )
+    }
+
+    func testNoReasonClaimsSomethingThatIsNotTrueForIt() {
+        XCTAssertFalse(ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld).contains("too few walls"))
+        XCTAssertFalse(ScanRules.alignmentUncheckedMessage(reason: .simulatedCapture).contains("too few walls"))
+    }
+
+    // MARK: - Leaving the scan flow
+
+    func testLeavingBeforeAnythingWasScannedKeepsTheSessionOfTheRoom() {
+        // The room was scanned earlier and the session still holds its frame. Opening the scan
+        // flow and cancelling must leave it as it was, so annotation can go on.
+        XCTAssertFalse(ScanRules.releasesSessionWhenLeaving(
+            sessionHoldsThisRoom: true, flowProducedAScanThatWasNotAccepted: false, captureIsRunning: false
+        ))
+    }
+
+    func testLeavingAfterScanAgainReleasesTheSession() {
+        XCTAssertTrue(ScanRules.releasesSessionWhenLeaving(
+            sessionHoldsThisRoom: true, flowProducedAScanThatWasNotAccepted: true, captureIsRunning: false
+        ))
+    }
+
+    func testLeavingARunningCaptureReleasesTheSession() {
+        XCTAssertTrue(ScanRules.releasesSessionWhenLeaving(
+            sessionHoldsThisRoom: true, flowProducedAScanThatWasNotAccepted: false, captureIsRunning: true
+        ))
+    }
+
+    func testASessionOfAnotherRoomIsNeverReleased() {
+        for unaccepted in [true, false] {
+            XCTAssertFalse(ScanRules.releasesSessionWhenLeaving(
+                sessionHoldsThisRoom: false, flowProducedAScanThatWasNotAccepted: unaccepted, captureIsRunning: false
+            ))
+        }
+    }
+
+    // MARK: - Preparing a room for placing
+
+    private let held = WorldFrameState.held
+
+    func testARoomThatTheSessionDoesNotHoldLeavesTheLockAlone() {
+        for stored in [nil, document(.aligned), document(.suspect), ScanAlignmentDocument.notChecked(roomID: UUID(), at: now, reason: .frameNotHeld)] {
+            XCTAssertEqual(
+                ScanRules.placementPreparation(document: stored, sessionHoldsThisRoom: false, frameState: held),
+                .leaveLockUntouched
+            )
+        }
+    }
+
+    func testARoomWithoutADocumentIsLocked() {
+        XCTAssertEqual(
+            ScanRules.placementPreparation(document: nil, sessionHoldsThisRoom: true, frameState: held),
+            .setLock(message: ScanRules.alignmentMissingMessage)
+        )
+    }
+
+    func testAnAlignedRoomIsUnlocked() {
+        XCTAssertEqual(
+            ScanRules.placementPreparation(document: document(.aligned), sessionHoldsThisRoom: true, frameState: held),
+            .setLock(message: nil)
+        )
+    }
+
+    func testAScanThatWasNotCheckedIsCheckedOnceTheFrameIsHeld() {
+        let pending = ScanAlignmentDocument.notChecked(roomID: UUID(), at: now, reason: .frameNotHeld)
+        XCTAssertEqual(ScanRules.placementPreparation(document: pending, sessionHoldsThisRoom: true, frameState: held), .runCheck)
+        for state in [WorldFrameState.restoring, .lost, .notEstablished] {
+            XCTAssertEqual(
+                ScanRules.placementPreparation(document: pending, sessionHoldsThisRoom: true, frameState: state),
+                .setLock(message: ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld)),
+                "\(state)"
+            )
+        }
+    }
+
+    func testASimulatedCaptureIsNeverCheckedLater() {
+        let simulated = ScanAlignmentDocument.notChecked(roomID: UUID(), at: now, reason: .simulatedCapture)
+        XCTAssertEqual(
+            ScanRules.placementPreparation(document: simulated, sessionHoldsThisRoom: true, frameState: held),
+            .setLock(message: ScanRules.alignmentUncheckedMessage(reason: .simulatedCapture))
+        )
+    }
+
+    func testTheDelayedCheckReplacesTheDocumentWhenItCouldDecide() {
+        let roomID = UUID()
+        let pending = ScanAlignmentDocument.notChecked(roomID: roomID, at: now, reason: .frameNotHeld)
+        let later = now.addingTimeInterval(300)
+        for verdict in [ScanAlignmentVerdict.aligned, .suspect] {
+            let result = ScanAlignmentResult(sampleCount: 12, agreeingCount: 9, ignoredSampleCount: 30, medianDistanceMeters: 0.03, verdict: verdict)
+            let checked = ScanRules.documentAfterDelayedCheck(previous: pending, result: result, at: later)
+            XCTAssertEqual(checked.roomID, roomID)
+            XCTAssertEqual(checked.checkedAt, later)
+            XCTAssertEqual(checked.result, result)
+            XCTAssertNil(checked.notChecked)
+            XCTAssertFalse(checked.needsCheck)
+            XCTAssertFalse(checked.userOverride)
+            XCTAssertEqual(checked.allowsPlacement, verdict == .aligned)
+        }
+    }
+
+    func testADelayedCheckThatSawTooFewWallsStaysDue() {
+        var pending = ScanAlignmentDocument.notChecked(roomID: UUID(), at: now, reason: .frameNotHeld)
+        pending.acknowledgedUnchecked = true
+        let result = ScanAlignmentResult(sampleCount: 2, agreeingCount: 2, ignoredSampleCount: 40, medianDistanceMeters: 0.01, verdict: .insufficientData)
+
+        let after = ScanRules.documentAfterDelayedCheck(previous: pending, result: result, at: now.addingTimeInterval(300))
+
+        // Nothing was learned, so nothing changes: the check runs again next time, and what
+        // the user already chose stays.
+        XCTAssertEqual(after, pending)
+        XCTAssertTrue(after.needsCheck)
+    }
+
+    func testTheWholeDelayedCheckSequence() {
+        let roomID = UUID()
+        // 1. The scan ended with the frame not held.
+        let pending = ScanAlignmentDocument.notChecked(roomID: roomID, at: now, reason: .frameNotHeld)
+        XCTAssertNotNil(ScanRules.placementBlockMessage(for: pending))
+        // 2. The room is opened, the frame is still being restored: locked, no check.
+        XCTAssertEqual(
+            ScanRules.placementPreparation(document: pending, sessionHoldsThisRoom: true, frameState: .restoring),
+            .setLock(message: ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld))
+        )
+        // 3. The frame is held: the check runs.
+        XCTAssertEqual(ScanRules.placementPreparation(document: pending, sessionHoldsThisRoom: true, frameState: held), .runCheck)
+        let result = ScanAlignmentResult(sampleCount: 20, agreeingCount: 14, ignoredSampleCount: 29, medianDistanceMeters: 0.02, verdict: .aligned)
+        let checked = ScanRules.documentAfterDelayedCheck(previous: pending, result: result, at: now.addingTimeInterval(60))
+        // 4. With the new document placing is open, and the check is not due again.
+        XCTAssertEqual(ScanRules.placementPreparation(document: checked, sessionHoldsThisRoom: true, frameState: held), .setLock(message: nil))
     }
 
     // MARK: - A new scan of a room

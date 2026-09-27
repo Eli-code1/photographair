@@ -28,16 +28,13 @@ extension DeviceSelfTest {
             throw SelfTestFailure("scan did not complete, phase=\(SelfTestText.describe(scan.model.phase))")
         }
         emit("hvac scanComplete alignment=\(completion.verdict?.rawValue ?? "none") placementBlocked=\(completion.placementBlockMessage != nil)")
-        if completion.placementBlockMessage != nil {
-            // Placement stays blocked otherwise, and the pipeline would rightly skip every frame.
-            // This is the same choice a researcher can make on the completion screen.
-            let recorded = await scan.model.recordChoiceToContinue()
-            emit("hvac continueChosen recorded=\(recorded) placementAllowed=\(environment.arSessionManager.isPlacementAllowed)")
-        }
+        // Placing may stay locked (for example a suspect scan). The pipeline must keep gathering
+        // candidates anyway, through its own raycast entry point (docs/AR-SESSION-RULES.md rule 7).
         if !pipeline.isRunning {
             pipeline.resume(projectID: project.id, roomID: roomID)
         }
         emit("hvac pipelineRunning=\(pipeline.isRunning) placementAllowed=\(environment.arSessionManager.isPlacementAllowed) "
+            + "samplingAllowed=\(environment.arSessionManager.isSamplingAllowed(tracking: environment.arSessionManager.trackingCondition)) "
             + "activeRoomMatches=\(environment.arSessionManager.activeRoomID == roomID)")
 
         let baseline = pipeline.stats.framesAnalyzed
@@ -96,7 +93,7 @@ extension DeviceSelfTest {
 
     private static func describe(_ stats: HVACPipelineStats, trackedCount: Int?, stableCount: Int) -> String {
         "framesRead=\(stats.framesRead) framesAnalyzed=\(stats.framesAnalyzed) "
-            + "skippedBusy=\(stats.skipCount(.skipBusy)) skippedPlacementNotAllowed=\(stats.skipCount(.skipPlacementNotAllowed)) "
+            + "skippedBusy=\(stats.skipCount(.skipBusy)) skippedSamplingNotAllowed=\(stats.skipCount(.skipSamplingNotAllowed)) "
             + "skippedOtherRoom=\(stats.skipCount(.skipOtherRoom)) skippedTrackingNotNormal=\(stats.skipCount(.skipTrackingNotNormal)) "
             + "skippedNoNewFrame=\(stats.skipCount(.skipNoNewFrame)) droppedAfterDetection=\(stats.resultsDroppedAfterDetection) "
             + "rectanglesDetected=\(stats.rectanglesDetected) rectanglesWith4CornerHits=\(stats.rectanglesWithFourCornerHits) "

@@ -62,6 +62,8 @@ enum LaunchArgument {
     /// Owns the only ARSession in the app (spec §7).
     let arSessionManager: ARSessionManager
     let raycaster: any Raycasting
+    /// For the HVAC detection pipeline only (see docs/AR-SESSION-RULES.md).
+    let candidateRaycaster: any CandidateRaycasting
     let hvacPipeline: HVACDetectionPipeline
     // MARK: - End of Task 10 additions (properties)
 
@@ -92,13 +94,16 @@ enum LaunchArgument {
         // Creating the ARSession does not start the camera. It starts when a scan starts.
         let sessionManager = ARSessionManager()
         arSessionManager = sessionManager
-        raycaster = RaycastService(sessionManager: sessionManager)
+        let raycastService = RaycastService(sessionManager: sessionManager)
+        raycaster = raycastService
+        candidateRaycaster = raycastService
         // MARK: - End of Task 10 additions (initializer)
 
         // MARK: - Task 13 additions
-        // The pipeline reads the same session, raycaster, and store as every screen, so its
-        // candidates are in the frame of the scan and its file lands next to the room's other files.
-        hvacPipeline = HVACDetectionPipeline(sessionManager: sessionManager, raycaster: raycaster, store: projectStore)
+        // The pipeline reads the same session and store as every screen, so its candidates are in
+        // the frame of the scan and its file lands next to the room's other files. It raycasts only
+        // through `candidateRaycaster` (docs/AR-SESSION-RULES.md rule 7).
+        hvacPipeline = HVACDetectionPipeline(sessionManager: sessionManager, raycaster: candidateRaycaster, store: projectStore)
         hvacPipeline.diagnostics = diagnostics
         // Read on every start, so a flag switched off in Settings stops the next run.
         hvacPipeline.featureFlags = { [weak self] in self?.featureFlags ?? .defaults }

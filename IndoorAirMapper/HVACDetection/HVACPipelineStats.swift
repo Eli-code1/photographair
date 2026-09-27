@@ -8,7 +8,7 @@ struct HVACPipelineStats: Equatable {
     var framesRead = 0
     var framesAnalyzed = 0
     var skipped: [HVACFrameDecision: Int] = [:]
-    /// Analyzed frames whose results were dropped because placing was no longer allowed when they came back.
+    /// Analyzed frames whose results were dropped because positions could no longer be determined when they came back.
     var resultsDroppedAfterDetection = 0
     var rectanglesDetected = 0
     var rectanglesWithFourCornerHits = 0

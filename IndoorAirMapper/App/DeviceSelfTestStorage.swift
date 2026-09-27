@@ -156,29 +156,100 @@ extension DeviceSelfTest {
 
     /// "Scan Again" and then Cancel on the guidance screen. The session still holds the frame
     /// of the scan that was not accepted, so it must be released and nothing may be placed.
+    ///
+    /// The test needs a scan that leaves placing locked. Short scans are often turned, so up
+    /// to 5 short scans are made until one is not aligned. If all 5 line up, a sixth scan gets
+    /// the verdict "suspect" forced (DEBUG switch of the model). The output says which way it went.
     func runScanAgainLeave() async throws {
         let manager = environment.arSessionManager
         let project = try await makeProject()
-        let scan = try await scanRoom(named: "Scan Again Room", in: project, captureSeconds: Self.shortCaptureSeconds)
+        var locked: (scan: FinishedScan, completion: ScanFlowModel.ScanCompletion, how: String)?
+        for attempt in 1...6 {
+            let forced = attempt == 6
+            let scan = try await scanRoom(named: "Scan Again Room \(attempt)", in: project, captureSeconds: Self.shortCaptureSeconds) {
+                if forced {
+                    $0.debugForcedVerdict = .suspect
+                }
+            }
+            guard case .complete(let completion) = scan.model.phase else {
+                throw SelfTestFailure("scan \(attempt) did not complete")
+            }
+            emit("attempt=\(attempt) verdict=\(completion.verdict?.rawValue ?? "notSaved") forced=\(forced) "
+                + "placementLocked=\(completion.placementBlockMessage != nil)")
+            if completion.placementBlockMessage != nil {
+                locked = (scan, completion, forced ? "forcedVerdict" : "measuredVerdict")
+                break
+            }
+            scan.model.closeAfterCompletion()
+        }
+        guard let locked else {
+            throw SelfTestFailure("no scan left placing locked, not even the forced one")
+        }
+        let model = locked.scan.model
+        emit("lockedScan how=\(locked.how) verdict=\(locked.completion.verdict?.rawValue ?? "notSaved") "
+            + "placementAllowed=\(manager.isPlacementAllowed) lockText=\"\(SelfTestText.oneLine(manager.placementBlockMessage ?? "none"))\"")
+
+        model.scanAgain()
+        emit("afterScanAgain phase=\(SelfTestText.describe(model.phase)) placementLocked=\(manager.placementBlockMessage != nil) "
+            + "placementAllowed=\(manager.isPlacementAllowed) sessionHoldsRoom=\(manager.activeRoomID == model.roomID)")
+
+        model.cancel()
+        emit("afterLeavingFromGuidance phase=\(SelfTestText.describe(model.phase)) "
+            + "activeRoomReleased=\(manager.activeRoomID == nil) worldFrameState=\(manager.worldFrameState.rawValue) "
+            + "placementAllowed=\(manager.isPlacementAllowed)")
+        let stored = await gate.storedDocument(projectID: project.id, roomID: model.roomID)
+        emit("storedAlignment verdict=\(stored?.result.verdict.rawValue ?? "none") userOverride=\(stored.map { String($0.userOverride) } ?? "none") "
+            + "acknowledgedUnchecked=\(stored.map { String($0.acknowledgedUnchecked) } ?? "none")")
+
+        // The opposite case: a room whose scan was accepted keeps its session when the scan
+        // flow is only opened and left again.
+        let accepted = try await scanRoom(named: "Accepted Room", in: project, captureSeconds: Self.captureSeconds)
+        guard case .complete(let completion) = accepted.model.phase else {
+            throw SelfTestFailure("the accepted scan did not complete")
+        }
+        if completion.placementBlockMessage != nil {
+            _ = await accepted.model.recordChoiceToContinue()
+        }
+        let reopened = ScanFlowModel(projectID: project.id, roomID: accepted.model.roomID, environment: environment)
+        await reopened.prepare()
+        emit("reopenedScanFlow phase=\(SelfTestText.describe(reopened.phase)) replacesExistingScan=\(reopened.replacesExistingScan)")
+        reopened.cancel()
+        emit("afterCancelOfReopenedFlow sessionStillHoldsRoom=\(manager.activeRoomID == accepted.model.roomID) "
+            + "worldFrameState=\(manager.worldFrameState.rawValue) placementAllowed=\(manager.isPlacementAllowed)")
+    }
+
+    /// A scan whose check could not run when it ended (frame not held) is checked when the room
+    /// is opened for placing. The frame-not-held branch is forced with the DEBUG switch of the
+    /// model, because it cannot be produced on demand.
+    func runDelayedCheck() async throws {
+        let manager = environment.arSessionManager
+        let project = try await makeProject()
+        let scan = try await scanRoom(named: "Delayed Check Room", in: project, captureSeconds: Self.captureSeconds) {
+            $0.debugTreatsFrameAsNotHeld = true
+        }
         await reportResult(of: scan)
         guard case .complete(let completion) = scan.model.phase else {
             throw SelfTestFailure("the scan did not complete")
         }
-        emit("afterScan verdict=\(completion.verdict?.rawValue ?? "notSaved") placementLocked=\(completion.placementBlockMessage != nil) "
-            + "placementAllowed=\(manager.isPlacementAllowed)")
+        let roomID = scan.model.roomID
+        emit("afterScan verdict=\(completion.verdict?.rawValue ?? "notSaved") notChecked=\(completion.alignment?.notChecked?.rawValue ?? "no") "
+            + "placementLocked=\(completion.placementBlockMessage != nil) "
+            + "lockText=\"\(SelfTestText.oneLine(completion.placementBlockMessage ?? "none"))\"")
+        await reportStoredAlignment(projectID: project.id, roomID: roomID, label: "before")
 
-        scan.model.scanAgain()
-        emit("afterScanAgain phase=\(SelfTestText.describe(scan.model.phase)) "
-            + "placementLockKept=\((manager.placementBlockMessage != nil) == (completion.placementBlockMessage != nil)) "
-            + "placementAllowed=\(manager.isPlacementAllowed)")
+        // Another room must not change the lock of the room the session holds.
+        let other = try await store.createRoom(projectID: project.id, name: "Other Room")
+        let lockBefore = manager.placementBlockMessage
+        _ = await gate.prepareForPlacement(projectID: project.id, roomID: other.id)
+        emit("prepareForOtherRoom lockUnchanged=\(manager.placementBlockMessage == lockBefore)")
 
-        scan.model.cancel()
-        emit("afterLeavingFromGuidance phase=\(SelfTestText.describe(scan.model.phase)) "
-            + "activeRoomReleased=\(manager.activeRoomID == nil) worldFrameState=\(manager.worldFrameState.rawValue) "
-            + "placementAllowed=\(manager.isPlacementAllowed)")
-        let stored = await gate.storedDocument(projectID: project.id, roomID: scan.model.roomID)
-        emit("storedAlignment verdict=\(stored?.result.verdict.rawValue ?? "none") userOverride=\(stored.map { String($0.userOverride) } ?? "none") "
-            + "acknowledgedUnchecked=\(stored.map { String($0.acknowledgedUnchecked) } ?? "none")")
+        // What the annotation screen does when it opens the room.
+        manager.runAnnotationConfiguration()
+        let held = await manager.waitForWorldFrame()
+        emit("frameRestored held=\(held) worldFrameState=\(manager.worldFrameState.rawValue)")
+        let message = await gate.prepareForPlacement(projectID: project.id, roomID: roomID)
+        emit("prepareForPlacement lockText=\"\(SelfTestText.oneLine(message ?? "none"))\" placementAllowed=\(manager.isPlacementAllowed)")
+        await reportStoredAlignment(projectID: project.id, roomID: roomID, label: "after")
     }
 
     // MARK: - Reading the last scan back
@@ -210,14 +281,14 @@ extension DeviceSelfTest {
         await reportCapturedRoomFile(projectID: newest.project.id, roomID: newest.room.id)
     }
 
-    private func reportStoredAlignment(projectID: UUID, roomID: UUID) async {
+    func reportStoredAlignment(projectID: UUID, roomID: UUID, label: String = "onDisk") async {
         guard let url = await store.artifactURL(.scanAlignment, projectID: projectID, roomID: roomID),
               let data = try? Data(contentsOf: url),
               let document = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data) else {
-            emit("storedAlignment unreadable")
+            emit("storedAlignment when=\(label) unreadable")
             return
         }
-        emit("storedAlignment schemaVersion=\(document.schemaVersion) roomMatches=\(document.roomID == roomID) "
+        emit("storedAlignment when=\(label) schemaVersion=\(document.schemaVersion) roomMatches=\(document.roomID == roomID) "
             + "verdict=\(document.result.verdict.rawValue) agreeing=\(document.result.agreeingCount)/\(document.result.sampleCount) "
             + "ignoredSamples=\(document.result.ignoredSampleCount) userOverride=\(document.userOverride) "
             + "acknowledgedUnchecked=\(document.acknowledgedUnchecked) notChecked=\(document.notChecked?.rawValue ?? "no") "

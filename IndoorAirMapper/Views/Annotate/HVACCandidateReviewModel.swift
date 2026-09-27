@@ -32,6 +32,7 @@ final class HVACCandidateReviewModel {
     @ObservationIgnored private let pipeline: HVACDetectionPipeline
     @ObservationIgnored private let diagnostics: DiagnosticsModel
     @ObservationIgnored private let editor: AnnotationEditor
+    @ObservationIgnored private let gate: ScanAlignmentGate
 
     /// Pass the editor of a screen that is open for the same room at the same time (AnnotateView).
     /// Two editors for one room would each keep their own copy of the annotations, and the next
@@ -43,6 +44,11 @@ final class HVACCandidateReviewModel {
         pipeline = environment.hvacPipeline
         diagnostics = environment.diagnostics
         self.editor = editor ?? AnnotationEditor(store: environment.projectStore, projectID: projectID, roomID: roomID)
+        gate = ScanAlignmentGate(
+            store: environment.projectStore,
+            sessionManager: environment.arSessionManager,
+            sampler: RaycastService(sessionManager: environment.arSessionManager)
+        )
     }
 
     /// Set when detection stopped after an error in this room during this session.
@@ -120,15 +126,14 @@ final class HVACCandidateReviewModel {
         list = HVACCandidateListBuilder.build(candidates: remaining, context: spatialContext)
     }
 
-    /// Nil when there is no readable document for this room, which never allows placing.
+    /// Rule 5 of docs/AR-SESSION-RULES.md: `prepareForPlacement` runs a pending alignment check
+    /// if this session can, and sets the session's placement lock. The stored document then
+    /// decides Confirm. Nil when there is no readable document for this room, which never allows placing.
     private func loadAlignment() async -> ScanAlignmentDocument? {
         #if DEBUG
         if let seeded = HVACCandidateSeeder.alignmentDocuments[roomID] { return seeded }
         #endif
-        guard let url = await store.artifactURL(.scanAlignment, projectID: projectID, roomID: roomID),
-              let data = try? Data(contentsOf: url),
-              let document = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data),
-              document.roomID == roomID else { return nil }
-        return document
+        await gate.prepareForPlacement(projectID: projectID, roomID: roomID)
+        return await gate.storedDocument(projectID: projectID, roomID: roomID)
     }
 }
