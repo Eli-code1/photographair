@@ -65,13 +65,13 @@ public protocol RoomModelExporting: Sendable {
 /// Text of the "Export 3D Models Only" screen.
 public enum RoomModelExportText {
     public static let buttonTitle = "Export 3D Models Only"
-    public static let explanation = "One .usdz file per room, and no data files. "
-        + "Each file holds the shape of the room only. Samplers, vents, photos, and notes are in the full export."
+    public static let explanation = "One .usdz file per room with the shape of the room only, "
+        + "without samplers, vents, photos, notes, or data files."
 
     public static let annotatedButtonTitle = "Export 3D Models With Samplers and Vents"
-    public static let annotatedExplanation = "One .usdz file per room, and no data files. "
-        + "Each file holds the room with its samplers, vents, reference points, and measurements at their recorded positions. "
-        + "The room is drawn from the scan as flat walls and boxes. The bodies of samplers are illustrations."
+    public static let annotatedExplanation = "One .usdz file per room with the room and its samplers, vents, "
+        + "reference points, and measurements at their recorded positions; "
+        + "the shapes of samplers and furniture are illustrations."
 
     /// "2 room models. No model yet: Hallway, Office"
     public static func summary(fileCount: Int, roomsWithoutModel: [String]) -> String {
@@ -81,52 +81,27 @@ public enum RoomModelExportText {
     }
 }
 
-/// Copies the room models of a project into one folder, as plain .usdz files (the file RoomPlan
-/// wrote for each scan, byte for byte). Nothing else is written: no ZIP, no JSON, no photos.
-///
-/// The files are built in a private folder under the temporary directory and moved into
-/// `outputDirectory` only when all of them are complete, so a failed export never leaves half a
-/// set behind and never removes the set of an earlier export. The project itself is only read.
+/// Copies the room models of a project out as plain .usdz files (the file RoomPlan wrote for
+/// each scan, byte for byte). Nothing else is written: no ZIP, no JSON, no photos.
 public struct RoomModelExportService: RoomModelExporting {
     static let stagingFolderPrefix = "IndoorAirMapperModels-"
-    static let folderSuffix = "-3D-models"
-    static let fileExtension = "usdz"
+    static let job = RoomModelExportJob(stagingFolderPrefix: stagingFolderPrefix, folderSuffix: "-3D-models", fileSuffix: "", title: "Model export")
 
     private let store: any ProjectStoring
     private let outputDirectory: URL
+    private let now: @Sendable () -> Date
 
-    public init(store: any ProjectStoring, outputDirectory: URL) {
+    /// `now` is the clock. Tests set it to make an export old.
+    public init(store: any ProjectStoring, outputDirectory: URL, now: @escaping @Sendable () -> Date = { Date() }) {
         self.store = store
         self.outputDirectory = outputDirectory
+        self.now = now
     }
 
     public func exportModels(projectID: UUID) async throws -> RoomModelExportResult {
-        let project: Project
-        let rooms: [RoomRecord]
-        do {
-            project = try await store.loadProject(id: projectID)
-            rooms = try await store.roomSummaries(projectID: projectID).map(\.room)
-        } catch {
-            AppLog.export.error("Model export could not read project: \(String(describing: error), privacy: .public)")
-            throw RoomModelExportError.projectUnreadable
-        }
-
-        let archiveBaseName = ExportNaming.archiveBaseName(projectName: project.name)
-        let projectPart = String(archiveBaseName.dropFirst(ExportNaming.archivePrefix.count))
-        let roomParts = ExportNaming.roomFolderNames(for: rooms)
-        let folderName = archiveBaseName + Self.folderSuffix
-
-        let staging = FileManager.default.temporaryDirectory.appendingPathComponent(Self.stagingFolderPrefix + UUID().uuidString, isDirectory: true)
-        let stagedFolder = staging.appendingPathComponent(folderName, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: staging) }
-
-        var staged: [(room: RoomRecord, fileName: String, bytes: Int)] = []
-        var roomsWithoutModel: [String] = []
-        for room in rooms {
-            guard let source = await store.artifactURL(.usdz, projectID: projectID, roomID: room.id) else {
-                roomsWithoutModel.append(room.name)
-                continue
-            }
+        let store = self.store
+        return try await RoomModelExportDriver.export(projectID: projectID, store: store, outputDirectory: outputDirectory, job: Self.job, now: now()) { room in
+            guard let source = await store.artifactURL(.usdz, projectID: projectID, roomID: room.id) else { return nil }
             // A plain read, not a memory map: the app may replace the file while this runs, and a
             // plain read gets a complete old or new file or fails.
             guard let data = try? Data(contentsOf: source, options: []) else {
@@ -134,56 +109,7 @@ public struct RoomModelExportService: RoomModelExporting {
                 throw RoomModelExportError.copyFailed(roomName: room.name)
             }
             // An empty file is not a model. RoomPlan can leave one behind when its export fails.
-            guard !data.isEmpty else {
-                roomsWithoutModel.append(room.name)
-                continue
-            }
-            let roomPart = roomParts[room.id] ?? ExportNaming.fallbackRoomFolder
-            let fileName = "\(projectPart)-\(roomPart).\(Self.fileExtension)"
-            do {
-                try FileManager.default.createDirectory(at: stagedFolder, withIntermediateDirectories: true)
-                try data.write(to: stagedFolder.appendingPathComponent(fileName))
-            } catch {
-                AppLog.export.error("Room \(room.id.uuidString, privacy: .public): model could not be staged: \(String(describing: error), privacy: .public)")
-                throw RoomModelExportError.copyFailed(roomName: room.name)
-            }
-            staged.append((room, fileName, data.count))
+            return data.isEmpty ? nil : data
         }
-
-        guard !staged.isEmpty else {
-            throw RoomModelExportError.noModels(roomCount: rooms.count)
-        }
-
-        let folder = try RoomModelExportFolder.publish(stagedFolder, named: folderName, into: outputDirectory, failureRoomName: staged[0].room.name)
-        AppLog.export.info("Exported \(staged.count, privacy: .public) room models, \(roomsWithoutModel.count, privacy: .public) rooms without a model")
-        return RoomModelExportResult(
-            folderURL: folder,
-            files: staged.map {
-                RoomModelFile(roomID: $0.room.id, roomName: $0.room.name, fileName: $0.fileName, url: folder.appendingPathComponent($0.fileName), bytes: $0.bytes)
-            },
-            roomsWithoutModel: roomsWithoutModel
-        )
-    }
-
-}
-
-/// The last step of both 3D exports.
-enum RoomModelExportFolder {
-    /// Puts the finished folder in place of the one from an earlier export of the same project.
-    /// The earlier folder is removed only now, when the new one is complete.
-    static func publish(_ stagedFolder: URL, named folderName: String, into outputDirectory: URL, failureRoomName: String) throws -> URL {
-        let destination = outputDirectory.appendingPathComponent(folderName, isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: destination.path) {
-                _ = try FileManager.default.replaceItemAt(destination, withItemAt: stagedFolder)
-            } else {
-                try FileManager.default.moveItem(at: stagedFolder, to: destination)
-            }
-        } catch {
-            AppLog.export.error("Moving the room models into the output folder failed: \(String(describing: error), privacy: .public)")
-            throw RoomModelExportError.copyFailed(roomName: failureRoomName)
-        }
-        return destination
     }
 }
