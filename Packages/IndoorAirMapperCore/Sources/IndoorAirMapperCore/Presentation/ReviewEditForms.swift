@@ -83,9 +83,7 @@ public struct ReviewHVACForm: Equatable, Sendable {
         var updated = size.applied(to: hvac)
         updated.type = type
         // A vent that is not a supply has no direction (spec §41), also when it was one a moment ago.
-        let values = (asksDirection ? direction.storedValues : .none).forType(type)
-        updated.dischargePattern = values.dischargePattern
-        updated.direction = values.direction
+        (asksDirection ? direction.storedValues : .none).forType(type).apply(to: &updated)
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
         return updated

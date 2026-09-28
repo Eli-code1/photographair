@@ -38,6 +38,7 @@ extension AnnotateModel {
                 now: Date(),
                 dischargePattern: blowing.dischargePattern,
                 direction: blowing.direction,
+                blowsBothWays: blowing.blowsBothWays,
                 notes: pending.notes
             )
         }

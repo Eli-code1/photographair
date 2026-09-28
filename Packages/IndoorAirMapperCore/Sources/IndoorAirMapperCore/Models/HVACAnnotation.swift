@@ -53,6 +53,10 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
     public var typeSuggestion: VentTypeSuggestionRecord?
     /// Whether the size was measured by the app or set by a person. Optional, so old files still decode.
     public var sizeSource: VentSizeSource?
+    /// True for a supply that blows to two opposite sides ("To two sides"): `direction` holds the
+    /// picked side and the air also leaves the opposite way (`VentDischargeDirections`). Nil, and
+    /// left out of files, otherwise; older files read as before.
+    public var blowsBothWays: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -76,7 +80,8 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         pressurePascals: Double? = nil,
         referencePhotoID: UUID? = nil,
         typeSuggestion: VentTypeSuggestionRecord? = nil,
-        sizeSource: VentSizeSource? = nil
+        sizeSource: VentSizeSource? = nil,
+        blowsBothWays: Bool? = nil
     ) {
         self.id = id
         self.type = type
@@ -100,6 +105,7 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         self.referencePhotoID = referencePhotoID
         self.typeSuggestion = typeSuggestion
         self.sizeSource = sizeSource
+        self.blowsBothWays = blowsBothWays
     }
 
     /// Width times height when both exist.

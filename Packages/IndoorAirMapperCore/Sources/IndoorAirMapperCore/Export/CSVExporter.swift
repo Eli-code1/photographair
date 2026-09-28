@@ -4,7 +4,7 @@ import Foundation
 /// fields quoted when they contain a comma, quote, or line break, quotes doubled.
 public enum CSVExporter {
     public static let samplerHeader = "room_id,sampler_id,sampler_type,x_m,y_m,z_m,height_above_floor_m,notes"
-    public static let hvacHeader = "room_id,hvac_id,type,x_m,y_m,z_m,width_m,height_m,detection_method,user_confirmed"
+    public static let hvacHeader = "room_id,hvac_id,type,x_m,y_m,z_m,width_m,height_m,detection_method,user_confirmed,blows_both_ways"
 
     private static let lineEnding = "\r\n"
 
@@ -61,7 +61,9 @@ public enum CSVExporter {
                 number(annotation.widthMeters),
                 number(annotation.heightMeters),
                 escape(annotation.detectionMethod.rawValue),
-                annotation.userConfirmed ? "true" : "false"
+                annotation.userConfirmed ? "true" : "false",
+                // Added last, so scripts that read the older columns by number keep working.
+                annotation.blowsBothWays == true ? "true" : "false"
             ]
         }
         return document(header: hvacHeader, rows: rows)

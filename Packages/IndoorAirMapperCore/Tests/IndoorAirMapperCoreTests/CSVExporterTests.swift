@@ -65,7 +65,7 @@ final class CSVExporterTests: XCTestCase {
 
     func testHeadersAreTheSpecColumnListsJoinedWithCommas() {
         let samplerColumns = ["room_id", "sampler_id", "sampler_type", "x_m", "y_m", "z_m", "height_above_floor_m", "notes"]
-        let hvacColumns = ["room_id", "hvac_id", "type", "x_m", "y_m", "z_m", "width_m", "height_m", "detection_method", "user_confirmed"]
+        let hvacColumns = ["room_id", "hvac_id", "type", "x_m", "y_m", "z_m", "width_m", "height_m", "detection_method", "user_confirmed", "blows_both_ways"]
         XCTAssertEqual(CSVExporter.samplerHeader, samplerColumns.joined(separator: ","))
         XCTAssertEqual(CSVExporter.hvacHeader, hvacColumns.joined(separator: ","))
     }
@@ -164,17 +164,17 @@ final class CSVExporterTests: XCTestCase {
     func testConfirmedAutomaticReturnRow() throws {
         let csv = CSVExporter.hvacCSV(roomID: roomID, hvac: [try hvac()])
         let fields = records(csv)[1].components(separatedBy: ",")
-        XCTAssertEqual(fields.count, 10)
+        XCTAssertEqual(fields.count, 11)
         XCTAssertEqual(fields, [
             roomID, "5B0D8E3C-1111-4222-8333-444455556666", "returnAir",
-            "1.5000", "2.7000", "-0.2500", "0.6000", "0.6000", "visionAutomatic", "true"
+            "1.5000", "2.7000", "-0.2500", "0.6000", "0.6000", "visionAutomatic", "true", "false"
         ])
     }
 
-    func testUnconfirmedManualHVACWithoutSizeKeepsTenColumns() throws {
+    func testUnconfirmedManualHVACWithoutSizeKeepsElevenColumns() throws {
         let csv = CSVExporter.hvacCSV(roomID: roomID, hvac: [try hvac(type: .supply, detection: .manual, confirmed: false, width: nil, height: nil)])
         let fields = records(csv)[1].components(separatedBy: ",")
-        XCTAssertEqual(fields.count, 10)
+        XCTAssertEqual(fields.count, 11)
         XCTAssertEqual(fields[2], "supply")
         XCTAssertEqual(fields[6], "")
         XCTAssertEqual(fields[7], "")
