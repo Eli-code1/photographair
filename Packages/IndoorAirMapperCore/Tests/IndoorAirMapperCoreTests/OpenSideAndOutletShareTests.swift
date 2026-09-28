@@ -7,55 +7,26 @@ import simd
 /// drift carries it through the room, and every return and exhaust it can reach gets its share.
 final class OpenSideAndOutletShareTests: XCTestCase {
     private let estimator = QualitativeAirflowEstimator()
-    private static let height: Float = 2.5
 
-    // MARK: A room shaped like the owner's
+    // MARK: A room shaped like the owner's (see AlcoveTestRoom)
 
-    // Seen from above: the main room spans x -3...2.2 and z 0...3.9. The alcove spans x 0.3...2.2 and z -1.2...0,
-    // closed at the back (z -1.2), at the left (x 0.3), and at the right (x 2.2, the main room's right wall),
-    // open to the main room at z 0. A desk on legs fills the alcove against its back wall.
-
-    private static let deskCenter = SIMD3<Float>(1.25, 0.38, -0.75)
-    private static let deskSize = SIMD3<Float>(1.88, 0.76, 0.88)
-    private static var deskFront: Float { deskCenter.z + deskSize.z / 2 }
+    private static let height: Float = AlcoveTestRoom.height
+    private static let deskCenter = AlcoveTestRoom.deskCenter
+    private static let deskSize = AlcoveTestRoom.deskSize
+    private static var deskFront: Float { AlcoveTestRoom.deskFront }
 
     private func wall(_ a: SIMD2<Float>, _ b: SIMD2<Float>, height: Float = height) throws -> RoomSurface {
-        let middle = (a + b) / 2
-        let along = b - a
-        let yaw = atan2(along.x, along.y) + .pi / 2
-        return try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(middle.x, height / 2, middle.y), width: simd_length(along), height: height, yaw: yaw)
+        try AlcoveTestRoom.wall(a, b, height: height)
     }
 
-    private func floor(minimum: SIMD2<Float>, maximum: SIMD2<Float>) throws -> RoomSurface {
-        var matrix = simd_float4x4(simd_quatf(angle: -.pi / 2, axis: SIMD3(1, 0, 0)))
-        let center = (minimum + maximum) / 2
-        matrix.columns.3 = SIMD4(center.x, 0, center.y, 1)
-        let size = maximum - minimum
-        return RoomSurface(kind: .floor, transform: try SpatialTransform(validating: matrix), dimensions: CodableVector3(x: size.x, y: size.y, z: 0))
-    }
+    private func alcoveRoom() throws -> RoomGeometry { try AlcoveTestRoom.geometry() }
 
-    private func alcoveRoom() throws -> RoomGeometry {
-        let outline: [SIMD2<Float>] = [SIMD2(-3, 0), SIMD2(0.3, 0), SIMD2(0.3, -1.2), SIMD2(2.2, -1.2), SIMD2(2.2, 3.9), SIMD2(-3, 3.9)]
-        var surfaces = try zip(outline, outline.dropFirst() + [outline[0]]).map { try wall($0, $1) }
-        surfaces.append(try floor(minimum: SIMD2(-3, -1.2), maximum: SIMD2(2.2, 3.9)))
-        let desk = try AirflowTestRooms.object("table", center: Self.deskCenter, size: Self.deskSize)
-        let chair = try AirflowTestRooms.object("chair", center: SIMD3(1.6, 0.45, 0.35), size: SIMD3(0.6, 0.9, 0.6))
-        return RoomGeometry(source: .fixture, surfaces: surfaces, objects: [desk, chair], capturedAt: AirflowTestRooms.date)
-    }
-
-    private func register(at position: SIMD3<Float> = SIMD3(1.9, 0.013, -0.9)) throws -> HVACAnnotation {
-        var vent = try AirflowTestRooms.vent(.supply, at: position, pattern: .unknown, surfaceNormal: SIMD3(0, 1, 0))
-        vent.widthMeters = 0.42
-        vent.heightMeters = 0.11
-        return vent
+    private func register(at position: SIMD3<Float> = AlcoveTestRoom.registerPosition) throws -> HVACAnnotation {
+        try AlcoveTestRoom.register(at: position)
     }
 
     private func alcoveVents() throws -> (supply: HVACAnnotation, returnVent: HVACAnnotation, exhaust: HVACAnnotation) {
-        (
-            try register(),
-            try AirflowTestRooms.vent(.returnAir, at: SIMD3(1.2, 2.06, -1.19), surfaceNormal: SIMD3(0, 0, 1)),
-            try AirflowTestRooms.vent(.exhaust, at: SIMD3(-1.6, 1.92, 3.89), surfaceNormal: SIMD3(0, 0, -1))
-        )
+        try AlcoveTestRoom.vents()
     }
 
     private func estimate(_ geometry: RoomGeometry, _ hvac: [HVACAnnotation], detail: AirflowDetail) throws -> AirflowEstimate {
