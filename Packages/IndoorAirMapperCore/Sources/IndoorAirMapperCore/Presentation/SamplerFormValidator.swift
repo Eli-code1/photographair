@@ -56,6 +56,16 @@ public enum SamplerTypeChoice: String, CaseIterable, Sendable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// What to store for a type typed into the "Other" field: trimmed, and a typed name that
+    /// equals a known type (case and spaces ignored) becomes that known type. Only called when
+    /// saving, so the field keeps exactly what is being typed.
+    public static func storedValue(forTyped typed: String?) -> String? {
+        let trimmed = typed?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmed.isEmpty else { return nil }
+        let key = trimmed.lowercased().filter { !$0.isWhitespace }
+        return allCases.first { $0.rawValue.lowercased() == key }?.rawValue ?? trimmed
+    }
+
     /// The text for the "Other" field when a stored type is shown.
     public func otherText(from samplerType: String?) -> String {
         self == .other ? (samplerType ?? "") : ""

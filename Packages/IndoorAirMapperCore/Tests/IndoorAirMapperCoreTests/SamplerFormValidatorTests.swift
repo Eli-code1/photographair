@@ -45,6 +45,15 @@ final class SamplerFormValidatorTests: XCTestCase {
         XCTAssertEqual(SamplerFormValues.newPlacement().samplerType, "AerosolSense")
     }
 
+    /// The "Other" field keeps what is typed, spaces included; it is cleaned only when saved.
+    func testTypedSamplerTypeIsCleanedOnlyWhenStored() {
+        XCTAssertEqual(SamplerTypeChoice.storedValue(forTyped: "  SASS 3100 "), "SASS 3100")
+        XCTAssertEqual(SamplerTypeChoice.storedValue(forTyped: " apollo "), "Apollo")
+        XCTAssertEqual(SamplerTypeChoice.storedValue(forTyped: "aerosol sense"), "AerosolSense")
+        XCTAssertNil(SamplerTypeChoice.storedValue(forTyped: "   "))
+        XCTAssertNil(SamplerTypeChoice.storedValue(forTyped: nil))
+    }
+
     func testSamplerTypeChoiceMapsStoredTypes() {
         XCTAssertEqual(SamplerTypeChoice(samplerType: "AerosolSense"), .aerosolSense)
         XCTAssertEqual(SamplerTypeChoice(samplerType: "Apollo"), .apollo)

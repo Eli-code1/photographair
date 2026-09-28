@@ -43,8 +43,9 @@ public enum AnnotateToolbarPolicy {
             // stored without a camera pose (`recordsCameraPose`).
             return state.isRoomActive && state.hasCameraFrame
         case .hvacCandidates:
-            // Reviewing candidates only reads and confirms what the detector already found.
-            return state.automaticHVACDetectionEnabled
+            // Confirming a candidate stores a vent position, so in live AR it needs the verified
+            // frame like the placing tools.
+            return state.automaticHVACDetectionEnabled && state.isFrameVerified
         }
     }
 

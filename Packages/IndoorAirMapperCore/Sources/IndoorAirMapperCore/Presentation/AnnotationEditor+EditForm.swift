@@ -14,7 +14,7 @@ extension AnnotationEditor {
                 let otherIDs = annotations.samplers.enumerated().filter { $0.offset != index }.map(\.element.samplerID)
                 try Self.validateBlocking(values: values, existingSamplerIDs: otherIDs)
                 sampler.samplerID = values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines)
-                sampler.samplerType = Self.nilIfBlank(values.samplerType)
+                sampler.samplerType = SamplerTypeChoice.storedValue(forTyped: values.samplerType)
                 sampler.cartridgeID = Self.nilIfBlank(values.cartridgeID)
                 sampler.notes = Self.nilIfBlank(values.notes)
             }
