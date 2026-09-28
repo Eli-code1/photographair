@@ -114,4 +114,13 @@ final class ExportReadmeTextTests: XCTestCase {
             XCTAssertTrue(readme.contains(kind.rawValue), "README does not explain \(kind.rawValue)")
         }
     }
+
+    func testExplainsTheWallDirectionsOfTheScanCheck() {
+        let flowed = readme.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        for key in ["result.directions", "facingDegrees"] {
+            XCTAssertTrue(flowed.contains(key), "README does not explain \(key)")
+        }
+        XCTAssertTrue(flowed.contains("Walls that face each other are two directions."))
+        XCTAssertTrue(flowed.contains("Counted as what was seen during the scan"))
+    }
 }

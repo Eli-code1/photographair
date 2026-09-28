@@ -93,7 +93,7 @@ A room that the project lists but whose own file cannot be read is left out of `
 
 `captured-room-data.json` is RoomPlan's raw capture data. Saving it fails on some iPads with an error from Apple's own encoder. The app logs that and goes on, and the file is then absent.
 
-Before the ZIP is offered, the app opens it again and checks it. The check also compares `manifest.json` with the archive: the counts of samplers, vents, and photos of every room, the size of every file it lists, and that it lists every file of a room folder and no file that is not there. Every JSON file that the app writes must have `schemaVersion` 1. So what `manifest.json` says can be relied on. A photo that `annotations.json` lists but whose file is missing makes the whole export fail, with a message that names the photo. Only paths inside `photos/` are copied. From `training/` only plain files directly in the folder are copied.
+Before the ZIP is offered, the app opens it again and checks it. The check also compares `manifest.json` with the archive: the counts of samplers, vents, and photos of every room, the size of every file it lists, and that it lists every file of a room folder and no file that is not there. Every JSON file that the app writes must have `schemaVersion` 1. So what `manifest.json` says can be relied on. A photo that `annotations.json` lists but whose file is missing makes the whole export fail, with a message that names the photo. Only paths inside `photos/` are copied. From `training/` only plain files directly in the folder are copied, and only pairs of a picture and the `.json` of the same name. A picture without its `.json`, or a `.json` without its picture, is what a save that was stopped halfway left behind. It is not exported and stays on the iPad.
 
 ## Files at the top
 
@@ -384,13 +384,14 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 |---|---|
 | `verdict` | `"aligned"`: the room model and the positions line up. `"suspect"`: they do not. `"insufficientData"`: nothing can be said. |
 | `reason` | Present when the verdict is not aligned. `"wallsDoNotMatch"`: the room model is turned or shifted sideways. `"floorHeightDoesNotMatch"`: it is shifted up or down. `"tooFewWallSamples"`, `"tooFewFloorSamples"`: too little was measured. `"tooFewWallDirections"`: walls of one direction only were seen, and a shift along them cannot be seen on them. `"noDepthData"`: the camera frames had no depth. `"noFloorInModel"`: the room model has nothing to take the height of the floor from. |
-| `sampleCount` | Positions on walls that were compared. |
+| `sampleCount` | Positions on walls that were compared, counted as what was seen. See "How positions are counted" below. |
 | `agreeingCount` | How many of them lie on a wall, door, window, or opening of the room model. |
+| `directions` | One entry for every way that walls face and that was judged. See "Wall directions" below. An empty list in a file of an earlier version, and when no direction could be judged. |
 | `medianDistanceMeters` | The median distance of the compared positions from the room model. Present when something could be compared. |
 | `wallDirectionCount` | Directions of walls that had enough positions to be judged. |
 | `floorSampleCount` | Positions on the floor that were used for the height of the floor. |
 | `floorOffsetMeters` | How far the floor that the camera found is from the floor of the room model. Present when it could be compared. |
-| `ignoredSampleCount` | Positions that were used for neither test: on ceilings, table tops, or sloped surfaces, or without a usable normal. |
+| `ignoredSampleCount` | Positions that were used for neither test: on ceilings, table tops, or sloped surfaces, or without a usable normal. Never negative. A file of an earlier version can have a negative number here. Read that as "not recorded". |
 | `furnitureSampleCount` | Positions on furniture of the room model. They count neither for nor against. |
 | `facingNoWallCount` | Positions on upright surfaces that face no wall of the room model: corners, chair backs, people. They are not counted as positions on walls. |
 | `depthSampleCount` | Positions that the depth sensor measured. Only these are used. |
@@ -398,6 +399,18 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 | `ruleVersion` | The version of the rule that gave the verdict. `1` for a file that does not say. |
 
 A file written by an earlier version of the app has fewer keys in `result`. Read a missing count as "not recorded".
+
+**Wall directions.** An entry of `directions` has three keys.
+
+| Key | Meaning |
+|---|---|
+| `facingDegrees` | The way the walls face on the floor plan, into the room, from 0 up to 360 degrees. 0 is along +X, 90 is along +Z. |
+| `sampleCount` | Positions on walls of this direction that were compared. |
+| `agreeingCount` | How many of them lie on their walls. |
+
+Walls that face each other are two directions, 180 degrees apart. What lies in front of one wall says nothing about the wall across the room, so each is judged on its own. The share of a direction is `agreeingCount` divided by `sampleCount`. A room model that is shifted along one pair of walls shows as a low share in the directions across that shift, while the other directions can still be high.
+
+**How positions are counted.** During a long scan the app takes far more positions than it keeps. It keeps a thinned set that is spread over the whole time of the scan, and every kept position stands for the ones that were left out. The counts in `result` are counts of what was seen, not of what was kept, so they can be in the thousands after a long scan. Shares are taken from these counts.
 
 A suspect verdict with `userOverride` means that positions in that room may not line up with the room model. The positions are still right relative to each other, so distances between samplers and vents can be used. Distances to walls and doors, and everything shown on top of the room model, should not be trusted for that room.
 

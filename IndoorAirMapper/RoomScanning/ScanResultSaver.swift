@@ -196,7 +196,7 @@ struct ScanResultSaver: Sendable {
         record.scanCompletedAt = completedAt
         record.updatedAt = completedAt
         // A door state the user already entered is an observation by a person and is kept.
-        if record.doorState == .unknown, let observed = Self.agreedDoorState(in: geometry) {
+        if record.doorState == .unknown, let observed = geometry.agreedDoorState {
             record.doorState = observed
         }
         try await store.saveRoom(record)
@@ -205,14 +205,6 @@ struct ScanResultSaver: Sendable {
     }
 
     // MARK: - Pure helpers
-
-    /// The door state RoomPlan observed, only when every door with a known state agrees.
-    /// Mixed doors (one open, one closed) cannot be summed up in one value, so nothing is set.
-    static func agreedDoorState(in geometry: RoomGeometry) -> OpeningState? {
-        let states = geometry.surfaces.compactMap { $0.kind == .door ? $0.doorIsOpen : nil }
-        guard let first = states.first, states.allSatisfy({ $0 == first }) else { return nil }
-        return first ? .open : .closed
-    }
 
     static func counts(in geometry: RoomGeometry) -> ScanElementCounts {
         var counts = ScanElementCounts(objects: geometry.objects.count)

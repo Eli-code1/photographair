@@ -128,41 +128,41 @@ final class RoomCaptureService: RoomCapturing {
 
     // MARK: - Error mapping
 
-    /// Turns RoomPlan's errors into the app's scan errors, with reasons in plain words.
+    /// Turns RoomPlan's errors into the app's scan errors. The words for the user are in the
+    /// package (`ScanFailureCause`). Here every error of RoomPlan is only given its cause.
     static func scanError(from error: any Error) -> ScanError {
         if let captureError = error as? RoomCaptureSession.CaptureError {
-            switch captureError {
-            case .worldTrackingFailure:
-                return .trackingFailed
-            case .deviceNotSupported:
-                return .unsupportedDevice
-            case .exceedSceneSizeLimit:
-                return .roomProcessingFailed(reason: "the scanned area was too large")
-            case .deviceTooHot:
-                return .roomProcessingFailed(reason: "the iPad was too hot to keep scanning")
-            case .invalidARConfiguration, .internalError:
-                return .roomProcessingFailed(reason: "the room scanner reported an internal error")
-            @unknown default:
-                return .roomProcessingFailed(reason: captureError.localizedDescription)
-            }
+            return cause(of: captureError).scanError
         }
         if let buildError = error as? RoomBuilder.BuildError {
-            switch buildError {
-            case .insufficientInput:
-                return .roomProcessingFailed(reason: "not enough of the room was scanned")
-            case .exceedSceneSizeLimit:
-                return .roomProcessingFailed(reason: "the scanned area was too large")
-            case .deviceNotSupported:
-                return .unsupportedDevice
-            case .invalidInput, .internalError:
-                return .roomProcessingFailed(reason: "the room scanner reported an internal error")
-            @unknown default:
-                return .roomProcessingFailed(reason: buildError.localizedDescription)
-            }
+            return cause(of: buildError).scanError
         }
         if let scanError = error as? ScanError {
             return scanError
         }
-        return .roomProcessingFailed(reason: error.localizedDescription)
+        return ScanFailureCause.other(error.localizedDescription).scanError
+    }
+
+    static func cause(of error: RoomCaptureSession.CaptureError) -> ScanFailureCause {
+        switch error {
+        case .worldTrackingFailure: return .trackingFailed
+        case .deviceNotSupported: return .deviceNotSupported
+        case .exceedSceneSizeLimit: return .areaTooLarge
+        case .deviceTooHot: return .deviceTooHot
+        case .invalidARConfiguration: return .internalError
+        case .internalError: return .internalError
+        @unknown default: return .other(error.localizedDescription)
+        }
+    }
+
+    static func cause(of error: RoomBuilder.BuildError) -> ScanFailureCause {
+        switch error {
+        case .insufficientInput: return .notEnoughScanned
+        case .exceedSceneSizeLimit: return .areaTooLarge
+        case .deviceNotSupported: return .deviceNotSupported
+        case .invalidInput: return .internalError
+        case .internalError: return .internalError
+        @unknown default: return .other(error.localizedDescription)
+        }
     }
 }
