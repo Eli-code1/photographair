@@ -64,7 +64,7 @@ final class CSVExporterTests: XCTestCase {
     // MARK: Headers
 
     func testHeadersAreTheSpecColumnListsJoinedWithCommas() {
-        let samplerColumns = ["room_id", "sampler_id", "sampler_type", "x_m", "y_m", "z_m", "intake_height_m", "notes"]
+        let samplerColumns = ["room_id", "sampler_id", "sampler_type", "x_m", "y_m", "z_m", "height_above_floor_m", "notes"]
         let hvacColumns = ["room_id", "hvac_id", "type", "x_m", "y_m", "z_m", "width_m", "height_m", "detection_method", "user_confirmed"]
         XCTAssertEqual(CSVExporter.samplerHeader, samplerColumns.joined(separator: ","))
         XCTAssertEqual(CSVExporter.hvacHeader, hvacColumns.joined(separator: ","))
@@ -85,7 +85,7 @@ final class CSVExporterTests: XCTestCase {
     }
 
     func testSamplerPositionIsWrittenWithFourDecimals() throws {
-        // intake_height_m is the height above the floor derived from the room model (1.27 - 0.07).
+        // height_above_floor_m is derived from the room model (1.27 - 0.07).
         let csv = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler()], floorY: 0.07)
         XCTAssertEqual(records(csv)[1], "\(roomID),S1,AerosolSense,3.4200,1.2700,-1.8700,1.2000,")
     }
@@ -124,9 +124,16 @@ final class CSVExporterTests: XCTestCase {
         XCTAssertEqual(records(csv)[1].components(separatedBy: ",")[6], "")
     }
 
-    /// Intake height is never typed. A value stored by an older version is not exported as if it
+    func testNoColumnIsCalledIntakeHeightOrCartridge() {
+        // The app knows where the user marked the sampler, not where on the device the intake
+        // is. And a cartridge is swapped, so it is not a property of the place.
+        XCTAssertFalse(CSVExporter.samplerHeader.contains("intake"))
+        XCTAssertFalse(CSVExporter.samplerHeader.contains("cartridge"))
+    }
+
+    /// The height is never typed. A value stored by an older version is not exported as if it
     /// were derived, and without a floor in the room model the field stays empty.
-    func testIntakeHeightIsOnlyTheDerivedHeightAboveTheFloor() throws {
+    func testHeightAboveFloorIsOnlyTheDerivedOne() throws {
         let noFloor = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler(intakeHeight: 1.5)])
         XCTAssertEqual(records(noFloor)[1].components(separatedBy: ",")[6], "")
         let withFloor = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler(intakeHeight: 1.5)], floorY: 0.27)
