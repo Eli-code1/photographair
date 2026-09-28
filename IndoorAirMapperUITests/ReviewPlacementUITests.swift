@@ -78,8 +78,14 @@ final class ReviewPlacementUITests: XCTestCase {
     }
 
     /// Label and value of the room summary's sampler count row.
+    /// The row is below the doors and windows (Task 30), so on a short panel it is scrolled to.
     private func samplerCount(in app: XCUIApplication) -> String {
         let row = element("review.samplerCount", in: app)
+        let panel = element("review.roomPanel", in: app)
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !(row.exists && row.isHittable) {
+            panel.swipeUp()
+        }
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let texts = row.descendants(matching: .staticText).allElementsBoundByIndex.map(\.label)
         return ([row.label, (row.value as? String) ?? ""] + texts).joined(separator: " ")

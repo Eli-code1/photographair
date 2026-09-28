@@ -1,0 +1,43 @@
+import SwiftUI
+import IndoorAirMapperCore
+
+#if DEBUG
+/// UI tests only: an invisible element over the room as the camera sees it. Its frame is the box
+/// around the room's projected corners, and its value says how much of the view the room fills,
+/// so a test can check the room is in view and then read the screenshot's pixels inside it to
+/// check the room is really drawn there.
+struct ReviewRoomFramingProbe: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        GeometryReader { geometry in
+            if model.isLoaded, let box = projectedBox(size: geometry.size) {
+                Color.clear
+                    .frame(width: box.width, height: box.height)
+                    .position(x: box.midX, y: box.midY)
+                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityLabel("Room in view")
+                    .accessibilityValue(String(format: "fill=%.3f", locale: Locale(identifier: "en_US_POSIX"), fill(box, size: geometry.size)))
+                    .accessibilityIdentifier("review.debug.roomBox")
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// The share of the limiting side of the view that the room takes, as the framing sets it.
+    private func fill(_ box: CGRect, size: CGSize) -> Double {
+        Double(max(box.width / size.width, box.height / size.height))
+    }
+
+    private func projectedBox(size: CGSize) -> CGRect? {
+        let points = ReviewSceneBounds.framingPoints(geometry: model.geometry, annotations: model.annotations)
+        let projected = points.compactMap(model.project)
+        guard !points.isEmpty, projected.count == points.count, size.width > 0, size.height > 0 else { return nil }
+        let xs = projected.map { CGFloat($0.x + 1) / 2 * size.width }
+        let ys = projected.map { CGFloat(1 - $0.y) / 2 * size.height }
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return nil }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+}
+#endif

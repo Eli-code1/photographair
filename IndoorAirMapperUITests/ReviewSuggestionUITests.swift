@@ -53,59 +53,13 @@ final class ReviewSuggestionUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
         if let directory = ProcessInfo.processInfo.environment["SUGGESTION_SCREENSHOT_DIR"] {
-            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+            // Saved upright, also in landscape.
+            let png = ScreenPixels(screenshot)?.image.pngData() ?? screenshot.pngRepresentation
+            try? png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
         }
     }
 
     // MARK: Contrast, measured from the screenshot
-
-    private struct Pixels {
-        let data: [UInt8]
-        let width: Int
-        let height: Int
-        /// Pixels per point.
-        let scale: CGFloat
-
-        @MainActor init?(_ screenshot: XCUIScreenshot) {
-            let image = screenshot.image
-            guard let cgImage = image.cgImage, image.size.width > 0 else { return nil }
-            let width = cgImage.width
-            let height = cgImage.height
-            self.width = width
-            self.height = height
-            scale = CGFloat(width) / image.size.width
-            var buffer = [UInt8](repeating: 0, count: width * height * 4)
-            let drawn: Bool = buffer.withUnsafeMutableBytes { bytes in
-                guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-                context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
-                return true
-            }
-            guard drawn else { return nil }
-            data = buffer
-        }
-
-        /// Relative luminance (WCAG 2) of the pixel at a point.
-        func luminance(atX x: Int, y: Int) -> Double {
-            let i = (min(max(y, 0), height - 1) * width + min(max(x, 0), width - 1)) * 4
-            func channel(_ value: UInt8) -> Double {
-                let c = Double(value) / 255
-                return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-            }
-            return 0.2126 * channel(data[i]) + 0.7152 * channel(data[i + 1]) + 0.0722 * channel(data[i + 2])
-        }
-
-        /// Every pixel's luminance inside a rectangle given in points.
-        func luminances(in rect: CGRect) -> [Double] {
-            var values: [Double] = []
-            for y in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
-                for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
-                    values.append(luminance(atX: x, y: y))
-                }
-            }
-            return values
-        }
-    }
 
     private static func contrast(_ a: Double, _ b: Double) -> Double {
         (max(a, b) + 0.05) / (min(a, b) + 0.05)
@@ -122,7 +76,7 @@ final class ReviewSuggestionUITests: XCTestCase {
     private func assertUseButtonContrast(_ use: XCUIElement, name: String, file: StaticString = #filePath, line: UInt = #line) {
         let screenshot = XCUIScreen.main.screenshot()
         capture(name, screenshot: screenshot)
-        guard let pixels = Pixels(screenshot) else { return XCTFail("No pixels in the screenshot", file: file, line: line) }
+        guard let pixels = ScreenPixels(screenshot) else { return XCTFail("No pixels in the screenshot", file: file, line: line) }
         let frame = use.frame
         let button = Self.dominant(pixels.luminances(in: frame.insetBy(dx: 8, dy: 8)))
         // The text is the pixel that differs most from the button inside its middle part.
