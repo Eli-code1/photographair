@@ -40,9 +40,10 @@ enum AirflowVentPlacement {
         return snapped
     }
 
-    /// A plain reason for every vent the picture treats specially: moved onto a surface, or a supply that got
-    /// no pathway at all. Made from the pathways traced, before any is left out for readability. Nil when there
-    /// is nothing to say. Nothing is said about missing pathways when the person turned pathways off.
+    /// A plain reason for every vent the picture treats specially: moved onto a surface, a supply that got no
+    /// pathway at all, or one whose every pathway stays under the furniture over it. Made from the pathways traced,
+    /// before any is left out for readability. Nil when there is nothing to say. Nothing is said about missing
+    /// pathways when the person turned pathways off.
     static func notes(input: AirflowInput, moved: [UUID], traced: [AirflowStreamline]) -> [AirflowVentNote]? {
         let space = input.geometry.flatMap(AirflowSpace.init)
         let withPathways = Set(traced.map(\.sourceHVACID))
@@ -54,7 +55,13 @@ enum AirflowVentPlacement {
             if let space, isInsideFurniture(vent, space: space) {
                 notes.append(AirflowVentNote(hvacID: vent.id, kind: .insideFurniture))
             }
-            guard input.includeStreamlines, vent.type == .supply, !withPathways.contains(vent.id) else { continue }
+            guard input.includeStreamlines, vent.type == .supply else { continue }
+            if withPathways.contains(vent.id) {
+                if let space, isKeptUnderFurniture(vent, traced: traced, space: space) {
+                    notes.append(AirflowVentNote(hvacID: vent.id, kind: .coveredByFurniture))
+                }
+                continue
+            }
             let kind: AirflowVentNoteKind
             if let space {
                 kind = space.bounds.contains(vent.transform.position, tolerance: AirflowConstants.boundsToleranceMeters) ? .noPathwayBlocked : .noPathwayOutsideRoom
@@ -64,6 +71,17 @@ enum AirflowVentPlacement {
             notes.append(AirflowVentNote(hvacID: vent.id, kind: kind))
         }
         return notes.isEmpty ? nil : notes
+    }
+
+    /// True when furniture lies over the vent and every pathway traced from it ends still under that furniture,
+    /// so what is drawn stops out of sight and would otherwise say nothing.
+    private static func isKeptUnderFurniture(_ vent: HVACAnnotation, traced: [AirflowStreamline], space: AirflowSpace) -> Bool {
+        let covering = space.obstacles(covering: vent.transform.position)
+        guard !covering.isEmpty else { return false }
+        return traced.filter { $0.sourceHVACID == vent.id }.allSatisfy { line in
+            guard let last = line.points.last?.simd else { return true }
+            return !space.obstacles(covering: last).isDisjoint(with: covering)
+        }
     }
 
     /// The same test the pathway tracing uses to set furniture aside for a vent's own air.

@@ -512,6 +512,34 @@ final class ReviewUITests: XCTestCase {
         assertNoAirflowQuantities(in: app)
     }
 
+    /// The legend folds to its heading and the estimate sentence, which always stay, and stays folded for the
+    /// rest of the launch.
+    func testAirflowLegendFoldsAndIsRememberedForTheLaunch() {
+        let app = openDemoAirflow()
+        let legend = element("review.airflowLegend", in: app)
+        let fold = element("review.airflowLegendFold", in: app)
+        XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "starts open: \(legend.label)")
+
+        fold.tap()
+        XCTAssertTrue(legend.waitForExistence(timeout: 5))
+        let folded = legend.label
+        XCTAssertFalse(folded.contains(ReviewUITests.airStreamLine), "folded: \(folded)")
+        XCTAssertTrue(folded.contains("Estimated Air Movement"))
+        XCTAssertTrue(folded.contains("Qualitative estimate"))
+
+        // Leave the review and come back in the same launch: still folded.
+        app.navigationBars.buttons["Close"].tap()
+        openReview(in: app)
+        segment("Airflow", in: app).tap()
+        XCTAssertTrue(legend.waitForExistence(timeout: 15))
+        XCTAssertFalse(legend.label.contains(ReviewUITests.airStreamLine), "remembered: \(legend.label)")
+
+        element("review.airflowLegendFold", in: app).tap()
+        XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "opens again: \(legend.label)")
+    }
+
+    private static let airStreamLine = "Air stream"
+
     func testCaptureAirflowDetailScreens() {
         let app = openDemoAirflow()
         var previous = drawn(in: app)

@@ -210,6 +210,35 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
         XCTAssertEqual(shown.first?.termination, .reachedSink)
     }
 
+    /// The return straight above the table that covers the register: no pathway gets out from under the table.
+    /// Something is still drawn, so the vent says in plain words why its air is drawn only a short way.
+    func testRegisterWhoseAirCannotLeaveTheFurnitureOverItSaysSo() throws {
+        let table = try AirflowTestRooms.object("table", center: SIMD3(-3.55, Self.floorY + 0.38, 0), size: SIMD3(1.9, 0.76, 0.9))
+        var register = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.9, Self.floorY + 0.013, 0.1), pattern: .unknown, surfaceNormal: SIMD3(-0.156, 0.987, -0.033))
+        register.widthMeters = 0.42
+        register.heightMeters = 0.11
+        let returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(-4.49, 1.4, 0), surfaceNormal: SIMD3(1, 0, 0))
+        for detail in AirflowDetail.allCases {
+            let result = try estimate(try room(objects: [table]), [register, returnVent], detail: detail)
+            XCTAssertFalse(result.streamlines.filter { $0.sourceHVACID == register.id }.isEmpty, "\(detail): something is drawn")
+            XCTAssertEqual(result.ventNotes?.filter { $0.hvacID == register.id }.map(\.kind), [.coveredByFurniture], "\(detail)")
+        }
+    }
+
+    func testRegisterWhoseAirGetsOutFromUnderTheFurnitureHasNoCoveredNote() throws {
+        let table = try AirflowTestRooms.object("table", center: SIMD3(-3.55, Self.floorY + 0.38, 0), size: SIMD3(1.9, 0.76, 0.9))
+        var register = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.9, Self.floorY + 0.013, 0.1), pattern: .linear, surfaceNormal: SIMD3(0, 1, 0))
+        register.widthMeters = 0.8
+        register.heightMeters = 0.3
+        let returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(-4.49, 1.4, -0.45), surfaceNormal: SIMD3(1, 0, 0))
+        let result = try estimate(try room(objects: [table]), [register, returnVent], detail: .less)
+        XCTAssertNil(result.ventNotes)
+    }
+
+    func testCoveredNoteReadsPlainly() {
+        XCTAssertEqual(ReviewAirflowText.noteText(.coveredByFurniture), "The air from this supply is drawn only a short way, because furniture covers the vent.")
+    }
+
     // MARK: Floor register chain
 
     func testFloorRegisterPathwaysStayUnderTheTopOfTheRoomAndTurnAlongIt() throws {
