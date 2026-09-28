@@ -60,6 +60,8 @@ final class ZipArchiveTests: XCTestCase {
             "a.txt": Data("Sampler S1 placed near the supply diffuser.\n".utf8),
             "nested/b.json": Data(#"{"schemaVersion": 1, "samplers": []}"#.utf8),
             "nested/deep/c.bin": seededRandomBytes(count: 1_048_576, seed: 214),
+            // Packs well, so the tree always has an entry that is deflated next to ones that are stored.
+            "nested/samplers.csv": Data(String(repeating: "room-214,AE-104,Apollo,0.5000,1.2000,-1.0000\r\n", count: 2000).utf8),
             "empty.txt": Data()
         ]
         for (path, data) in files {
@@ -333,8 +335,11 @@ final class ZipArchiveTests: XCTestCase {
         let unicodeContent = Data("Fenêtre ouverte".utf8)
         try write(unicodeContent, to: unicodePath, in: source)
         let destination = try makeFolder("extracted")
+        let archiveURL = try archive(source)
+        let methods = Set(ZipTestArchive.methods(in: try Data(contentsOf: archiveURL)).values)
+        XCTAssertEqual(methods, [ZipFormat.methodStored, ZipFormat.methodDeflate], "unzip must be tried on both methods")
 
-        XCTAssertEqual(try runUnzip(["-q", try archive(source).path, "-d", destination.path]), 0)
+        XCTAssertEqual(try runUnzip(["-q", archiveURL.path, "-d", destination.path]), 0)
 
         var expected = files
         expected[unicodePath] = unicodeContent
