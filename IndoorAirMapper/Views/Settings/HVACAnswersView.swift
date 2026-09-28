@@ -28,6 +28,10 @@ struct HVACAnswersView: View {
             Section(HVACAnswerText.answersSection) {
                 ForEach(summary?.counts ?? [], id: \.title) { count in
                     LabeledContent(count.title, value: "\(count.count)")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(count.title)
+                        .accessibilityValue("\(count.count)")
+                        .accessibilityIdentifier("hvacAnswers.count.\(count.title)")
                 }
             }
             Section(HVACAnswerText.factorsSection) {
