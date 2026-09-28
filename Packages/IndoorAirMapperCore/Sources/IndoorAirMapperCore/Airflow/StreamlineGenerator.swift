@@ -9,25 +9,54 @@ import simd
 public enum StreamlineGenerator {
     /// Empty when there is no usable geometry, because without walls a pathway would run through them (spec §64).
     public static func streamlines(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> [AirflowStreamline] {
+        let input = AirflowVentPlacement.placed(input).input
         let field = estimator.field(for: input)
         guard let space = field.space else { return [] }
+        let room = Room(field: field, space: space)
         var lines: [AirflowStreamline]
         switch input.settings.detail {
         case .less:
-            let seedArrows = input.hvac.flatMap(AirflowVents.arrows).filter { $0.kind == .supplyDischarge }
-            lines = seedArrows.compactMap { arrow in
-                let seed = AirflowPathwaySeed(hvacID: arrow.hvacID, facePoint: arrow.origin.simd, direction: arrow.direction.simd)
-                return trace(from: seed, followsSeedDirection: false, field: field, space: space)
+            lines = input.hvac.flatMap { vent in
+                AirflowVents.arrows(for: vent).filter { $0.kind == .supplyDischarge }.compactMap { arrow in
+                    let seed = AirflowPathwaySeed(hvacID: arrow.hvacID, facePoint: arrow.origin.simd, direction: arrow.direction.simd)
+                    return trace(from: seed, of: vent, followsSeedDirection: false, room: room.around(vent))
+                }
             }
         case .normal, .more:
-            lines = input.hvac.flatMap(AirflowPathwaySeeds.supplySeeds).compactMap {
-                trace(from: $0, followsSeedDirection: true, field: field, space: space)
+            lines = input.hvac.flatMap { vent in
+                let seeds = AirflowPathwaySeeds.supplySeeds(for: vent)
+                let around = room.around(vent)
+                return seeds.compactMap { trace(from: $0, of: vent, followsSeedDirection: true, room: around) }
             }
         }
         if input.settings.detail == .more {
-            lines += input.hvac.flatMap { intakeLines(into: $0, field: field, space: space) }
+            lines += input.hvac.flatMap { intakeLines(into: $0, room: room) }
         }
         return AirflowPathwaySeeds.thinnedEvenly(lines, toAtMost: AirflowConstants.maximumPathwaysPerRoom)
+    }
+
+    /// The field and room a pathway is traced through. A vent inside a piece of furniture's box (a floor register
+    /// under a sofa) sees that furniture removed until its air has left the box, because RoomPlan's one box per
+    /// object is not proof of a solid there. For every other vent the furniture stays an obstacle.
+    private struct Room {
+        let field: AirflowField
+        let space: AirflowSpace
+        var ignored: Set<Int> = []
+        var releasesOnExit = true
+
+        /// Same test as the estimate's "inside furniture" note, so the note and the drawing always agree.
+        func around(_ vent: HVACAnnotation) -> Room {
+            var copy = self
+            copy.ignored = space.obstacles(containingAnyOf: [vent.transform.position], tolerance: AirflowConstants.ventInsideObjectToleranceMeters)
+            return copy
+        }
+
+        /// The room as seen while the air is still inside the ignored boxes.
+        var start: (field: AirflowField, space: AirflowSpace) {
+            guard !ignored.isEmpty else { return (field, space) }
+            let open = space.ignoring(ignored)
+            return (field.replacingSpace(open), open)
+        }
     }
 
     /// The seed point counts toward the limit, so 15 m in 0.10 m steps gives at most 151 points.
@@ -35,27 +64,32 @@ public enum StreamlineGenerator {
 
     /// With `followsSeedDirection` the pathway starts along its own seed direction and hands over to the field
     /// over `throwBlendLengthMeters`, so the pathways of one bundle open as a fan instead of lying on top of each other.
-    private static func trace(from seedValue: AirflowPathwaySeed, followsSeedDirection: Bool, field: AirflowField, space: AirflowSpace) -> AirflowStreamline? {
-        let origin = seedValue.facePoint
-        let seed = origin + seedValue.direction * AirflowConstants.streamlineSeedOffsetMeters
-        // A supply aimed into its own wall, or placed outside the scanned room, has no pathway to show.
+    private static func trace(from seedValue: AirflowPathwaySeed, of vent: HVACAnnotation, followsSeedDirection: Bool, room: Room) -> AirflowStreamline? {
+        let seed = seedValue.facePoint + seedValue.direction * AirflowConstants.streamlineSeedOffsetMeters
+        let space = room.start.space
+        // A supply aimed into its own wall, or placed outside the scanned room, has no pathway to show. The way out
+        // is checked from the vent's center: a detected face is often tilted a few degrees against the simplified
+        // room model, so the edge of a floor register can dip below the model's floor while its air still rises.
         guard space.isUsable(seed),
-              space.trace(from: origin, to: seed, ignoringFirstMeters: AirflowConstants.mountingSurfaceToleranceMeters) == .clear
+              space.trace(from: vent.transform.position, to: seed, ignoringFirstMeters: AirflowConstants.mountingSurfaceToleranceMeters) == .clear
         else {
             AppLog.airflow.debug("Skipped a streamline whose seed is not in usable room space")
             return nil
         }
-        return follow(from: seed, hvacID: seedValue.hvacID, kind: .supplyDischarge, throwDirection: followsSeedDirection ? seedValue.direction : nil, field: field, space: space)
+        return follow(from: seed, hvacID: seedValue.hvacID, kind: .supplyDischarge, throwDirection: followsSeedDirection ? seedValue.direction : nil, room: room)
     }
 
     /// Pathways from a ring around a return or exhaust, forward through the field. Only those the field actually
     /// delivers to this vent are kept: a pathway that ends anywhere else is dropped, never bent to reach it.
-    private static func intakeLines(into vent: HVACAnnotation, field: AirflowField, space: AirflowSpace) -> [AirflowStreamline] {
+    private static func intakeLines(into vent: HVACAnnotation, room: Room) -> [AirflowStreamline] {
         let kind: AirflowArrowKind = vent.type == .exhaust ? .exhaustIntake : .returnIntake
         let position = vent.transform.position
+        // Air must get into the box of furniture a return sits in to reach it, so that box never blocks it.
+        var around = room.around(vent)
+        around.releasesOnExit = false
         return AirflowPathwaySeeds.intakeSeeds(for: vent).compactMap { seed in
-            guard space.isUsable(seed) else { return nil }
-            let line = follow(from: seed, hvacID: vent.id, kind: kind, throwDirection: nil, field: field, space: space)
+            guard around.start.space.isUsable(seed) else { return nil }
+            let line = follow(from: seed, hvacID: vent.id, kind: kind, throwDirection: nil, room: around)
             guard line.termination == .reachedSink,
                   let last = line.points.last,
                   simd_distance(last.simd, position) <= AirflowConstants.sinkClampDistanceMeters
@@ -64,14 +98,9 @@ public enum StreamlineGenerator {
         }
     }
 
-    private static func follow(
-        from seed: SIMD3<Float>,
-        hvacID: UUID,
-        kind: AirflowArrowKind,
-        throwDirection: SIMD3<Float>?,
-        field: AirflowField,
-        space: AirflowSpace
-    ) -> AirflowStreamline {
+    private static func follow(from seed: SIMD3<Float>, hvacID: UUID, kind: AirflowArrowKind, throwDirection: SIMD3<Float>?, room: Room) -> AirflowStreamline {
+        var (field, space) = room.start
+        var isIgnoringFurniture = !room.ignored.isEmpty
         var points = [seed]
         var current = seed
         var travelled: Float = 0
@@ -80,6 +109,11 @@ public enum StreamlineGenerator {
         }
 
         while true {
+            // Once out of the furniture box it started in, the pathway meets that furniture like any other.
+            if isIgnoringFurniture, room.releasesOnExit, !room.space.isInside(current, anyOf: room.ignored) {
+                (field, space) = (room.field, room.space)
+                isIgnoringFurniture = false
+            }
             if field.isNearSink(current) { return finish(.reachedSink) }
             if points.count >= maximumPointCount { return finish(.maximumLength) }
             guard var direction = field.direction(at: current) else { return finish(.stagnated) }

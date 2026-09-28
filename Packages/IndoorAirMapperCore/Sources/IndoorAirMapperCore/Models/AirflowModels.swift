@@ -85,6 +85,31 @@ public struct AirflowGridArrow: Codable, Hashable, Sendable {
     }
 }
 
+/// Why the picture treats a vent specially. Stored as a code, never as a number (spec §67).
+public enum AirflowVentNoteKind: String, Codable, Sendable, CaseIterable {
+    /// A supply that got no pathway: it faces into a surface, or is inside or behind furniture.
+    case noPathwayBlocked
+    /// A supply that got no pathway because it lies outside the room model.
+    case noPathwayOutsideRoom
+    /// A supply that got no pathway because the room has no scan to trace paths in.
+    case noRoomModel
+    /// A vent just outside the room model that the estimate treats as on the nearest surface.
+    case movedOntoRoomSurface
+    /// A vent inside the closed body of a piece of furniture in the room model. Its pathways start at the
+    /// furniture's edge, and the furniture still blocks them once they have left it.
+    case insideFurniture
+}
+
+public struct AirflowVentNote: Codable, Hashable, Sendable {
+    public var hvacID: UUID
+    public var kind: AirflowVentNoteKind
+
+    public init(hvacID: UUID, kind: AirflowVentNoteKind) {
+        self.hvacID = hvacID
+        self.kind = kind
+    }
+}
+
 public enum StreamlineTermination: String, Codable, Sendable {
     case reachedSink, hitWall, leftRoom, maximumLength, stagnated
 }
@@ -113,6 +138,9 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     public var streamlines: [AirflowStreamline]
     /// The room-wide direction layer, present only at More detail. Optional in airflow.json.
     public var gridArrows: [AirflowGridArrow]?
+    /// Plain reasons for vents the picture treats specially, so a room with vents and no pathways always says
+    /// why. Optional in airflow.json.
+    public var ventNotes: [AirflowVentNote]?
     public var generatedAt: Date
 
     public init(
@@ -121,8 +149,10 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         arrows: [AirflowArrow],
         streamlines: [AirflowStreamline],
         gridArrows: [AirflowGridArrow]? = nil,
+        ventNotes: [AirflowVentNote]? = nil,
         generatedAt: Date
     ) {
+        self.ventNotes = ventNotes
         self.label = label
         self.provenance = provenance
         self.arrows = arrows

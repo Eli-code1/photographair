@@ -63,11 +63,12 @@ struct AirflowBox: Sendable {
     }
 }
 
-/// A large piece of furniture that air goes around rather than through (spec §65).
+/// A large piece of furniture that air goes around rather than through (spec §65). Only its solid parts block,
+/// as `AirflowConstants.obstacleShapeByCategory` describes them, each an axis aligned box in the object's frame.
 struct AirflowObstacle: Sendable {
     private let localToWorld: simd_float4x4
     private let worldToLocal: simd_float4x4
-    private let localBox: AirflowBox
+    private let parts: [AirflowBox]
 
     init?(_ object: RoomObject) {
         let size = simd_abs(object.dimensions.simd)
@@ -77,16 +78,39 @@ struct AirflowObstacle: Sendable {
         guard abs(matrix.determinant) > AirflowConstants.degenerateLength else { return nil }
         localToWorld = matrix
         worldToLocal = matrix.inverse
-        localBox = AirflowBox(minimum: -size / 2, maximum: size / 2)
+        parts = Self.parts(of: AirflowConstants.obstacleShapeByCategory[object.category] ?? .closedBody, size: size)
     }
 
-    func contains(_ point: SIMD3<Float>) -> Bool {
-        localBox.contains(local(point))
+    /// RoomPlan object poses keep local +Y up, so a top is at the box's local maximum Y. Which side of a chair its
+    /// back is on is not reported; the back panel is taken at local -Z.
+    private static func parts(of shape: AirflowObstacleShape, size: SIMD3<Float>) -> [AirflowBox] {
+        let half = size / 2
+        let slab = min(AirflowConstants.furnitureSlabThicknessMeters, size.y)
+        switch shape {
+        case .closedBody:
+            return [AirflowBox(minimum: -half, maximum: half)]
+        case .topOnLegs:
+            return [AirflowBox(minimum: SIMD3(-half.x, half.y - slab, -half.z), maximum: half)]
+        case .seatAndBackOnLegs:
+            let seatTop = -half.y + AirflowConstants.chairSeatHeightFraction * size.y + slab / 2
+            let back = min(AirflowConstants.furnitureSlabThicknessMeters, size.z)
+            return [
+                AirflowBox(minimum: SIMD3(-half.x, seatTop - slab, -half.z), maximum: SIMD3(half.x, seatTop, half.z)),
+                AirflowBox(minimum: SIMD3(-half.x, seatTop - slab, -half.z), maximum: SIMD3(half.x, half.y, -half.z + back)),
+            ]
+        }
     }
 
-    /// Fraction along a->b where the segment enters the obstacle, and the world normal of the face it enters through.
+    func contains(_ point: SIMD3<Float>, tolerance: Float = 0) -> Bool {
+        let local = local(point)
+        return parts.contains { $0.contains(local, tolerance: tolerance) }
+    }
+
+    /// Fraction along a->b where the segment first enters a solid part, and the world normal of the face it enters through.
     func entry(from a: SIMD3<Float>, to b: SIMD3<Float>) -> (parameter: Float, normal: SIMD3<Float>)? {
-        guard let entry = localBox.entry(from: local(a), to: local(b)) else { return nil }
+        let localA = local(a)
+        let localB = local(b)
+        guard let entry = parts.compactMap({ $0.entry(from: localA, to: localB) }).min(by: { $0.parameter < $1.parameter }) else { return nil }
         // RoomPlan poses are rigid, so turning the local face normal by the pose gives the world face normal.
         let world = localToWorld * SIMD4<Float>(entry.normal, 0)
         return (entry.parameter, SIMD3<Float>(world.x, world.y, world.z))
@@ -115,7 +139,7 @@ enum AirflowSegmentOutcome: Equatable {
 /// stop streamlines even though the box includes space outside the room.
 struct AirflowSpace: Sendable {
     let bounds: AirflowBox
-    private let obstacles: [AirflowObstacle]
+    private var obstacles: [AirflowObstacle]
     private let barriers: [[SIMD3<Float>]]
     private let passages: [[SIMD3<Float>]]
 
@@ -148,6 +172,29 @@ struct AirflowSpace: Sendable {
         }
         self.barriers = barriers
         self.passages = passages
+    }
+
+    /// Indices of the obstacles whose box holds any of `points` (within `tolerance`), for `ignoring(_:)`.
+    func obstacles(containingAnyOf points: [SIMD3<Float>], tolerance: Float) -> Set<Int> {
+        Set(obstacles.indices.filter { index in points.contains { obstacles[index].contains($0, tolerance: tolerance) } })
+    }
+
+    /// The same room with the given obstacles taken out. A vent inside a piece of furniture's box uses this until
+    /// its air has left that box, because the box is not proof that the furniture is solid there.
+    func ignoring(_ indices: Set<Int>) -> AirflowSpace {
+        var copy = self
+        copy.obstacles = obstacles.indices.filter { !indices.contains($0) }.map { obstacles[$0] }
+        return copy
+    }
+
+    /// Only the room's surfaces and bounds, no furniture.
+    var withoutObstacles: AirflowSpace {
+        ignoring(Set(obstacles.indices))
+    }
+
+    /// True while `point` is inside any of the given obstacles.
+    func isInside(_ point: SIMD3<Float>, anyOf indices: Set<Int>) -> Bool {
+        indices.contains { obstacles.indices.contains($0) && obstacles[$0].contains(point) }
     }
 
     func isUsable(_ point: SIMD3<Float>) -> Bool {
