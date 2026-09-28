@@ -78,9 +78,9 @@ public enum SamplerFormValidator {
     public static let defaultSamplerType = SamplerTypeChoice.aerosolSense.rawValue
 
     /// `locale` is kept for callers; no field of the form is a number any more.
-    /// A duplicate ID is a warning: it does not block saving, because two samplers can
-    /// legitimately share a label during a mistake the researcher wants to fix later.
-    /// Every other issue blocks saving.
+    /// Every issue blocks saving. A duplicate ID in the same room blocks too: two samplers with
+    /// one ID cannot be told apart in samplers.csv (field finding, room "Porch"). The same ID in
+    /// another room is fine; callers pass only the IDs of this room, without the edited sampler.
     public static func issues(for values: SamplerFormValues, existingSamplerIDs: [String], locale: Locale = .current) -> [SamplerFormIssue] {
         var issues: [SamplerFormIssue] = []
 
@@ -96,11 +96,39 @@ public enum SamplerFormValidator {
 
     public static func isBlocking(_ issue: SamplerFormIssue) -> Bool {
         switch issue {
-        case .duplicateSamplerID:
-            return false
-        case .samplerIDRequired:
+        case .duplicateSamplerID, .samplerIDRequired:
             return true
         }
+    }
+
+    /// The reason shown in the form.
+    public static func message(for issue: SamplerFormIssue) -> String {
+        switch issue {
+        case .samplerIDRequired: return "Enter a sampler ID."
+        case .duplicateSamplerID(let id): return "\(id) is already used in this room. Give this sampler another ID."
+        }
+    }
+
+    /// IDs used by more than one sampler of a room (older rooms may have them), in first-seen
+    /// spelling and order.
+    public static func duplicateIDs(in ids: [String]) -> [String] {
+        var counts: [String: Int] = [:]
+        var firstSpelling: [(key: String, id: String)] = []
+        for id in ids {
+            let key = normalized(id)
+            if counts[key] == nil { firstSpelling.append((key, id.trimmingCharacters(in: .whitespacesAndNewlines))) }
+            counts[key, default: 0] += 1
+        }
+        return firstSpelling.filter { (counts[$0.key] ?? 0) > 1 }.map(\.id)
+    }
+
+    /// The quiet line on the room screen for a shared ID.
+    public static func duplicateLine(id: String, count: Int) -> String {
+        "\(count == 2 ? "Two" : String(count)) samplers share the ID \(id)"
+    }
+
+    public static func count(of id: String, in ids: [String]) -> Int {
+        ids.filter { normalized($0) == normalized(id) }.count
     }
 
     /// Case-insensitive and ignores surrounding whitespace, so "AE-104" and "ae-104 " are the same ID.

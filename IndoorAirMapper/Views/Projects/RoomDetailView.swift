@@ -23,6 +23,8 @@ struct RoomDetailView: View {
     @State private var errorMessage: String?
     /// Task 10: true when the room was scanned but its room.usdz is not on disk.
     @State private var isModelFileMissing = false
+    /// IDs that more than one sampler of this room shares (older rooms may have them).
+    @State private var duplicateSamplerLines: [String] = []
 
     var body: some View {
         Form {
@@ -97,6 +99,14 @@ struct RoomDetailView: View {
                 Label("Review in 3D", systemImage: "cube")
             }
             .accessibilityIdentifier("room.reviewButton")
+            ForEach(duplicateSamplerLines, id: \.self) { line in
+                NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
+                    Text(line)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("room.duplicateSamplerID")
+            }
             if !RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID) {
                 Text(RoomActionsPolicy.useReviewNote)
                     .font(.callout)
@@ -116,6 +126,12 @@ struct RoomDetailView: View {
         do {
             let room = try await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID)
             values = RoomMetadataFormValues(room: room)
+            if let annotations = try? await environment.projectStore.loadAnnotations(projectID: projectID, roomID: roomID) {
+                let ids = annotations.samplers.map(\.samplerID)
+                duplicateSamplerLines = SamplerFormValidator.duplicateIDs(in: ids).map {
+                    SamplerFormValidator.duplicateLine(id: $0, count: SamplerFormValidator.count(of: $0, in: ids))
+                }
+            }
             let store = environment.projectStore
             isModelFileMissing = ScanRules.isModelFileMissing(
                 geometrySource: room.geometrySource,

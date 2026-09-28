@@ -22,10 +22,21 @@ final class SamplerFormValidatorTests: XCTestCase {
         XCTAssertEqual(issues, [.samplerIDRequired])
     }
 
-    func testDuplicateIDIsCaseAndWhitespaceInsensitiveAndNotBlocking() {
+    /// Two samplers with one ID in a room cannot be told apart in samplers.csv (field finding,
+    /// room "Porch"), so a duplicate blocks Save.
+    func testDuplicateIDIsCaseAndWhitespaceInsensitiveAndBlocking() {
         let issues = SamplerFormValidator.issues(for: values(id: "AE-104"), existingSamplerIDs: ["ae-104 "])
         XCTAssertEqual(issues, [.duplicateSamplerID("AE-104")])
-        XCTAssertFalse(SamplerFormValidator.isBlocking(.duplicateSamplerID("AE-104")))
+        XCTAssertTrue(SamplerFormValidator.isBlocking(.duplicateSamplerID("AE-104")))
+        XCTAssertEqual(SamplerFormValidator.message(for: .duplicateSamplerID("A-01")), "A-01 is already used in this room. Give this sampler another ID.")
+        XCTAssertEqual(SamplerFormValidator.message(for: .samplerIDRequired), "Enter a sampler ID.")
+    }
+
+    func testDuplicatesInAStoredRoomAreListedWithAPlainLine() {
+        XCTAssertEqual(SamplerFormValidator.duplicateIDs(in: ["test", "A-1", " Test", "B", "b", "b"]), ["test", "B"])
+        XCTAssertEqual(SamplerFormValidator.duplicateIDs(in: ["A", "B"]), [])
+        XCTAssertEqual(SamplerFormValidator.duplicateLine(id: "test", count: 2), "Two samplers share the ID test")
+        XCTAssertEqual(SamplerFormValidator.duplicateLine(id: "b", count: 3), "3 samplers share the ID b")
     }
 
     func testNonDuplicateIDGivesNoIssue() {

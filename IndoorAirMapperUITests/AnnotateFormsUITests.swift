@@ -528,6 +528,15 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["HVAC Candidates"].isEnabled)
     }
 
+    /// An ID already used in this room blocks Save, with the reason in the form.
+    func testDuplicateSamplerIDBlocksSaveWithTheReason() {
+        let existing = readout()["samplerIDs"]?.split(separator: "|").first.map(String.init) ?? "AE-104"
+        open("harness.samplerForm", field: "annotate.sampler.samplerID")
+        type(existing.lowercased(), into: "annotate.sampler.samplerID")
+        XCTAssertTrue(app.staticTexts["\(existing.lowercased()) is already used in this room. Give this sampler another ID."].waitForExistence(timeout: 5))
+        XCTAssertFalse(element("annotate.sampler.save").isEnabled)
+    }
+
     // MARK: Opening and markers
 
     func testOpeningPreparesPlacingExactlyOnce() {
