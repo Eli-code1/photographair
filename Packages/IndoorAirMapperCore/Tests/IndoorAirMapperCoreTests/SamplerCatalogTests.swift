@@ -122,15 +122,20 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// Both are matte plastic in the owner's photos: white Apollo, white to light warm gray AerosolSense.
+    /// The Apollo is matte white plastic; the owner confirmed the AerosolSense body is brushed grey
+    /// with a slight metallic finish, and its sampling head is white.
     func testBodyMaterials() throws {
-        for kind in [SamplerKind.apollo, .aerosolSense] {
-            let body = try XCTUnwrap(SamplerCatalog.description(for: kind)?.parts.first { $0.name == "body" })
-            let rgb = try XCTUnwrap(ColorHex.rgb(body.colorHex))
-            XCTAssertGreaterThan(rgb.min(), 0.85, "\(kind) body is white or very light")
-            XCTAssertGreaterThanOrEqual(body.roughness, 0.5, "\(kind) is matte")
-            XCTAssertEqual(body.metallic, 0, "\(kind) is plastic")
-        }
+        let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo)?.parts.first { $0.name == "body" })
+        XCTAssertGreaterThan(try XCTUnwrap(ColorHex.rgb(apollo.colorHex)).min(), 0.85)
+        XCTAssertGreaterThanOrEqual(apollo.roughness, 0.5)
+        XCTAssertEqual(apollo.metallic, 0)
+        let sense = try XCTUnwrap(SamplerCatalog.description(for: .aerosolSense))
+        let body = try XCTUnwrap(sense.parts.first { $0.name == "body" })
+        XCTAssertEqual(body.colorHex, "#B7B9BA")
+        XCTAssertEqual(body.roughness, 0.4, accuracy: 0.05)
+        XCTAssertGreaterThan(body.metallic, 0.5)
+        let head = try XCTUnwrap(sense.parts.first { $0.name == "samplingHead" })
+        XCTAssertGreaterThan(try XCTUnwrap(ColorHex.rgb(head.colorHex)).min(), 0.9)
     }
 
     func testAerosolSenseHeadAndLid() throws {
