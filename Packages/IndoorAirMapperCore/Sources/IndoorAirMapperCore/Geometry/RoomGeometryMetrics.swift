@@ -4,9 +4,10 @@ import simd
 /// Numbers a reviewer can read directly: room size and volume, derived from stored geometry (spec §56).
 /// Every field is `nil`, never zero, when the geometry cannot support it (empty room, spec §148 review focus 4).
 public struct RoomDimensions: Equatable, Sendable {
-    /// Bounding box X extent.
+    /// The room's size along its own walls, seen from above (`RoomFootprint`): the side of the
+    /// smallest rectangle around the floor that runs closer to the world X axis.
     public var widthMeters: Double
-    /// Bounding box Z extent.
+    /// The other side of that rectangle, closer to the world Z axis.
     public var lengthMeters: Double
     public var heightMeters: Double?
     public var floorAreaSquareMeters: Double?
@@ -73,8 +74,14 @@ public extension RoomGeometry {
     var dimensions: RoomDimensions? {
         guard let minBound = boundsMin, let maxBound = boundsMax else { return nil }
 
-        let width = Double(maxBound.x - minBound.x)
-        let length = Double(maxBound.z - minBound.z)
+        // A scan is rarely along the world axes, and the box around a turned room is larger than
+        // the room, so the sizes are taken along the room's own walls when the outline allows it.
+        let outline = surfaces.contains { $0.kind == .floor }
+            ? surfaces.filter { $0.kind == .floor }.flatMap(\.worldCorners)
+            : surfaces.filter { $0.kind == .wall }.flatMap(\.worldCorners)
+        let footprint = RoomFootprint.rectangle(around: outline)
+        let width = footprint?.width ?? Double(maxBound.x - minBound.x)
+        let length = footprint?.length ?? Double(maxBound.z - minBound.z)
         let height: Double? = {
             guard let floorY, let ceilingY else { return nil }
             return Double(ceilingY - floorY)
