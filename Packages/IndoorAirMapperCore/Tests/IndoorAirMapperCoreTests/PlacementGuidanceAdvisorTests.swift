@@ -215,9 +215,20 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
             try AirflowTestRooms.vent(.supply, at: SIMD3(5, 3, 5), pattern: .downward, direction: SIMD3(0, -1, 0)),
             try AirflowTestRooms.vent(.returnAir, at: SIMD3(9.9, 2.5, 0), surfaceNormal: SIMD3(-1, 0, 0)),
         ]
+        let roomID = PlacementTestRooms.roomID
+        var work = PlacementGuidanceMeasure.Work()
         let start = Date()
-        let result = advise(geometry, hvac: hvac, kind: "AerosolSense")
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+        let result = PlacementGuidanceAdvisor.evaluate(
+            roomID: roomID, geometry: geometry, annotations: RoomAnnotations(roomID: roomID, hvac: hvac),
+            samplerKind: "AerosolSense", standHeightRange: nil, guidance: g, now: date, work: &work
+        )
+        // Only catches a disaster: the Mac running the tests is often loaded by other work.
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
         XCTAssertEqual(result.suggestions.count, 3)
+        // The work itself: every spot is measured once, plus once more for each of the three picks. The costly
+        // tests run only where they can matter (inside a supply's stream cone, or objects within reach of the intake).
+        XCTAssertGreaterThan(work.spots, 1000)
+        XCTAssertLessThan(work.lineOfSightTests, work.spots / 5)
+        XCTAssertLessThan(work.objectDistanceTests, work.spots)
     }
 }

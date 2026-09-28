@@ -103,7 +103,7 @@ enum PlacementPrinciples {
     static func breathingHeight(intakeMeters h: Double, _ g: PlacementGuidance, text: Bool = true) -> PlacementPrincipleCheck {
         let preferred = g.preferredIntakeHeightMeters
         let acceptable = g.acceptableIntakeHeightMeters
-        let zone = "\(format(preferred.lowerBound)) to \(format(preferred.upperBound)) m"
+        var zone: String { "\(format(preferred.lowerBound)) to \(format(preferred.upperBound)) m" }
         if preferred.contains(h) {
             return .init(text, .breathingHeight, .fits, meters: h, sentence: "The intake is at \(format(h)) m, in the breathing zone of \(zone).", credit: 1, phrase: "at breathing height")
         }
@@ -155,7 +155,7 @@ enum PlacementPrinciples {
         if r < g.returnPreferredFromMeters {
             return .init(text, .towardReturn, .weak, meters: r, sentence: "It is \(format(r)) m from the return or exhaust grille, less than the preferred \(format(g.returnPreferredFromMeters)) m.", credit: g.weakCredit)
         }
-        let side = nearestSupplyMeters == nil ? "" : ", closer to it than to any supply vent"
+        var side: String { nearestSupplyMeters == nil ? "" : ", closer to it than to any supply vent" }
         return .init(text, .towardReturn, .fits, meters: r, sentence: "It is \(format(r)) m from the nearest return or exhaust\(side).", credit: 1, phrase: "on the return side, \(format(r)) m from the return")
     }
 
@@ -205,7 +205,7 @@ enum PlacementPrinciples {
         }
         let measured = [nearestDoorMeters, nearestWindowMeters].compactMap { $0 }.min()
         let credit: Double = mark == .fits ? 1 : (mark == .weak ? g.weakCredit : 0)
-        let phrase = nearestDoorMeters.map { "\(format($0)) m from the nearest door" } ?? nearestWindowMeters.map { "\(format($0)) m from the nearest window" }
+        var phrase: String? { nearestDoorMeters.map { "\(format($0)) m from the nearest door" } ?? nearestWindowMeters.map { "\(format($0)) m from the nearest window" } }
         return .init(text, .doorsAndWindows, mark, meters: measured, sentence: sentences.joined(separator: " "), credit: credit, phrase: mark == .fits ? phrase : nil)
     }
 
@@ -249,7 +249,7 @@ enum PlacementPrinciples {
         if text, let source = nearestSource { parts.append("The nearest appliance, the \(source.label), is \(format(source.meters)) m away.") }
         if text, let sampler = nearestSamplerMeters { parts.append("The nearest placed sampler is \(format(sampler)) m away.") }
         if text, parts.isEmpty { parts.append("No appliance or other sampler was found in the scan.") }
-        let phrase = nearestSamplerMeters.map { "\(format($0)) m from the other sampler" }
+        var phrase: String? { nearestSamplerMeters.map { "\(format($0)) m from the other sampler" } }
         return .init(text, .otherSources, .fits, meters: [nearestSource?.meters, nearestSamplerMeters].compactMap { $0 }.min(),
                      sentence: parts.joined(separator: " "), credit: 1, phrase: phrase)
     }

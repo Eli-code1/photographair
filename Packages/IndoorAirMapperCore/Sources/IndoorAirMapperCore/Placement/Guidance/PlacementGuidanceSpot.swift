@@ -69,6 +69,35 @@ enum PlacementGuidanceMeasure {
         )
     }
 
+    /// Per-room values the principles need, computed once instead of once per spot.
+    struct Context: Sendable {
+        let room: PlacementGeometry
+        let supplies: [PlacementLabeledVent]
+        let sinks: [PlacementLabeledVent]
+        let doors: [PlacementLabeledOpening]
+        let windows: [PlacementLabeledOpening]
+        let sources: [(object: PlacementLabeledObject, label: String)]
+
+        init(room: PlacementGeometry, guidance g: PlacementGuidance) {
+            self.room = room
+            supplies = room.vents.filter { $0.type == .supply }
+            sinks = room.vents.filter { $0.type == .returnAir || $0.type == .exhaust }
+            doors = room.openings.filter { $0.kind == .door || $0.kind == .opening }
+            windows = room.openings.filter { $0.kind == .window }
+            let categories = Set(g.sourceCategories.map { $0.lowercased() })
+            sources = room.objects
+                .filter { categories.contains($0.object.category.lowercased()) }
+                .map { ($0, "\($0.label) \($0.object.category.lowercased())") }
+        }
+    }
+
+    /// How much costly work an evaluation did, so tests can bound the work instead of the wall clock.
+    struct Work: Equatable, Sendable {
+        var spots = 0
+        var lineOfSightTests = 0
+        var objectDistanceTests = 0
+    }
+
     /// All ten principles for one spot, in principle order.
     static func checks(
         for spot: PlacementGuidanceSpot,
@@ -77,10 +106,25 @@ enum PlacementGuidanceMeasure {
         guidance g: PlacementGuidance,
         text: Bool = true
     ) -> [PlacementPrincipleCheck] {
+        var work = Work()
+        return checks(for: spot, context: Context(room: room, guidance: g), sampler: sampler, guidance: g, text: text, work: &work)
+    }
+
+    static func checks(
+        for spot: PlacementGuidanceSpot,
+        context: Context,
+        sampler: SamplerDimensions.Entry?,
+        guidance g: PlacementGuidance,
+        text: Bool,
+        work: inout Work
+    ) -> [PlacementPrincipleCheck] {
+        let room = context.room
+        work.spots += 1
         let intake = spot.intakePosition
         let supportID = spot.candidate.supportingObject?.object.id
-        let supplies = room.vents.compactMap { vent -> PlacementSupplyMeasurement? in
-            guard vent.type == .supply else { return nil }
+        let reach = Float(g.supplyStreamReachMeters)
+        var supplies: [PlacementSupplyMeasurement] = []
+        for vent in context.supplies {
             let offset = intake - vent.position
             let distance = simd_length(offset)
             var angle: Double?
@@ -89,47 +133,55 @@ enum PlacementGuidanceMeasure {
                     Double(acos(min(max(simd_dot(offset / distance, direction), -1), 1))) * 180 / .pi
                 }.min()
             }
-            let clear: Bool? = angle == nil ? nil : (room.lineFromSupply(vent.position, to: intake, supportingObjectID: supportID) == .clear)
-            return PlacementSupplyMeasurement(label: vent.label, meters: Double(distance), angleDegrees: angle, lineClear: clear)
+            // The straight line only matters inside the stream's cone and reach, so it is tested only there.
+            var clear: Bool?
+            if let angle, angle <= g.supplyStreamHalfAngleDegrees, distance <= reach {
+                work.lineOfSightTests += 1
+                clear = room.lineFromSupply(vent.position, to: intake, supportingObjectID: supportID) == .clear
+            }
+            supplies.append(PlacementSupplyMeasurement(label: vent.label, meters: Double(distance), angleDegrees: angle, lineClear: clear))
         }
-        let sinks = room.vents.filter { $0.type == .returnAir || $0.type == .exhaust }
-        let nearestSink = sinks.map { Double(simd_distance(intake, $0.position)) }.min()
+        let nearestSink = context.sinks.map { Double(simd_distance(intake, $0.position)) }.min()
         let nearestSupply = supplies.map(\.meters).min()
         let seatDistance = room.seats.compactMap { horizontalDistance(intake, to: $0, in: room) }.min()
-        let doorDistance = room.openings.filter { $0.kind == .door || $0.kind == .opening }
-            .compactMap { room.openingDistance(intake, $0).map(Double.init) }.min()
-        let windowDistance = room.openings.filter { $0.kind == .window }
-            .compactMap { room.openingDistance(intake, $0).map(Double.init) }.min()
+        let doorDistance = context.doors.compactMap { room.openingDistance(intake, $0).map(Double.init) }.min()
+        let windowDistance = context.windows.compactMap { room.openingDistance(intake, $0).map(Double.init) }.min()
 
         let flat = PlacementFootprint.flatten(intake)
         let edges = room.footprint?.edgeDistances(flat) ?? []
         let wallRectangles = room.wallCorners.compactMap { DerivedMetrics.distanceToRectangle(point: intake, corners: $0) }
-        let wallCandidates = edges.map(Double.init) + wallRectangles
-        let nearestWall = wallCandidates.min()
+        let nearestWall = (edges.map(Double.init) + wallRectangles).min()
         // Corners: the floor outline's edges stand for the walls, scanned or not. Without an outline, the scanned walls.
         let cornerSource = edges.isEmpty ? wallRectangles : edges.map(Double.init)
         let wallsInCorner = cornerSource.filter { $0 <= g.cornerWithinMeters }.count
 
-        let others = room.objects.filter { $0.object.id != supportID }
-        let nearestObject = others.compactMap { room.distance(intake, to: $0).map(Double.init) }.min()
+        // Free air: only objects whose bounding sphere reaches the clearance are measured.
+        let clearance = Float(g.intakeClearanceMeters)
+        var nearestObject: Double?
+        var overheadGap: Double?
         let deviceTop = spot.basePosition.y + Float(sampler?.heightMeters ?? 0)
-        let overheadGap = others.compactMap { labeled -> Double? in
-            guard let local = labeled.local(spot.basePosition) else { return nil }
-            let half = labeled.halfSize
-            guard abs(local.x) <= half.x, abs(local.z) <= half.z else { return nil }
-            let bottom = labeled.center.y - half.y
-            guard bottom >= spot.basePosition.y else { return nil }
-            return Double(bottom - deviceTop)
-        }.min()
+        for labeled in room.objects where labeled.object.id != supportID {
+            let centerOffset = labeled.center - intake
+            if simd_length(centerOffset) - labeled.boundingRadius < clearance {
+                work.objectDistanceTests += 1
+                if let d = room.distance(intake, to: labeled).map(Double.init), d < (nearestObject ?? .greatestFiniteMagnitude) {
+                    nearestObject = d
+                }
+            }
+            let horizontal = simd_length(SIMD2(centerOffset.x, centerOffset.z))
+            if horizontal <= labeled.footprintRadius, let local = labeled.local(spot.basePosition),
+               abs(local.x) <= labeled.halfSize.x, abs(local.z) <= labeled.halfSize.z {
+                let bottom = labeled.center.y - labeled.halfSize.y
+                if bottom >= spot.basePosition.y {
+                    overheadGap = min(overheadGap ?? .greatestFiniteMagnitude, Double(bottom - deviceTop))
+                }
+            }
+        }
 
-        let sourceCategories = Set(g.sourceCategories.map { $0.lowercased() })
-        let nearestSource = room.objects
-            .filter { sourceCategories.contains($0.object.category.lowercased()) }
-            .compactMap { labeled in room.distance(intake, to: labeled).map { (labeled: labeled, meters: Double($0)) } }
+        let nearestSource = context.sources
+            .compactMap { source in room.distance(intake, to: source.object).map { (label: source.label, meters: Double($0)) } }
             .min { $0.meters < $1.meters }
-            .map { (label: "\($0.labeled.label) \($0.labeled.object.category.lowercased())", meters: $0.meters) }
         let nearestSampler = room.samplers.map { Double(simd_distance(intake, $0)) }.min()
-
         let center = room.outlineCenter.map { Double(simd_distance(flat, $0)) }
         let radius = room.outlineRadius.map(Double.init)
 
