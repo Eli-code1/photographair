@@ -6,7 +6,8 @@ public protocol OpeningStateLogStoring: Sendable {
     /// An empty log when the room has none yet.
     func loadOpeningStateLog(projectID: UUID, roomID: UUID) async throws -> OpeningStateLog
     /// Refuses a log that is not the stored one with entries added at the end (append only), so an
-    /// older copy held by some screen can never wipe out entries another screen added.
+    /// older copy held by some screen can never wipe out entries another screen added. The refusal is
+    /// `OpeningStateLogError.entriesWouldBeLost`, which `OpeningStateEditor` answers by reading again.
     func saveOpeningStateLog(_ log: OpeningStateLog, projectID: UUID) async throws
 }
 
@@ -30,7 +31,7 @@ extension ProjectStore: OpeningStateLogStoring {
     public func saveOpeningStateLog(_ log: OpeningStateLog, projectID: UUID) async throws {
         let stored = try await loadOpeningStateLog(projectID: projectID, roomID: log.roomID)
         guard log.isAppendOnlyExtension(of: stored) else {
-            throw PersistenceError.writeFailed(file: OpeningStateLog.fileName, reason: OpeningStateLogError.entriesWouldBeLost.errorDescription ?? "")
+            throw OpeningStateLogError.entriesWouldBeLost
         }
         let directory = try requireRoom(projectID: projectID, roomID: log.roomID)
         try files.writeAtomically(log, to: directory.appendingPathComponent(OpeningStateLog.fileName))
