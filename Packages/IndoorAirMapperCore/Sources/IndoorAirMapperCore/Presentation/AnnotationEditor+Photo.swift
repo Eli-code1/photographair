@@ -4,6 +4,11 @@ extension AnnotationEditor {
     /// Saves the image first, then the annotation (spec §134): if the image save throws, this
     /// method returns before `annotations` or the store's saved annotations are touched, so a
     /// failed photo save can never corrupt or lose the samplers and HVAC features already on file.
+    ///
+    /// If the annotation save fails after the image was written, the image is removed again. No
+    /// annotation points at it, so it would otherwise stay in the room folder and in every export
+    /// of the project folder with nothing to explain it. The save error is what the caller gets,
+    /// even when the removal fails too, because that is the reason the photo was not added.
     @discardableResult
     public func addPhoto(imageData: Data, fileExtension: String, category: PhotoCategory, note: String?, cameraTransform: SpatialTransform?, now: Date) async throws -> PhotoAnnotation {
         try await withExclusiveAccess {
@@ -19,7 +24,16 @@ extension AnnotationEditor {
                 cameraTransform: cameraTransform
             )
             annotations.photos.append(photo)
-            try await persist(annotations)
+            do {
+                try await persist(annotations)
+            } catch {
+                do {
+                    try await store.deletePhoto(relativePath: relativePath, projectID: projectID, roomID: roomID)
+                } catch let cleanupError {
+                    AppLog.persistence.error("An image without an annotation could not be removed: \(String(describing: cleanupError), privacy: .public)")
+                }
+                throw error
+            }
             return photo
         }
     }
