@@ -14,6 +14,11 @@ public struct HVACWorldObservation: Equatable, Sendable {
     public var visionConfidence: Float
     public var grilleScore: Double?
     public var timestamp: TimeInterval
+    /// Unit length, in the plane, along the edge the image calls the width (top left to top
+    /// right). It is measured from the corners, so it says how the vent is turned in its plane.
+    /// Which of the vent's two edges the image calls the width, and which end of it comes first,
+    /// depends on where the camera stood. Nil when the corners gave no usable direction.
+    public var widthDirection: SIMD3<Float>?
 
     public init(
         center: SIMD3<Float>,
@@ -23,7 +28,8 @@ public struct HVACWorldObservation: Equatable, Sendable {
         planeFitErrorMeters: Float,
         visionConfidence: Float,
         grilleScore: Double? = nil,
-        timestamp: TimeInterval
+        timestamp: TimeInterval,
+        widthDirection: SIMD3<Float>? = nil
     ) {
         self.center = center
         self.normal = normal
@@ -33,5 +39,6 @@ public struct HVACWorldObservation: Equatable, Sendable {
         self.visionConfidence = visionConfidence
         self.grilleScore = grilleScore
         self.timestamp = timestamp
+        self.widthDirection = widthDirection
     }
 }

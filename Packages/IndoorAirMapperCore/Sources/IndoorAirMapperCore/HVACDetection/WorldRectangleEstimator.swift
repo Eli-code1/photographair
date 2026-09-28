@@ -50,8 +50,15 @@ public enum WorldRectangleEstimator {
             planeFitErrorMeters: planeFitErrorMeters,
             visionConfidence: visionConfidence,
             grilleScore: grilleScore,
-            timestamp: timestamp
+            timestamp: timestamp,
+            widthDirection: widthDirection(of: corners, normal: orientedNormal)
         )
+    }
+
+    /// The mean of the top and the bottom edge, laid into the fitted plane. The two edges of a
+    /// real rectangle are parallel, so their mean halves the raycast noise of the single corners.
+    private static func widthDirection(of corners: [SIMD3<Float>], normal: SIMD3<Float>) -> SIMD3<Float>? {
+        InPlaneDirection.unit((corners[1] - corners[0]) + (corners[2] - corners[3]), inPlaneWithNormal: normal)
     }
 
     /// Newell's method: an area-weighted normal computed from all four corners at once, so a
