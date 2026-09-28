@@ -196,7 +196,7 @@ struct AnnotateScreen: View {
                 roomID: model.roomID,
                 editor: model.editor,
                 onAddManually: { model.beginManualHVACPlacement() },
-                confirmGate: { model.candidateConfirmRefusal() }
+                confirmGate: model.candidateConfirmGate
             )
         }
     }

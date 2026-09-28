@@ -515,6 +515,17 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(count("hvac"), before)
     }
 
+    /// The frame is lost after Confirm was tapped and checked, before the vent is written:
+    /// the second check refuses, and nothing is stored.
+    func testCandidateConfirmRefusedWhenTheFrameIsLostDuringTheSave() {
+        let before = count("hvac")
+        openFirstCandidateConfirm()
+        element("harness.losesFrameDuringConfirm").tap()
+        element("hvacConfirm.saveButton").tap()
+        XCTAssertTrue(element("hvacConfirm.error").waitForExistence(timeout: 5), "no refusal in the confirm sheet")
+        XCTAssertEqual(count("hvac"), before)
+    }
+
     func testCandidateConfirmWritesWhileVerified() {
         let before = count("hvac")
         openFirstCandidateConfirm()

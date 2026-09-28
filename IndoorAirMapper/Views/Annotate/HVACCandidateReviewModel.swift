@@ -58,12 +58,12 @@ final class HVACCandidateReviewModel {
     /// Pass the editor of a screen that is open for the same room at the same time (AnnotateView).
     /// Two editors for one room would each keep their own copy of the annotations, and the next
     /// save of one would drop what the other added (spec §94: one editor per open room).
-    @ObservationIgnored private let confirmGate: (@MainActor () -> String?)?
+    @ObservationIgnored private let confirmGate: CandidateConfirmGate?
 
     /// `confirmGate`: from the live AR screen, refuses a confirm while the iPad's position in the
     /// room is not verified at that moment. Opened elsewhere it is nil and the stored alignment
     /// document decides, as the candidate positions were measured during detection.
-    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, editor: AnnotationEditor? = nil, confirmGate: (@MainActor () -> String?)? = nil) {
+    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, editor: AnnotationEditor? = nil, confirmGate: CandidateConfirmGate? = nil) {
         self.confirmGate = confirmGate
         self.projectID = projectID
         self.roomID = roomID
@@ -139,7 +139,9 @@ final class HVACCandidateReviewModel {
     /// on screen when Save was tapped; it is recorded with the type the person saved.
     func confirm(_ row: HVACCandidateRow, type: HVACType, dischargePattern: DischargePattern, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
         guard !confirmIsBlocked, savingCandidateID == nil else { return false }
-        if let refusal = confirmGate?() {
+        // The tap on Confirm is the moment of "aiming": its token must still hold at the write.
+        let token = confirmGate?.token()
+        if let confirmGate, let refusal = confirmGate.refusal(token) {
             errorMessage = refusal
             return false
         }
@@ -151,7 +153,13 @@ final class HVACCandidateReviewModel {
             if ProcessInfo.processInfo.arguments.contains(HVACCandidateSeeder.forceConfirmFailureArgument) {
                 throw PersistenceError.writeFailed(file: "annotations.json", reason: "forced for a UI test")
             }
+            await confirmGate?.debugBeforeWrite?()
             #endif
+            // Checked again right before the write, as the placement forms do.
+            if let confirmGate, let refusal = confirmGate.refusal(token) {
+                errorMessage = refusal
+                return false
+            }
             // One save: the discharge pattern is part of the confirm (spec §41 applies it to supplies only).
             _ = try await editor.confirmCandidate(
                 row.candidate,
@@ -230,4 +238,17 @@ final class HVACCandidateReviewModel {
         await gate.prepareForPlacement(projectID: projectID, roomID: roomID)
         return await gate.storedDocument(projectID: projectID, roomID: roomID)
     }
+}
+
+/// Set by the live AR screen: confirming a candidate there stores a vent position, so it needs
+/// the verified frame. `token` is taken when Confirm is tapped, and `refusal` answers, with the
+/// text to show, whether a vent may be stored for that token now. Opened elsewhere there is no
+/// gate and the stored alignment document decides.
+struct CandidateConfirmGate {
+    let token: @MainActor () -> FrameGenerationToken?
+    let refusal: @MainActor (FrameGenerationToken?) -> String?
+    #if DEBUG
+    /// Form harness only: runs between the first check and the write.
+    var debugBeforeWrite: (@MainActor () async -> Void)?
+    #endif
 }
