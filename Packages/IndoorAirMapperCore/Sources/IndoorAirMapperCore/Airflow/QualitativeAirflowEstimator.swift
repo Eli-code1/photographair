@@ -77,8 +77,9 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
     public func estimate(_ input: AirflowInput) throws -> AirflowEstimate {
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
         let streamlines = input.includeStreamlines ? StreamlineGenerator.streamlines(input: input, estimator: self) : []
-        AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines")
-        return AirflowEstimate(arrows: arrows, streamlines: streamlines, generatedAt: Date())
+        let gridArrows = input.settings.detail == .more ? AirflowDirectionGrid.arrows(field: field(for: input)) : nil
+        AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines, \(gridArrows?.count ?? 0, privacy: .public) direction arrows")
+        return AirflowEstimate(arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, generatedAt: Date())
     }
 
     /// Unit direction of the estimated air movement at `point`, or nil outside the room, inside an obstacle,

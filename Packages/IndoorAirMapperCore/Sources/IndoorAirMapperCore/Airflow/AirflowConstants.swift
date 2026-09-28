@@ -52,6 +52,11 @@ public enum AirflowConstants {
     public static let intakeSeedRadiusMeters: Float = 1.5
     /// The ring lies this far off the vent's into-room direction, so it surrounds the vent instead of lying flat on its surface.
     public static let intakeSeedPolarAngleDegrees: Float = 60
+    /// Spacing of the room-wide direction arrows. Much coarser than the field grid, so the layer reads as a
+    /// pattern of directions rather than thousands of arrows (spec §66).
+    public static let directionGridSpacingMeters: Float = 0.75
+    /// Every direction arrow has this one length. It shows a direction only, never a speed.
+    public static let directionArrowLengthMeters: Float = 0.3
 }
 
 extension AirflowConstants {

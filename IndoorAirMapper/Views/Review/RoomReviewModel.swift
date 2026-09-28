@@ -260,7 +260,7 @@ enum ReviewAirflowStatus: Equatable {
     /// What the scene draws for the estimate, for UI tests only. Never shown on screen.
     var airflowDrawnDescription: String {
         guard let estimate = airflowEstimate else { return "" }
-        return "pathways=\(AirflowRenderer.drawnPathwayCount(estimate))"
+        return "pathways=\(AirflowRenderer.drawnPathwayCount(estimate)) gridArrows=\(estimate.gridArrows?.count ?? 0)"
     }
     #endif
 

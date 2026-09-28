@@ -72,6 +72,19 @@ public struct AirflowArrow: Codable, Hashable, Sendable {
     }
 }
 
+/// One arrow of the room-wide direction layer: where it starts and the unit direction of the estimated
+/// movement there. Every arrow has the same length, so none of them says anything about speed.
+public struct AirflowGridArrow: Codable, Hashable, Sendable {
+    public var origin: CodableVector3
+    /// Unit length and dimensionless.
+    public var direction: CodableVector3
+
+    public init(origin: CodableVector3, direction: CodableVector3) {
+        self.origin = origin
+        self.direction = direction
+    }
+}
+
 public enum StreamlineTermination: String, Codable, Sendable {
     case reachedSink, hitWall, leftRoom, maximumLength, stagnated
 }
@@ -98,6 +111,8 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     public var provenance: AirflowProvenance
     public var arrows: [AirflowArrow]
     public var streamlines: [AirflowStreamline]
+    /// The room-wide direction layer, present only at More detail. Optional in airflow.json.
+    public var gridArrows: [AirflowGridArrow]?
     public var generatedAt: Date
 
     public init(
@@ -105,12 +120,14 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         provenance: AirflowProvenance = AirflowProvenance(),
         arrows: [AirflowArrow],
         streamlines: [AirflowStreamline],
+        gridArrows: [AirflowGridArrow]? = nil,
         generatedAt: Date
     ) {
         self.label = label
         self.provenance = provenance
         self.arrows = arrows
         self.streamlines = streamlines
+        self.gridArrows = gridArrows
         self.generatedAt = generatedAt
     }
 }
