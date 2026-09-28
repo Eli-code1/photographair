@@ -478,7 +478,7 @@ final class AnnotateModel {
         // The sampled flag and the live frame: a hit taken just after the frame became
         // unverified is refused here, not only at Save.
         guard canPlace, frameSource.positionToken(for: roomID) != nil else {
-            message = placementStatusMessage ?? PlacementError.trackingTooPoor.errorDescription
+            message = placementStatusMessage ?? FrameStoreRule.cannotPlaceNowMessage
             return
         }
         let result = normalizedImagePoint.map { raycaster.raycast(normalizedImagePoint: $0) }
@@ -486,7 +486,7 @@ final class AnnotateModel {
         switch result {
         case .failure(let error):
             // Spec §138: say so and store nothing.
-            message = error == .trackingTooPoor ? (placementStatusMessage ?? error.errorDescription) : error.errorDescription
+            message = error == .trackingTooPoor ? (placementStatusMessage ?? FrameStoreRule.cannotPlaceNowMessage) : error.errorDescription
         case .success(let hit):
             handle(hit)
         }
@@ -690,7 +690,7 @@ final class AnnotateModel {
         guard isRoomActive else { return FrameStoreRule.notVerifiedMessage }
         if let refusal = frameSource.mayStore(positionTakenAt: token, roomID: roomID) { return refusal }
         guard frameSource.isPlacementAllowed(for: roomID) else {
-            return (placementStatusMessage ?? PlacementError.trackingTooPoor.errorDescription ?? "") + "\n\nNothing was saved."
+            return (placementStatusMessage ?? FrameStoreRule.cannotPlaceNowMessage) + "\n\nNothing was saved."
         }
         return nil
     }

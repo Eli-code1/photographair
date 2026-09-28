@@ -9,6 +9,10 @@ import Foundation
 /// the frame source calls that rule instead.
 public enum FrameStoreRule {
     public static let changedSinceAimMessage = "The iPad lost its position in the room after you aimed, so this position may be wrong. Nothing was saved. Aim again."
+    /// When aiming is refused and the session has no message of its own.
+    public static let cannotPlaceNowMessage = "Marking is not possible right now. Move the iPad slowly and look around the room."
+    /// In a placement form when the position was found while the iPad was unsure of it.
+    public static let uncertainPositionNote = "The iPad was not sure of its position when you marked this. Mark it again if the spot looks off."
     public static let notVerifiedMessage = "The iPad's position in the room is not confirmed right now. Nothing was saved."
 
     /// `takenAt` is the change count when the user aimed, nil when the frame was not verified then.

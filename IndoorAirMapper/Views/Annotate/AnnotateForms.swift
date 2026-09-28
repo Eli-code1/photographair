@@ -206,14 +206,15 @@ struct PhotoForm: View {
     }
 }
 
-/// Tells the user when the position was placed while tracking was limited (spec §137, rule 6).
+/// Tells the user when the position was found while the iPad was unsure of it (rule 6). The
+/// stored provenance still says `limited`; the screen uses plain words.
 private struct PlacementQualitySection: View {
     let trackingQuality: TrackingQuality
 
     var body: some View {
         if trackingQuality != .normal {
             Section {
-                Text("This position was measured while tracking was limited. It is saved with that note.")
+                Text(FrameStoreRule.uncertainPositionNote)
                     .foregroundStyle(.orange)
             }
         }
