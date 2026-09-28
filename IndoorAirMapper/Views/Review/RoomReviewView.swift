@@ -167,10 +167,11 @@ private struct ReviewSceneOverlay: View {
                     .accessibilityIdentifier("review.noScanNote")
             }
             if model.isCategoryVisible("airflow") {
-                ReviewAirflowLegend()
+                // Task 27: UI tests read how much is drawn from the legend, never from pixels.
                 #if DEBUG
-                    // Task 27: UI tests read how much is drawn from here, never from pixels.
-                    .accessibilityValue(model.airflowDrawnDescription)
+                ReviewAirflowLegend(drawnDescription: model.airflowDrawnDescription)
+                #else
+                ReviewAirflowLegend()
                 #endif
             }
             // Shown over the model, so it is visible on every segment, and only while airflow is on.
@@ -197,8 +198,43 @@ private struct ReviewSceneOverlay: View {
     }
 }
 
+/// Whether the airflow legend is folded, kept for the rest of the launch so it stays as the person left it.
+/// It starts open the first time the Airflow legend is shown in a launch.
+@MainActor
+enum ReviewAirflowLegendMemory {
+    static var isFolded = false
+}
+
 struct ReviewAirflowLegend: View {
+    /// DEBUG only: what the scene draws, for UI tests. Never shown.
+    var drawnDescription: String?
+    @State private var isFolded = ReviewAirflowLegendMemory.isFolded
+
     var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            text
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("review.airflowLegend")
+                .accessibilityValue(drawnDescription ?? "")
+            // Folding keeps the heading and the sentence that this is an estimate on screen at all times.
+            Button {
+                isFolded.toggle()
+                ReviewAirflowLegendMemory.isFolded = isFolded
+            } label: {
+                Image(systemName: isFolded ? "chevron.down" : "chevron.up")
+                    .font(.callout.weight(.semibold))
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(isFolded ? "Show the whole legend" : "Fold the legend")
+            .accessibilityIdentifier("review.airflowLegendFold")
+        }
+        .padding(10)
+        .frame(maxWidth: 340, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var text: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
                 Text(ReviewAirflowText.heading).font(.headline)
@@ -209,29 +245,26 @@ struct ReviewAirflowLegend: View {
             Text(ReviewAirflowText.legend)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            // Task 27: the two ways a pathway is drawn.
-            ReviewAirflowLegendRow(text: ReviewAirflowText.airStreamLegend, dashed: false)
-            ReviewAirflowLegendRow(text: ReviewAirflowText.driftLegend, dashed: true)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                HStack(spacing: 3) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        Circle().fill(Color.gray.opacity(0.6)).frame(width: 4, height: 4)
+            if !isFolded {
+                // Task 27: the two ways a pathway is drawn.
+                ReviewAirflowLegendRow(text: ReviewAirflowText.airStreamLegend, dashed: false)
+                ReviewAirflowLegendRow(text: ReviewAirflowText.driftLegend, dashed: true)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(spacing: 3) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            Circle().fill(Color.gray.opacity(0.6)).frame(width: 4, height: 4)
+                        }
                     }
+                    .frame(width: 24)
+                    Text(ReviewAirflowText.notEstimatedLegend)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
-                .frame(width: 24)
-                Text(ReviewAirflowText.notEstimatedLegend)
+                Text(ReviewAirflowText.noLineLegend)
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Text(ReviewAirflowText.noLineLegend)
-                .font(.callout)
-                .foregroundStyle(.secondary)
         }
-        .padding(10)
-        .frame(maxWidth: 340, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("review.airflowLegend")
     }
 }
 
