@@ -14,10 +14,13 @@ struct ProjectSerializer: Sendable {
     static let deletingPrefix = ".deleting-"
 
     let projectsDirectory: URL
+    /// hvac-answers.json: one file for the whole app, next to Projects/ (Task 33).
+    let hvacAnswerLogFile: URL
     private let fileStore = FileStore()
 
     init(rootDirectory: URL) {
         projectsDirectory = rootDirectory.appendingPathComponent("Projects", isDirectory: true)
+        hvacAnswerLogFile = rootDirectory.appendingPathComponent(HVACAnswerLog.fileName)
     }
 
     // MARK: Layout

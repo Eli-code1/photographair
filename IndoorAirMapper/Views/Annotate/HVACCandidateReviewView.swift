@@ -246,10 +246,31 @@ private struct HVACCandidateRowView: View {
                 Text(row.sizeText)
                 Text(row.confidenceText).foregroundStyle(.secondary)
                 if let note = row.note {
-                    Label(note, systemImage: "exclamationmark.triangle")
+                    Label(note, systemImage: row.rejectedBefore != nil ? "hand.thumbsdown" : "exclamationmark.triangle")
                         .font(.footnote)
                         .foregroundStyle(.orange)
+                        .accessibilityIdentifier("hvacReview.note.\(row.number)")
                 }
+                // Task 33: why the answers so far make this more or less likely, in words.
+                ForEach(row.reasons, id: \.self) { reason in
+                    Label(reason, systemImage: "person.fill.checkmark")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if row.rejectedBefore != nil {
+                    HStack {
+                        Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
+                            Task { await model.bringBack(row) }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(model.savingCandidateID != nil)
+                        .accessibilityIdentifier("hvacReview.bringBack.\(row.number)")
+                        Button(HVACCandidateText.showInRoom, systemImage: "cube", action: onShowInRoom)
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
+                    }
+                    .padding(.top, 4)
+                } else {
                 HStack {
                     Button("Confirm", action: onConfirm)
                         .buttonStyle(.borderedProminent)
@@ -266,6 +287,7 @@ private struct HVACCandidateRowView: View {
                         .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
                 }
                 .padding(.top, 4)
+                }
             }
         }
         .padding(.vertical, 4)

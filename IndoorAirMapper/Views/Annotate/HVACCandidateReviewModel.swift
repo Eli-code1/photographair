@@ -47,6 +47,11 @@ final class HVACCandidateReviewModel {
     // MARK: - End Task 19 additions
 
     @ObservationIgnored private var spatialContext = RoomSpatialContext()
+    /// Task 33: the fixed table plus what was learned from the user's answers.
+    @ObservationIgnored private var scorer = HVACCandidateScorer()
+    /// Task 33: the scan the room's positions belong to. Rejections of another scan are not compared.
+    @ObservationIgnored private var roomScanCompletedAt: Date?
+    @ObservationIgnored private let answers: HVACAnswerRecorder
     /// Numbers stay with their candidate while the screen is open (Task 18).
     @ObservationIgnored private var numbering = HVACCandidateNumbering()
     @ObservationIgnored private let store: any ProjectStoring
@@ -72,6 +77,7 @@ final class HVACCandidateReviewModel {
         diagnostics = environment.diagnostics
         annotations = RoomAnnotations(roomID: roomID)
         suggestions = environment.ventTypeSuggestions
+        answers = HVACAnswerRecorder(environment: environment)
         self.editor = editor ?? AnnotationEditor(store: environment.projectStore, projectID: projectID, roomID: roomID)
         gate = ScanAlignmentGate(
             store: environment.projectStore,
@@ -95,7 +101,9 @@ final class HVACCandidateReviewModel {
             let alignment = await loadAlignment()
             spatialContext = geometry?.spatialContext ?? RoomSpatialContext()
             openings = await RoomOpeningsLoader.load(store: store, projectID: projectID, roomID: roomID, geometry: geometry, annotations: annotations)
-            list = HVACCandidateListBuilder.build(candidates: candidates, context: spatialContext, annotations: annotations, numbering: &numbering)
+            scorer = HVACCandidateScorer(answers: await answers.loadModel())
+            roomScanCompletedAt = (try? await store.loadRoom(projectID: projectID, roomID: roomID))?.scanCompletedAt
+            list = buildList(candidates)
             revision += 1
             await loadPictures()
             // A room without scan-alignment.json never allows placing (docs/AR-SESSION-RULES.md
@@ -138,7 +146,7 @@ final class HVACCandidateReviewModel {
     /// Returns true when the HVAC feature was saved. `shownSuggestion` is the suggestion that was
     /// on screen when Save was tapped; it is recorded with the type the person saved.
     func confirm(_ row: HVACCandidateRow, type: HVACType, direction: VentDirectionStoredValues, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
-        guard !confirmIsBlocked, savingCandidateID == nil else { return false }
+        guard !confirmIsBlocked, savingCandidateID == nil, row.rejectedBefore == nil else { return false }
         // The tap on Confirm is the moment of "aiming": its token must still hold at the write.
         let token = confirmGate?.token()
         if let confirmGate, let refusal = confirmGate.refusal(token) {
@@ -182,6 +190,7 @@ final class HVACCandidateReviewModel {
             return false
         }
         await pipeline.resolve(row, as: .confirmed(type), projectID: projectID, roomID: roomID, at: now)
+        await answers.record(HVACAnswerEntryBuilder.confirmed(row.candidate, score: row.score, type: type, context: spatialContext, projectID: projectID, roomID: roomID, date: now))
         await removeFromList(row.id)
         return true
     }
@@ -189,7 +198,7 @@ final class HVACCandidateReviewModel {
     /// Returns true when the rejection was saved.
     @discardableResult
     func reject(_ row: HVACCandidateRow) async -> Bool {
-        guard savingCandidateID == nil else { return false }
+        guard savingCandidateID == nil, row.rejectedBefore == nil else { return false }
         savingCandidateID = row.id
         defer { savingCandidateID = nil }
         let now = Date()
@@ -203,15 +212,48 @@ final class HVACCandidateReviewModel {
             return false
         }
         await pipeline.resolve(row, as: .rejected, projectID: projectID, roomID: roomID, at: now)
+        await answers.record(HVACAnswerEntryBuilder.rejected(row.candidate, score: row.score, context: spatialContext, projectID: projectID, roomID: roomID, date: now))
         await removeFromList(row.id)
         return true
+    }
+
+    /// Task 33, "Bring Back": takes back the rejection, so the thing is offered again. The answer
+    /// "rejected" stays in the answers file (it is only ever added to).
+    @discardableResult
+    func bringBack(_ row: HVACCandidateRow) async -> Bool {
+        guard savingCandidateID == nil, let rejectionID = row.rejectedBefore else { return false }
+        savingCandidateID = row.id
+        defer { savingCandidateID = nil }
+        let candidate: HVACCandidate
+        do {
+            candidate = try await editor.restoreRejectedCandidate(id: rejectionID) ?? row.candidate
+            diagnostics.recordSave(succeeded: true, what: "restored HVAC candidate")
+        } catch {
+            AppLog.hvac.error("Bringing back an HVAC candidate failed: \(String(describing: error), privacy: .public)")
+            diagnostics.recordSave(succeeded: false, what: "restored HVAC candidate")
+            errorMessage = HVACCandidateText.saveFailedMessage
+            return false
+        }
+        await pipeline.bringBack(candidate, projectID: projectID, roomID: roomID)
+        annotations = await editor.current
+        let others = rows.map(\.candidate).filter { $0.id != row.id }
+        list = buildList(others + [candidate])
+        revision += 1
+        return true
+    }
+
+    private func buildList(_ candidates: [HVACCandidate]) -> HVACCandidateList {
+        HVACCandidateListBuilder.build(
+            candidates: candidates, context: spatialContext, annotations: annotations, numbering: &numbering,
+            roomScanCompletedAt: roomScanCompletedAt, scorer: scorer
+        )
     }
 
     /// Only the resolved candidate changes, so the list is rebuilt without it instead of read again.
     private func removeFromList(_ candidateID: UUID) async {
         let remaining = (list.likely + list.lessLikely).map(\.candidate).filter { $0.id != candidateID }
         annotations = await editor.current
-        list = HVACCandidateListBuilder.build(candidates: remaining, context: spatialContext, annotations: annotations, numbering: &numbering)
+        list = buildList(remaining)
         pictures[candidateID] = nil
         suggestionStates[candidateID] = nil
         revision += 1

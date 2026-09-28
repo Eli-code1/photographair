@@ -119,11 +119,14 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         )
     }
 
-    func testCandidateNearASavedRejectedSpotIsNotListed() {
+    /// Task 33 changed this: a candidate at a rejected spot is not offered as new, but it is
+    /// listed under "Less likely" as "Rejected before" (an older record without a normal matches by place).
+    func testCandidateNearASavedRejectedSpotIsNotOffered() {
         var annotations = noAnnotations
         annotations.rejectedHVACCandidates = [RejectedHVACCandidate(center: CodableVector3(SIMD3(0.1, 2.98, 0)), widthMeters: 0.6, heightMeters: 0.6, rejectedAt: Date())]
         let list = HVACCandidateListBuilder.build(candidates: [ceilingVent, upperWallGrille], context: room, annotations: annotations, locale: english)
         XCTAssertEqual(list.likely.map(\.id), [upperWallGrille.id])
+        XCTAssertEqual(list.lessLikely.map(\.note), ["Rejected before"])
     }
 
     func testCandidateAtAConfirmedHVACIsNotListed() throws {
@@ -243,5 +246,82 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         XCTAssertNil(HVACCandidateText.heightAboveFloor(centerY: .nan, floorY: 0, locale: english))
         let list = HVACCandidateListBuilder.build(candidates: [ceilingVent], context: RoomSpatialContext(), annotations: noAnnotations, locale: english)
         XCTAssertNil(try XCTUnwrap(list.likely.first ?? list.lessLikely.first).heightText)
+    }
+}
+
+// MARK: - Task 33: the room remembers
+
+extension HVACCandidateListBuilderTests {
+    private var scanDate: Date { Date(timeIntervalSince1970: 1_790_000_000) }
+
+    func testARejectedSpotIsNotOfferedAgainButListedAsRejectedBefore() throws {
+        var annotations = RoomAnnotations(roomID: UUID())
+        let rejection = RejectedHVACCandidate(rejecting: ceilingVent, scanCompletedAt: scanDate, at: scanDate)
+        annotations.rejectedHVACCandidates = [rejection]
+        var seenAgain = ceilingVent
+        seenAgain.id = UUID()
+        seenAgain.center = CodableVector3(x: 0.1, y: 2.98, z: 0.1)
+        let list = HVACCandidateListBuilder.build(candidates: [seenAgain, upperWallGrille], context: room, annotations: annotations, roomScanCompletedAt: scanDate, locale: english)
+        XCTAssertEqual(list.likely.map(\.id), [upperWallGrille.id], "not offered as new")
+        let row = try XCTUnwrap(list.lessLikely.first)
+        XCTAssertEqual(row.note, "Rejected before")
+        XCTAssertEqual(row.rejectedBefore, rejection.id, "can be brought back")
+        XCTAssertEqual(list.count, 1, "not counted as a possible vent")
+        XCTAssertEqual(list.headline, "Possible features detected: 1")
+    }
+
+    /// After leaving the screen the rejected candidate is gone from the detector's list; the
+    /// record kept with the rejection still shows it.
+    func testARejectedCandidateIsListedFromItsRecordAlone() throws {
+        var annotations = RoomAnnotations(roomID: UUID())
+        let rejection = RejectedHVACCandidate(rejecting: ceilingVent, scanCompletedAt: scanDate, at: scanDate)
+        annotations.rejectedHVACCandidates = [rejection]
+        let list = HVACCandidateListBuilder.build(candidates: [], context: room, annotations: annotations, roomScanCompletedAt: scanDate, locale: english)
+        XCTAssertFalse(list.isEmpty)
+        XCTAssertEqual(list.lessLikely.map(\.id), [ceilingVent.id])
+        XCTAssertEqual(list.lessLikely.first?.note, "Rejected before")
+        XCTAssertEqual(list.count, 0)
+    }
+
+    func testACandidateFacingAnotherWayIsAnotherThing() {
+        var annotations = RoomAnnotations(roomID: UUID())
+        annotations.rejectedHVACCandidates = [RejectedHVACCandidate(rejecting: ceilingVent, scanCompletedAt: scanDate, at: scanDate)]
+        var wallFacing = ceilingVent
+        wallFacing.id = UUID()
+        wallFacing.normal = CodableVector3(x: -1, y: 0, z: 0)
+        let list = HVACCandidateListBuilder.build(candidates: [wallFacing], context: room, annotations: annotations, roomScanCompletedAt: scanDate, locale: english)
+        XCTAssertNotNil((list.likely + list.lessLikely).first { $0.id == wallFacing.id && $0.rejectedBefore == nil })
+    }
+
+    /// After a rescan with a new coordinate frame the old positions mean other places.
+    func testARejectionOfAnotherScanIsNotCompared() {
+        var annotations = RoomAnnotations(roomID: UUID())
+        annotations.rejectedHVACCandidates = [RejectedHVACCandidate(rejecting: ceilingVent, scanCompletedAt: scanDate, at: scanDate)]
+        var seenAgain = ceilingVent
+        seenAgain.id = UUID()
+        let list = HVACCandidateListBuilder.build(candidates: [seenAgain], context: room, annotations: annotations, roomScanCompletedAt: scanDate.addingTimeInterval(3600), locale: english)
+        XCTAssertEqual(list.likely.map(\.id), [seenAgain.id])
+        XCTAssertTrue(list.lessLikely.isEmpty, "the old record is not listed either")
+    }
+
+    func testACandidateWithinThirtyCentimetersOfASavedVentIsNotOffered() throws {
+        var annotations = RoomAnnotations(roomID: UUID())
+        annotations.hvac = [try hvac(at: SIMD3(0.25, 2.98, 0), method: .manual)]
+        XCTAssertTrue(HVACCandidateListBuilder.build(candidates: [ceilingVent], context: room, annotations: annotations, locale: english).isEmpty)
+        annotations.hvac = [try hvac(at: SIMD3(0.4, 2.98, 0), method: .manual)]
+        XCTAssertEqual(HVACCandidateListBuilder.build(candidates: [ceilingVent], context: room, annotations: annotations, locale: english).count, 1)
+    }
+
+    func testRowsSayWhatWasLearned() throws {
+        let entries = (0..<5).map { index in
+            HVACAnswerEntry(date: scanDate.addingTimeInterval(Double(index)), projectID: UUID(), roomID: UUID(), outcome: .rejected, assignedType: nil, facts: HVACAnswerFacts(surfaceContext: .ceiling))
+        } + (0..<5).map { index in
+            HVACAnswerEntry(date: scanDate.addingTimeInterval(10 + Double(index)), projectID: UUID(), roomID: UUID(), outcome: .confirmed, assignedType: .supply, facts: HVACAnswerFacts(surfaceContext: .upperWall))
+        }
+        let scorer = HVACCandidateScorer(answers: HVACAnswerModel(log: HVACAnswerLog(entries: entries)))
+        let list = HVACCandidateListBuilder.build(candidates: [ceilingVent], context: room, annotations: RoomAnnotations(roomID: UUID()), scorer: scorer, locale: english)
+        let row = try XCTUnwrap((list.likely + list.lessLikely).first)
+        XCTAssertEqual(row.reasons, ["0 of your 5 answers about things on the ceiling were vents."])
+        XCTAssertNotNil(row.score.components["learnedFromAnswers"])
     }
 }

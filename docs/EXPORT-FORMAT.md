@@ -67,6 +67,7 @@ IndoorAirMapper-<ProjectName>/
 ├── README.txt
 ├── manifest.json
 ├── project.json
+├── hvac-answers.json
 └── rooms/
     └── <room-folder>/
         ├── room.json
@@ -136,6 +137,16 @@ An entry of `rooms`:
 ### `project.json`
 
 `schemaVersion`, `id`, `name`, `date`, `createdAt`, `updatedAt`, and `rooms`, a list of `{id, name, folder}` in the order the app shows them. `site`, `investigator`, and `notes` are present when they were filled in.
+
+### `hvac-answers.json`
+
+The user's answers about vents in the rooms of this project. The app keeps every answer it was given on the iPad (one file for the whole app, next to the projects) and learns from them which candidates to offer more or less readily. The export holds the answers of this project's rooms.
+
+Root: `schemaVersion`, `projectID`, `countsFrom` (the date from which the app learns from the answers, set by "Forget what was learned" in Settings; `null` when all count; older answers stay in the file), `answersReadable` (`false` when the app's answers file could not be read; `entries` is then empty), and `entries`, oldest first.
+
+Each entry: `id`, `date`, `projectID`, `roomID`, `outcome` (`"confirmed"`, `"rejected"`, or `"addedByHand"`), `assignedType` (the type the user gave, for confirmed and added by hand; absent for rejected), `candidateID` (the candidate the answer is about; for a vent added by hand, the nearest candidate of the room within 0.5 m, of any status, also one that was never shown; absent when there was none), `hiddenReason` (for a vent added by hand only: `"tooFewSightings"`, `"scoredLow"`, `"tooSmall"`, `"rejectedBefore"`, `"wasOffered"`, or `"neverSeen"`), and `facts`: `surfaceContext` (`"ceiling"`, `"upperWall"`, `"lowerWall"`, `"floor"`, `"furnitureHeightSurface"`, or `"unknown"`), and, when known, `heightAboveFloorMeters`, `widthMeters`, `heightMeters`, `grilleScore` (0 to 1), `observationCount` (sightings), `positionSpreadMeters`, and `planeFitErrorMeters`.
+
+What the app learned is never written as a number: the file holds only the answers. The exported `annotations.json` does not list rejected candidates; their answers are here.
 
 ## Files of a room
 

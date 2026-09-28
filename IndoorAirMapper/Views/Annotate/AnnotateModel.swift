@@ -200,6 +200,8 @@ final class AnnotateModel {
     var framePresentation: AnnotateFramePresentation { AnnotateFramePresentation(frameState) }
 
     var sessionManager: ARSessionManager { environment.arSessionManager }
+    /// Task 33: keeps a vent placed by hand as an answer the detection learns from.
+    var answerRecorder: HVACAnswerRecorder { HVACAnswerRecorder(environment: environment) }
 
     /// The session holds the coordinate frame of this room. Without it nothing can be placed in AR.
     var isRoomActive: Bool { frameSource.holdsRoom(roomID) }

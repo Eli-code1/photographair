@@ -55,7 +55,7 @@ extension ArchiveChecks {
     /// that are copied as they were saved (the RoomPlan files and scan-alignment.json) are not
     /// checked here. A file that is missing or does not parse is reported by its own check.
     mutating func checkSchemaVersions(of expectation: ExportExpectation) {
-        var paths = ["manifest.json", "project.json"]
+        var paths = ["manifest.json", "project.json", ExportHVACAnswersDocument.fileName]
         for room in expectation.rooms {
             paths += ["room.json", "annotations.json", "airflow.json", OpeningStateExport.jsonFileName, "room-geometry.json"].map {
                 "rooms/\(room.folderName)/\($0)"

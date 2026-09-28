@@ -16,6 +16,8 @@ struct DiagnosticsView: View {
                 LabeledContent("Mesh anchor count", value: "\(diagnostics.meshAnchorCount)")
                 LabeledContent("RoomPlan state", value: diagnostics.roomPlanState)
                 LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
+                LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
+                LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
             }
             Section("Current context") {
                 LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")

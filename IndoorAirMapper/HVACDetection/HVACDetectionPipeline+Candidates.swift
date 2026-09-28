@@ -16,6 +16,45 @@ extension HVACDetectionPipeline {
     }
 
     /// Stable candidates of the room: from this session's memory if there is any, else from the file.
+    /// Task 33: every candidate the app knows for the room, of any status: those of this
+    /// session's detection (also never shown ones) and the saved ones. A candidate that was seen
+    /// but never stable is known only while the app runs since it was seen.
+    func allKnownCandidates(projectID: UUID, roomID: UUID) async -> [HVACCandidate] {
+        var result: [HVACCandidate] = []
+        if let roomMemory = memory[roomID] {
+            result = roomMemory.carried + roomMemory.tracker.candidates
+        }
+        let saved = (try? await loadSavedCandidates(of: RoomKey(projectID: projectID, roomID: roomID))) ?? nil
+        for candidate in saved ?? [] where !result.contains(where: { $0.id == candidate.id }) {
+            result.append(candidate)
+        }
+        return result
+    }
+
+    /// Task 33, "Bring Back": the candidate is offered again. It is carried in memory and saved
+    /// with the room's candidates, as a candidate found earlier would be.
+    func bringBack(_ candidate: HVACCandidate, projectID: UUID, roomID: UUID) async {
+        let room = RoomKey(projectID: projectID, roomID: roomID)
+        if var roomMemory = memory[roomID] {
+            if !roomMemory.published.contains(where: { $0.id == candidate.id }) {
+                roomMemory.carried.append(candidate)
+            }
+            memory[roomID] = roomMemory
+            publish(for: room)
+            saveCandidates(of: room)
+        } else {
+            do {
+                let saved = try await loadSavedDocument(of: room)
+                var candidates = saved?.candidates ?? []
+                if !candidates.contains(where: { $0.id == candidate.id }) { candidates.append(candidate) }
+                enqueueSave(candidates, thumbnails: saved?.thumbnails ?? [], of: room)
+            } catch {
+                AppLog.hvac.error("hvac-candidates.json could not be read to bring a candidate back: \(String(describing: error), privacy: .public)")
+            }
+        }
+        await saveTask?.value
+    }
+
     func loadCandidates(projectID: UUID, roomID: UUID) async throws -> [HVACCandidate] {
         if let inMemory = candidates(for: roomID) { return inMemory }
         return try await loadSavedCandidates(of: RoomKey(projectID: projectID, roomID: roomID)) ?? []
@@ -155,7 +194,7 @@ extension HVACDetectionPipeline {
     }
 
     /// Saves run one after another, so an older list can never overwrite a newer one.
-    private func enqueueSave(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], of room: RoomKey) {
+    func enqueueSave(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], of room: RoomKey) {
         let previous = saveTask
         saveTask = Task { [weak self] in
             await previous?.value

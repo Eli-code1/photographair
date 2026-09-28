@@ -1,0 +1,177 @@
+import Foundation
+
+/// What the user answered about a thing the vent detection could have offered (Task 33).
+public enum HVACAnswerOutcome: String, Codable, Sendable, CaseIterable {
+    /// A candidate the user confirmed as a vent.
+    case confirmed
+    /// A candidate the user said is not a vent.
+    case rejected
+    /// A vent the user placed by hand: the detection missed it or did not offer it.
+    case addedByHand
+
+    /// Confirmed and added by hand count as vents, rejected as no vent.
+    public var isVent: Bool { self != .rejected }
+}
+
+/// Why a vent the user added by hand had not been offered.
+public enum HVACAnswerHiddenReason: String, Codable, Sendable, CaseIterable {
+    /// Seen, but not often or steadily enough to be offered.
+    case tooFewSightings
+    /// Offered only under "Less likely", or not listed because it scored low.
+    case scoredLow
+    /// Smaller than the smallest side the list offers.
+    case tooSmall
+    /// The user had rejected it before.
+    case rejectedBefore
+    /// It was offered, and the user placed the vent by hand anyway.
+    case wasOffered
+    /// Nothing within the match radius: the detection never saw it.
+    case neverSeen
+}
+
+/// What was known about the thing when the user answered. Nil where it was not known.
+public struct HVACAnswerFacts: Codable, Equatable, Sendable {
+    public var surfaceContext: HVACSurfaceContext
+    public var heightAboveFloorMeters: Double?
+    public var widthMeters: Double?
+    public var heightMeters: Double?
+    /// The grille texture score 0...1 of the candidate.
+    public var grilleScore: Double?
+    /// Number of sightings.
+    public var observationCount: Int?
+    public var positionSpreadMeters: Double?
+    public var planeFitErrorMeters: Double?
+
+    public init(
+        surfaceContext: HVACSurfaceContext,
+        heightAboveFloorMeters: Double? = nil,
+        widthMeters: Double? = nil,
+        heightMeters: Double? = nil,
+        grilleScore: Double? = nil,
+        observationCount: Int? = nil,
+        positionSpreadMeters: Double? = nil,
+        planeFitErrorMeters: Double? = nil
+    ) {
+        self.surfaceContext = surfaceContext
+        self.heightAboveFloorMeters = heightAboveFloorMeters
+        self.widthMeters = widthMeters
+        self.heightMeters = heightMeters
+        self.grilleScore = grilleScore
+        self.observationCount = observationCount
+        self.positionSpreadMeters = positionSpreadMeters
+        self.planeFitErrorMeters = planeFitErrorMeters
+    }
+
+    /// Nil when neither side is known.
+    public var longerSideMeters: Double? {
+        [widthMeters, heightMeters].compactMap { $0 }.filter(\.isFinite).max()
+    }
+}
+
+public struct HVACAnswerEntry: Codable, Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var date: Date
+    public var projectID: UUID
+    public var roomID: UUID
+    public var outcome: HVACAnswerOutcome
+    /// The type the user gave, for confirmed and added by hand.
+    public var assignedType: HVACType?
+    public var facts: HVACAnswerFacts
+    /// The candidate the answer is about: the confirmed or rejected one, or for a vent added by
+    /// hand the nearest candidate within the match radius. Nil when there was none.
+    public var candidateID: UUID?
+    /// For a vent added by hand only: why it had not been offered.
+    public var hiddenReason: HVACAnswerHiddenReason?
+
+    public init(
+        id: UUID = UUID(),
+        date: Date,
+        projectID: UUID,
+        roomID: UUID,
+        outcome: HVACAnswerOutcome,
+        assignedType: HVACType?,
+        facts: HVACAnswerFacts,
+        candidateID: UUID? = nil,
+        hiddenReason: HVACAnswerHiddenReason? = nil
+    ) {
+        self.id = id
+        self.date = date
+        self.projectID = projectID
+        self.roomID = roomID
+        self.outcome = outcome
+        self.assignedType = assignedType
+        self.facts = facts
+        self.candidateID = candidateID
+        self.hiddenReason = hiddenReason
+    }
+}
+
+/// Root of hvac-answers.json: every answer the user gave in any project on this iPad, oldest
+/// first. The app only ever adds entries. "Forget what was learned" sets `countsFrom`; entries
+/// from before that date stay in the file but are not learned from.
+public struct HVACAnswerLog: Codable, Equatable, Sendable {
+    public static let fileName = "hvac-answers.json"
+
+    public var schemaVersion: Int
+    public var entries: [HVACAnswerEntry]
+    /// Answers from this date on count. Nil: all count.
+    public var countsFrom: Date?
+
+    public init(schemaVersion: Int = SchemaVersion.current, entries: [HVACAnswerEntry] = [], countsFrom: Date? = nil) {
+        self.schemaVersion = schemaVersion
+        self.entries = entries
+        self.countsFrom = countsFrom
+    }
+
+    /// The entries the app learns from.
+    public var countedEntries: [HVACAnswerEntry] {
+        guard let countsFrom else { return entries }
+        return entries.filter { $0.date >= countsFrom }
+    }
+
+    public func entries(ofProject projectID: UUID) -> [HVACAnswerEntry] {
+        entries.filter { $0.projectID == projectID }
+    }
+}
+
+/// Where the answers are kept. A separate protocol, so `ProjectStoring` and every store written
+/// against it stay as they are.
+public protocol HVACAnswerLogStoring: Sendable {
+    /// An empty log when there is no file yet. Throws for a file that cannot be read.
+    func loadHVACAnswerLog() async throws -> HVACAnswerLog
+    /// Adds the entry at the end. A file that cannot be read is never overwritten.
+    func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws
+    /// "Forget what was learned": answers from `date` on count. The entries stay.
+    func setHVACAnswersCountFrom(_ date: Date) async throws
+}
+
+public enum HVACAnswerLogStorage {
+    /// The store's answer log, nil for a store that has none (a test double).
+    public static func logStore(for store: any ProjectStoring) -> (any HVACAnswerLogStoring)? {
+        store as? any HVACAnswerLogStoring
+    }
+}
+
+extension ProjectStore: HVACAnswerLogStoring {
+    public func loadHVACAnswerLog() async throws -> HVACAnswerLog {
+        try prepare()
+        let url = disk.hvacAnswerLogFile
+        guard let log = try disk.readIfPresent(HVACAnswerLog.self, from: url) else { return HVACAnswerLog() }
+        guard log.schemaVersion <= SchemaVersion.current else {
+            throw PersistenceError.unsupportedSchemaVersion(found: log.schemaVersion, file: HVACAnswerLog.fileName)
+        }
+        return log
+    }
+
+    public func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws {
+        var log = try await loadHVACAnswerLog()
+        log.entries.append(entry)
+        try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
+    }
+
+    public func setHVACAnswersCountFrom(_ date: Date) async throws {
+        var log = try await loadHVACAnswerLog()
+        log.countsFrom = date
+        try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
+    }
+}

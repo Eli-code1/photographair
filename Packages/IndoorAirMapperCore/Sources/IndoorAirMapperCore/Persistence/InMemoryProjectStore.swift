@@ -29,6 +29,8 @@ public actor InMemoryProjectStore: ProjectStoring {
     private let now: @Sendable () -> Date
     private var projects: [UUID: Project] = [:]
     private var rooms: [UUID: RoomState] = [:]
+    /// Task 33: one answer log for the whole store, like the file next to the projects on disk.
+    private var hvacAnswerLog = HVACAnswerLog()
 
     /// `now` supplies timestamps for created projects and rooms, so tests can pin them.
     public init(now: @escaping @Sendable () -> Date = { Date() }) {
@@ -288,5 +290,21 @@ extension InMemoryProjectStore: OpeningStateLogStoring {
             throw OpeningStateLogError.entriesWouldBeLost
         }
         try updateRoom(projectID: projectID, roomID: log.roomID) { $0.openingStateLog = log }
+    }
+}
+
+// MARK: Task 33 answers about vent candidates
+
+extension InMemoryProjectStore: HVACAnswerLogStoring {
+    public func loadHVACAnswerLog() async throws -> HVACAnswerLog {
+        hvacAnswerLog
+    }
+
+    public func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws {
+        hvacAnswerLog.entries.append(entry)
+    }
+
+    public func setHVACAnswersCountFrom(_ date: Date) async throws {
+        hvacAnswerLog.countsFrom = date
     }
 }

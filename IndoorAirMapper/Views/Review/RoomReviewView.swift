@@ -51,6 +51,11 @@ struct RoomReviewView: View {
                 estimator: environment.airflowEstimator,
                 flags: environment.featureFlags
             )
+            let recorder = HVACAnswerRecorder(environment: environment)
+            let projectID = projectID, roomID = roomID
+            reviewModel.onVentAddedByHand = { vent in
+                await recorder.recordAddedByHand(vent, projectID: projectID, roomID: roomID)
+            }
             model = reviewModel
             await reviewModel.load()
         }

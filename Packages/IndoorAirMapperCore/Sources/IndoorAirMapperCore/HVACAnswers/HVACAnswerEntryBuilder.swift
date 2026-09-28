@@ -1,0 +1,132 @@
+import Foundation
+import simd
+
+/// Builds the answer entries (Task 33) from what the screens have when the user answers.
+public enum HVACAnswerEntryBuilder {
+    public static func confirmed(_ candidate: HVACCandidate, score: HVACCandidateScore, type: HVACType, context: RoomSpatialContext, projectID: UUID, roomID: UUID, date: Date) -> HVACAnswerEntry {
+        HVACAnswerEntry(
+            date: date, projectID: projectID, roomID: roomID, outcome: .confirmed, assignedType: type,
+            facts: facts(of: candidate, surface: score.surfaceContext, context: context), candidateID: candidate.id
+        )
+    }
+
+    public static func rejected(_ candidate: HVACCandidate, score: HVACCandidateScore, context: RoomSpatialContext, projectID: UUID, roomID: UUID, date: Date) -> HVACAnswerEntry {
+        HVACAnswerEntry(
+            date: date, projectID: projectID, roomID: roomID, outcome: .rejected, assignedType: nil,
+            facts: facts(of: candidate, surface: score.surfaceContext, context: context), candidateID: candidate.id
+        )
+    }
+
+    /// `candidates`: every candidate of the room the app knows, of any status, also those never
+    /// shown. The nearest within `handAddedMatchRadiusMeters` gives the values and says why it had
+    /// not been offered; without one, the vent's own place and size are kept and the detection
+    /// never saw it.
+    public static func addedByHand(
+        _ vent: HVACAnnotation,
+        candidates: [HVACCandidate],
+        annotations: RoomAnnotations,
+        context: RoomSpatialContext,
+        roomScanCompletedAt: Date? = nil,
+        scorer: HVACCandidateScorer = HVACCandidateScorer(),
+        projectID: UUID,
+        roomID: UUID,
+        date: Date
+    ) -> HVACAnswerEntry {
+        let position = vent.transform.position
+        let nearest = candidates
+            .map { (candidate: $0, distance: simd_distance($0.center.simd, position)) }
+            .filter { $0.distance.isFinite && $0.distance <= HVACAnswerLearningConstants.handAddedMatchRadiusMeters }
+            .min { $0.distance < $1.distance }?
+            .candidate
+        guard let nearest else {
+            let own = ventAsCandidate(vent)
+            return HVACAnswerEntry(
+                date: date, projectID: projectID, roomID: roomID, outcome: .addedByHand, assignedType: vent.type,
+                facts: HVACAnswerFacts(
+                    surfaceContext: scorer.score(own, context: context).surfaceContext,
+                    heightAboveFloorMeters: context.floorY.map { Double(position.y - $0) },
+                    widthMeters: vent.widthMeters,
+                    heightMeters: vent.heightMeters
+                ),
+                hiddenReason: .neverSeen
+            )
+        }
+        let score = scorer.score(nearest, context: context)
+        return HVACAnswerEntry(
+            date: date, projectID: projectID, roomID: roomID, outcome: .addedByHand, assignedType: vent.type,
+            facts: facts(of: nearest, surface: score.surfaceContext, context: context), candidateID: nearest.id,
+            hiddenReason: reason(for: nearest, score: score, annotations: annotations, roomScanCompletedAt: roomScanCompletedAt)
+        )
+    }
+
+    public static func facts(of candidate: HVACCandidate, surface: HVACSurfaceContext, context: RoomSpatialContext) -> HVACAnswerFacts {
+        HVACAnswerFacts(
+            surfaceContext: surface,
+            heightAboveFloorMeters: context.floorY.map { Double(candidate.center.y - $0) },
+            widthMeters: Double(candidate.widthMeters),
+            heightMeters: Double(candidate.heightMeters),
+            grilleScore: candidate.meanGrilleScore,
+            observationCount: candidate.observationCount,
+            positionSpreadMeters: Double(candidate.positionSpreadMeters),
+            planeFitErrorMeters: Double(candidate.meanPlaneFitErrorMeters)
+        )
+    }
+
+    /// The same rules, in the same order, as the review list: rejected before, not stable yet, too
+    /// small, scored low or unsteady. Anything else was offered.
+    static func reason(for candidate: HVACCandidate, score: HVACCandidateScore, annotations: RoomAnnotations, roomScanCompletedAt: Date?) -> HVACAnswerHiddenReason {
+        if HVACRoomMemory.rejection(near: candidate, in: annotations, roomScanCompletedAt: roomScanCompletedAt) != nil { return .rejectedBefore }
+        if candidate.status != .stable { return .tooFewSightings }
+        if min(candidate.widthMeters, candidate.heightMeters) < HVACDetectionConstants.obviouslyTooSmallSideMeters { return .tooSmall }
+        if score.level == .low || candidate.positionSpreadMeters > HVACDetectionConstants.maximumPositionSpreadMeters { return .scoredLow }
+        return .wasOffered
+    }
+
+    /// A vent placed by hand, seen as a candidate, only to find its surface.
+    private static func ventAsCandidate(_ vent: HVACAnnotation) -> HVACCandidate {
+        let matrix = vent.transform.simdMatrix
+        let zAxis = SIMD3<Float>(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z)
+        let normal = vent.surfaceNormal?.simd ?? zAxis
+        return HVACCandidate(
+            center: CodableVector3(vent.transform.position),
+            normal: CodableVector3(normal),
+            widthMeters: Float(vent.widthMeters ?? 0),
+            heightMeters: Float(vent.heightMeters ?? 0),
+            observationCount: 0,
+            positionSpreadMeters: 0,
+            meanPlaneFitErrorMeters: 0,
+            firstSeen: 0,
+            lastSeen: 0,
+            status: .tracking
+        )
+    }
+}
+
+/// What the room remembers (Task 33): a candidate is the same thing as a rejected one when it is
+/// within `roomMemoryRadiusMeters` and faces within `roomMemoryFacingDegrees` of it, and the same
+/// as a saved vent when it is within `roomMemoryRadiusMeters` of it. Only records of the same scan
+/// (the same coordinate frame) are compared: after a rescan with a new frame the positions mean
+/// other places, and nothing is remembered from the scan before.
+public enum HVACRoomMemory {
+    private static let facingCosine = cos(HVACAnswerLearningConstants.roomMemoryFacingDegrees * .pi / 180)
+
+    public static func rejection(near candidate: HVACCandidate, in annotations: RoomAnnotations, roomScanCompletedAt: Date?) -> RejectedHVACCandidate? {
+        annotations.rejectedHVACCandidates
+            .filter { $0.isComparable(withScanCompletedAt: roomScanCompletedAt) }
+            .filter { isSameThing(candidate, as: $0) }
+            .min { simd_distance($0.center.simd, candidate.center.simd) < simd_distance($1.center.simd, candidate.center.simd) }
+    }
+
+    public static func isNearSavedVent(_ candidate: HVACCandidate, in annotations: RoomAnnotations) -> Bool {
+        annotations.hvac.contains { simd_distance($0.transform.position, candidate.center.simd) <= HVACAnswerLearningConstants.roomMemoryRadiusMeters }
+    }
+
+    static func isSameThing(_ candidate: HVACCandidate, as rejected: RejectedHVACCandidate) -> Bool {
+        guard simd_distance(rejected.center.simd, candidate.center.simd) <= HVACAnswerLearningConstants.roomMemoryRadiusMeters else { return false }
+        // Older records have no normal: which way they faced is not known, so the place decides.
+        guard let normal = rejected.normal?.simd else { return true }
+        let lengths = simd_length(normal) * simd_length(candidate.normal.simd)
+        guard lengths > .ulpOfOne else { return true }
+        return simd_dot(normal, candidate.normal.simd) / lengths >= facingCosine
+    }
+}

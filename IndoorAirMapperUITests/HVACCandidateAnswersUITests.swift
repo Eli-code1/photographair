@@ -1,0 +1,80 @@
+import XCTest
+
+/// Task 33: a rejected candidate is remembered by the room, and the answer is kept for learning.
+@MainActor
+final class HVACCandidateAnswersUITests: XCTestCase {
+    private let ceilingVentA = "B3D13A10-0000-4000-8000-000000000050"
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func attachScreenshot(_ name: String, of app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func openCandidates(_ app: XCUIApplication) {
+        let candidates = element("room.hvacCandidatesButton", in: app)
+        XCTAssertTrue(candidates.waitForExistence(timeout: 10))
+        candidates.tap()
+        XCTAssertTrue(app.navigationBars["HVAC Features"].waitForExistence(timeout: 10))
+    }
+
+    func testARejectedCandidateComesBackAsRejectedBeforeAndCanBeBroughtBack() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates"]
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        openCandidates(app)
+        XCTAssertTrue(app.staticTexts["Possible features detected: 3"].waitForExistence(timeout: 10))
+
+        element("hvacReview.reject.\(ceilingVentA)", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Possible features detected: 2"].waitForExistence(timeout: 10))
+
+        // Leave the screen and come back.
+        element("hvacReview.closeButton", in: app).tap()
+        openCandidates(app)
+        XCTAssertTrue(app.staticTexts["Possible features detected: 2"].waitForExistence(timeout: 10), "not offered as new")
+        let lessLikely = element("hvacReview.lessLikely", in: app)
+        XCTAssertTrue(lessLikely.waitForExistence(timeout: 5))
+        lessLikely.tap()
+        let note = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Rejected before")).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "listed under Less likely as Rejected before")
+        // Found by its title: inside the "Less likely" group the row's identifiers are not all exposed.
+        let bringBack = app.buttons["Bring Back"]
+        XCTAssertTrue(bringBack.waitForExistence(timeout: 5), "can be brought back")
+        attachScreenshot("t33-rejected-before", of: app)
+
+        bringBack.tap()
+        XCTAssertTrue(app.staticTexts["Possible features detected: 3"].waitForExistence(timeout: 10), "offered again")
+        XCTAssertTrue(element("hvacReview.reject.\(ceilingVentA)", in: app).waitForExistence(timeout: 5))
+        attachScreenshot("t33-brought-back", of: app)
+
+        // The answer was kept: Settings shows it.
+        element("hvacReview.closeButton", in: app).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let settings = element("projects.settingsButton", in: app)
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let answers = element("settings.hvacAnswersLink", in: app)
+        XCTAssertTrue(answers.waitForExistence(timeout: 5))
+        answers.tap()
+        XCTAssertTrue(app.navigationBars["What the app learned from your answers"].waitForExistence(timeout: 5))
+        let rejectedCount = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Rejected")).firstMatch
+        XCTAssertTrue(rejectedCount.waitForExistence(timeout: 5))
+        attachScreenshot("t33-settings", of: app)
+    }
+}
