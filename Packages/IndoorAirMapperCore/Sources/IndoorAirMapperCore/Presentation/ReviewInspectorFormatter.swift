@@ -71,6 +71,7 @@ public enum ReviewInspectorFormatter {
         case .visionProjection: return "Detected in camera image"
         case .manualEntry: return "Typed by hand"
         case .fixture: return "Demo data"
+        case .roomModelTap: return "Placed on the room model"
         }
     }
 

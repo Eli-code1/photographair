@@ -134,6 +134,8 @@ enum ExportReadme {
               lidarRaycast         Measured by aiming at a surface with the iPad LiDAR during the scan.
               visionProjection     Found in the camera image and projected onto the scanned surface.
               manualEntry          Typed in by the user.
+              roomModelTap         Placed on the room model: tapped on the saved 3D room model after
+                                   the scan, without AR. Only as accurate as the room model.
               fixture              Demonstration data, not from a real room.
             classificationMethod   How the type was decided.
               userConfirmed        Suggested by the app and confirmed by the user.

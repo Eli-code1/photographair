@@ -3,7 +3,8 @@ import simd
 
 extension AnnotationEditor {
     /// A researcher pointing and placing an HVAC feature by hand (spec §36): the position comes
-    /// from an AR raycast, and the type was typed in, not detected.
+    /// from an AR raycast (or a tap on the room model, `placementMethod`), and the type was typed
+    /// in, not detected.
     @discardableResult
     public func addManualHVAC(
         type: HVACType,
@@ -15,12 +16,13 @@ extension AnnotationEditor {
         now: Date,
         dischargePattern: DischargePattern = .unknown,
         direction: CodableVector3? = nil,
-        notes: String? = nil
+        notes: String? = nil,
+        placementMethod: PlacementMethod = .lidarRaycast
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             let provenance = AnnotationProvenance(
-                placementMethod: .lidarRaycast,
+                placementMethod: placementMethod,
                 classificationMethod: .userEntered,
                 detectionMethod: .manual,
                 estimated: false,
