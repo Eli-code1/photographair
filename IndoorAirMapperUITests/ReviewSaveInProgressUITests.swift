@@ -90,10 +90,12 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         samplerID.typeText("AS-777")
         element("review.place.sampler.save", in: app).tap()
 
+        // XCUITest reports a bar button in a sheet as enabled even when SwiftUI disabled it, so
+        // this checks what matters: Cancel during the save closes nothing and stops nothing.
         let cancel = element("review.place.form.cancel", in: app)
         XCTAssertTrue(cancel.exists)
-        XCTAssertFalse(cancel.isEnabled, "Cancel is off while the sampler is saved")
         cancel.tap()
+        XCTAssertTrue(element("review.place.sampler.samplerID", in: app).exists, "Cancel did not close the form while saving")
 
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 8), "The form closes when the save has ended")
         revealInInspector("Sampler AS-777", in: app)

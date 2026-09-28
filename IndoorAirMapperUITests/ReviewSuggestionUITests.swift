@@ -172,9 +172,8 @@ final class ReviewSuggestionUITests: XCTestCase {
         let suggest = element("review.suggest", in: app)
         XCTAssertTrue(suggest.waitForExistence(timeout: 5))
         suggest.tap()
+        // One tap opens the menu: the whole row is its tap area.
         let type = app.buttons["AerosolSense"]
-        // The first tap on a menu in a list row can go to the row; a second one opens the menu.
-        if !type.waitForExistence(timeout: 3) { suggest.tap() }
         XCTAssertTrue(type.waitForExistence(timeout: 5))
         type.tap()
 
@@ -187,7 +186,6 @@ final class ReviewSuggestionUITests: XCTestCase {
         let symbols = element("review.suggestion.symbolCheck", in: app)
         XCTAssertTrue(symbols.waitForExistence(timeout: 5))
         XCTAssertEqual(symbols.label, "All present")
-        XCTAssertTrue(element("review.suggestion.note", in: app).exists)
         // Let the camera finish framing the ghosts.
         sleep(1)
         capture("t28-ghosts-and-panel")
@@ -219,6 +217,7 @@ final class ReviewSuggestionUITests: XCTestCase {
         for _ in 0..<5 where !(about.exists && about.isHittable) {
             panel.swipeUp()
         }
+        XCTAssertTrue(element("review.suggestion.note", in: app).exists, "The fixed note is under the list")
         about.tap()
         let aboutSheet = element("review.about", in: app)
         XCTAssertTrue(aboutSheet.waitForExistence(timeout: 5))
