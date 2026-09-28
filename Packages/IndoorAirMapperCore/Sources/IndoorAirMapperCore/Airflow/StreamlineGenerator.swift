@@ -32,7 +32,7 @@ public enum StreamlineGenerator {
         if input.settings.detail == .more {
             lines += input.hvac.flatMap { intakeLines(into: $0, room: room) }
         }
-        return AirflowPathwaySeeds.thinnedEvenly(lines, toAtMost: AirflowConstants.maximumPathwaysPerRoom)
+        return AirflowPathwaySeeds.thinnedEvenly(AirflowPathwaySpread.spread(lines), toAtMost: AirflowConstants.maximumPathwaysPerRoom)
     }
 
     /// The field and room a pathway is traced through. A vent inside a piece of furniture's box (a floor register

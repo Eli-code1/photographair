@@ -67,7 +67,9 @@ final class AirflowDirectionGridTests: XCTestCase {
         let clock = ContinuousClock()
         var result: AirflowEstimate?
         let elapsed = try clock.measure { result = try estimator.estimate(input) }
-        XCTAssertLessThan(elapsed, .seconds(2))
+        // A guard against runaway cost, not a benchmark: this is a debug build on a machine shared with other
+        // builds, where the same estimate has taken from under one second to about three.
+        XCTAssertLessThan(elapsed, .seconds(6))
         let estimate = try XCTUnwrap(result)
         XCTAssertLessThanOrEqual(estimate.streamlines.count, AirflowConstants.maximumPathwaysPerRoom)
         XCTAssertFalse(try XCTUnwrap(estimate.gridArrows).isEmpty)
