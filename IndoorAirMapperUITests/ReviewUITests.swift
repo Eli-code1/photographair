@@ -350,4 +350,59 @@ final class ReviewUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    // MARK: Task 27 airflow detail
+
+    /// The DEBUG accessibility value of the airflow legend, "pathways=N", as a number.
+    private func drawnPathways(in app: XCUIApplication) -> Int? {
+        let text = (element("review.airflowLegend", in: app).value as? String) ?? ""
+        guard let range = text.range(of: #"pathways=(\d+)"#, options: .regularExpression) else { return nil }
+        return Int(text[range].dropFirst("pathways=".count))
+    }
+
+    /// Picks a Detail level and waits until the drawn pathway count differs from `previous`.
+    private func chooseDetail(_ title: String, in app: XCUIApplication, changingFrom previous: Int?) -> Int? {
+        let control = app.segmentedControls["review.airflowDetail"]
+        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        control.buttons[title].tap()
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline {
+            if let count = drawnPathways(in: app), count != previous { return count }
+            usleep(200_000)
+        }
+        return drawnPathways(in: app)
+    }
+
+    private func openDemoAirflow() -> XCUIApplication {
+        let app = openDemoReview()
+        enableAirflow(in: app)
+        acceptDisclaimer(in: app)
+        XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
+        return app
+    }
+
+    func testDetailControlChangesTheNumberOfDrawnPathways() throws {
+        let app = openDemoAirflow()
+        let normal = try XCTUnwrap(drawnPathways(in: app), "Normal is the default detail")
+        let less = try XCTUnwrap(chooseDetail("Less", in: app, changingFrom: normal))
+        let more = try XCTUnwrap(chooseDetail("More", in: app, changingFrom: less))
+        XCTAssertLessThan(less, normal)
+        XCTAssertLessThan(normal, more)
+        assertNoAirflowQuantities(in: app)
+    }
+
+    func testCaptureAirflowDetailScreens() {
+        let app = openDemoAirflow()
+        var previous = drawnPathways(in: app)
+        for title in ["Less", "Normal", "More"] {
+            // Normal is the default, so Less first means every choice changes what is drawn.
+            previous = chooseDetail(title, in: app, changingFrom: previous)
+            element("review.resetButton", in: app).tap()
+            settle()
+            capture("t27-\(title.lowercased())-perspective", of: app)
+            element("review.topViewButton", in: app).tap()
+            settle()
+            capture("t27-\(title.lowercased())-top", of: app)
+        }
+    }
 }
