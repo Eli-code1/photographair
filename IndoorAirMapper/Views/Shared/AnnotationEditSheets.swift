@@ -149,7 +149,7 @@ struct HVACEditSheet: View {
     }
 
     private var canSave: Bool {
-        form.issues().isEmpty && position.issue() == nil && !isSaving
+        position.issue() == nil && !isSaving
     }
 
     var body: some View {
@@ -166,19 +166,11 @@ struct HVACEditSheet: View {
                             ForEach(DischargePattern.allCases, id: \.self) { Text(ReviewInspectorFormatter.title(for: $0)).tag($0) }
                         }
                     }
-                    meterField("Width", text: $form.widthText)
-                    meterField("Height", text: $form.heightText)
+                    VentSizeFields(size: $form.size, identifierPrefix: "review.edit")
                     TextField("Notes", text: $form.notes, axis: .vertical)
                         .lineLimit(2...6)
                 } header: {
                     Text("HVAC feature")
-                } footer: {
-                    VStack(alignment: .leading) {
-                        Text("Leave a size empty if it was not measured.")
-                        ForEach(form.issues(), id: \.self) { issue in
-                            Text(ReviewHVACForm.message(for: issue)).foregroundStyle(.red)
-                        }
-                    }
                 }
                 ReviewPositionSection(position: $position)
             }
@@ -192,14 +184,6 @@ struct HVACEditSheet: View {
                         .accessibilityIdentifier("review.edit.save")
                 }
             }
-        }
-    }
-
-    private func meterField(_ label: String, text: Binding<String>) -> some View {
-        LabeledContent(label) {
-            TextField(label, text: text, prompt: Text("Not measured"))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
         }
     }
 

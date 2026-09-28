@@ -51,30 +51,33 @@ final class AnnotationEditorEditFormTests: XCTestCase {
     func testHVACFormIsAppliedAndATypedPositionIsTypedByHand() async throws {
         let (editor, store, projectID, roomID) = try await makeEditor()
         let hvac = try await editor.addManualHVAC(type: .supply, transform: try Support.transform(x: 1), surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date)
-        var form = ReviewHVACForm(hvac: hvac, locale: posix)
-        form.widthText = "0.61"
+        var form = ReviewHVACForm(hvac: hvac)
+        form.size.choose(VentCommonSize(widthCentimeters: 61, heightCentimeters: 30))
         var position = ReviewPositionForm(position: hvac.transform.position, locale: posix)
         position.zText = "-3"
 
         try await editor.applyHVACEdit(id: hvac.id, form: form, position: position, locale: posix, now: Support.date)
 
         let stored = try await store.loadAnnotations(projectID: projectID, roomID: roomID).hvac[0]
-        XCTAssertEqual(stored.widthMeters ?? 0, 0.61, accuracy: 1e-9)
+        XCTAssertEqual(stored.widthMeters, 0.61)
+        XCTAssertEqual(stored.sizeSource, .userEntered)
         XCTAssertEqual(stored.transform.position.z, -3, accuracy: 1e-6)
         XCTAssertEqual(stored.provenance.placementMethod, .manualEntry)
     }
 
-    func testInvalidHVACFormThrowsAndSavesNothing() async throws {
+    func testSizesMeasuredByTheAppAreRecordedAsMeasured() async throws {
         let (editor, _, _, _) = try await makeEditor()
-        let hvac = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date)
-        var form = ReviewHVACForm(hvac: hvac, locale: posix)
-        form.widthText = "wide"
-        do {
-            try await editor.applyHVACEdit(id: hvac.id, form: form, position: ReviewPositionForm(position: hvac.transform.position, locale: posix), locale: posix, now: Support.date)
-            XCTFail("expected an error")
-        } catch {}
-        let current = await editor.current
-        XCTAssertEqual(current.hvac, [hvac])
+        let tapped = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: 0.3, heightMeters: 0.2, trackingQuality: .normal, now: Support.date)
+        XCTAssertEqual(tapped.sizeSource, .measuredByApp, "A manual vent gets a size only from the three corner taps in AR.")
+        let unsized = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date, placementMethod: .manualEntry)
+        XCTAssertNil(unsized.sizeSource)
+        let candidate = HVACCandidate(
+            center: CodableVector3(x: 0, y: 2.98, z: 0), normal: CodableVector3(x: 0, y: -1, z: 0),
+            widthMeters: 0.61, heightMeters: 0.61, observationCount: 6, positionSpreadMeters: 0.02,
+            meanPlaneFitErrorMeters: 0.005, meanGrilleScore: 0.8, firstSeen: 0, lastSeen: 3, status: .stable
+        )
+        let detected = try await editor.confirmCandidate(candidate, score: HVACCandidateScore(total: 85, level: .high, surfaceContext: .ceiling), type: .supply, now: Support.date)
+        XCTAssertEqual(detected.sizeSource, .measuredByApp)
     }
 
     func testSamplerEditWithDetailsAndPositionIsOneSave() async throws {
@@ -101,7 +104,7 @@ final class AnnotationEditorEditFormTests: XCTestCase {
         let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         let hvac = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date)
         await store.setFailSaveAnnotations(true)
-        var form = ReviewHVACForm(hvac: hvac, locale: posix)
+        var form = ReviewHVACForm(hvac: hvac)
         form.notes = "changed"
         var position = ReviewPositionForm(position: hvac.transform.position, locale: posix)
         position.xText = "4"

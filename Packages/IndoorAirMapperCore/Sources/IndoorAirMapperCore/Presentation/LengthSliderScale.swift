@@ -1,0 +1,42 @@
+import Foundation
+
+/// The scale of the length sliders in the forms: whole centimeters on screen, meters in storage.
+///
+/// The app has no unit setting, so lengths are shown in centimeters without decimals. A value
+/// is stored as `centimeters / 100` and read back rounded to the nearest centimeter, so any
+/// number of open, change, and save cycles gives the same centimeters and the same meters.
+public enum LengthSliderScale {
+    public static let minimumCentimeters = 5
+    public static let maximumCentimeters = 150
+    public static let stepCentimeters = 1
+
+    public static var range: ClosedRange<Int> { minimumCentimeters...maximumCentimeters }
+
+    public static func centimeters(fromMeters meters: Double) -> Int {
+        guard meters.isFinite else { return minimumCentimeters }
+        return Int((meters * 100).rounded())
+    }
+
+    public static func meters(fromCentimeters centimeters: Int) -> Double {
+        Double(centimeters) / 100
+    }
+
+    public static func clamped(_ centimeters: Int) -> Int {
+        min(max(centimeters, minimumCentimeters), maximumCentimeters)
+    }
+
+    /// The minus and plus buttons and VoiceOver: `steps` slider steps, kept inside the range.
+    public static func stepped(_ centimeters: Int, by steps: Int) -> Int {
+        clamped(clamped(centimeters) + steps * stepCentimeters)
+    }
+
+    /// "61 cm", next to the slider.
+    public static func displayText(centimeters: Int) -> String {
+        "\(centimeters) cm"
+    }
+
+    /// "61 centimeters", what VoiceOver says for the slider.
+    public static func spokenText(centimeters: Int) -> String {
+        centimeters == 1 ? "1 centimeter" : "\(centimeters) centimeters"
+    }
+}

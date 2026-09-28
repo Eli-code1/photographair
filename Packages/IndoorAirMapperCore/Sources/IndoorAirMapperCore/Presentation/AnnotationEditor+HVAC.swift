@@ -54,7 +54,9 @@ extension AnnotationEditor {
                 notes: Self.nilIfBlank(notes),
                 createdAt: now,
                 updatedAt: now,
-                provenance: provenance
+                provenance: provenance,
+                // A vent placed by hand gets a size only from the three corner taps in AR.
+                sizeSource: widthMeters != nil || heightMeters != nil ? .measuredByApp : nil
             )
             annotations.hvac.append(hvac)
             try await persist(annotations)
@@ -127,7 +129,8 @@ extension AnnotationEditor {
                 updatedAt: now,
                 provenance: provenance,
                 referencePhotoID: photo?.id,
-                typeSuggestion: record
+                typeSuggestion: record,
+                sizeSource: .measuredByApp
             )
             annotations.hvac.append(hvac)
             if let photo { annotations.photos.append(photo) }

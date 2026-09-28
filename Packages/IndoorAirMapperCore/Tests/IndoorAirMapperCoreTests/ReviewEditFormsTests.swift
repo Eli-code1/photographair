@@ -74,21 +74,21 @@ final class ReviewEditFormsTests: XCTestCase {
 
     func testHVACFormRoundTripsWithoutChangingStoredValues() throws {
         let hvac = try makeHVAC(width: 0.6123, height: 0.25)
-        let form = ReviewHVACForm(hvac: hvac, locale: enUS)
-        XCTAssertEqual(form.widthText, "0.6123")
-        XCTAssertEqual(form.issues(locale: enUS), [])
-        XCTAssertEqual(form.applied(to: hvac, locale: enUS), hvac)
+        let form = ReviewHVACForm(hvac: hvac)
+        XCTAssertEqual(form.size.widthCentimeters, 61)
+        XCTAssertEqual(form.applied(to: hvac), hvac)
     }
 
     func testHVACFormAppliesEdits() throws {
         let hvac = try makeHVAC(width: nil, height: nil)
-        var form = ReviewHVACForm(hvac: hvac, locale: enUS)
+        var form = ReviewHVACForm(hvac: hvac)
         form.type = .supply
-        form.widthText = "0,5"
-        form.heightText = "0.4 m"
+        form.size.isKnown = true
+        form.size.set(.width, centimeters: 50)
+        form.size.set(.height, centimeters: 40)
         form.dischargePattern = .linear
         form.notes = "  Grille bent  "
-        let updated = try XCTUnwrap(form.applied(to: hvac, locale: enUS))
+        let updated = form.applied(to: hvac)
         XCTAssertEqual(updated.type, .supply)
         XCTAssertEqual(updated.widthMeters, 0.5)
         XCTAssertEqual(updated.heightMeters, 0.4)
@@ -97,31 +97,21 @@ final class ReviewEditFormsTests: XCTestCase {
     }
 
     func testDischargePatternIsOnlyAskedForSupplies() throws {
-        var form = ReviewHVACForm(hvac: try makeHVAC(width: 0.5, height: 0.5), locale: enUS)
+        var form = ReviewHVACForm(hvac: try makeHVAC(width: 0.5, height: 0.5))
         form.type = .supply
         XCTAssertTrue(form.asksDischargePattern)
         form.dischargePattern = .fourWay
         form.type = .returnAir
         XCTAssertFalse(form.asksDischargePattern)
-        let updated = try XCTUnwrap(form.applied(to: try makeHVAC(width: 0.5, height: 0.5), locale: enUS))
+        let updated = form.applied(to: try makeHVAC(width: 0.5, height: 0.5))
         XCTAssertEqual(updated.dischargePattern, .unknown, "A pattern chosen for a supply is not kept on a return.")
     }
 
-    func testClearingASizeStoresNil() throws {
+    func testSwitchingTheSizeOffStoresNil() throws {
         let hvac = try makeHVAC(width: 0.5, height: 0.5)
-        var form = ReviewHVACForm(hvac: hvac, locale: enUS)
-        form.widthText = ""
-        XCTAssertNil(try XCTUnwrap(form.applied(to: hvac, locale: enUS)).widthMeters)
-    }
-
-    func testInvalidSizesBlockSaving() throws {
-        let hvac = try makeHVAC(width: 0.5, height: 0.5)
-        var form = ReviewHVACForm(hvac: hvac, locale: enUS)
-        form.widthText = "wide"
-        form.heightText = "0"
-        XCTAssertEqual(form.issues(locale: enUS), [.widthInvalid, .heightInvalid])
-        XCTAssertNil(form.applied(to: hvac, locale: enUS))
-        XCTAssertEqual(ReviewHVACForm.message(for: .widthInvalid), "Width must be a number of meters greater than 0.")
+        var form = ReviewHVACForm(hvac: hvac)
+        form.size.isKnown = false
+        XCTAssertNil(form.applied(to: hvac).widthMeters)
     }
 
     private func makeHVAC(width: Double?, height: Double?) throws -> HVACAnnotation {

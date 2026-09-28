@@ -30,15 +30,13 @@ extension AnnotationEditor {
         }
     }
 
-    /// Saves the vent edit sheet in ONE save. Throws without saving when a size in the form is invalid.
+    /// Saves the vent edit sheet in ONE save.
     public func applyHVACEdit(id: UUID, form: ReviewHVACForm, position: ReviewPositionForm, locale: Locale = .current, now: Date) async throws {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else { throw Self.notFound("HVAC feature") }
             let original = annotations.hvac[index]
-            guard var updated = form.applied(to: original, locale: locale) else {
-                throw PersistenceError.invalidData(reason: "a size in the form is not a valid number of meters.")
-            }
+            var updated = form.applied(to: original)
             if let moved = position.movedTransform(from: original.transform, locale: locale) {
                 updated.transform = moved
                 updated.provenance.placementMethod = .manualEntry
