@@ -71,6 +71,11 @@ public enum ScanAlignmentConstants {
     /// Samples are taken all through a capture, so walls seen during the walk are represented.
     public static let secondsBetweenSamplesDuringCapture: TimeInterval = 2
     public static let maximumSamplesDuringCapture = 200
+    /// Samples are never taken less often than this, however long the capture runs, so what
+    /// the capture screen says about walls and floor keeps up with what the user does.
+    public static let longestSecondsBetweenSamples: TimeInterval = 2
+    /// Walls are kept apart by the way they face, in steps of this many degrees.
+    public static let bucketStepDegrees: Float = 30
 }
 
 public enum ScanAlignmentVerdict: String, Codable, Sendable {
@@ -306,31 +311,71 @@ public struct ScanAlignmentDocument: Codable, Equatable, Sendable {
     }
 }
 
+/// What a sample shows, for keeping the samples of a capture in balance.
+public enum ScanSampleBucket: Hashable, Sendable {
+    /// A surface that faces up.
+    case floor
+    /// A vertical surface, by the way it faces on the floor plan, with its sign: a wall and
+    /// the wall opposite are different buckets.
+    case wall(step: Int)
+    /// A ceiling, a sloped surface, or a sample without a usable normal.
+    case other
+
+    public static func of(_ sample: ScanAlignmentSample) -> ScanSampleBucket {
+        if sample.isOnUpFacingSurface == true {
+            return .floor
+        }
+        guard sample.isOnVerticalSurface == true, let normal = sample.normal else { return .other }
+        let degrees = atan2(normal.z, normal.x) * 180 / .pi
+        let steps = Int((360 / ScanAlignmentConstants.bucketStepDegrees).rounded())
+        let step = Int((degrees / ScanAlignmentConstants.bucketStepDegrees).rounded())
+        return .wall(step: ((step % steps) + steps) % steps)
+    }
+}
+
 /// Keeps the samples taken during one capture. Only positions and normals are kept, never frames.
 ///
-/// A long capture is covered from its start to its end: when the collector is full, every
-/// second sample is dropped and samples are taken half as often from then on. (Before, the
-/// collector stopped taking samples when it was full, after about 25 seconds. A floor that the
-/// user looked at later never reached the check.)
+/// A long capture is covered from its start to its end. When there are more samples than the
+/// maximum, every second sample goes from the bucket that has the most, again and again until
+/// they fit. So what is seen all the time is thinned, and what was seen briefly stays: a look
+/// at the floor, a second side of the room. Samples are taken every two seconds throughout.
 public struct ScanAlignmentSampleCollector: Sendable {
-    public private(set) var samples: [ScanAlignmentSample] = []
+    private var buckets: [ScanSampleBucket: [ScanAlignmentSample]] = [:]
+    /// The order in which the buckets first appeared, so that `samples` is the same every time.
+    private var order: [ScanSampleBucket] = []
     private var lastAdded: TimeInterval?
-    private var interval = ScanAlignmentConstants.secondsBetweenSamplesDuringCapture
 
     public init() {}
+
+    public var samples: [ScanAlignmentSample] {
+        order.flatMap { buckets[$0] ?? [] }
+    }
 
     /// True when it is time to take the next samples.
     public func isDue(at time: TimeInterval) -> Bool {
         guard let lastAdded else { return true }
+        let interval = min(ScanAlignmentConstants.secondsBetweenSamplesDuringCapture, ScanAlignmentConstants.longestSecondsBetweenSamples)
         return time - lastAdded >= interval
     }
 
     public mutating func add(_ newSamples: [ScanAlignmentSample], at time: TimeInterval) {
         lastAdded = time
-        samples.append(contentsOf: newSamples)
-        while samples.count > ScanAlignmentConstants.maximumSamplesDuringCapture {
-            samples = samples.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
-            interval *= 2
+        for sample in newSamples {
+            let bucket = ScanSampleBucket.of(sample)
+            if buckets[bucket] == nil {
+                order.append(bucket)
+            }
+            buckets[bucket, default: []].append(sample)
+        }
+        var count = buckets.values.reduce(0) { $0 + $1.count }
+        while count > ScanAlignmentConstants.maximumSamplesDuringCapture {
+            // The bucket with the most is above its share by definition.
+            guard let largest = order.max(by: { (buckets[$0]?.count ?? 0) < (buckets[$1]?.count ?? 0) }),
+                  let kept = buckets[largest], kept.count > 1 else {
+                break
+            }
+            buckets[largest] = kept.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+            count = buckets.values.reduce(0) { $0 + $1.count }
         }
     }
 }

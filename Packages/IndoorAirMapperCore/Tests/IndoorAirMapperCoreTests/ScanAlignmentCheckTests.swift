@@ -298,16 +298,18 @@ final class ScanAlignmentCheckTests: XCTestCase {
         XCTAssertTrue(collector.isDue(at: 102))
     }
 
-    func testAFullCollectorMakesRoomAndTakesSamplesLessOften() {
-        // A long capture is covered from its start to its end, with every second sample dropped
-        // each time the collector is full.
+    func testAFullCollectorMakesRoomAndKeepsTakingSamplesEveryTwoSeconds() {
         var collector = ScanAlignmentSampleCollector()
         let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 208)
-        collector.add(batch, at: 0)
-        XCTAssertEqual(collector.samples.count, 104)
         let interval = ScanAlignmentConstants.secondsBetweenSamplesDuringCapture
-        XCTAssertFalse(collector.isDue(at: interval))
-        XCTAssertTrue(collector.isDue(at: interval * 2))
+        for round in 0..<50 {
+            collector.add(batch, at: Double(round) * interval)
+            XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture)
+        }
+        // However long the capture runs, the next samples are due after two seconds, so the
+        // warnings of the capture screen keep reacting.
+        XCTAssertFalse(collector.isDue(at: 49 * interval + interval - 0.1))
+        XCTAssertTrue(collector.isDue(at: 49 * interval + interval))
     }
 
     // MARK: - Document
