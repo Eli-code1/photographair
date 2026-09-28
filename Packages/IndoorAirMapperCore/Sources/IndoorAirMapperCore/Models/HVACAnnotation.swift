@@ -13,6 +13,12 @@ public enum DischargePattern: String, Codable, Sendable, CaseIterable {
     case downward, fourWay, linear, custom, unknown
 }
 
+/// Where a vent's width and height came from. Nil when there is no size and in files written
+/// before this was recorded (the forms then infer it, see `VentSizeForm`).
+public enum VentSizeSource: String, Codable, Sendable, CaseIterable {
+    case measuredByApp, userEntered
+}
+
 public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var type: HVACType
@@ -45,6 +51,8 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
     /// without one and for every file written before suggestions existed (optional, so old files
     /// still decode).
     public var typeSuggestion: VentTypeSuggestionRecord?
+    /// Whether the size was measured by the app or set by a person. Optional, so old files still decode.
+    public var sizeSource: VentSizeSource?
 
     public init(
         id: UUID = UUID(),
@@ -67,7 +75,8 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         temperatureCelsius: Double? = nil,
         pressurePascals: Double? = nil,
         referencePhotoID: UUID? = nil,
-        typeSuggestion: VentTypeSuggestionRecord? = nil
+        typeSuggestion: VentTypeSuggestionRecord? = nil,
+        sizeSource: VentSizeSource? = nil
     ) {
         self.id = id
         self.type = type
@@ -90,6 +99,7 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         self.pressurePascals = pressurePascals
         self.referencePhotoID = referencePhotoID
         self.typeSuggestion = typeSuggestion
+        self.sizeSource = sizeSource
     }
 
     /// Width times height when both exist.

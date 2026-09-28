@@ -59,70 +59,31 @@ public enum ReviewSamplerForm {
     }
 }
 
-public enum ReviewHVACFormIssue: Equatable, Sendable {
-    case widthInvalid, heightInvalid
-}
-
 /// The HVAC edit form in the 3D review: type, size, discharge pattern (supplies only, spec §41), and notes.
 public struct ReviewHVACForm: Equatable, Sendable {
     public var type: HVACType
-    public var widthText: String
-    public var heightText: String
+    /// Set with sliders, so it is always a valid size or "not known".
+    public var size: VentSizeForm
     public var dischargePattern: DischargePattern
     public var notes: String
-    private let originalWidthText: String
-    private let originalHeightText: String
 
-    public init(hvac: HVACAnnotation, locale: Locale = .current) {
+    public init(hvac: HVACAnnotation) {
         type = hvac.type
-        widthText = hvac.widthMeters.map { ReviewNumberText.editable($0, locale: locale) } ?? ""
-        heightText = hvac.heightMeters.map { ReviewNumberText.editable($0, locale: locale) } ?? ""
+        size = VentSizeForm(hvac: hvac)
         dischargePattern = hvac.dischargePattern
         notes = hvac.notes ?? ""
-        originalWidthText = widthText
-        originalHeightText = heightText
     }
 
     public var asksDischargePattern: Bool { type == .supply }
 
-    public func issues(locale: Locale = .current) -> [ReviewHVACFormIssue] {
-        var issues: [ReviewHVACFormIssue] = []
-        if case .invalid = Self.size(widthText, locale: locale) { issues.append(.widthInvalid) }
-        if case .invalid = Self.size(heightText, locale: locale) { issues.append(.heightInvalid) }
-        return issues
-    }
-
-    public static func message(for issue: ReviewHVACFormIssue) -> String {
-        switch issue {
-        case .widthInvalid: return "Width must be a number of meters greater than 0."
-        case .heightInvalid: return "Height must be a number of meters greater than 0."
-        }
-    }
-
-    /// The annotation with the form applied, or nil when a size is invalid. A size whose text was
-    /// not touched keeps its stored value exactly.
-    public func applied(to hvac: HVACAnnotation, locale: Locale = .current) -> HVACAnnotation? {
-        guard issues(locale: locale).isEmpty else { return nil }
-        var updated = hvac
+    /// The annotation with the form applied. A size that was not touched keeps its stored value exactly.
+    public func applied(to hvac: HVACAnnotation) -> HVACAnnotation {
+        var updated = size.applied(to: hvac)
         updated.type = type
         updated.dischargePattern = asksDischargePattern ? dischargePattern : .unknown
-        if widthText != originalWidthText, case .value(let width) = Self.size(widthText, locale: locale) {
-            updated.widthMeters = width
-        }
-        if heightText != originalHeightText, case .value(let height) = Self.size(heightText, locale: locale) {
-            updated.heightMeters = height
-        }
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
         return updated
-    }
-
-    private enum SizeText { case value(Double?), invalid }
-
-    private static func size(_ text: String, locale: Locale) -> SizeText {
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .value(nil) }
-        guard let meters = LocalizedNumberParser.parseMeters(text, locale: locale), meters > 0 else { return .invalid }
-        return .value(meters)
     }
 }
 

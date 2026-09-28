@@ -57,7 +57,7 @@ private struct ReviewHVACPlacementForm: View {
         ReviewPlacementFormShell(model: model, title: "Place HVAC Feature", saveIdentifier: "review.place.hvac.save", canSave: true) {
             HVACPlacementFieldsSection(type: type, dischargePattern: $dischargePattern, notes: $notes, identifierPrefix: "review.place.hvac")
             Section {
-                Text(ManualHVACPlacement.sizeNotMeasuredNote + " You can type the size later in Edit.")
+                Text(ManualHVACPlacement.sizeNotMeasuredNote + " You can set the size later in Edit.")
                     .foregroundStyle(.secondary)
             } header: {
                 Text("Size")

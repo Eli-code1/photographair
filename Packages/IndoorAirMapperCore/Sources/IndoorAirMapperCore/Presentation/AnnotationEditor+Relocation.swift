@@ -37,6 +37,7 @@ extension AnnotationEditor {
             if clearsSize {
                 hvac.widthMeters = nil
                 hvac.heightMeters = nil
+                hvac.sizeSource = nil
             }
             hvac.provenance.placementMethod = placementMethod
             hvac.provenance.trackingQualityAtPlacement = trackingQuality

@@ -69,6 +69,7 @@ final class AnnotationEditorRelocationTests: XCTestCase {
         let stored = try await store.loadAnnotations(projectID: projectID, roomID: roomID).hvac[0]
         XCTAssertNil(stored.widthMeters)
         XCTAssertNil(stored.heightMeters)
+        XCTAssertNil(stored.sizeSource)
     }
 
     func testRelocatingSomethingThatIsGoneThrowsAndSavesNothing() async throws {
