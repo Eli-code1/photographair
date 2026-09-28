@@ -33,6 +33,10 @@ struct ReviewInspectorView: View {
                 ForEach(rows) { row in
                     LabeledContent(row.label, value: row.value)
                 }
+            } footer: {
+                if let note = drawingNote {
+                    Text(note).accessibilityIdentifier("review.inspector.drawingNote")
+                }
             }
         }
         .accessibilityIdentifier("review.inspector")
@@ -60,9 +64,17 @@ struct ReviewInspectorView: View {
         return ""
     }
 
+    /// Said once, quietly, when the model is drawn standing on a surface away from where it was marked.
+    private var drawingNote: String? {
+        guard let sampler = model.selectedSampler, let plan = SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry) else { return nil }
+        return SamplerDrawingPlanner.note(for: plan)
+    }
+
     private var rows: [ReviewInspectorRow] {
         if let sampler = model.selectedSampler {
-            return ReviewInspectorFormatter.samplerRows(sampler, metrics: model.metrics(for: sampler))
+            let base = ReviewInspectorFormatter.samplerRows(sampler, metrics: model.metrics(for: sampler))
+            guard let plan = SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry) else { return base }
+            return base + SamplerDrawingPlanner.rows(for: plan)
         }
         if let hvac = model.selectedHVAC {
             return ReviewInspectorFormatter.hvacRows(hvac)

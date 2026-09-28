@@ -300,6 +300,12 @@ enum SamplerModelFactory {
         return mesh(positions: positions, normals: normals, indices: indices, name: "roundedPrism")
     }
 
+    /// A flat triangle lying in the XZ plane, facing up, its tip at +Z `length` from its base edge.
+    static func flatWedge(length: Float, width: Float) -> MeshResource? {
+        let positions: [SIMD3<Float>] = [SIMD3(-width / 2, 0, 0), SIMD3(width / 2, 0, 0), SIMD3(0, 0, length)]
+        return mesh(positions: positions, normals: Array(repeating: SIMD3(0, 1, 0), count: 3), indices: [0, 2, 1], name: "flatWedge")
+    }
+
     /// A flat annulus lying in the XZ plane, facing up.
     static func flatRing(innerRadius: Float, outerRadius: Float) -> MeshResource? {
         let segments = 48
