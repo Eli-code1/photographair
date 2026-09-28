@@ -36,6 +36,8 @@ struct HVACCandidateConfirmSheet: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                     .accessibilityIdentifier("hvacConfirm.typePicker")
+                    // How to tell the types apart by looking and with a strip of tissue (Task 19).
+                    VentTypeHelpButton()
                 }
                 if HVACCandidateText.asksDischargePattern(for: type) {
                     Section(HVACCandidateText.dischargeQuestion) {
