@@ -46,6 +46,30 @@ public struct SamplerPlacementSuggestion: Codable, Equatable, Sendable, Identifi
     /// The candidate's measured facts as sentences, for "Why here?".
     public var details: [String]
     public var provenance: SuggestionProvenance
+
+    public init(
+        id: UUID,
+        candidateID: String,
+        rankLabel: String,
+        position: CodableVector3,
+        supportingObjectID: UUID?,
+        surface: String,
+        surfaceHeightAboveFloorMeters: Double,
+        reason: String,
+        details: [String],
+        provenance: SuggestionProvenance
+    ) {
+        self.id = id
+        self.candidateID = candidateID
+        self.rankLabel = rankLabel
+        self.position = position
+        self.supportingObjectID = supportingObjectID
+        self.surface = surface
+        self.surfaceHeightAboveFloorMeters = surfaceHeightAboveFloorMeters
+        self.reason = reason
+        self.details = details
+        self.provenance = provenance
+    }
 }
 
 public struct SamplerPlacementResult: Codable, Equatable, Sendable {
@@ -77,6 +101,34 @@ public struct SamplerPlacementResult: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, roomID, status, summary, suggestions, facts, generatedAt
         case candidateCountsTried, candidateCountUsed, failureReason, rawAnswer, removed
+    }
+
+    public init(
+        schemaVersion: Int = SchemaVersion.current,
+        roomID: UUID,
+        status: SamplerPlacementStatus,
+        summary: String,
+        suggestions: [SamplerPlacementSuggestion],
+        facts: PlacementRoomFacts,
+        generatedAt: Date,
+        candidateCountsTried: [Int],
+        candidateCountUsed: Int?,
+        failureReason: String?,
+        rawAnswer: PlacementReasonerAnswer?,
+        removed: [String]
+    ) {
+        self.schemaVersion = schemaVersion
+        self.roomID = roomID
+        self.status = status
+        self.summary = summary
+        self.suggestions = suggestions
+        self.facts = facts
+        self.generatedAt = generatedAt
+        self.candidateCountsTried = candidateCountsTried
+        self.candidateCountUsed = candidateCountUsed
+        self.failureReason = failureReason
+        self.rawAnswer = rawAnswer
+        self.removed = removed
     }
 }
 
