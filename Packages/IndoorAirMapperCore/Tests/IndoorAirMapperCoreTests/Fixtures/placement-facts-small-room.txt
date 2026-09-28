@@ -1,0 +1,60 @@
+Room facts. Distances are in meters, measured from the scan. "not measured" means the scan does not contain that value.
+Floor area: 12.00 square meters.
+Ceiling height: 2.50 m.
+Room outline: from the scanned floor.
+Walls: 4.
+Doors, windows, openings: D1 door.
+Furniture: F1 table (top 0.75 m above the floor), F2 chair (top 0.90 m above the floor, seat).
+HVAC features: V1 supply (discharge direction measured), V2 return (discharge direction not measured).
+Placed samplers: none.
+Sampler: Apollo, footprint 0.1105 m by 0.0635 m.
+
+Candidate spots: 8. Each is the center of the sampler's base.
+C1: Floor, 0.00 m above the floor.
+  Nearest wall: 0.50 m.
+  Doors, windows, openings: D1 door 2.11 m.
+  HVAC: V1 supply 3.08 m, discharge direction 36 degrees from the line to this spot, straight line from V1 not blocked; V2 return 4.58 m.
+  Seats: F2 chair 2.57 m.
+  Placed samplers: none.
+C2: Floor, 0.00 m above the floor.
+  Nearest wall: 0.50 m.
+  Doors, windows, openings: D1 door 3.23 m.
+  HVAC: V1 supply 3.08 m, discharge direction 36 degrees from the line to this spot, straight line from V1 not blocked; V2 return 4.13 m.
+  Seats: F2 chair 2.05 m.
+  Placed samplers: none.
+C3: Top of F1 table, 0.75 m above the floor.
+  Nearest wall: 1.50 m.
+  Doors, windows, openings: D1 door 1.83 m.
+  HVAC: V1 supply 1.82 m, discharge direction 16 degrees from the line to this spot, straight line from V1 not blocked; V2 return 3.05 m.
+  Seats: F2 chair 1.19 m.
+  Placed samplers: none.
+C4: Floor, 0.00 m above the floor.
+  Nearest wall: 1.00 m.
+  Doors, windows, openings: D1 door 1.14 m.
+  HVAC: V1 supply 2.55 m, discharge direction 11 degrees from the line to this spot, straight line from V1 blocked by F1; V2 return 3.32 m.
+  Seats: F2 chair 1.19 m.
+  Placed samplers: none.
+C5: Floor, 0.00 m above the floor.
+  Nearest wall: 0.50 m.
+  Doors, windows, openings: D1 door 2.56 m.
+  HVAC: V1 supply 2.69 m, discharge direction 22 degrees from the line to this spot, straight line from V1 not blocked; V2 return 2.97 m.
+  Seats: F2 chair 0.55 m.
+  Placed samplers: none.
+C6: Floor, 0.00 m above the floor.
+  Nearest wall: 1.00 m.
+  Doors, windows, openings: D1 door 1.50 m.
+  HVAC: V1 supply 2.69 m, discharge direction 22 degrees from the line to this spot, straight line from V1 not blocked; V2 return 2.61 m.
+  Seats: F2 chair 0.55 m.
+  Placed samplers: none.
+C7: Floor, 0.00 m above the floor.
+  Nearest wall: 0.50 m.
+  Doors, windows, openings: D1 door 0.50 m.
+  HVAC: V1 supply 3.08 m, discharge direction 36 degrees from the line to this spot, straight line from V1 not blocked; V2 return 3.01 m.
+  Seats: F2 chair 1.61 m.
+  Placed samplers: none.
+C8: Floor, 0.00 m above the floor.
+  Nearest wall: 0.50 m.
+  Doors, windows, openings: D1 door 2.50 m.
+  HVAC: V1 supply 3.08 m, discharge direction 36 degrees from the line to this spot, straight line from V1 blocked by F2; V2 return 2.25 m.
+  Seats: F2 chair 0.45 m.
+  Placed samplers: none.

@@ -21,6 +21,8 @@
 //                   annotation, walk two steps away and back, open annotation, place a point at
 //                   the same spot. Both points must agree, or the second must be refused.
 //                   See DeviceSelfTestWalk.swift.
+//   placement       no scanning: runs the placement advisor with the on-device model on every saved room, twice
+//                   per sampler type (DeviceSelfTestPlacement.swift)
 //
 // Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls,
 // -selfTestPauseCamera (reopenWalk only: the camera is switched off while the person walks, as
@@ -56,7 +58,7 @@ final class DeviceSelfTest {
 
     enum Mode: String {
         case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, annotate, hvac
-        case reopenWalk
+        case reopenWalk, placement
     }
 
     static let captureSeconds = 15.0
@@ -161,6 +163,7 @@ final class DeviceSelfTest {
             case .annotate: try await runAnnotate()
             case .hvac: try await runHVAC()
             case .reopenWalk: try await runReopenWalk()
+            case .placement: try await runPlacement()
             }
             failure = nil
         } catch let error as SelfTestFailure {

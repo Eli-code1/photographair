@@ -42,6 +42,14 @@ struct DiagnosticsView: View {
                     .accessibilityIdentifier("diagnostics.symbolCheck")
             }
             #endif
+            // MARK: - Task 22 additions
+            #if DEBUG
+            Section("Placement") {
+                NavigationLink(PlacementSuggestionTestView.title) { PlacementSuggestionTestView() }
+                    .accessibilityIdentifier("diagnostics.placementTestLink")
+            }
+            #endif
+            // MARK: - End Task 22 additions
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")
