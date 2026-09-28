@@ -31,16 +31,16 @@ public struct ResolvedOpeningState: Equatable, Sendable {
 /// 4. Not known.
 public enum OpeningStateResolver {
     /// Nil for walls, floors, and plain openings, which have no state (a plain opening is always a passage).
-    /// `linkedSurfaceIDs`: ids of the same door or window in an earlier scan (matched by name), whose own
-    /// answers still count for it.
     public static func resolveIfApplicable(surface: RoomSurface, room: RoomRecord?, log: OpeningStateLog) -> ResolvedOpeningState? {
         guard surface.kind == .door || surface.kind == .window else { return nil }
         return resolve(surface: surface, room: room, log: log)
     }
 
-    public static func resolve(surface: RoomSurface, room: RoomRecord?, log: OpeningStateLog, linkedSurfaceIDs: [UUID] = []) -> ResolvedOpeningState {
+    /// Only answers for this surface id count. After a rescan the ids are new: a rescan is a new look at
+    /// the room, so answers for the earlier scan's doors and windows are listed but do not decide the state.
+    public static func resolve(surface: RoomSurface, room: RoomRecord?, log: OpeningStateLog) -> ResolvedOpeningState {
         let isWindow = surface.kind == .window
-        let own = log.currentEntry(forAny: ([surface.id] + linkedSurfaceIDs).map(OpeningLogTarget.surface))
+        let own = log.currentEntry(for: .surface(surface.id))
         let ownState = own?.newValue.flatMap(SurfaceOpeningState.init(rawValue:))
         let roomWide = room.map { SurfaceOpeningState(isWindow ? $0.windowState : $0.doorState) } ?? .unknown
         if let own, let ownState, own.source == .user {

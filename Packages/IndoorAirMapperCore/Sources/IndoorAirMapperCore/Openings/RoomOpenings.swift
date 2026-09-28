@@ -23,15 +23,12 @@ public struct RoomOpenings: Equatable, Sendable {
         let ordered = geometry.map(OpeningNumbering.orderedSurfaces(in:)) ?? []
         let doors = ordered.filter { $0.kind == .door }
         let windows = ordered.filter { $0.kind == .window }
-        // After a rescan, entries of a door that is gone keep their link by the door's name and kind.
-        let gone = log.goneSurfaces(notIn: Set((geometry?.surfaces ?? []).map(\.id)))
         items = (doors + windows).map { surface in
             let name = names[surface.id] ?? (surface.kind == .window ? "Window" : "Door")
-            let linked = gone.filter { $0.kind == surface.kind && $0.name == name }.map(\.id)
             return RoomOpeningItem(
                 surface: surface,
                 name: name,
-                resolved: OpeningStateResolver.resolve(surface: surface, room: room, log: log, linkedSurfaceIDs: linked),
+                resolved: OpeningStateResolver.resolve(surface: surface, room: room, log: log),
                 details: annotations.openingDetails(for: surface.id) ?? OpeningAnnotation(surfaceID: surface.id)
             )
         }
