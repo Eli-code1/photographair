@@ -17,8 +17,9 @@ enum HVACCandidateMarkerFactory {
     static let labelName = AnnotationMarkerFactory.labelName
     /// The number plate's parent. A 3D view may move it beside the outline, toward the screen's up.
     static let numberHeadName = "candidateNumber"
-    /// Gap between the outline and the number plate, before screen scaling.
-    static let numberGapMeters: Float = 0.12
+    /// Gap between the outline and the number plate, before screen scaling. Includes half the
+    /// plate height, so the plate clears the outline also where the view foreshortens it.
+    static let numberGapMeters: Float = 0.22
 
     static let normalColor = UIColor(red: 1.0, green: 0.55, blue: 0.0, alpha: 1)
     static let highlightColor = UIColor(red: 1.0, green: 0.92, blue: 0.0, alpha: 1)

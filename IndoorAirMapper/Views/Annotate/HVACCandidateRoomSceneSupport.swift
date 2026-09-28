@@ -12,6 +12,13 @@ struct HVACCandidateRoomAccessibilityLayer: View {
 
     var body: some View {
         ZStack {
+            // How many outlines the scene draws, whatever the camera shows (for VoiceOver and tests).
+            Color.clear
+                .frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityLabel("Candidates drawn")
+                .accessibilityValue("\(model.review.rows.count)")
+                .accessibilityIdentifier("hvacRoom.drawnCount")
             ForEach(model.review.rows) { row in
                 if let point = model.project(row.candidate.center.simd), abs(point.x) <= 1, abs(point.y) <= 1 {
                     Color.clear
