@@ -55,12 +55,12 @@ enum ExportReadme {
                                   doors, height above the floor). A null metric means it could not be
                                   computed from the data available, never zero.
               samplers.csv        One row per sampler: room_id, sampler_id, sampler_type, x_m, y_m,
-                                  z_m, intake_height_m, notes.
-                                  intake_height_m is the height above the floor of the placed
-                                  sampler point, derived from the 3D reconstruction. It is not typed
-                                  in, and it is empty when the room model has no floor. In
-                                  annotations.json the same value is intakeHeightMeters, with
-                                  intakeHeightProvenance "derived".
+                                  z_m, height_above_floor_m, notes.
+                                  height_above_floor_m is the height of the sampler's marked
+                                  position above the floor, derived from the room model. It is
+                                  not typed in and not measured on the device itself, and it is
+                                  empty when the room model has no floor. In annotations.json
+                                  the same value is derivedMetrics.heightAboveFloorMeters.
               hvac.csv            One row per HVAC feature: room_id, hvac_id, type, x_m, y_m, z_m,
                                   width_m, height_m, detection_method, user_confirmed.
               airflow.json        Airflow settings and, when one was generated, the Estimated Air
