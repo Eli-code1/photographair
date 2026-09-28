@@ -137,7 +137,7 @@ final class HVACCandidateReviewModel {
 
     /// Returns true when the HVAC feature was saved. `shownSuggestion` is the suggestion that was
     /// on screen when Save was tapped; it is recorded with the type the person saved.
-    func confirm(_ row: HVACCandidateRow, type: HVACType, dischargePattern: DischargePattern, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
+    func confirm(_ row: HVACCandidateRow, type: HVACType, direction: VentDirectionStoredValues, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
         guard !confirmIsBlocked, savingCandidateID == nil else { return false }
         if let refusal = confirmGate?() {
             errorMessage = refusal
@@ -152,12 +152,14 @@ final class HVACCandidateReviewModel {
                 throw PersistenceError.writeFailed(file: "annotations.json", reason: "forced for a UI test")
             }
             #endif
-            // One save: the discharge pattern is part of the confirm (spec §41 applies it to supplies only).
+            // One save: the way the air blows is part of the confirm (spec §41 applies it to supplies only).
+            let blowing = direction.forType(type)
             _ = try await editor.confirmCandidate(
                 row.candidate,
                 score: row.score,
                 type: type,
-                dischargePattern: HVACCandidateText.dischargePattern(for: type, chosen: dischargePattern),
+                dischargePattern: blowing.dischargePattern,
+                direction: blowing.direction,
                 // The picture stays with the vent as its reference picture (a room photo, category hvac).
                 referencePhoto: pictures[row.id].map { HVACReferencePhoto(data: $0.jpegData, fileExtension: "jpg") },
                 typeSuggestion: shownSuggestion.map { VentTypeSuggestionRecord(suggestion: $0, chosenType: type, suggestedAt: now) },

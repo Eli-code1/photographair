@@ -26,17 +26,18 @@ extension AnnotateModel {
     /// without one it keeps the plane-aligned pose and no size.
     func saveHVAC() async -> Bool {
         guard let pending = pendingHVAC else { return false }
-        let pattern: DischargePattern = pending.type == .supply ? pending.dischargePattern : .unknown
+        let blowing = pending.direction.storedValues.forType(pending.type)
         let saved = await performPlacementSave(token: aimToken, feedback: .hvac(pending.type)) {
             try await self.editor.addManualHVAC(
                 type: pending.type,
-                transform: pending.rectangle?.transform ?? pending.placement.transform,
+                transform: pending.savedTransform,
                 surfaceNormal: pending.placement.surfaceNormal,
                 widthMeters: pending.rectangle?.widthMeters,
                 heightMeters: pending.rectangle?.heightMeters,
                 trackingQuality: pending.trackingQuality,
                 now: Date(),
-                dischargePattern: pattern,
+                dischargePattern: blowing.dischargePattern,
+                direction: blowing.direction,
                 notes: pending.notes
             )
         }

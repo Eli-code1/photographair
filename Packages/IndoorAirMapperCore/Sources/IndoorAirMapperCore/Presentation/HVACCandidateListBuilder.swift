@@ -199,7 +199,6 @@ public enum HVACCandidateText {
     public static let manualPlacementNote = "Use Annotate in AR to place a vent by hand."
     public static let alignmentWarning = "The room model may not line up with the camera view. Vent candidates from this scan may be in the wrong place."
     public static let confirmQuestion = "What is this?"
-    public static let dischargeQuestion = "Approximate discharge pattern"
 
     public static let typeChoices: [Choice<HVACType>] = [
         Choice(title: "Supply", value: .supply),
@@ -209,22 +208,9 @@ public enum HVACCandidateText {
     ]
     public static let defaultType = HVACType.unknown
 
-    public static let dischargeChoices: [Choice<DischargePattern>] = [
-        Choice(title: "Downward", value: .downward),
-        Choice(title: "Four-way", value: .fourWay),
-        Choice(title: "Linear / directional", value: .linear),
-        Choice(title: "Custom", value: .custom),
-        Choice(title: "Unknown", value: .unknown),
-    ]
-    public static let defaultDischargePattern = DischargePattern.unknown
-
-    /// Spec §41: the discharge pattern is asked, and kept, only for supplies.
+    /// Spec §41: the way the air blows is asked, and kept, only for supplies.
     public static func asksDischargePattern(for type: HVACType) -> Bool {
         type == .supply
-    }
-
-    public static func dischargePattern(for type: HVACType, chosen: DischargePattern) -> DischargePattern {
-        asksDischargePattern(for: type) ? chosen : .unknown
     }
 
     public static func detectedCount(_ count: Int) -> String {

@@ -68,7 +68,7 @@ struct HVACPlacementForm: View {
                     let pending = binding.wrappedValue
                     HVACPlacementFieldsSection(
                         type: pending.type,
-                        dischargePattern: binding.dischargePattern,
+                        direction: binding.direction,
                         notes: binding.notes,
                         identifierPrefix: "annotate.hvac",
                         footerNote: pending.placement.surfaceNormal == nil ? ManualHVACPlacement.normalNotMeasuredNote : nil
