@@ -77,6 +77,24 @@ public enum PlacementGuidanceAdvisor {
         guidance g: PlacementGuidance = .generalGuidance,
         now: Date
     ) -> PlacementGuidanceResult {
+        var work = PlacementGuidanceMeasure.Work()
+        return evaluate(
+            roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerKind,
+            standHeightRange: standHeightRange, guidance: g, now: now, work: &work
+        )
+    }
+
+    /// `advise` with a count of the costly work done, for the performance test.
+    static func evaluate(
+        roomID: UUID,
+        geometry: RoomGeometry?,
+        annotations: RoomAnnotations,
+        samplerKind: String?,
+        standHeightRange: PlacementHeightRange?,
+        guidance g: PlacementGuidance,
+        now: Date,
+        work: inout PlacementGuidanceMeasure.Work
+    ) -> PlacementGuidanceResult {
         func result(_ suggestions: [PlacementGuidanceSuggestion], relaxed: [PlacementPrinciple], notKnown: [String], summary: String) -> PlacementGuidanceResult {
             PlacementGuidanceResult(
                 schemaVersion: SchemaVersion.current, roomID: roomID, guidanceName: g.name, guidanceVersion: g.version,
@@ -92,7 +110,12 @@ public enum PlacementGuidanceAdvisor {
             .allCandidates(in: room, footprint: footprint, floorClearanceRadius: Float(g.standFootprintDiameterMeters / 2))
             .compactMap { PlacementGuidanceMeasure.spot(for: $0, in: room, sampler: sampler, standHeightRange: standHeightRange, guidance: g) }
         // Marks only: the sentences are built for the picked spots below.
-        let evaluated = spots.map { (spot: $0, checks: PlacementGuidanceMeasure.checks(for: $0, in: room, sampler: sampler, guidance: g, text: false)) }
+        let context = PlacementGuidanceMeasure.Context(room: room, guidance: g)
+        var evaluated: [(spot: PlacementGuidanceSpot, checks: [PlacementPrincipleCheck])] = []
+        evaluated.reserveCapacity(spots.count)
+        for spot in spots {
+            evaluated.append((spot, PlacementGuidanceMeasure.checks(for: spot, context: context, sampler: sampler, guidance: g, text: false, work: &work)))
+        }
         let notKnown = notKnownSentences(room: room, sampler: sampler)
 
         let relaxation = relax(evaluated.map(\.checks), order: g.relaxationOrder)
@@ -115,7 +138,8 @@ public enum PlacementGuidanceAdvisor {
             }
         }
         let suggestions = picked.enumerated().map { index, entry in
-            let described = PlacementGuidanceMeasure.checks(for: entry.spot, in: room, sampler: sampler, guidance: g).map { relax($0, relaxed: relaxed, g) }
+            let described = PlacementGuidanceMeasure.checks(for: entry.spot, context: context, sampler: sampler, guidance: g, text: true, work: &work)
+                .map { relax($0, relaxed: relaxed, g) }
             return suggestion(entry.spot, described, index: index, roomID: roomID, relaxed: relaxed, g)
         }
         return result(suggestions, relaxed: relaxed, notKnown: notKnown, summary: PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed))

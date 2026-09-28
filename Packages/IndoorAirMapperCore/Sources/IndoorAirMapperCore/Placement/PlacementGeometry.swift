@@ -9,6 +9,9 @@ struct PlacementLabeledObject: Sendable {
     let worldToLocal: simd_float4x4?
     let halfSize: SIMD3<Float>
     let center: SIMD3<Float>
+    /// Half diagonal of the box, and of its footprint seen from above: quick "cannot be within" tests.
+    let boundingRadius: Float
+    let footprintRadius: Float
 
     init(label: String, object: RoomObject) {
         self.label = label
@@ -18,6 +21,8 @@ struct PlacementLabeledObject: Sendable {
         worldToLocal = abs(matrix.determinant) > 1e-6 ? matrix.inverse : nil
         halfSize = simd_abs(object.dimensions.simd) / 2
         center = SIMD3(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
+        boundingRadius = simd_length(halfSize)
+        footprintRadius = simd_length(SIMD2(halfSize.x, halfSize.z))
     }
 
     func local(_ point: SIMD3<Float>) -> SIMD3<Float>? {
@@ -124,14 +129,18 @@ struct PlacementGeometry: Sendable {
     /// True when the point lies inside any object's box other than `excluded`.
     func isInsideObject(_ point: SIMD3<Float>, excluding excluded: UUID?) -> Bool {
         objects.contains { labeled in
-            labeled.object.id != excluded && labeled.local(point).map { all(simd_abs($0) .<= labeled.halfSize) } ?? false
+            labeled.object.id != excluded
+                && simd_distance(point, labeled.center) <= labeled.boundingRadius
+                && (labeled.local(point).map { all(simd_abs($0) .<= labeled.halfSize) } ?? false)
         }
     }
 
     /// True when the point is within `margin` (horizontally) of any object's footprint.
     func isOverObjectFootprint(_ point: SIMD3<Float>, margin: Float) -> Bool {
         objects.contains { labeled in
-            guard let local = labeled.local(point) else { return false }
+            let horizontal = simd_length(SIMD2(point.x - labeled.center.x, point.z - labeled.center.z))
+            // The footprint grown by `margin` lies within its half diagonal plus margin times the square root of two.
+            guard horizontal <= labeled.footprintRadius + margin * 1.5, let local = labeled.local(point) else { return false }
             return abs(local.x) <= labeled.halfSize.x + margin && abs(local.z) <= labeled.halfSize.z + margin
         }
     }
