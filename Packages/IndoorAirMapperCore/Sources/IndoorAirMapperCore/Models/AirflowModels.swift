@@ -122,12 +122,17 @@ public struct AirflowStreamline: Codable, Hashable, Sendable {
     /// Whether the pathway leaves a supply or runs into a return or exhaust. Optional in airflow.json:
     /// files written before it existed have only supply pathways.
     public var kind: AirflowArrowKind?
+    /// Index into `points` where the air stream (inside the supply's throw) ends and general drift begins:
+    /// the likely way that air moves on toward a return or exhaust. Nil when the whole pathway is air stream,
+    /// and in files written before it existed.
+    public var driftStartIndex: Int?
 
-    public init(sourceHVACID: UUID, points: [CodableVector3], termination: StreamlineTermination, kind: AirflowArrowKind? = nil) {
+    public init(sourceHVACID: UUID, points: [CodableVector3], termination: StreamlineTermination, kind: AirflowArrowKind? = nil, driftStartIndex: Int? = nil) {
         self.sourceHVACID = sourceHVACID
         self.points = points
         self.termination = termination
         self.kind = kind
+        self.driftStartIndex = driftStartIndex
     }
 }
 

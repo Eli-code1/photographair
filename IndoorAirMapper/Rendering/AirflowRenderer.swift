@@ -22,8 +22,12 @@ enum AirflowRenderer {
     private static let pathwayPointStride = 2
     /// Arrow heads sit at this regular spacing along a pathway, and one at its end.
     private static let pathwayHeadSpacingMeters: Float = 0.6
-    /// A pathway fades toward its end in these steps, one material each.
-    private static let fadeOpacities: [Float] = [1, 0.75, 0.5, 0.3]
+    /// The air stream is drawn solid; general drift lighter and dashed, so it never reads like a stream.
+    private static let driftOpacity: Float = 0.45
+    private static let driftDashMeters: Float = 0.18
+    private static let driftGapMeters: Float = 0.12
+    private static let streamMaterial: UInt32 = 0
+    private static let driftMaterial: UInt32 = 1
     /// Pathways into returns and exhausts take a light tint of their vent's color family, so the kind of
     /// pathway reads at a glance while it is still never mistaken for the vent marker itself (spec §57).
     private static let returnPathway = UIColor(red: 1.00, green: 0.55, blue: 0.45, alpha: 1)
@@ -57,10 +61,9 @@ enum AirflowRenderer {
             .exhaustIntake: fadingMaterials(exhaustPathway),
         ]
         for streamline in estimate.streamlines {
-            let points = sampled(streamline.points.map(\.simd))
             // Files written before pathways had a kind hold only supply pathways.
             let kind = streamline.kind ?? .supplyDischarge
-            guard points.count >= 2, let entity = pathwayEntity(points, materials: materials[kind] ?? []) else { continue }
+            guard sampled(streamline.points.map(\.simd)).count >= 2, let entity = pathwayEntity(streamline, materials: materials[kind] ?? []) else { continue }
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)
         }
@@ -94,37 +97,81 @@ enum AirflowRenderer {
     }
 
     private static func fadingMaterials(_ color: UIColor) -> [any RealityKit.Material] {
-        fadeOpacities.map { RenderStyle.unlit(color, opacity: $0) }
+        [RenderStyle.unlit(color), RenderStyle.unlit(color, opacity: driftOpacity)]
     }
 
-    /// One tube along the whole pathway, fading in steps toward its end, with arrow heads at a regular
-    /// spacing so the direction reads from anywhere along it.
-    private static func pathwayEntity(_ points: [SIMD3<Float>], materials: [any RealityKit.Material]) -> ModelEntity? {
-        var lengths: [Float] = [0]
-        for index in 1..<points.count {
-            lengths.append(lengths[index - 1] + simd_distance(points[index - 1], points[index]))
-        }
-        guard let total = lengths.last, total > 1e-4 else { return nil }
-        func band(atLength length: Float) -> UInt32 {
-            UInt32(min(fadeOpacities.count - 1, Int(length / total * Float(fadeOpacities.count))))
-        }
-
+    /// One mesh for the whole pathway: a solid tube for the air stream, then dashes for general drift, with
+    /// arrow heads at a regular spacing so the direction reads from anywhere along it.
+    private static func pathwayEntity(_ streamline: AirflowStreamline, materials: [any RealityKit.Material]) -> ModelEntity? {
+        let all = streamline.points.map(\.simd)
+        let split = min(max(streamline.driftStartIndex ?? all.count, 0), all.count)
+        let stream = sampled(Array(all[..<min(all.count, split + 1)]))
+        let drift = split < all.count ? sampled(Array(all[split...])) : []
         var builder = AirflowMeshBuilder()
-        builder.addTube(through: points, radius: pathwayRadius) { band(atLength: (lengths[$0] + lengths[$0 + 1]) / 2) }
-        var nextHead = pathwayHeadSpacingMeters
-        for index in 1..<points.count {
-            let segment = points[index] - points[index - 1]
-            let isLast = index == points.count - 1
-            while nextHead <= lengths[index], nextHead < total {
-                let fraction = (nextHead - lengths[index - 1]) / max(lengths[index] - lengths[index - 1], 1e-6)
-                builder.addCone(tip: points[index - 1] + segment * fraction, direction: segment, height: pathwayHeadHeight, radius: pathwayHeadRadius, material: band(atLength: nextHead))
-                nextHead += pathwayHeadSpacingMeters
-            }
-            if isLast {
-                builder.addCone(tip: points[index], direction: segment, height: pathwayHeadHeight, radius: pathwayHeadRadius, material: band(atLength: total))
-            }
+        if stream.count >= 2 {
+            builder.addTube(through: stream, radius: pathwayRadius) { _ in streamMaterial }
+        }
+        for dash in dashes(along: drift) where dash.count >= 2 {
+            builder.addTube(through: dash, radius: pathwayRadius) { _ in driftMaterial }
+        }
+        var headOffset: Float = 0
+        for (part, material) in [(stream, streamMaterial), (drift, driftMaterial)] where part.count >= 2 {
+            headOffset = addHeads(along: part, startingAfter: headOffset, material: material, to: &builder)
+        }
+        let whole = stream + drift.dropFirst()
+        if whole.count >= 2 {
+            let last = whole[whole.count - 1]
+            builder.addCone(tip: last, direction: last - whole[whole.count - 2], height: pathwayHeadHeight, radius: pathwayHeadRadius, material: drift.count >= 2 ? driftMaterial : streamMaterial)
         }
         return builder.modelEntity(materials: materials)
+    }
+
+    /// Heads every `pathwayHeadSpacingMeters` along `points`, continuing the spacing from the previous part.
+    /// Returns how far past the last head this part ended, for the next part.
+    private static func addHeads(along points: [SIMD3<Float>], startingAfter carried: Float, material: UInt32, to builder: inout AirflowMeshBuilder) -> Float {
+        var sinceHead = carried
+        for index in 1..<points.count {
+            let segment = points[index] - points[index - 1]
+            let length = simd_length(segment)
+            var position: Float = 0
+            while sinceHead + (length - position) >= pathwayHeadSpacingMeters {
+                position += pathwayHeadSpacingMeters - sinceHead
+                sinceHead = 0
+                builder.addCone(tip: points[index - 1] + segment * (position / length), direction: segment, height: pathwayHeadHeight, radius: pathwayHeadRadius, material: material)
+            }
+            sinceHead += length - position
+        }
+        return sinceHead
+    }
+
+    /// The pieces of `points` that are drawn as dashes: `driftDashMeters` on, `driftGapMeters` off.
+    private static func dashes(along points: [SIMD3<Float>]) -> [[SIMD3<Float>]] {
+        guard points.count >= 2 else { return [] }
+        var pieces: [[SIMD3<Float>]] = []
+        var current: [SIMD3<Float>] = [points[0]]
+        var isDash = true
+        var left = driftDashMeters
+        for index in 1..<points.count {
+            var start = points[index - 1]
+            let end = points[index]
+            var remaining = simd_distance(start, end)
+            while remaining > 1e-4 {
+                let step = min(left, remaining)
+                let point = start + (end - start) * (step / remaining)
+                if isDash { current.append(point) }
+                remaining -= step
+                left -= step
+                start = point
+                if left <= 1e-4 {
+                    if isDash { pieces.append(current) }
+                    isDash.toggle()
+                    left = isDash ? driftDashMeters : driftGapMeters
+                    current = [point]
+                }
+            }
+        }
+        if isDash, current.count >= 2 { pieces.append(current) }
+        return pieces
     }
 
     private static func sampled(_ points: [SIMD3<Float>]) -> [SIMD3<Float>] {

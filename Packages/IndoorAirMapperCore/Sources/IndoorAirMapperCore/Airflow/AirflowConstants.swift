@@ -48,6 +48,11 @@ public enum AirflowConstants {
     /// Over this distance a bundle pathway turns from its own seed direction to the field direction. Without it
     /// every pathway of a bundle would follow the same field and draw as parallel copies.
     public static let throwBlendLengthMeters: Float = 1.0
+    /// A pathway is an "air stream" while the supply's own relative influence there is at least this share of its
+    /// value at the vent, and "general drift" after that. How far a real throw reaches depends on the flow rate,
+    /// which a scan cannot observe, so this is a picture choice: about 3.5 m straight ahead of a vent, enough for
+    /// a ceiling supply's air to reach the floor of an ordinary room before it counts as drift.
+    public static let airStreamEndShare: Float = 0.15
     /// Pathways of one vent closer together than this read as one line.
     public static let bundleMinimumSeparationMeters: Float = 0.15
     /// A pathway that stays within the separation of an earlier pathway of its vent for more than this share of

@@ -104,8 +104,9 @@ public enum StreamlineGenerator {
         var points = [seed]
         var current = seed
         var travelled: Float = 0
+        var driftStartIndex: Int?
         func finish(_ termination: StreamlineTermination) -> AirflowStreamline {
-            AirflowStreamline(sourceHVACID: hvacID, points: points.map(CodableVector3.init), termination: termination, kind: kind)
+            AirflowStreamline(sourceHVACID: hvacID, points: points.map(CodableVector3.init), termination: termination, kind: kind, driftStartIndex: driftStartIndex)
         }
 
         while true {
@@ -116,8 +117,13 @@ public enum StreamlineGenerator {
             }
             if field.isNearSink(current) { return finish(.reachedSink) }
             if points.count >= maximumPointCount { return finish(.maximumLength) }
-            guard var direction = field.direction(at: current) else { return finish(.stagnated) }
-            if let throwDirection, travelled < AirflowConstants.throwBlendLengthMeters {
+            // Once past the supply's throw the pathway stays general drift, even if it passes another supply's throw.
+            if driftStartIndex == nil, field.throwShare(at: current) < AirflowConstants.airStreamEndShare {
+                driftStartIndex = points.count - 1
+            }
+            let fieldDirection = driftStartIndex == nil ? field.direction(at: current) : field.driftDirection(at: current)
+            guard var direction = fieldDirection else { return finish(.stagnated) }
+            if driftStartIndex == nil, let throwDirection, travelled < AirflowConstants.throwBlendLengthMeters {
                 let own = 1 - travelled / AirflowConstants.throwBlendLengthMeters
                 direction = AirflowVents.unit(own * throwDirection + (1 - own) * direction) ?? direction
             }

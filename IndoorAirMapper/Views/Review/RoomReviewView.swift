@@ -193,12 +193,35 @@ struct ReviewAirflowLegend: View {
             Text(ReviewAirflowText.legend)
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            // Task 27: the two ways a pathway is drawn.
+            ReviewAirflowLegendRow(text: ReviewAirflowText.airStreamLegend, dashed: false)
+            ReviewAirflowLegendRow(text: ReviewAirflowText.driftLegend, dashed: true)
         }
         .padding(10)
         .frame(maxWidth: 340, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("review.airflowLegend")
+    }
+}
+
+/// One legend line with a short sample of how it is drawn: solid for the air stream, dashed and lighter for drift.
+private struct ReviewAirflowLegendRow: View {
+    let text: String
+    let dashed: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 3))
+                path.addLine(to: CGPoint(x: 24, y: 3))
+            }
+            .stroke(Color(RenderStyle.airflow).opacity(dashed ? 0.5 : 1), style: StrokeStyle(lineWidth: 3, dash: dashed ? [5, 3] : []))
+            .frame(width: 24, height: 6)
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

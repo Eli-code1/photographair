@@ -41,6 +41,39 @@ struct AirflowField: Sendable {
         return vector / length
     }
 
+    /// How far into a supply's throw `point` lies: that supply's own relative influence there as a share of its
+    /// value at the vent, taking the strongest supply and throw. 1 at a vent, falling along the throw, and near
+    /// zero beside or behind it. Other vents do not change it, so the throw of each supply is its own.
+    func throwShare(at point: SIMD3<Float>) -> Float {
+        let peak = 1 + AirflowConstants.supplyAngularWeightFloor
+        var strongest: Float = 0
+        for supply in supplies {
+            let offset = point - supply.position
+            let distance = simd_length(offset)
+            let decay = Self.decay(distance)
+            for direction in supply.directions {
+                let alignment: Float = distance > AirflowConstants.degenerateLength ? max(0, simd_dot(direction, offset / distance)) : 1
+                strongest = max(strongest, decay * (alignment + AirflowConstants.supplyAngularWeightFloor) / peak)
+            }
+        }
+        return strongest
+    }
+
+    /// The direction of general drift at `point`: toward the returns and exhausts, the nearest pulling hardest,
+    /// because the air that comes into a room leaves there. Without any, drift keeps to the field direction.
+    func driftDirection(at point: SIMD3<Float>) -> SIMD3<Float>? {
+        guard !sinks.isEmpty else { return direction(at: point) }
+        guard SpatialMath.isFinite(point) else { return nil }
+        if let space, !space.isUsable(point) { return nil }
+        var total = SIMD3<Float>(repeating: 0)
+        for sink in sinks {
+            let offset = sink - point
+            let distance = max(simd_length(offset), AirflowConstants.sinkClampDistanceMeters)
+            total += offset / (distance * distance * distance)
+        }
+        return AirflowVents.unit(total)
+    }
+
     func isNearSink(_ point: SIMD3<Float>) -> Bool {
         sinks.contains { simd_distance($0, point) <= AirflowConstants.sinkClampDistanceMeters }
     }
