@@ -1,4 +1,4 @@
-# Sampler placement guidance, version 3 ("generalGuidance")
+# Sampler placement guidance, version 4 ("generalGuidance")
 
 Written by the controller on 2026-09-27 at the owner's request: "I want you to please
 generate your OWN recommendations. The lungfish ones might not have been that good. Generate
@@ -130,6 +130,32 @@ to the nearest person.
 - A small preference for spots nearer to the middle of the floor. It only breaks ties.
 - Sure: low.
 
+### 11. Which way the sampler faces (version 4)
+The suggestion also says which way the device should face, so the person who sets it down
+turns it the same way. Written by the controller from general practice and plain reasoning,
+not from the lab's manual.
+- Apollo (the air goes in through the front grille): the front faces the part of the room
+  people use: the middle of the seats when the scan has seats, otherwise the middle of the
+  floor inside the walls (in an L-shaped room, the point inside the walls nearest to the
+  middle of the outline).
+- Why: the intake then draws the air of the used part of the room, not the air of a wall or
+  a cabinet right in front of it.
+- Nothing is closer than 0.5 m in front of the intake: no wall, closed body of furniture, or
+  window. Otherwise the facing is turned in steps of 15 degrees to the nearest free
+  direction, the smaller turn first (left first when both are equal).
+- The front does not face into the air stream of a supply: a supply within 3.0 m of the
+  intake must be more than 30 degrees off the front, otherwise the facing is turned away by
+  the smaller turn, and the text says so.
+- The back (where the air leaves the device) is not closer than 0.3 m to a wall.
+- "Toward the people" holds while the front is within 90 degrees of the direction to them.
+  If no such facing meets the other rules, that rule is given up first, and the text says
+  which rule was given up.
+- AerosolSense (the air goes in at the top): the direction does not change what is sampled.
+  The facing puts the side a person works at toward the free floor (0.5 m free), so it can
+  be reached. The text says so.
+- Other sampler types: no facing is suggested, and the text says so.
+- Sure: medium for the idea, low for the numbers.
+
 ## How a suggestion is made
 
 1. Candidate spots: level furniture tops where the device fits, and floor spots with room for
@@ -196,6 +222,8 @@ Simple, with the details one tap away:
   was not considered. Mark the vents for a better suggestion."
 - A fixed note under every suggestion: "A suggestion from general practice for room air
   sampling. It is not a measurement and not proven for every room. You decide."
+- Each ghost is turned the suggested way, with an arrow on the floor and the word "Front"
+  at its tip; the best spot's arrow is drawn stronger. "Use This Spot" keeps the facing.
 - "About this guidance" shows this document's principles in short form and the version.
 
 ## What is recorded
@@ -220,3 +248,6 @@ answers can be compared with the guidance. It is not shown in the normal screens
   open window counts like a door (not suggested closer than 1.0 m, preferred 2.0 m), a
   closed window stays a weakness below 1.0 m; "Why here?" names the door or window and its
   state.
+- Version 4 (2026-09-28): principle 11, which way the sampler faces, with its numbers in the
+  table; the facing is kept when the suggestion is used and recorded as suggested, or as
+  changed by the user when it was turned.
