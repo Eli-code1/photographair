@@ -31,7 +31,7 @@ extension PlacementGuidance {
         case .nearPeople:
             return "\(PlacementGuidanceText.meters(seatPreferredMeters.lowerBound)) to \(m(seatPreferredMeters.upperBound)) from the nearest seat, never closer than \(m(seatNotSuggestedWithinMeters))."
         case .doorsAndWindows:
-            return "At least \(m(doorNotSuggestedWithinMeters)) from a door or opening, better \(m(doorPreferredFromMeters)). Better \(m(windowPreferredFromMeters)) or more from a window."
+            return "At least \(m(doorNotSuggestedWithinMeters)) from a door or opening, better \(m(doorPreferredFromMeters)). The same for an open window: at least \(m(openWindowNotSuggestedWithinMeters)), better \(m(openWindowPreferredFromMeters)). Better \(m(windowPreferredFromMeters)) or more from a closed window."
         case .wallsAndCorners:
             return "Intake at least \(m(wallPreferredFromMeters)) from every wall, never closer than \(m(wallNotSuggestedWithinMeters)), and not in a corner."
         case .freeAir:

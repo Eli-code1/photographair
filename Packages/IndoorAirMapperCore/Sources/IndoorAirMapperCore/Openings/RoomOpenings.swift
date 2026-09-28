@@ -36,6 +36,12 @@ public struct RoomOpenings: Equatable, Sendable {
     /// Nothing known: every door and window drawn as the scan left it.
     public static let empty = RoomOpenings(room: nil, geometry: nil, annotations: RoomAnnotations(roomID: UUID()), log: OpeningStateLog(roomID: UUID()))
 
+    /// The airflow model has no half open passage, so a partly open door or window counts as open
+    /// there, and the airflow panel says so while the room has one.
+    public var hasPartlyOpen: Bool {
+        items.contains { $0.resolved.state == .partiallyOpen }
+    }
+
     public func item(for surfaceID: UUID) -> RoomOpeningItem? {
         items.first { $0.id == surfaceID }
     }

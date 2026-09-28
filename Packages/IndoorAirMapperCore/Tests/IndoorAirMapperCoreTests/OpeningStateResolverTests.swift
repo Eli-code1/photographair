@@ -73,11 +73,13 @@ final class OpeningStateResolverTests: XCTestCase {
         XCTAssertEqual(resolved, ResolvedOpeningState(state: .partiallyOpen, basis: .own))
     }
 
-    func testANewerRoomWideAnswerWinsOverOwnState() throws {
+    /// A room-wide answer never silently replaces a door's own answer; the room screen asks instead
+    /// and records a change for each door the user wants changed too.
+    func testANewerRoomWideAnswerDoesNotReplaceOwnState() throws {
         let surface = try door(scan: nil)
         let log = try log([change(surface, to: .open, minutes: 1), roomWide(.allDoors, to: .closed, minutes: 5)])
         let resolved = OpeningStateResolver.resolve(surface: surface, room: OpeningTestRooms.room(doors: .closed), log: log)
-        XCTAssertEqual(resolved, ResolvedOpeningState(state: .closed, basis: .roomWide))
+        XCTAssertEqual(resolved, ResolvedOpeningState(state: .open, basis: .own))
     }
 
     func testAScanEntryInTheLogIsAStartingValueOnly() throws {

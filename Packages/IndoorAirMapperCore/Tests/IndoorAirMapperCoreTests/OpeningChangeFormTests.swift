@@ -74,3 +74,56 @@ final class OpeningChangeFormTests: XCTestCase {
         XCTAssertEqual(stored.entries.count, 3)
     }
 }
+
+final class OpeningRoomAnswerQuestionTests: XCTestCase {
+    private let start = OpeningTestRooms.start
+
+    private func openings(_ entries: [OpeningStateLogEntry], room: RoomRecord) throws -> RoomOpenings {
+        var log = OpeningStateLog(roomID: room.id)
+        for entry in entries { log = try log.appending(entry) }
+        return RoomOpenings(room: room, geometry: try OpeningTestRooms.classroom(), annotations: RoomAnnotations(roomID: room.id), log: log)
+    }
+
+    private func own(_ id: UUID, _ name: String, _ kind: SurfaceKind, _ state: SurfaceOpeningState) -> OpeningStateLogEntry {
+        .change(target: .surface(id), targetName: name, surfaceKind: kind, from: nil, to: state.rawValue, occurredAt: start, recordedAt: start, source: .user)
+    }
+
+    func testOnlyOwnAnswersThatDifferAreAskedAbout() throws {
+        let room = OpeningTestRooms.room(doors: .closed, windows: .closed)
+        let openings = try openings([
+            own(OpeningTestRooms.northDoorID, "Door 1", .door, .open),
+            own(OpeningTestRooms.southDoorID, "Door 2", .door, .closed),
+            own(OpeningTestRooms.westWindowID, "Window 1", .window, .doesNotOpen),
+            own(OpeningTestRooms.eastWindowID, "Window 2", .window, .partiallyOpen),
+        ], room: room)
+        XCTAssertEqual(OpeningChangeForm.ownAnswersDiffering(from: .closed, kind: .door, openings: openings).map(\.name), ["Door 1"])
+        // A window that does not open keeps its answer whatever the room answer says.
+        XCTAssertEqual(OpeningChangeForm.ownAnswersDiffering(from: .open, kind: .window, openings: openings).map(\.name), ["Window 2"])
+        XCTAssertTrue(OpeningChangeForm.ownAnswersDiffering(from: .partiallyOpen, kind: .window, openings: openings).isEmpty)
+    }
+
+    func testAllDoorsRecordsOneChangePerDoor() throws {
+        let room = OpeningTestRooms.room(doors: .closed)
+        let openings = try openings([own(OpeningTestRooms.northDoorID, "Door 1", .door, .open)], room: room)
+        let items = OpeningChangeForm.ownAnswersDiffering(from: .closed, kind: .door, openings: openings)
+        let entries = OpeningChangeForm.changesForAll(items, to: .closed, at: start.addingTimeInterval(60))
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertEqual(entries[0].target, .surface(OpeningTestRooms.northDoorID))
+        XCTAssertEqual(entries[0].oldValue, "open")
+        XCTAssertEqual(entries[0].newValue, "closed")
+        XCTAssertEqual(entries[0].source, .user)
+        XCTAssertEqual(entries[0].targetName, "Door 1")
+    }
+
+    func testTheQuestionIsInPlainWords() {
+        let question = OpeningStateText.roomAnswerQuestion(kind: .door, names: ["Door 1", "Door 3"])
+        XCTAssertEqual(question.title, "Some doors have their own answer")
+        XCTAssertEqual(question.message, "Door 1 and Door 3 were set one by one. Change them too, or only the other doors?")
+        XCTAssertEqual(question.allButton, "All doors")
+        XCTAssertEqual(question.othersButton, "Only the others")
+        XCTAssertEqual(OpeningStateText.roomAnswerQuestion(kind: .window, names: ["Window 2"]).message,
+                       "Window 2 was set on its own. Change it too, or only the other windows?")
+        XCTAssertEqual(OpeningStateText.roomAnswerQuestion(kind: .window, names: ["A", "B", "C"]).message,
+                       "A, B, and C were set one by one. Change them too, or only the other windows?")
+    }
+}

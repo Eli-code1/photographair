@@ -93,7 +93,8 @@ extension RoomReviewModel {
     func computeSuggestions() async {
         guard let state = suggestionState else { return }
         let roomID = roomID
-        let geometry = geometry
+        // Task 30: the current door and window states, as the drawing and the airflow view use them.
+        let geometry = openings.currentGeometry(geometry)
         let annotations = annotations
         let samplerType = state.samplerType
         let standAvailable = state.standAvailable

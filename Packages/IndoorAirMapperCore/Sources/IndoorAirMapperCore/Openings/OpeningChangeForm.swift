@@ -77,6 +77,26 @@ public enum OpeningChangeForm {
     }
 }
 
+public extension OpeningChangeForm {
+    /// Doors (or windows) with their own answer that differs from a new room answer. These are the
+    /// ones the room screen asks about. A window marked "does not open" is never asked about.
+    static func ownAnswersDiffering(from roomAnswer: OpeningState, kind: SurfaceKind, openings: RoomOpenings) -> [RoomOpeningItem] {
+        let value = SurfaceOpeningState(roomAnswer)
+        return openings.items.filter {
+            $0.kind == kind && $0.resolved.basis == .own && $0.resolved.state != value && $0.resolved.state != .doesNotOpen
+        }
+    }
+
+    /// "All doors": one change per door, from its own answer to the room answer.
+    static func changesForAll(_ items: [RoomOpeningItem], to roomAnswer: OpeningState, at date: Date) -> [OpeningStateLogEntry] {
+        let value = SurfaceOpeningState(roomAnswer)
+        return items.map { item in
+            .change(target: .surface(item.id), targetName: item.name, surfaceKind: item.kind, from: item.resolved.state.rawValue,
+                    to: value.rawValue, occurredAt: date, recordedAt: date, source: .user)
+        }
+    }
+}
+
 public extension OpeningStateEditor {
     /// Logs the room form's changed answers, computed from the stored log inside the editor's
     /// gate, so two quick saves never log the same change twice.

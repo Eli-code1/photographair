@@ -88,6 +88,27 @@ final class OpeningDrawingTests: XCTestCase {
         XCTAssertGreaterThan(try part("handle", in: open).position.z, 0.3)
     }
 
+    func testTheHandleIsOnTheFreeEdgeForEveryHingeAndSwing() throws {
+        for door in [OpeningTestRooms.southDoorID, OpeningTestRooms.northDoorID] {
+            for hingeFlipped in [false, true] {
+                for swingFlipped in [false, true] {
+                    let details = OpeningAnnotation(surfaceID: door, hingeFlipped: hingeFlipped, swingFlipped: swingFlipped)
+                    for state in [SurfaceOpeningState.closed, .partiallyOpen, .open] {
+                        let drawn = try plan(door, state, details: details)
+                        let handle = try part("handle", in: drawn)
+                        let hingeX = drawn.hingeSign * (0.9 / 2 - 0.05)
+                        let fromHinge = simd_distance(SIMD2(handle.position.x, handle.position.z), SIMD2(hingeX, 0))
+                        let label = "door \(door) hinge \(drawn.hingeSign) swing \(drawn.swingSign) \(state)"
+                        XCTAssertGreaterThan(fromHinge, 0.55, "the handle is far from the hinge: \(label)")
+                        if state == .closed {
+                            XCTAssertEqual(handle.position.x.sign == .minus ? Float(-1) : 1, -drawn.hingeSign, label)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     func testAnOpenWindowTiltsItsPaneIntoTheRoom() throws {
         let open = try plan(OpeningTestRooms.eastWindowID, .open)
         XCTAssertGreaterThan(open.paneTiltDegrees, 0)

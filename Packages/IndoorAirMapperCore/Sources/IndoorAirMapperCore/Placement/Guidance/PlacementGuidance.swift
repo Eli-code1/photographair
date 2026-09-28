@@ -1,7 +1,7 @@
 import Foundation
 
 /// Every number of the sampler placement guidance, in one replaceable table. The source is the controller's written
-/// guidance ("generalGuidance", version 2, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
+/// guidance ("generalGuidance", version 3, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
 /// value from here, so a later version of the guidance changes this table, not the code.
 ///
 /// Distances are in meters from the sampler's air intake. Heights are the intake's height above the floor.
@@ -33,7 +33,11 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
     // 5. Doors and windows
     public var doorNotSuggestedWithinMeters: Double
     public var doorPreferredFromMeters: Double
+    /// A closed window, or one nobody marked open or closed: closer is a weakness only.
     public var windowPreferredFromMeters: Double
+    /// Version 3: a window that is open or partly open counts like a door.
+    public var openWindowNotSuggestedWithinMeters: Double
+    public var openWindowPreferredFromMeters: Double
 
     // 6. Walls and corners
     public var wallNotSuggestedWithinMeters: Double
@@ -76,7 +80,7 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
 
     public static let generalGuidance = PlacementGuidance(
         name: "generalGuidance",
-        version: 2,
+        version: 3,
         preferredIntakeHeightMeters: 1.0...1.5,
         bestIntakeHeightMeters: 1.2,
         acceptableIntakeHeightMeters: 0.7...1.8,
@@ -92,6 +96,8 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
         doorNotSuggestedWithinMeters: 1.0,
         doorPreferredFromMeters: 2.0,
         windowPreferredFromMeters: 1.0,
+        openWindowNotSuggestedWithinMeters: 1.0,
+        openWindowPreferredFromMeters: 2.0,
         wallNotSuggestedWithinMeters: 0.3,
         wallPreferredFromMeters: 0.5,
         cornerWithinMeters: 1.0,

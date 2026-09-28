@@ -50,6 +50,22 @@ import IndoorAirMapperCore
         }
     }
 
+    /// Doors (or windows) with their own answer that a new room answer would differ from, freshly read.
+    func ownAnswersDiffering(from roomAnswer: OpeningState, kind: SurfaceKind) async -> [RoomOpeningItem] {
+        guard let editor, let log = try? await editor.load() else { return [] }
+        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        let annotations = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID)) ?? RoomAnnotations(roomID: roomID)
+        let room = try? await store.loadRoom(projectID: projectID, roomID: roomID)
+        let openings = RoomOpenings(room: room, geometry: geometry, annotations: annotations, log: log)
+        return OpeningChangeForm.ownAnswersDiffering(from: roomAnswer, kind: kind, openings: openings)
+    }
+
+    /// "All doors": each of them gets its own change entry to the room answer.
+    func applyRoomAnswer(_ roomAnswer: OpeningState, to items: [RoomOpeningItem]) async {
+        let entries = OpeningChangeForm.changesForAll(items, to: roomAnswer, at: Date())
+        _ = await append { _ in entries }
+    }
+
     func addChange(option: OpeningChangeTargetOption, value: String, occurredAt: Date, note: String) async -> Bool {
         await append { log in [OpeningChangeForm.change(option: option, value: value, occurredAt: occurredAt, note: note, log: log, now: Date())] }
     }
