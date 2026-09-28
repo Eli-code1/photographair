@@ -121,6 +121,10 @@ private struct ReviewPlacementFormShell<Fields: View>: View {
                         Text(description)
                             .accessibilityIdentifier("review.place.form.position")
                     }
+                    if let facing = model.suggestedFacingFormText {
+                        Text(facing)
+                            .accessibilityIdentifier("review.place.form.facing")
+                    }
                 } header: {
                     Text("Position")
                 } footer: {

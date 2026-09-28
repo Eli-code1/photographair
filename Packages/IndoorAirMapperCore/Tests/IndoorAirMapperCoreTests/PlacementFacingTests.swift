@@ -159,3 +159,12 @@ final class PlacementFacingTests: XCTestCase {
         return RoomGeometry(source: .fixture, surfaces: surfaces, objects: [], capturedAt: AirflowTestRooms.date)
     }
 }
+
+final class PlacementFacingAboutTests: XCTestCase {
+    func testAboutThisGuidanceSaysTheFacingRuleWithTheTablesNumbers() {
+        var g = PlacementGuidance.generalGuidance
+        XCTAssertEqual(g.facingAboutText, "Apollo: the front faces the seats, or the middle of the room, with 0.5 m free in front, more than 30 degrees off a supply within 3.0 m, and its back 0.3 m from a wall. AerosolSense: the side you work at faces the open floor.")
+        g.facingFrontClearanceMeters = 0.7
+        XCTAssertTrue(g.facingAboutText.contains("0.7 m free"))
+    }
+}

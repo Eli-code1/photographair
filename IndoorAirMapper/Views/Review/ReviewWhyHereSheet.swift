@@ -37,6 +37,20 @@ struct ReviewWhyHereSheet: View {
                         ReviewPrincipleCheckRow(check: check)
                     }
                 }
+                if let facing = item.suggestion.facing {
+                    Section("Which way it faces") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(facing.sentence).font(.headline)
+                            ForEach(Array(facing.measured.enumerated()), id: \.offset) { _, line in
+                                Text(line)
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("review.why.facing")
+                    }
+                }
                 Section {
                     Text(item.note)
                         .font(.callout)
