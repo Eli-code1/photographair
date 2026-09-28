@@ -27,6 +27,7 @@ public enum StreamlineGenerator {
         let outlets = AirflowOutletShare.outlets(of: input.hvac)
         // One grid for every route of this estimate; a route to any point is then only a quick search over it.
         let grid = outlets.isEmpty ? nil : AirflowDriftGrid(space: space)
+        let lengths = grid.map(AirflowDriftLengths.init)
         var routes: [UUID: AirflowDriftRoute] = [:]
         if let grid {
             for outlet in outlets { routes[outlet.id] = AirflowDriftRoute(to: outlet.position, on: grid) }
@@ -62,13 +63,15 @@ public enum StreamlineGenerator {
             }
             // Best first, so dropping copies and thinning keep the most telling pathway of the vent.
             var lines = AirflowPathwaySpread.spread(AirflowPathwaySelection.ranked(kept))
-            if let grid, let vent = traced.first?.vent {
-                let fan = Fan(vent: vent, detail: input.settings.detail, outlets: outlets, routes: routes, grid: grid, room: room.around(vent))
+            if let grid, let lengths, let vent = traced.first?.vent {
+                let fan = Fan(vent: vent, detail: input.settings.detail, outlets: outlets, routes: routes, grid: grid, lengths: lengths, room: room.around(vent))
                 lines = fannedOut(lines, fan, traced: &result.traced)
             }
             groups.append(lines)
         }
+        // Only what is drawn is rounded; the choice of lines above is made on the traced ways.
         result.drawn = AirflowPathwaySelection.thinned(groups, toAtMost: AirflowConstants.maximumPathwaysPerRoom)
+            .map { AirflowDriftRounding.rounded($0, in: space) }
         return result
     }
 

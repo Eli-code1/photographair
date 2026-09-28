@@ -13,7 +13,7 @@ struct AirflowDriftGrid: Sendable {
     /// Distance from each cell's center to the nearest wall or closed body, seen from above.
     let clearance: [Float]
     /// Per cell, the cells air can pass to and the cost of the step, worked out once for every search.
-    private let links: [[(neighbor: Int, cost: Float)]]
+    private let links: [[(neighbor: Int, length: Float, cost: Float)]]
 
     static let cell = AirflowConstants.driftRouteCellMeters
 
@@ -61,7 +61,7 @@ struct AirflowDriftGrid: Sendable {
             let lack = max(0, AirflowConstants.driftWallClearanceMeters - room) / AirflowConstants.driftWallClearanceMeters
             return 1 + AirflowConstants.driftWallClearanceCost * lack * lack
         }
-        var links = Array(repeating: [(neighbor: Int, cost: Float)](), count: count)
+        var links = Array(repeating: [(neighbor: Int, length: Float, cost: Float)](), count: count)
         func straightOpen(_ index: Int, _ dx: Int, _ dz: Int) -> Bool {
             switch (dx, dz) {
             case (1, 0): return eastOpen[index]
@@ -86,7 +86,7 @@ struct AirflowDriftGrid: Sendable {
                         : straightOpen(index, dx, 0) && straightOpen(index + dx, 0, dz) && straightOpen(index, 0, dz) && straightOpen(index + dz * columns, dx, 0)
                     guard open else { continue }
                     let length = Self.cell * ((dx != 0 && dz != 0) ? Float(2).squareRoot() : 1)
-                    links[index].append((neighbor, length * weight[neighbor]))
+                    links[index].append((neighbor, length, length * weight[neighbor]))
                 }
             }
         }
@@ -99,6 +99,43 @@ struct AirflowDriftGrid: Sendable {
     }
 
     func isInside(_ index: Int) -> Bool { inside[index] }
+
+    /// True when the straight way from `a` to `b` is clear of walls and closed bodies and keeps
+    /// `driftWallClearanceMeters` from them wherever the room has that room, except in the last stretch before `b`
+    /// (an outlet is on a wall). A way that runs along a wall tells a reader the air avoids the room.
+    func keepsOffWalls(from a: SIMD3<Float>, to b: SIMD3<Float>) -> Bool {
+        let flatStart = SIMD2(a.x, a.z)
+        let flatEnd = SIMD2(b.x, b.z)
+        let length = simd_distance(flatStart, flatEnd)
+        var along = Self.cell
+        while along < length - AirflowConstants.driftWallClearanceMeters {
+            let flat = flatStart + (flatEnd - flatStart) * (along / length)
+            if let cell = cellIndex(of: SIMD3(flat.x, height, flat.y)), inside[cell],
+               clearance[cell] < AirflowConstants.driftWallClearanceMeters, hasRoomNear(cell) {
+                return false
+            }
+            along += Self.cell
+        }
+        return walls.trace(from: a, to: b) == .clear
+    }
+
+    /// True when some cell next to `index` has the full clearance, so a way there could keep off the wall. False
+    /// in a passage narrower than twice the clearance, which a way may pass along its middle.
+    func hasRoomNear(_ index: Int) -> Bool {
+        let column = index % columns
+        let row = index / columns
+        let reach = Int((AirflowConstants.driftWallClearanceMeters / Self.cell).rounded(.up))
+        for dx in -reach...reach {
+            for dz in -reach...reach {
+                let c = column + dx
+                let r = row + dz
+                guard c >= 0, c < columns, r >= 0, r < rows else { continue }
+                let neighbor = r * columns + c
+                if inside[neighbor], clearance[neighbor] >= AirflowConstants.driftWallClearanceMeters { return true }
+            }
+        }
+        return false
+    }
 
     func cellIndex(of point: SIMD3<Float>) -> Int? {
         let column = Int(((point.x - origin.x) / Self.cell).rounded(.down))
@@ -122,8 +159,17 @@ struct AirflowDriftGrid: Sendable {
         }
     }
 
+    /// Length seen from above of the shortest way around the walls and closed bodies from `a` to `b`; nil where
+    /// there is none.
+    func shortestLength(from a: SIMD3<Float>, to b: SIMD3<Float>) -> Float? {
+        guard let start = insideCell(of: a), let end = insideCell(of: b) else { return nil }
+        let length = search(from: end, weighted: false).remaining[start]
+        return length.isFinite ? length : nil
+    }
+
     /// Cost of the cheapest way from every cell to `start`, and the next cell on it (Dijkstra over 8 neighbors).
-    func search(from start: Int) -> (remaining: [Float], next: [Int?]) {
+    /// With `weighted` false the plain length of the way, without the extra cost near walls.
+    func search(from start: Int, weighted: Bool = true) -> (remaining: [Float], next: [Int?]) {
         let count = columns * rows
         var remaining = Array(repeating: Float.infinity, count: count)
         var next = [Int?](repeating: nil, count: count)
@@ -135,7 +181,7 @@ struct AirflowDriftGrid: Sendable {
             guard !done[index] else { continue }
             done[index] = true
             for link in links[index] where !done[link.neighbor] {
-                let total = distance + link.cost
+                let total = distance + (weighted ? link.cost : link.length)
                 guard total < remaining[link.neighbor] else { continue }
                 remaining[link.neighbor] = total
                 next[link.neighbor] = index
@@ -196,8 +242,8 @@ struct AirflowDriftRoute: Sendable {
     }
 
     /// True where no wall stands between `point` and the target. Drift then goes straight: lines through different
-    /// way points fan in toward the outlet instead of joining one path, and the way points on the free floor keep
-    /// them away from the walls.
+    /// way points fan in toward the outlet instead of joining one path. The way points are chosen so that their
+    /// straight ways keep off the walls (`AirflowDriftGrid.keepsOffWalls`).
     func isStraight(from point: SIMD3<Float>) -> Bool {
         grid.walls.trace(from: point, to: target) == .clear
     }

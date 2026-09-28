@@ -12,6 +12,7 @@ extension StreamlineGenerator {
         let outlets: [AirflowOutlet]
         let routes: [UUID: AirflowDriftRoute]
         let grid: AirflowDriftGrid
+        let lengths: AirflowDriftLengths
         let room: Room
 
         /// At Less a vent keeps one line per throw, and only their drift is led over the free floor.
@@ -27,7 +28,7 @@ extension StreamlineGenerator {
     /// The vent's lines with their drift fanned out over the room, `lines` ranked best first. Traced branches are
     /// added to `traced`, so notes and work counts see them.
     static func fannedOut(_ lines: [AirflowStreamline], _ fan: Fan, traced: inout [AirflowStreamline]) -> [AirflowStreamline] {
-        var wayPoints = AirflowDriftFan(grid: fan.grid)
+        var wayPoints = AirflowDriftFan(grid: fan.grid, lengths: fan.lengths)
         var kept = AirflowPathwaySpread.Kept(driftMustDiffer: fan.wanted != nil)
         // First each line's own drift, each through its own way point, toward the outlet it reached. Only the best
         // lines, up to the number the vent should have, are led through way points; the extra lines of a large
@@ -54,8 +55,8 @@ extension StreamlineGenerator {
             guard let used = plan.firstIndex(where: { !exhausted.contains($0.id) }) else { break }
             let outlet = plan.remove(at: used)
             guard let route = fan.routes[outlet.id] else { exhausted.insert(outlet.id); continue }
-            let start = starts[attempt % starts.count]
-            guard let wayPoint = wayPoints.wayPoint(from: start, to: route), let toWayPoint = AirflowDriftRoute.leg(from: start, to: wayPoint, on: fan.grid)
+            let (start, base) = starts[attempt % starts.count]
+            guard let wayPoint = wayPoints.wayPoint(from: start, near: base, to: route), let toWayPoint = AirflowDriftRoute.leg(from: start, to: wayPoint, on: fan.grid)
             else {
                 exhausted.insert(outlet.id)
                 continue
@@ -72,7 +73,9 @@ extension StreamlineGenerator {
 
     /// Where branches of `line` may start: where its air stream ended, points beside it across the way the air was
     /// going that are free room seen straight from there, and points farther along its drift.
-    private static func branchStarts(of line: AirflowStreamline, fan: Fan) -> [SIMD3<Float>] {
+    /// Each start comes with the point its lengths are taken from: the end of the air stream for the starts beside
+    /// it, the point itself for the starts farther along.
+    private static func branchStarts(of line: AirflowStreamline, fan: Fan) -> [(point: SIMD3<Float>, base: SIMD3<Float>)] {
         guard let index = line.driftStartIndex, line.points.indices.contains(index) else { return [] }
         let end = line.points[index].simd
         let ahead = line.points.indices.contains(index + 1) ? line.points[index + 1].simd : end
@@ -94,7 +97,7 @@ extension StreamlineGenerator {
                 marks.removeFirst()
             }
         }
-        return [end] + beside + along
+        return ([end] + beside).map { ($0, end) } + along.map { ($0, $0) }
     }
 
     /// The line with its drift traced again from where its air stream ended, through a way point away from what is

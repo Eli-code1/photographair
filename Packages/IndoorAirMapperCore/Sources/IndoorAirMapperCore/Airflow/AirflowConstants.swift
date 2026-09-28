@@ -127,8 +127,17 @@ public enum AirflowConstants {
     public static let driftWallClearanceCost: Float = 4
     /// Past the air stream the drift of a supply fans out through the room: at least this many lines per supply
     /// at Normal and at More. At Less a supply keeps one line per throw.
+    /// These are the numbers where the free floor allows; a room full of furniture may give fewer lines that do
+    /// not lie along each other.
     public static let driftLinesPerSupplyNormal = 4
     public static let driftLinesPerSupplyMore = 6
+    /// A drift line through a way point is at most this many times as long as the shortest way around the walls
+    /// from where its drift starts to its outlet.
+    public static let driftMaximumDetourFactor: Float = 1.6
+    /// At a way point a drift line turns by at most this much, seen from above, so it never turns back.
+    public static let driftMaximumTurnDegrees: Float = 75
+    /// Smoothing passes that round the drift; see `AirflowDriftRounding`.
+    static let driftRoundingPasses = 16
     /// A way point lies on free floor with at least this much room to the nearest wall or closed body. Less than
     /// the clearance drift keeps where it can, so a room full of furniture still has spots to spread over.
     public static let driftWayPointClearanceMeters: Float = 0.45
@@ -142,10 +151,6 @@ public enum AirflowConstants {
     public static let driftBranchAlongMeters: [Float] = [1.0, 2.0]
     /// A fan line counts as through its way point when it passes this close to it, seen from above.
     public static let driftWayPointReachMeters: Float = 0.5
-    /// A way point is used only when the way through it is at most this many times the direct way, or at most
-    /// `driftWayPointExtraMeters` longer, so the fan spreads over the room without sending air around it.
-    public static let driftWayPointDetourFactor: Float = 1.8
-    public static let driftWayPointExtraMeters: Float = 3.0
     /// Drift heads for the cell this many cells ahead on its way, so a pathway runs smoothly past corners.
     public static let driftRouteLookaheadCells = 3
     /// Guards memory when geometry is huge or corrupt. 40 000 cells covers a 60 x 60 m hall at 0.3 m.
