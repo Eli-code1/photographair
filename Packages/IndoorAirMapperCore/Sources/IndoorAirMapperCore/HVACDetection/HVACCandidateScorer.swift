@@ -5,7 +5,13 @@ import simd
 /// or "high" (spec §31), never as a percent or a probability, and the `components` dictionary
 /// exists so a developer (or a curious user) can see exactly why a candidate scored the way it did.
 public struct HVACCandidateScorer: Sendable {
-    public init() {}
+    /// What was learned from the user's answers (Task 33). Nil, empty, or too few answers: the
+    /// score is the fixed table's, exactly as before. The fixed table itself never changes.
+    public let answers: HVACAnswerModel?
+
+    public init(answers: HVACAnswerModel? = nil) {
+        self.answers = answers
+    }
 
     public func score(_ candidate: HVACCandidate, context: RoomSpatialContext) -> HVACCandidateScore {
         var components: [String: Int] = ["rectangleDetection": 20]
@@ -34,6 +40,14 @@ public struct HVACCandidateScorer: Sendable {
 
         if sides.contains(where: { $0 < HVACDetectionConstants.obviouslyTooSmallSideMeters }) {
             components["tooSmall"] = -20
+        }
+
+        if let answers {
+            let longerSide = Double(max(candidate.widthMeters, candidate.heightMeters))
+            let learned = answers.adjustment(surface: surfaceContext, longerSide: longerSide, grilleScore: candidate.meanGrilleScore)
+            if learned != 0 {
+                components["learnedFromAnswers"] = learned
+            }
         }
 
         let rawTotal = components.values.reduce(0, +)
