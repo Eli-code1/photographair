@@ -99,6 +99,7 @@ private struct ReviewPlacementBanner: View {
             HStack(spacing: 10) {
                 Button("Cancel", role: .cancel) { model.cancelPlacement() }
                     .buttonStyle(.bordered)
+                    .disabled(session.isSaving)
                     .accessibilityIdentifier("review.place.cancel")
                 Button("Place Here") { Task { await model.confirmPlacement() } }
                     .buttonStyle(.borderedProminent)

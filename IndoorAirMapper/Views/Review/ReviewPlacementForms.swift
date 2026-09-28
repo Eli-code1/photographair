@@ -121,6 +121,7 @@ private struct ReviewPlacementFormShell<Fields: View>: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { model.cancelPlacement() }
+                        .disabled(model.isSavingPlacement)
                         .accessibilityIdentifier("review.place.form.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {

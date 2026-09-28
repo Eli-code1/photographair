@@ -78,7 +78,10 @@ extension RoomReviewModel {
         }
     }
 
+    /// Does nothing while a save runs: a write that was started cannot be taken back safely, so it
+    /// always ends with the saved position on screen (`ReviewTabSwitchRule.allowsCancel`).
     func cancelPlacement() {
+        guard !isSavingPlacement else { return }
         placementForm = nil
         placementSession = nil
         suggestionState = nil
@@ -236,6 +239,7 @@ extension RoomReviewModel {
             return false
         }
         placementSession?.isSaving = true
+        await Self.debugWaitWhileSaving()
         var saved: ReviewSelection?
         let succeeded = await performEdit(affectsAirflow: affectsAirflow) { saved = try await add(placement, transform) }
         placementSession?.isSaving = false
@@ -245,11 +249,22 @@ extension RoomReviewModel {
         return true
     }
 
+    /// UI tests only (`-reviewSlowPlacementSaves`): the write waits, so a test can try Cancel and
+    /// the tabs while it runs.
+    private static func debugWaitWhileSaving() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-reviewSlowPlacementSaves") {
+            try? await Task.sleep(for: .seconds(3))
+        }
+        #endif
+    }
+
     // MARK: Moving
 
     private func saveMove(_ move: @escaping (RoomModelPlacement) async throws -> Void) async {
         guard let placement = placementSession?.placement else { return }
         placementSession?.isSaving = true
+        await Self.debugWaitWhileSaving()
         let affectsAirflow: Bool
         if case .moveHVAC = placementSession?.goal { affectsAirflow = true } else { affectsAirflow = false }
         let succeeded = await performEdit(affectsAirflow: affectsAirflow) { try await move(placement) }

@@ -92,6 +92,7 @@ private struct ReviewContent: View {
                 }
             }
             .pickerStyle(.segmented)
+            .disabled(!model.allowsTabSwitch)
             .onChange(of: segment) { old, new in model.switchTab(from: old, to: new) }
             .frame(maxWidth: 560)
             .padding(.horizontal, 16)
