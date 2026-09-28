@@ -176,7 +176,7 @@ struct AnnotateARView: UIViewRepresentable {
                 child.removeFromParent()
             }
             let annotations = model.annotations
-            for sampler in annotations.samplers { markerAnchor.addChild(AnnotationMarkerFactory.samplerMarker(for: sampler)) }
+            for sampler in annotations.samplers { markerAnchor.addChild(AnnotationMarkerFactory.samplerMarker(for: sampler, showsFacingArrow: true)) }
             for hvac in annotations.hvac { markerAnchor.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac)) }
             for measurement in annotations.measurements { markerAnchor.addChild(AnnotationMarkerFactory.measurementMarker(for: measurement)) }
             for point in annotations.referencePoints { markerAnchor.addChild(AnnotationMarkerFactory.referencePointMarker(for: point)) }
