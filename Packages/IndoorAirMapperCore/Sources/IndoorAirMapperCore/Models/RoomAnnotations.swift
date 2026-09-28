@@ -35,3 +35,11 @@ public struct RoomAnnotations: Codable, Equatable, Sendable {
         self.rejectedHVACCandidates = rejectedHVACCandidates
     }
 }
+
+public extension RoomAnnotations {
+    /// The reference picture of a vent, nil when it has none or the photo is gone.
+    func referencePhoto(for hvac: HVACAnnotation) -> PhotoAnnotation? {
+        guard let id = hvac.referencePhotoID else { return nil }
+        return photos.first { $0.id == id }
+    }
+}

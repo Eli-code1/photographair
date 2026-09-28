@@ -123,8 +123,12 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     public var createdAt: Date
     public var updatedAt: Date
     public var provenance: AnnotationProvenance
+    /// The vent's reference picture in this room's photos folder, from automatic detection.
+    /// Written as an explicit null when there is none.
+    public var referencePhotoPath: String?
 
-    init(_ hvac: HVACAnnotation) {
+    init(_ hvac: HVACAnnotation, photos: [PhotoAnnotation] = []) {
+        referencePhotoPath = hvac.referencePhotoID.flatMap { id in photos.first { $0.id == id }?.relativePath }
         id = hvac.id
         type = hvac.type
         position = ExportPosition(hvac.transform.position)
@@ -153,6 +157,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, type, position, transform, widthMeters, heightMeters, areaSquareMeters, surfaceNormal, direction
         case dischargePattern, detectionMethod, detectionConfidence, userConfirmed, notes, createdAt, updatedAt, provenance
+        case referencePhotoPath
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -174,6 +179,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(updatedAt, forKey: .updatedAt)
         try container.encode(provenance, forKey: .provenance)
+        try container.encode(referencePhotoPath, forKey: .referencePhotoPath)
     }
 }
 
@@ -258,7 +264,7 @@ public struct ExportAnnotationsDocument: Codable, Equatable, Sendable {
         samplers = annotations.samplers.map {
             ExportSampler($0, metrics: DerivedMetrics.samplerMetrics(for: $0, annotations: annotations, geometry: geometry))
         }
-        hvac = annotations.hvac.map(ExportHVAC.init)
+        hvac = annotations.hvac.map { ExportHVAC($0, photos: annotations.photos) }
         photos = annotations.photos.map(ExportPhoto.init)
         measurements = annotations.measurements.map(ExportMeasurement.init)
         referencePoints = annotations.referencePoints.map(ExportReferencePoint.init)

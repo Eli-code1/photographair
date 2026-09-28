@@ -112,32 +112,10 @@ public enum HVACThumbnailGeometry {
     }
 }
 
-/// Where the camera looks from when a candidate is shown in the 3D room model: in front of the
-/// candidate, along its normal (the side the camera saw it from), far enough for it to fill part of the view.
+/// Kept for callers without a room model: the same pose rule as `HVACCandidateCameraPose`,
+/// with no walls to stay inside.
 public enum HVACCandidateSceneFraming {
-    public static let minimumDistanceMeters: Float = 1.5
-    /// The candidate's longer side takes at most this fraction of the shorter viewport axis.
-    public static let fillFraction: Float = 0.35
-    private static let minElevation: Float = -5 * .pi / 180
-    private static let maxElevation: Float = 89.9 * .pi / 180
-
     public static func camera(for candidate: HVACCandidate, viewportAspect: Float, verticalFOVRadians: Float) -> OrbitCamera {
-        let center = candidate.center.simd
-        let length = simd_length(candidate.normal.simd)
-        let normal = length.isFinite && length > 1e-4 ? candidate.normal.simd / length : SIMD3<Float>(0, 0, 1)
-        let fov = verticalFOVRadians.isFinite && verticalFOVRadians > 0.01 ? verticalFOVRadians : 50 * .pi / 180
-        let aspect = viewportAspect.isFinite && viewportAspect > 0.01 ? viewportAspect : 1
-        let tanHalf = tan(fov / 2) * min(1, aspect)
-        let side = max(candidate.widthMeters, candidate.heightMeters)
-        let sizeDistance = side.isFinite ? side / 2 / (tanHalf * fillFraction) : 0
-        let elevation = min(max(asin(max(-1, min(1, normal.y))), minElevation), maxElevation)
-        // A normal pointing straight up or down has no horizontal direction; any azimuth works.
-        let azimuth = abs(normal.x) + abs(normal.z) > 1e-4 ? atan2(normal.x, normal.z) : Float.pi / 4
-        return OrbitCamera(
-            target: center,
-            distance: min(60, max(minimumDistanceMeters, sizeDistance)),
-            azimuthRadians: azimuth,
-            elevationRadians: elevation
-        )
+        HVACCandidateCameraPose.camera(for: candidate, room: nil, viewportAspect: viewportAspect, verticalFOVRadians: verticalFOVRadians)
     }
 }

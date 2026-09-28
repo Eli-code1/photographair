@@ -1,6 +1,17 @@
 import Foundation
 import simd
 
+/// The image a confirmed candidate brings along as the vent's reference picture.
+public struct HVACReferencePhoto: Sendable {
+    public var data: Data
+    public var fileExtension: String
+
+    public init(data: Data, fileExtension: String) {
+        self.data = data
+        self.fileExtension = fileExtension
+    }
+}
+
 extension AnnotationEditor {
     /// A researcher pointing and placing an HVAC feature by hand (spec §36): the position comes
     /// from an AR raycast, and the type was typed in, not detected.
@@ -56,10 +67,18 @@ extension AnnotationEditor {
         score: HVACCandidateScore,
         type: HVACType,
         dischargePattern: DischargePattern = .unknown,
+        referencePhoto: HVACReferencePhoto? = nil,
         now: Date
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
+            // The picture is written first, like any room photo, and becomes part of the same
+            // annotations save as the vent. If that save fails, the picture is removed again.
+            var photo: PhotoAnnotation?
+            if let referencePhoto {
+                let path = try await store.savePhoto(referencePhoto.data, fileExtension: referencePhoto.fileExtension, projectID: projectID, roomID: roomID)
+                photo = PhotoAnnotation(roomID: roomID, relativePath: path, category: .hvac, note: nil, capturedAt: now, cameraTransform: nil)
+            }
             let transform: SpatialTransform
             do {
                 transform = try SpatialTransform.planeAligned(center: candidate.center.simd, normal: candidate.normal.simd)
@@ -87,10 +106,19 @@ extension AnnotationEditor {
                 userConfirmed: true,
                 createdAt: now,
                 updatedAt: now,
-                provenance: provenance
+                provenance: provenance,
+                referencePhotoID: photo?.id
             )
             annotations.hvac.append(hvac)
-            try await persist(annotations)
+            if let photo { annotations.photos.append(photo) }
+            do {
+                try await persist(annotations)
+            } catch {
+                if let photo {
+                    try? await store.deletePhoto(relativePath: photo.relativePath, projectID: projectID, roomID: roomID)
+                }
+                throw error
+            }
             return hvac
         }
     }
