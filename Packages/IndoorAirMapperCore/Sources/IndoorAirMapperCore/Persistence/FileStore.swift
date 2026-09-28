@@ -8,7 +8,16 @@ public struct FileStore: Sendable {
     static let temporaryMarker = ".tmp-"
     static let unreadableSourceReason = "the source file could not be read"
 
-    public init() {}
+    private let sync: FileSyncCalls
+
+    public init() {
+        sync = .system
+    }
+
+    /// For tests, which put their own calls in place of the ones of the system.
+    init(sync: FileSyncCalls) {
+        self.sync = sync
+    }
 
     /// The value is encoded, written, then decoded back through `SchemaMigration`, so a file is only
     /// ever replaced by one that this app can read again (including its `schemaVersion`).
@@ -69,9 +78,7 @@ public struct FileStore: Sendable {
         try replace(url) { temporaryURL in
             do {
                 try FileManager.default.copyItem(at: sourceURL, to: temporaryURL)
-                let handle = try FileHandle(forWritingTo: temporaryURL)
-                defer { try? handle.close() }
-                try handle.synchronize()
+                try flush(temporaryURL, as: file)
             } catch {
                 throw PersistenceError.writeFailed(file: file, reason: "the file could not be copied into the project")
             }
@@ -101,13 +108,18 @@ public struct FileStore: Sendable {
     private func writeAndFlush(_ data: Data, to temporaryURL: URL, file: String) throws {
         do {
             try data.write(to: temporaryURL, options: .withoutOverwriting)
-            // Flush to storage before the rename, so a power loss cannot leave a renamed but empty file.
-            let handle = try FileHandle(forWritingTo: temporaryURL)
-            defer { try? handle.close() }
-            try handle.synchronize()
+            try flush(temporaryURL, as: file)
         } catch {
             throw PersistenceError.writeFailed(file: file, reason: "the file could not be written to storage")
         }
+    }
+
+    /// Flushes to storage before the rename, so a power loss cannot leave a renamed but empty
+    /// file. How hard goes by `file`, the name the temporary file will have after the rename.
+    private func flush(_ temporaryURL: URL, as file: String) throws {
+        let handle = try FileHandle(forWritingTo: temporaryURL)
+        defer { try? handle.close() }
+        try FileDurability.of(fileNamed: file).flush(handle.fileDescriptor, with: sync)
     }
 
     private func rename(_ temporaryURL: URL, over url: URL, file: String) throws {
