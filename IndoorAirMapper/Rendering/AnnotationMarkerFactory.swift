@@ -43,7 +43,10 @@ enum AnnotationMarkerFactory {
         let rig = uprightRig(in: root)
         let head = screenScaledGroup(in: rig)
 
-        let anchor = ModelEntity(mesh: .generateSphere(radius: 0.03), materials: [RenderStyle.unlit(RenderStyle.samplerAnchor)])
+        // Smaller over a true-scale model, whose air intake sits exactly on the anchor, so the dot
+        // marks the intake without hiding it.
+        let anchorRadius: Float = includesTrueScaleModel && description != nil ? 0.012 : 0.03
+        let anchor = ModelEntity(mesh: .generateSphere(radius: anchorRadius), materials: [RenderStyle.unlit(RenderStyle.samplerAnchor)])
         head.addChild(anchor)
 
         let stem = ModelEntity(mesh: .generateCylinder(height: stemHeight, radius: 0.008), materials: [RenderStyle.lit(RenderStyle.sampler)])

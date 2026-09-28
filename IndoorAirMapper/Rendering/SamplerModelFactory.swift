@@ -107,7 +107,7 @@ enum SamplerModelFactory {
     /// A box with every edge and corner rounded. Each face is a grid whose lines bunch up in the
     /// rounded band; each grid point is pushed out from the inner box by `radius`, which gives the
     /// exact rounded surface and its normal.
-    private static func roundedBox(size: SIMD3<Float>, radius: Float, bandSteps: Int) -> MeshResource? {
+    static func roundedBox(size: SIMD3<Float>, radius: Float, bandSteps: Int) -> MeshResource? {
         let half = size / 2
         let inner = half - radius
         func samples(_ axis: Int) -> [Float] {
@@ -148,7 +148,7 @@ enum SamplerModelFactory {
     }
 
     /// Axis along +Y, centered on the origin, with flat caps.
-    private static func cylinder(radius: Float, height: Float, segments: Int) -> MeshResource? {
+    static func cylinder(radius: Float, height: Float, segments: Int) -> MeshResource? {
         let top = height / 2
         var positions: [SIMD3<Float>] = []
         var normals: [SIMD3<Float>] = []
@@ -199,10 +199,19 @@ enum SamplerModelFactory {
         let r = max(min(radius, half.min()), 0)
         let centers = [SIMD2(half.x - r, half.y - r), SIMD2(-half.x + r, half.y - r), SIMD2(-half.x + r, -half.y + r), SIMD2(half.x - r, -half.y + r)]
         var points: [SIMD2<Float>] = []
+        // Straight edges are split too, so a hole cut toward the outline stays round.
+        let edgeSteps = 6
         for (corner, center) in centers.enumerated() {
             for step in 0...segmentsPerCorner {
                 let angle = (Float(corner) + Float(step) / Float(segmentsPerCorner)) * .pi / 2
                 points.append(center + r * SIMD2(cos(angle), sin(angle)))
+            }
+            let end = points[points.count - 1]
+            let nextCenter = centers[(corner + 1) % 4]
+            let nextAngle = Float(corner + 1) * .pi / 2
+            let nextStart = nextCenter + r * SIMD2(cos(nextAngle), sin(nextAngle))
+            for step in 1..<edgeSteps {
+                points.append(end + (nextStart - end) * Float(step) / Float(edgeSteps))
             }
         }
         return points
