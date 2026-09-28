@@ -121,6 +121,11 @@ extension RoomReviewModel {
         if isFirstAnswer { frameSuggestions(result.suggestions) }
     }
 
+    /// "I have a tripod" only for a sampler type that can go on one (not an AerosolSense).
+    var suggestionTripodApplies: Bool {
+        PlacementGuidance.generalGuidance.canStandOnAStand(suggestionState?.samplerType)
+    }
+
     var suggestionHiddenGhostID: UUID? { suggestionState?.acceptedID }
 
     func selectSuggestion(_ id: UUID) {

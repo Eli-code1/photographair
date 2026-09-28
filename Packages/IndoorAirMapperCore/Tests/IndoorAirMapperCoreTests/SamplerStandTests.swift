@@ -38,7 +38,7 @@ final class SamplerStandTests: XCTestCase {
 
     func testWithoutAStoredNormalTheSamplerIsTreatedAsStanding() {
         // Live AR placements may have no usable normal; the intake is still what was aimed at.
-        XCTAssertNotNil(SamplerStand.pole(intake: SIMD3<Float>(2, 1.2, 1), samplerType: "AerosolSense", surfaceNormal: nil, geometry: geometry))
+        XCTAssertNotNil(SamplerStand.pole(intake: SIMD3<Float>(2, 1.2, 1), samplerType: "Apollo", surfaceNormal: nil, geometry: geometry))
     }
 
     func testNothingUnderneathMeansNoPole() {

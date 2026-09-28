@@ -1,4 +1,4 @@
-# Sampler placement guidance, version 4 ("generalGuidance")
+# Sampler placement guidance, version 5 ("generalGuidance")
 
 Written by the controller on 2026-09-27 at the owner's request: "I want you to please
 generate your OWN recommendations. The lungfish ones might not have been that good. Generate
@@ -123,6 +123,13 @@ to the nearest person.
 - The intake is not suggested above 1.8 m (not reachable).
 - Power outlets are not in the scan, so the app cannot check them. The text reminds the user.
 - Sure: high.
+- Which types can go on a stand (version 5): an Apollo can stand on a surface or on a tripod.
+  An AerosolSense is a box with its sampling head on top: it stands on a surface and has no
+  mount for a tripod. So for an AerosolSense only level furniture tops are suggested, judged by
+  its intake as it stands there (the top plus its own intake height), with the rules of "without
+  a tripod". Only when no top fits is the floor suggested, and then the text says its intake is
+  below breathing height. The "I have a tripod" switch is not shown for it, and it is never
+  raised or drawn on a pole.
 
 ### 10. Rather central than at the edge
 - Why: when nothing else decides, the middle of the used part of the room is the safer
@@ -251,3 +258,5 @@ answers can be compared with the guidance. It is not shown in the normal screens
 - Version 4 (2026-09-28): principle 11, which way the sampler faces, with its numbers in the
   table; the facing is kept when the suggestion is used and recorded as suggested, or as
   changed by the user when it was turned.
+- Version 5 (2026-09-28): an AerosolSense never stands on a tripod (principle 9); its floor
+  spot is a last resort, said below breathing height.

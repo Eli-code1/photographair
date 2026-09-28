@@ -92,6 +92,11 @@ private struct ReviewPlacementBanner: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            if let placement = session.placement, !placement.canBeRaised {
+                Text(RoomModelPlacementText.cannotBeRaised)
+                    .font(.callout)
+                    .accessibilityIdentifier("review.place.noRaise")
+            }
             ReviewSuggestSpotButton(model: model)
             HStack(spacing: 10) {
                 Button("Cancel", role: .cancel) { model.cancelPlacement() }
@@ -122,14 +127,18 @@ private struct ReviewHeightControls: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            NudgeHoldButton(model: model, direction: .up, systemImage: "arrow.up", label: "Raise", accelerates: true, size: 56)
-            Text("1 cm").font(.caption2).foregroundStyle(.secondary)
-            NudgeHoldButton(model: model, direction: .down, systemImage: "arrow.down", label: "Lower", accelerates: true, size: 56)
-            Divider().frame(width: 44)
-            stepButton(.up, title: "+10 cm", identifier: "up10")
-            stepButton(.down, title: "-10 cm", identifier: "down10")
-            if model.placementSession?.placement?.facing != nil {
+            // An AerosolSense stays on its surface: no raise or lower (the banner says why).
+            let raisable = model.placementSession?.placement?.canBeRaised ?? true
+            if raisable {
+                NudgeHoldButton(model: model, direction: .up, systemImage: "arrow.up", label: "Raise", accelerates: true, size: 56)
+                Text("1 cm").font(.caption2).foregroundStyle(.secondary)
+                NudgeHoldButton(model: model, direction: .down, systemImage: "arrow.down", label: "Lower", accelerates: true, size: 56)
                 Divider().frame(width: 44)
+                stepButton(.up, title: "+10 cm", identifier: "up10")
+                stepButton(.down, title: "-10 cm", identifier: "down10")
+            }
+            if model.placementSession?.placement?.facing != nil {
+                if raisable { Divider().frame(width: 44) }
                 HStack(spacing: 6) {
                     turnButton(.left, systemImage: "arrow.counterclockwise", label: "Turn left")
                     turnButton(.right, systemImage: "arrow.clockwise", label: "Turn right")

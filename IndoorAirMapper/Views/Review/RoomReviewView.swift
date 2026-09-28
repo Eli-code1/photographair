@@ -71,12 +71,16 @@ private struct ReviewContent: View {
     private var scene: some View {
         ZStack {
             ReviewSceneView(model: model)
+            #if DEBUG
+            // Under every control: the room's box is a large element, and over a button it made
+            // the button count as covered for UI tests.
+            ReviewRoomFramingProbe(model: model)
+            ReviewSuggestionArrowProbes(model: model)
+            #endif
             ReviewSceneOverlay(model: model)
             ReviewSuggestionPlates(model: model)
             ReviewPlacementOverlay(model: model)
             #if DEBUG
-            ReviewRoomFramingProbe(model: model)
-            ReviewSuggestionArrowProbes(model: model)
             if ReviewPlacementProbeLayer.isEnabled {
                 ReviewPlacementProbeLayer(model: model)
             }

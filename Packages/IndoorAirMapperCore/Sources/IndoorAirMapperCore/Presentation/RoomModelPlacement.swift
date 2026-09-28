@@ -187,7 +187,14 @@ public struct RoomModelPlacement: Equatable, Sendable {
         return SamplerMount.intakePosition(surfacePoint: hit.position, surfaceNormal: hit.normal, samplerType: type)
     }
 
+    /// A standing sampler that cannot go on a tripod (an AerosolSense) stays on its surface.
+    public var canBeRaised: Bool {
+        guard case .sampler(let type) = kind, mounting == .standing else { return true }
+        return PlacementGuidance.generalGuidance.canStandOnAStand(type)
+    }
+
     private func liftLimits(geometry: RoomGeometry?) -> ClosedRange<Float> {
+        if !canBeRaised { return 0...0 }
         let resting = restingPosition.y
         var lower = -Float.infinity
         if mounting == .standing {
@@ -217,6 +224,11 @@ public struct RoomModelPlacement: Equatable, Sendable {
 
 /// Plain words for placing on the room model in the 3D review.
 public enum RoomModelPlacementText {
+    /// In place of the raise and lower arrows, and of the tripod switch, for an AerosolSense.
+    public static let cannotBeRaised = "An AerosolSense stands on a surface. It cannot go on a tripod."
+
+    public static func canBeRaised(_ placement: RoomModelPlacement) -> Bool { placement.canBeRaised }
+
     public static let missMessage = "That spot is outside the room model. Tap a surface."
     public static let adjustHint = "Tap somewhere else to move it, or use Nudge for small steps."
     public static let ceilingHint = "For a ceiling vent, zoom into the room and tilt the view up to see the ceiling."

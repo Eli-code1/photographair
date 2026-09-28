@@ -70,6 +70,7 @@ extension AnnotatedRoomSceneBuilder {
         case .standingOnSurface: return "standingOnSurface"
         case .onStand: return "onStand"
         case .free: return "free"
+        case .aboveSurface: return "aboveSurface"
         }
     }
 

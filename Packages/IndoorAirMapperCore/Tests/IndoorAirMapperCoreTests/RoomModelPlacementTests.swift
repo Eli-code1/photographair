@@ -158,8 +158,11 @@ final class RoomModelPlacementTests: XCTestCase {
     func testChangingTheSamplerTypeKeepsTheLift() {
         var placement = RoomModelPlacement(hit: floorHit(), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
         placement.nudge(.up, stepMeters: 0.5, cameraRight: right, geometry: demoGeometry)
+        placement.setKind(.sampler(type: nil), geometry: demoGeometry)
+        XCTAssertEqual(placement.position.y, 0.5 + SamplerMount.body(forSamplerType: nil).intakeAboveBaseMeters, accuracy: 1e-4)
+        // An AerosolSense cannot go on a stand (guidance version 5): it goes back down onto the floor.
         placement.setKind(.sampler(type: "AerosolSense"), geometry: demoGeometry)
-        XCTAssertEqual(placement.position.y, 0.868, accuracy: 1e-4)
+        XCTAssertEqual(placement.position.y, 0.368, accuracy: 1e-4)
     }
 
     func testSamplerBannerShowsTheIntakeHeight() {

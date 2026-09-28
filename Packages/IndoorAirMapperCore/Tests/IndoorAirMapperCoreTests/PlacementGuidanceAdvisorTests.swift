@@ -33,7 +33,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let result = run()
         XCTAssertEqual(result, run())
         XCTAssertEqual(result.guidanceName, "generalGuidance")
-        XCTAssertEqual(result.guidanceVersion, 4)
+        XCTAssertEqual(result.guidanceVersion, 5)
         XCTAssertEqual(result.suggestions.count, 3)
         XCTAssertTrue(["Best spot", "Best available spot"].contains(result.suggestions[0].label))
         XCTAssertEqual(result.suggestions.dropFirst().map(\.label), ["Also good", "Also good"])
@@ -60,9 +60,10 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
 
     func testALowCeilingLowersTheStand() throws {
         let low = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 6, length: 6, height: 1.1), capturedAt: date)
-        let first = try XCTUnwrap(advise(low, kind: "AerosolSense").suggestions.first)
-        // The AerosolSense is 0.368 m tall and its intake is at its top: the top must stay under the 1.1 m ceiling.
-        XCTAssertEqual(first.intakeHeightAboveFloorMeters, 1.1, accuracy: 0.011)
+        let first = try XCTUnwrap(advise(low, kind: "Apollo").suggestions.first)
+        // The Apollo is 0.119 m tall with its intake 0.0595 m above its base: its top must stay under the 1.1 m
+        // ceiling. (An AerosolSense cannot go on a stand, guidance version 5.)
+        XCTAssertEqual(first.intakeHeightAboveFloorMeters, 1.1 - 0.119 + 0.0595, accuracy: 0.011)
     }
 
     func testTableSpotHeightDependsOnTheSampler() throws {
@@ -196,7 +197,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let first = try XCTUnwrap(result.suggestions.first)
         let provenance = PlacementGuidanceAdvisor.provenance(accepting: first, from: result)
         XCTAssertEqual(provenance.placementMethod, .manualEntry)
-        XCTAssertEqual(provenance.suggestion, PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 4, relaxedPrinciples: []))
+        XCTAssertEqual(provenance.suggestion, PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 5, relaxedPrinciples: []))
         let decoded = try JSONCoding.decoder().decode(AnnotationProvenance.self, from: try JSONCoding.encoder().encode(provenance))
         XCTAssertEqual(decoded, provenance)
         let old = #"{"placementMethod":"lidarRaycast","classificationMethod":"userEntered","detectionMethod":"manual","estimated":false,"trackingQualityAtPlacement":"normal"}"#
@@ -234,7 +235,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
 
     func testWithAStandOneFurnitureTopIsKeptAsTheNoTripodAlternative() throws {
         let table = try AirflowTestRooms.object("table", center: SIMD3(-2, 0.375, 1.5), size: SIMD3(1.6, 0.75, 0.8))
-        let result = advise(try AirflowTestRooms.standardRoom(objects: [table]), kind: "AerosolSense")
+        let result = advise(try AirflowTestRooms.standardRoom(objects: [table]), kind: "Apollo")
         XCTAssertTrue(result.standAvailable)
         XCTAssertEqual(result.suggestions.count, 3)
         XCTAssertTrue(result.suggestions[0].needsStand)
@@ -262,7 +263,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
     // MARK: - Version 2
 
     func testVersionTwoTableHasTheNewNumbers() {
-        XCTAssertEqual(g.version, 4)
+        XCTAssertEqual(g.version, 5)
         XCTAssertEqual(g.lowestFurnitureIntakeWithoutStandMeters, 0.40)
         XCTAssertEqual(g.relaxationOrderWithoutStand, [6, 4, 5, 2, 1])
         XCTAssertEqual(g.relaxationOrder, [6, 4, 5, 2])
@@ -270,10 +271,11 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
 
     func testTheNoTripodAlternativeMayStandCloserThanTheSpacing() throws {
         // A coffee table right next to the middle of a small room, where the best stand spot is.
-        let table = try AirflowTestRooms.object("table", center: SIMD3(0.8, 0.26, 0), size: SIMD3(1.0, 0.52, 0.6))
+        // 0.66 m high, so an Apollo on it has its intake at 0.72 m, within the acceptable height.
+        let table = try AirflowTestRooms.object("table", center: SIMD3(0.8, 0.33, 0), size: SIMD3(1.0, 0.66, 0.6))
         let chair = try AirflowTestRooms.object("chair", center: SIMD3(-1.8, 0.45, 1.3), size: SIMD3(0.5, 0.9, 0.5))
         let geometry = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 5, length: 4, height: 2.5), objects: [table, chair], capturedAt: date)
-        let result = advise(geometry, kind: "AerosolSense")
+        let result = advise(geometry, kind: "Apollo")
         let alternative = try XCTUnwrap(result.suggestions.first { $0.note == "No tripod needed" })
         XCTAssertEqual(alternative.supportingObjectID, table.id)
         XCTAssertEqual(result.suggestions.filter { $0.note != nil }.count, 1)
@@ -346,7 +348,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let start = Date()
         let result = PlacementGuidanceAdvisor.evaluate(
             roomID: roomID, geometry: geometry, annotations: RoomAnnotations(roomID: roomID, hvac: hvac),
-            samplerKind: "AerosolSense", standHeightRange: nil, guidance: g, now: date, work: &work
+            samplerKind: "Apollo", standHeightRange: nil, guidance: g, now: date, work: &work
         )
         // Only catches a disaster: the Mac running the tests is often loaded by other work.
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)

@@ -18,6 +18,9 @@ public struct SamplerDrawingPlan: Equatable, Sendable {
         case onStand
         /// No surface below (outside the room model): intake at the stored position.
         case free
+        /// A type that cannot go on a tripod (an AerosolSense), stored well above the surface below,
+        /// for example by an earlier build: drawn at its stored position without a pole.
+        case aboveSurface
     }
 
     public var stance: Stance
@@ -64,7 +67,7 @@ public enum SamplerDrawingPlanner {
                 stance = .standingOnSurface
                 baseY = support.topY
             } else {
-                stance = .onStand
+                stance = PlacementGuidance.generalGuidance.canStandOnAStand(sampler.samplerType) ? .onStand : .aboveSurface
             }
         }
         let facing = self.facing(of: sampler, geometry: geometry)
@@ -140,7 +143,11 @@ public enum SamplerDrawingPlanner {
     // MARK: Inspector text
 
     /// One quiet line when the model is drawn more than 5 cm from where it was marked.
+    /// The inspector's line for a sampler that cannot go on a tripod but is stored above the surface.
+    public static let aboveSurfaceNote = "Stored above the surface. An AerosolSense stands on a surface: set it down with Move."
+
     public static func note(for plan: SamplerDrawingPlan, locale: Locale = .current) -> String? {
+        if plan.stance == .aboveSurface { return aboveSurfaceNote }
         guard plan.stance == .standingOnSurface, let support = plan.support, abs(plan.raiseMeters) > noticeableShiftMeters else { return nil }
         let amount = LocalizedNumberParser.formatMeters(Double(abs(plan.raiseMeters)), locale: locale)
         return "Shown standing on the \(support.name). Marked \(amount) \(plan.raiseMeters > 0 ? "lower" : "higher")."

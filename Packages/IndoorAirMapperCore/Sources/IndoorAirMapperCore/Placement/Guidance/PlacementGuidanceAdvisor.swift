@@ -105,8 +105,14 @@ public enum PlacementGuidanceAdvisor {
         standAvailable: Bool = true,
         guidance g: PlacementGuidance,
         now: Date,
-        work: inout PlacementGuidanceMeasure.Work
+        work: inout PlacementGuidanceMeasure.Work,
+        floorFallback: Bool = false
     ) -> PlacementGuidanceResult {
+        // A type with no mount for a tripod (an AerosolSense) is always asked for as without one,
+        // whatever the switch says. It stands on furniture tops, and on the floor only when no top
+        // fits (`floorFallback`), with its intake then allowed below breathing height.
+        let canStand = g.canStandOnAStand(samplerKind)
+        let standAvailable = standAvailable && canStand
         func result(_ suggestions: [PlacementGuidanceSuggestion], relaxed: [PlacementPrinciple], notKnown: [String], summary: String) -> PlacementGuidanceResult {
             PlacementGuidanceResult(
                 schemaVersion: SchemaVersion.current, roomID: roomID, guidanceName: g.name, guidanceVersion: g.version,
@@ -121,6 +127,7 @@ public enum PlacementGuidanceAdvisor {
         let spots = PlacementCandidateGenerator
             // Without a tripod a floor spot only needs room for the device itself.
             .allCandidates(in: room, footprint: footprint, floorClearanceRadius: standAvailable ? Float(g.standFootprintDiameterMeters / 2) : 0)
+            .filter { canStand || floorFallback || $0.supportingObject != nil }
             .compactMap {
                 PlacementGuidanceMeasure.spot(for: $0, in: room, sampler: sampler, standHeightRange: standHeightRange, standAvailable: standAvailable, guidance: g)
             }
@@ -139,6 +146,7 @@ public enum PlacementGuidanceAdvisor {
         let allows: (Int, PlacementPrinciple) -> Bool = { index, principle in
             guard principle == .breathingHeight else { return true }
             let spot = evaluated[index].spot
+            if floorFallback, spot.candidate.supportingObject == nil { return true }
             return !standAvailable && spot.candidate.supportingObject != nil && spot.intakeHeightAboveFloorMeters >= lowest - 1e-9
         }
         let relaxation = relax(evaluated.map(\.checks), order: order, allows: allows)
@@ -147,6 +155,10 @@ public enum PlacementGuidanceAdvisor {
         // not told that rules were relaxed which made no difference.
         let relaxed = relaxation.relaxed.filter { principle in
             kept.contains { $0.checks.contains { $0.principle == principle && $0.mark == .notSuggested } }
+        }
+        if kept.isEmpty, !canStand, !floorFallback {
+            return evaluate(roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerKind, standHeightRange: standHeightRange,
+                            standAvailable: false, guidance: g, now: now, work: &work, floorFallback: true)
         }
         guard !kept.isEmpty else {
             let summary = spots.isEmpty
@@ -184,11 +196,15 @@ public enum PlacementGuidanceAdvisor {
             let lowIntake = lowIntakeRelaxed && described.contains { $0.principle == .breathingHeight && $0.mark == .notSuggested }
             var made = suggestion(spot, described.map { relax($0, relaxed: relaxed, g) }, index: index, roomID: roomID, relaxed: relaxed, lowIntake: lowIntake, g)
             if let alternative, spot.basePosition == alternative.basePosition { made.note = PlacementGuidanceText.noTripodNeeded }
+            if floorFallback, spot.candidate.supportingObject == nil {
+                made.note = PlacementGuidanceText.onTheFloorBelowBreathingHeight(intakeMeters: spot.intakeHeightAboveFloorMeters)
+            }
             made.facing = PlacementFacing.advise(intake: spot.intakePosition, supportingObjectID: spot.candidate.supportingObject?.object.id, samplerKind: samplerKind, room: room, guidance: g)
             return made
         }
         let noUsableFurniture = !standAvailable && !kept.contains { $0.spot.candidate.supportingObject != nil }
-        let summary = noUsableFurniture ? PlacementGuidanceText.noFurnitureWithoutStand : PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed)
+        // On the floor as a last resort, each row says so; the summary counts the spots as usual.
+        let summary = noUsableFurniture && !floorFallback ? PlacementGuidanceText.noFurnitureWithoutStand : PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed)
         return result(suggestions, relaxed: relaxed, notKnown: notKnown, summary: summary)
     }
 

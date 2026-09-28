@@ -528,7 +528,7 @@ Attributes are written as `custom string indoorAirMapper:<name>`:
 
 | On | Attributes |
 |---|---|
-| A sampler | `samplerID`, `samplerType`, `positionIs` ("recorded"), `modelIs`, `stance` (`standingOnSurface`, `onStand`, `free`), `standsOn`, `facingIs`, `markedHeightAboveFloorMeters`, `drawnIntakeHeightAboveFloorMeters` |
+| A sampler | `samplerID`, `samplerType`, `positionIs` ("recorded"), `modelIs`, `stance` (`standingOnSurface`, `onStand`, `free`, `aboveSurface`: a type that cannot go on a tripod, stored above the surface, drawn where stored without a pole), `standsOn`, `facingIs`, `markedHeightAboveFloorMeters`, `drawnIntakeHeightAboveFloorMeters` |
 | The pole of a sampler | `poleIs` ("illustration, not recorded") |
 | A vent | `ventID`, `type`, `detectionMethod`, `sizeIs` ("recorded", or "stand-in, no size was recorded" for a vent without a size, which is drawn 0.30 m wide) |
 | A door or window | `kind`, `surfaceID`, `widthMeters`, `heightMeters`, `state`, `stateIs`, `leafAngleDegrees` or `paneTiltDegrees`, `hingeAndSwingAre` |

@@ -125,7 +125,8 @@ final class ReviewPlacementControlSizeUITests: XCTestCase {
         XCTAssertTrue(element("review.marker.AE-104").waitForExistence(timeout: 10))
         element("review.add").tap()
         element("review.add.sampler").tap()
-        app.buttons["AerosolSense"].tap()
+        // An Apollo, which has the raise arrows (an AerosolSense has none).
+        app.buttons["Apollo"].tap()
         let probe = element("review.probe.tableTop")
         XCTAssertTrue(probe.waitForExistence(timeout: 5))
         probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

@@ -31,8 +31,13 @@ struct ReviewSuggestionPanel: View {
     @ViewBuilder
     private func content(_ state: ReviewSuggestionState) -> some View {
         Section {
-            Toggle("I have a tripod", isOn: Binding(get: { state.standAvailable }, set: { model.setStandAvailable($0) }))
-                .accessibilityIdentifier("review.suggestion.tripod")
+            if model.suggestionTripodApplies {
+                Toggle("I have a tripod", isOn: Binding(get: { state.standAvailable }, set: { model.setStandAvailable($0) }))
+                    .accessibilityIdentifier("review.suggestion.tripod")
+            } else {
+                Text(RoomModelPlacementText.cannotBeRaised)
+                    .accessibilityIdentifier("review.suggestion.noTripod")
+            }
             if state.showsProgress || (state.result == nil && state.isComputing) {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -132,6 +137,10 @@ private struct ReviewSuggestionRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let standLine = suggestion.standLine {
                         Text(standLine)
+                            .font(.callout.weight(.medium))
+                    }
+                    if let note = suggestion.note {
+                        Text(note)
                             .font(.callout.weight(.medium))
                     }
                     if let facing = suggestion.facing {
