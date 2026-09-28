@@ -26,7 +26,7 @@ The two 3D exports are described at the end, under "The 3D model exports".
 | `annotations.json` | `typeSuggestion` of a vent | No suggestion was shown when the vent was saved. |
 | `airflow.json` | `estimate` | No estimate was generated for the room. |
 | `manifest.json` | `geometrySource` of a room | The room has no geometry yet. |
-| `manifest.json` | `alignmentVerdict` of a room | The room has no `scan-alignment.json`. |
+| `manifest.json` | `alignmentVerdict`, `alignmentVerdictByCurrentRule`, and `alignmentRuleVersion` of a room | The room has no `scan-alignment.json`. |
 
 ## Coordinate system
 
@@ -126,7 +126,10 @@ An entry of `rooms`:
 | `hasUSDZ` | `true` when `room.usdz` is in the folder. |
 | `geometrySource` | `"roomPlan"`, `"fixture"` (demonstration data), or `null`. |
 | `samplerCount`, `hvacCount`, `photoCount` | Counts. |
-| `alignmentVerdict` | `"aligned"`, `"suspect"`, `"insufficientData"`, or `null`. See `scan-alignment.json`. |
+| `alignmentVerdict` | The verdict the room got when it was scanned: `"aligned"`, `"suspect"`, `"insufficientData"`, or `null`. It is `result.verdict` of `scan-alignment.json`. |
+| `alignmentRuleVersion` | The version of the rule that gave `alignmentVerdict`. `1` for a scan that does not say. `null` without the file. |
+| `alignmentVerdictByCurrentRule` | What the numbers of the scan are worth by the rule of the app that made the export, or `null`. Trust this one. See "The verdict is written twice" below. |
+| `alignmentCurrentRuleVersion` | The version of the rule that gave `alignmentVerdictByCurrentRule`. Always a number. |
 | `alignmentUserOverride` | `true` when the verdict was suspect and the user went on anyway. |
 | `alignmentAcknowledgedUnchecked` | `true` when the check could not be made and the user went on. |
 
@@ -370,7 +373,7 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 | Key | Meaning |
 |---|---|
 | `verdict` | `"aligned"`: the room model and the positions line up. `"suspect"`: they do not. `"insufficientData"`: nothing can be said. |
-| `reason` | Present when the verdict is not aligned: `"wallsDoNotMatch"`, `"floorHeightDoesNotMatch"`, or `"tooFewWallSamples"`. |
+| `reason` | Present when the verdict is not aligned. `"wallsDoNotMatch"`: the room model is turned or shifted sideways. `"floorHeightDoesNotMatch"`: it is shifted up or down. `"tooFewWallSamples"`, `"tooFewFloorSamples"`: too little was measured. `"tooFewWallDirections"`: walls of one direction only were seen, and a shift along them cannot be seen on them. `"noDepthData"`: the camera frames had no depth. `"noFloorInModel"`: the room model has nothing to take the height of the floor from. |
 | `sampleCount` | Positions on walls that were compared. |
 | `agreeingCount` | How many of them lie on a wall, door, window, or opening of the room model. |
 | `medianDistanceMeters` | The median distance of the compared positions from the room model. Present when something could be compared. |
@@ -379,6 +382,7 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 | `floorOffsetMeters` | How far the floor that the camera found is from the floor of the room model. Present when it could be compared. |
 | `ignoredSampleCount` | Positions that were used for neither test: on ceilings, table tops, or sloped surfaces, or without a usable normal. |
 | `furnitureSampleCount` | Positions on furniture of the room model. They count neither for nor against. |
+| `facingNoWallCount` | Positions on upright surfaces that face no wall of the room model: corners, chair backs, people. They are not counted as positions on walls. |
 | `depthSampleCount` | Positions that the depth sensor measured. Only these are used. |
 | `anchorSampleCount` | Positions from ARKit's own map. They are refused and only counted. |
 | `ruleVersion` | The version of the rule that gave the verdict. `1` for a file that does not say. |
@@ -387,7 +391,26 @@ A file written by an earlier version of the app has fewer keys in `result`. Read
 
 A suspect verdict with `userOverride` means that positions in that room may not line up with the room model. The positions are still right relative to each other, so distances between samplers and vents can be used. Distances to walls and doors, and everything shown on top of the room model, should not be trusted for that room.
 
-<!-- TASK 10, FIX ROUND 4, NOT MERGED WHEN THIS WAS WRITTEN: the verdict will be written twice, as it was when the room was scanned and as it is by the current rule. Add the two keys here, from the code, after the merge. -->
+**The verdict is written twice**
+
+The rule of the check was made stricter after the first rooms were scanned. A verdict is only as good as the rule that gave it, so `manifest.json` has two verdicts for every room.
+
+| Key in `manifest.json` | What it is |
+|---|---|
+| `alignmentVerdict` with `alignmentRuleVersion` | The verdict of the scan, by the rule of that time. The same as `result.verdict` and `result.ruleVersion` of `scan-alignment.json`. |
+| `alignmentVerdictByCurrentRule` with `alignmentCurrentRuleVersion` | What the same numbers are worth by the rule of the app that made the export. It is worked out at export time from the numbers in `result`. No new measurement is made. |
+
+`scan-alignment.json` has the first verdict only. It is the file as it was saved after the scan. The second verdict is in `manifest.json` only.
+
+The second verdict is never better than the first. A verdict that was not aligned stays as it was. A verdict that was aligned becomes:
+
+| `alignmentVerdictByCurrentRule` | When |
+|---|---|
+| `"aligned"` | The scan was judged by the current rule, and its numbers pass it. |
+| `"suspect"` | The numbers of the scan speak against it by the current rule: too few positions on the walls, or the floor too far off. |
+| `"insufficientData"` | The scan was judged by an older rule, and its numbers cannot say whether it passes the current one. Nothing speaks against it, and nothing proves it. |
+
+Trust `alignmentVerdictByCurrentRule`, not `alignmentVerdict`. Example: a room with `alignmentVerdict` `"aligned"`, `alignmentRuleVersion` 1, `alignmentVerdictByCurrentRule` `"suspect"`, and `alignmentCurrentRuleVersion` 2 was accepted when it was scanned and would not be accepted today. Treat it like a suspect room.
 
 ### `room.usdz`, `captured-room.json`, `captured-room-data.json`
 
