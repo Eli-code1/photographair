@@ -68,10 +68,11 @@ public struct ReviewHVACForm: Equatable, Sendable {
     public var direction: VentDirectionForm
     public var notes: String
 
-    public init(hvac: HVACAnnotation) {
+    /// `geometry` lets the direction control use the surface the vent lies on (`VentDirectionForm`).
+    public init(hvac: HVACAnnotation, geometry: RoomGeometry? = nil) {
         type = hvac.type
         size = VentSizeForm(hvac: hvac)
-        direction = VentDirectionForm(vent: hvac)
+        direction = VentDirectionForm(vent: hvac, geometry: geometry)
         notes = hvac.notes ?? ""
     }
 

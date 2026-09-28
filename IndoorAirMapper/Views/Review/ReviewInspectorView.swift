@@ -36,6 +36,11 @@ struct ReviewInspectorView: View {
                 ForEach(rows) { row in
                     LabeledContent(row.label, value: row.value)
                 }
+                if let hvac = model.selectedHVAC, let note = VentSurfaceSnap.note(for: hvac, geometry: model.geometry) {
+                    Text(note)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("review.inspector.shownFlat")
+                }
             }
             // Task 18: a vent confirmed from an automatic candidate keeps the candidate's picture.
             if let hvac = model.selectedHVAC, hvac.referencePhotoID != nil {

@@ -68,6 +68,26 @@ public enum VentDirectionMapping {
         return .custom
     }
 
+    /// The choice on this surface whose direction is nearest to `direction`. Choices without a
+    /// direction ("To all sides", "Not sure") are not candidates; "Straight down" counts as down.
+    static func nearestSelection(to direction: SIMD3<Float>, frame: VentDirectionFrame) -> VentDirectionSelection? {
+        guard let target = VentDirectionFrame.unit(direction) else { return nil }
+        var best: (selection: VentDirectionSelection, alignment: Float)?
+        for choice in VentDirectionChoice.choices(for: frame.surface) {
+            let sides: [VentDialPosition?] = choice.needsSide ? VentDialPosition.allCases : [nil]
+            for side in sides {
+                let stored = storedValues(for: choice, side: side, frame: frame)
+                let vector = stored.direction?.simd ?? (choice == .straightDown ? SIMD3(0, -1, 0) : nil)
+                guard let vector else { continue }
+                let alignment = simd_dot(simd_normalize(vector), target)
+                if best == nil || alignment > (best?.alignment ?? -2) {
+                    best = (.choice(choice, side: side), alignment)
+                }
+            }
+        }
+        return best?.selection
+    }
+
     private static func matches(_ stored: VentDirectionStoredValues, _ candidate: VentDirectionStoredValues, choice: VentDirectionChoice) -> Bool {
         guard stored.dischargePattern == candidate.dischargePattern else { return false }
         switch (stored.direction, candidate.direction) {

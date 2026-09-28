@@ -16,6 +16,12 @@ struct VentDirectionControl: View {
                 Text(form.selection.title)
                     .font(.headline)
                     .accessibilityIdentifier("\(identifierPrefix).direction.current")
+                if form.isFromMeasurement {
+                    Text("From the measurement")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("\(identifierPrefix).direction.fromMeasurement")
+                }
                 if form.selection == .custom {
                     Text("Kept as saved. Pick a choice below to replace it.")
                         .font(.footnote)

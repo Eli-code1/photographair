@@ -146,7 +146,7 @@ struct HVACEditSheet: View {
     init(hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil, onSave: @escaping Save) {
         self.hvac = hvac
         self.onSave = onSave
-        let form = ReviewHVACForm(hvac: hvac)
+        let form = ReviewHVACForm(hvac: hvac, geometry: roomGeometry)
         landmarks = VentDialLandmarks.landmarks(ventPosition: hvac.transform.position, frame: form.direction.frame, geometry: roomGeometry)
         _form = State(initialValue: form)
         _position = State(initialValue: ReviewPositionForm(position: hvac.transform.position))

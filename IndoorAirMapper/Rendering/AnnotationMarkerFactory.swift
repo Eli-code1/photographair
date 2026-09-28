@@ -112,8 +112,9 @@ enum AnnotationMarkerFactory {
 
     /// A flat rectangle of the recorded vent size in the local XY plane of the stored transform,
     /// colored by type, with a type label a little way along the normal (local +Z, into the room).
-    static func hvacMarker(for hvac: HVACAnnotation) -> Entity {
-        let root = placedRoot(name: hvac.id.uuidString, matrix: hvac.transform.simdMatrix)
+    /// With the room model the plate is drawn flat on the surface the vent lies on (`VentSurfaceSnap`).
+    static func hvacMarker(for hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil) -> Entity {
+        let root = placedRoot(name: hvac.id.uuidString, matrix: VentSurfaceSnap.drawnTransform(for: hvac, geometry: roomGeometry).simdMatrix)
         let recorded = recordedSize(of: hvac)
         let isSizeRecorded = recorded != nil
         let (safeWidth, safeHeight) = recorded ?? (placeholderVentSideMeters, placeholderVentSideMeters)
