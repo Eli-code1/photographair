@@ -158,10 +158,7 @@ struct ReviewSuggestSpotMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(SamplerTypeChoice.allCases, id: \.self) { choice in
-                Button(choice.rawValue) { model.suggestSpot(samplerType: choice == .other ? nil : choice.rawValue) }
-                    .accessibilityIdentifier("review.suggest.\(choice.rawValue)")
-            }
+            samplerTypeButtons(identifierPrefix: "review.suggest") { model.suggestSpot(samplerType: $0) }
         } label: {
             Label("Suggest a Spot", systemImage: ReviewSuggestionSymbols.suggest)
         }
@@ -219,7 +216,7 @@ struct ReviewSuggestionPlates: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.25)) : AnyShapeStyle(.regularMaterial), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.purple.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(uiColor: ReviewSuggestionGhosts.color).opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
             }
             .buttonStyle(.plain)
             .position(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height)

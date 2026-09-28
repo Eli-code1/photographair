@@ -10,7 +10,8 @@ import IndoorAirMapperCore
 @MainActor
 enum ReviewSuggestionGhosts {
     static let name = "suggestionGhosts"
-    private static let color = UIColor(red: 0.55, green: 0.35, blue: 0.85, alpha: 1)
+    /// Also the edge of the plates over the ghosts, so both read as the same thing.
+    static let color = UIColor(red: 0.55, green: 0.35, blue: 0.85, alpha: 1)
     private static let bodyOpacity: Float = 0.18
     private static let selectedBodyOpacity: Float = 0.38
     private static let intakeRadiusMeters: Float = 0.035

@@ -49,6 +49,16 @@ struct ReferencePointFieldsSection: View {
     }
 }
 
+/// One button per sampler type, for "Air Sampler" and "Suggest a Spot" in the 3D review. The
+/// type passed on is the stored one: nil for "Other", whose name is typed in the form.
+@MainActor
+func samplerTypeButtons(identifierPrefix: String, choose: @escaping (String?) -> Void) -> some View {
+    ForEach(SamplerTypeChoice.allCases, id: \.self) { choice in
+        Button(choice.rawValue) { choose(choice == .other ? nil : choice.rawValue) }
+            .accessibilityIdentifier("\(identifierPrefix).\(choice.rawValue)")
+    }
+}
+
 /// One button per HVAC type, for the "Add HVAC Feature" choice on both placing screens.
 @MainActor
 func hvacTypeButtons(choose: @escaping (HVACType) -> Void) -> some View {

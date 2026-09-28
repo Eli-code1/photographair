@@ -9,10 +9,7 @@ struct ReviewAddMenu: View {
     var body: some View {
         Menu {
             Menu {
-                ForEach(SamplerTypeChoice.allCases, id: \.self) { choice in
-                    Button(choice.rawValue) { model.beginPlacement(.sampler(type: choice == .other ? nil : choice.rawValue)) }
-                        .accessibilityIdentifier("review.add.sampler.\(choice.rawValue)")
-                }
+                samplerTypeButtons(identifierPrefix: "review.add.sampler") { model.beginPlacement(.sampler(type: $0)) }
             } label: {
                 Label("Air Sampler", systemImage: "sensor")
             }
@@ -175,12 +172,12 @@ private struct ReviewHorizontalNudgeControls: View {
         // No spacing: each arrow's touch area is 44 points, larger than the arrow it holds.
         VStack(spacing: 0) {
             Text("Nudge 1 cm").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            NudgeHoldButton(model: model, direction: .away, systemImage: "arrow.up", label: "Away", accelerates: false, size: 34)
+            NudgeHoldButton(model: model, direction: .away, systemImage: "arrow.up", label: "Away, toward the top of the screen", accelerates: false, size: 34)
             HStack(spacing: 0) {
-                NudgeHoldButton(model: model, direction: .left, systemImage: "arrow.left", label: "Left", accelerates: false, size: 34)
-                NudgeHoldButton(model: model, direction: .right, systemImage: "arrow.right", label: "Right", accelerates: false, size: 34)
+                NudgeHoldButton(model: model, direction: .left, systemImage: "arrow.left", label: "Left on the screen", accelerates: false, size: 34)
+                NudgeHoldButton(model: model, direction: .right, systemImage: "arrow.right", label: "Right on the screen", accelerates: false, size: 34)
             }
-            NudgeHoldButton(model: model, direction: .toward, systemImage: "arrow.down", label: "Closer", accelerates: false, size: 34)
+            NudgeHoldButton(model: model, direction: .toward, systemImage: "arrow.down", label: "Closer, toward the bottom of the screen", accelerates: false, size: 34)
         }
         .padding(8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
