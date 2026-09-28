@@ -8,7 +8,6 @@ import XCTest
 final class OpeningStateUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
-        XCUIDevice.shared.orientation = .portrait
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
@@ -76,6 +75,7 @@ final class OpeningStateUITests: XCTestCase {
     }
 
     func testOpeningAndClosingDoor1IsDrawnAndListedAsTwoChanges() {
+        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
         app.launch()
