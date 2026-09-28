@@ -65,14 +65,14 @@ final class PendingPositionRuleTests: XCTestCase {
     func testPositionIsRefusedWhenTheFrameWasVerifiedAgainSinceItWasTaken() throws {
         // Field finding 2: the camera was off for a moment, the frame was confirmed again, and the
         // position that had waited in the form was 1.2 m from where the user had aimed.
-        var session = state()
+        var session = FrameGenerationState()
+        session.observe(roomID: room, scanGeneration: 3, isFrameVerified: true)
         let token = try XCTUnwrap(session.token(for: room))
 
-        session.isFrameVerified = false
+        session.observe(roomID: room, scanGeneration: 3, isFrameVerified: false)
         XCTAssertEqual(PendingPositionRule.decision(for: token, now: session), .refuse(.frameNotVerified))
 
-        session.verificationEpoch = FrameVerificationEpoch.next(after: session.verificationEpoch, wasVerified: false, isVerified: true)
-        session.isFrameVerified = true
+        session.observe(roomID: room, scanGeneration: 3, isFrameVerified: true)
         XCTAssertEqual(PendingPositionRule.decision(for: token, now: session), .refuse(.frameInterrupted))
 
         // A position taken now, in the confirmed frame, is good again.
@@ -88,17 +88,59 @@ final class PendingPositionRuleTests: XCTestCase {
         XCTAssertEqual(PendingPositionRule.decision(for: token, now: state(epoch: 9, verified: false)), .refuse(.frameNotVerified))
     }
 
-    // MARK: Counting verifications
+    // MARK: What the session reports, in one operation
 
-    func testEpochGoesUpOnlyWhenTheFrameBecomesVerified() {
-        XCTAssertEqual(FrameVerificationEpoch.next(after: 4, wasVerified: false, isVerified: true), 5)
-        XCTAssertEqual(FrameVerificationEpoch.next(after: 4, wasVerified: true, isVerified: true), 4)
-        XCTAssertEqual(FrameVerificationEpoch.next(after: 4, wasVerified: true, isVerified: false), 4)
-        XCTAssertEqual(FrameVerificationEpoch.next(after: 4, wasVerified: false, isVerified: false), 4)
+    func testNewStateHoldsNoRoomAndIsNotVerified() {
+        let session = FrameGenerationState()
+        XCTAssertNil(session.roomID)
+        XCTAssertFalse(session.isFrameVerified)
+        XCTAssertNil(session.token(for: room))
     }
 
-    func testEpochDoesNotOverflow() {
-        XCTAssertEqual(FrameVerificationEpoch.next(after: .max, wasVerified: false, isVerified: true), .max)
+    func testEpochGoesUpOnlyWhenTheFrameBecomesVerified() {
+        var session = FrameGenerationState()
+        let start = session.verificationEpoch
+
+        session.observe(roomID: room, scanGeneration: 1, isFrameVerified: false)
+        XCTAssertEqual(session.verificationEpoch, start)
+        session.observe(roomID: room, scanGeneration: 1, isFrameVerified: true)
+        XCTAssertEqual(session.verificationEpoch, start &+ 1)
+        session.observe(roomID: room, scanGeneration: 1, isFrameVerified: true)
+        XCTAssertEqual(session.verificationEpoch, start &+ 1, "staying verified is not a new verification")
+        session.observe(roomID: room, scanGeneration: 1, isFrameVerified: false)
+        XCTAssertEqual(session.verificationEpoch, start &+ 1, "losing the frame is not a verification")
+        session.observe(roomID: room, scanGeneration: 1, isFrameVerified: true)
+        XCTAssertEqual(session.verificationEpoch, start &+ 2)
+    }
+
+    func testVerifiedFrameOfAnotherRoomOrScanIsANewVerification() throws {
+        // The session went from one verified frame to another without reporting the moment in
+        // between. The frame is a different one, so a position from before must not pass.
+        var session = FrameGenerationState()
+        session.observe(roomID: room, scanGeneration: 1, isFrameVerified: true)
+        let token = try XCTUnwrap(session.token(for: room))
+        let epoch = session.verificationEpoch
+
+        session.observe(roomID: room, scanGeneration: 2, isFrameVerified: true)
+        XCTAssertEqual(session.verificationEpoch, epoch &+ 1)
+        XCTAssertEqual(PendingPositionRule.decision(for: token, now: session), .refuse(.newScan))
+
+        session.observe(roomID: otherRoom, scanGeneration: 2, isFrameVerified: true)
+        XCTAssertEqual(session.verificationEpoch, epoch &+ 2)
+    }
+
+    func testSessionWithoutARoomIsNeverVerified() {
+        var session = FrameGenerationState()
+        session.observe(roomID: nil, scanGeneration: 1, isFrameVerified: true)
+        XCTAssertFalse(session.isFrameVerified)
+        XCTAssertNil(session.token(for: room))
+    }
+
+    func testEpochWrapsAroundInsteadOfStopping() {
+        // A counter that stopped at its largest value would accept every later position.
+        var session = FrameGenerationState(roomID: room, scanGeneration: 1, verificationEpoch: .max, isFrameVerified: false)
+        session.observe(roomID: room, scanGeneration: 1, isFrameVerified: true)
+        XCTAssertEqual(session.verificationEpoch, .min)
     }
 
     // MARK: What the user is told
@@ -110,13 +152,28 @@ final class PendingPositionRuleTests: XCTestCase {
             XCTAssertTrue(message.hasSuffix("."), "\(refusal)")
             XCTAssertFalse(message.contains("\u{2014}"), "\(refusal): no em dashes in text for the user")
             XCTAssertTrue(message.contains("not saved"), "\(refusal): the user must learn that nothing was stored")
+            XCTAssertTrue(message.contains("What you typed is kept."), "\(refusal): the user must learn what is kept")
+            XCTAssertTrue(message.contains("place again"), "\(refusal): the user must learn what to do next")
             XCTAssertFalse(message.lowercased().contains("generation"), "\(refusal): no internal words")
             XCTAssertFalse(message.lowercased().contains("token"), "\(refusal): no internal words")
         }
     }
 
-    func testMessagesTellApartANewScanFromAnInterruption() {
-        XCTAssertNotEqual(PendingPositionRule.message(for: .newScan), PendingPositionRule.message(for: .frameInterrupted))
-        XCTAssertEqual(PendingPositionRule.message(for: .takenWhileNotVerified), PendingPositionRule.message(for: .frameNotVerified))
+    func testEveryRefusalHasItsOwnMessage() {
+        let messages = PendingPositionRefusal.allCases.map(PendingPositionRule.message(for:))
+        XCTAssertEqual(Set(messages).count, PendingPositionRefusal.allCases.count)
+    }
+
+    func testMessageAboutTheMomentOfAimingDoesNotSpeakAboutNow() {
+        // At the moment of saving the frame may well be confirmed. It was not when the user aimed.
+        let message = PendingPositionRule.message(for: .takenWhileNotVerified)
+        XCTAssertTrue(message.contains("when you aimed"), message)
+        XCTAssertFalse(message.contains("right now"), message)
+    }
+
+    func testMessageForAnotherRoomDoesNotClaimANewScan() {
+        let message = PendingPositionRule.message(for: .otherRoom)
+        XCTAssertFalse(message.contains("scanned again"), message)
+        XCTAssertTrue(message.contains("Open the room again"), message)
     }
 }

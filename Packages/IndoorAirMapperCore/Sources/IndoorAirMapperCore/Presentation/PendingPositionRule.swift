@@ -41,19 +41,29 @@ public enum PendingPositionRule {
         decision(for: token, now: now) == .store
     }
 
-    /// What to tell the user when a position is refused. Every message says that nothing was
-    /// saved and what to do next.
+    /// Only the position is dropped. What the user typed into the form stays, so nothing has to
+    /// be typed twice.
+    static let whatIsKept = "What you typed is kept."
+
+    /// What to tell the user when a position is refused. Every message says why the position
+    /// was not saved, what is kept, and what to do next.
     public static func message(for refusal: PendingPositionRefusal) -> String {
         switch refusal {
-        case .takenWhileNotVerified, .frameNotVerified:
-            return "The iPad's position in the room is not confirmed right now, so this position was not saved. "
-                + "Look around slowly at the walls and the floor, then aim and place again."
-        case .otherRoom, .newScan:
+        case .takenWhileNotVerified:
+            return "The iPad's position in the room was not confirmed when you aimed, so this position was not saved. "
+                + "\(whatIsKept) Aim and place again."
+        case .otherRoom:
+            return "This room is no longer open for placing, so this position was not saved. "
+                + "\(whatIsKept) Open the room again, then aim and place again."
+        case .newScan:
             return "The room was scanned again after you aimed, so this position was not saved. "
-                + "Aim and place again."
+                + "\(whatIsKept) Aim and place again."
+        case .frameNotVerified:
+            return "The iPad's position in the room is not confirmed right now, so this position was not saved. "
+                + "\(whatIsKept) Look around slowly at the walls and the floor, then aim and place again."
         case .frameInterrupted:
             return "The iPad's position in the room was checked again after you aimed, so this position was not saved. "
-                + "Aim and place again."
+                + "\(whatIsKept) Aim and place again."
         }
     }
 }
