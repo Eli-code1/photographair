@@ -93,7 +93,6 @@ public enum ReviewInspectorFormatter {
             ReviewInspectorRow(label: "Nearest return", value: distance(metrics.nearestReturnMeters, locale: locale)),
             ReviewInspectorRow(label: "Nearest wall", value: distance(metrics.nearestWallMeters, locale: locale)),
             ReviewInspectorRow(label: "Nearest door", value: distance(metrics.nearestDoorMeters, locale: locale)),
-            ReviewInspectorRow(label: "Cartridge ID", value: recorded(sampler.cartridgeID)),
             ReviewInspectorRow(label: "Placement", value: title(for: sampler.provenance.placementMethod)),
             ReviewInspectorRow(label: "Notes", value: recorded(sampler.notes)),
         ]
