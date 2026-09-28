@@ -149,7 +149,8 @@ enum AnnotationMarkerFactory {
         // The plate keeps its recorded size; only the label is screen scaled.
         let rig = uprightRig(in: root)
         let head = screenScaledGroup(in: rig)
-        let label = RenderStyle.label(ReviewInspectorFormatter.markerLabel(for: hvac.type))
+        // On top of the room, so furniture and walls never cut it.
+        let label = RenderStyle.label(ReviewInspectorFormatter.markerLabel(for: hvac.type), drawsOnTop: true)
         label.position = SIMD3<Float>(0, 0.22, 0)
         head.addChild(label)
         makeGroupTappable(head)
