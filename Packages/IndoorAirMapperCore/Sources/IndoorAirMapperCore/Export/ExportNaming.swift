@@ -4,7 +4,7 @@ import Foundation
 /// are reduced to ASCII letters, digits, and hyphens: that survives every file system, ZIP tool,
 /// and email gateway a colleague might use, and can never form a path such as "../".
 public enum ExportNaming {
-    static let archivePrefix = "IndoorAirMapper-"
+    static let archivePrefix = AppIdentity.nameForFiles + "-"
     static let fallbackProjectName = "Project"
     static let fallbackRoomFolder = "room"
     /// Keeps the full path inside an unzipped folder well under common 255 character limits.
