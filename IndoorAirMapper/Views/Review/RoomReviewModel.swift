@@ -335,6 +335,9 @@ enum ReviewAirflowStatus: Equatable {
     }
     #endif
 
+    /// Task 34: the legend says that warm and cool air move differently only when there is a supply.
+    var hasSupply: Bool { annotations.hvac.contains { $0.type == .supply } }
+
     // MARK: End of task 27 airflow detail
 
     private func applyAirflowEnabled(_ enabled: Bool, settings: AirflowSettings) async {
