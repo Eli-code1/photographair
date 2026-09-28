@@ -1,0 +1,101 @@
+import Foundation
+import simd
+
+/// How a sampler sits on the surface it was dropped on in the 3D review. The stored position of a
+/// sampler is its air intake (what the person aims at in live AR), so a sampler placed on a
+/// surface is offset from the tapped point by the distance from its base or its back to its intake.
+public enum SamplerMount {
+    public enum Mounting: Equatable, Sendable {
+        /// Base on the surface: a floor, a table top, a shelf, a gently sloped surface.
+        case standing
+        /// Back against the surface, facing into the room: a wall or a steep surface.
+        case onBack
+    }
+
+    /// Up to 45 degrees of tilt a device still stands on a surface.
+    private static let standingCosine: Float = cos(.pi / 4)
+
+    public struct Body: Equatable, Sendable {
+        public var intakeAboveBaseMeters: Float
+        public var intakeInFrontOfBackMeters: Float
+        /// Width (X), height (Y, base to top), depth (Z, back to front). Nil when not known.
+        public var size: SIMD3<Float>?
+
+        public var topAboveIntakeMeters: Float {
+            guard let size else { return 0 }
+            return max(size.y - intakeAboveBaseMeters, 0)
+        }
+
+        /// Center of the device's box relative to its intake, in a frame with Y up and Z pointing
+        /// out of the surface it hangs on (for a standing device Z is only a convention).
+        public func centerOffset(for mounting: Mounting) -> SIMD3<Float> {
+            guard let size else { return .zero }
+            let vertical = size.y / 2 - intakeAboveBaseMeters
+            switch mounting {
+            case .standing: return SIMD3<Float>(0, vertical, 0)
+            case .onBack: return SIMD3<Float>(0, vertical, -(intakeInFrontOfBackMeters - size.z / 2))
+            }
+        }
+    }
+
+    /// MERGE: replace with Task 17's sampler model descriptions (branch task-17-sampler-models).
+    /// These interim values are the ones the controller gave for Task 24.
+    public static func body(forSamplerType samplerType: String?) -> Body {
+        switch samplerType {
+        case "Apollo":
+            return Body(intakeAboveBaseMeters: 0.0595, intakeInFrontOfBackMeters: 0.0318, size: SIMD3<Float>(0.1105, 0.119, 0.0635))
+        case "AerosolSense":
+            // The intake is the top of the sampling head.
+            return Body(intakeAboveBaseMeters: 0.368, intakeInFrontOfBackMeters: 0.165, size: SIMD3<Float>(0.356, 0.368, 0.330))
+        default:
+            return Body(intakeAboveBaseMeters: 0, intakeInFrontOfBackMeters: 0, size: nil)
+        }
+    }
+
+    public static func mounting(forSurfaceNormal normal: SIMD3<Float>) -> Mounting {
+        guard SpatialMath.isFinite(normal), simd_length(normal) > 1e-6 else { return .standing }
+        return simd_normalize(normal).y >= standingCosine ? .standing : .onBack
+    }
+
+    /// The intake of a sampler of `samplerType` resting on the surface at `surfacePoint`.
+    public static func intakePosition(surfacePoint: SIMD3<Float>, surfaceNormal: SIMD3<Float>, samplerType: String?) -> SIMD3<Float> {
+        guard SpatialMath.isFinite(surfaceNormal), simd_length(surfaceNormal) > 1e-6 else { return surfacePoint }
+        let body = body(forSamplerType: samplerType)
+        let distance = mounting(forSurfaceNormal: surfaceNormal) == .standing ? body.intakeAboveBaseMeters : body.intakeInFrontOfBackMeters
+        return surfacePoint + simd_normalize(surfaceNormal) * distance
+    }
+}
+
+/// The pole under a sampler that stands above the surface below it. RoomPlan never captures
+/// tripods and stands, so this is only an illustration of "on a stand": it is drawn, never stored,
+/// never exported.
+public struct SamplerStandPole: Equatable, Sendable {
+    /// The sampler's base.
+    public var top: SIMD3<Float>
+    /// Where the pole meets the surface under the sampler.
+    public var bottom: SIMD3<Float>
+    public var lengthMeters: Float { simd_distance(top, bottom) }
+}
+
+public enum SamplerStand {
+    /// A smaller gap is a placement a few centimeters off, not a stand.
+    public static let minimumGapMeters: Float = 0.05
+    /// The ray starts just above the base, so a base resting on a surface still finds that surface.
+    private static let probeLiftMeters: Float = 0.001
+
+    /// Nil when the sampler hangs on a wall, rests on a surface, or has nothing under it.
+    public static func pole(intake: SIMD3<Float>, samplerType: String?, surfaceNormal: SIMD3<Float>?, geometry: RoomGeometry?) -> SamplerStandPole? {
+        guard let geometry, SpatialMath.isFinite(intake) else { return nil }
+        if let surfaceNormal, SamplerMount.mounting(forSurfaceNormal: surfaceNormal) == .onBack { return nil }
+        let base = intake - SIMD3<Float>(0, SamplerMount.body(forSamplerType: samplerType).intakeAboveBaseMeters, 0)
+        guard let below = surfaceBelow(base, geometry: geometry), below.distance > minimumGapMeters else { return nil }
+        return SamplerStandPole(top: base, bottom: below.point)
+    }
+
+    /// The first surface straight down from `point`, and how far below it is.
+    public static func surfaceBelow(_ point: SIMD3<Float>, geometry: RoomGeometry) -> (point: SIMD3<Float>, distance: Float, target: RoomModelHitTarget)? {
+        let origin = point + SIMD3<Float>(0, probeLiftMeters, 0)
+        guard let hit = RoomModelRaycaster.raycast(origin: origin, direction: SIMD3<Float>(0, -1, 0), in: geometry) else { return nil }
+        return (hit.position, hit.distance - probeLiftMeters, hit.target)
+    }
+}
