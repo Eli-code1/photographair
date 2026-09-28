@@ -232,4 +232,21 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         XCTAssertEqual(HVACCandidateText.unsteadyNote, "Position was unsteady")
         XCTAssertEqual(HVACCandidateText.candidateTitle(3), "Candidate 3")
     }
+
+    // MARK: Where it is, in plain words
+
+    func testHeightAboveTheFloorIsSaidInPlainWords() throws {
+        let list = HVACCandidateListBuilder.build(candidates: [upperWallGrille], context: room, annotations: noAnnotations, locale: english)
+        XCTAssertEqual(try XCTUnwrap(list.likely.first).heightText, "About 2.4 m above the floor")
+        XCTAssertEqual(HVACCandidateText.heightAboveFloor(centerY: 0.749, floorY: 0, locale: english), "About 0.7 m above the floor")
+        XCTAssertEqual(HVACCandidateText.heightAboveFloor(centerY: 1.26, floorY: 0, locale: Locale(identifier: "de_DE")), "About 1,3 m above the floor")
+    }
+
+    func testHeightTextWithoutAFloorOrBelowItIsLeftOut() throws {
+        XCTAssertNil(HVACCandidateText.heightAboveFloor(centerY: 1.2, floorY: nil, locale: english))
+        XCTAssertEqual(HVACCandidateText.heightAboveFloor(centerY: -0.02, floorY: 0, locale: english), "At floor level")
+        XCTAssertNil(HVACCandidateText.heightAboveFloor(centerY: .nan, floorY: 0, locale: english))
+        let list = HVACCandidateListBuilder.build(candidates: [ceilingVent], context: RoomSpatialContext(), annotations: noAnnotations, locale: english)
+        XCTAssertNil(try XCTUnwrap(list.likely.first ?? list.lessLikely.first).heightText)
+    }
 }

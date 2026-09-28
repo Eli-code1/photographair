@@ -46,6 +46,8 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertTrue(element("hvacReview.picture.2", in: app).exists)
         XCTAssertFalse(element("hvacReview.picture.3", in: app).exists)
         XCTAssertTrue(app.staticTexts["No picture was saved for this candidate."].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "m above the floor")).firstMatch.exists, "height in plain words")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "%")).firstMatch.exists, "never a percent")
         attachScreenshot("task18-review-rows", of: app)
     }
 
@@ -74,6 +76,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
 
         element("hvacRoom.confirmButton", in: app).tap()
         XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
+        attachScreenshot("task18-confirm-sheet", of: app)
         element("hvacConfirm.saveButton", in: app).tap()
         XCTAssertTrue(element("hvacRoom.noSelection", in: app).waitForExistence(timeout: 10))
         XCTAssertFalse(element("hvacRoom.marker.2", in: app).exists)

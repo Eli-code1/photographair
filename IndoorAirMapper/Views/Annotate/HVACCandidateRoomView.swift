@@ -165,7 +165,7 @@ struct HVACCandidateRoomView: View {
                     Text(HVACCandidateText.candidateTitle(row.number))
                         .font(.headline)
                         .accessibilityIdentifier("hvacRoom.highlighted")
-                    Text("\(row.contextText) · \(row.sizeText)").font(.subheadline)
+                    Text([row.contextText, row.heightText, row.sizeText].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
                     Text(row.note.map { "\(row.confidenceText) · \($0)" } ?? row.confidenceText)
                         .font(.footnote)
                         .foregroundStyle(.secondary)

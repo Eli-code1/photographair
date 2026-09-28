@@ -13,20 +13,40 @@ import RealityKit
 /// 3. On a tap, pass the hit entity to `select(tapped:)`; show the bar for `highlightedRow`.
 /// 4. Confirm with `confirm(type:dischargePattern:)`, reject with `reject()`.
 /// 5. Call `load()` again when `environment.hvacPipeline.stableCandidates` changes.
+/// 6. Call `refreshVisibility()` whenever the session's frame state may have changed (the AR
+///    screen already polls it); the outlines are hidden while `showsWorldAnchoredContent` is false.
 @MainActor
 @Observable
 final class HVACCandidateAROverlayModel {
     static let rootName = "hvacCandidateOverlay"
 
     let review: HVACCandidateReviewModel
+    let roomID: UUID
     private(set) var highlightedID: UUID?
+    @ObservationIgnored private let sessionManager: ARSessionManager
     /// Children are one outline per listed candidate, rebuilt after every change.
     @ObservationIgnored let root: Entity
 
     init(projectID: UUID, roomID: UUID, environment: AppEnvironment, editor: AnnotationEditor?) {
         review = HVACCandidateReviewModel(projectID: projectID, roomID: roomID, environment: environment, editor: editor)
+        self.roomID = roomID
+        sessionManager = environment.arSessionManager
         root = Entity()
         root.name = Self.rootName
+        root.isEnabled = false
+    }
+
+    /// True only while the session holds the coordinate frame of this room's scan, so an outline
+    /// is drawn at its real place and never in a frame that is being restored or was lost.
+    /// This is the one place to change at the merge with task-10 and task-12: point it at
+    /// `sessionManager.isFrameVerified(for: roomID)` there.
+    var showsWorldAnchoredContent: Bool {
+        sessionManager.worldFrameState == .held && sessionManager.activeRoomID == roomID
+    }
+
+    func refreshVisibility() {
+        let shows = showsWorldAnchoredContent
+        if root.isEnabled != shows { root.isEnabled = shows }
     }
 
     var highlightedRow: HVACCandidateRow? {
@@ -64,6 +84,7 @@ final class HVACCandidateAROverlayModel {
     }
 
     private func rebuild() {
+        refreshVisibility()
         root.children.removeAll()
         for row in review.rows {
             root.addChild(HVACCandidateMarkerFactory.outline(for: row.candidate, number: row.number, highlighted: row.id == highlightedID))

@@ -12,9 +12,11 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var number: Int
     /// For example "Position was unsteady". Nil when there is nothing to add.
     public var note: String?
+    /// "About 2.4 m above the floor". Nil when the room has no floor height.
+    public var heightText: String?
     public var id: UUID { candidate.id }
 
-    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String, number: Int = 0, note: String? = nil) {
+    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String, number: Int = 0, note: String? = nil, heightText: String? = nil) {
         self.candidate = candidate
         self.score = score
         self.contextText = contextText
@@ -22,6 +24,7 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
         self.confidenceText = confidenceText
         self.number = number
         self.note = note
+        self.heightText = heightText
     }
 }
 
@@ -110,7 +113,8 @@ public enum HVACCandidateListBuilder {
                     contextText: HVACCandidateText.context(score.surfaceContext),
                     sizeText: HVACCandidateText.size(widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters), locale: locale),
                     confidenceText: HVACCandidateText.confidence(score.level),
-                    note: isUnsteady(candidate) ? HVACCandidateText.unsteadyNote : nil
+                    note: isUnsteady(candidate) ? HVACCandidateText.unsteadyNote : nil,
+                    heightText: HVACCandidateText.heightAboveFloor(centerY: candidate.center.y, floorY: context.floorY, locale: locale)
                 )
             }
             .sorted(by: isListedBefore)
@@ -249,6 +253,24 @@ public enum HVACCandidateText {
         let width = formatter.string(from: NSNumber(value: widthMeters)) ?? String(format: "%.2f", widthMeters)
         let height = formatter.string(from: NSNumber(value: heightMeters)) ?? String(format: "%.2f", heightMeters)
         return "Approx. \(width) × \(height) m"
+    }
+
+    /// Below this a candidate is said to be at floor level rather than "0.0 m above".
+    public static let floorLevelMeters: Float = 0.05
+
+    /// Display only, one decimal, with the device's decimal separator. Nil without a floor height.
+    public static func heightAboveFloor(centerY: Float, floorY: Float?, locale: Locale = .current) -> String? {
+        guard let floorY, centerY.isFinite, floorY.isFinite else { return nil }
+        let height = centerY - floorY
+        guard height >= floorLevelMeters else { return "At floor level" }
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.minimumFractionDigits = 1
+        formatter.maximumFractionDigits = 1
+        let text = formatter.string(from: NSNumber(value: Double(height))) ?? String(format: "%.1f", Double(height))
+        return "About \(text) m above the floor"
     }
 
     /// Spec §31: a level, never a number.

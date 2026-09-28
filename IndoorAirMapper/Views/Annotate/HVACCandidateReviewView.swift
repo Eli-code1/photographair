@@ -221,6 +221,9 @@ private struct HVACCandidateRowView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.contextText).font(.headline)
+                if let height = row.heightText {
+                    Text(height)
+                }
                 Text(row.sizeText)
                 Text(row.confidenceText).foregroundStyle(.secondary)
                 if let note = row.note {
