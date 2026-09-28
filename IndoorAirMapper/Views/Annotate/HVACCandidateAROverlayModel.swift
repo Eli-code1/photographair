@@ -38,10 +38,8 @@ final class HVACCandidateAROverlayModel {
 
     /// True only while the session holds the coordinate frame of this room's scan, so an outline
     /// is drawn at its real place and never in a frame that is being restored or was lost.
-    /// This is the one place to change at the merge with task-10 and task-12: point it at
-    /// `sessionManager.isFrameVerified(for: roomID)` there.
     var showsWorldAnchoredContent: Bool {
-        sessionManager.worldFrameState == .held && sessionManager.activeRoomID == roomID
+        sessionManager.isFrameVerified(for: roomID)
     }
 
     func refreshVisibility() {
