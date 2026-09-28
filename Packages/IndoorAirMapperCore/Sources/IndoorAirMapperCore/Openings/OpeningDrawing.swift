@@ -1,0 +1,128 @@
+import Foundation
+import simd
+
+/// How one door or window is drawn, in the surface's local frame (width along X, height along Y,
+/// the surface normal along Z), built from `FurnitureDesigner.openingParts` so a closed door or
+/// window looks exactly as before.
+public struct OpeningDrawingPlan: Equatable, Sendable {
+    public var surfaceID: UUID
+    public var kind: SurfaceKind
+    public var state: SurfaceOpeningState
+    /// -1 when the hinge is the local -X edge, +1 for the local +X edge.
+    public var hingeSign: Float
+    /// +1 when the door swings (or the window pane tilts) toward local +Z, -1 toward local -Z.
+    public var swingSign: Float
+    public var leafAngleDegrees: Float
+    public var paneTiltDegrees: Float
+    public var showsQuestionMark: Bool
+    /// Where the "?" plate of a not known state goes, on the room side.
+    public var questionMarkPosition: SIMD3<Float>
+    public var parts: [FurniturePart]
+
+    /// What is drawn, for UI tests (read through an accessibility value, never shown).
+    public var drawnDescription: String {
+        let angle = kind == .window ? "pane=\(Int(paneTiltDegrees.rounded()))" : "leaf=\(Int(leafAngleDegrees.rounded()))"
+        return "\(state.rawValue) \(angle)" + (showsQuestionMark ? " question" : "")
+    }
+}
+
+public enum OpeningDrawing {
+    public static let openDoorDegrees: Float = 80
+    public static let partlyOpenDoorDegrees: Float = 30
+    /// A tilt-in window: the pane turns about its bottom edge, the top leaning into the room. Easy to
+    /// read from any side and from above, where a sliding pane would look almost closed.
+    public static let openWindowDegrees: Float = 35
+    public static let partlyOpenWindowDegrees: Float = 12
+    /// Two hinge edges closer to their nearest wall corners than this are a tie.
+    static let hingeTieMeters: Float = 0.01
+    static let doorParts: Set<String> = ["leaf", "handle"]
+    static let paneParts: Set<String> = ["glass", "barVertical", "barHorizontal"]
+
+    public static func plan(surface: RoomSurface, geometry: RoomGeometry?, state: SurfaceOpeningState, details: OpeningAnnotation?, depth: Float) -> OpeningDrawingPlan {
+        let width = surface.dimensions.x, height = surface.dimensions.y
+        var parts = FurnitureDesigner.openingParts(kind: surface.kind, width: width, height: height, depth: depth)
+        let hinge = defaultHingeSign(for: surface, in: geometry) * (details?.hingeFlipped == true ? -1 : 1)
+        let swing = intoRoomSign(for: surface, in: geometry) * (details?.swingFlipped == true ? -1 : 1)
+        let isWindow = surface.kind == .window
+        let degrees: Float = {
+            switch state {
+            case .open: return isWindow ? openWindowDegrees : openDoorDegrees
+            case .partiallyOpen: return isWindow ? partlyOpenWindowDegrees : partlyOpenDoorDegrees
+            case .closed, .doesNotOpen, .unknown: return 0
+            }
+        }()
+        let radians = degrees * .pi / 180
+        if degrees > 0 {
+            if isWindow {
+                parts = tiltPane(parts, bottomY: -height / 2 + frameWidth(width: width, height: height), radians: swing * radians)
+            } else {
+                parts = swingLeaf(parts, hingeX: hinge * (width / 2 - frameWidth(width: width, height: height)), radians: hinge * swing * radians)
+            }
+        }
+        return OpeningDrawingPlan(
+            surfaceID: surface.id, kind: surface.kind, state: state, hingeSign: hinge, swingSign: swing,
+            leafAngleDegrees: isWindow ? 0 : degrees, paneTiltDegrees: isWindow ? degrees : 0,
+            showsQuestionMark: state == .unknown,
+            questionMarkPosition: SIMD3(0, 0, swing * (max(depth, 0) / 2 + 0.04)),
+            parts: parts
+        )
+    }
+
+    /// The vertical edge nearer to a wall corner hinges: doors usually hang close to the corner of
+    /// the room. The scan does not say which edge it is, so this is only a guess the user can flip.
+    /// A tie, or a room without walls, hinges on the local -X edge.
+    public static func defaultHingeSign(for surface: RoomSurface, in geometry: RoomGeometry?) -> Float {
+        let corners = (geometry?.surfaces ?? []).filter { $0.kind == .wall }.flatMap { Array($0.worldCorners.prefix(2)) }
+        guard !corners.isEmpty else { return -1 }
+        func distance(localX: Float) -> Float {
+            let edge = surface.transform.simdMatrix * SIMD4<Float>(localX, 0, 0, 1)
+            return corners.map { simd_distance(SIMD2($0.x, $0.z), SIMD2(edge.x, edge.z)) }.min() ?? .infinity
+        }
+        let minus = distance(localX: -surface.dimensions.x / 2)
+        let plus = distance(localX: surface.dimensions.x / 2)
+        return plus < minus - hingeTieMeters ? 1 : -1
+    }
+
+    /// +1 when the surface's local +Z points into the room (toward the middle of the walls).
+    public static func intoRoomSign(for surface: RoomSurface, in geometry: RoomGeometry?) -> Float {
+        let walls = (geometry?.surfaces ?? []).filter { $0.kind == .wall }
+        guard !walls.isEmpty else { return 1 }
+        let middle = walls.map(\.transform.position).reduce(SIMD3<Float>(0, 0, 0), +) / Float(walls.count)
+        let toMiddle = middle - surface.transform.position
+        return simd_dot(SIMD2(toMiddle.x, toMiddle.z), SIMD2(surface.worldNormal.x, surface.worldNormal.z)) < 0 ? -1 : 1
+    }
+
+    /// Same frame width as `FurnitureDesigner.openingParts`.
+    private static func frameWidth(width: Float, height: Float) -> Float {
+        min(0.05, max(width, 0) / 2 * 0.3, max(height, 0) / 2 * 0.3)
+    }
+
+    /// Turns the leaf and its handle about the vertical hinge line at local x = hingeX, z = 0.
+    private static func swingLeaf(_ parts: [FurniturePart], hingeX: Float, radians: Float) -> [FurniturePart] {
+        let rotation = simd_quatf(angle: radians, axis: SIMD3(0, 1, 0))
+        let pivot = SIMD3<Float>(hingeX, 0, 0)
+        return parts.map { part in
+            guard doorParts.contains(part.name) else { return part }
+            var turned = part
+            turned.position = pivot + rotation.act(part.position - pivot)
+            turned.rotationAxis = SIMD3(0, 1, 0)
+            turned.rotationRadians = radians
+            return turned
+        }
+    }
+
+    /// Turns the pane and its bars about the horizontal line at the top of the bottom frame.
+    private static func tiltPane(_ parts: [FurniturePart], bottomY: Float, radians: Float) -> [FurniturePart] {
+        // A positive turn about +X takes +Y toward +Z, so the top leans toward +Z for a positive angle.
+        let rotation = simd_quatf(angle: radians, axis: SIMD3(1, 0, 0))
+        let pivot = SIMD3<Float>(0, bottomY, 0)
+        return parts.map { part in
+            guard paneParts.contains(part.name) else { return part }
+            var turned = part
+            turned.position = pivot + rotation.act(part.position - pivot)
+            turned.rotationAxis = SIMD3(1, 0, 0)
+            turned.rotationRadians = radians
+            return turned
+        }
+    }
+}
