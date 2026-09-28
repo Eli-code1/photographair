@@ -23,13 +23,14 @@ public enum PlacementReasonerError: Error, Equatable, Sendable, CaseIterable {
     case timedOut
     case busy
     case unreadableAnswer
+    case unsupportedLanguage
     case failed
 
     /// True when the model cannot be used at all right now, as opposed to failing on this request.
     public var meansUnavailable: Bool {
         switch self {
         case .systemTooOld, .deviceNotEligible, .appleIntelligenceNotEnabled, .modelNotReady: return true
-        case .contextTooLong, .guardrailViolation, .refusal, .cancelled, .timedOut, .busy, .unreadableAnswer, .failed: return false
+        case .contextTooLong, .guardrailViolation, .refusal, .cancelled, .timedOut, .busy, .unreadableAnswer, .unsupportedLanguage, .failed: return false
         }
     }
 
@@ -46,6 +47,7 @@ public enum PlacementReasonerError: Error, Equatable, Sendable, CaseIterable {
         case .timedOut: return "The on-device model took too long to answer."
         case .busy: return "The on-device model is busy. Try again in a moment."
         case .unreadableAnswer: return "The on-device model gave an answer that could not be read."
+        case .unsupportedLanguage: return "The on-device model does not support the language set on this iPad."
         case .failed: return "The on-device model returned an error."
         }
     }
