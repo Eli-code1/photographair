@@ -64,6 +64,9 @@ final class AnnotateModel {
     struct PendingPhoto {
         var photo: EncodedPhoto
         var cameraTransform: SpatialTransform?
+        /// `positionToken` when the photo was taken. The pose is stored only if the frame stayed
+        /// verified since then (`mayStore`).
+        var token: Int?
         var category: PhotoCategory = .roomOverview
         var note = ""
     }
@@ -86,8 +89,12 @@ final class AnnotateModel {
     /// "Saved: Apollo A-01" for about two seconds after a save, nil otherwise.
     private(set) var savedConfirmation: String?
     @ObservationIgnored private var hasPrepared = false
-    /// How often placing was opened (`prepareForPlacing`), for the harness readout.
-    private(set) var prepareForPlacingCalls = 0
+    /// `positionToken` taken when the user aimed for the pending placement (for a vent also its
+    /// corners, for a measurement its first point). Checked again right before storing.
+    @ObservationIgnored private(set) var aimToken: Int?
+    /// A save refused while a placement form is open is shown INSIDE the form: an alert of this
+    /// screen cannot appear while it presents the sheet. Cleared on the next aim or discard.
+    var formRefusal: String?
     #if DEBUG
     /// Set by the AR view so the device self test can check markers, projections, and taps
     /// through the real view.
@@ -102,9 +109,6 @@ final class AnnotateModel {
         var tap: (CGPoint) -> Void = { _ in }
     }
     @ObservationIgnored var debugHooks = DebugHooks()
-    /// Form harness only (`-annotateFormHarness`, an in-memory store that is thrown away): lets
-    /// saves of fake placements through, because the simulator has no AR frame of a room.
-    @ObservationIgnored var debugBypassesPlacementCheck = false
     /// What `close()` did, for the harness readout.
     private(set) var debugCloseActions: [String]?
     #endif
@@ -137,17 +141,21 @@ final class AnnotateModel {
     /// The room's coordinate frame as the session reports it. Injected so the form harness can
     /// drive every frame state; the app uses `SessionManagerFrameSource`.
     @ObservationIgnored let frameSource: any AnnotateFrameSource
+    /// Every position comes from here. Injected so the form harness can hand fake hits to the
+    /// real placement code; the app uses `environment.raycaster`.
+    @ObservationIgnored private let raycaster: any Raycasting
     /// Sampled from `frameSource`, which reads the newest frame and is not observable.
     private(set) var frameVerifiedNow = false
     /// Harness readout: whether the AR view would draw markers now.
     var showsMarkers: Bool { framePresentation.showsMarkers }
     @ObservationIgnored private var lastFramePresentation: AnnotateFramePresentation?
 
-    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil) {
+    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil) {
         self.projectID = projectID
         self.roomID = roomID
         self.environment = environment
         self.frameSource = frameSource ?? SessionManagerFrameSource(environment: environment)
+        self.raycaster = raycaster ?? environment.raycaster
         editor = AnnotationEditor(store: environment.projectStore, projectID: projectID, roomID: roomID)
         annotations = RoomAnnotations(roomID: roomID)
     }
@@ -232,7 +240,6 @@ final class AnnotateModel {
     /// The one call that opens placing (rule 5). It makes one attempt to verify the frame when it
     /// is not verified, runs the alignment gate, and returns the text to show.
     private func openPlacing() async {
-        prepareForPlacingCalls += 1
         let text = await frameSource.prepareForPlacing(projectID: projectID, roomID: roomID)
         logFrame("prepareForPlacing returned \(text == nil ? "ready" : "not ready")")
         continuableVerdict = await continuableDocument()?.result.verdict
@@ -325,14 +332,14 @@ final class AnnotateModel {
         let verified = isFrameVerified
         if frameVerifiedNow != verified {
             frameVerifiedNow = verified
-            if verified { markerRevision += 1 }
+            if verified {
+                markerRevision += 1
+            } else {
+                // A marker the user can no longer see must not stay selected for Rotate or Delete.
+                selectedID = nil
+            }
         }
-        let allowed = verified && sessionManager.isPlacementAllowed
-        #if DEBUG
-        let placementAllowed = debugBypassesPlacementCheck ? verified : allowed
-        #else
-        let placementAllowed = allowed
-        #endif
+        let placementAllowed = verified && frameSource.isPlacementAllowed(for: roomID)
         if isPlacementAllowedNow != placementAllowed { isPlacementAllowedNow = placementAllowed }
         let presentation = framePresentation
         if presentation != lastFramePresentation {
@@ -407,9 +414,20 @@ final class AnnotateModel {
             isChoosingHVACType = true
         }
         if dismissed == .hvacCandidates {
+            let before = Set(annotations.hvac.map(\.id))
             annotations = await editor.current
             markerRevision += 1
+            // The review confirmed vents through this editor: say so like every other save.
+            if let confirmed = annotations.hvac.last(where: { !before.contains($0.id) }) {
+                showSaved(.hvac(confirmed.type))
+            }
         }
+    }
+
+    /// For the candidate review opened from this screen: confirming stores a vent position, so
+    /// it needs the verified frame at the moment of confirming. Nil when confirming is allowed.
+    func candidateConfirmRefusal() -> String? {
+        frameSource.mayStore(positionTakenAt: frameSource.positionToken(for: roomID), roomID: roomID)
     }
 
     // MARK: - Placing
@@ -454,12 +472,14 @@ final class AnnotateModel {
     /// `normalizedImagePoint` nil means the screen center (the reticle). The self test passes
     /// other image points through the same code.
     func place(normalizedImagePoint: CGPoint? = nil) {
-        guard canPlace else {
+        // The sampled flag and the live frame: a hit taken just after the frame became
+        // unverified is refused here, not only at Save.
+        guard canPlace, frameSource.positionToken(for: roomID) != nil else {
             message = placementStatusMessage ?? PlacementError.trackingTooPoor.errorDescription
             return
         }
-        let result = normalizedImagePoint.map { environment.raycaster.raycast(normalizedImagePoint: $0) }
-            ?? environment.raycaster.raycastFromScreenCenter()
+        let result = normalizedImagePoint.map { raycaster.raycast(normalizedImagePoint: $0) }
+            ?? raycaster.raycastFromScreenCenter()
         switch result {
         case .failure(let error):
             // Spec §138: say so and store nothing.
@@ -470,10 +490,13 @@ final class AnnotateModel {
     }
 
     private func handle(_ hit: RaycastHit) {
+        let token = frameSource.positionToken(for: roomID)
         switch mode {
         case .idle:
             return
         case .placingSampler:
+            aimToken = token
+            formRefusal = nil
             pendingSampler = PendingSampler(hit: hit)
             mode = .idle
             sheet = .samplerForm
@@ -482,22 +505,41 @@ final class AnnotateModel {
                 message = PlacementError.invalidTransform.errorDescription
                 return
             }
+            aimToken = token
+            formRefusal = nil
             pendingHVAC = PendingHVAC(type: type, placement: placement, trackingQuality: hit.trackingQuality, dischargePattern: .unknown)
             mode = .idle
             sheet = .hvacForm
         case .measuringVentSize(var corners):
+            // Every corner must be in the same verified frame as the vent's center.
+            if let refusal = frameSource.mayStore(positionTakenAt: aimToken, roomID: roomID) {
+                message = refusal
+                pendingHVAC = nil
+                mode = .idle
+                break
+            }
             addVentCorner(hit.position, to: &corners)
         case .measuring:
+            if case .pointA = measurement.stage, let refusal = frameSource.mayStore(positionTakenAt: aimToken, roomID: roomID) {
+                // Point A belongs to a frame that is gone; start the measurement again.
+                message = refusal
+                measurement.discard()
+                break
+            }
+            if case .noPoints = measurement.stage { aimToken = token }
             if !measurement.setPoint(hit.position, trackingQuality: hit.trackingQuality) {
                 message = MeasurementSession.pointsTooCloseMessage
             }
         case .placingReferencePoint:
+            aimToken = token
+            formRefusal = nil
             pendingReferencePoint = PendingReferencePoint(hit: hit)
             mode = .idle
             sheet = .referencePointForm
         case .moving(let id):
             mode = .idle
-            Task { await relocate(id: id, to: hit) }
+            aimToken = token
+            Task { await relocate(id: id, to: hit, token: token) }
         }
         markerRevision += 1
     }
@@ -540,6 +582,8 @@ final class AnnotateModel {
     }
 
     func discardPending() {
+        formRefusal = nil
+        aimToken = nil
         pendingSampler = nil
         pendingHVAC = nil
         pendingReferencePoint = nil
@@ -553,12 +597,14 @@ final class AnnotateModel {
     /// Spec §46. The frame is used only inside this function. The camera image goes into a
     /// CIImage that the encoder owns, so the pixel buffer is released when encoding ends.
     func capturePhoto() {
-        guard let frame = sessionManager.currentFrameWhileRunning else {
+        // The image and its pose come from ONE frame.
+        guard let capture = frameSource.captureFrame(for: roomID) else {
             message = PhotoEncoder.noFrameMessage
             return
         }
-        let pose = cameraPoseForPhoto()
-        let source = PhotoEncoder.Source(pixelBuffer: frame.capturedImage, interfaceOrientation: interfaceOrientation)
+        let token = frameSource.positionToken(for: roomID)
+        let pose = cameraPose(capture.pose, isVerified: token != nil)
+        let source = PhotoEncoder.Source(pixelBuffer: capture.pixelBuffer, interfaceOrientation: interfaceOrientation)
         isSaving = true
         Task {
             let encoded = await PhotoEncoder.encode(source)
@@ -567,29 +613,48 @@ final class AnnotateModel {
                 message = PhotoEncoder.encodingFailedMessage
                 return
             }
-            pendingPhoto = PendingPhoto(photo: encoded, cameraTransform: pose)
-            sheet = .photoForm
+            presentPhoto(encoded, pose: pose, token: token)
         }
+    }
+
+    /// The photo form for an encoded photo. Also used by the form harness with a fake image.
+    func presentPhoto(_ photo: EncodedPhoto, pose: SpatialTransform?, token: Int?) {
+        formRefusal = nil
+        pendingPhoto = PendingPhoto(photo: photo, cameraTransform: pose, token: token)
+        sheet = .photoForm
     }
 
     /// The camera pose to store with a photo taken now: the session's verified pose, nil while
     /// the frame is not verified or tracking is not usable.
     func cameraPoseForPhoto() -> SpatialTransform? {
+        cameraPose(frameSource.verifiedCameraTransform(for: roomID), isVerified: isFrameVerified)
+    }
+
+    private func cameraPose(_ pose: simd_float4x4?, isVerified: Bool) -> SpatialTransform? {
         var state = toolbarState
-        state.isFrameVerified = isFrameVerified
-        guard AnnotateToolbarPolicy.recordsCameraPose(state: state), let pose = frameSource.verifiedCameraTransform(for: roomID) else { return nil }
+        state.isFrameVerified = isVerified
+        guard AnnotateToolbarPolicy.recordsCameraPose(state: state), let pose else { return nil }
         return try? SpatialTransform(validating: pose)
+    }
+
+    /// Whether Save stores the photo's camera pose: only if the frame stayed verified since the
+    /// photo was taken. The picture itself is saved either way.
+    var photoPoseWillBeStored: Bool {
+        guard let pending = pendingPhoto, pending.cameraTransform != nil else { return false }
+        return frameSource.mayStore(positionTakenAt: pending.token, roomID: roomID) == nil
     }
 
     func savePhoto() async -> Bool {
         guard let pending = pendingPhoto else { return false }
+        // Asked again at Save: the form can stay open while the frame is lost.
+        let pose = photoPoseWillBeStored ? pending.cameraTransform : nil
         let saved = await performSave(what: "photo", feedback: .photo) {
             try await self.editor.addPhoto(
                 imageData: pending.photo.data,
                 fileExtension: pending.photo.fileExtension,
                 category: pending.category,
                 note: pending.note,
-                cameraTransform: pending.cameraTransform,
+                cameraTransform: pose,
                 now: Date()
             )
         }
@@ -599,20 +664,32 @@ final class AnnotateModel {
 
     // MARK: - Save plumbing
 
-    /// Rule 4: a position measured a moment ago is stored only if placing is still allowed in
-    /// this room right now. Otherwise nothing is stored and the reason is shown.
+    /// Rule 4: a position aimed at `token` is stored only if the frame stayed verified since
+    /// then and placing is allowed in this room right now (`frameSource.mayStore`). Otherwise
+    /// nothing is stored and the reason is shown, inside the form when one is open.
     @discardableResult
-    func performPlacementSave(feedback: AnnotateSaveFeedback.Item? = nil, _ body: @escaping () async throws -> Void) async -> Bool {
-        #if DEBUG
-        if debugBypassesPlacementCheck { return await performSave(what: "annotations", feedback: feedback, body) }
-        #endif
-        guard isRoomActive, isFrameVerified, sessionManager.isPlacementAllowed else {
-            message = (placementStatusMessage ?? PlacementError.trackingTooPoor.errorDescription ?? "")
-                + "\n\nNothing was saved."
+    func performPlacementSave(token: Int?, feedback: AnnotateSaveFeedback.Item? = nil, _ body: @escaping () async throws -> Void) async -> Bool {
+        if let refusal = placementRefusal(token: token) {
+            if sheet != nil {
+                formRefusal = refusal
+            } else {
+                message = refusal
+            }
+            savedConfirmation = nil
             refreshPlacementAllowed()
             return false
         }
+        formRefusal = nil
         return await performSave(what: "annotations", feedback: feedback, body)
+    }
+
+    private func placementRefusal(token: Int?) -> String? {
+        guard isRoomActive else { return FrameStoreRule.notVerifiedMessage }
+        if let refusal = frameSource.mayStore(positionTakenAt: token, roomID: roomID) { return refusal }
+        guard frameSource.isPlacementAllowed(for: roomID) else {
+            return (placementStatusMessage ?? PlacementError.trackingTooPoor.errorDescription ?? "") + "\n\nNothing was saved."
+        }
+        return nil
     }
 
     /// Every save names what it saved on success (`showSaved`), so the user sees that nothing
@@ -627,6 +704,7 @@ final class AnnotateModel {
         } catch {
             succeeded = false
             AppLog.persistence.error("Annotation save failed: \(error.localizedDescription, privacy: .public)")
+            savedConfirmation = nil
             message = "The change could not be saved: \(error.localizedDescription) The room is still saved as it was. Try again."
         }
         environment.diagnostics.recordSave(succeeded: succeeded, what: what)

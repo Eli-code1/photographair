@@ -16,7 +16,8 @@ enum HVACCandidateSeeder {
 
     /// The in-memory store used by UI tests cannot hand a file back (it has no file URLs), so the
     /// seeded alignment document is also kept here for the review screen. Debug builds only.
-    private(set) static var alignmentDocuments: [UUID: ScanAlignmentDocument] = [:]
+    /// Also set by the annotation form harness (debug builds only) for its demo room.
+    static var alignmentDocuments: [UUID: ScanAlignmentDocument] = [:]
 
     static func seedIfRequested(arguments: [String], environment: AppEnvironment) async {
         guard arguments.contains(launchArgument) else { return }

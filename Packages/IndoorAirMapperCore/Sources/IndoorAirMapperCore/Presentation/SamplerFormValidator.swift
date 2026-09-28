@@ -4,7 +4,7 @@ import Foundation
 ///
 /// There is no intake height field: the owner's decision is that the height comes from the 3D
 /// reconstruction (height above the floor), never from typing. `SamplerAnnotation.intakeHeightMeters`
-/// stays nil, and exports fill `intake_height_m` with the derived height.
+/// stays nil; exports carry the derived height above the floor (`height_above_floor_m`).
 public struct SamplerFormValues: Equatable, Sendable {
     public var samplerID = ""
     public var samplerType: String? = nil

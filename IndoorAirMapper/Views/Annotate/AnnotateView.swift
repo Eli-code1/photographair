@@ -30,7 +30,7 @@ struct AnnotateView: View {
 
     var body: some View {
         Group {
-            if environment.arSessionManager.activeRoomID != roomID {
+            if !(model?.isRoomActive ?? sessionHoldsRoom) {
                 notAvailable
             } else if let model {
                 AnnotateScreen(model: model, session: environment.arSessionManager, onClose: close, onOpenReview: openReview)
@@ -39,13 +39,18 @@ struct AnnotateView: View {
             }
         }
         .task {
-            guard environment.arSessionManager.activeRoomID == roomID else { return }
+            guard sessionHoldsRoom else { return }
             let current = model ?? AnnotateModel(projectID: projectID, roomID: roomID, environment: environment)
             model = current
             environment.diagnostics.currentProjectID = projectID
             environment.diagnostics.currentRoomID = roomID
             await current.prepare()
         }
+    }
+
+    /// Through the same frame source the screen's model uses, so the room check has one place.
+    private var sessionHoldsRoom: Bool {
+        SessionManagerFrameSource(environment: environment).holdsRoom(roomID)
     }
 
     /// The session holds no scan of this room (for example after a restart), so positions from
@@ -186,9 +191,13 @@ struct AnnotateScreen: View {
     /// room has one editor while both are open (spec §94).
     private func candidateReview() -> some View {
         NavigationStack {
-            HVACCandidateReviewView(projectID: model.projectID, roomID: model.roomID, editor: model.editor) {
-                model.beginManualHVACPlacement()
-            }
+            HVACCandidateReviewView(
+                projectID: model.projectID,
+                roomID: model.roomID,
+                editor: model.editor,
+                onAddManually: { model.beginManualHVACPlacement() },
+                confirmGate: { model.candidateConfirmRefusal() }
+            )
         }
     }
 

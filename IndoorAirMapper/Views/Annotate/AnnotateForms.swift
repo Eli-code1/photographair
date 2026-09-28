@@ -9,6 +9,7 @@ struct SamplerPlacementForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                FormRefusalSection(text: model.formRefusal)
                 if let current = model.pendingSampler {
                     let binding = Binding.pending($model.pendingSampler, current: current)
                     SamplerFieldsSection(
@@ -61,6 +62,7 @@ struct HVACPlacementForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                FormRefusalSection(text: model.formRefusal)
                 if let current = model.pendingHVAC {
                     let binding = Binding.pending($model.pendingHVAC, current: current)
                     let pending = binding.wrappedValue
@@ -133,6 +135,7 @@ struct ReferencePointForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                FormRefusalSection(text: model.formRefusal)
                 if let current = model.pendingReferencePoint {
                     let binding = Binding.pending($model.pendingReferencePoint, current: current)
                     Section {
@@ -176,6 +179,7 @@ struct PhotoForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                FormRefusalSection(text: model.formRefusal)
                 if let current = model.pendingPhoto {
                     let binding = Binding.pending($model.pendingPhoto, current: current)
                     Section {
@@ -186,9 +190,10 @@ struct PhotoForm: View {
                             .accessibilityIdentifier("annotate.photo.note")
                             .lineLimit(2...6)
                     } footer: {
-                        Text(binding.wrappedValue.cameraTransform == nil
-                            ? "The camera position is not saved with this photo, because the iPad's position in the room was not certain."
-                            : "The camera position is saved with this photo.")
+                        Text(model.photoPoseWillBeStored
+                            ? "The camera position is saved with this photo."
+                            : "The camera position is not saved with this photo, because the iPad's position in the room was not certain.")
+                            .accessibilityIdentifier("annotate.photo.poseNote")
                     }
                 }
             }
@@ -225,6 +230,23 @@ private struct PlacementQualitySection: View {
             Section {
                 Text("This position was measured while tracking was limited. It is saved with that note.")
                     .foregroundStyle(.orange)
+            }
+        }
+    }
+}
+
+/// A save refused while this form is open (the frame was lost after aiming, or placing is
+/// locked). Shown inside the form, because an alert of the screen below cannot appear while it
+/// presents this sheet. What was typed stays, and Save stays available.
+private struct FormRefusalSection: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Section {
+                Text(text)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("annotate.form.refusal")
             }
         }
     }
