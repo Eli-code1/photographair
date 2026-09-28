@@ -21,7 +21,9 @@ enum RoomSceneBuilder {
     private static let streamlinePointStride = 3
     private static let streamlineHeadEverySegments = 6
 
-    static func build(geometry: RoomGeometry?, annotations: RoomAnnotations, airflow: AirflowEstimate?) -> Entity {
+    /// `furniture` holds designs computed ahead of time (off the main actor) by object ID; an object
+    /// missing from it is designed here.
+    static func build(geometry: RoomGeometry?, annotations: RoomAnnotations, airflow: AirflowEstimate?, furniture: [UUID: FurnitureModel] = [:]) -> Entity {
         let root = Entity()
         root.name = rootName
         var categories: [String: Entity] = [:]
@@ -38,7 +40,7 @@ enum RoomSceneBuilder {
                 categories[categoryName(for: surface.kind)]?.addChild(entity)
             }
             for object in geometry.objects {
-                guard let entity = objectEntity(object) else { continue }
+                guard let entity = objectEntity(object, design: furniture[object.id]) else { continue }
                 categories["furniture"]?.addChild(entity)
             }
         }
@@ -108,13 +110,13 @@ enum RoomSceneBuilder {
     /// A piece of furniture drawn to fill the measured box exactly (same center, rotation, and
     /// size), with an icon plate above its top center. The plate lives in children only (an
     /// upright rig and a screen-scaled group), so the object's own stored transform never changes.
-    private static func objectEntity(_ object: RoomObject) -> Entity? {
+    private static func objectEntity(_ object: RoomObject, design: FurnitureModel?) -> Entity? {
         let size = object.dimensions.simd
         guard size.x.isFinite, size.y.isFinite, size.z.isFinite, size.min() > 0.001 else { return nil }
         let entity = Entity()
         entity.name = "object-\(object.id.uuidString)"
         entity.transform = Transform(matrix: object.transform.simdMatrix)
-        entity.addChild(FurnitureRenderer.entity(for: FurnitureDesigner.model(category: object.category, size: size, attributes: object.attributes ?? [])))
+        entity.addChild(FurnitureRenderer.entity(for: design ?? FurnitureDesigner.model(category: object.category, size: size, attributes: object.attributes ?? [])))
 
         let rig = Entity()
         rig.name = "objectIcon"

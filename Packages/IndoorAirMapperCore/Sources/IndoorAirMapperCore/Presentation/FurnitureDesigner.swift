@@ -85,6 +85,16 @@ public enum FurnitureDesigner {
         }
     }
 
+    /// Every object's design keyed by object ID. Pure and `Sendable`, so a screen can run it off the
+    /// main actor and only build meshes and entities there.
+    public static func models(for objects: [RoomObject]) -> [UUID: FurnitureModel] {
+        var result: [UUID: FurnitureModel] = [:]
+        for object in objects {
+            result[object.id] = model(category: object.category, size: object.dimensions.simd, attributes: object.attributes ?? [])
+        }
+        return result
+    }
+
     /// A door leaf with a handle in a frame, or a framed window with a cross bar and see-through
     /// glass, filling a `width` x `height` opening `depth` thick, facing +Z.
     public static func openingParts(kind: SurfaceKind, width: Float, height: Float, depth: Float) -> [FurniturePart] {

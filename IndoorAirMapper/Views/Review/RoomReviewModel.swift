@@ -28,6 +28,8 @@ enum ReviewAirflowStatus: Equatable {
 
     private(set) var room: RoomRecord?
     private(set) var geometry: RoomGeometry?
+    /// Furniture designs for the geometry's objects, computed off the main actor at load.
+    private(set) var furnitureModels: [UUID: FurnitureModel] = [:]
     private(set) var annotations: RoomAnnotations
     private(set) var airflowDocument: AirflowDocument
     private(set) var airflowStatus: ReviewAirflowStatus = .off
@@ -102,6 +104,8 @@ enum ReviewAirflowStatus: Equatable {
             AppLog.airflow.error("airflow.json could not be read, airflow stays off: \(error.localizedDescription, privacy: .public)")
             airflowDocument = AirflowDocument(roomID: roomID)
         }
+        let objects = geometry?.objects ?? []
+        furnitureModels = await Task.detached(priority: .userInitiated) { FurnitureDesigner.models(for: objects) }.value
         isLoaded = true
         resetCamera()
         sceneRevision += 1
