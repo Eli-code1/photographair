@@ -49,22 +49,7 @@ public struct HVACCandidateTracker: Sendable {
             return
         }
 
-        tracked.append(Tracked(
-            id: UUID(),
-            observationCount: 1,
-            centerSum: observation.center,
-            normalSum: observation.normal,
-            widthSum: observation.widthMeters,
-            heightSum: observation.heightMeters,
-            planeFitErrorSum: observation.planeFitErrorMeters,
-            grilleScoreSum: observation.grilleScore ?? 0,
-            grilleScoreCount: observation.grilleScore == nil ? 0 : 1,
-            widthDirectionSum: Tracked.usableWidthDirection(of: observation) ?? .zero,
-            centerWindow: [observation.center],
-            firstSeen: observation.timestamp,
-            lastSeen: observation.timestamp,
-            status: .tracking
-        ))
+        tracked.append(Tracked(id: UUID(), first: observation))
 
         enforceTrackingCandidateCap()
     }
@@ -118,6 +103,9 @@ public struct HVACCandidateTracker: Sendable {
     /// points nearly the same way, and neither side has grown or shrunk by more than the
     /// allowed ratio; otherwise it is a different vent (spec §33). The sides are compared in the
     /// candidate's own orientation, so the same vent seen a quarter turn apart is one vent.
+    ///
+    /// When one of the two has a direction and the other has none, nothing says how the one
+    /// without is turned against the other. Its sides are then compared both ways.
     private func matches(_ observation: HVACWorldObservation, _ candidate: Tracked) -> Bool {
         guard simd_distance(observation.center, candidate.meanCenter) <= HVACDetectionConstants.mergeDistanceMeters else {
             return false
@@ -129,12 +117,15 @@ public struct HVACCandidateTracker: Sendable {
         guard cosine >= Self.mergeNormalCosineThreshold else { return false }
 
         let own = candidate.inOwnOrientation(observation)
-        guard withinSizeRatio(own.width, candidate.meanWidth),
-              withinSizeRatio(own.height, candidate.meanHeight) else {
-            return false
+        if sidesMatch(width: own.width, height: own.height, candidate) {
+            return true
         }
+        let onlyOneHasADirection = candidate.hasDirection != (own.direction != nil)
+        return onlyOneHasADirection && sidesMatch(width: own.height, height: own.width, candidate)
+    }
 
-        return true
+    private func sidesMatch(width: Float, height: Float, _ candidate: Tracked) -> Bool {
+        withinSizeRatio(width, candidate.meanWidth) && withinSizeRatio(height, candidate.meanHeight)
     }
 
     private func withinSizeRatio(_ a: Float, _ b: Float) -> Bool {

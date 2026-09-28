@@ -8,17 +8,23 @@ extension HVACCandidateTracker {
         var observationCount: Int
         var centerSum: SIMD3<Float>
         var normalSum: SIMD3<Float>
+        /// Sums of the sides of the observations that count for the size, `sizeCount` of them:
+        /// those with a direction, or all of them while the candidate has no direction at all.
         var widthSum: Float
         var heightSum: Float
+        var sizeCount: Int
         var planeFitErrorSum: Float
         var grilleScoreSum: Double
         var grilleScoreCount: Int
         /// Sum of the width directions, each brought in line with the sum before it was added.
         /// Zero while no observation had a usable direction.
         ///
-        /// An observation without a direction says nothing about how it is turned. Its sizes are
-        /// added as they came, also to a candidate that has a direction. The estimator leaves the
-        /// direction out when the top and the bottom edge of the corners cancel each other: rare, but real.
+        /// An observation without a direction does not say which of its two sides lies along
+        /// the width, so its sides count for the size only while no observation had a direction.
+        /// The first one that has a direction starts the sums of the sides again, and from then
+        /// on only observations with a direction are added to them. The estimator leaves the
+        /// direction out when the top and the bottom edge of the corners cancel each other:
+        /// rare, but real.
         var widthDirectionSum: SIMD3<Float>
         /// Only the most recent `spreadWindowSize` centers, used solely for `positionSpread`.
         /// This bounds memory and per-ingest cost for a candidate seen thousands of times; it
@@ -41,8 +47,11 @@ extension HVACCandidateTracker {
             return length > .ulpOfOne ? normalSum / length : SIMD3<Float>(0, 0, 1)
         }
 
-        var meanWidth: Float { widthSum / Float(observationCount) }
-        var meanHeight: Float { heightSum / Float(observationCount) }
+        var meanWidth: Float { widthSum / Float(sizeCount) }
+        var meanHeight: Float { heightSum / Float(sizeCount) }
+
+        /// False while no observation had a usable direction.
+        var hasDirection: Bool { simd_length_squared(widthDirectionSum) > 0 }
         var meanPlaneFitError: Float { planeFitErrorSum / Float(observationCount) }
         var meanGrilleScore: Double? {
             grilleScoreCount > 0 ? grilleScoreSum / Double(grilleScoreCount) : nil
@@ -77,17 +86,47 @@ extension HVACCandidateTracker {
             return (observation.widthMeters, observation.heightMeters, aligned.direction)
         }
 
+        /// The candidate that a first observation starts.
+        init(id: UUID, first observation: HVACWorldObservation) {
+            self.id = id
+            observationCount = 1
+            centerSum = observation.center
+            normalSum = observation.normal
+            widthSum = observation.widthMeters
+            heightSum = observation.heightMeters
+            sizeCount = 1
+            planeFitErrorSum = observation.planeFitErrorMeters
+            grilleScoreSum = observation.grilleScore ?? 0
+            grilleScoreCount = observation.grilleScore == nil ? 0 : 1
+            widthDirectionSum = Tracked.usableWidthDirection(of: observation) ?? .zero
+            centerWindow = [observation.center]
+            firstSeen = observation.timestamp
+            lastSeen = observation.timestamp
+            status = .tracking
+        }
+
         mutating func absorb(_ observation: HVACWorldObservation) {
             let own = inOwnOrientation(observation)
             if let direction = own.direction {
+                if !hasDirection {
+                    // The sides so far came without a direction. They may be the other way around.
+                    widthSum = 0
+                    heightSum = 0
+                    sizeCount = 0
+                }
                 widthDirectionSum += direction
+                widthSum += own.width
+                heightSum += own.height
+                sizeCount += 1
+            } else if !hasDirection {
+                widthSum += own.width
+                heightSum += own.height
+                sizeCount += 1
             }
 
             observationCount += 1
             centerSum += observation.center
             normalSum += observation.normal
-            widthSum += own.width
-            heightSum += own.height
             planeFitErrorSum += observation.planeFitErrorMeters
             if let grilleScore = observation.grilleScore {
                 grilleScoreSum += grilleScore
