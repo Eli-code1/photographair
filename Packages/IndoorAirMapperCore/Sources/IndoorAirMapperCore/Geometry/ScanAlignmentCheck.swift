@@ -252,23 +252,84 @@ public struct ScanAlignmentDocument: Codable, Equatable, Sendable {
 }
 
 /// Keeps the samples taken during one capture. Only positions and normals are kept, never frames.
+///
+/// A long capture is covered from its start to its end: when the collector is full, every
+/// second sample is dropped and samples are taken half as often from then on. (Before, the
+/// collector stopped taking samples when it was full, after about 25 seconds. A floor that the
+/// user looked at later never reached the check.)
 public struct ScanAlignmentSampleCollector: Sendable {
     public private(set) var samples: [ScanAlignmentSample] = []
     private var lastAdded: TimeInterval?
+    private var interval = ScanAlignmentConstants.secondsBetweenSamplesDuringCapture
 
     public init() {}
 
-    /// True when it is time to take the next samples and there is still room for them.
+    /// True when it is time to take the next samples.
     public func isDue(at time: TimeInterval) -> Bool {
-        guard samples.count < ScanAlignmentConstants.maximumSamplesDuringCapture else { return false }
         guard let lastAdded else { return true }
-        return time - lastAdded >= ScanAlignmentConstants.secondsBetweenSamplesDuringCapture
+        return time - lastAdded >= interval
     }
 
     public mutating func add(_ newSamples: [ScanAlignmentSample], at time: TimeInterval) {
         lastAdded = time
-        let room = ScanAlignmentConstants.maximumSamplesDuringCapture - samples.count
-        samples.append(contentsOf: newSamples.prefix(max(room, 0)))
+        samples.append(contentsOf: newSamples)
+        while samples.count > ScanAlignmentConstants.maximumSamplesDuringCapture {
+            samples = samples.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+            interval *= 2
+        }
+    }
+}
+
+/// What the samples of a capture cover so far. Known during the capture, without the room
+/// model: it says whether the alignment check will have enough to work with.
+public struct ScanCoverage: Equatable, Sendable {
+    /// Samples on vertical surfaces.
+    public var wallSampleCount: Int
+    /// Directions of vertical surfaces with enough samples. Opposite walls are one direction.
+    public var wallDirectionCount: Int
+    /// Samples on the lowest surface that faces up.
+    public var floorSampleCount: Int
+
+    public init(wallSampleCount: Int, wallDirectionCount: Int, floorSampleCount: Int) {
+        self.wallSampleCount = wallSampleCount
+        self.wallDirectionCount = wallDirectionCount
+        self.floorSampleCount = floorSampleCount
+    }
+
+    public var hasEnoughWalls: Bool {
+        wallSampleCount >= ScanAlignmentConstants.minimumSampleCount
+    }
+
+    public var hasEnoughDirections: Bool {
+        wallDirectionCount >= ScanAlignmentConstants.minimumWallDirections
+    }
+
+    public var hasEnoughFloor: Bool {
+        floorSampleCount >= ScanAlignmentConstants.minimumFloorSampleCount
+    }
+
+    public var isEnoughForTheCheck: Bool {
+        hasEnoughWalls && hasEnoughDirections && hasEnoughFloor
+    }
+
+    public static func of(_ samples: [ScanAlignmentSample]) -> ScanCoverage {
+        let vertical = samples.filter { $0.isOnVerticalSurface == true }
+        let sameDirection = ScanAlignmentConstants.parallelNormalLimitDegrees / 2 * .pi / 180
+        var directions: [(angle: Float, count: Int)] = []
+        for sample in vertical {
+            guard let normal = sample.normal, let angle = ScanAlignmentCheck.planAngle(of: normal) else { continue }
+            if let index = directions.firstIndex(where: { ScanAlignmentCheck.difference($0.angle, angle) <= sameDirection }) {
+                directions[index].count += 1
+            } else {
+                directions.append((angle, 1))
+            }
+        }
+        let upFacing = samples.filter { $0.isOnUpFacingSurface == true }
+        return ScanCoverage(
+            wallSampleCount: vertical.count,
+            wallDirectionCount: directions.filter { $0.count >= ScanAlignmentConstants.minimumSamplesPerDirection }.count,
+            floorSampleCount: ScanAlignmentCheck.floorHeights(of: upFacing).count
+        )
     }
 }
 
@@ -411,13 +472,13 @@ public enum ScanAlignmentCheck {
     }
 
     /// Nil for a normal that points straight up or down, or is not a number.
-    private static func planAngle(of normal: SIMD3<Float>) -> Float? {
+    static func planAngle(of normal: SIMD3<Float>) -> Float? {
         guard normal.x.isFinite, normal.z.isFinite, abs(normal.x) + abs(normal.z) > 0 else { return nil }
         let angle = atan2(normal.z, normal.x)
         return angle < 0 ? angle + .pi : (angle >= .pi ? angle - .pi : angle)
     }
 
-    private static func difference(_ first: Float, _ second: Float) -> Float {
+    static func difference(_ first: Float, _ second: Float) -> Float {
         let apart = abs(first - second)
         return min(apart, .pi - apart)
     }
@@ -457,6 +518,16 @@ public enum ScanAlignmentCheck {
 
     // MARK: - Floor
 
+    /// The heights of the samples on the lowest surface that faces up, sorted. Empty when there
+    /// are too few samples to tell.
+    static func floorHeights(of upFacing: [ScanAlignmentSample]) -> [Float] {
+        let heights = upFacing.map(\.position.y).filter(\.isFinite).sorted()
+        guard heights.count >= ScanAlignmentConstants.minimumFloorSampleCount else { return [] }
+        let skipped = min(ScanAlignmentConstants.ignoredLowestSamples, heights.count - ScanAlignmentConstants.minimumFloorSampleCount)
+        let lowest = heights[skipped]
+        return heights.filter { abs($0 - lowest) <= ScanAlignmentConstants.floorBandMeters }
+    }
+
     /// The floor is the lowest surface that faces up. Nothing real lies below it, so the lowest
     /// samples are the floor wherever the frame is, and table tops and seats above it do not
     /// matter however many there are. A few of the very lowest samples are left out as stray
@@ -469,13 +540,7 @@ public enum ScanAlignmentCheck {
         guard let modelFloor = floorCorners.min(), modelFloor.isFinite else {
             return FloorTest(used: 0, offset: nil, verdict: .insufficientData, modelHasFloor: false)
         }
-        let heights = upFacing.map(\.position.y).sorted()
-        guard heights.count >= ScanAlignmentConstants.minimumFloorSampleCount else {
-            return FloorTest(used: 0, offset: nil, verdict: .insufficientData, modelHasFloor: true)
-        }
-        let skipped = min(ScanAlignmentConstants.ignoredLowestSamples, heights.count - ScanAlignmentConstants.minimumFloorSampleCount)
-        let lowest = heights[skipped]
-        let floorHeights = heights.filter { abs($0 - lowest) <= ScanAlignmentConstants.floorBandMeters }
+        let floorHeights = floorHeights(of: upFacing)
         guard floorHeights.count >= ScanAlignmentConstants.minimumFloorSampleCount else {
             return FloorTest(used: 0, offset: nil, verdict: .insufficientData, modelHasFloor: true)
         }
