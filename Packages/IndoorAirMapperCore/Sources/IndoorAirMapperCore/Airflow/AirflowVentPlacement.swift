@@ -41,7 +41,7 @@ enum AirflowVentPlacement {
     }
 
     /// A plain reason for every vent the picture treats specially: moved onto a surface, a supply that got no
-    /// pathway at all, or one whose every pathway stays under the furniture over it. Made from the pathways traced,
+    /// pathway at all, one whose every pathway stays under the furniture over it, or one with an outlet close by. Made from the pathways traced,
     /// before any is left out for readability. Nil when there is nothing to say. Nothing is said about missing
     /// pathways when the person turned pathways off.
     static func notes(input: AirflowInput, moved: [UUID], traced: [AirflowStreamline]) -> [AirflowVentNote]? {
@@ -56,6 +56,9 @@ enum AirflowVentPlacement {
                 notes.append(AirflowVentNote(hvacID: vent.id, kind: .insideFurniture))
             }
             guard input.includeStreamlines, vent.type == .supply else { continue }
+            if hasOutletClose(to: vent, in: input.hvac) {
+                notes.append(AirflowVentNote(hvacID: vent.id, kind: .shortWayToOutlet))
+            }
             if withPathways.contains(vent.id) {
                 if let space, isKeptUnderFurniture(vent, traced: traced, space: space) {
                     notes.append(AirflowVentNote(hvacID: vent.id, kind: .coveredByFurniture))
@@ -71,6 +74,15 @@ enum AirflowVentPlacement {
             notes.append(AirflowVentNote(hvacID: vent.id, kind: kind))
         }
         return notes.isEmpty ? nil : notes
+    }
+
+    /// True when a return or exhaust lies within `shortWayDistanceMeters` of the supply, measured along the floor.
+    private static func hasOutletClose(to vent: HVACAnnotation, in hvac: [HVACAnnotation]) -> Bool {
+        let position = vent.transform.position
+        return hvac.filter(AirflowVents.isSink).contains { outlet in
+            let offset = outlet.transform.position - position
+            return simd_length(SIMD2(offset.x, offset.z)) <= AirflowConstants.shortWayDistanceMeters
+        }
     }
 
     /// True when furniture lies over the vent and every pathway traced from it ends still under that furniture,

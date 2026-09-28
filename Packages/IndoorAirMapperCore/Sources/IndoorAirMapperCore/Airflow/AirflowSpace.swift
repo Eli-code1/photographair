@@ -137,6 +137,16 @@ struct AirflowSpace: Sendable {
         }
     }
 
+    /// The underside of the part of obstacle `index` over `point`, if any.
+    func underside(ofObstacle index: Int, over point: SIMD3<Float>) -> AirflowCoverUnderside? {
+        obstacles.indices.contains(index) ? obstacles[index].underside(over: point) : nil
+    }
+
+    /// The room with only its walls, floor, and closed bodies: what closes the side of a table.
+    var withClosedBodiesOnly: AirflowSpace {
+        ignoring(Set(obstacles.indices.filter { !obstacles[$0].isClosedBody }))
+    }
+
     /// Indices of the obstacles with a solid part over `point`, such as a table top over a floor register.
     func obstacles(covering point: SIMD3<Float>) -> Set<Int> {
         Set(obstacles.indices.filter { obstacles[$0].covers(point) })

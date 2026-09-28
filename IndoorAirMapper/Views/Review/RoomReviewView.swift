@@ -168,9 +168,9 @@ private struct ReviewSceneOverlay: View {
             if model.isCategoryVisible("airflow") {
                 // Task 27: UI tests read how much is drawn from the legend, never from pixels.
                 #if DEBUG
-                ReviewAirflowLegend(drawnDescription: model.airflowDrawnDescription)
+                ReviewAirflowLegend(showsTemperatureLine: model.hasSupply, drawnDescription: model.airflowDrawnDescription)
                 #else
-                ReviewAirflowLegend()
+                ReviewAirflowLegend(showsTemperatureLine: model.hasSupply)
                 #endif
             }
             // Shown over the model, so it is visible on every segment, and only while airflow is on.
@@ -205,6 +205,8 @@ enum ReviewAirflowLegendMemory {
 }
 
 struct ReviewAirflowLegend: View {
+    /// Task 34: shown when the room has a supply, whose air may be warm or cool.
+    var showsTemperatureLine = false
     /// DEBUG only: what the scene draws, for UI tests. Never shown.
     var drawnDescription: String?
     @State private var isFolded = ReviewAirflowLegendMemory.isFolded
@@ -262,6 +264,11 @@ struct ReviewAirflowLegend: View {
                 Text(ReviewAirflowText.noLineLegend)
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                if showsTemperatureLine {
+                    Text(ReviewAirflowText.temperatureLegend)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }

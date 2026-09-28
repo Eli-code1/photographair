@@ -101,6 +101,26 @@ public enum AirflowConstants {
         "television": .closedBody,
         "stairs": .closedBody,
     ]
+    /// Air that meets the underside of furniture spreads under it and leaves through a side that is open. A side
+    /// is closed when a wall or a closed body stands this close to it along most of its length.
+    public static let coverSideClosingDistanceMeters: Float = 0.15
+    /// Open sides this much farther away than the nearest one count as about as near, and share the pathways.
+    public static let coverSideTieMeters: Float = 0.3
+    /// A pathway counts as out from under the cover this far past its edge, and general drift takes over there.
+    public static let coverExitMarginMeters: Float = 0.2
+    /// A surface met from below counts as an underside when its normal points at least this far down.
+    static let undersideNormalMinimum: Float = 0.7
+    /// A pathway this close below a part's underside has met that part.
+    static let coverUndersideToleranceMeters: Float = 0.02
+    /// Cell size of the grid on which general drift finds its way around walls to a return or exhaust.
+    public static let driftRouteCellMeters: Float = 0.3
+    /// Drift heads for the cell this many cells ahead on its way, so a pathway runs smoothly past corners.
+    public static let driftRouteLookaheadCells = 3
+    /// Guards memory when geometry is huge or corrupt. 40 000 cells covers a 60 x 60 m hall at 0.3 m.
+    static let maximumDriftRouteCells = 40_000
+    /// A return or exhaust this close to a supply, along the floor, gives the note that part of the air may take
+    /// a short way there.
+    public static let shortWayDistanceMeters: Float = 1.5
     /// Thickness of a table top, and of a chair's seat and back, below the top of the part.
     public static let furnitureSlabThicknessMeters: Float = 0.05
     /// A chair's seat lies at this share of its box height above the floor.

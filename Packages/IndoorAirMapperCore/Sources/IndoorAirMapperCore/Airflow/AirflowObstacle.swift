@@ -55,6 +55,27 @@ struct AirflowObstacle: Sendable {
         }
     }
 
+    /// The underside of the solid part over `point`, seen from above: its center at the underside's height, its
+    /// two horizontal axes, and its half extents along them. Nil when nothing of this object lies over `point`.
+    func underside(over point: SIMD3<Float>) -> AirflowCoverUnderside? {
+        let local = local(point)
+        let over = parts.filter { part in
+            local.y < part.maximum.y && local.x >= part.minimum.x && local.x <= part.maximum.x && local.z >= part.minimum.z && local.z <= part.maximum.z
+        }
+        // The part the air met: the lowest one whose underside is above the point.
+        guard let part = over.filter({ $0.minimum.y >= local.y - AirflowConstants.coverUndersideToleranceMeters }).min(by: { $0.minimum.y < $1.minimum.y }) ?? over.first
+        else { return nil }
+        let middle = (part.minimum + part.maximum) / 2
+        let center = localToWorld * SIMD4<Float>(middle.x, part.minimum.y, middle.z, 1)
+        // RoomPlan object poses keep local +Y up, so local X and Z are horizontal in the world.
+        func horizontal(_ column: SIMD4<Float>) -> SIMD3<Float> { simd_normalize(SIMD3(column.x, 0, column.z)) }
+        return AirflowCoverUnderside(
+            center: SIMD3(center.x, center.y, center.z),
+            axes: (horizontal(localToWorld.columns.0), horizontal(localToWorld.columns.2)),
+            half: SIMD2((part.maximum.x - part.minimum.x) / 2, (part.maximum.z - part.minimum.z) / 2)
+        )
+    }
+
     /// Fraction along a->b where the segment first enters a solid part, and the world normal of the face it enters through.
     func entry(from a: SIMD3<Float>, to b: SIMD3<Float>) -> (parameter: Float, normal: SIMD3<Float>)? {
         let localA = local(a)
@@ -69,4 +90,11 @@ struct AirflowObstacle: Sendable {
         let result = worldToLocal * SIMD4<Float>(point, 1)
         return SIMD3<Float>(result.x, result.y, result.z)
     }
+}
+
+/// See `AirflowObstacle.underside(over:)`.
+struct AirflowCoverUnderside: Sendable {
+    let center: SIMD3<Float>
+    let axes: (SIMD3<Float>, SIMD3<Float>)
+    let half: SIMD2<Float>
 }
