@@ -121,10 +121,7 @@ struct SamplerFieldsSection: View {
     }
 
     static func message(for issue: SamplerFormIssue) -> String {
-        switch issue {
-        case .samplerIDRequired: return "Enter a sampler ID."
-        case .duplicateSamplerID(let id): return "Another sampler in this room is already called \(id). You can still save."
-        }
+        SamplerFormValidator.message(for: issue)
     }
 }
 

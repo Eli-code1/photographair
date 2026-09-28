@@ -4,8 +4,9 @@ import IndoorAirMapperCore
 import simd
 
 /// What the annotation screen needs to know about the room's coordinate frame, and the one call
-/// that opens placing. `SessionManagerFrameSource` answers from the session manager and the
-/// room session controller. The form harness uses a fake.
+/// that opens placing. The names match what Task 10 adds to `ARSessionManager` and
+/// `RoomSessionController`; until that is merged, `SessionManagerFrameSource` answers them from
+/// the session manager this branch has. The form harness uses a fake.
 @MainActor
 protocol AnnotateFrameSource: AnyObject {
     /// The session holds the coordinate frame of `roomID` (verified or not).
@@ -22,8 +23,9 @@ protocol AnnotateFrameSource: AnyObject {
     func prepareForPlacing(projectID: UUID, roomID: UUID) async -> String?
     /// The alignment lock and usable tracking (`ARSessionManager.isPlacementAllowed`).
     func isPlacementAllowed(for roomID: UUID) -> Bool
-    /// How often the verified state changed so far. Every read of `isFrameVerified(for:)` updates it.
-    var verifiedChanges: Int { get }
+    /// The session's frame generation (`ARSessionManager.frameGeneration`): the room, the scan,
+    /// and how often the frame was confirmed. Every read of `isFrameVerified(for:)` keeps it current.
+    var frameGeneration: FrameGenerationState { get }
     /// The camera image and its pose from ONE frame; the pose is nil while not verified.
     func captureFrame(for roomID: UUID) -> AnnotateFrameCapture?
 }
@@ -37,32 +39,20 @@ struct AnnotateFrameCapture {
 extension AnnotateFrameSource {
     /// Taken when the user aims: nil when the frame is not verified then, so the position can
     /// never be stored.
-    func positionToken(for roomID: UUID) -> Int? {
-        isFrameVerified(for: roomID) ? verifiedChanges : nil
+    func positionToken(for roomID: UUID) -> FrameGenerationToken? {
+        _ = isFrameVerified(for: roomID)
+        return frameGeneration.token(for: roomID)
     }
 
-    /// The ONE check before a position or a camera pose taken at `token` is stored. Returns the
-    /// text to show, nil when storing is allowed. After the frame generation follow-up is
-    /// merged this becomes a call to `PendingPositionRule.decision(for:now:)`.
-    func mayStore(positionTakenAt token: Int?, roomID: UUID) -> String? {
-        let verified = isFrameVerified(for: roomID)
-        return FrameStoreRule.refusal(takenAt: token, verifiedChanges: verifiedChanges, isVerifiedNow: verified, frameMessage: frameMessage)
-    }
-}
-
-/// Counts changes of the verified state. The count only moves when someone reads the state, so
-/// a flip shorter than the reading interval (250 ms on the annotation screen) can be missed;
-/// the frame generation token that replaces this closes that gap.
-@MainActor
-final class FrameVerificationCounter {
-    private(set) var changes = 0
-    private var last: Bool?
-
-    @discardableResult
-    func observe(_ verified: Bool) -> Bool {
-        if let last, last != verified { changes += 1 }
-        last = verified
-        return verified
+    /// The ONE check before a position or a camera pose taken at `token` is stored
+    /// (`PendingPositionRule`): same room, same scan, verified now and without a break since the
+    /// aim. Returns the text to show, nil when storing is allowed.
+    func mayStore(positionTakenAt token: FrameGenerationToken?, roomID: UUID) -> String? {
+        _ = isFrameVerified(for: roomID)
+        switch PendingPositionRule.decision(for: token, now: frameGeneration) {
+        case .store: return nil
+        case .refuse(let refusal): return PendingPositionRule.message(for: refusal)
+        }
     }
 }
 
@@ -73,9 +63,8 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     private let environment: AppEnvironment
     private var sessionManager: ARSessionManager { environment.arSessionManager }
-    private let counter = FrameVerificationCounter()
 
-    var verifiedChanges: Int { counter.changes }
+    var frameGeneration: FrameGenerationState { sessionManager.frameGeneration }
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -95,12 +84,11 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
     }
 
     func isFrameVerified(for roomID: UUID) -> Bool {
-        counter.observe(sessionManager.isFrameVerified(for: roomID))
+        sessionManager.isFrameVerified(for: roomID)
     }
 
     func verifiedCameraTransform(for roomID: UUID) -> simd_float4x4? {
-        guard isFrameVerified(for: roomID) else { return nil }
-        return sessionManager.verifiedCameraTransform(for: roomID)
+        sessionManager.verifiedCameraTransform(for: roomID)
     }
 
     var frameMessage: String? { sessionManager.frameMessage }

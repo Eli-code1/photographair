@@ -385,19 +385,39 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(count("hvacSized"), before + 1)
     }
 
-    /// Verified, lost, verified again between two corners: the corners may be in different frames.
+    /// Verified, lost, verified again between two corners: the corners may be in different
+    /// frames. The vent form comes back with the reason, and what was typed is kept.
     func testVentCornerRefusedAfterTheFrameWasLostInBetween() {
         open("harness.hvacForm", field: "annotate.hvac.notes")
+        type("keep me", into: "annotate.hvac.notes")
         app.buttons["Measure Size"].tap()
         XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
         element("annotate.place").tap()
         element("harness.frameUnverified").tap()
         element("harness.frameVerified").tap()
+        waitFor("markersShown", "true")
         element("annotate.place").tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "no refusal after the frame changed")
-        app.alerts.buttons["OK"].tap()
-        XCTAssertEqual(readout()["mode"], "idle")
-        XCTAssertEqual(readout()["sheet"], "none")
+        XCTAssertTrue(element("annotate.form.refusal").waitForExistence(timeout: 5), "no refusal after the frame changed")
+        XCTAssertTrue(element("annotate.form.refusal").label.contains("What you typed is kept."))
+        XCTAssertTrue(((element("annotate.hvac.notes").value as? String) ?? "").contains("keep me"))
+    }
+
+    /// After a refusal, Aim Again takes a new position and keeps what was typed; Save then writes.
+    func testAimAgainKeepsWhatWasTypedAndSaves() {
+        let before = count("samplers")
+        open("harness.samplerForm", field: "annotate.sampler.samplerID")
+        type("AIM-1", into: "annotate.sampler.samplerID")
+        assertRefusedInForm(field: "annotate.sampler.samplerID", save: "annotate.sampler.save", countKey: "samplers", before: before, typed: "AIM-1")
+        element("harness.frameVerified").tap()
+        waitFor("markersShown", "true")
+        element("annotate.form.aimAgain").tap()
+        XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
+        element("annotate.place").tap()
+        XCTAssertTrue(element("annotate.sampler.samplerID").waitForExistence(timeout: 10))
+        XCTAssertTrue(((element("annotate.sampler.samplerID").value as? String) ?? "").contains("AIM-1"), "typed ID lost")
+        element("annotate.sampler.save").tap()
+        waitForSheetGone("annotate.sampler.samplerID")
+        XCTAssertEqual(count("samplers"), before + 1)
     }
 
     private func measureTwoPoints() {
@@ -413,7 +433,8 @@ final class AnnotateFormsUITests: XCTestCase {
         let before = count("measurements")
         measureTwoPoints()
         element("harness.frameUnverified").tap()
-        XCTAssertFalse(element("annotate.measure.save").isEnabled, "Save must be off while unverified")
+        let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == false"), object: element("annotate.measure.save"))
+        XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 5), .completed, "Save must be off while unverified")
         element("harness.frameVerified").tap()
         waitFor("markersShown", "true")
         element("annotate.measure.save").tap()
@@ -426,12 +447,12 @@ final class AnnotateFormsUITests: XCTestCase {
         let before = count("measurements")
         measureTwoPoints()
         element("annotate.measure.save").tap()
-        waitFor("measurements", String(before + 1))
         assertSavedConfirmation("Saved: measurement")
+        waitFor("measurements", String(before + 1))
     }
 
     func testMoveRefusedWhenTheFrameIsLostWhileAiming() {
-        let x = readout()["firstSamplerX"]
+        let x = readout()["firstSamplerPosition"]
         element("harness.selectSampler").tap()
         XCTAssertTrue(element("annotate.selection.move").waitForExistence(timeout: 5))
         element("annotate.selection.move").tap()
@@ -439,19 +460,19 @@ final class AnnotateFormsUITests: XCTestCase {
         element("annotate.place").tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "no refusal")
         app.alerts.buttons["OK"].tap()
-        XCTAssertEqual(readout()["firstSamplerX"], x, "the sampler moved")
+        XCTAssertEqual(readout()["firstSamplerPosition"], x, "the sampler moved")
     }
 
     func testMoveWritesWhileVerified() {
-        let x = readout()["firstSamplerX"]
+        let x = readout()["firstSamplerPosition"]
         element("harness.selectSampler").tap()
         XCTAssertTrue(element("annotate.selection.move").waitForExistence(timeout: 5))
         element("annotate.selection.move").tap()
         element("annotate.place").tap()
-        let deadline = Date().addingTimeInterval(5)
-        while readout()["firstSamplerX"] == x, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
-        XCTAssertNotEqual(readout()["firstSamplerX"], x)
         assertSavedConfirmation("Saved: changes to")
+        let deadline = Date().addingTimeInterval(5)
+        while readout()["firstSamplerPosition"] == x, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+        XCTAssertNotEqual(readout()["firstSamplerPosition"], x)
     }
 
     func testPhotoSavedWithoutPoseWhenTheFrameIsLostBeforeSave() {
@@ -505,6 +526,15 @@ final class AnnotateFormsUITests: XCTestCase {
         waitFor("markersShown", "false")
         element("annotate.tool.more").tap()
         XCTAssertFalse(app.buttons["HVAC Candidates"].isEnabled)
+    }
+
+    /// An ID already used in this room blocks Save, with the reason in the form.
+    func testDuplicateSamplerIDBlocksSaveWithTheReason() {
+        let existing = readout()["samplerIDs"]?.split(separator: "|").first.map(String.init) ?? "AE-104"
+        open("harness.samplerForm", field: "annotate.sampler.samplerID")
+        type(existing.lowercased(), into: "annotate.sampler.samplerID")
+        XCTAssertTrue(app.staticTexts["\(existing.lowercased()) is already used in this room. Give this sampler another ID."].waitForExistence(timeout: 5))
+        XCTAssertFalse(element("annotate.sampler.save").isEnabled)
     }
 
     // MARK: Opening and markers
