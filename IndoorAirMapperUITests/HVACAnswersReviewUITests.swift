@@ -72,7 +72,8 @@ final class HVACAnswersReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 10), "the saved vent is selected")
         sleep(1)
 
-        // Back to the projects.
+        // Back to the projects: Close the review, then back from the room and the project.
+        app.navigationBars.buttons["Close"].tap()
         for _ in 0..<3 {
             let back = app.navigationBars.buttons.element(boundBy: 0)
             if element("projects.settingsButton", in: app).exists { break }
