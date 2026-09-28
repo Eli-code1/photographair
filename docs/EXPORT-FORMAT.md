@@ -208,6 +208,8 @@ Always present: `id`, `label`, `position`, `transform`, `createdAt`, `provenance
 
 What the user set for a door or window of the room model. A door or window without any of it has no entry.
 
+Only doors and windows of `room-geometry.json` are listed. After a rescan the app can still hold details of a door of the scan before. They are not exported, because the door they belong to is not in the export. A room without `room-geometry.json` has no list.
+
 Always present: `surfaceID`, the `id` of the door or window in `room-geometry.json`.
 
 Present when set: `name` (the name the user gave, in place of the app's own such as "Door 1"), `hingeFlipped`, `swingFlipped`. The two flips are only ever `true`. They are left out when the user did not flip.

@@ -266,8 +266,14 @@ public struct ExportOpening: Codable, Equatable, Sendable {
 
     /// The list for annotations.json, nil when no door or window has details, so the key is
     /// left out.
-    static func list(from annotations: RoomAnnotations) -> [ExportOpening]? {
-        let details = (annotations.openings ?? []).filter { !$0.isDefault }
+    ///
+    /// Only doors and windows of `geometry` are listed, the room model that is exported as
+    /// room-geometry.json. After a rescan the stored details can still name a door of the scan
+    /// before. Such an entry is left out, because a reader could not find its door. The
+    /// stored details are not changed.
+    static func list(from annotations: RoomAnnotations, geometry: RoomGeometry?) -> [ExportOpening]? {
+        let doorsAndWindows = Set((geometry?.surfaces ?? []).filter { $0.kind == .door || $0.kind == .window }.map(\.id))
+        let details = (annotations.openings ?? []).filter { !$0.isDefault && doorsAndWindows.contains($0.surfaceID) }
         return details.isEmpty ? nil : details.map(ExportOpening.init)
     }
 }
@@ -301,6 +307,6 @@ public struct ExportAnnotationsDocument: Codable, Equatable, Sendable {
         photos = annotations.photos.map(ExportPhoto.init)
         measurements = annotations.measurements.map(ExportMeasurement.init)
         referencePoints = annotations.referencePoints.map(ExportReferencePoint.init)
-        openings = ExportOpening.list(from: annotations)
+        openings = ExportOpening.list(from: annotations, geometry: geometry)
     }
 }
