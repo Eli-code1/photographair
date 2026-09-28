@@ -22,7 +22,7 @@ struct ReviewWhyHereSheet: View {
                 if !lead.isEmpty {
                     Section("Keep in mind") {
                         ForEach(Array(lead.enumerated()), id: \.offset) { index, sentence in
-                            Label(sentence, systemImage: "exclamationmark.triangle")
+                            Label(sentence, systemImage: ReviewSuggestionSymbols.keepInMind)
                                 .accessibilityIdentifier("review.why.lead.\(index)")
                         }
                     }
