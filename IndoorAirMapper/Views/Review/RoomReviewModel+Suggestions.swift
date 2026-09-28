@@ -41,9 +41,10 @@ extension RoomReviewModel {
     /// Room around the suggested spots when the camera frames them, so the walls near them show.
     private static let suggestionFramingMarginMeters: Float = 1.0
 
-    /// "Suggest a Spot" is offered when nothing else is being placed, or while placing a new sampler.
+    /// "Suggest a Spot" is offered for a room with a room model, when nothing else is being placed
+    /// or while placing a new sampler. Without a room model there is nothing to suggest a spot on.
     var canSuggestSpot: Bool {
-        guard isLoaded else { return false }
+        guard isLoaded, hasGeometry else { return false }
         if let session = placementSession {
             if case .sampler = session.goal { return !session.isSaving }
             return false
@@ -55,7 +56,7 @@ extension RoomReviewModel {
     /// scanned), so that "Use This Spot" and placing by hand are both one tap away.
     func suggestSpot(samplerType: String?) {
         guard canSuggestSpot else { return }
-        if placementSession == nil, hasGeometry {
+        if placementSession == nil {
             beginPlacement(.sampler(type: samplerType))
         }
         var state = ReviewSuggestionState(samplerType: samplerType, standAvailable: standAvailableForProject)
