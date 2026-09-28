@@ -126,6 +126,23 @@ struct ReviewAirflowPanel: View {
             } footer: {
                 Text(ReviewAirflowText.legend)
             }
+            // MARK: Task 27 vent notes
+            // A vent the picture treats specially always says why, under the vent's name.
+            if let notes = model.airflowEstimate?.ventNotes, !notes.isEmpty {
+                Section("Notes") {
+                    ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ReviewInspectorFormatter.ventName(note.hvacID, in: model.annotations.hvac)).font(.headline)
+                            Text(ReviewAirflowText.noteText(note.kind))
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("review.airflowNote")
+                    }
+                }
+            }
+            // MARK: End of task 27 vent notes
             switch model.airflowStatus {
             case .computing:
                 ProgressView("Estimating")

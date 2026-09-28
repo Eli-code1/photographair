@@ -12,7 +12,14 @@ struct AirflowField: Sendable {
     private let supplies: [Supply]
     let sinks: [SIMD3<Float>]
     /// Nil when there is no usable geometry. The field is then defined everywhere.
-    let space: AirflowSpace?
+    private(set) var space: AirflowSpace?
+
+    /// The same influences over a different usable space, for air still inside a piece of furniture's box.
+    func replacingSpace(_ space: AirflowSpace) -> AirflowField {
+        var copy = self
+        copy.space = space
+        return copy
+    }
 
     init(input: AirflowInput) {
         supplies = input.hvac.compactMap { vent in
@@ -75,11 +82,14 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
     public init() {}
 
     public func estimate(_ input: AirflowInput) throws -> AirflowEstimate {
+        // Vents just outside the simplified room model are taken onto its surfaces, for the estimate only.
+        let (input, moved) = AirflowVentPlacement.placed(input)
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
         let streamlines = input.includeStreamlines ? StreamlineGenerator.streamlines(input: input, estimator: self) : []
         let gridArrows = input.settings.detail == .more ? AirflowDirectionGrid.arrows(field: field(for: input)) : nil
+        let ventNotes = AirflowVentPlacement.notes(input: input, moved: moved, streamlines: streamlines)
         AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines, \(gridArrows?.count ?? 0, privacy: .public) direction arrows")
-        return AirflowEstimate(arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, generatedAt: Date())
+        return AirflowEstimate(arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, generatedAt: Date())
     }
 
     /// Unit direction of the estimated air movement at `point`, or nil outside the room, inside an obstacle,

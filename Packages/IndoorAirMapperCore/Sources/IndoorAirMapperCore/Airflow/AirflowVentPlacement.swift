@@ -1,0 +1,73 @@
+import Foundation
+import simd
+
+/// Where the estimate takes each vent to be, and what it tells the reader about vents it could not draw.
+enum AirflowVentPlacement {
+    /// The input with every vent that sits just behind a surface moved onto it, and the IDs of those moved.
+    /// Only the estimate sees the moved position; the stored annotation is never changed.
+    static func placed(_ input: AirflowInput) -> (input: AirflowInput, moved: [UUID]) {
+        guard let space = input.geometry.flatMap(AirflowSpace.init)?.withoutObstacles else { return (input, []) }
+        var moved: [UUID] = []
+        var placed = input
+        placed.hvac = input.hvac.map { vent in
+            guard let position = snappedPosition(of: vent, in: space),
+                  let transform = try? vent.transform.settingPosition(position)
+            else { return vent }
+            moved.append(vent.id)
+            var copy = vent
+            copy.transform = transform
+            return copy
+        }
+        return (placed, moved)
+    }
+
+    /// A vent whose into-room direction meets a wall or the floor within `ventSnapDistanceMeters` is behind that
+    /// surface in the simplified room model: the result is the point just in front of it. Furniture is not a
+    /// surface here, so a register under a table is never lifted onto the table. Crossings within the mounting
+    /// tolerance are the vent's own surface, which is where it already is.
+    private static func snappedPosition(of vent: HVACAnnotation, in space: AirflowSpace) -> SIMD3<Float>? {
+        let position = vent.transform.position
+        guard SpatialMath.isFinite(position) else { return nil }
+        let intoRoom = AirflowVents.intoRoomDirection(for: vent)
+        let reach = position + intoRoom * AirflowConstants.ventSnapDistanceMeters
+        guard case .blocked(let stop, let normal) = space.trace(from: position, to: reach, ignoringFirstMeters: AirflowConstants.mountingSurfaceToleranceMeters) else { return nil }
+        // The stop lies the wall standoff in front of the surface on the vent's side, measured along the surface
+        // normal. Going on past the surface by the vent standoff puts the vent just in front of it, in the room.
+        let approach = max(abs(simd_dot(intoRoom, normal)), AirflowConstants.minimumApproachCosine)
+        let along = simd_distance(position, stop) + (AirflowConstants.wallStandoffMeters + AirflowConstants.snappedVentStandoffMeters) / approach
+        let snapped = position + intoRoom * along
+        guard space.bounds.contains(snapped, tolerance: AirflowConstants.boundsToleranceMeters) else { return nil }
+        return snapped
+    }
+
+    /// A plain reason for every vent the picture treats specially: moved onto a surface, or a supply that got
+    /// no pathway at all. Nil when there is nothing to say. Nothing is said about missing pathways when the
+    /// person turned pathways off.
+    static func notes(input: AirflowInput, moved: [UUID], streamlines: [AirflowStreamline]) -> [AirflowVentNote]? {
+        let space = input.geometry.flatMap(AirflowSpace.init)
+        let drawn = Set(streamlines.map(\.sourceHVACID))
+        var notes: [AirflowVentNote] = []
+        for vent in input.hvac {
+            if moved.contains(vent.id) {
+                notes.append(AirflowVentNote(hvacID: vent.id, kind: .movedOntoRoomSurface))
+            }
+            if let space, isInsideFurniture(vent, space: space) {
+                notes.append(AirflowVentNote(hvacID: vent.id, kind: .insideFurniture))
+            }
+            guard input.includeStreamlines, vent.type == .supply, !drawn.contains(vent.id) else { continue }
+            let kind: AirflowVentNoteKind
+            if let space {
+                kind = space.bounds.contains(vent.transform.position, tolerance: AirflowConstants.boundsToleranceMeters) ? .noPathwayBlocked : .noPathwayOutsideRoom
+            } else {
+                kind = .noRoomModel
+            }
+            notes.append(AirflowVentNote(hvacID: vent.id, kind: kind))
+        }
+        return notes.isEmpty ? nil : notes
+    }
+
+    /// The same test the pathway tracing uses to set furniture aside for a vent's own air.
+    static func isInsideFurniture(_ vent: HVACAnnotation, space: AirflowSpace) -> Bool {
+        !space.obstacles(containingAnyOf: [vent.transform.position], tolerance: AirflowConstants.ventInsideObjectToleranceMeters).isEmpty
+    }
+}

@@ -16,6 +16,22 @@ public enum ReviewAirflowText {
     /// The control that sets how many pathways are drawn. It never names a number.
     public static let detailLabel = "Detail"
 
+    /// Shown under the vent's name in the Airflow tab.
+    public static func noteText(_ kind: AirflowVentNoteKind) -> String {
+        switch kind {
+        case .noPathwayBlocked:
+            return "No path could be drawn from this supply: it faces into a surface, or it is inside or behind furniture in the room model."
+        case .noPathwayOutsideRoom:
+            return "No path could be drawn from this supply: it is outside the room model. Check its position in the HVAC list."
+        case .noRoomModel:
+            return "No path could be drawn from this supply: the room has no scan to trace paths in."
+        case .movedOntoRoomSurface:
+            return "This vent is just outside the room model, so the estimate treats it as on the nearest wall or floor. Its saved position is unchanged."
+        case .insideFurniture:
+            return "This vent is drawn inside furniture in the room model. Its path starts at the furniture's edge."
+        }
+    }
+
     public static func detailTitle(_ detail: AirflowDetail) -> String {
         switch detail {
         case .less: return "Less"

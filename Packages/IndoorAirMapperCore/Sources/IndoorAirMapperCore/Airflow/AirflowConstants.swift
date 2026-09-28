@@ -57,6 +57,54 @@ public enum AirflowConstants {
     public static let directionGridSpacingMeters: Float = 0.75
     /// Every direction arrow has this one length. It shows a direction only, never a speed.
     public static let directionArrowLengthMeters: Float = 0.3
+
+    // MARK: Furniture and vent placement
+
+    /// Which parts of a RoomPlan object block air, per category. Air never passes through a solid part; it turns
+    /// and goes around. RoomPlan gives one box per object, so a table is a top slab on legs (air passes between
+    /// the legs), a chair a seat slab and a back panel on legs, and everything else a closed body: the whole box
+    /// blocks. A bed is a closed body: its mattress fills the upper part of the box and the space under its low
+    /// frame is too closed to draw air through. A category this version does not know is a closed body, so the
+    /// picture never invents a path through something that may be solid.
+    public static let obstacleShapeByCategory: [String: AirflowObstacleShape] = [
+        "table": .topOnLegs,
+        "chair": .seatAndBackOnLegs,
+        "bed": .closedBody,
+        "sofa": .closedBody,
+        "storage": .closedBody,
+        "refrigerator": .closedBody,
+        "stove": .closedBody,
+        "oven": .closedBody,
+        "dishwasher": .closedBody,
+        "washerDryer": .closedBody,
+        "bathtub": .closedBody,
+        "toilet": .closedBody,
+        "sink": .closedBody,
+        "fireplace": .closedBody,
+        "television": .closedBody,
+        "stairs": .closedBody,
+    ]
+    /// Thickness of a table top, and of a chair's seat and back, below the top of the part.
+    public static let furnitureSlabThicknessMeters: Float = 0.05
+    /// A chair's seat lies at this share of its box height above the floor.
+    public static let chairSeatHeightFraction: Float = 0.45
+    /// Automatic detection can place a vent a few centimeters behind a wall or under the floor of the simplified
+    /// room model. A vent this close behind a surface, along its into-room direction, is treated as on it.
+    public static let ventSnapDistanceMeters: Float = 0.10
+    /// A vent moved onto a surface sits this far in front of it, well inside the mounting tolerance.
+    public static let snappedVentStandoffMeters: Float = 0.005
+    /// A vent this close to an object's box counts as inside it, since the register is often flush with its bottom.
+    public static let ventInsideObjectToleranceMeters: Float = 0.05
+}
+
+/// See `AirflowConstants.obstacleShapeByCategory`.
+public enum AirflowObstacleShape: Sendable {
+    /// The whole box blocks.
+    case closedBody
+    /// Only the top slab blocks. Air passes underneath, between the legs.
+    case topOnLegs
+    /// A seat slab and a back panel block. Air passes under the seat.
+    case seatAndBackOnLegs
 }
 
 extension AirflowConstants {
