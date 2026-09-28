@@ -196,3 +196,54 @@ final class PositionSensingAdviceTests: XCTestCase {
         )
     }
 }
+
+extension PositionSensingAdviceTests {
+    /// A message is shown only when the condition blocks what the user is doing.
+    func testMarkingAVentOnAPlainCeilingShowsNoBanner() {
+        // The ceiling shows little detail. Placing is allowed in that state, and the user
+        // cannot point the iPad elsewhere while aiming at the vent.
+        XCTAssertTrue(PositionSensingAdvice.allowsPlacing(.insufficientFeatures))
+        let blocks = PositionSensingAdvice.blocksTheUser(.insufficientFeatures, isScanning: false)
+        XCTAssertFalse(blocks)
+        for seconds in [2.0, 10, 60] {
+            XCTAssertNil(PositionSensingAdvice.message(for: .insufficientFeatures, lastingSeconds: seconds, blocksTheUser: blocks))
+        }
+        var watch = PositionSensingWatch()
+        XCTAssertNil(watch.observe(.insufficientFeatures, at: 100, blocksTheUser: blocks))
+        XCTAssertNil(watch.observe(.insufficientFeatures, at: 110, blocksTheUser: blocks))
+    }
+
+    func testDuringAScanTooLittleDetailIsSaid() {
+        // Looking elsewhere is what the user should do then.
+        let blocks = PositionSensingAdvice.blocksTheUser(.insufficientFeatures, isScanning: true)
+        XCTAssertTrue(blocks)
+        XCTAssertEqual(
+            PositionSensingAdvice.message(for: .insufficientFeatures, lastingSeconds: 2, blocksTheUser: blocks),
+            PositionSensingAdvice.moreDetail
+        )
+    }
+
+    func testWhatRefusesPlacingIsSaidWhilePlacing() {
+        for condition in [TrackingCondition.excessiveMotion, .relocalizing, .notAvailable, .initializing, .limitedForUnknownReason] {
+            XCTAssertFalse(PositionSensingAdvice.allowsPlacing(condition), "\(condition)")
+            XCTAssertTrue(PositionSensingAdvice.blocksTheUser(condition, isScanning: false), "\(condition)")
+            XCTAssertNotNil(PositionSensingAdvice.message(for: condition, lastingSeconds: 5, blocksTheUser: true), "\(condition)")
+        }
+    }
+
+    func testWhatBlocksNothingIsNeverSaid() {
+        for condition in every {
+            XCTAssertNil(PositionSensingAdvice.message(for: condition, lastingSeconds: 60, blocksTheUser: false), "\(condition)")
+        }
+    }
+
+    func testPlacingIsAllowedExactlyWhereThePolicyAllowsIt() {
+        for condition in every {
+            XCTAssertEqual(
+                PositionSensingAdvice.allowsPlacing(condition),
+                PlacementPolicy.isAllowed(tracking: condition, frameState: .held, isSessionRunning: true, isBlocked: false),
+                "\(condition)"
+            )
+        }
+    }
+}
