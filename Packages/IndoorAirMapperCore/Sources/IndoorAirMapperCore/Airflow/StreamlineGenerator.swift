@@ -42,14 +42,80 @@ public enum StreamlineGenerator {
             case .clear:
                 points.append(next)
                 current = next
-            case .blocked(let stop):
+            case .blocked(let stop, let normal):
                 appendIfDistinct(stop, to: &points)
-                return finish(.hitWall)
+                switch redirect(from: stop, direction: direction, along: normal, space: space, points: &points) {
+                case .moved(let end): current = end
+                case .ended(let termination): return finish(termination)
+                }
             case .leftRoom(let exit):
                 appendIfDistinct(exit, to: &points)
                 return finish(.leftRoom)
             }
         }
+    }
+
+    private enum Redirect {
+        case moved(to: SIMD3<Float>)
+        case ended(StreamlineTermination)
+    }
+
+    /// One step along the surface a pathway has met, so that air arriving at the floor is shown moving across it
+    /// instead of ending there (spec §64). Where that step meets a second surface it follows the edge between the
+    /// two. The pathway ends where it meets a surface head on, in a corner it cannot leave, or where it would run
+    /// back over itself.
+    private static func redirect(
+        from start: SIMD3<Float>,
+        direction: SIMD3<Float>,
+        along normal: SIMD3<Float>,
+        space: AirflowSpace,
+        points: inout [SIMD3<Float>]
+    ) -> Redirect {
+        guard let alongSurface = tangent(of: direction, onSurfaceWith: normal) else { return .ended(.hitWall) }
+        switch step(from: start, along: alongSurface, space: space, points: &points) {
+        case .finished(let result):
+            return result
+        case .blocked(let corner, let secondNormal):
+            // In the edge between two surfaces only the direction along the edge is left.
+            let edge = simd_cross(normal, secondNormal)
+            guard let edgeUnit = AirflowVents.unit(edge),
+                  let alongEdge = tangent(of: edgeUnit * simd_dot(direction, edgeUnit), onSurfaceWith: secondNormal),
+                  case .finished(let result) = step(from: corner, along: alongEdge, space: space, points: &points)
+            else { return .ended(.hitWall) }
+            return result
+        }
+    }
+
+    private enum SurfaceStep {
+        case finished(Redirect)
+        case blocked(at: SIMD3<Float>, normal: SIMD3<Float>)
+    }
+
+    private static func step(from start: SIMD3<Float>, along unit: SIMD3<Float>, space: AirflowSpace, points: inout [SIMD3<Float>]) -> SurfaceStep {
+        guard points.count < maximumPointCount else { return .finished(.ended(.maximumLength)) }
+        let end = start + unit * AirflowConstants.streamlineStepMeters
+        switch space.trace(from: start, to: end) {
+        case .clear:
+            // The field can point one way on one side of a spot and the other way just past it. Fixed steps
+            // would then shuttle across that spot until the length limit, drawing a knot that means nothing.
+            let revisits = points.contains { simd_distance($0, end) < AirflowConstants.surfaceRevisitDistanceMeters }
+            guard !revisits else { return .finished(.ended(.stagnated)) }
+            points.append(end)
+            return .finished(.moved(to: end))
+        case .leftRoom(let exit):
+            appendIfDistinct(exit, to: &points)
+            return .finished(.ended(.leftRoom))
+        case .blocked(let stop, let normal):
+            appendIfDistinct(stop, to: &points)
+            return .blocked(at: stop, normal: normal)
+        }
+    }
+
+    /// The unit direction of `direction` along the surface with `normal`, or nil when the surface is met head on.
+    private static func tangent(of direction: SIMD3<Float>, onSurfaceWith normal: SIMD3<Float>) -> SIMD3<Float>? {
+        let alongSurface = direction - simd_dot(direction, normal) * normal
+        guard simd_length(alongSurface) >= AirflowConstants.surfaceRedirectMinimumTangent else { return nil }
+        return AirflowVents.unit(alongSurface)
     }
 
     private static func appendIfDistinct(_ point: SIMD3<Float>, to points: inout [SIMD3<Float>]) {
