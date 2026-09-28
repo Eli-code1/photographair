@@ -80,6 +80,11 @@ public enum ZipArchiveWriter {
         }
     }
 
+    /// The file is mapped into memory, not read. That is only safe for a file that nothing
+    /// changes while the archive is written: a mapped file that is cut short under the reader
+    /// stops the app. So this writer may only be given files of the private staging folder of
+    /// the export, which the packager wrote itself and nothing else writes to. It must never be
+    /// pointed at the files of a project.
     private static func readSource(_ url: URL) throws -> Data {
         // Checked before reading so a huge file is refused without loading it into memory.
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
