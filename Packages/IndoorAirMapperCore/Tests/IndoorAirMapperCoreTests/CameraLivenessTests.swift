@@ -46,6 +46,17 @@ final class CameraLivenessTests: XCTestCase {
         XCTAssertFalse(CameraLiveness.hasStoppedByItself(newestFrameAgeSeconds: nil, freshFramesSeenSinceLastRun: false, isAppActive: true))
     }
 
+    func testInTheFirstSecondsAfterARunNothingIsReported() {
+        // A session that is being started may deliver a few frames and pause before it runs.
+        XCTAssertFalse(CameraLiveness.hasStoppedByItself(
+            newestFrameAgeSeconds: 1.5, freshFramesSeenSinceLastRun: true, isAppActive: true, secondsSinceLastRun: 2.9
+        ))
+        XCTAssertTrue(CameraLiveness.hasStoppedByItself(
+            newestFrameAgeSeconds: 1.5, freshFramesSeenSinceLastRun: true, isAppActive: true, secondsSinceLastRun: 3
+        ))
+        XCTAssertEqual(CameraLiveness.startGraceSeconds, 3)
+    }
+
     func testFramesThatDisappearAfterTheyArrivedMeanTheSessionStopped() {
         XCTAssertTrue(CameraLiveness.hasStoppedByItself(newestFrameAgeSeconds: nil, freshFramesSeenSinceLastRun: true, isAppActive: true))
     }

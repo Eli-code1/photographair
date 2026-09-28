@@ -14,6 +14,11 @@ public enum CameraLiveness {
     /// A newest frame older than this does not show what the camera sees now.
     public static let stoppedAfterSeconds: TimeInterval = 1.0
 
+    /// For this long after the session was run nothing is reported: a session that is being
+    /// started, by the app or by RoomPlan, may deliver a few frames and pause before it
+    /// really runs. A judgment, not a measurement.
+    public static let startGraceSeconds: TimeInterval = 3.0
+
     /// Whether the newest frame may be read as what the camera sees now. Everything that reads
     /// a frame for tracking, for a raycast, or for a pose asks this first.
     public static func isLive(newestFrameAgeSeconds: TimeInterval?) -> Bool {
@@ -30,14 +35,16 @@ public enum CameraLiveness {
     /// the coordinate frame is unverified afterwards.
     ///
     /// No alarm before fresh frames arrived: right after a run there is no frame yet, or an
-    /// old one from before. No alarm while the app is not active: iPadOS switches the camera
-    /// off then, and that interruption is reported by itself.
+    /// old one from before. No alarm in the first seconds after a run. No alarm while the app
+    /// is not active: iPadOS switches the camera off then, and that interruption is reported
+    /// by itself.
     public static func hasStoppedByItself(
         newestFrameAgeSeconds: TimeInterval?,
         freshFramesSeenSinceLastRun: Bool,
-        isAppActive: Bool
+        isAppActive: Bool,
+        secondsSinceLastRun: TimeInterval = .infinity
     ) -> Bool {
-        guard isAppActive, freshFramesSeenSinceLastRun else { return false }
+        guard isAppActive, freshFramesSeenSinceLastRun, secondsSinceLastRun >= startGraceSeconds else { return false }
         return !isLive(newestFrameAgeSeconds: newestFrameAgeSeconds)
     }
 }

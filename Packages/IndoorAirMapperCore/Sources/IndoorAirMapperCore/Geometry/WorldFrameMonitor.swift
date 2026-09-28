@@ -406,20 +406,17 @@ public struct WorldFrameStateMachine: Sendable {
         loseFrameIfOutOfTime(at: time)
         guard state != .lost else { return .none }
 
+        if cameraJumped {
+            // The camera pose broke between two frames, and it was not the app that moved the
+            // origin (the detector leaves those breaks out). So ARKit changed something at
+            // once, and whatever the marker says now, it cannot vouch for the frame. The frame
+            // is not given up for that: the check against the real room decides.
+            markUnverified()
+        }
         if state == .unverified {
             // The origin is still kept on the marker, so that the physical verification looks
             // at the best frame there is. The state does not change by that.
             return deviation.isAboveHeldTrigger ? correct(at: time) : .none
-        }
-
-        if cameraJumped, deviation.isWithinStableTolerance {
-            // The marker says nothing moved, the camera says the frame changed. So the marker
-            // cannot say where the frame of the scan is. The frame is not given up for that:
-            // the check against the real room decides.
-            markUnverified()
-            if state == .unverified {
-                return .none
-            }
         }
         if owesSystematicCorrection, deviation.showsAnOffset {
             owesSystematicCorrection = false

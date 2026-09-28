@@ -222,3 +222,35 @@ extension CameraJumpDetectorTests {
         XCTAssertTrue(WorldFrameTexts.offersTryAgain(for: .lost, hasGivenUp: false))
     }
 }
+
+extension CameraJumpDetectorTests {
+    func testAJumpWithAMarkerThatMovedALittleAsksForTheRoomCheckToo() {
+        // ARKit snapped its map: the marker is 1 cm off, the camera pose broke by more.
+        var machine = WorldFrameStateMachine()
+        _ = machine.handle(.roomBegan, at: 0)
+        _ = machine.handle(.configurationChanged(hasMarker: true), at: 20)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            _ = machine.handle(.markerRead(deviation: WorldFrameDeviation(positionMeters: 0, yawDegrees: 0), cameraJumped: false), at: 20.1 + Double(index) * 0.02)
+        }
+        XCTAssertEqual(machine.state, .held)
+
+        let aLittleOff = WorldFrameDeviation(positionMeters: 0.01, yawDegrees: 0)
+        _ = machine.handle(.markerRead(deviation: aLittleOff, cameraJumped: true), at: 30)
+
+        XCTAssertEqual(machine.state, .unverified)
+    }
+
+    func testAJumpWithAMarkerThatMovedFarIsCorrectedAndAsksForTheRoomCheck() {
+        var machine = WorldFrameStateMachine()
+        _ = machine.handle(.roomBegan, at: 0)
+        _ = machine.handle(.configurationChanged(hasMarker: true), at: 20)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            _ = machine.handle(.markerRead(deviation: WorldFrameDeviation(positionMeters: 0, yawDegrees: 0), cameraJumped: false), at: 20.1 + Double(index) * 0.02)
+        }
+
+        let farOff = WorldFrameDeviation(positionMeters: 0.4, yawDegrees: 0)
+        XCTAssertEqual(machine.handle(.markerRead(deviation: farOff, cameraJumped: true), at: 30), .correctOrigin)
+
+        XCTAssertEqual(machine.state, .unverified)
+    }
+}

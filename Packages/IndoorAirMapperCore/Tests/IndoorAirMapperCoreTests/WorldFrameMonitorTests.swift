@@ -150,7 +150,9 @@ final class WorldFrameMonitorTests: XCTestCase {
     /// (at `time`). From here on every reading is judged by the stable tolerance.
     private func restoringMachine(at time: TimeInterval = 10) -> WorldFrameStateMachine {
         var machine = machineAfterConfigurationChange(at: time - 1)
-        _ = machine.handle(.markerRead(deviation: eightMillimeters, cameraJumped: true), at: time - 0.5)
+        // The break in the camera pose that a run of the configuration causes is not reported
+        // as a jump: the detector leaves out what the app did itself.
+        _ = machine.handle(.markerRead(deviation: eightMillimeters, cameraJumped: false), at: time - 0.5)
         return machine
     }
 
