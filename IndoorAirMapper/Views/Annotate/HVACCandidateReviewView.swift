@@ -90,7 +90,7 @@ struct HVACCandidateReviewView: View {
             .alert(HVACCandidateText.manualNoteTitle, isPresented: $showsManualNote) {
                 Button("OK") { dismiss() }
             } message: {
-                Text(HVACCandidateText.manualPlacementNote)
+                Text(HVACCandidateText.manualPlacementNote(sessionHoldsRoom: environment.arSessionManager.activeRoomID == roomID))
             }
             .alert(HVACCandidateText.errorTitle, isPresented: errorBinding) {
                 Button("OK") { model?.errorMessage = nil }

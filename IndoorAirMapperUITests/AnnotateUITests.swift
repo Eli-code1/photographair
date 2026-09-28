@@ -36,9 +36,10 @@ final class AnnotateUITests: XCTestCase {
         let app = openDemoRoom()
         XCTAssertFalse(element("room.annotateButton", in: app).exists)
         XCTAssertFalse(app.buttons["Annotate in AR"].exists)
-        let note = element("room.useReviewNote", in: app)
-        XCTAssertTrue(note.exists)
-        XCTAssertEqual(note.label, "To add or move things, use Review in 3D.")
+        // The demo room was never scanned with the camera, so neither the Annotate action nor a
+        // note about it is shown: what is not available is not offered.
+        XCTAssertFalse(element("room.sessionEndedNote", in: app).exists)
+        XCTAssertFalse(app.staticTexts["To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."].exists)
         saveScreenshot("room-screen")
     }
 

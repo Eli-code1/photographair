@@ -536,10 +536,17 @@ final class AnnotateFormsUITests: XCTestCase {
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type(existing.lowercased(), into: "annotate.sampler.samplerID")
         XCTAssertTrue(app.staticTexts["\(existing.lowercased()) is already used in this room. Give this sampler another ID."].waitForExistence(timeout: 5))
+        saveScreenshot("duplicate-id-form")
+        // The same button as XCUI sees it with an empty ID, which is blocked for sure.
+        let save = element("annotate.sampler.save")
+        let enabledWithDuplicate = save.isEnabled
+        XCTAssertFalse(enabledWithDuplicate, "Save reads enabled with a duplicate ID")
         let before = count("samplers")
-        element("annotate.sampler.save").tap()
+        save.tap()
         XCTAssertTrue(element("annotate.sampler.samplerID").waitForExistence(timeout: 3), "the form closed")
         XCTAssertEqual(count("samplers"), before, "a second sampler with the same ID was saved")
+        // A tap on a really disabled button never reaches the editor, so no save error exists.
+        XCTAssertEqual(readout()["alert"], "none", "the tap reached the save")
     }
 
     // MARK: Opening and markers

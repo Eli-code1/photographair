@@ -137,12 +137,6 @@ struct RoomDetailView: View {
                 }
                 .accessibilityIdentifier("room.duplicateSamplerID")
             }
-            if !RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID) {
-                Text(RoomActionsPolicy.useReviewNote)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("room.useReviewNote")
-            }
         }
         .font(.headline)
     }

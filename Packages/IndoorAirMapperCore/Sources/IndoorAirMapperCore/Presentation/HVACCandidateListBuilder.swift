@@ -196,7 +196,10 @@ public enum HVACCandidateText {
     // Spec §36.
     public static let addMissedFeature = "Add Missed HVAC Feature"
     public static let lessLikelySection = "Less likely"
-    public static let manualPlacementNote = "Use Annotate in AR to place a vent by hand."
+    /// Only points to Annotate in AR while that is offered, which is while the session holds the room.
+    public static func manualPlacementNote(sessionHoldsRoom: Bool) -> String {
+        sessionHoldsRoom ? "Use Annotate in AR to place a vent by hand." : "To place a vent by hand, use Review in 3D."
+    }
     public static let alignmentWarning = "The room model may not line up with the camera view. Vent candidates from this scan may be in the wrong place."
     public static let confirmQuestion = "What is this?"
     public static let dischargeQuestion = "Approximate discharge pattern"
