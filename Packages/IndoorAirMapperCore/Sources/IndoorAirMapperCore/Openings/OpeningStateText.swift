@@ -111,8 +111,18 @@ public enum OpeningStateText {
         return text.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
+    private static func named(_ entry: OpeningStateLogEntry, _ current: Set<UUID>?) -> OpeningStateLogEntry {
+        guard let current, let id = entry.target.surfaceID, !current.contains(id) else { return entry }
+        var renamed = entry
+        renamed.targetName += " (from an earlier scan)"
+        return renamed
+    }
+
     /// Every change and correction, newest first by when it happened. Notes are shown under the entry they belong to.
-    public static func rows(for log: OpeningStateLog, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> [OpeningChangeRow] {
+    /// `currentSurfaceIDs`: the doors and windows of the room model now. An entry of a surface that is not
+    /// among them is named "Door 1 (from an earlier scan)". Nil names every entry as recorded.
+    public static func rows(for log: OpeningStateLog, now: Date, calendar: Calendar = .current, locale: Locale = .current,
+                            currentSurfaceIDs: Set<UUID>? = nil) -> [OpeningChangeRow] {
         log.entries.enumerated()
             .filter { $0.element.setsState }
             .sorted { ($0.element.occurredAt, $0.offset) > ($1.element.occurredAt, $1.offset) }
@@ -121,7 +131,7 @@ public enum OpeningStateText {
                 let addedLater = entry.recordedAt.timeIntervalSince(entry.occurredAt) > 60 && entry.kind == .change
                 return OpeningChangeRow(
                     id: entry.id,
-                    text: "\(time(entry.occurredAt, now: now, calendar: calendar, locale: locale)): \(sentence(for: entry))",
+                    text: "\(time(entry.occurredAt, now: now, calendar: calendar, locale: locale)): \(sentence(for: named(entry, currentSurfaceIDs)))",
                     notes: ([entry.note] + log.notes(for: entry.id).map(\.note)).compactMap { $0 },
                     isCorrected: corrected,
                     detail: corrected ? "Corrected by a later entry" : (addedLater ? "Added afterwards" : nil)
