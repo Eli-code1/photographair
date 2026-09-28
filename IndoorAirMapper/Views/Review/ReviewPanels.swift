@@ -27,6 +27,28 @@ struct ReviewRoomPanel: View {
                     .accessibilityIdentifier("review.samplerCount")
                 LabeledContent("HVAC features", value: "\(model.annotations.hvac.count)")
             }
+            let legend = RoomObjectPresentation.legend(for: model.geometry?.objects ?? [], surfaces: model.geometry?.surfaces ?? [])
+            if !legend.isEmpty {
+                Section {
+                    ForEach(legend, id: \.presentation.displayName) { entry in
+                        LabeledContent {
+                            Text("\(entry.count)")
+                        } label: {
+                            Label {
+                                Text(entry.presentation.displayName)
+                            } icon: {
+                                Image(systemName: entry.presentation.symbolName)
+                                    .foregroundStyle(Color(uiColor: SamplerModelFactory.color(entry.presentation.colorHex)))
+                            }
+                        }
+                        .accessibilityIdentifier("review.objectLegend.\(entry.presentation.displayName)")
+                    }
+                } header: {
+                    Text("Detected objects")
+                } footer: {
+                    Text("Detected by the room scan. Sizes and positions are approximate.")
+                }
+            }
             let pairs = DerivedMetrics.supplyToReturnDistances(annotations: model.annotations)
             if !pairs.isEmpty {
                 Section("Supply to return") {

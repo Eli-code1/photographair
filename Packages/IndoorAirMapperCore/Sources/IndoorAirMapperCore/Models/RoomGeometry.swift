@@ -83,19 +83,24 @@ public struct RoomObject: Codable, Identifiable, Hashable, Sendable {
     public var transform: SpatialTransform
     public var dimensions: CodableVector3
     public var confidence: CaptureConfidence
+    /// RoomPlan's object attributes (iOS 17 and later) as "TypeName.caseName", for example
+    /// "ChairLegType.star". Nil in files saved before attributes were kept, and when there are none.
+    public var attributes: [String]?
 
     public init(
         id: UUID = UUID(),
         category: String,
         transform: SpatialTransform,
         dimensions: CodableVector3,
-        confidence: CaptureConfidence = .unknown
+        confidence: CaptureConfidence = .unknown,
+        attributes: [String]? = nil
     ) {
         self.id = id
         self.category = category
         self.transform = transform
         self.dimensions = dimensions
         self.confidence = confidence
+        self.attributes = attributes
     }
 }
 

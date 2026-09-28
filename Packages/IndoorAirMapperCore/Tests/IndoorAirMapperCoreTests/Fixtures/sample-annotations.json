@@ -195,7 +195,7 @@
         "trackingQualityAtPlacement" : "unknown"
       },
       "samplerID" : "AE-105",
-      "samplerType" : "AerosolSense",
+      "samplerType" : "Apollo",
       "transform" : {
         "matrix" : [
           1,

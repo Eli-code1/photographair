@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import IndoorAirMapperCore
 
 /// The development diagnostics panel of spec §91, reachable from Settings in DEBUG builds or once
@@ -31,8 +32,27 @@ struct DiagnosticsView: View {
                     LabeledContent("Last export at") { Text(lastExportAt, format: .dateTime) }
                 }
             }
+            #if DEBUG
+            Section("Development") {
+                NavigationLink("Sampler model preview") { SamplerModelPreviewView() }
+                    .accessibilityIdentifier("diagnostics.samplerPreviewLink")
+                NavigationLink("Furniture preview") { FurniturePreviewView() }
+                    .accessibilityIdentifier("diagnostics.furniturePreviewLink")
+                LabeledContent("Object symbols", value: Self.symbolCheck)
+                    .accessibilityIdentifier("diagnostics.symbolCheck")
+            }
+            #endif
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")
     }
+
+    #if DEBUG
+    /// The package cannot see SF Symbols, so the app checks every object icon name exists on this OS.
+    private static var symbolCheck: String {
+        let names = RoomObjectPresentation.allSymbolNames
+        let missing = names.filter { UIImage(systemName: $0) == nil }
+        return missing.isEmpty ? "All \(names.count) present" : "Missing: \(missing.joined(separator: ", "))"
+    }
+    #endif
 }

@@ -26,32 +26,88 @@ enum AnnotationMarkerFactory {
     private static let stemHeight: Float = 0.30
     private static let samplerBoxSide: Float = 0.14
 
-    /// Spec §24: a point at the exact anchor, a stem, a small box marked "AS", and the sampler ID.
-    static func samplerMarker(for sampler: SamplerAnnotation) -> Entity {
+    static let trueScaleModelName = "trueScaleModel"
+
+    /// Spec §24: a point at the exact anchor, a stem, a head, and the sampler ID. For a known
+    /// sampler type the head is a small copy of that model (Task 17); otherwise a small box marked "AS".
+    ///
+    /// `includesTrueScaleModel` adds the model at its real size with its air intake exactly on
+    /// the anchor, for the 3D review. The live AR view leaves it off, because the real sampler is
+    /// right there in the camera image.
+    static func samplerMarker(for sampler: SamplerAnnotation, includesTrueScaleModel: Bool = false) -> Entity {
         let root = placedRoot(name: sampler.id.uuidString, matrix: sampler.transform.simdMatrix)
+        let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType))
+        if includesTrueScaleModel, let description {
+            addTrueScaleModel(description, for: sampler, to: root)
+        }
         let rig = uprightRig(in: root)
         let head = screenScaledGroup(in: rig)
 
-        let anchor = ModelEntity(mesh: .generateSphere(radius: 0.03), materials: [RenderStyle.unlit(RenderStyle.samplerAnchor)])
+        // Smaller over a true-scale model, whose air intake sits exactly on the anchor, so the dot
+        // marks the intake without hiding it.
+        let anchorRadius: Float = includesTrueScaleModel && description != nil ? 0.012 : 0.03
+        let anchor = ModelEntity(mesh: .generateSphere(radius: anchorRadius), materials: [RenderStyle.unlit(RenderStyle.samplerAnchor)])
         head.addChild(anchor)
 
         let stem = ModelEntity(mesh: .generateCylinder(height: stemHeight, radius: 0.008), materials: [RenderStyle.lit(RenderStyle.sampler)])
         stem.position = SIMD3<Float>(0, stemHeight / 2, 0)
         head.addChild(stem)
 
-        let box = ModelEntity(mesh: .generateBox(size: samplerBoxSide, cornerRadius: 0.01), materials: [RenderStyle.lit(RenderStyle.sampler)])
-        box.position = SIMD3<Float>(0, stemHeight + samplerBoxSide / 2, 0)
-        head.addChild(box)
-        addBoxLettering("AS", to: box)
+        let headTop: Float
+        if let description {
+            headTop = addModelHead(description, to: head)
+        } else {
+            let box = ModelEntity(mesh: .generateBox(size: samplerBoxSide, cornerRadius: 0.01), materials: [RenderStyle.lit(RenderStyle.sampler)])
+            box.position = SIMD3<Float>(0, stemHeight + samplerBoxSide / 2, 0)
+            head.addChild(box)
+            addBoxLettering("AS", to: box)
+            headTop = stemHeight + samplerBoxSide
+        }
 
         let label = RenderStyle.label(sampler.samplerID)
-        label.position = SIMD3<Float>(0, stemHeight + samplerBoxSide + 0.14, 0)
+        label.position = SIMD3<Float>(0, headTop + 0.14, 0)
         head.addChild(label)
         makeGroupTappable(head)
 
-        let height = stemHeight + samplerBoxSide
-        makeTappable(root, rig: rig, size: SIMD3<Float>(0.22, height + 0.1, 0.22), center: SIMD3<Float>(0, height / 2, 0))
+        makeTappable(root, rig: rig, size: SIMD3<Float>(0.22, headTop + 0.1, 0.22), center: SIMD3<Float>(0, headTop / 2, 0))
         return root
+    }
+
+    /// An illustration only: it hangs off the root without touching the stored transform. It stands
+    /// upright with its front turned along the recorded surface, and its intake on the anchor.
+    /// It carries its own collision box so a tap on the model selects the sampler too.
+    private static func addTrueScaleModel(_ description: SamplerModelDescription, for sampler: SamplerAnnotation, to root: Entity) {
+        let yaw = SamplerModelPlacement.facingYaw(surfaceNormal: sampler.surfaceNormal?.simd, transform: sampler.transform.simdMatrix)
+        let rig = Entity()
+        rig.name = trueScaleModelName
+        rig.orientation = root.orientation.inverse * simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+        let model = SamplerModelFactory.makeEntity(for: description)
+        model.position = -description.intakePoint
+        rig.addChild(model)
+        root.addChild(rig)
+
+        let bounds = model.visualBounds(relativeTo: rig)
+        if bounds.extents.x.isFinite, bounds.extents.max() > 0 {
+            rig.components.set(CollisionComponent(shapes: [ShapeResource.generateBox(size: bounds.extents).offsetBy(translation: bounds.center)]))
+        }
+    }
+
+    /// The model is scaled so its largest side matches the generic box, stays upright, and is
+    /// placed so its air intake sits on the top of the stem: the stem runs from the exact anchor
+    /// to the intake, the point that matters scientifically. An orange dot marks that point.
+    /// Returns the height of the model's top above the anchor.
+    private static func addModelHead(_ description: SamplerModelDescription, to head: Entity) -> Float {
+        let scale = samplerBoxSide / max(description.boundingSize.max(), 0.001)
+        let model = SamplerModelFactory.makeEntity(for: description, scale: scale)
+        let intakeOnStem = SIMD3<Float>(0, stemHeight, 0)
+        model.position = intakeOnStem - description.intakePoint * scale
+        head.addChild(model)
+
+        let intakeDot = ModelEntity(mesh: .generateSphere(radius: 0.016), materials: [RenderStyle.unlit(RenderStyle.sampler)])
+        intakeDot.name = SamplerModelFactory.intakeName
+        intakeDot.position = intakeOnStem
+        head.addChild(intakeDot)
+        return model.position.y + description.boundingSize.y * scale
     }
 
     /// A flat rectangle of the recorded vent size in the local XY plane of the stored transform,

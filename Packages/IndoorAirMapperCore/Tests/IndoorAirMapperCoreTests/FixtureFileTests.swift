@@ -61,5 +61,6 @@ final class FixtureFileTests: XCTestCase {
         let annotations = try JSONCoding.decoder().decode(RoomAnnotations.self, from: try fixtureData("sample-annotations"))
         XCTAssertEqual(annotations.roomID, generated.room.id)
         XCTAssertEqual(Set(annotations.samplers.map(\.samplerID)), Set(generated.annotations.samplers.map(\.samplerID)))
+        XCTAssertEqual(annotations.samplers.map(\.samplerType), generated.annotations.samplers.map(\.samplerType))
     }
 }

@@ -44,7 +44,7 @@ enum RoomSceneBuilder {
         }
 
         for sampler in annotations.samplers {
-            categories["samplers"]?.addChild(AnnotationMarkerFactory.samplerMarker(for: sampler))
+            categories["samplers"]?.addChild(AnnotationMarkerFactory.samplerMarker(for: sampler, includesTrueScaleModel: true))
         }
         for hvac in annotations.hvac {
             categories["hvac"]?.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac))
@@ -77,7 +77,7 @@ enum RoomSceneBuilder {
 
     /// A thin box in the surface's local XY plane, placed with its full stored transform. Nil for a
     /// zero-size or non-finite rectangle, which has nothing to draw.
-    private static func surfaceEntity(_ surface: RoomSurface) -> ModelEntity? {
+    private static func surfaceEntity(_ surface: RoomSurface) -> Entity? {
         let width = surface.dimensions.x
         let height = surface.dimensions.y
         guard width.isFinite, height.isFinite, width > 0.001, height > 0.001 else { return nil }
@@ -90,18 +90,43 @@ enum RoomSceneBuilder {
             case .opening: return (RenderStyle.opening, 0.3, insetThickness)
             }
         }()
+        if surface.kind == .door || surface.kind == .window {
+            let entity = Entity()
+            entity.name = "surface-\(surface.id.uuidString)"
+            entity.transform = Transform(matrix: surface.transform.simdMatrix)
+            for part in FurnitureDesigner.openingParts(kind: surface.kind, width: width, height: height, depth: depth) {
+                if let child = FurnitureRenderer.entity(for: part) { entity.addChild(child) }
+            }
+            return entity
+        }
         let entity = ModelEntity(mesh: .generateBox(width: width, height: height, depth: depth), materials: [RenderStyle.lit(color, opacity: opacity)])
         entity.name = "surface-\(surface.id.uuidString)"
         entity.transform = Transform(matrix: surface.transform.simdMatrix)
         return entity
     }
 
-    private static func objectEntity(_ object: RoomObject) -> ModelEntity? {
+    /// A piece of furniture drawn to fill the measured box exactly (same center, rotation, and
+    /// size), with an icon plate above its top center. The plate lives in children only (an
+    /// upright rig and a screen-scaled group), so the object's own stored transform never changes.
+    private static func objectEntity(_ object: RoomObject) -> Entity? {
         let size = object.dimensions.simd
         guard size.x.isFinite, size.y.isFinite, size.z.isFinite, size.min() > 0.001 else { return nil }
-        let entity = ModelEntity(mesh: .generateBox(size: size), materials: [RenderStyle.lit(RenderStyle.furniture, opacity: 0.75)])
+        let entity = Entity()
         entity.name = "object-\(object.id.uuidString)"
         entity.transform = Transform(matrix: object.transform.simdMatrix)
+        entity.addChild(FurnitureRenderer.entity(for: FurnitureDesigner.model(category: object.category, size: size, attributes: object.attributes ?? [])))
+
+        let rig = Entity()
+        rig.name = "objectIcon"
+        rig.position = SIMD3<Float>(0, size.y / 2, 0)
+        rig.orientation = entity.orientation.inverse
+        entity.addChild(rig)
+        let head = Entity()
+        head.name = AnnotationMarkerFactory.screenScaledName
+        rig.addChild(head)
+        let label = ObjectIconRenderer.iconLabel(RoomObjectPresentation.forCategory(object.category))
+        label.position = SIMD3<Float>(0, 0.09, 0)
+        head.addChild(label)
         return entity
     }
 
