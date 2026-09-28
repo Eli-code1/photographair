@@ -107,6 +107,7 @@ enum OpeningStateExport {
         occurred_at    When the change happened. It can be earlier than recorded_at when the
                        user added a change afterwards.
         source         user (set in the app) or scan (from the room scan).
-        The current state of a target is its last entry by occurred_at that no correction replaced.
+        The current state of a target is its last entry by occurred_at that no correction
+        replaced.
         """
 }

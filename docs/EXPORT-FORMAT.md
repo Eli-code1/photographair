@@ -179,7 +179,7 @@ Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters` (width 
 | `detectionConfidence` | `"low"`, `"medium"`, `"high"`, or `null`. A level from a heuristic, not a probability and not a percentage. Only for vents that were found automatically. |
 | `surfaceNormal` | The normal of the surface the vent is on, pointing into the room. It is not the direction of the air. |
 | `direction` | The direction of discharge that a person chose. |
-| `referencePhotoPath` | The vent's reference picture, relative to the room folder, or `null`. |
+| `referencePhotoPath` | The picture of the vent that the app kept when the vent was confirmed. The path is relative to the room folder, for example `photos/001.heic`, and the picture is also in the list `photos`. `null` when no picture was kept. |
 | `typeSuggestion` | What the software suggested when the vent was confirmed, or `null`. |
 
 `typeSuggestion` has `suggestedType`, `likelihood` (`"likelyVent"`, `"unsure"`, `"unlikelyVent"`), `confidence` (`"low"`, `"medium"`, `"high"`), `source` (`"rules"` or `"appleIntelligence"`, the model on the iPad), `acceptedByUser`, and `suggestedAt`. It is not a measurement. The saved `type` is always what the person chose. Every vent that was found automatically was confirmed by a person before it was saved.

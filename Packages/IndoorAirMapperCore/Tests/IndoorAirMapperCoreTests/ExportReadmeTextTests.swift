@@ -33,4 +33,62 @@ final class ExportReadmeTextTests: XCTestCase {
     func testHasNoEmDashes() {
         XCTAssertFalse(readme.contains("\u{2014}"))
     }
+
+    // MARK: How the text is set
+
+    private var lines: [String] {
+        readme.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    }
+
+    /// The lines from the heading `heading` up to the next heading in capitals.
+    private func section(_ heading: String) throws -> [String] {
+        let all = lines
+        let start = try XCTUnwrap(all.firstIndex(of: heading), "\(heading) is missing")
+        let isHeading: (String) -> Bool = { line in
+            line.count > 3 && line == line.uppercased() && line.contains { $0.isLetter } && !line.hasPrefix(" ")
+        }
+        let end = all[(start + 1)...].firstIndex(where: isHeading) ?? all.endIndex
+        return Array(all[(start + 1)..<end])
+    }
+
+    func testNoLineIsLongerThanNinetyCharacters() {
+        for line in lines {
+            XCTAssertLessThanOrEqual(line.count, 90, line)
+        }
+    }
+
+    func testNoLineHoldsOnlySpacesAndNoLineEndsWithASpace() {
+        for (number, line) in lines.enumerated() {
+            XCTAssertFalse(!line.isEmpty && line.allSatisfy { $0 == " " }, "line \(number + 1) is only spaces")
+            XCTAssertFalse(line.hasSuffix(" "), "line \(number + 1) ends with a space: \(line)")
+        }
+    }
+
+    func testEveryParagraphOfPositionAccuracyStartsAtTheLeftEdge() throws {
+        let accuracy = try section("POSITION ACCURACY")
+        XCTAssertGreaterThan(accuracy.filter { !$0.isEmpty }.count, 10)
+        for line in accuracy where !line.isEmpty {
+            XCTAssertFalse(line.hasPrefix(" "), "indented: \(line)")
+        }
+        // Nothing of the text was lost when it was broken into lines.
+        let flowed = accuracy.joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let source = ScanAccuracyNotes.exportReadmeSection()
+            .replacingOccurrences(of: "Position accuracy\n\n", with: "")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertEqual(flowed, source)
+    }
+
+    func testListOfFilesNamesEveryFileOfARoom() throws {
+        let files = try section("FILES").joined(separator: "\n")
+        for name in ["room.json", "annotations.json", "samplers.csv", "hvac.csv", "airflow.json", "opening-states.csv", "opening-states.json", "room.usdz", "room-geometry.json", "captured-room.json", "captured-room-data.json", "scan-alignment.json", "photos/", "training/"] {
+            XCTAssertTrue(files.contains(name), "FILES does not list \(name)")
+        }
+    }
+
+    func testExplainsTheReferencePhotoOfAVent() {
+        let flowed = readme.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(flowed.contains("referencePhotoPath"))
+        XCTAssertTrue(flowed.contains("relative to the room folder"))
+        XCTAssertTrue(flowed.contains("null when no picture was kept"))
+    }
 }
