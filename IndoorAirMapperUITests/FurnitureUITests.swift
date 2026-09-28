@@ -84,7 +84,7 @@ final class FurnitureUITests: XCTestCase {
         XCTAssertTrue(table.waitForExistence(timeout: 5))
         sleep(2)
         capture("demo-room-perspective")
-        element("review.topViewButton", in: app).tap()
+        element("review.view.top", in: app).tap()
         sleep(2)
         capture("demo-room-top")
     }

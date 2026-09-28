@@ -158,8 +158,11 @@ final class CalmScreensTourUITests: XCTestCase {
             capture("suggestion-details")
         }
         let why = element("review.suggestion.why.0", in: app)
-        for _ in 0..<4 where !(why.exists && why.isHittable) { element("review.suggestion.panel", in: app).swipeUp() }
+        app.scrollAboveUseBar(why, in: element("review.suggestion.panel", in: app))
+        // After turning the iPad the list settles first; one more tap if the first came too early.
+        sleep(1)
         why.tap()
+        if !element("review.why", in: app).waitForExistence(timeout: 5), why.isHittable { why.tap() }
         XCTAssertTrue(element("review.why", in: app).waitForExistence(timeout: 5))
         capture("why-here")
     }

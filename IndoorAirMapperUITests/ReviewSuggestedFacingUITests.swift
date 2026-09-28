@@ -76,7 +76,7 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         sleep(2)
 
         let why = element("review.suggestion.why.0", in: app)
-        for _ in 0..<4 where !(why.exists && why.isHittable) { element("review.suggestion.panel", in: app).swipeUp() }
+        app.scrollAboveUseBar(why, in: element("review.suggestion.panel", in: app))
         why.tap()
         let facing = element("review.why.facing", in: app)
         let sheet = element("review.why", in: app)

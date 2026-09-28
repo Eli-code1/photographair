@@ -83,7 +83,7 @@ final class SamplerModelUITests: XCTestCase {
         XCTAssertTrue(element("review.marker.AE-105", in: app).waitForExistence(timeout: 10))
         sleep(2)
         capture("review-perspective-both-samplers")
-        element("review.topViewButton", in: app).tap()
+        element("review.view.top", in: app).tap()
         sleep(2)
         capture("review-top-object-icons")
 

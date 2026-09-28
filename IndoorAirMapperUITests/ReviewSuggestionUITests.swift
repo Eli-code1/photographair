@@ -169,11 +169,13 @@ final class ReviewSuggestionUITests: XCTestCase {
         sleep(2)
         let panel = element("review.suggestion.panel", in: app)
         assertNoForbiddenWords(in: panel)
+        // Task 35: the fixed note, in one line, is on the first view under the summary.
+        XCTAssertTrue(element("review.suggestion.note", in: app).exists, "The fixed note is on the first view")
 
         // Task 35: "Why here?" is in the row's details.
         app.openDetails("review.suggestion.details.0")
         let whyButton = element("review.suggestion.why.0", in: app)
-        for _ in 0..<4 where !(whyButton.exists && whyButton.isHittable) { panel.swipeUp() }
+        app.scrollAboveUseBar(whyButton, in: panel)
         whyButton.tap()
         let why = element("review.why", in: app)
         XCTAssertTrue(why.waitForExistence(timeout: 5))
@@ -190,7 +192,6 @@ final class ReviewSuggestionUITests: XCTestCase {
         for _ in 0..<5 where !(about.exists && about.isHittable) {
             panel.swipeUp()
         }
-        XCTAssertTrue(element("review.suggestion.note", in: app).exists, "The fixed note is under the list")
         about.tap()
         let aboutSheet = element("review.about", in: app)
         XCTAssertTrue(aboutSheet.waitForExistence(timeout: 5))
