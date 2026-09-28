@@ -35,9 +35,9 @@ enum SamplerFacingArrow {
     private static let headLengthShare: Float = 0.35
     private static let headWidthFactor: Float = 2.6
     private static let thickness: Float = 0.004
-    private static let outlineWidth: Float = 0.018
+    private static let outlineWidth: Float = 0.03
     private static let lift = RenderStyle.aboveSurfaceMeters
-    private static let wordHeight: Float = 0.12
+    private static let wordHeight: Float = 0.16
 
     /// The point in the middle of the arrow, in the rig's coordinates, for tests that read its pixels.
     static func middle(start: Float, surfaceY: Float, style: Style) -> SIMD3<Float> {
