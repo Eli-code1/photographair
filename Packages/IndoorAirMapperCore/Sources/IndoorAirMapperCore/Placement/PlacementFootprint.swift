@@ -54,6 +54,15 @@ struct PlacementFootprint: Sendable {
             .max()
     }
 
+    /// Horizontal distance to every edge of the deepest polygon that contains the point. Empty when outside.
+    func edgeDistances(_ point: SIMD2<Float>) -> [Float] {
+        let containing = polygons.filter { Self.contains(point, polygon: $0) }
+        let perPolygon = containing.map { polygon in
+            polygon.indices.map { Self.segmentDistance(point, polygon[$0], polygon[($0 + 1) % polygon.count]) }
+        }
+        return perPolygon.max { ($0.min() ?? 0) < ($1.min() ?? 0) } ?? []
+    }
+
     /// Area weighted centroid of all polygons.
     var centroid: SIMD2<Float> {
         var weighted = SIMD2<Float>(0, 0)

@@ -1,0 +1,240 @@
+import Foundation
+import simd
+
+/// A suggested sampler spot from the written guidance. It is advice: never saved as an annotation by itself.
+public struct PlacementGuidanceSuggestion: Codable, Equatable, Sendable, Identifiable {
+    /// Deterministic from the room and the position.
+    public var id: UUID
+    /// "Best spot", "Best available spot", or "Also good".
+    public var label: String
+    /// Where the sampler's base would stand, world meters. The ghost marker goes here.
+    public var basePosition: CodableVector3
+    public var intakePosition: CodableVector3
+    /// Nil for a floor spot on a stand.
+    public var supportingObjectID: UUID?
+    /// "floor" or "top of F1 table".
+    public var surface: String
+    public var baseHeightAboveFloorMeters: Double
+    public var intakeHeightAboveFloorMeters: Double
+    /// True for a floor spot: the stand must hold the intake at `intakeHeightAboveFloorMeters`.
+    public var needsStand: Bool
+    /// One sentence built from the measured facts of the spot's strongest principles.
+    public var sentence: String
+    /// Every principle with its measured value, mark, and sentence, for "Why here?".
+    public var whyHere: [PlacementPrincipleCheck]
+    /// Principles marked weak for this spot, in principle order.
+    public var weaknesses: [PlacementPrinciple]
+    /// Rules that were relaxed to find any spot, in the order they were relaxed.
+    public var relaxedPrinciples: [PlacementPrinciple]
+}
+
+public struct PlacementGuidanceResult: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var roomID: UUID
+    public var guidanceName: String
+    public var guidanceVersion: Int
+    /// Best first, at most `maximumSuggestions`.
+    public var suggestions: [PlacementGuidanceSuggestion]
+    /// Rules relaxed for this room, in the order they were relaxed. Empty when none was.
+    public var relaxedPrinciples: [PlacementPrinciple]
+    /// What the room lacked, in plain sentences.
+    public var notKnown: [String]
+    public var summary: String
+    /// The fixed note shown under every suggestion.
+    public var note: String
+    public var generatedAt: Date
+}
+
+/// What is recorded with a suggestion that the user accepted (kept in `AnnotationProvenance.suggestion`).
+public struct PlacementSuggestionRecord: Codable, Hashable, Sendable {
+    public var guidanceName: String
+    public var guidanceVersion: Int
+    /// Principle numbers that were relaxed for this suggestion.
+    public var relaxedPrinciples: [Int]
+    /// Always true: the app suggested the position and the user confirmed it.
+    public var suggestedByAppConfirmedByUser: Bool
+
+    public init(guidanceName: String, guidanceVersion: Int, relaxedPrinciples: [Int], suggestedByAppConfirmedByUser: Bool = true) {
+        self.guidanceName = guidanceName
+        self.guidanceVersion = guidanceVersion
+        self.relaxedPrinciples = relaxedPrinciples
+        self.suggestedByAppConfirmedByUser = suggestedByAppConfirmedByUser
+    }
+}
+
+/// Applies the written placement guidance to a scanned room: candidate spots, a height for each, removal, relaxation,
+/// ranking, and three picks that are apart. Deterministic: the same room always gives the same suggestions.
+public enum PlacementGuidanceAdvisor {
+    public static let note = "A suggestion from general practice for room air sampling. It is not a measurement and not proven for every room. You decide."
+    public static let noVentsSentence = "No vents are marked in this room, so the air supply was not considered. Mark the vents for a better suggestion."
+
+    public static func advise(
+        roomID: UUID,
+        geometry: RoomGeometry?,
+        annotations: RoomAnnotations,
+        samplerKind: String?,
+        standHeightRange: PlacementHeightRange? = nil,
+        guidance g: PlacementGuidance = .generalGuidance,
+        now: Date
+    ) -> PlacementGuidanceResult {
+        func result(_ suggestions: [PlacementGuidanceSuggestion], relaxed: [PlacementPrinciple], notKnown: [String], summary: String) -> PlacementGuidanceResult {
+            PlacementGuidanceResult(
+                schemaVersion: SchemaVersion.current, roomID: roomID, guidanceName: g.name, guidanceVersion: g.version,
+                suggestions: suggestions, relaxedPrinciples: relaxed, notKnown: notKnown, summary: summary, note: note, generatedAt: now
+            )
+        }
+        guard let room = PlacementGeometry(geometry: geometry, annotations: annotations) else {
+            return result([], relaxed: [], notKnown: [], summary: PlacementGuidanceText.scanFirst)
+        }
+        let sampler = SamplerDimensions.entry(for: samplerKind)
+        let footprint = PlacementSamplerFootprint.forKind(samplerKind)
+        let spots = PlacementCandidateGenerator
+            .allCandidates(in: room, footprint: footprint, floorClearanceRadius: Float(g.standFootprintDiameterMeters / 2))
+            .compactMap { PlacementGuidanceMeasure.spot(for: $0, in: room, sampler: sampler, standHeightRange: standHeightRange, guidance: g) }
+        // Marks only: the sentences are built for the picked spots below.
+        let evaluated = spots.map { (spot: $0, checks: PlacementGuidanceMeasure.checks(for: $0, in: room, sampler: sampler, guidance: g, text: false)) }
+        let notKnown = notKnownSentences(room: room, sampler: sampler)
+
+        let relaxation = relax(evaluated.map(\.checks), order: g.relaxationOrder)
+        let relaxed = relaxation.relaxed
+        let kept = relaxation.kept.map { evaluated[$0] }
+        guard !kept.isEmpty else {
+            return result([], relaxed: [], notKnown: notKnown, summary: spots.isEmpty ? PlacementGuidanceText.noSpotFits : PlacementGuidanceText.noSpotAfterRelaxing)
+        }
+        let ranked = kept
+            .map { entry in (entry.spot, entry.checks.map { relax($0, relaxed: relaxed, g) }) }
+            .map { (spot: $0.0, checks: $0.1, rank: rankValue($0.1, g)) }
+            .sorted { lhs, rhs in
+                lhs.rank != rhs.rank ? lhs.rank > rhs.rank : PlacementCandidateGenerator.isBefore(lhs.spot.basePosition, rhs.spot.basePosition)
+            }
+        var picked: [(spot: PlacementGuidanceSpot, checks: [PlacementPrincipleCheck])] = []
+        let spacing = Float(g.minimumSpacingBetweenSuggestionsMeters)
+        for entry in ranked where picked.count < g.maximumSuggestions {
+            if picked.allSatisfy({ simd_distance($0.spot.basePosition, entry.spot.basePosition) >= spacing }) {
+                picked.append((entry.spot, entry.checks))
+            }
+        }
+        let suggestions = picked.enumerated().map { index, entry in
+            let described = PlacementGuidanceMeasure.checks(for: entry.spot, in: room, sampler: sampler, guidance: g).map { relax($0, relaxed: relaxed, g) }
+            return suggestion(entry.spot, described, index: index, roomID: roomID, relaxed: relaxed, g)
+        }
+        return result(suggestions, relaxed: relaxed, notKnown: notKnown, summary: PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed))
+    }
+
+    /// The provenance of a sampler the user placed by accepting `suggestion`.
+    public static func provenance(accepting suggestion: PlacementGuidanceSuggestion, from result: PlacementGuidanceResult) -> AnnotationProvenance {
+        AnnotationProvenance(
+            placementMethod: .manualEntry,
+            classificationMethod: .userEntered,
+            detectionMethod: .notApplicable,
+            estimated: true,
+            suggestion: PlacementSuggestionRecord(
+                guidanceName: result.guidanceName, guidanceVersion: result.guidanceVersion,
+                relaxedPrinciples: suggestion.relaxedPrinciples.map(\.rawValue)
+            )
+        )
+    }
+
+    /// Step 3: remove spots that break a "not suggested" rule. If none is left, relax the rules in `order`, one more
+    /// each time (cumulative), until some spot is left. Principles outside `order` are never relaxed. Returns the
+    /// indices of the spots kept and the rules relaxed; `relaxed` is empty when nothing had to be relaxed or when even
+    /// relaxing every rule in the order left no spot.
+    static func relax(_ checksPerSpot: [[PlacementPrincipleCheck]], order: [Int]) -> (kept: [Int], relaxed: [PlacementPrinciple]) {
+        func allowed(_ relaxed: [PlacementPrinciple]) -> [Int] {
+            checksPerSpot.indices.filter { index in
+                checksPerSpot[index].allSatisfy { $0.mark != .notSuggested || relaxed.contains($0.principle) }
+            }
+        }
+        var relaxed: [PlacementPrinciple] = []
+        var kept = allowed(relaxed)
+        var steps = order.compactMap(PlacementPrinciple.init(rawValue:))[...]
+        while kept.isEmpty, let next = steps.popFirst() {
+            relaxed.append(next)
+            kept = allowed(relaxed)
+        }
+        return kept.isEmpty ? ([], []) : (kept, relaxed)
+    }
+
+    /// A relaxed rule's "not suggested" becomes a weakness, and its sentence says so.
+    private static func relax(_ check: PlacementPrincipleCheck, relaxed: [PlacementPrinciple], _ g: PlacementGuidance) -> PlacementPrincipleCheck {
+        guard check.mark == .notSuggested, relaxed.contains(check.principle) else { return check }
+        var changed = check
+        changed.mark = .weak
+        changed.credit = g.weakCredit
+        changed.sentence += " This rule was relaxed because no spot in the room met it."
+        return changed
+    }
+
+    /// Internal ranking value. Never encoded, logged, or shown. Principles marked "not known" are left out of both
+    /// sides, so they neither help nor hurt.
+    static func rankValue(_ checks: [PlacementPrincipleCheck], _ g: PlacementGuidance) -> Double {
+        var earned = 0.0
+        var total = 0.0
+        for check in checks where check.mark != .notKnown {
+            let weight = g.weights.weight(of: check.principle)
+            earned += weight * check.credit
+            total += weight
+        }
+        return total > 0 ? earned / total : 0
+    }
+
+    private static func suggestion(
+        _ spot: PlacementGuidanceSpot,
+        _ checks: [PlacementPrincipleCheck],
+        index: Int,
+        roomID: UUID,
+        relaxed: [PlacementPrinciple],
+        _ g: PlacementGuidance
+    ) -> PlacementGuidanceSuggestion {
+        let weaknesses = checks.filter { $0.mark == .weak }.map(\.principle)
+        let label: String
+        if index == 0 {
+            label = weaknesses.count > g.bestAvailableAboveWeaknessCount ? "Best available spot" : "Best spot"
+        } else {
+            label = "Also good"
+        }
+        let surface = spot.candidate.supportingObject.map { "top of \($0.label) \($0.object.category.lowercased())" } ?? "floor"
+        return PlacementGuidanceSuggestion(
+            id: SamplerPlacementAdvisor.deterministicID(roomID: roomID, position: spot.basePosition),
+            label: label,
+            basePosition: CodableVector3(spot.basePosition),
+            intakePosition: CodableVector3(spot.intakePosition),
+            supportingObjectID: spot.candidate.supportingObject?.object.id,
+            surface: surface,
+            baseHeightAboveFloorMeters: PlacementFactsBuilder.rounded(spot.baseHeightAboveFloorMeters),
+            intakeHeightAboveFloorMeters: PlacementFactsBuilder.rounded(spot.intakeHeightAboveFloorMeters),
+            needsStand: spot.onStand,
+            sentence: PlacementGuidanceText.sentence(checks: checks, bestAvailable: label == "Best available spot", g),
+            whyHere: checks,
+            weaknesses: weaknesses,
+            relaxedPrinciples: relaxed
+        )
+    }
+
+    private static func notKnownSentences(room: PlacementGeometry, sampler: SamplerDimensions.Entry?) -> [String] {
+        var sentences: [String] = []
+        if room.vents.isEmpty {
+            sentences.append(noVentsSentence)
+        } else {
+            if !room.vents.contains(where: { $0.type == .supply }) {
+                sentences.append("No supply vent is marked, so the supply air stream was not considered.")
+            }
+            if !room.vents.contains(where: { $0.type == .returnAir || $0.type == .exhaust }) {
+                sentences.append("No return or exhaust is marked, so the way air leaves the room was not considered.")
+            }
+            for vent in room.vents where vent.type == .supply && vent.knownDischargeDirections.isEmpty {
+                sentences.append("The discharge direction of supply vent \(vent.label) is not set, so its air stream was judged by distance only.")
+            }
+        }
+        if room.seats.isEmpty {
+            sentences.append("No seats were found in the scan, so the distance to people was not considered.")
+        }
+        if room.openings.isEmpty {
+            sentences.append("No doors or windows were found in the scan, so drafts from them were not considered.")
+        }
+        if sampler == nil {
+            sentences.append("The sampler type is not known, so only floor spots on a stand are suggested.")
+        }
+        return sentences
+    }
+}

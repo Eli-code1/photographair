@@ -1,0 +1,173 @@
+# Sampler placement guidance, version 1 ("generalGuidance")
+
+Written by the controller on 2026-09-27 at the owner's request: "I want you to please
+generate your OWN recommendations. The lungfish ones might not have been that good. Generate
+your OWN general guidance in such a way that the guide will give something that can kinda be
+placed in the right place."
+
+This replaces the owner's earlier instruction of the same day to use no built-in guidance.
+That earlier design (facts only, the on-device model decides) was built and tried. The
+model's first real answer chose the top of a cabinet at 1.80 m and gave drawbacks as reasons.
+The owner saw that answer and then asked for this guidance.
+
+## What this guidance is and is not
+
+- It is general practice for sampling the air of an occupied room, put into rules a program
+  can apply to a scanned room. It draws on published practice for indoor air measurements
+  (the breathing zone idea used in ventilation standards, the siting rules of large building
+  air studies, and general rules for where to put an indoor air monitor) and on plain
+  physical reasoning about how air moves in a room.
+- It does NOT use the lab's own manual as a source.
+- It is NOT proven for pathogen detection. No study known to the controller compares how well
+  a sampler detects pathogens at different spots in the same room. So this guidance aims at a
+  spot that samples well-mixed room air near where people breathe, which is the reasonable
+  goal, not a measured optimum.
+- Every number below is a choice, marked with how sure it is. All numbers live in ONE table in
+  code so they can be changed without touching the logic, and the version is recorded with
+  every suggestion.
+
+## The goal in one sentence
+
+Put the sampler's air intake where it draws in air that has mixed through the room and that
+people in the room breathe, away from places where one air stream dominates.
+
+## The principles
+
+Each principle has: what it says, why, the numbers, and how sure the numbers are.
+
+### 1. Breathing height
+The intake should be at the height where people in the room breathe.
+- Why: particles people breathe out start at mouth height, and the air they breathe in is
+  taken at mouth height.
+- Preferred: intake 1.0 to 1.5 m above the floor. Best value when a height can be chosen
+  freely (a tripod): 1.2 m, between a seated head (about 1.1 m) and a standing head
+  (about 1.5 to 1.7 m).
+- Acceptable: 0.7 to 1.8 m. Outside this range: not suggested.
+- Sure: high that breathing height is right. Medium for the exact limits.
+
+### 2. Out of the supply air stream
+The sampler should not stand in the air stream coming out of a supply vent.
+- Why: supply air is fresh or filtered air that has not mixed with room air yet. Sampling it
+  dilutes what the room's people add to the air.
+- Not suggested: closer than 1.0 m to a supply vent.
+- Preferred: 2.0 m or more from every supply vent. Between 1.0 and 2.0 m counts as a weakness.
+- Extra: when a vent's discharge direction is known and points at the spot (within 30
+  degrees) with nothing in between, the spot counts as in the stream up to 3.0 m.
+- Sure: high for the idea. Medium for the distances.
+
+### 3. On the way to the return, but not at the grille
+Spots on the side of the room where air leaves (return or exhaust) are better than spots on
+the side where air enters.
+- Why: air on its way out has passed through the room and mixed. Right at the grille the air
+  moves fast and comes mostly from close by.
+- Preferred: nearer to a return or exhaust than to the nearest supply, and at least 1.0 m
+  from the return or exhaust grille.
+- Closer than 0.5 m to a return or exhaust grille: a weakness, not a rejection.
+- When the room has no marked return or exhaust: this principle is skipped.
+- Sure: medium.
+
+### 4. Near people, not on top of them
+The sampler should stand in or next to the part of the room people use, with some distance
+to the nearest person.
+- Why: it should sample what the group breathes. Very close to one seat it samples mostly
+  one person and is in the way.
+- Preferred: 1.0 to 3.0 m from the nearest seat. Closer than 0.6 m: not suggested (in the
+  way). Farther than 4.0 m from every seat: a weakness.
+- When the scan found no seats: the middle of the floor stands in for where people are.
+- Sure: medium for the idea. Low for the numbers.
+
+### 5. Away from doors and windows that open
+- Why: a door brings in air from the corridor and makes drafts each time it opens. An open
+  window brings in outdoor air. People also walk through doors and bump things.
+- Not suggested: closer than 1.0 m to a door or an opening. Preferred: 2.0 m or more.
+- Windows: preferred 1.0 m or more. Closer is a weakness, not a rejection (many windows do
+  not open).
+- Sure: high for doors. Medium for windows.
+
+### 6. Away from walls and corners
+- Why: air along walls and in corners moves differently from air in the room (slow air in
+  corners, air sliding down walls), and a wall close to the device can block its intake or
+  send its own outflow back in.
+- Preferred: intake 0.5 m or more from every wall. Closer than 0.3 m: not suggested, unless
+  the device hangs on that wall on purpose (then it faces into the room and only principle
+  2, 3 and 5 apply to that wall).
+- Corners: within 1.0 m of two walls at once is a weakness.
+- Sure: medium.
+
+### 7. Free air around the intake
+- Why: a blocked intake samples the air of a pocket, not of the room.
+- Not suggested: anything within 0.3 m in front of the intake, or a shelf or tabletop less
+  than 0.3 m above the device.
+- Sure: high.
+
+### 8. Away from things that make particles, heat, or their own air stream
+- Why: they add particles or air movement that are not the room's air.
+- Preferred: 1.0 m or more from a stove, oven, refrigerator, dishwasher, washer or dryer,
+  fireplace, and from another sampler (so one does not sample the other's outflow).
+  Closer is a weakness.
+- Two samplers in one room: the second one is suggested at least 2.0 m from the first, so
+  they cover different parts of the room.
+- Sure: medium.
+
+### 9. Stable and reachable
+- Why: the cartridge or filter is changed by hand, and the device must not fall.
+- The spot must be a level surface where the device's footprint fits, or a floor spot with
+  room for a stand (a circle of 0.6 m diameter for the tripod's feet).
+- The intake is not suggested above 1.8 m (not reachable).
+- Power outlets are not in the scan, so the app cannot check them. The text reminds the user.
+- Sure: high.
+
+### 10. Rather central than at the edge
+- Why: when nothing else decides, the middle of the used part of the room is the safer
+  choice for mixed air.
+- A small preference for spots nearer to the middle of the floor. It only breaks ties.
+- Sure: low.
+
+## How a suggestion is made
+
+1. Candidate spots: level furniture tops where the device fits, and floor spots with room for
+   a stand, on a grid across the room (this part exists already).
+2. For each floor spot the height is chosen by principle 1. The owner's stands reach any
+   height ("Tripod can be as low or high as we want here basically"), so the only limits are
+   the floor and the ceiling: the proposed intake height on a stand is 1.2 m, or lower when
+   the ceiling does not allow it. `standHeightRange` stays as a setting with no limit by
+   default. For a furniture top the height is the top plus the
+   device's own intake height.
+3. Spots that break a "not suggested" rule are removed. If that removes every spot, the rules
+   are relaxed in this order, and the suggestion says which one was relaxed: 6, 4, 5, 2.
+   Principles 1, 7, 9 are never relaxed.
+4. The remaining spots are ranked by how well they meet the preferences. Weights, out of 100:
+   breathing height 20, out of the supply stream 20, near people 20, toward the return 10,
+   doors and windows 10, walls and corners 10, other sources and samplers 5, central 5.
+   The ranking number is internal. It is NEVER shown, exported as a score, or turned into a
+   percent.
+5. The best spot and up to two more that are at least 1.5 m away from it and from each other
+   are returned: "Best spot", "Also good", "Also good".
+6. If the best spot has more than two weaknesses, the headline is "Best available spot" and
+   the weaknesses are named first.
+
+## What the user sees
+
+Simple, with the details one tap away:
+- On the room model: up to three ghost samplers, labeled "Best spot" and "Also good".
+- For each: one sentence, built from the measured facts, for example:
+  "At breathing height, 2.6 m from the supply vent and out of its air stream, 1.4 m from the
+  nearest seat."
+- "Why here?" opens the list: every principle with the measured value for this spot and a
+  plain mark: fits, weak, or not known.
+- What was not known is said plainly: "No vents are marked in this room, so the air supply
+  was not considered. Mark the vents for a better suggestion."
+- A fixed note under every suggestion: "A suggestion from general practice for room air
+  sampling. It is not a measurement and not proven for every room. You decide."
+- "About this guidance" shows this document's principles in short form and the version.
+
+## What is recorded
+
+With every suggestion that the user accepts: the guidance name and version
+("generalGuidance", 1), which rule was relaxed if any, and that the position was suggested by
+the app and confirmed by the user. The ranking number is not recorded.
+
+## The on-device model
+
+It no longer decides anything. The test screen under Settings > Diagnostics stays, so its
+answers can be compared with the guidance. It is not shown in the normal screens.

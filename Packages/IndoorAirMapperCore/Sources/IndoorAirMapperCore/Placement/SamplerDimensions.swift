@@ -11,6 +11,8 @@ public enum SamplerDimensions {
         public var depthMeters: Double
         /// Nil when it was not measured.
         public var heightMeters: Double?
+        /// Height of the air intake above the device's base, as given by the controller for the guidance.
+        public var intakeHeightAboveBaseMeters: Double?
         public var source: String
     }
 
@@ -18,10 +20,12 @@ public enum SamplerDimensions {
     /// ruled is the one to use.
     public static let aerosolSense = Entry(
         samplerType: "AerosolSense", widthMeters: 0.356, depthMeters: 0.330, heightMeters: 0.368,
+        intakeHeightAboveBaseMeters: 0.368,
         source: "Task 17 sampler catalog (overall size of the AerosolSense model)"
     )
     public static let apollo = Entry(
         samplerType: "Apollo", widthMeters: 0.1105, depthMeters: 0.0635, heightMeters: 0.119,
+        intakeHeightAboveBaseMeters: 0.0595,
         source: "Caliper measurement by the owner, 2026-09-27"
     )
 

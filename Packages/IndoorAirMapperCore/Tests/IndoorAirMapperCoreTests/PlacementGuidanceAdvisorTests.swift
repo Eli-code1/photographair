@@ -1,0 +1,223 @@
+import XCTest
+import simd
+@testable import IndoorAirMapperCore
+
+final class PlacementGuidanceAdvisorTests: XCTestCase {
+    private let date = PlacementTestRooms.date
+    private let g = PlacementGuidance.generalGuidance
+
+    private func advise(_ geometry: RoomGeometry?, hvac: [HVACAnnotation] = [], samplers: [SamplerAnnotation] = [], kind: String? = "Apollo") -> PlacementGuidanceResult {
+        let roomID = PlacementTestRooms.roomID
+        return PlacementGuidanceAdvisor.advise(
+            roomID: roomID, geometry: geometry, annotations: RoomAnnotations(roomID: roomID, samplers: samplers, hvac: hvac),
+            samplerKind: kind, now: date
+        )
+    }
+
+    private func check(_ suggestion: PlacementGuidanceSuggestion, _ principle: PlacementPrinciple) throws -> PlacementPrincipleCheck {
+        try XCTUnwrap(suggestion.whyHere.first { $0.principle == principle })
+    }
+
+    private func sampler(at position: SIMD3<Float>) throws -> SamplerAnnotation {
+        SamplerAnnotation(
+            samplerID: "S-1", samplerType: "Apollo", transform: try SpatialTransform(translation: position), createdAt: date, updatedAt: date,
+            provenance: AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        )
+    }
+
+    func testDemoClassroomGivesThreeSpacedRepeatableSuggestions() throws {
+        let bundle = DemoClassroom.make(now: date)
+        func run() -> PlacementGuidanceResult {
+            PlacementGuidanceAdvisor.advise(roomID: bundle.room.id, geometry: bundle.geometry, annotations: bundle.annotations, samplerKind: "AerosolSense", now: date)
+        }
+        let result = run()
+        XCTAssertEqual(result, run())
+        XCTAssertEqual(result.guidanceName, "generalGuidance")
+        XCTAssertEqual(result.guidanceVersion, 1)
+        XCTAssertEqual(result.suggestions.count, 3)
+        XCTAssertTrue(["Best spot", "Best available spot"].contains(result.suggestions[0].label))
+        XCTAssertEqual(result.suggestions.dropFirst().map(\.label), ["Also good", "Also good"])
+        for (index, first) in result.suggestions.enumerated() {
+            XCTAssertFalse(first.whyHere.contains { $0.mark == .notSuggested })
+            XCTAssertEqual(first.whyHere.count, 10)
+            for second in result.suggestions.dropFirst(index + 1) {
+                XCTAssertGreaterThanOrEqual(simd_distance(first.basePosition.simd, second.basePosition.simd), Float(g.minimumSpacingBetweenSuggestionsMeters))
+            }
+            for placed in bundle.annotations.samplers {
+                XCTAssertGreaterThanOrEqual(simd_distance(first.intakePosition.simd, placed.transform.position), Float(g.otherSamplerMinimumMeters))
+            }
+        }
+    }
+
+    func testFloorSpotsProposeTheBestHeightOnAStand() throws {
+        let result = advise(try AirflowTestRooms.standardRoom())
+        let first = try XCTUnwrap(result.suggestions.first)
+        XCTAssertTrue(first.needsStand)
+        XCTAssertEqual(first.intakeHeightAboveFloorMeters, g.bestIntakeHeightMeters, accuracy: 1e-6)
+        XCTAssertEqual(first.baseHeightAboveFloorMeters, PlacementFactsBuilder.rounded(g.bestIntakeHeightMeters - 0.0595), accuracy: 1e-6)
+        XCTAssertEqual(first.basePosition.y, Float(first.baseHeightAboveFloorMeters), accuracy: 1e-3)
+    }
+
+    func testALowCeilingLowersTheStand() throws {
+        let low = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 6, length: 6, height: 1.1), capturedAt: date)
+        let first = try XCTUnwrap(advise(low, kind: "AerosolSense").suggestions.first)
+        // The AerosolSense is 0.368 m tall and its intake is at its top: the top must stay under the 1.1 m ceiling.
+        XCTAssertEqual(first.intakeHeightAboveFloorMeters, 1.1, accuracy: 0.011)
+    }
+
+    func testTableSpotHeightDependsOnTheSampler() throws {
+        let table = try AirflowTestRooms.object("table", center: SIMD3(0, 0.375, 0), size: SIMD3(1.6, 0.75, 0.8))
+        let room = try XCTUnwrap(PlacementGeometry(geometry: try AirflowTestRooms.standardRoom(objects: [table]), annotations: RoomAnnotations(roomID: UUID())))
+        let candidate = try XCTUnwrap(PlacementCandidateGenerator.allCandidates(in: room, footprint: .forKind("Apollo")).first { $0.supportingObject != nil })
+        let apollo = try XCTUnwrap(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: SamplerDimensions.apollo, standHeightRange: nil, guidance: g))
+        let aerosol = try XCTUnwrap(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: SamplerDimensions.aerosolSense, standHeightRange: nil, guidance: g))
+        XCTAssertEqual(apollo.intakeHeightAboveFloorMeters, 0.75 + 0.0595, accuracy: 1e-5)
+        XCTAssertEqual(aerosol.intakeHeightAboveFloorMeters, 0.75 + 0.368, accuracy: 1e-5)
+        XCTAssertFalse(apollo.onStand)
+        XCTAssertNil(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: nil, standHeightRange: nil, guidance: g), "unknown type on a top")
+    }
+
+    func testTinyRoomRelaxesTheWallRuleFirstAndSaysSo() throws {
+        // 0.5 m wide: too narrow for a stand's feet, so only the table top is left, and it is within 0.3 m of a wall.
+        let table = try AirflowTestRooms.object("table", center: SIMD3(0, 0.375, 0), size: SIMD3(0.45, 0.75, 0.6))
+        let geometry = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 0.5, length: 1.5, height: 2.5), objects: [table], capturedAt: date)
+        let result = advise(geometry)
+        XCTAssertEqual(result.relaxedPrinciples, [.wallsAndCorners])
+        let first = try XCTUnwrap(result.suggestions.first)
+        XCTAssertEqual(first.relaxedPrinciples, [.wallsAndCorners])
+        XCTAssertTrue(try check(first, .wallsAndCorners).sentence.contains("relaxed"))
+        XCTAssertEqual(try check(first, .wallsAndCorners).mark, .weak)
+        XCTAssertTrue(result.summary.contains("walls and corners was relaxed"), result.summary)
+    }
+
+    func testRelaxationFollowsTheOrderSixFourFiveTwo() {
+        func checks(_ broken: [PlacementPrinciple]) -> [PlacementPrincipleCheck] {
+            PlacementPrinciple.allCases.map { PlacementPrincipleCheck($0, broken.contains($0) ? .notSuggested : .fits, meters: nil, sentence: "x.", credit: 1) }
+        }
+        let order = g.relaxationOrder
+        XCTAssertEqual(order, [6, 4, 5, 2])
+        // A breaks 4 and 5, B breaks 2: relaxing 6, then 4, is not enough; 5 brings A back before 2 is ever relaxed.
+        let a = PlacementGuidanceAdvisor.relax([checks([.nearPeople, .doorsAndWindows]), checks([.supplyStream])], order: order)
+        XCTAssertEqual(a.kept, [0])
+        XCTAssertEqual(a.relaxed, [.wallsAndCorners, .nearPeople, .doorsAndWindows])
+        // Nothing broken: nothing relaxed.
+        let b = PlacementGuidanceAdvisor.relax([checks([]), checks([.wallsAndCorners])], order: order)
+        XCTAssertEqual(b.kept, [0])
+        XCTAssertEqual(b.relaxed, [])
+        // Principles 1, 7 and 9 are never relaxed.
+        for never in [PlacementPrinciple.breathingHeight, .freeAir, .stableAndReachable] {
+            let c = PlacementGuidanceAdvisor.relax([checks([never, .wallsAndCorners])], order: order)
+            XCTAssertEqual(c.kept, [])
+            XCTAssertEqual(c.relaxed, [])
+        }
+    }
+
+    func testRoomsWithoutVentsOrSeatsSayWhatWasNotKnown() throws {
+        let noVents = advise(try AirflowTestRooms.standardRoom(objects: [try AirflowTestRooms.object("chair", center: SIMD3(1, 0.45, 1), size: SIMD3(0.5, 0.9, 0.5))]))
+        XCTAssertTrue(noVents.notKnown.contains(PlacementGuidanceAdvisor.noVentsSentence))
+        XCTAssertEqual(PlacementGuidanceAdvisor.noVentsSentence, "No vents are marked in this room, so the air supply was not considered. Mark the vents for a better suggestion.")
+        let first = try XCTUnwrap(noVents.suggestions.first)
+        XCTAssertEqual(try check(first, .supplyStream).mark, .notKnown)
+        XCTAssertEqual(try check(first, .towardReturn).mark, .notKnown)
+        XCTAssertNotEqual(try check(first, .nearPeople).mark, .notKnown)
+
+        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-3, 3, 0), pattern: .downward)
+        let noSeats = advise(try AirflowTestRooms.standardRoom(), hvac: [supply])
+        XCTAssertTrue(noSeats.notKnown.contains { $0.hasPrefix("No seats were found") })
+        XCTAssertFalse(noSeats.notKnown.contains(PlacementGuidanceAdvisor.noVentsSentence))
+        XCTAssertEqual(try check(try XCTUnwrap(noSeats.suggestions.first), .nearPeople).mark, .notKnown)
+
+        let neither = advise(try AirflowTestRooms.standardRoom())
+        XCTAssertTrue(neither.notKnown.contains(PlacementGuidanceAdvisor.noVentsSentence))
+        XCTAssertTrue(neither.notKnown.contains { $0.hasPrefix("No seats were found") })
+        XCTAssertFalse(neither.suggestions.isEmpty)
+    }
+
+    func testSupplyPointingAtASpotRemovesItUnlessSomethingIsInBetween() throws {
+        // A wall supply at 1.2 m throwing along +X; the spot is 2.5 m away on that line.
+        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.9, 1.2, 0), pattern: .linear, direction: SIMD3(1, 0, 0), surfaceNormal: SIMD3(1, 0, 0))
+        let spotPoint = SIMD3<Float>(-1.4, 0, 0)
+        func supplyCheck(objects: [RoomObject]) throws -> PlacementPrincipleCheck {
+            let geometry = try AirflowTestRooms.standardRoom(objects: objects)
+            let room = try XCTUnwrap(PlacementGeometry(geometry: geometry, annotations: RoomAnnotations(roomID: UUID(), hvac: [supply])))
+            let candidate = PlacementCandidate(position: spotPoint, surfaceHeightAboveFloorMeters: 0, supportingObject: nil)
+            let spot = try XCTUnwrap(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: SamplerDimensions.apollo, standHeightRange: nil, guidance: g))
+            let checks = PlacementGuidanceMeasure.checks(for: spot, in: room, sampler: SamplerDimensions.apollo, guidance: g)
+            return try XCTUnwrap(checks.first { $0.principle == .supplyStream })
+        }
+        let open = try supplyCheck(objects: [])
+        XCTAssertEqual(open.mark, .notSuggested)
+        XCTAssertTrue(open.sentence.contains("air stream"), open.sentence)
+        let screen = try AirflowTestRooms.object("storage", center: SIMD3(-2.6, 0.9, 0), size: SIMD3(0.4, 1.8, 1.0))
+        XCTAssertEqual(try supplyCheck(objects: [screen]).mark, .fits)
+    }
+
+    func testASecondSamplerKeepsItsDistanceFromTheFirst() throws {
+        let placed = try sampler(at: SIMD3(0, 1.2, 0))
+        let result = advise(try AirflowTestRooms.standardRoom(), samplers: [placed])
+        XCTAssertFalse(result.suggestions.isEmpty)
+        for suggestion in result.suggestions {
+            XCTAssertGreaterThanOrEqual(simd_distance(suggestion.intakePosition.simd, SIMD3(0, 1.2, 0)), Float(g.otherSamplerMinimumMeters))
+        }
+    }
+
+    func testNoGeometryAsksForAScan() {
+        let result = advise(nil)
+        XCTAssertTrue(result.suggestions.isEmpty)
+        XCTAssertEqual(result.summary, "Scan the room first to get suggested placements.")
+    }
+
+    func testNoScoreOrPercentAnywhere() throws {
+        let bundle = DemoClassroom.make(now: date)
+        let result = PlacementGuidanceAdvisor.advise(roomID: bundle.room.id, geometry: bundle.geometry, annotations: bundle.annotations, samplerKind: "Apollo", now: date)
+        let json = String(decoding: try JSONCoding.encoder().encode(result), as: UTF8.self)
+        for text in [json, result.summary, result.note] + result.notKnown + result.suggestions.flatMap({ [$0.sentence] + $0.whyHere.map(\.sentence) }) {
+            XCTAssertFalse(text.contains("%"), text)
+            XCTAssertFalse(text.lowercased().contains("score"), text)
+            XCTAssertFalse(text.lowercased().contains("credit"), text)
+            XCTAssertFalse(text.lowercased().contains("rank"), text)
+            XCTAssertFalse(text.contains("\u{2014}"), text)
+        }
+        XCTAssertEqual(result.note, "A suggestion from general practice for room air sampling. It is not a measurement and not proven for every room. You decide.")
+    }
+
+    func testTheSentenceIsBuiltFromMeasuredFacts() throws {
+        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-3, 3, -2), pattern: .downward)
+        let chair = try AirflowTestRooms.object("chair", center: SIMD3(1.5, 0.45, 1.5), size: SIMD3(0.5, 0.9, 0.5))
+        let result = advise(try AirflowTestRooms.standardRoom(objects: [chair]), hvac: [supply])
+        let first = try XCTUnwrap(result.suggestions.first)
+        XCTAssertTrue(first.sentence.hasPrefix("At breathing height"), first.sentence)
+        let supplyMeters = try XCTUnwrap(try check(first, .supplyStream).measuredMeters)
+        XCTAssertTrue(first.sentence.contains("\(PlacementGuidanceText.meters(supplyMeters)) m from the supply vent"), first.sentence)
+    }
+
+    func testAcceptedSuggestionProvenanceAndOldFilesStillDecode() throws {
+        let result = advise(try AirflowTestRooms.standardRoom())
+        let first = try XCTUnwrap(result.suggestions.first)
+        let provenance = PlacementGuidanceAdvisor.provenance(accepting: first, from: result)
+        XCTAssertEqual(provenance.placementMethod, .manualEntry)
+        XCTAssertEqual(provenance.suggestion, PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 1, relaxedPrinciples: []))
+        let decoded = try JSONCoding.decoder().decode(AnnotationProvenance.self, from: try JSONCoding.encoder().encode(provenance))
+        XCTAssertEqual(decoded, provenance)
+        let old = #"{"placementMethod":"lidarRaycast","classificationMethod":"userEntered","detectionMethod":"manual","estimated":false,"trackingQualityAtPlacement":"normal"}"#
+        XCTAssertNil(try JSONCoding.decoder().decode(AnnotationProvenance.self, from: Data(old.utf8)).suggestion)
+    }
+
+    func testLargeRoomIsFast() throws {
+        var objects: [RoomObject] = []
+        for index in 0..<30 {
+            let category = index.isMultiple(of: 3) ? "chair" : (index.isMultiple(of: 2) ? "storage" : "table")
+            objects.append(try AirflowTestRooms.object(category, center: SIMD3(Float(index % 6) * 3 - 7.5, 0.375, Float(index / 6) * 3.5 - 7), size: SIMD3(1.2, 0.75, 0.7)))
+        }
+        let geometry = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 20, length: 20, height: 3), objects: objects, capturedAt: date)
+        let hvac = [
+            try AirflowTestRooms.vent(.supply, at: SIMD3(-5, 3, -5), pattern: .fourWay),
+            try AirflowTestRooms.vent(.supply, at: SIMD3(5, 3, 5), pattern: .downward, direction: SIMD3(0, -1, 0)),
+            try AirflowTestRooms.vent(.returnAir, at: SIMD3(9.9, 2.5, 0), surfaceNormal: SIMD3(-1, 0, 0)),
+        ]
+        let start = Date()
+        let result = advise(geometry, hvac: hvac, kind: "AerosolSense")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+        XCTAssertEqual(result.suggestions.count, 3)
+    }
+}
