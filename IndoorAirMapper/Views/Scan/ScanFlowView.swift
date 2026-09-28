@@ -104,7 +104,7 @@ struct ScanFlowView: View {
                     }
                 },
                 onScanAgain: { model.scanAgain() },
-                onTryAgain: { Task { await model.tryAgainToVerifyFrame() } },
+                onTryAgain: { model.startPositionCheck() },
                 onClose: {
                     model.closeAfterCompletion()
                     dismiss()
