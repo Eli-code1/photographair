@@ -1,0 +1,163 @@
+import Foundation
+import simd
+
+/// What a sampler model stands on when it is drawn.
+public struct SamplerSupport: Equatable, Sendable {
+    /// "floor", or the detected object's display name, for example "Table".
+    public var name: String
+    public var topY: Float
+}
+
+/// Where and which way a true-scale sampler model is drawn. An illustration only: the stored
+/// transform never changes (spec §24, §176).
+public struct SamplerDrawingPlan: Equatable, Sendable {
+    public enum Stance: Equatable, Sendable {
+        /// Base on the surface below, whatever the stored height says.
+        case standingOnSurface
+        /// Intake at the stored position, well above the surface: it stands on a tripod.
+        case onStand
+        /// No surface below (outside the room model): intake at the stored position.
+        case free
+    }
+
+    public var stance: Stance
+    public var support: SamplerSupport?
+    public var storedPosition: SIMD3<Float>
+    /// The air intake as drawn, world coordinates. Only its height can differ from the stored one.
+    public var drawnIntake: SIMD3<Float>
+    public var drawnBaseY: Float
+    /// Radians about world +Y that turn the model's front (+Z) to the way it faces.
+    /// Heights above the room's floor, nil without a room model: where the sampler was marked, and
+    /// where its air intake is drawn (the surface plus the device's intake height when it stands
+    /// on a surface, the marked position when it stands on a tripod).
+    public var markedHeightMeters: Float?
+    public var drawnIntakeHeightMeters: Float?
+    public var yawRadians: Float
+    /// False when the stored orientation says nothing: the model is then shown facing the room.
+    public var facingIsSet: Bool
+
+    public var drawsStand: Bool { stance == .onStand }
+    /// Drawn intake height minus stored height. Positive when drawn higher than marked.
+    public var raiseMeters: Float { drawnIntake.y - storedPosition.y }
+}
+
+public enum SamplerDrawingPlanner {
+    /// A base closer than this to the surface below (or under it) is drawn standing on it.
+    public static let standClearanceMeters: Float = 0.05
+    /// Live AR places a sampler on the surface it stands on, a few centimeters off either way, so a
+    /// surface this far above the mark still counts as the one it stands on.
+    public static let supportSearchMeters: Float = 0.10
+    /// A drawn position that differs from the stored one by more than this is explained in the inspector.
+    public static let noticeableShiftMeters: Float = 0.05
+
+    /// Nil for sampler types without a model; those keep the generic marker at the stored position.
+    public static func plan(for sampler: SamplerAnnotation, geometry: RoomGeometry?) -> SamplerDrawingPlan? {
+        guard let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType)) else { return nil }
+        let stored = sampler.transform.position
+        let intakeAboveBase = description.intakePoint.y
+        let support = self.support(below: stored, geometry: geometry)
+
+        var stance = SamplerDrawingPlan.Stance.free
+        var baseY = stored.y - intakeAboveBase
+        if let support {
+            if baseY < support.topY + standClearanceMeters {
+                stance = .standingOnSurface
+                baseY = support.topY
+            } else {
+                stance = .onStand
+            }
+        }
+        let facing = self.facing(of: sampler, geometry: geometry)
+        return SamplerDrawingPlan(
+            stance: stance,
+            support: support,
+            storedPosition: stored,
+            drawnIntake: SIMD3(stored.x, baseY + intakeAboveBase, stored.z),
+            drawnBaseY: baseY,
+            markedHeightMeters: geometry?.floorY.map { stored.y - $0 },
+            drawnIntakeHeightMeters: geometry?.floorY.map { baseY + intakeAboveBase - $0 },
+            yawRadians: facing.yaw,
+            facingIsSet: facing.isSet
+        )
+    }
+
+    /// The highest floor or object top straight below `point`, or at most `supportSearchMeters`
+    /// above it (marked a little under a table top). A surface further above is not a support.
+    public static func support(below point: SIMD3<Float>, geometry: RoomGeometry?) -> SamplerSupport? {
+        guard let geometry, point.x.isFinite, point.y.isFinite, point.z.isFinite else { return nil }
+        var best: SamplerSupport?
+        if let floorY = geometry.floorY, let low = geometry.boundsMin, let high = geometry.boundsMax,
+           point.x >= low.x, point.x <= high.x, point.z >= low.z, point.z <= high.z, floorY <= point.y + supportSearchMeters {
+            best = SamplerSupport(name: "floor", topY: floorY)
+        }
+        for object in geometry.objects {
+            let size = object.dimensions.simd
+            guard size.min() > 0.001 else { continue }
+            let matrix = object.transform.simdMatrix
+            let local = simd_mul(matrix.inverse, SIMD4(point, 1))
+            guard abs(local.x) <= size.x / 2, abs(local.z) <= size.z / 2 else { continue }
+            let top = simd_mul(matrix, SIMD4(0, size.y / 2, 0, 1)).y
+            if top <= point.y + supportSearchMeters, top > (best?.topY ?? -.infinity) {
+                best = SamplerSupport(name: RoomObjectPresentation.forCategory(object.category).displayName, topY: top)
+            }
+        }
+        return best
+    }
+
+    /// The stored orientation wins once it says anything, so a turn made by the user sticks. An
+    /// untouched (identity) orientation falls back to the horizontal surface normal, then to
+    /// facing the middle of the room.
+    public static func facing(of sampler: SamplerAnnotation, geometry: RoomGeometry?) -> (yaw: Float, isSet: Bool) {
+        let matrix = sampler.transform.simdMatrix
+        let identity = matrix_identity_float4x4
+        let rotationIsSet = (0..<3).contains { column in
+            simd_length(SIMD3(matrix[column].x, matrix[column].y, matrix[column].z) - SIMD3(identity[column].x, identity[column].y, identity[column].z)) > 1e-4
+        }
+        let forward = SIMD3<Float>(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z)
+        let candidates = (rotationIsSet ? [forward] : []) + [sampler.surfaceNormal?.simd].compactMap { $0 }
+        for direction in candidates {
+            if let yaw = horizontalYaw(direction) { return (yaw, true) }
+        }
+        if let low = geometry?.boundsMin, let high = geometry?.boundsMax,
+           let yaw = horizontalYaw((low + high) / 2 - sampler.transform.position) {
+            return (yaw, false)
+        }
+        return (0, false)
+    }
+
+    /// For a turn control: the stored transform facing `facingYawRadians` about world up, position
+    /// unchanged. A yaw of exactly zero equals the untouched orientation and reads as not set.
+    public static func transform(for sampler: SamplerAnnotation, facingYawRadians: Float) throws -> SpatialTransform {
+        guard facingYawRadians.isFinite else { throw SpatialTransformError.nonFiniteElement(index: 0) }
+        var matrix = simd_float4x4(simd_quatf(angle: facingYawRadians, axis: SIMD3(0, 1, 0)))
+        matrix.columns.3 = SIMD4(sampler.transform.position, 1)
+        return try SpatialTransform(validating: matrix)
+    }
+
+    // MARK: Inspector text
+
+    /// One quiet line when the model is drawn more than 5 cm from where it was marked.
+    public static func note(for plan: SamplerDrawingPlan, locale: Locale = .current) -> String? {
+        guard plan.stance == .standingOnSurface, let support = plan.support, abs(plan.raiseMeters) > noticeableShiftMeters else { return nil }
+        let amount = LocalizedNumberParser.formatMeters(Double(abs(plan.raiseMeters)), locale: locale)
+        return "Shown standing on the \(support.name). Marked \(amount) \(plan.raiseMeters > 0 ? "lower" : "higher")."
+    }
+
+    public static func rows(for plan: SamplerDrawingPlan, locale: Locale = .current) -> [ReviewInspectorRow] {
+        var rows: [ReviewInspectorRow] = []
+        if let height = plan.drawnIntakeHeightMeters {
+            rows.append(ReviewInspectorRow(label: "Intake height as drawn", value: LocalizedNumberParser.formatMeters(Double(height), locale: locale)))
+        }
+        if !plan.facingIsSet {
+            rows.append(ReviewInspectorRow(label: "Facing", value: "not set, shown facing the room"))
+        }
+        return rows
+    }
+
+    private static func horizontalYaw(_ direction: SIMD3<Float>) -> Float? {
+        let horizontal = SIMD2<Float>(direction.x, direction.z)
+        let length = simd_length(horizontal)
+        guard length.isFinite, length >= 0.1 else { return nil }
+        return atan2(horizontal.x, horizontal.y)
+    }
+}

@@ -36,34 +36,40 @@ enum AnnotationMarkerFactory {
     /// stored position, with the sampler ID above it. The same entity serves the 3D review and the
     /// live AR view. Any other type gets the spec §24 marker: a dot at the anchor, a stem, a small
     /// box marked "AS", and the sampler ID.
-    static func samplerMarker(for sampler: SamplerAnnotation) -> Entity {
+    ///
+    /// With a room model the drawing follows `SamplerDrawingPlanner`: a model that would sink into
+    /// the table or floor under it is drawn standing on that surface instead, and an untouched
+    /// orientation faces the middle of the room. Without one (live AR) the intake sits exactly on
+    /// the stored position. Either way the stored transform itself never changes.
+    static func samplerMarker(for sampler: SamplerAnnotation, geometry: RoomGeometry? = nil) -> Entity {
         let root = placedRoot(name: sampler.id.uuidString, matrix: sampler.transform.simdMatrix)
-        guard let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType)) else {
+        guard let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType)),
+              let plan = SamplerDrawingPlanner.plan(for: sampler, geometry: geometry) else {
             addGenericSamplerMarker(for: sampler, to: root)
             return root
         }
 
-        let yaw = SamplerModelPlacement.facingYaw(surfaceNormal: sampler.surfaceNormal?.simd, transform: sampler.transform.simdMatrix)
+        // Everything below hangs in a rig that is world upright and turned to the plan's heading,
+        // with its origin at the stored position; the raise lifts the drawing onto its surface.
         let modelRig = Entity()
         modelRig.name = trueScaleModelName
-        modelRig.orientation = root.orientation.inverse * simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+        modelRig.orientation = root.orientation.inverse * simd_quatf(angle: plan.yawRadians, axis: SIMD3<Float>(0, 1, 0))
+        let raise = SIMD3<Float>(0, plan.raiseMeters, 0)
         let model = SamplerModelFactory.makeEntity(for: description)
-        model.position = -description.intakePoint
+        model.position = raise - description.intakePoint
         modelRig.addChild(model)
         root.addChild(modelRig)
 
-        // The label and the selection mark hang in world-up space; the model's base and top sit at
-        // these heights relative to the intake whatever its heading.
+        let base = plan.raiseMeters - description.intakePoint.y
+        let top = base + description.boundingSize.y
         let upright = uprightRig(in: root)
-        let base = -description.intakePoint.y
-        let top = description.boundingSize.y - description.intakePoint.y
         let head = screenScaledGroup(in: upright)
         head.position = SIMD3<Float>(0, top, 0)
         let label = RenderStyle.label(sampler.samplerID, drawsOnTop: true)
         label.position = SIMD3<Float>(0, 0.1, 0)
         head.addChild(label)
         makeGroupTappable(head)
-        upright.addChild(selectionHighlight(footprint: max(description.boundingSize.x, description.boundingSize.z), baseY: base))
+        modelRig.addChild(selectionHighlight(footprint: max(description.boundingSize.x, description.boundingSize.z), baseY: base))
 
         let bounds = model.visualBounds(relativeTo: modelRig)
         let isFinite = [bounds.extents, bounds.center].allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }
@@ -72,8 +78,9 @@ enum AnnotationMarkerFactory {
         return root
     }
 
-    /// Hidden until a screen selects the sampler: a soft ring on the floor of the model and a small
-    /// dot at the exact stored position, so selecting never recolors the model.
+    /// Hidden until a screen selects the sampler: a soft ring under the model, a wedge on the same
+    /// surface pointing the way the front faces (readable in the top view), and a small dot at the
+    /// exact stored position, so selecting never recolors the model. Lives in the turned rig.
     private static func selectionHighlight(footprint: Float, baseY: Float) -> Entity {
         let highlight = Entity()
         highlight.name = selectionHighlightName
@@ -83,6 +90,12 @@ enum AnnotationMarkerFactory {
             let ring = ModelEntity(mesh: mesh, materials: [RenderStyle.unlit(RenderStyle.sampler, opacity: 0.85)])
             ring.position = SIMD3<Float>(0, baseY + 0.002, 0)
             highlight.addChild(ring)
+        }
+        if let mesh = SamplerModelFactory.flatWedge(length: 0.12, width: 0.10) {
+            let wedge = ModelEntity(mesh: mesh, materials: [RenderStyle.unlit(RenderStyle.sampler, opacity: 0.9)])
+            wedge.name = "facingWedge"
+            wedge.position = SIMD3<Float>(0, baseY + 0.003, radius + 0.01)
+            highlight.addChild(wedge)
         }
         let dot = ModelEntity(mesh: .generateSphere(radius: 0.005), materials: [RenderStyle.unlit(RenderStyle.samplerAnchor)])
         highlight.addChild(dot)
