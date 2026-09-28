@@ -82,6 +82,10 @@ struct ReviewSceneView: View {
                 }
             }
             applyScreenSizing(cameraTransform: cameraTransform)
+            let selectedSampler = model.selectedSampler?.id
+            for (id, highlight) in cache.selectionHighlights {
+                highlight.isEnabled = id == selectedSampler
+            }
         }
         .background(Color(white: 0.93))
     }
@@ -126,20 +130,36 @@ struct ReviewSceneView: View {
     var holder: Entity?
     var scaledGroups: [Entity] = []
     var labels: [Entity] = []
+    /// A sampler model's selection ring and dot, by sampler ID.
+    var selectionHighlights: [UUID: Entity] = [:]
 
     /// The review orients labels itself, so the factory's billboard is removed here.
     func collect(from root: Entity) {
         scaledGroups = []
         labels = []
+        selectionHighlights = [:]
         var stack = [root]
         while let entity = stack.popLast() {
             if entity.name == AnnotationMarkerFactory.screenScaledName { scaledGroups.append(entity) }
+            if entity.name == AnnotationMarkerFactory.selectionHighlightName, let id = Self.annotationID(above: entity) {
+                selectionHighlights[id] = entity
+            }
             if entity.name == AnnotationMarkerFactory.labelName {
                 entity.components.remove(BillboardComponent.self)
                 labels.append(entity)
             }
             stack.append(contentsOf: entity.children)
         }
+    }
+
+    /// The nearest ancestor named with an annotation UUID, which is the marker root.
+    private static func annotationID(above entity: Entity) -> UUID? {
+        var current = entity.parent
+        while let candidate = current {
+            if let id = UUID(uuidString: candidate.name) { return id }
+            current = candidate.parent
+        }
+        return nil
     }
 }
 

@@ -54,6 +54,10 @@ enum ObjectIconRenderer {
         let text = ModelEntity(mesh: mesh, materials: [RenderStyle.unlit(.white)])
         text.position = SIMD3<Float>(left + iconSide + gap - textBounds.min.x, -textBounds.center.y, 0.002)
         label.addChild(text)
+        // Below sampler labels in the shared draw order, so a plate never covers a sampler's ID.
+        for (order, child) in label.children.enumerated() {
+            child.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: Int32(1 + order)))
+        }
         return label
     }
 

@@ -80,8 +80,14 @@ enum RenderStyle {
         return entity
     }
 
+    /// Icon plates, vent plates, and sampler labels share this group so their draw order is fixed:
+    /// sampler labels last, on top of everything (orders 0...9 below them, 10 and 11 for labels).
+    static let overlaySortGroup = ModelSortGroup(depthPass: nil)
+
     /// A camera-facing text label on a dark rounded plate, centered on its own origin.
-    static func label(_ text: String, textHeight: Float = 0.09) -> Entity {
+    /// `drawsOnTop` ignores depth and sorts after icon and vent plates, so a sampler's ID is never
+    /// hidden behind a vent rectangle or an object's icon plate.
+    static func label(_ text: String, textHeight: Float = 0.09, drawsOnTop: Bool = false) -> Entity {
         let mesh = MeshResource.generateText(
             text,
             extrusionDepth: 0.001,
@@ -99,6 +105,16 @@ enum RenderStyle {
             mesh: .generatePlane(width: bounds.extents.x + padding * 2, height: bounds.extents.y + padding, cornerRadius: padding / 2),
             materials: [unlit(UIColor(white: 0.08, alpha: 1), opacity: 0.78)]
         )
+
+        if drawsOnTop {
+            for (entity, order) in [(plate, Int32(10)), (textEntity, Int32(11))] {
+                if var material = entity.model?.materials.first as? UnlitMaterial {
+                    material.readsDepth = false
+                    entity.model?.materials = [material]
+                }
+                entity.components.set(ModelSortGroupComponent(group: overlaySortGroup, order: order))
+            }
+        }
 
         let label = Entity()
         label.name = AnnotationMarkerFactory.labelName
