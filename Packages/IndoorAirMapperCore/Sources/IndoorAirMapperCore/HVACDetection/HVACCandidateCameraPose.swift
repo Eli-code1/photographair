@@ -28,6 +28,9 @@ public enum HVACCandidateCameraPose {
     public static let minimumContextDistanceMeters: Float = 2.0
     public static let minimumWallDistanceMeters: Float = 1.5
     public static let minimumDistanceMeters: Float = 0.6
+    /// Meters of the room seen across the smaller side of the view at the candidate, so the view
+    /// shows where the candidate is (owner's pictures: closer showed mostly white wall).
+    public static let contextWidthMeters: Float = 3.0
     /// The candidate's longer side takes at most this fraction of the shorter viewport axis.
     public static let fillFraction: Float = 0.35
 
@@ -49,6 +52,13 @@ public enum HVACCandidateCameraPose {
         case ceiling, floor, wall, other
     }
 
+    /// The distance at which `contextWidthMeters` fill the smaller side of the view.
+    static func contextDistance(viewportAspect: Float, verticalFOVRadians: Float) -> Float {
+        let aspect = viewportAspect.isFinite && viewportAspect > 0 ? viewportAspect : 1
+        let fov = verticalFOVRadians.isFinite && verticalFOVRadians > 0 && verticalFOVRadians < .pi ? verticalFOVRadians : 50 * .pi / 180
+        return contextWidthMeters / 2 / (tan(fov / 2) * min(1, aspect))
+    }
+
     public static func camera(for candidate: HVACCandidate, room: RoomGeometry?, viewportAspect: Float, verticalFOVRadians: Float) -> OrbitCamera {
         let center = candidate.center.simd
         let length = simd_length(candidate.normal.simd)
@@ -57,10 +67,11 @@ public enum HVACCandidateCameraPose {
         let facing: Facing = normal.y < -0.8 ? .ceiling : normal.y > 0.8 ? .floor : abs(normal.y) < 0.3 ? .wall : .other
 
         let fit = fitDistance(candidate, viewportAspect: viewportAspect, verticalFOVRadians: verticalFOVRadians)
+        let context = contextDistance(viewportAspect: viewportAspect, verticalFOVRadians: verticalFOVRadians)
         let preferredDistance: Float
         switch facing {
-        case .ceiling, .floor: preferredDistance = max(fit, minimumContextDistanceMeters)
-        case .wall, .other: preferredDistance = max(fit, minimumWallDistanceMeters)
+        case .ceiling, .floor: preferredDistance = max(fit, minimumContextDistanceMeters, context)
+        case .wall, .other: preferredDistance = max(fit, minimumWallDistanceMeters, context)
         }
 
         let towardMiddle: Float? = outline.flatMap { outline in
