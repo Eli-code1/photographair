@@ -353,24 +353,34 @@ final class ReviewUITests: XCTestCase {
 
     // MARK: Task 27 airflow detail
 
-    /// The DEBUG accessibility value of the airflow legend, "pathways=N", as a number.
-    private func drawnPathways(in app: XCUIApplication) -> Int? {
-        let text = (element("review.airflowLegend", in: app).value as? String) ?? ""
-        guard let range = text.range(of: #"pathways=(\d+)"#, options: .regularExpression) else { return nil }
-        return Int(text[range].dropFirst("pathways=".count))
+    /// What the scene draws, from the DEBUG accessibility value of the airflow legend:
+    /// "pathways=N gridArrows=M".
+    private struct Drawn: Equatable {
+        var pathways: Int
+        var gridArrows: Int
     }
 
-    /// Picks a Detail level and waits until the drawn pathway count differs from `previous`.
-    private func chooseDetail(_ title: String, in app: XCUIApplication, changingFrom previous: Int?) -> Int? {
+    private func drawn(in app: XCUIApplication) -> Drawn? {
+        let text = (element("review.airflowLegend", in: app).value as? String) ?? ""
+        func number(_ key: String) -> Int? {
+            guard let range = text.range(of: key + #"=\d+"#, options: .regularExpression) else { return nil }
+            return Int(text[range].dropFirst(key.count + 1))
+        }
+        guard let pathways = number("pathways"), let gridArrows = number("gridArrows") else { return nil }
+        return Drawn(pathways: pathways, gridArrows: gridArrows)
+    }
+
+    /// Picks a Detail level and waits until what is drawn differs from `previous`.
+    private func chooseDetail(_ title: String, in app: XCUIApplication, changingFrom previous: Drawn?) -> Drawn? {
         let control = app.segmentedControls["review.airflowDetail"]
         XCTAssertTrue(control.waitForExistence(timeout: 5))
         control.buttons[title].tap()
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            if let count = drawnPathways(in: app), count != previous { return count }
+            if let now = drawn(in: app), now != previous { return now }
             usleep(200_000)
         }
-        return drawnPathways(in: app)
+        return drawn(in: app)
     }
 
     private func openDemoAirflow() -> XCUIApplication {
@@ -381,19 +391,22 @@ final class ReviewUITests: XCTestCase {
         return app
     }
 
-    func testDetailControlChangesTheNumberOfDrawnPathways() throws {
+    /// Less draws one pathway per throw, Normal the bundles, More the bundles plus the room-wide direction arrows.
+    func testDetailControlChangesWhatIsDrawn() throws {
         let app = openDemoAirflow()
-        let normal = try XCTUnwrap(drawnPathways(in: app), "Normal is the default detail")
+        let normal = try XCTUnwrap(drawn(in: app), "Normal is the default detail")
         let less = try XCTUnwrap(chooseDetail("Less", in: app, changingFrom: normal))
         let more = try XCTUnwrap(chooseDetail("More", in: app, changingFrom: less))
-        XCTAssertLessThan(less, normal)
-        XCTAssertLessThan(normal, more)
+        XCTAssertLessThan(less.pathways, normal.pathways)
+        XCTAssertEqual(normal.gridArrows, 0)
+        XCTAssertGreaterThanOrEqual(more.pathways, normal.pathways)
+        XCTAssertGreaterThan(more.gridArrows, 0)
         assertNoAirflowQuantities(in: app)
     }
 
     func testCaptureAirflowDetailScreens() {
         let app = openDemoAirflow()
-        var previous = drawnPathways(in: app)
+        var previous = drawn(in: app)
         for title in ["Less", "Normal", "More"] {
             // Normal is the default, so Less first means every choice changes what is drawn.
             previous = chooseDetail(title, in: app, changingFrom: previous)
