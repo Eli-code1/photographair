@@ -11,6 +11,8 @@ public struct RoomAnnotations: Codable, Equatable, Sendable {
     public var measurements: [MeasurementAnnotation]
     public var referencePoints: [ReferencePointAnnotation]
     public var rejectedHVACCandidates: [RejectedHVACCandidate]
+    /// Task 30: names and hinge flips of doors and windows. Nil in rooms saved before, and when none is set.
+    public var openings: [OpeningAnnotation]?
 
     /// `RoomAnnotations(roomID:)` gives empty annotations at the current schema version.
     public init(
@@ -22,8 +24,10 @@ public struct RoomAnnotations: Codable, Equatable, Sendable {
         photos: [PhotoAnnotation] = [],
         measurements: [MeasurementAnnotation] = [],
         referencePoints: [ReferencePointAnnotation] = [],
-        rejectedHVACCandidates: [RejectedHVACCandidate] = []
+        rejectedHVACCandidates: [RejectedHVACCandidate] = [],
+        openings: [OpeningAnnotation]? = nil
     ) {
+        self.openings = openings
         self.schemaVersion = schemaVersion
         self.coordinateUnits = coordinateUnits
         self.roomID = roomID

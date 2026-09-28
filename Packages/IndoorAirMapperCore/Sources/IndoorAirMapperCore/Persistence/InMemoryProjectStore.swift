@@ -22,6 +22,8 @@ public actor InMemoryProjectStore: ProjectStoring {
         var lastPhotoNumber = 0
         var trainingSamples: [TrainingEntry] = []
         var candidateThumbnails: [UUID: Data] = [:]
+        /// Task 30: opening-states.json.
+        var openingStateLog: OpeningStateLog?
     }
 
     private let now: @Sendable () -> Date
@@ -264,5 +266,22 @@ public actor InMemoryProjectStore: ProjectStoring {
         var state = try existingRoom(projectID: projectID, roomID: roomID)
         change(&state)
         rooms[roomID] = state
+    }
+}
+
+// MARK: Task 30 change log of door and window states
+
+extension InMemoryProjectStore: OpeningStateLogStoring {
+    public func loadOpeningStateLog(projectID: UUID, roomID: UUID) async throws -> OpeningStateLog {
+        try existingRoom(projectID: projectID, roomID: roomID).openingStateLog ?? OpeningStateLog(roomID: roomID)
+    }
+
+    /// Append only, as in the disk store.
+    public func saveOpeningStateLog(_ log: OpeningStateLog, projectID: UUID) async throws {
+        let stored = try await loadOpeningStateLog(projectID: projectID, roomID: log.roomID)
+        guard log.isAppendOnlyExtension(of: stored) else {
+            throw PersistenceError.writeFailed(file: OpeningStateLog.fileName, reason: OpeningStateLogError.entriesWouldBeLost.errorDescription ?? "")
+        }
+        try updateRoom(projectID: projectID, roomID: log.roomID) { $0.openingStateLog = log }
     }
 }
