@@ -69,6 +69,7 @@ private struct ReviewContent: View {
         ZStack {
             ReviewSceneView(model: model)
             ReviewSceneOverlay(model: model)
+            ReviewSuggestionPlates(model: model)
             ReviewPlacementOverlay(model: model)
             #if DEBUG
             if ReviewPlacementProbeLayer.isEnabled {
@@ -135,7 +136,9 @@ private struct ReviewContent: View {
 
     @ViewBuilder
     private var sidePanel: some View {
-        if model.selection != nil {
+        if model.suggestionState != nil {
+            ReviewSuggestionPanel(model: model)
+        } else if model.selection != nil {
             ReviewInspectorView(model: model)
         } else {
             switch segment {

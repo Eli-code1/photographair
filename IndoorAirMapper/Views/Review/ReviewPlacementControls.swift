@@ -91,6 +91,7 @@ private struct ReviewPlacementBanner: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            ReviewSuggestSpotButton(model: model)
             HStack(spacing: 10) {
                 Button("Cancel", role: .cancel) { model.cancelPlacement() }
                     .buttonStyle(.bordered)

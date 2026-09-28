@@ -1,0 +1,132 @@
+import Foundation
+import simd
+import IndoorAirMapperCore
+
+/// The open "Suggest a Spot" panel. The suggestions themselves come from the package's
+/// `PlacementGuidanceAdvisor`; this only holds what is on screen.
+struct ReviewSuggestionState: Equatable {
+    var samplerType: String?
+    /// Nil until the first answer arrives.
+    var result: PlacementGuidanceResult?
+    var isComputing = false
+    /// Set only when an answer takes longer than `suggestionProgressDelaySeconds`, so a quick
+    /// answer does not flash a spinner.
+    var showsProgress = false
+    /// The spot tapped on the model or in the list.
+    var selectedID: UUID?
+    /// The spot turned into the placement ghost by "Use This Spot". Its pale ghost is hidden,
+    /// because the placement ghost now stands there.
+    var acceptedID: UUID?
+
+    var selectedSuggestion: PlacementGuidanceSuggestion? {
+        result?.suggestions.first { $0.id == selectedID }
+    }
+}
+
+/// Everything the suggestions depend on. When it changes they are worked out again.
+struct ReviewSuggestionInput: Equatable {
+    var samplerType: String?
+    var hvac: [HVACAnnotation]
+    var samplers: [SamplerAnnotation]
+    var hasGeometry: Bool
+}
+
+extension RoomReviewModel {
+    static let suggestionProgressDelaySeconds: Double = 0.5
+    /// Room around the suggested spots when the camera frames them, so the walls near them show.
+    private static let suggestionFramingMarginMeters: Float = 1.0
+
+    /// "Suggest a Spot" is offered when nothing else is being placed, or while placing a new sampler.
+    var canSuggestSpot: Bool {
+        guard isLoaded else { return false }
+        if let session = placementSession {
+            if case .sampler = session.goal { return !session.isSaving }
+            return false
+        }
+        return true
+    }
+
+    /// Opens the panel for a sampler of `samplerType`. Placing starts too (when the room was
+    /// scanned), so that "Use This Spot" and placing by hand are both one tap away.
+    func suggestSpot(samplerType: String?) {
+        guard canSuggestSpot else { return }
+        if placementSession == nil, hasGeometry {
+            beginPlacement(.sampler(type: samplerType))
+        }
+        if case .sampler(let type) = placementSession?.goal {
+            suggestionState = ReviewSuggestionState(samplerType: type)
+        } else {
+            suggestionState = ReviewSuggestionState(samplerType: samplerType)
+        }
+    }
+
+    /// "Place by Hand" or "Close": the panel goes, placing (if any) goes on as usual.
+    func closeSuggestions() {
+        suggestionState = nil
+    }
+
+    var suggestionInput: ReviewSuggestionInput? {
+        guard let state = suggestionState else { return nil }
+        return ReviewSuggestionInput(samplerType: state.samplerType, hvac: annotations.hvac, samplers: annotations.samplers, hasGeometry: hasGeometry)
+    }
+
+    /// Works the suggestions out off the main thread. Called by the panel whenever
+    /// `suggestionInput` changes, so a vent or sampler added or removed gives new suggestions.
+    func computeSuggestions() async {
+        guard let state = suggestionState else { return }
+        let roomID = roomID
+        let geometry = geometry
+        let annotations = annotations
+        let samplerType = state.samplerType
+        suggestionState?.isComputing = true
+        let progress = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.suggestionProgressDelaySeconds))
+            guard !Task.isCancelled, let self, self.suggestionState?.isComputing == true else { return }
+            self.suggestionState?.showsProgress = true
+        }
+        let result = await Task.detached(priority: .userInitiated) {
+            PlacementGuidanceAdvisor.advise(roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerType, now: Date())
+        }.value
+        progress.cancel()
+        guard !Task.isCancelled, suggestionState != nil else { return }
+        let isFirstAnswer = suggestionState?.result == nil
+        suggestionState?.result = result
+        suggestionState?.isComputing = false
+        suggestionState?.showsProgress = false
+        if !result.suggestions.contains(where: { $0.id == suggestionState?.selectedID }) {
+            suggestionState?.selectedID = nil
+        }
+        if isFirstAnswer { frameSuggestions(result.suggestions) }
+    }
+
+    var suggestionHiddenGhostID: UUID? { suggestionState?.acceptedID }
+
+    func selectSuggestion(_ id: UUID) {
+        suggestionState?.selectedID = id
+    }
+
+    /// The camera moves so that every suggested spot, from the floor to its intake, is in view.
+    private func frameSuggestions(_ suggestions: [PlacementGuidanceSuggestion]) {
+        // The floor under each spot is its base less the base's height above the floor.
+        let points = suggestions.flatMap { suggestion -> [SIMD3<Float>] in
+            var floor = suggestion.basePosition.simd
+            floor.y -= Float(suggestion.baseHeightAboveFloorMeters)
+            return [floor, suggestion.intakePosition.simd]
+        }
+        guard let first = points.first else { return }
+        var low = first
+        var high = first
+        for point in points {
+            low = simd_min(low, point)
+            high = simd_max(high, point)
+        }
+        let margin = SIMD3<Float>(Self.suggestionFramingMarginMeters, 0, Self.suggestionFramingMarginMeters)
+        animateCamera(to: ReviewCameraFraming.camera(
+            boundsMin: low - margin,
+            boundsMax: high + margin,
+            viewportAspect: viewportAspect,
+            verticalFOVRadians: Self.verticalFOVRadians,
+            topView: viewMode == .top
+        ))
+    }
+}

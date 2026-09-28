@@ -67,6 +67,7 @@ struct ReviewSceneView: View {
             content.add(holder)
             cache.holder = holder
             content.add(ReviewPlacementGhost.make())
+            content.add(ReviewSuggestionGhosts.make())
             let stands = Entity()
             stands.name = Self.standsName
             content.add(stands)
@@ -108,6 +109,9 @@ struct ReviewSceneView: View {
             }
             if let ghost = content.entities.first(where: { $0.name == ReviewPlacementGhost.name }) {
                 ReviewPlacementGhost.update(ghost, placement: model.placementSession?.placement, pole: model.placementStandPole, cameraPosition: cameraTransform.translation, viewportHeight: Float(model.viewportSize.height))
+            }
+            if let ghosts = content.entities.first(where: { $0.name == ReviewSuggestionGhosts.name }) {
+                ReviewSuggestionGhosts.update(ghosts, model: model)
             }
         }
         .background(Color(white: 0.93))
