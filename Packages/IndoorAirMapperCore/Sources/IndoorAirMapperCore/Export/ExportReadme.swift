@@ -56,7 +56,9 @@ enum ExportReadme {
                                   width_m, height_m, detection_method, user_confirmed.
               airflow.json        Airflow settings and, when one was generated, the Estimated Air
                                   Movement (arrow directions and streamline paths). "estimate" is null
-                                  when none was generated.
+                                  when none was generated. A path's driftStartIndex is the point where
+                                  the air stream ends and general drift begins. An arrow's
+                                  lengthMeters is only how long it is drawn, never a speed.
               room.usdz           3D model of the room from the RoomPlan scan. Missing for rooms that
                                   were not scanned with RoomPlan (manifest.json says hasUSDZ false).
               room-geometry.json  Walls, doors, windows, openings, floor, and furniture as boxes and
