@@ -10,8 +10,10 @@ public struct OrbitCamera: Equatable, Sendable {
     /// `transformMatrix`. Stopping at 89.9 degrees keeps a top-down view without that failure.
     private static let minElevationRadians: Float = -5 * .pi / 180
     private static let maxElevationRadians: Float = 89.9 * .pi / 180
-    private static let minDistance: Float = 0.3
-    private static let maxDistance: Float = 60
+    /// The closest and farthest the camera may be from its target. Public so that code which picks a
+    /// distance itself (the review framing) searches exactly the range that `zoom` allows, instead of
+    /// keeping its own copy of the two numbers.
+    public static let distanceRangeMeters: ClosedRange<Float> = 0.3...60
     private static let worldUp = SIMD3<Float>(0, 1, 0)
 
     public var target: SIMD3<Float>
@@ -50,7 +52,7 @@ public struct OrbitCamera: Equatable, Sendable {
     /// looking in; a camera placed inside the box could have some corners behind it.
     private static func framingDistance(boundsMin: SIMD3<Float>, boundsMax: SIMD3<Float>) -> Float {
         let diagonal = simd_distance(boundsMin, boundsMax)
-        return min(max(diagonal * 1.5, minDistance), maxDistance)
+        return min(max(diagonal * 1.5, distanceRangeMeters.lowerBound), distanceRangeMeters.upperBound)
     }
 
     public mutating func orbit(deltaAzimuth: Float, deltaElevation: Float) {
@@ -59,7 +61,7 @@ public struct OrbitCamera: Equatable, Sendable {
     }
 
     public mutating func zoom(scale: Float) {
-        distance = min(max(distance * scale, Self.minDistance), Self.maxDistance)
+        distance = min(max(distance * scale, Self.distanceRangeMeters.lowerBound), Self.distanceRangeMeters.upperBound)
     }
 
     /// Slides the whole rig sideways and vertically relative to the current view, keeping the same
