@@ -4,6 +4,8 @@ import simd
 public enum SpatialTransformError: Error, Equatable {
     case invalidElementCount(Int)
     case nonFiniteElement(index: Int)
+    /// A plane normal that is not finite or has no length, so it names no plane.
+    case unusableNormal
 }
 
 /// A full 4x4 pose in ARKit world space, meters (spec §23, §146).

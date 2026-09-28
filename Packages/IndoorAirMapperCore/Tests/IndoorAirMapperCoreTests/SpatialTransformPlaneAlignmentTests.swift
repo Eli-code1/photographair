@@ -46,15 +46,22 @@ final class SpatialTransformPlaneAlignmentTests: XCTestCase {
     }
 
     func testZeroNormalThrows() {
-        XCTAssertThrowsError(try SpatialTransform.planeAligned(center: .zero, normal: .zero))
+        XCTAssertThrowsError(try SpatialTransform.planeAligned(center: .zero, normal: .zero)) { error in
+            XCTAssertEqual(error as? SpatialTransformError, .unusableNormal)
+        }
     }
 
     func testNaNNormalThrows() {
-        XCTAssertThrowsError(try SpatialTransform.planeAligned(center: .zero, normal: SIMD3<Float>(.nan, 0, 0)))
+        XCTAssertThrowsError(try SpatialTransform.planeAligned(center: .zero, normal: SIMD3<Float>(.nan, 0, 0))) { error in
+            XCTAssertEqual(error as? SpatialTransformError, .unusableNormal)
+        }
     }
 
     func testNonFiniteCenterThrows() {
-        XCTAssertThrowsError(try SpatialTransform.planeAligned(center: SIMD3<Float>(.infinity, 0, 0), normal: SIMD3<Float>(0, 1, 0)))
+        // Element 13 is the y of the position in the 16 numbers of a pose.
+        XCTAssertThrowsError(try SpatialTransform.planeAligned(center: SIMD3<Float>(0, .infinity, 0), normal: SIMD3<Float>(0, 1, 0))) { error in
+            XCTAssertEqual(error as? SpatialTransformError, .nonFiniteElement(index: 13))
+        }
     }
 }
 
