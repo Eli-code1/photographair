@@ -14,6 +14,8 @@ struct VentSuggestionTestView: View {
     @State private var imageAttempt: VentSuggestionAttempt?
     @State private var imageFeatures: VentFeatureSummary?
     @State private var isRunningImage = false
+    @State private var isRunningSamples = false
+    @State private var imageMessage: String?
 
     var body: some View {
         let service = environment.ventTypeSuggestions
@@ -21,6 +23,12 @@ struct VentSuggestionTestView: View {
             Section("Status") {
                 LabeledContent("Apple Intelligence", value: service.availabilityDescription)
                     .accessibilityIdentifier("ventTest.availability")
+                Button("Run samples again") {
+                    sampleAttempts = [:]
+                    Task { await runSamples() }
+                }
+                .disabled(isRunningSamples)
+                .accessibilityIdentifier("ventTest.rerunButton")
             }
             ForEach(Array(VentTypeSamples.builtIn.enumerated()), id: \.offset) { index, sample in
                 Section(sample.title) {
@@ -40,6 +48,9 @@ struct VentSuggestionTestView: View {
                 Button("Run on test image") { Task { await runImage() } }
                     .disabled(isRunningImage)
                     .accessibilityIdentifier("ventTest.runImageButton")
+                if let imageMessage {
+                    Text(imageMessage).foregroundStyle(.secondary)
+                }
                 if let imageFeatures {
                     Text(imageFeatures.promptDescription).font(.caption.monospaced())
                 }
@@ -49,7 +60,7 @@ struct VentSuggestionTestView: View {
             } header: {
                 Text("Test image")
             } footer: {
-                Text("Test images are drawn by the app. Vision reads them on this iPad.")
+                Text("Test images are drawn by the app and treated as a 0.60 by 0.60 m rectangle on the ceiling. Vision reads them on this iPad.")
             }
         }
         .accessibilityIdentifier("ventTest.list")
@@ -70,8 +81,11 @@ struct VentSuggestionTestView: View {
                 LabeledContent("Rules used because", value: reason)
             }
             LabeledContent("Time", value: String(format: "%.2f s", locale: Locale(identifier: "en_US_POSIX"), attempt.elapsedSeconds))
-        } else {
+        } else if isRunningSamples || isRunningImage {
             HStack { ProgressView(); Text(VentSuggestionText.loading).foregroundStyle(.secondary) }
+        } else {
+            Text("Apple Intelligence was not asked. Vent type suggestions may be turned off in Settings.")
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -80,7 +94,11 @@ struct VentSuggestionTestView: View {
     }
 
     private func runSamples() async {
+        guard !isRunningSamples else { return }
+        isRunningSamples = true
+        defer { isRunningSamples = false }
         for (index, sample) in VentTypeSamples.builtIn.enumerated() {
+            // Nil when the feature is switched off; the rules rows above still show.
             guard let attempt = await environment.ventTypeSuggestions.diagnosticAttempt(for: sample.features) else { return }
             // The screen may have closed while the model was answering.
             guard !Task.isCancelled else { return }
@@ -91,8 +109,13 @@ struct VentSuggestionTestView: View {
     private func runImage() async {
         isRunningImage = true
         defer { isRunningImage = false }
+        imageMessage = nil
+        imageAttempt = nil
         let image = imageChoice
-        guard let rendered = image.render() else { return }
+        guard let rendered = image.render() else {
+            imageMessage = "The test image could not be drawn."
+            return
+        }
         let vision = await VentImageFeatureExtractor.features(fromJPEG: rendered.jpeg)
         let features = VentFeatureSummary(
             surfaceContext: .ceiling, widthMeters: 0.60, heightMeters: 0.60,
@@ -102,6 +125,7 @@ struct VentSuggestionTestView: View {
         )
         imageFeatures = features
         imageAttempt = await environment.ventTypeSuggestions.diagnosticAttempt(for: features)
+        if imageAttempt == nil { imageMessage = "Vent type suggestions are turned off in Settings." }
     }
 }
 
