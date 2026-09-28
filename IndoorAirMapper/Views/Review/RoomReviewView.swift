@@ -72,6 +72,7 @@ private struct ReviewContent: View {
             ReviewSuggestionPlates(model: model)
             ReviewPlacementOverlay(model: model)
             #if DEBUG
+            ReviewRoomFramingProbe(model: model)
             if ReviewPlacementProbeLayer.isEnabled {
                 ReviewPlacementProbeLayer(model: model)
             }
@@ -99,21 +100,18 @@ private struct ReviewContent: View {
             .padding(.vertical, 10)
 
             GeometryReader { geometry in
-                if geometry.size.width < Self.stackedLayoutMaximumWidth {
+                // One layout that changes its direction, so turning the iPad keeps the same 3D view.
+                // Two separate stacks made SwiftUI build a new RealityView on each turn, and the new
+                // one stayed empty until something in the room changed (the owner's landscape picture).
+                let stacked = geometry.size.width < Self.stackedLayoutMaximumWidth
+                let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
                     // Portrait: the model gets the full width and most of the height.
-                    VStack(spacing: 0) {
-                        scene
-                            .frame(height: geometry.size.height * 0.6)
-                        Divider()
-                        sidePanel
-                    }
-                } else {
-                    HStack(spacing: 0) {
-                        scene
-                        Divider()
-                        sidePanel
-                            .frame(width: min(geometry.size.width * 0.34, Self.sidePanelMaximumWidth))
-                    }
+                    scene
+                        .frame(height: stacked ? geometry.size.height * 0.6 : nil)
+                    Divider()
+                    sidePanel
+                        .frame(width: stacked ? nil : min(geometry.size.width * 0.34, Self.sidePanelMaximumWidth))
                 }
             }
         }
