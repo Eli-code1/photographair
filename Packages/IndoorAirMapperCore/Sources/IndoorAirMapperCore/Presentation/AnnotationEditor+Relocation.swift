@@ -1,0 +1,47 @@
+import Foundation
+import simd
+
+extension AnnotationEditor {
+    /// Move in live AR (spec §25): the sampler is placed again by LiDAR raycast. Unlike
+    /// `moveSampler`, the surface normal is replaced too, because the normal of the first
+    /// placement belongs to a surface the sampler is no longer on.
+    public func relocateSampler(id: UUID, to transform: SpatialTransform, surfaceNormal: SIMD3<Float>?, trackingQuality: TrackingQuality, now: Date) async throws {
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            guard let index = annotations.samplers.firstIndex(where: { $0.id == id }) else {
+                throw Self.notFound("sampler")
+            }
+            var sampler = annotations.samplers[index]
+            sampler.transform = transform
+            sampler.surfaceNormal = surfaceNormal.map(CodableVector3.init)
+            sampler.provenance.placementMethod = .lidarRaycast
+            sampler.provenance.trackingQualityAtPlacement = trackingQuality
+            sampler.updatedAt = now
+            annotations.samplers[index] = sampler
+            try await persist(annotations)
+        }
+    }
+
+    /// Move in live AR for a vent. Same reasoning as `relocateSampler`. `clearsSize` removes a
+    /// size that no longer matches the pose (`VentRelocation`), in the same save.
+    public func relocateHVAC(id: UUID, to transform: SpatialTransform, surfaceNormal: SIMD3<Float>?, trackingQuality: TrackingQuality, clearsSize: Bool = false, now: Date) async throws {
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            guard let index = annotations.hvac.firstIndex(where: { $0.id == id }) else {
+                throw Self.notFound("HVAC feature")
+            }
+            var hvac = annotations.hvac[index]
+            hvac.transform = transform
+            hvac.surfaceNormal = surfaceNormal.map(CodableVector3.init)
+            if clearsSize {
+                hvac.widthMeters = nil
+                hvac.heightMeters = nil
+            }
+            hvac.provenance.placementMethod = .lidarRaycast
+            hvac.provenance.trackingQualityAtPlacement = trackingQuality
+            hvac.updatedAt = now
+            annotations.hvac[index] = hvac
+            try await persist(annotations)
+        }
+    }
+}

@@ -289,26 +289,14 @@ enum ReviewAirflowStatus: Equatable {
     // MARK: Editing
 
     func saveSampler(id: UUID, values: SamplerFormValues, originalValues: SamplerFormValues, position: ReviewPositionForm) async -> Bool {
-        guard let sampler = annotations.samplers.first(where: { $0.id == id }) else { return false }
-        return await performEdit {
-            if values != originalValues {
-                try await editor.updateSampler(id: id, values: values, now: Date())
-            }
-            if let moved = position.movedTransform(from: sampler.transform) {
-                try await editor.moveSampler(id: id, to: moved, placementMethod: .manualEntry, trackingQuality: .notAvailable, now: Date())
-            }
+        await performEdit {
+            try await editor.applySamplerEdit(id: id, values: values, originalValues: originalValues, position: position, now: Date())
         }
     }
 
     func saveHVAC(id: UUID, form: ReviewHVACForm, position: ReviewPositionForm) async -> Bool {
-        guard let hvac = annotations.hvac.first(where: { $0.id == id }), let updated = form.applied(to: hvac) else { return false }
-        return await performEdit(affectsAirflow: true) {
-            if updated != hvac {
-                try await editor.updateHVAC(updated, now: Date())
-            }
-            if let moved = position.movedTransform(from: hvac.transform) {
-                try await editor.moveHVAC(id: id, to: moved, placementMethod: .manualEntry, trackingQuality: .notAvailable, now: Date())
-            }
+        await performEdit(affectsAirflow: true) {
+            try await editor.applyHVACEdit(id: id, form: form, position: position, now: Date())
         }
     }
 

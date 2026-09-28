@@ -88,13 +88,11 @@ public enum ReviewInspectorFormatter {
             ReviewInspectorRow(label: "Sampler ID", value: sampler.samplerID),
             ReviewInspectorRow(label: "Type", value: recorded(sampler.samplerType)),
             ReviewInspectorRow(label: "Position", value: position(sampler.transform.position, locale: locale)),
-            ReviewInspectorRow(label: "Intake height", value: sampler.intakeHeightMeters.map { LocalizedNumberParser.formatMeters($0, locale: locale) } ?? notRecorded),
             ReviewInspectorRow(label: "Height above floor", value: distance(metrics.heightAboveFloorMeters, locale: locale)),
             ReviewInspectorRow(label: "Nearest supply", value: distance(metrics.nearestSupplyMeters, locale: locale)),
             ReviewInspectorRow(label: "Nearest return", value: distance(metrics.nearestReturnMeters, locale: locale)),
             ReviewInspectorRow(label: "Nearest wall", value: distance(metrics.nearestWallMeters, locale: locale)),
             ReviewInspectorRow(label: "Nearest door", value: distance(metrics.nearestDoorMeters, locale: locale)),
-            ReviewInspectorRow(label: "Cartridge ID", value: recorded(sampler.cartridgeID)),
             ReviewInspectorRow(label: "Placement", value: title(for: sampler.provenance.placementMethod)),
             ReviewInspectorRow(label: "Notes", value: recorded(sampler.notes)),
         ]

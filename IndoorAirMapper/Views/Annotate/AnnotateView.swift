@@ -1,25 +1,200 @@
+import IndoorAirMapperCore
 import SwiftUI
 
-/// Placeholder until Task 12 replaces it. The initializer is fixed so navigation does not change.
-/// Presented full screen, so it brings its own stack for the toolbar.
+/// Live AR annotation of a room right after it was scanned (spec §18 to §25, §36, §39, §46).
+/// Presented full screen, so it brings its own stack for sheets.
 struct AnnotateView: View {
+    static let notAvailableMessage = "Live AR annotation is available right after scanning this room. "
+        + "To change annotations later, use Review in 3D."
+
     let projectID: UUID
     let roomID: UUID
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppRouter.self) private var router
+    @State private var model: AnnotateModel?
 
     init(projectID: UUID, roomID: UUID) {
         self.projectID = projectID
         self.roomID = roomID
     }
 
+    #if DEBUG
+    /// The device self test drives the same model the buttons drive.
+    init(projectID: UUID, roomID: UUID, model: AnnotateModel) {
+        self.projectID = projectID
+        self.roomID = roomID
+        _model = State(initialValue: model)
+    }
+    #endif
+
     var body: some View {
-        NavigationStack {
-            ContentUnavailableView("AnnotateView", systemImage: "mappin.and.ellipse", description: Text("This screen is not built yet."))
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
-                    }
-                }
+        Group {
+            if environment.arSessionManager.activeRoomID != roomID {
+                notAvailable
+            } else if let model {
+                AnnotateScreen(model: model, session: environment.arSessionManager, onClose: close, onOpenReview: openReview)
+            } else {
+                ProgressView()
+            }
         }
+        .task {
+            guard environment.arSessionManager.activeRoomID == roomID else { return }
+            let current = model ?? AnnotateModel(projectID: projectID, roomID: roomID, environment: environment)
+            model = current
+            environment.diagnostics.currentProjectID = projectID
+            environment.diagnostics.currentRoomID = roomID
+            await current.prepare()
+        }
+    }
+
+    /// The session holds no scan of this room (for example after a restart), so positions from
+    /// the camera would not be in the room's coordinate frame (docs/AR-SESSION-RULES.md).
+    private var notAvailable: some View {
+        NavigationStack {
+            ContentUnavailableView {
+                Label("Live AR Annotation", systemImage: "arkit")
+            } description: {
+                Text(Self.notAvailableMessage)
+                    .accessibilityIdentifier("annotate.notAvailable")
+            } actions: {
+                Button("Close") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("annotate.close")
+            }
+        }
+    }
+
+    private func close() {
+        model?.close()
+        dismiss()
+    }
+
+    /// Closes annotation and opens the room's 3D review through the app's navigation path.
+    private func openReview() {
+        close()
+        router.path.append(.review(projectID: projectID, roomID: roomID))
+    }
+}
+
+struct AnnotateScreen: View {
+    @Bindable var model: AnnotateModel
+    let session: ARSessionManager
+    let onClose: () -> Void
+    let onOpenReview: () -> Void
+    /// False only in the DEBUG form harness: the simulator has no camera for the AR view.
+    var showsCamera = true
+    @State private var presentedSheet: AnnotateModel.Sheet?
+
+    var body: some View {
+        ZStack {
+            if showsCamera {
+                AnnotateARView(
+                    model: model,
+                    session: session.session,
+                    markerRevision: model.markerRevision,
+                    mode: model.mode,
+                    measurement: model.measurement,
+                    sheet: model.sheet,
+                    showsMarkers: model.framePresentation.showsMarkers
+                )
+                .ignoresSafeArea()
+            } else {
+                Color.black.ignoresSafeArea()
+            }
+
+            if model.mode != .idle {
+                AnnotateReticle()
+            }
+
+            VStack(spacing: 12) {
+                HStack(alignment: .top) {
+                    Button("Done", action: onClose)
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("annotate.done")
+                    Spacer()
+                    VStack(spacing: 8) {
+                        AnnotateStatusBanner(model: model, onOpenReview: onOpenReview)
+                        AnnotateSaveStatus(model: model)
+                    }
+                    Spacer()
+                }
+                Spacer()
+                AnnotateSelectionPanel(model: model)
+                AnnotateModePanel(model: model)
+                AnnotateToolbar(model: model)
+            }
+            .padding()
+
+            if model.isPreparing || model.isSaving {
+                ProgressView()
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .confirmationDialog("Add HVAC Feature", isPresented: $model.isChoosingHVACType, titleVisibility: .visible) {
+            hvacTypeButtons(model: model)
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Annotation", isPresented: isShowingMessage) {
+            Button("OK") { model.message = nil }
+        } message: {
+            Text(model.message ?? "")
+        }
+        .sheet(item: $model.sheet, onDismiss: sheetDismissed) { sheet in
+            sheetContent(sheet)
+                .onAppear { presentedSheet = sheet }
+        }
+    }
+
+    private var isShowingMessage: Binding<Bool> {
+        Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: AnnotateModel.Sheet) -> some View {
+        switch sheet {
+        case .samplerForm:
+            SamplerPlacementForm(model: model)
+        case .hvacForm:
+            HVACPlacementForm(model: model)
+        case .referencePointForm:
+            ReferencePointForm(model: model)
+        case .photoForm:
+            PhotoForm(model: model)
+        case .editSampler:
+            if case .sampler(let sampler) = model.selected {
+                SamplerEditSheet(
+                    sampler: sampler,
+                    otherSamplerIDs: model.annotations.samplers.filter { $0.id != sampler.id }.map(\.samplerID)
+                ) { values, originalValues, position in
+                    await model.saveSamplerEdit(id: sampler.id, values: values, originalValues: originalValues, position: position)
+                }
+            }
+        case .editHVAC:
+            if case .hvac(let hvac) = model.selected {
+                HVACEditSheet(hvac: hvac) { form, position in
+                    await model.saveHVACEdit(id: hvac.id, form: form, position: position)
+                }
+            }
+        case .hvacCandidates:
+            candidateReview()
+        }
+    }
+
+    /// The only place the candidate review is presented. It gets this screen's editor, so the
+    /// room has one editor while both are open (spec §94).
+    private func candidateReview() -> some View {
+        NavigationStack {
+            HVACCandidateReviewView(projectID: model.projectID, roomID: model.roomID, editor: model.editor) {
+                model.beginManualHVACPlacement()
+            }
+        }
+    }
+
+    private func sheetDismissed() {
+        let dismissed = presentedSheet
+        presentedSheet = nil
+        Task { await model.sheetDismissed(dismissed) }
     }
 }

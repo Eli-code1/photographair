@@ -64,7 +64,7 @@ final class CSVExporterTests: XCTestCase {
     // MARK: Headers
 
     func testHeadersAreTheSpecColumnListsJoinedWithCommas() {
-        let samplerColumns = ["room_id", "sampler_id", "sampler_type", "x_m", "y_m", "z_m", "intake_height_m", "notes"]
+        let samplerColumns = ["room_id", "sampler_id", "sampler_type", "x_m", "y_m", "z_m", "height_above_floor_m", "notes"]
         let hvacColumns = ["room_id", "hvac_id", "type", "x_m", "y_m", "z_m", "width_m", "height_m", "detection_method", "user_confirmed"]
         XCTAssertEqual(CSVExporter.samplerHeader, samplerColumns.joined(separator: ","))
         XCTAssertEqual(CSVExporter.hvacHeader, hvacColumns.joined(separator: ","))
@@ -85,7 +85,8 @@ final class CSVExporterTests: XCTestCase {
     }
 
     func testSamplerPositionIsWrittenWithFourDecimals() throws {
-        let csv = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler()])
+        // height_above_floor_m is derived from the room model (1.27 - 0.07).
+        let csv = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler()], floorY: 0.07)
         XCTAssertEqual(records(csv)[1], "\(roomID),S1,AerosolSense,3.4200,1.2700,-1.8700,1.2000,")
     }
 
@@ -118,9 +119,25 @@ final class CSVExporterTests: XCTestCase {
         XCTAssertEqual(fields[7], "")
     }
 
-    func testNonFiniteIntakeHeightIsWrittenAsEmptyNotAsAnInventedNumber() throws {
-        let csv = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler(intakeHeight: .nan)])
+    func testNonFiniteFloorHeightIsWrittenAsEmptyNotAsAnInventedNumber() throws {
+        let csv = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler()], floorY: .nan)
         XCTAssertEqual(records(csv)[1].components(separatedBy: ",")[6], "")
+    }
+
+    func testNoColumnIsCalledIntakeHeightOrCartridge() {
+        // The app knows where the user marked the sampler, not where on the device the intake
+        // is. And a cartridge is swapped, so it is not a property of the place.
+        XCTAssertFalse(CSVExporter.samplerHeader.contains("intake"))
+        XCTAssertFalse(CSVExporter.samplerHeader.contains("cartridge"))
+    }
+
+    /// The height is never typed. A value stored by an older version is not exported as if it
+    /// were derived, and without a floor in the room model the field stays empty.
+    func testHeightAboveFloorIsOnlyTheDerivedOne() throws {
+        let noFloor = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler(intakeHeight: 1.5)])
+        XCTAssertEqual(records(noFloor)[1].components(separatedBy: ",")[6], "")
+        let withFloor = CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler(intakeHeight: 1.5)], floorY: 0.27)
+        XCTAssertEqual(records(withFloor)[1].components(separatedBy: ",")[6], "1.0000")
     }
 
     // MARK: Formula injection
@@ -137,8 +154,8 @@ final class CSVExporterTests: XCTestCase {
     }
 
     func testFormulaPrefixAppliesToEveryTextColumnButNotToNumbers() throws {
-        let hostile = try sampler(id: "=HYPERLINK(1)", type: "@type", at: SIMD3(-1, -2, -3), intakeHeight: -0.5, notes: "+note")
-        let row = records(CSVExporter.samplersCSV(roomID: "-room", samplers: [hostile]))[1]
+        let hostile = try sampler(id: "=HYPERLINK(1)", type: "@type", at: SIMD3(-1, -2, -3), notes: "+note")
+        let row = records(CSVExporter.samplersCSV(roomID: "-room", samplers: [hostile], floorY: -1.5))[1]
         XCTAssertEqual(row, "'-room,'=HYPERLINK(1),'@type,-1.0000,-2.0000,-3.0000,-0.5000,'+note")
     }
 
@@ -224,7 +241,7 @@ final class CSVExporterTests: XCTestCase {
     }
 
     private func localeProbeCSV() throws -> String {
-        CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler(notes: "1,5 m from door")])
+        CSVExporter.samplersCSV(roomID: roomID, samplers: [try sampler(notes: "1,5 m from door")], floorY: 0.07)
             + CSVExporter.hvacCSV(roomID: roomID, hvac: [try hvac()])
     }
 }

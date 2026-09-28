@@ -81,7 +81,8 @@ final class LaunchUITests: XCTestCase {
         viewRoom.tap()
         XCTAssertTrue(element("room.unsupportedDeviceMessage", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["room.scanButton"].isEnabled)
-        XCTAssertTrue(element("room.annotateButton", in: app).exists)
+        // No AR session holds this room, so Annotate in AR is not offered (Task 26).
+        XCTAssertFalse(element("room.annotateButton", in: app).exists)
         XCTAssertTrue(element("room.reviewButton", in: app).exists)
         attachScreenshot("room-detail-unsupported", of: app)
     }

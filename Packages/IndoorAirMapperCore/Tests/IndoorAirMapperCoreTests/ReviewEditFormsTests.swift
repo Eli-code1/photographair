@@ -67,8 +67,7 @@ final class ReviewEditFormsTests: XCTestCase {
             provenance: AnnotationProvenance(placementMethod: .fixture, classificationMethod: .userEntered, detectionMethod: .notApplicable, estimated: false)
         )
         let values = ReviewSamplerForm.values(from: sampler, locale: deDE)
-        XCTAssertEqual(values, SamplerFormValues(samplerID: "AE-104", samplerType: "AerosolSense", intakeHeightText: "1,24", cartridgeID: "C-9", notes: "Near door"))
-        XCTAssertEqual(ReviewSamplerForm.values(from: SamplerAnnotation(samplerID: "B", transform: .identity, createdAt: Date(), updatedAt: Date(), provenance: sampler.provenance), locale: enUS).intakeHeightText, "")
+        XCTAssertEqual(values, SamplerFormValues(samplerID: "AE-104", samplerType: "AerosolSense", cartridgeID: "C-9", notes: "Near door"))
     }
 
     // MARK: HVAC

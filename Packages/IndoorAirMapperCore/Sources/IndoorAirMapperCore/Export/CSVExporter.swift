@@ -3,7 +3,7 @@ import Foundation
 /// Writes samplers.csv and hvac.csv (spec §79) following RFC 4180: CRLF record endings,
 /// fields quoted when they contain a comma, quote, or line break, quotes doubled.
 public enum CSVExporter {
-    public static let samplerHeader = "room_id,sampler_id,sampler_type,x_m,y_m,z_m,intake_height_m,notes"
+    public static let samplerHeader = "room_id,sampler_id,sampler_type,x_m,y_m,z_m,height_above_floor_m,notes"
     public static let hvacHeader = "room_id,hvac_id,type,x_m,y_m,z_m,width_m,height_m,detection_method,user_confirmed"
 
     private static let lineEnding = "\r\n"
@@ -25,9 +25,15 @@ public enum CSVExporter {
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
-    public static func samplersCSV(roomID: String, samplers: [SamplerAnnotation]) -> String {
+    /// `height_above_floor_m` is the height of the position the user marked for the sampler
+    /// above the floor of the room model (`floorY`), empty when the model has no floor. It is
+    /// derived, never typed. The column is not called intake height, because the app knows where
+    /// the sampler was marked and not where on the device the air goes in. There is no column
+    /// for a cartridge: a cartridge is swapped, so it is not a property of the place.
+    public static func samplersCSV(roomID: String, samplers: [SamplerAnnotation], floorY: Float? = nil) -> String {
         let rows = samplers.map { sampler -> [String] in
             let position = sampler.transform.position
+            let heightAboveFloor = floorY.map { Double(position.y - $0) }
             return [
                 escape(roomID),
                 escape(sampler.samplerID),
@@ -35,7 +41,7 @@ public enum CSVExporter {
                 number(Double(position.x)),
                 number(Double(position.y)),
                 number(Double(position.z)),
-                number(sampler.intakeHeightMeters),
+                number(heightAboveFloor),
                 escape(sampler.notes ?? "")
             ]
         }
