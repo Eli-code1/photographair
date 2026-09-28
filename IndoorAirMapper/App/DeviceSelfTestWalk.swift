@@ -15,6 +15,14 @@
 // `RoomSessionController.prepareForPlacing` to open, `RoomSessionController.handle(.annotationClosed)`
 // and `ARSessionManager.pause()` to close, `Raycasting.raycastFromScreenCenter()` to place.
 //
+// With -putFrameBack the app may put the frame back onto the room model when a position check
+// finds it off. That is switched off otherwise (`FrameCorrectionFeature`).
+//
+// With -selfTestShiftFrame (together with -putFrameBack) the test moves the frame by a known
+// 0.30 m and 5 degrees while the person walks. The correction that comes back must be the
+// opposite: that is the measurement that `setWorldOrigin` with a turn does what the package
+// expects of it.
+//
 // With -selfTestPauseCamera the camera is really switched off while the person walks. The app
 // itself no longer does that while the user stays in the room. The argument shows what the
 // app does when it happens anyway: the frame must come back as unverified, and the position
@@ -27,6 +35,9 @@ import SwiftUI
 
 extension DeviceSelfTest {
     static let pauseCameraArgument = "-selfTestPauseCamera"
+    static let shiftFrameArgument = "-selfTestShiftFrame"
+    static let knownShiftMeters: Float = 0.30
+    static let knownTurnDegrees: Float = 5
     static let aimSeconds = 10
     static let walkSeconds = 20
     static let walkInstruction = "Walk two steps away and come back, then aim at the same spot"
@@ -35,7 +46,9 @@ extension DeviceSelfTest {
         let manager = environment.arSessionManager
         let controller = RoomSessionController(environment: environment)
         let pausesCamera = ProcessInfo.processInfo.arguments.contains(Self.pauseCameraArgument)
-        emit("walkTest pausesCamera=\(pausesCamera) toleranceMeters=\(FrameVerificationRules.walkTestToleranceMeters)")
+        let shiftsFrame = ProcessInfo.processInfo.arguments.contains(Self.shiftFrameArgument)
+        emit("walkTest pausesCamera=\(pausesCamera) shiftsFrame=\(shiftsFrame) putsFrameBack=\(manager.putsFrameBack) "
+            + "toleranceMeters=\(FrameVerificationRules.walkTestToleranceMeters)")
 
         // 1. Scan.
         instruction = "Scan the room. Point the iPad at walls on two sides and at the floor."
@@ -77,6 +90,13 @@ extension DeviceSelfTest {
         manager.pause()
         if pausesCamera {
             manager.debugSwitchCameraOffKeepingRoom()
+        }
+        if shiftsFrame {
+            var change = simd_float4x4(simd_quatf(angle: Self.knownTurnDegrees * .pi / 180, axis: SIMD3(0, 1, 0)))
+            change.columns.3 = SIMD4(Self.knownShiftMeters, 0, 0, 1)
+            let moved = manager.debugShiftFrame(by: change)
+            emit("frameShifted done=\(moved) metersAlongX=\(Self.knownShiftMeters) turnDegrees=\(Self.knownTurnDegrees) "
+                + "expectedCorrection=\"a turn of about \(Self.knownTurnDegrees) degrees and a shift of about \(Self.knownShiftMeters) m near the origin of the scan\"")
         }
         reportFrame("annotationClosed", roomID: roomID)
 
@@ -130,10 +150,12 @@ extension DeviceSelfTest {
                 + "floorSamples=\(SelfTestText.describe(check?.floorSampleCount)) "
                 + "floorOffsetMeters=\(check?.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none")")
             if manager.frameCorrections.isEmpty {
-                emit("point\(point) framePutBack none")
+                emit("point\(point) framePutBack none putsFrameBack=\(manager.putsFrameBack)")
             }
+            emit("point\(point) frameCorrectionsTakenBack=\(manager.frameCorrectionsTakenBack)")
             for correction in manager.frameCorrections {
-                emit("point\(point) framePutBack \"\(correction.recordLine)\" shift=\(SelfTestText.describe(correction.shift))")
+                emit("point\(point) framePutBack \"\(correction.recordLine)\" shift=\(SelfTestText.describe(correction.shift)) "
+                    + "turnDegrees=\(String(format: "%.2f", correction.yawDegrees))")
             }
             // The person looked around for the check. Time to aim again.
             await count(down: Self.aimSeconds, showing: "Aim the cross at the same spot again and hold still")

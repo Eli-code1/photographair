@@ -45,6 +45,12 @@ final class ARSessionManager {
     /// After the frame was put back, the marker is set anew on the origin. That waits for a
     /// camera frame that was captured after the change. This is the time of the change.
     @ObservationIgnored private var markerIsDueSince: TimeInterval?
+    /// The timestamp of the camera frame that was the newest when the app last moved the
+    /// world origin. Frames up to it show the room in the frame of before.
+    @ObservationIgnored private var originChangedAtFrameTime: TimeInterval?
+    @ObservationIgnored private(set) var frameCorrectionsTakenBack = 0
+    /// What the app needs to see next during a position check, for `frameMessage`.
+    private(set) var verificationRequest: WorldFrameTexts.Request?
     /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
     private(set) var placementBlockMessage: String?
     private(set) var trackingQuality: TrackingQuality = .unknown
@@ -183,7 +189,7 @@ final class ARSessionManager {
     var frameMessage: String? {
         guard activeRoomID != nil else { return nil }
         if isVerifyingFrame {
-            return WorldFrameTexts.verifyingMessage
+            return WorldFrameTexts.verifyingMessage(asking: verificationRequest)
         }
         return WorldFrameTexts.message(for: worldFrameState, hasGivenUp: hasGivenUpOnFrame)
     }
@@ -201,7 +207,16 @@ final class ARSessionManager {
     }
 
     /// Only `ScanAlignmentGate.verifyFrame` calls these two.
+    /// During a position check: what the app needs to see next.
+    func frameVerificationAsks(for request: WorldFrameTexts.Request?) {
+        if verificationRequest != request {
+            verificationRequest = request
+            AppLog.record("ar", "position check asks: \(request?.rawValue ?? "to look around slowly")")
+        }
+    }
+
     func frameVerificationBegan() {
+        verificationRequest = nil
         isVerifyingFrame = true
         AppLog.record("ar", "position check began \(sessionDescription)")
     }
@@ -217,30 +232,72 @@ final class ARSessionManager {
 
     // MARK: - Putting the frame back
 
+    /// "Put the frame back" is switched off until the walk test has shown on the device that
+    /// a correction with a turn lands where it should. While it is off, a position check says
+    /// what it found and the user is told, and nothing moves the frame but the marker.
+    /// Switched on by the launch argument `-putFrameBack` (debug builds, for the self test).
+    private(set) var putsFrameBack = FrameCorrectionFeature.isEnabled(arguments: ProcessInfo.processInfo.arguments)
+
     /// Moves the world origin so that what the camera sees lies on the saved room model
     /// (`FrameCorrectionEstimator`). Only `ScanAlignmentGate.verifyFrame` calls this, and only
-    /// while the frame is unverified. The frame stays unverified: a position check with fresh
-    /// samples has to pass afterwards. Returns false when nothing was changed.
+    /// while the frame is unverified. The frame stays unverified: a position check with new
+    /// evidence has to pass afterwards, or the correction is taken back
+    /// (`takeFrameCorrectionBack`). Returns false when nothing was changed.
     ///
-    /// This and the monitor are the only places that call `setWorldOrigin`.
+    /// This, `takeFrameCorrectionBack`, and the monitor are the only places that call
+    /// `setWorldOrigin`. What they hand in comes from `WorldOriginChange` in the package.
     func putFrameBack(_ correction: FrameCorrection) -> Bool {
-        guard isCameraLive, activeRoomID != nil, worldFrameState == .unverified, frameMarker != nil || markerIsDueSince != nil else {
-            AppLog.record("ar", "frame not put back: the session is not in a state for it \(sessionDescription)")
+        guard putsFrameBack else { return false }
+        guard moveOrigin(by: WorldOriginChange.applying(correction), why: correction.recordLine) else { return false }
+        frameCorrections.append(correction)
+        return true
+    }
+
+    /// Puts the world origin where it was before `correction`, because the check that
+    /// followed did not confirm it.
+    @discardableResult
+    func takeFrameCorrectionBack(_ correction: FrameCorrection) -> Bool {
+        let line = "frame correction taken back: " + correction.recordLine
+        guard moveOrigin(by: WorldOriginChange.takingBack(correction), why: line) else { return false }
+        frameCorrectionsTakenBack += 1
+        return true
+    }
+
+    private func moveOrigin(by change: simd_float4x4, why line: String) -> Bool {
+        guard isCameraLive, activeRoomID != nil, worldFrameState == .unverified, frameMarker != nil || markerIsDueSince != nil,
+              let checked = WorldOriginChange.checked(change), let frame = currentFrameWhileRunning else {
+            AppLog.record("ar", "origin not moved, the session is not in a state for it (\(line)) \(sessionDescription)")
             return false
         }
-        // The marker kept the origin where ARKit's map had it. That is the place that turned
-        // out to be wrong, so the marker goes, and a new one is set on the origin put in place.
+        // The marker kept the origin where ARKit's map had it. It goes, and a new one is set
+        // on the origin as it is after the change.
         removeFrameMarker()
-        session.setWorldOrigin(relativeTransform: correction.worldOriginChange)
-        let now = ProcessInfo.processInfo.systemUptime
-        markerIsDueSince = now
-        jumpDetector.appChangedTheFrame(atFrameTime: now, by: .movingTheOrigin)
+        session.setWorldOrigin(relativeTransform: checked)
+        originChangedAtFrameTime = frame.timestamp
+        markerIsDueSince = ProcessInfo.processInfo.systemUptime
+        jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .movingTheOrigin)
         cameraJumpedSinceLastReading = false
-        frameCorrections.append(correction)
         handle(.framePutBack)
-        AppLog.record("ar", correction.recordLine)
-        AppLog.ar.info("World origin put onto the room model: \(correction.recordLine, privacy: .public)")
+        AppLog.record("ar", line)
+        AppLog.ar.info("World origin moved: \(line, privacy: .public)")
         return true
+    }
+
+    #if DEBUG
+    /// For the device self test only (`-selfTestShiftFrame`): moves the frame by a known
+    /// amount, the way a map of ARKit that moved would, and leaves the frame unverified. The
+    /// correction that the position check comes back with can then be compared with it.
+    func debugShiftFrame(by change: simd_float4x4) -> Bool {
+        handle(.positionCheckRequired)
+        return moveOrigin(by: change, why: "self test moved the frame by a known amount")
+    }
+    #endif
+
+    /// True for a camera frame that was captured after the app last moved the world origin.
+    /// Samples from an older frame are in the frame of before.
+    func isFromAfterTheLastOriginChange(frameTime: TimeInterval) -> Bool {
+        guard let changed = originChangedAtFrameTime else { return true }
+        return frameTime > changed
     }
 
     /// Sets the marker on the origin once a camera frame from after the change has arrived.
@@ -268,6 +325,7 @@ final class ARSessionManager {
     /// the stamp of the samples: a result for a frame that has changed since is not taken.
     func frameVerificationEnded(outcome: FrameVerificationOutcome, result: ScanAlignmentResult?, measuredUnder: FrameStamp? = nil) {
         isVerifyingFrame = false
+        verificationRequest = nil
         lastFrameVerification = result
         lastFrameVerificationOutcome = outcome
         let floor = result?.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
@@ -357,6 +415,9 @@ final class ARSessionManager {
         lastFrameVerification = nil
         lastFrameVerificationOutcome = nil
         frameCorrections = []
+        frameCorrectionsTakenBack = 0
+        originChangedAtFrameTime = nil
+        verificationRequest = nil
         hasPassedPositionCheck = false
         markerIsDueSince = nil
         isVerifyingFrame = false
@@ -754,7 +815,8 @@ final class ARSessionManager {
         onMarkerReading?(deviation, stateBefore, action)
         #endif
         if action == .correctOrigin {
-            session.setWorldOrigin(relativeTransform: marker.transform)
+            session.setWorldOrigin(relativeTransform: WorldOriginChange.ontoTheMarker(at: marker.transform))
+            originChangedAtFrameTime = frame.timestamp
             // The move of the origin shows as a break in the camera pose. It is no jump.
             jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .movingTheOrigin)
             cameraJumpedSinceLastReading = false

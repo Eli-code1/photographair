@@ -113,6 +113,14 @@ public struct ScanAlignmentRule: Equatable, Sendable {
         largestMedianMeters: ScanAlignmentConstants.largestMedianDistanceMeters
     )
 
+    /// The rule for the check that follows a correction of the frame: the strict rule of the
+    /// estimate. A looser rule would confirm whatever the estimate came to.
+    public static let afterACorrection = ScanAlignmentRule(
+        toleranceMeters: Double(FrameCorrectionConstants.residualLimitMeters),
+        minimumShare: Double(FrameCorrectionConstants.minimumShareWithinResidual),
+        largestMedianMeters: Double(FrameCorrectionConstants.residualLimitMeters)
+    )
+
     /// The rule for a position check. Its question is "is the frame still the one of the
     /// scan", so it compares with what the scan's own check found: 0.8 times its share, its
     /// median plus 5 cm. A room with many things that are not in the room model has a low
