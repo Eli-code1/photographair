@@ -13,6 +13,9 @@ public enum FrameVerificationRules {
     /// No attempt passes on the very first look.
     public static let minimumSeconds: TimeInterval = 1.5
     public static let secondsBetweenSamples: TimeInterval = 0.5
+    /// An attempt that is started over again and again by changes of the frame ends after this
+    /// long. It does not count as a failed attempt.
+    public static let longestAttemptSeconds: TimeInterval = 30
     /// When there are more, the oldest are dropped.
     public static let maximumSampleCount = 1200
     /// The walk test of the device self test: the same physical spot, aimed at before and
@@ -73,6 +76,67 @@ public enum FrameVerificationOutcome: String, Equatable, Sendable {
             return true
         case .couldNotRun, .brokenOff:
             return false
+        }
+    }
+}
+
+/// What the frame of the session was when samples were taken. Samples with different stamps
+/// must never be judged together.
+public struct FrameStamp: Equatable, Sendable {
+    public var scanGeneration: Int
+    public var verificationEpoch: Int
+    /// `WorldFrameStateMachine.disturbances`.
+    public var disturbance: Int
+
+    public init(scanGeneration: Int, verificationEpoch: Int, disturbance: Int) {
+        self.scanGeneration = scanGeneration
+        self.verificationEpoch = verificationEpoch
+        self.disturbance = disturbance
+    }
+}
+
+/// The samples of one attempt to confirm the position, and its clock.
+///
+/// When the frame changes during the attempt (the stamp differs), the samples taken so far are
+/// thrown away and the attempt starts over with its full time. That is not a failure.
+public struct FrameVerificationAttempt: Sendable {
+    public private(set) var samples: [ScanAlignmentSample] = []
+    public private(set) var stamp: FrameStamp
+    /// When the attempt last started over.
+    public private(set) var startedAt: TimeInterval
+    public let firstStartedAt: TimeInterval
+    public private(set) var restarts = 0
+    /// Camera frames that had depth since the attempt last started over.
+    public private(set) var framesWithDepth = 0
+
+    public init(at time: TimeInterval, stamp: FrameStamp) {
+        self.stamp = stamp
+        startedAt = time
+        firstStartedAt = time
+    }
+
+    public mutating func add(_ batch: DepthSampleBatch, at time: TimeInterval, stamp current: FrameStamp) {
+        if current != stamp {
+            samples = []
+            framesWithDepth = 0
+            stamp = current
+            startedAt = time
+            restarts += 1
+        }
+        if batch.hadDepth {
+            framesWithDepth += 1
+        }
+        samples = FrameVerificationRules.limited(samples + batch.samples)
+    }
+
+    /// How the attempt ends at `time` with `result` for its samples, nil while it goes on.
+    public func outcome(of result: ScanAlignmentResult, at time: TimeInterval) -> FrameVerificationOutcome? {
+        let step = FrameVerificationRules.step(result: result, elapsedSeconds: time - startedAt)
+        switch step {
+        case .passed, .failed:
+            return FrameVerificationRules.outcome(ofAttemptThatEndedWith: step, framesWithDepth: framesWithDepth)
+        case .keepSampling:
+            return time - firstStartedAt >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
         }
     }
 }

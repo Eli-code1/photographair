@@ -267,7 +267,9 @@ public enum WorldFrameEvent: Equatable, Sendable {
     /// What the newest frame says about tracking. Sent on every poll.
     case trackingObserved(TrackingCondition)
     /// Live samples of the walls and the floor were compared with the saved room model.
-    case physicalVerification(passed: Bool)
+    /// `disturbance` is the value of `disturbances` that the samples were measured under. A
+    /// result for a frame that has changed since is not taken. Nil skips that comparison.
+    case physicalVerification(passed: Bool, disturbance: Int? = nil)
 }
 
 public enum WorldFrameAction: Equatable, Sendable {
@@ -295,6 +297,13 @@ public struct WorldFrameStateMachine: Sendable {
     /// True once something happened that the marker cannot vouch for.
     private var needsPhysicalVerification = false
     private var trackingNotNormalSince: TimeInterval?
+    /// Goes up with everything that can change the frame under samples that are being taken:
+    /// an interruption, a run of the configuration, a loss of the iPad's place, a jump of
+    /// the camera, the origin being put back. Samples taken under one value say nothing
+    /// about the frame under another.
+    public private(set) var disturbances = 0
+    /// True while limited tracking that lasted has been counted as one disturbance.
+    private var limitedTrackingWasCounted = false
     /// Attempts to confirm the position that failed since the frame became unverified.
     public private(set) var failedVerifications = 0
     /// True when placing in AR has ended for this room for good.
@@ -313,6 +322,7 @@ public struct WorldFrameStateMachine: Sendable {
             self = WorldFrameStateMachine()
         case .configurationChanged(let hasMarker):
             guard state != .notEstablished, !hasGivenUp else { break }
+            disturbances += 1
             if state == .lost {
                 // A marker that was missing or jumping cannot vouch for what comes back.
                 needsPhysicalVerification = true
@@ -331,6 +341,7 @@ public struct WorldFrameStateMachine: Sendable {
             guard state == .held || state == .restoring || state == .unverified else { break }
             // Whatever comes back after this, the marker cannot vouch for it.
             needsPhysicalVerification = true
+            disturbances += 1
             beginRestoring(at: time)
             isInterrupted = true
             restoringSince = nil
@@ -353,7 +364,11 @@ public struct WorldFrameStateMachine: Sendable {
             return handleReading(deviation, cameraJumped: cameraJumped, at: time)
         case .trackingObserved(let condition):
             handleTracking(condition, at: time)
-        case .physicalVerification(let passed):
+        case .physicalVerification(let passed, let disturbance):
+            if let disturbance, disturbance != disturbances {
+                // The frame changed after the samples were taken.
+                break
+            }
             handleVerification(passed: passed)
         }
         return .none
@@ -368,6 +383,7 @@ public struct WorldFrameStateMachine: Sendable {
         switch condition {
         case .normal:
             trackingNotNormalSince = nil
+            limitedTrackingWasCounted = false
         case .relocalizing, .notAvailable:
             // ARKit lost its place. Where it finds itself again is not known.
             markUnverified()
@@ -377,12 +393,19 @@ public struct WorldFrameStateMachine: Sendable {
                 return
             }
             if time - since > WorldFrameConstants.trackingLossLimitSeconds {
-                markUnverified()
+                // Counted once for as long as it lasts. A plain wall shows little detail for
+                // as long as it is in view, and the user is asked to look at the walls.
+                let countsAsDisturbance = !limitedTrackingWasCounted
+                limitedTrackingWasCounted = true
+                markUnverified(countsAsDisturbance: countsAsDisturbance)
             }
         }
     }
 
-    private mutating func markUnverified() {
+    private mutating func markUnverified(countsAsDisturbance: Bool = true) {
+        if countsAsDisturbance {
+            disturbances += 1
+        }
         needsPhysicalVerification = true
         if state == .held {
             state = .unverified
@@ -426,6 +449,7 @@ public struct WorldFrameStateMachine: Sendable {
             owesSystematicCorrection = false
             stableReadings = 0
             lastCorrection = time
+            disturbances += 1
             return .correctOrigin
         }
 
@@ -462,6 +486,7 @@ public struct WorldFrameStateMachine: Sendable {
         }
         corrections.append(time)
         lastCorrection = time
+        disturbances += 1
         return .correctOrigin
     }
 
