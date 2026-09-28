@@ -38,4 +38,8 @@ public enum HVACDetectionConstants {
     /// noisy scan producing many single-frame candidates cannot grow memory without bound.
     /// Stable candidates are exempt: they already earned the user's trust.
     public static let maximumTrackingCandidates = 64
+    /// A direction counts as lying in a plane only when at least this share of its length does
+    /// (about 6 degrees off the normal). What is left of a direction that points almost along
+    /// the normal is mostly noise, and turning a vent by it would look measured and mean nothing.
+    public static let minimumInPlaneDirectionShare: Float = 0.1
 }

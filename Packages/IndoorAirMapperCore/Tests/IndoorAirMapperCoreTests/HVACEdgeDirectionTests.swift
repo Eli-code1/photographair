@@ -136,6 +136,102 @@ final class HVACEdgeDirectionTests: XCTestCase {
         XCTAssertEqual(candidate.heightMeters, 0.4, accuracy: 1e-3)
     }
 
+    // MARK: Tracker, the same vent seen a quarter turn apart
+
+    /// Feeds the two views of one vent in turn: as the image sees it from one side, and from a side a quarter turn away.
+    private func trackQuarterTurnedViews(long: Float, short: Float, degrees: Float, withDirections: Bool, count: Int = 8) -> HVACCandidateTracker {
+        var tracker = HVACCandidateTracker()
+        let alongLong = ceilingDirection(degrees: degrees)
+        let alongShort = simd_cross(down, alongLong)
+        for index in 0..<count {
+            if index.isMultiple(of: 2) {
+                tracker.ingest(observation(width: long, height: short, widthDirection: withDirections ? alongLong : nil, timestamp: Double(index)))
+            } else {
+                tracker.ingest(observation(width: short, height: long, widthDirection: withDirections ? alongShort : nil, timestamp: Double(index)))
+            }
+        }
+        return tracker
+    }
+
+    func testTwoToOneVentSeenAQuarterTurnApartStaysOneCandidate() throws {
+        // A 24 x 12 inch return. Its sides are at the size limit for merging, so compared as the
+        // image names them, every second view would start a new candidate at the same spot.
+        let tracker = trackQuarterTurnedViews(long: 0.6, short: 0.3, degrees: 30, withDirections: true)
+
+        XCTAssertEqual(tracker.candidates.count, 1)
+        let candidate = try XCTUnwrap(tracker.candidates.first)
+        XCTAssertEqual(candidate.observationCount, 8)
+        XCTAssertEqual(candidate.widthMeters, 0.6, accuracy: 1e-3)
+        XCTAssertEqual(candidate.heightMeters, 0.3, accuracy: 1e-3)
+        assertParallel(try XCTUnwrap(candidate.widthDirection?.simd), ceilingDirection(degrees: 30))
+    }
+
+    func testLongVentSeenAQuarterTurnApartStaysOneCandidate() throws {
+        // 3 to 1 is beyond the size limit as the image names the sides. The direction says it is the same vent.
+        let tracker = trackQuarterTurnedViews(long: 0.9, short: 0.3, degrees: 120, withDirections: true)
+
+        XCTAssertEqual(tracker.candidates.count, 1)
+        let candidate = try XCTUnwrap(tracker.candidates.first)
+        XCTAssertEqual(candidate.widthMeters, 0.9, accuracy: 1e-3)
+        XCTAssertEqual(candidate.heightMeters, 0.3, accuracy: 1e-3)
+    }
+
+    func testVentOfAnotherSizeAtTheSameSpotIsStillADifferentCandidate() {
+        var tracker = HVACCandidateTracker()
+        let direction = ceilingDirection(degrees: 30)
+        for index in 0..<4 {
+            tracker.ingest(observation(width: 0.3, height: 0.3, widthDirection: direction, timestamp: Double(index)))
+        }
+        tracker.ingest(observation(width: 1.2, height: 1.2, widthDirection: direction, timestamp: 5))
+        tracker.ingest(observation(width: 1.2, height: 1.2, widthDirection: simd_cross(down, direction), timestamp: 6))
+
+        XCTAssertEqual(tracker.candidates.count, 2)
+    }
+
+    func testWithoutDirectionsTheSidesAreComparedAndAveragedAsTheyCome() throws {
+        // Observations without a direction say nothing about how they are turned, so nothing is exchanged.
+        let blended = trackQuarterTurnedViews(long: 0.6, short: 0.4, degrees: 30, withDirections: false)
+        XCTAssertEqual(blended.candidates.count, 1)
+        let candidate = try XCTUnwrap(blended.candidates.first)
+        XCTAssertEqual(candidate.widthMeters, 0.5, accuracy: 1e-3)
+        XCTAssertEqual(candidate.heightMeters, 0.5, accuracy: 1e-3)
+        XCTAssertNil(candidate.widthDirection)
+
+        let split = trackQuarterTurnedViews(long: 0.9, short: 0.3, degrees: 30, withDirections: false)
+        XCTAssertEqual(split.candidates.count, 2)
+    }
+
+    func testSquareVentWhoseDirectionJumpsByAQuarterTurnKeepsOneEdge() throws {
+        let tracker = trackQuarterTurnedViews(long: 0.61, short: 0.61, degrees: 20, withDirections: true)
+
+        XCTAssertEqual(tracker.candidates.count, 1)
+        let candidate = try XCTUnwrap(tracker.candidates.first)
+        assertParallel(try XCTUnwrap(candidate.widthDirection?.simd), ceilingDirection(degrees: 20))
+        XCTAssertEqual(candidate.widthMeters, 0.61, accuracy: 1e-3)
+        XCTAssertEqual(candidate.heightMeters, 0.61, accuracy: 1e-3)
+    }
+
+    func testDirectionsJustEitherSideOfAQuarterTurnAverageToTheEdgeBetweenThem() throws {
+        // 1 and 89 degrees are 2 degrees apart as edges of a rectangle, not 88. Their mean is the
+        // edge at 0 degrees, not the diagonal at 45.
+        var tracker = HVACCandidateTracker()
+        tracker.ingest(observation(widthDirection: ceilingDirection(degrees: 1), timestamp: 0))
+        tracker.ingest(observation(widthDirection: ceilingDirection(degrees: 89), timestamp: 1))
+
+        let direction = try XCTUnwrap(tracker.candidates.first?.widthDirection?.simd)
+        XCTAssertEqual(tracker.candidates.count, 1)
+        assertParallel(direction, ceilingDirection(degrees: 0))
+    }
+
+    func testDirectionsEitherSideOfTheDiagonalAverageToTheDiagonal() throws {
+        var tracker = HVACCandidateTracker()
+        tracker.ingest(observation(widthDirection: ceilingDirection(degrees: 44), timestamp: 0))
+        tracker.ingest(observation(widthDirection: ceilingDirection(degrees: 46), timestamp: 1))
+
+        let direction = try XCTUnwrap(tracker.candidates.first?.widthDirection?.simd)
+        assertParallel(direction, ceilingDirection(degrees: 45))
+    }
+
     func testCandidateHasNoDirectionWhenNoObservationHadOne() throws {
         var tracker = HVACCandidateTracker()
         for index in 0..<4 {
@@ -221,6 +317,23 @@ final class HVACEdgeDirectionTests: XCTestCase {
         for unusable in [SIMD3<Float>(0, 0, 0), SIMD3(Float.nan, 0, 0), SIMD3(.infinity, 0, 0), SIMD3(0, -2, 0)] {
             XCTAssertEqual(try SpatialTransform.planeAligned(center: SIMD3(1, 3, 1), normal: down, widthDirection: unusable), conventional, "\(unusable)")
         }
+    }
+
+    func testDirectionThatLeansAlmostFullyIntoTheNormalGivesTheConventionalPose() throws {
+        // What is left of such a direction in the plane is mostly noise. A pose turned by noise
+        // would look measured and mean nothing.
+        let conventional = try SpatialTransform.planeAligned(center: SIMD3(1, 3, 1), normal: down)
+        let share = HVACDetectionConstants.minimumInPlaneDirectionShare
+        func leaning(inPlaneShare: Float) -> SIMD3<Float> {
+            ceilingDirection(degrees: 30) * inPlaneShare + down * (1 - inPlaneShare * inPlaneShare).squareRoot()
+        }
+
+        let below = try SpatialTransform.planeAligned(center: SIMD3(1, 3, 1), normal: down, widthDirection: leaning(inPlaneShare: share * 0.9))
+        XCTAssertEqual(below, conventional)
+
+        let above = try SpatialTransform.planeAligned(center: SIMD3(1, 3, 1), normal: down, widthDirection: leaning(inPlaneShare: share * 1.1))
+        assertParallel(axes(of: above).x, ceilingDirection(degrees: 30))
+        XCTAssertEqual(share, 0.1)
     }
 
     func testDirectionOutOfThePlaneIsProjectedOntoIt() throws {

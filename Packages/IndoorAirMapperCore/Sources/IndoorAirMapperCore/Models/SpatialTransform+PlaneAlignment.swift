@@ -4,11 +4,13 @@ public extension SpatialTransform {
     /// Builds a pose for a rectangle whose plane normal is `normal` and whose center is `center`,
     /// following the Room geometry convention shared across the app: a rectangle lies in the
     /// local XY plane of its transform, and the surface normal is the local Z axis (see
-    /// `RoomSurface`). Used for camera-detected HVAC features, where Vision plus a LiDAR raycast
-    /// gives a center and a plane normal but never a spin around that normal.
+    /// `RoomSurface`). Used where a center and a plane normal are known but not the turn in the
+    /// plane: vents placed by hand, and candidates from files written before the detection
+    /// measured the turn. When the turn was measured, use
+    /// `planeAligned(center:normal:widthDirection:)`.
     ///
-    /// The in-plane rotation (where local X and Y end up pointing) is a rendering convention,
-    /// not an observation: nothing in the detection pipeline measures it. For a wall or other
+    /// The in-plane rotation (where local X and Y end up pointing) is here a rendering
+    /// convention, not an observation. For a wall or other
     /// non-horizontal surface, local Y is world up projected onto the plane, so the rectangle's
     /// height reads as vertical, matching how a person would expect a vent drawn on a wall to
     /// look. For a ceiling or floor (normal within about 18 degrees of straight up or down, so

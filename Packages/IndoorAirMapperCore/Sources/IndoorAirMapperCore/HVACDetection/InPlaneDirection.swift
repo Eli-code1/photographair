@@ -7,8 +7,9 @@ enum InPlaneDirection {
     /// precision of ARKit and RoomPlan.
     private static let degenerateLength: Float = 1e-6
 
-    /// `vector` laid into the plane with `normal`, as a unit vector. Nil for non-finite input and
-    /// for a vector that has no part in the plane (zero, or along the normal).
+    /// `vector` laid into the plane with `normal`, as a unit vector. Nil for non-finite input, for
+    /// a zero vector, and for a vector that points along the normal or almost so: less than
+    /// `HVACDetectionConstants.minimumInPlaneDirectionShare` of its length lies in the plane.
     static func unit(_ vector: SIMD3<Float>, inPlaneWithNormal normal: SIMD3<Float>) -> SIMD3<Float>? {
         guard SpatialMath.isFinite(vector), SpatialMath.isFinite(normal) else { return nil }
         let normalLength = simd_length(normal)
@@ -16,9 +17,9 @@ enum InPlaneDirection {
         let unitNormal = normal / normalLength
         let inPlane = vector - unitNormal * simd_dot(vector, unitNormal)
         let length = simd_length(inPlane)
-        // Compared with the length of the input, so a long vector that leans only a hair out of
-        // the normal is not mistaken for a direction.
-        guard length > degenerateLength, length > simd_length(vector) * degenerateLength else { return nil }
+        // Compared with the length of the input, so a long vector that leans only a little out
+        // of the normal is not mistaken for a direction.
+        guard length > degenerateLength, length >= simd_length(vector) * HVACDetectionConstants.minimumInPlaneDirectionShare else { return nil }
         return inPlane / length
     }
 
@@ -34,6 +35,13 @@ enum InPlaneDirection {
     /// depends on where the camera stood. So one and the same vent is reported with any of four
     /// directions a quarter turn apart. This picks the one of the four that agrees best with
     /// `reference`, the sum of the directions so far.
+    ///
+    /// The choice is made against the running sum, so it depends on the order of the
+    /// observations, and the first one sets which of the four the candidate keeps. That is meant:
+    /// it gives a mean without a jump at any angle, and it says for each observation whether its
+    /// sides are exchanged, which the sizes need. A mean of doubled angles would do neither for
+    /// quarter turns. Real corner noise is a few degrees, far from the 45 degrees where the
+    /// choice between two neighbors would tip.
     static func align(_ direction: SIMD3<Float>, normal: SIMD3<Float>, to reference: SIMD3<Float>) -> Aligned {
         let quarterTurned = simd_cross(simd_normalize(normal), direction)
         let alongWidth = simd_dot(direction, reference)
