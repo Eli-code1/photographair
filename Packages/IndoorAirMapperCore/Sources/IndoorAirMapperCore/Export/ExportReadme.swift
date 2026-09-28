@@ -101,9 +101,7 @@ enum ExportReadme {
                                   width_m, height_m, detection_method, user_confirmed.
               airflow.json        Airflow settings and, when one was generated, the Estimated Air
                                   Movement (arrow directions and streamline paths). "estimate" is null
-                                  when none was generated. A path's driftStartIndex is the point where
-                                  the air stream ends and general drift begins. An arrow's
-                                  lengthMeters is only how long it is drawn, never a speed.
+                                  when none was generated (see AIRFLOW).
               opening-states.csv  The states of doors and windows and every change of them, one
                                   row per change (see DOOR AND WINDOW STATES).
               opening-states.json The same changes, plus the state of every door and window at
@@ -180,6 +178,30 @@ enum ExportReadme {
             Airflow content is a qualitative estimate from a simple software model
             (qualitativePotentialField). It is not a measurement. It contains no air speeds, flow
             rates, or air change rates, and it must not be used as a substitute for measured airflow.
+
+            airflow.json, under estimate:
+              arrows             One or more per vent: where air leaves a supply or enters a return
+                                 or exhaust. direction has length 1. lengthMeters, when present,
+                                 is only how long the arrow is drawn, never a speed.
+              streamlines        Pathways, each a list of points. kind says whether the pathway
+                                 leaves a supply or runs into a return or exhaust. termination
+                                 says how it ended: reachedSink, hitWall, leftRoom,
+                                 maximumLength, or stagnated. A path's driftStartIndex is the
+                                 point where the air stream ends and general drift begins,
+                                 counted from 0. Without it the whole pathway is air stream.
+              gridArrows         Only at detail "more": arrows of one length all over the room.
+              notEstimatedMarks  Points on the floor where the estimate has nothing to say. The
+                                 air there may be still or mixed.
+              ventNotes          Why the picture treats a vent in a special way:
+                noPathwayBlocked      A supply without a pathway: it faces into a surface, or
+                                      is inside or behind furniture.
+                noPathwayOutsideRoom  A supply without a pathway: it lies outside the room
+                                      model.
+                noRoomModel           A supply without a pathway: the room has no scan.
+                movedOntoRoomSurface  A vent just outside the room model, treated as on the
+                                      nearest surface.
+                insideFurniture       A vent inside a closed piece of furniture of the room
+                                      model. Its pathways start at the edge of the furniture.
 
             PROVENANCE
 

@@ -105,4 +105,13 @@ final class ExportReadmeTextTests: XCTestCase {
         XCTAssertTrue(flowed.contains("areaSquareMeters is the width times the height of the vent as recorded, computed by the app"), flowed)
         XCTAssertTrue(flowed.contains("absent when a side is not known"))
     }
+
+    func testExplainsEveryOptionalKeyOfTheAirflowEstimate() {
+        for key in ["driftStartIndex", "lengthMeters", "notEstimatedMarks", "gridArrows", "ventNotes"] {
+            XCTAssertTrue(readme.contains(key), "README does not explain \(key)")
+        }
+        for kind in AirflowVentNoteKind.allCases {
+            XCTAssertTrue(readme.contains(kind.rawValue), "README does not explain \(kind.rawValue)")
+        }
+    }
 }
