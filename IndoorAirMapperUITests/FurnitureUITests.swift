@@ -61,7 +61,8 @@ final class FurnitureUITests: XCTestCase {
             let option = app.buttons[category].firstMatch
             XCTAssertTrue(option.waitForExistence(timeout: 5), category)
             option.tap()
-            sleep(1)
+            // A freshly created RealityView takes a moment to draw its first frame.
+            sleep(3)
             capture("furniture-\(category)")
         }
     }
