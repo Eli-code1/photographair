@@ -537,6 +537,29 @@ final class ARSessionManager {
         startMonitoring()
     }
 
+    /// Lets go of RoomPlan's capture view and runs the annotation configuration once more.
+    /// Returns true when the frame of the scan is verified afterwards.
+    ///
+    /// Why: a camera view that is made while the capture view of the scan is alive draws a
+    /// black picture, although the camera delivers a normal image (docs/AR-SESSION-RULES.md).
+    /// The wait is the one of the measurement. Letting go did not stop the session there,
+    /// because the app had run its own configuration before.
+    func releaseCaptureAndRunAnnotationAgain() async -> Bool {
+        let room = activeRoomID
+        heldCapture = nil
+        AppLog.record("ar", "capture let go before annotation \(sessionDescription)")
+        try? await Task.sleep(for: .milliseconds(1500))
+        // The room may have ended, or another scan may have begun, during the wait.
+        guard let room, activeRoomID == room, !isCapturing else { return false }
+        session.run(Self.annotationConfiguration(continuing: session.configuration))
+        isRunning = true
+        sessionWasRun()
+        handle(.configurationChanged(hasMarker: frameMarker != nil))
+        startMonitoring()
+        AppLog.record("ar", "annotation configuration run again after the capture was let go \(sessionDescription)")
+        return await waitForWorldFrame()
+    }
+
     /// After every run of the session, by the app or by RoomPlan: frames from before say
     /// nothing, and the run moves the world origin, which is no jump of the camera.
     private func sessionWasRun() {

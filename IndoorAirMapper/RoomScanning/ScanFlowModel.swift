@@ -554,6 +554,15 @@ final class ScanFlowModel {
             var warnings = Self.warnings(for: summary)
             let alignment = await gate.record(alignmentDocument(for: summary, frameKept: frameKept), projectID: projectID)
             guard phase == .processing else { return }
+            // RoomPlan's capture view keeps the camera picture to itself: a camera view that is
+            // made while it is alive draws black. Measured on an iPad Pro (M4) with iPadOS 26.5
+            // on 2026-09-28: black in 6 of 6 rounds with the capture view alive, a picture in
+            // 6 of 6 with it let go and the configuration run once more. So both happen here,
+            // in the order that was measured, before anything can open the annotation screen.
+            captureService = nil
+            let frameKeptAfterRelease = await sessionManager.releaseCaptureAndRunAnnotationAgain()
+            guard phase == .processing else { return }
+            frameKept = frameKept && frameKeptAfterRelease
             let canCheckPosition = frameKept || sessionManager.offersTryAgainForFrame
             if !frameKept, !canCheckPosition {
                 // The scan itself is saved. While "Check Position" is offered, the screen has
