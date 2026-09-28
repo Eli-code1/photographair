@@ -20,6 +20,8 @@ public enum ReviewAirflowText {
     /// Beside the light dotted floor marks, and a reminder that the picture is incomplete.
     public static let notEstimatedLegend = "Not estimated here. Air may be still or mixed."
     public static let noLineLegend = "No line does not mean no air movement."
+    /// Shown when the room has a supply: whether its air is warm or cool changes where it goes, and the app is not told.
+    public static let temperatureLegend = "Warm air rises, cool air stays low. The app does not know which it is."
 
     /// The control that sets how many pathways are drawn. It never names a number.
     public static let detailLabel = "Detail"
@@ -39,6 +41,8 @@ public enum ReviewAirflowText {
             return "This vent is drawn inside furniture in the room model. Its path starts at the furniture's edge."
         case .coveredByFurniture:
             return "The air from this supply is drawn only a short way, because furniture covers the vent."
+        case .shortWayToOutlet:
+            return "A return or exhaust is close to this supply. Part of its air may go there without passing through the room."
         }
     }
 
