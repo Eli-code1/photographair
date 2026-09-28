@@ -23,11 +23,17 @@ enum PlacementAnswerSanitizer {
 
     /// The sanitized answer and a plain sentence for everything that was removed, for the diagnostics screen.
     /// Rules: an id must name a listed candidate (case and spaces ignored), a repeated id counts once, at most three
-    /// are kept in the model's order, and a sentence whose number does not appear in the facts is dropped. A choice
-    /// left with no reason is dropped.
+    /// are kept in the model's order, and a choice left with no reason is dropped. A sentence is dropped when it has
+    /// a number that is not a fact of that choice: its own candidate's facts or a room-level fact. Another
+    /// candidate's number does not count, so a real number cannot be moved onto the wrong spot. The overall sentence
+    /// may use room-level numbers and the numbers of the chosen candidates.
     static func review(_ answer: PlacementReasonerAnswer, facts: PlacementRoomFacts) -> (result: Sanitized?, removals: [String]) {
         let known = Dictionary(facts.candidates.map { ($0.id.uppercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
-        let factNumbers = numbers(in: facts.text)
+        let roomNumbers = numbers(in: PlacementFactsText.roomLines(for: facts).joined(separator: "\n"))
+        let candidateNumbers = Dictionary(
+            facts.candidates.map { ($0.id, numbers(in: $0.lines.joined(separator: "\n"))) },
+            uniquingKeysWith: { first, _ in first }
+        )
         var removals: [String] = []
         var seen = Set<String>()
         var choices: [Sanitized.Choice] = []
@@ -46,13 +52,15 @@ enum PlacementAnswerSanitizer {
                 removals.append("\(id) is beyond the first \(maximumChoices) choices.")
                 continue
             }
-            guard let reason = clean(choice.reason, factNumbers: factNumbers, owner: "the reason for \(id)", removals: &removals) else {
+            let allowed = roomNumbers + (candidateNumbers[id] ?? [])
+            guard let reason = clean(choice.reason, factNumbers: allowed, owner: "the reason for \(id)", removals: &removals) else {
                 removals.append("\(id) was dropped because no reason was left.")
                 continue
             }
             choices.append(Sanitized.Choice(candidateID: id, reason: reason))
         }
-        let overall = clean(answer.overall, factNumbers: factNumbers, owner: "the overall sentence", removals: &removals)
+        let chosenNumbers = choices.flatMap { candidateNumbers[$0.candidateID] ?? [] }
+        let overall = clean(answer.overall, factNumbers: roomNumbers + chosenNumbers, owner: "the overall sentence", removals: &removals)
         guard !choices.isEmpty else { return (nil, removals) }
         return (Sanitized(choices: choices, overall: overall), removals)
     }
@@ -75,7 +83,7 @@ enum PlacementAnswerSanitizer {
             if numbers(in: sentence).allSatisfy({ claim in factNumbers.contains { matches(claim, $0) } }) {
                 kept.append(sentence)
             } else {
-                removals.append("Removed from \(owner) (a number not in the facts): \"\(sentence)\"")
+                removals.append("Removed from \(owner) (a number not in the facts of that spot or room): \"\(sentence)\"")
             }
         }
         var result = kept.joined(separator: " ")

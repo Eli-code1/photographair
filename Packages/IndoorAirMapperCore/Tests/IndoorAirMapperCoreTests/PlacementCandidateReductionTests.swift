@@ -124,7 +124,7 @@ final class PlacementCandidateReductionTests: XCTestCase {
         XCTAssertEqual(result.suggestions[0].reason, "Open floor.")
         XCTAssertEqual(result.removed, [
             "C42 is not one of the listed candidates.",
-            "Removed from the reason for C1 (a number not in the facts): \"It is 9.99 m from the door.\"",
+            "Removed from the reason for C1 (a number not in the facts of that spot or room): \"It is 9.99 m from the door.\"",
             "C1 was chosen more than once.",
         ])
     }

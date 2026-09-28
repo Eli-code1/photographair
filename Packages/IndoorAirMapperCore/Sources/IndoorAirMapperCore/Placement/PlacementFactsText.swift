@@ -21,7 +21,22 @@ enum PlacementFactsText {
         guard facts.isScanned else {
             return "Room facts: the room has not been scanned, so no measurements exist."
         }
-        var lines = [
+        var lines = roomLines(for: facts) + [
+            "",
+            "Candidate spots: \(facts.candidates.count). Each is the center of the sampler's base.",
+        ]
+        for candidate in facts.candidates {
+            guard let first = candidate.lines.first else { continue }
+            lines.append("\(candidate.id): \(first)")
+            lines += candidate.lines.dropFirst().map { "  \($0)" }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The room-level part of the text: facts that hold for every candidate.
+    static func roomLines(for facts: PlacementRoomFacts) -> [String] {
+        guard facts.isScanned else { return [] }
+        return [
             "Room facts. Distances are in meters, measured from the scan. \"\(notMeasured)\" means the scan does not contain that value.",
             "Floor area: \(facts.floorAreaSquareMeters.map { "\(meters($0)) square meters" } ?? notMeasured).",
             "Ceiling height: \(metersOrUnknown(facts.ceilingHeightMeters)).",
@@ -32,15 +47,7 @@ enum PlacementFactsText {
             "HVAC features: \(list(facts.vents.map(ventSummaryText), empty: "none confirmed")).",
             "Placed samplers: \(facts.placedSamplerCount == 0 ? "none" : "\(facts.placedSamplerCount) (\((1...facts.placedSamplerCount).map { "P\($0)" }.joined(separator: ", ")))").",
             samplerText(facts.samplerFootprint),
-            "",
-            "Candidate spots: \(facts.candidates.count). Each is the center of the sampler's base.",
         ]
-        for candidate in facts.candidates {
-            guard let first = candidate.lines.first else { continue }
-            lines.append("\(candidate.id): \(first)")
-            lines += candidate.lines.dropFirst().map { "  \($0)" }
-        }
-        return lines.joined(separator: "\n") + "\n"
     }
 
     static func lines(for candidate: PlacementCandidateFacts) -> [String] {

@@ -75,4 +75,64 @@ final class PlacementAnswerSanitizerTests: XCTestCase {
         XCTAssertTrue(result.choices[0].reason.hasSuffix("word"))
         XCTAssertLessThanOrEqual(result.overall?.count ?? 0, PlacementAnswerSanitizer.maximumReasonLength)
     }
+
+    // MARK: - Numbers are checked against the chosen candidate's own facts
+
+    /// A wall distance of `other` that `candidate` does not share, as the text shows it.
+    private func borrowedWallDistance(_ facts: PlacementRoomFacts) throws -> (candidate: PlacementCandidateFacts, number: String) {
+        for candidate in facts.candidates {
+            let own = Set(PlacementAnswerSanitizer.numbers(in: candidate.lines.joined(separator: " ")))
+            let room = Set(PlacementAnswerSanitizer.numbers(in: PlacementFactsText.roomLines(for: facts).joined(separator: " ")))
+            for other in facts.candidates where other.id != candidate.id {
+                if let wall = other.nearestWallMeters, !own.contains(wall), !room.contains(wall) {
+                    return (candidate, PlacementFactsText.meters(wall))
+                }
+            }
+        }
+        throw XCTSkip("the room has no candidate pair with different wall distances")
+    }
+
+    func testReasonThatBorrowsAnotherCandidatesNumberIsDropped() throws {
+        let facts = try facts()
+        let borrowed = try borrowedWallDistance(facts)
+        let result = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([
+            (borrowed.candidate.id, "Open floor. It is \(borrowed.number) m from the nearest wall."),
+        ]), facts: facts))
+        XCTAssertEqual(result.choices[0].reason, "Open floor.")
+    }
+
+    func testReasonWithTheCandidatesOwnNumberPasses() throws {
+        let facts = try facts()
+        let borrowed = try borrowedWallDistance(facts)
+        let own = PlacementFactsText.meters(try XCTUnwrap(borrowed.candidate.nearestWallMeters))
+        let result = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([
+            (borrowed.candidate.id, "It is \(own) m from the nearest wall."),
+        ]), facts: facts))
+        XCTAssertEqual(result.choices[0].reason, "It is \(own) m from the nearest wall.")
+    }
+
+    func testRoomLevelNumberPasses() throws {
+        let facts = try facts()
+        let area = PlacementFactsText.meters(try XCTUnwrap(facts.floorAreaSquareMeters))
+        let ceiling = PlacementFactsText.meters(try XCTUnwrap(facts.ceilingHeightMeters))
+        let result = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([
+            (facts.candidates[0].id, "The room is \(area) square meters with a \(ceiling) m ceiling."),
+        ], overall: "The room is \(area) square meters."), facts: facts))
+        XCTAssertEqual(result.choices[0].reason, "The room is \(area) square meters with a \(ceiling) m ceiling.")
+        XCTAssertEqual(result.overall, "The room is \(area) square meters.")
+    }
+
+    func testOverallSentenceMayOnlyUseNumbersOfChosenCandidates() throws {
+        let facts = try facts()
+        let borrowed = try borrowedWallDistance(facts)
+        let own = PlacementFactsText.meters(try XCTUnwrap(borrowed.candidate.nearestWallMeters))
+        let dropped = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([
+            (borrowed.candidate.id, "Open floor."),
+        ], overall: "The other spot is \(borrowed.number) m from a wall."), facts: facts))
+        XCTAssertNil(dropped.overall)
+        let kept = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([
+            (borrowed.candidate.id, "Open floor."),
+        ], overall: "The chosen spot is \(own) m from a wall."), facts: facts))
+        XCTAssertEqual(kept.overall, "The chosen spot is \(own) m from a wall.")
+    }
 }
