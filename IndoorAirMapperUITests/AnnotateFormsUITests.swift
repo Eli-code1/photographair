@@ -226,10 +226,12 @@ final class AnnotateFormsUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
     }
 
+    /// Waits for the confirmation with this text in one query: it goes away by itself after
+    /// 2 s, so reading its label in a second step can find it already gone.
     private func assertSavedConfirmation(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
-        let confirmation = element("annotate.savedConfirmation")
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 5), "no saved confirmation", file: file, line: line)
-        XCTAssertTrue(confirmation.label.contains(text), confirmation.label, file: file, line: line)
+        let confirmation = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'annotate.savedConfirmation' AND label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5), "no saved confirmation with \(text)", file: file, line: line)
     }
 
     func testDoneButtonAutosaveNoteAndCounts() {
@@ -534,7 +536,10 @@ final class AnnotateFormsUITests: XCTestCase {
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type(existing.lowercased(), into: "annotate.sampler.samplerID")
         XCTAssertTrue(app.staticTexts["\(existing.lowercased()) is already used in this room. Give this sampler another ID."].waitForExistence(timeout: 5))
-        XCTAssertFalse(element("annotate.sampler.save").isEnabled)
+        let before = count("samplers")
+        element("annotate.sampler.save").tap()
+        XCTAssertTrue(element("annotate.sampler.samplerID").waitForExistence(timeout: 3), "the form closed")
+        XCTAssertEqual(count("samplers"), before, "a second sampler with the same ID was saved")
     }
 
     // MARK: Opening and markers
