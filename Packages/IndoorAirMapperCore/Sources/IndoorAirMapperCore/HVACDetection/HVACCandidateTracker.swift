@@ -22,6 +22,9 @@ public struct HVACCandidateTracker: Sendable {
         var planeFitErrorSum: Float
         var grilleScoreSum: Double
         var grilleScoreCount: Int
+        /// Sum of the width directions, each brought in line with the sum before it was added.
+        /// Zero while no observation had a usable direction.
+        var widthDirectionSum: SIMD3<Float>
         /// Only the most recent `spreadWindowSize` centers, used solely for `positionSpread`.
         /// This bounds memory and per-ingest cost for a candidate seen thousands of times; it
         /// answers "has this candidate settled down recently", not "what was the largest spread
@@ -55,12 +58,28 @@ public struct HVACCandidateTracker: Sendable {
             return centerWindow.map { simd_distance($0, mean) }.max() ?? 0
         }
 
+        /// Laid into the plane of the mean normal, because the single directions lie in the
+        /// planes of their own observations, which differ a little.
+        var meanWidthDirection: SIMD3<Float>? {
+            InPlaneDirection.unit(widthDirectionSum, inPlaneWithNormal: meanNormal)
+        }
+
         mutating func absorb(_ observation: HVACWorldObservation) {
+            var width = observation.widthMeters
+            var height = observation.heightMeters
+            if let direction = Tracked.usableWidthDirection(of: observation) {
+                let aligned = InPlaneDirection.align(direction, normal: observation.normal, to: widthDirectionSum)
+                widthDirectionSum += aligned.direction
+                // An observation that called the other edge its width has its two sizes exchanged
+                // too. Averaged as they came, a 0.6 x 0.4 m vent would end up 0.5 x 0.5 m.
+                if aligned.sidesAreExchanged { swap(&width, &height) }
+            }
+
             observationCount += 1
             centerSum += observation.center
             normalSum += observation.normal
-            widthSum += observation.widthMeters
-            heightSum += observation.heightMeters
+            widthSum += width
+            heightSum += height
             planeFitErrorSum += observation.planeFitErrorMeters
             if let grilleScore = observation.grilleScore {
                 grilleScoreSum += grilleScore
@@ -98,8 +117,16 @@ public struct HVACCandidateTracker: Sendable {
                 meanGrilleScore: meanGrilleScore,
                 firstSeen: firstSeen,
                 lastSeen: lastSeen,
-                status: status
+                status: status,
+                widthDirection: meanWidthDirection.map(CodableVector3.init)
             )
+        }
+
+        /// Nil for a direction that is missing, not finite, or has no part in the plane. Such a
+        /// direction is left out, and the rest of the observation still counts.
+        static func usableWidthDirection(of observation: HVACWorldObservation) -> SIMD3<Float>? {
+            guard let direction = observation.widthDirection else { return nil }
+            return InPlaneDirection.unit(direction, inPlaneWithNormal: observation.normal)
         }
     }
 
@@ -149,6 +176,7 @@ public struct HVACCandidateTracker: Sendable {
             planeFitErrorSum: observation.planeFitErrorMeters,
             grilleScoreSum: observation.grilleScore ?? 0,
             grilleScoreCount: observation.grilleScore == nil ? 0 : 1,
+            widthDirectionSum: Tracked.usableWidthDirection(of: observation) ?? .zero,
             centerWindow: [observation.center],
             firstSeen: observation.timestamp,
             lastSeen: observation.timestamp,
