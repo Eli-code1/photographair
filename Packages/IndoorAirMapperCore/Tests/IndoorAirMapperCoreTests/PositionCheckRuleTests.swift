@@ -96,15 +96,36 @@ final class PositionCheckRuleTests: XCTestCase {
         XCTAssertEqual(ScanAlignmentConstants.positionCheckMedianSlackMeters, 0.05)
     }
 
-    func testAGoodScanAsksForItsOwnNumbersToo() {
+    func testThePositionCheckNeverAsksMoreThanTheFixedRule() {
+        // A scan of a clean room: 90 percent, median 2 cm. 0.8 times its share would be 72
+        // percent, and its median plus 5 cm would be 7 cm. Both are more than the fixed rule
+        // asks. A position check looks from one place, the scan walked the room.
         let scan = ScanAlignmentResult(
             sampleCount: 200, agreeingCount: 180, ignoredSampleCount: 0, medianDistanceMeters: 0.02, verdict: .aligned,
             floorSampleCount: 30, floorOffsetMeters: 0.01, reason: nil, wallDirectionCount: 2, depthSampleCount: 300,
             ruleVersion: ScanAlignmentConstants.ruleVersion
         )
         let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
-        XCTAssertEqual(rule.minimumShare, 0.72, accuracy: 0.0001)
-        XCTAssertEqual(rule.largestMedianMeters, 0.07, accuracy: 0.0001)
+        XCTAssertEqual(rule.minimumShare, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(rule.largestMedianMeters, 0.15, accuracy: 0.0001)
+        XCTAssertEqual(rule, .ofToday)
+    }
+
+    func testAPositionCheckAt55PercentPassesWhenTheScanHad90() {
+        let model = classroom()
+        let scan = scanResult(of: model, onWall: 90)
+        XCTAssertEqual(scan.verdict, .aligned)
+        XCTAssertEqual(Double(scan.agreeingCount) / Double(scan.sampleCount), 0.9, accuracy: 0.001)
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
+        let result = ScanAlignmentCheck.evaluate(samples: cluttered(model, onWall: 55), geometry: model, rule: rule)
+        XCTAssertEqual(result.verdict, .aligned)
+    }
+
+    func testAPositionCheckAt45PercentFailsWhenTheScanHad90() {
+        let model = classroom()
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scanResult(of: model, onWall: 90))
+        let result = ScanAlignmentCheck.evaluate(samples: cluttered(model, onWall: 45), geometry: model, rule: rule)
+        XCTAssertEqual(result.verdict, .suspect)
     }
 
     func testWithoutNumbersOfTheScanTheFixedRuleApplies() {
