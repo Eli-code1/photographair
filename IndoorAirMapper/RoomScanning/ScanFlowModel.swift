@@ -503,12 +503,11 @@ final class ScanFlowModel {
             guard phase == .processing else { return }
             lastSummary = summary
             sessionManager.runAnnotationConfiguration()
+            // When the app was interrupted during the capture, the frame is unverified now. No
+            // position check runs here: the screen says "Processing room scan...", so the user
+            // does not know that he should look around, and an attempt he cannot help with
+            // must not use up one of his attempts. The completion screen offers "Check Position".
             var frameKept = await sessionManager.waitForWorldFrame()
-            if sessionManager.worldFrameState == .unverified {
-                // The app was interrupted during the capture. The marker cannot vouch for the
-                // frame then, so the position is confirmed against the room model just saved.
-                frameKept = await gate.verifyFrame(projectID: projectID, roomID: roomID)
-            }
             #if DEBUG
             if debugTreatsFrameAsNotHeld {
                 frameKept = false

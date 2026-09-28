@@ -193,9 +193,20 @@ final class ARSessionManager {
         AppLog.record("ar", "position check began \(sessionDescription)")
     }
 
+    /// What the frame of the session is right now. Samples for a check carry it, and samples
+    /// with different stamps are never judged together (`FrameVerificationAttempt`).
+    var frameStamp: FrameStamp {
+        FrameStamp(
+            scanGeneration: scanGeneration,
+            verificationEpoch: frameGenerationState.verificationEpoch,
+            disturbance: frameMachine.disturbances
+        )
+    }
+
     /// Only an attempt that passed or failed counts toward the limit of attempts. One that
-    /// could not run (no depth, no room model) or was broken off does not.
-    func frameVerificationEnded(outcome: FrameVerificationOutcome, result: ScanAlignmentResult?) {
+    /// could not run (no depth, no room model) or was broken off does not. `measuredUnder` is
+    /// the stamp of the samples: a result for a frame that has changed since is not taken.
+    func frameVerificationEnded(outcome: FrameVerificationOutcome, result: ScanAlignmentResult?, measuredUnder: FrameStamp? = nil) {
         isVerifyingFrame = false
         lastFrameVerification = result
         lastFrameVerificationOutcome = outcome
@@ -205,7 +216,7 @@ final class ARSessionManager {
             + "reason=\(result?.reason?.rawValue ?? "none") walls=\(result?.agreeingCount ?? 0)/\(result?.sampleCount ?? 0) "
             + "directions=\(result?.wallDirectionCount ?? 0) floorSamples=\(result?.floorSampleCount ?? 0) floorOffset=\(floor)")
         if outcome.countsAsAttempt {
-            handle(.physicalVerification(passed: outcome == .passed))
+            handle(.physicalVerification(passed: outcome == .passed, disturbance: measuredUnder?.disturbance))
         }
     }
 

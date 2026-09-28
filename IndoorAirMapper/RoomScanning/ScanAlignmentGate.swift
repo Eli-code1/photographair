@@ -108,31 +108,27 @@ struct ScanAlignmentGate {
             return false
         }
 
-        let start = ProcessInfo.processInfo.systemUptime
-        var samples: [ScanAlignmentSample] = []
-        var framesWithDepth = 0
-        var result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+        var attempt = FrameVerificationAttempt(at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp)
+        var result = ScanAlignmentCheck.evaluate(samples: [], geometry: geometry)
         while canGoOn() {
-            let batch = liveSamples()
-            if batch.hadDepth {
-                framesWithDepth += 1
+            let now = ProcessInfo.processInfo.systemUptime
+            let restartsBefore = attempt.restarts
+            // A change of the frame since the last samples throws them away and starts over.
+            attempt.add(liveSamples(), at: now, stamp: sessionManager.frameStamp)
+            if attempt.restarts != restartsBefore {
+                AppLog.record("ar", "position check starts over, the frame changed during it \(sessionManager.sessionDescription)")
             }
-            samples = FrameVerificationRules.limited(samples + batch.samples)
-            result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
-            let elapsed = ProcessInfo.processInfo.systemUptime - start
-            let step = FrameVerificationRules.step(result: result, elapsedSeconds: elapsed)
-            switch step {
-            case .keepSampling:
+            result = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: geometry)
+            guard let outcome = attempt.outcome(of: result, at: now) else {
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
-            case .passed, .failed:
-                let outcome = FrameVerificationRules.outcome(ofAttemptThatEndedWith: step, framesWithDepth: framesWithDepth)
-                if outcome == .couldNotRun {
-                    result.reason = .noDepthData
-                }
-                Self.log(result, outcome: outcome, seconds: elapsed, framesWithDepth: framesWithDepth)
-                sessionManager.frameVerificationEnded(outcome: outcome, result: result)
-                return sessionManager.isFrameVerified(for: roomID)
+                continue
             }
+            if outcome == .couldNotRun {
+                result.reason = .noDepthData
+            }
+            Self.log(result, outcome: outcome, seconds: now - attempt.firstStartedAt, framesWithDepth: attempt.framesWithDepth)
+            sessionManager.frameVerificationEnded(outcome: outcome, result: result, measuredUnder: attempt.stamp)
+            return sessionManager.isFrameVerified(for: roomID)
         }
         // The session moved on, or the app was interrupted again. The attempt does not count.
         sessionManager.frameVerificationEnded(outcome: .brokenOff, result: result)
