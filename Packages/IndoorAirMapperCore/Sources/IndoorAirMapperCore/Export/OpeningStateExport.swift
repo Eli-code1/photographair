@@ -112,7 +112,8 @@ enum OpeningStateExport {
         replaced.
 
         annotations.json lists under openings the doors and windows that the user named or drew
-        another way. The list is left out when there are none.
+        another way. The list is left out when there are none. Only doors and windows of
+        room-geometry.json are listed.
           surfaceID      The id of the door or window in room-geometry.json.
           name           The name the user gave. Left out when the user gave none.
           hingeFlipped   true when the user moved the hinge to the other edge. Left out
