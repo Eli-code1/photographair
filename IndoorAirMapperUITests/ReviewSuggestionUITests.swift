@@ -168,6 +168,8 @@ final class ReviewSuggestionUITests: XCTestCase {
 
     func testSuggestASpotListsSpotsExplainsThemAndShowsTheGuidance() {
         let app = openDemoReview()
+        sleep(1)
+        capture("t28-G-vent-and-sampler-labels")
         element("review.segment.Samplers", in: app).tap()
         let suggest = element("review.suggest", in: app)
         XCTAssertTrue(suggest.waitForExistence(timeout: 5))
