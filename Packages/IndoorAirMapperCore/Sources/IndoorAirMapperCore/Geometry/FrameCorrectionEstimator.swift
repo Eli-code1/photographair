@@ -1,0 +1,444 @@
+import Foundation
+import simd
+
+/// The limits of putting the frame back. Judgments, not measurements: change them here.
+public enum FrameCorrectionConstants {
+    /// A sample is matched to a wall of the room model that is at most this far away. So a
+    /// frame that is off by more is not put back: nothing says which wall a sample belongs to.
+    public static let searchDistanceMeters: Float = 0.75
+    /// A larger turn is not put back. A half turn or a quarter turn is therefore never proposed.
+    public static let largestTurnDegrees: Float = 20
+    /// The normals of a sample and of its wall may differ by the largest turn and this much.
+    public static let normalSlackDegrees: Float = 5
+    public static let minimumMatchedWallSamples = 40
+    /// After the correction a sample must lie this close to its wall.
+    public static let residualLimitMeters: Float = 0.05
+    /// So many of the matched samples must, of all together and of every direction of walls.
+    public static let minimumShareWithinResidual: Float = 0.8
+    /// Both directions on the floor plan must be held by walls. This is the largest ratio
+    /// between how strongly the two are held.
+    public static let largestConditionNumber: Float = 10
+    /// The samples must be spread over the room for the turn to show. This is the smallest
+    /// spread (root mean square of the lever arms).
+    public static let smallestLeverMeters: Float = 0.3
+    public static let iterations = 15
+    /// A frame that is off by less than both needs no correction.
+    public static let smallestShiftMeters: Float = 0.02
+    public static let smallestTurnDegrees: Float = 0.3
+}
+
+/// The turn about the vertical axis and the shift that bring what the camera sees onto the
+/// saved room model.
+public struct FrameCorrection: Equatable, Sendable {
+    /// Takes a position in the frame of now to where it belongs in the frame of the scan.
+    public var transform: simd_float4x4
+    /// Turn about the vertical axis.
+    public var yawDegrees: Float
+    /// By how much the correction moves what the camera sees, measured in the middle of the samples.
+    public var shift: SIMD3<Float>
+    public var matchedWallSamples: Int
+    /// Median distance of the matched samples from their walls after the correction.
+    public var residualMeters: Float
+    /// Share of the matched samples within `residualLimitMeters` after the correction.
+    public var shareWithinResidualLimit: Float
+
+    public var movedMeters: Float {
+        simd_length(shift)
+    }
+
+    /// What `ARSession.setWorldOrigin(relativeTransform:)` needs: the frame wanted, seen from
+    /// the frame of now.
+    public var worldOriginChange: simd_float4x4 {
+        transform.inverse
+    }
+
+    /// For the recording: "frame put back: shifted 0.231 m, turned 0.2 degrees, 412 wall
+    /// samples, residual 0.012 m".
+    public var recordLine: String {
+        let locale = Locale(identifier: "en_US_POSIX")
+        return "frame put back: shifted " + String(format: "%.3f", locale: locale, movedMeters) + " m, turned "
+            + String(format: "%.1f", locale: locale, yawDegrees) + " degrees, \(matchedWallSamples) wall samples, residual "
+            + String(format: "%.3f", locale: locale, residualMeters) + " m"
+    }
+}
+
+public enum FrameCorrectionEstimate: Equatable, Sendable {
+    case correction(FrameCorrection)
+    /// What the camera sees lies on the room model already.
+    case notNeeded
+    case cannotTell(Reason)
+
+    public enum Reason: String, Equatable, Sendable, Error {
+        case tooFewWallSamples
+        case floorNotSeen
+        case noFloorInModel
+        case noWallsInModel
+        /// The walls that were seen hold one direction on the floor plan only.
+        case wallsOfOneDirectionOnly
+        /// The samples lie too close together for a turn to show.
+        case tooLittleOfTheRoomSeen
+        /// The frame is off by more than the search distance or the largest turn.
+        case tooFarOff
+        /// After the best fit too many samples do not lie on their walls.
+        case samplesDoNotAgree
+    }
+}
+
+/// A vertical surface that samples are compared with: a wall, door, window, or opening of the
+/// room model, or a side of a piece of furniture of the room model.
+struct ModelPlane {
+    var center: SIMD3<Float>
+    /// Unit, horizontal. When `facesOneWay`, it points to the side that can be seen: into the
+    /// room for a wall, outward for furniture.
+    var normal: SIMD3<Float>
+    var facesOneWay: Bool
+    /// Unit, horizontal, along the width.
+    var along: SIMD3<Float>
+    var halfWidth: Float
+    var lowest: Float
+    var highest: Float
+    var isFurniture: Bool
+    /// Direction on the floor plan between 0 and pi, the same for a normal and its opposite.
+    var axisAngle: Float
+}
+
+enum RoomModelPlanes {
+    static let verticalKinds: Set<SurfaceKind> = [.wall, .door, .window, .opening]
+    /// How far in front of a wall the floor is looked for, to tell its inside from its outside.
+    static let probeMeters: Float = 0.3
+
+    static func planes(of geometry: RoomGeometry) -> [ModelPlane] {
+        walls(of: geometry) + furnitureSides(of: geometry)
+    }
+
+    static func floorHeight(of geometry: RoomGeometry) -> Float? {
+        geometry.surfaces.filter { $0.kind == .floor }.flatMap(\.worldCorners).map(\.y).filter(\.isFinite).min()
+    }
+
+    static func walls(of geometry: RoomGeometry) -> [ModelPlane] {
+        let floors = geometry.surfaces.filter { $0.kind == .floor }.map(\.worldCorners)
+        return geometry.surfaces.filter { verticalKinds.contains($0.kind) }.compactMap { surface -> ModelPlane? in
+            let corners = surface.worldCorners
+            guard corners.count == 4, let normal = horizontal(surface.worldNormal) else { return nil }
+            let center = (corners[0] + corners[1] + corners[2] + corners[3]) / 4
+            guard let along = horizontal(corners[1] - corners[0]) else { return nil }
+            let heights = corners.map(\.y)
+            var plane = ModelPlane(
+                center: center, normal: normal, facesOneWay: false, along: along,
+                halfWidth: simd_length(corners[1] - corners[0]) / 2,
+                lowest: heights.min() ?? center.y, highest: heights.max() ?? center.y,
+                isFurniture: false, axisAngle: axisAngle(of: normal)
+            )
+            // The inside of a wall is the side on which the floor lies. When the floor lies on
+            // both sides (a wall inside the room) or on neither, the wall counts for both.
+            let inFront = isAboveAFloor(center + normal * probeMeters, floors: floors)
+            let behind = isAboveAFloor(center - normal * probeMeters, floors: floors)
+            if inFront != behind {
+                plane.facesOneWay = true
+                plane.normal = inFront ? normal : -normal
+            }
+            return plane
+        }
+    }
+
+    static func furnitureSides(of geometry: RoomGeometry) -> [ModelPlane] {
+        geometry.objects.flatMap { object -> [ModelPlane] in
+            let matrix = object.transform.simdMatrix
+            let center = SIMD3<Float>(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
+            guard let xAxis = horizontal(SIMD3(matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z)),
+                  let zAxis = horizontal(SIMD3(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z)) else {
+                return []
+            }
+            let half = SIMD3<Float>(object.dimensions.x, object.dimensions.y, object.dimensions.z) / 2
+            let sides: [(normal: SIMD3<Float>, distance: Float, along: SIMD3<Float>, halfWidth: Float)] = [
+                (xAxis, half.x, zAxis, half.z), (-xAxis, half.x, zAxis, half.z),
+                (zAxis, half.z, xAxis, half.x), (-zAxis, half.z, xAxis, half.x),
+            ]
+            return sides.map { side in
+                ModelPlane(
+                    center: center + side.normal * side.distance, normal: side.normal, facesOneWay: true,
+                    along: side.along, halfWidth: side.halfWidth,
+                    lowest: center.y - half.y, highest: center.y + half.y,
+                    isFurniture: true, axisAngle: axisAngle(of: side.normal)
+                )
+            }
+        }
+    }
+
+    static func horizontal(_ vector: SIMD3<Float>) -> SIMD3<Float>? {
+        let flat = SIMD3<Float>(vector.x, 0, vector.z)
+        let length = simd_length(flat)
+        guard length.isFinite, length > 1e-6 else { return nil }
+        return flat / length
+    }
+
+    static func axisAngle(of normal: SIMD3<Float>) -> Float {
+        let angle = atan2(normal.z, normal.x)
+        if angle < 0 { return angle + .pi }
+        return angle >= .pi ? angle - .pi : angle
+    }
+
+    private static func isAboveAFloor(_ point: SIMD3<Float>, floors: [[SIMD3<Float>]]) -> Bool {
+        floors.contains { corners in
+            guard let height = corners.first?.y else { return false }
+            let onFloor = SIMD3<Float>(point.x, height, point.z)
+            guard let distance = DerivedMetrics.distanceToRectangle(point: onFloor, corners: corners) else { return false }
+            return distance < 0.01
+        }
+    }
+
+    /// The plane that a sample with this position and normal belongs to: the nearest plane
+    /// that faces the way the sample faces. Nil when none is within `searchDistance`.
+    /// `distance` is positive in front of the plane, on the side of `facing`.
+    static func match(
+        position: SIMD3<Float>,
+        normal: SIMD3<Float>,
+        planes: [ModelPlane],
+        searchDistance: Float,
+        normalLimitDegrees: Float
+    ) -> (index: Int, facing: SIMD3<Float>, distance: Float)? {
+        guard let flat = horizontal(normal) else { return nil }
+        let limit = cos(normalLimitDegrees * .pi / 180)
+        var best: (index: Int, facing: SIMD3<Float>, distance: Float)?
+        for (index, plane) in planes.enumerated() {
+            let agreement = simd_dot(flat, plane.normal)
+            let facing: SIMD3<Float>
+            if agreement >= limit {
+                facing = plane.normal
+            } else if !plane.facesOneWay, -agreement >= limit {
+                facing = -plane.normal
+            } else {
+                continue
+            }
+            let offset = position - plane.center
+            let distance = simd_dot(offset, facing)
+            guard abs(distance) <= searchDistance,
+                  abs(simd_dot(offset, plane.along)) <= plane.halfWidth + searchDistance,
+                  position.y >= plane.lowest - searchDistance, position.y <= plane.highest + searchDistance else {
+                continue
+            }
+            if abs(distance) < abs(best?.distance ?? .infinity) {
+                best = (index, facing, distance)
+            }
+        }
+        return best
+    }
+}
+
+/// Works out the correction that brings the live samples onto the room model.
+///
+/// Method: every sample on a vertical surface is matched to the nearest wall of the model that
+/// faces the way the sample faces. Then the turn and the shift are found that make the
+/// distances of the samples from their walls smallest (least squares, point to plane). That is
+/// repeated with the samples at their new places until nothing moves any more. Samples that
+/// stay far from their wall while most lie on theirs are left out (furniture, people). The
+/// height comes from the floor.
+///
+/// The result is a proposal. Only a position check with fresh samples that passes afterwards
+/// makes the frame verified.
+public enum FrameCorrectionEstimator {
+    private struct Pose {
+        var yaw: Float = 0
+        var shift = SIMD2<Float>(0, 0)
+
+        func apply(_ point: SIMD3<Float>) -> SIMD3<Float> {
+            let turned = Self.turn(SIMD2(point.x, point.z), by: yaw)
+            return SIMD3(turned.x + shift.x, point.y, turned.y + shift.y)
+        }
+
+        func turnOnly(_ vector: SIMD3<Float>) -> SIMD3<Float> {
+            let turned = Self.turn(SIMD2(vector.x, vector.z), by: yaw)
+            return SIMD3(turned.x, vector.y, turned.y)
+        }
+
+        /// A turn about the vertical axis, as `simd_quatf(angle:axis:)` about +y does it.
+        static func turn(_ point: SIMD2<Float>, by angle: Float) -> SIMD2<Float> {
+            SIMD2(point.x * cos(angle) + point.y * sin(angle), -point.x * sin(angle) + point.y * cos(angle))
+        }
+
+        /// The pose after a further turn about `pivot` and a further shift.
+        func followed(byTurn angle: Float, about pivot: SIMD2<Float>, shift further: SIMD2<Float>) -> Pose {
+            Pose(yaw: yaw + angle, shift: Self.turn(shift - pivot, by: angle) + pivot + further)
+        }
+    }
+
+    private struct Match {
+        var position: SIMD3<Float>
+        var facing: SIMD3<Float>
+        var distance: Float
+        var axisAngle: Float
+    }
+
+    public static func estimate(samples all: [ScanAlignmentSample], geometry: RoomGeometry) -> FrameCorrectionEstimate {
+        let samples = all.filter { $0.source == .depth }
+        let vertical = samples.filter { $0.isOnVerticalSurface == true }
+        guard vertical.count >= FrameCorrectionConstants.minimumMatchedWallSamples else {
+            return .cannotTell(.tooFewWallSamples)
+        }
+        let planes = RoomModelPlanes.planes(of: geometry)
+        guard planes.contains(where: { !$0.isFurniture }) else { return .cannotTell(.noWallsInModel) }
+        guard let modelFloor = RoomModelPlanes.floorHeight(of: geometry) else { return .cannotTell(.noFloorInModel) }
+        let floorHeights = ScanAlignmentCheck.floorHeights(of: samples.filter { $0.isOnUpFacingSurface == true })
+        guard floorHeights.count >= ScanAlignmentConstants.minimumFloorSampleCount else {
+            return .cannotTell(.floorNotSeen)
+        }
+        let lift = modelFloor - floorHeights[floorHeights.count / 2]
+        guard abs(lift) <= FrameCorrectionConstants.searchDistanceMeters else { return .cannotTell(.tooFarOff) }
+
+        var pose = Pose()
+        for _ in 0..<FrameCorrectionConstants.iterations {
+            let matches = matched(vertical, pose: pose, lift: lift, planes: planes)
+            guard matches.count >= FrameCorrectionConstants.minimumMatchedWallSamples else {
+                return .cannotTell(.tooFewWallSamples)
+            }
+            switch step(for: matches) {
+            case .failure(let reason):
+                return .cannotTell(reason)
+            case .success(let update):
+                pose = pose.followed(byTurn: update.turn, about: update.pivot, shift: update.shift)
+                guard abs(pose.yaw) <= (FrameCorrectionConstants.largestTurnDegrees + FrameCorrectionConstants.normalSlackDegrees) * .pi / 180 else {
+                    return .cannotTell(.tooFarOff)
+                }
+                if abs(update.turn) < 0.0001, simd_length(update.shift) < 0.0005 {
+                    return result(pose: pose, lift: lift, vertical: vertical, planes: planes)
+                }
+            }
+        }
+        return result(pose: pose, lift: lift, vertical: vertical, planes: planes)
+    }
+
+    private static func matched(_ vertical: [ScanAlignmentSample], pose: Pose, lift: Float, planes: [ModelPlane]) -> [Match] {
+        let normalLimit = FrameCorrectionConstants.largestTurnDegrees + FrameCorrectionConstants.normalSlackDegrees
+        return vertical.compactMap { sample -> Match? in
+            guard let normal = sample.normal else { return nil }
+            var position = pose.apply(sample.position)
+            position.y += lift
+            guard let found = RoomModelPlanes.match(
+                position: position, normal: pose.turnOnly(normal), planes: planes,
+                searchDistance: FrameCorrectionConstants.searchDistanceMeters, normalLimitDegrees: normalLimit
+            ) else {
+                return nil
+            }
+            // What lies on furniture of the room model says nothing about the walls.
+            guard !planes[found.index].isFurniture else { return nil }
+            return Match(position: position, facing: found.facing, distance: found.distance, axisAngle: planes[found.index].axisAngle)
+        }
+    }
+
+    private struct Update {
+        var turn: Float
+        var shift: SIMD2<Float>
+        var pivot: SIMD2<Float>
+    }
+
+    /// One step of least squares, with the samples that stay far from their walls left out.
+    private static func step(for matches: [Match]) -> Result<Update, FrameCorrectionEstimate.Reason> {
+        let count = Float(matches.count)
+        let pivot = matches.reduce(SIMD2<Float>(0, 0)) { $0 + SIMD2($1.position.x, $1.position.z) } / count
+        // Row of a sample: what a small turn and a small shift do to its distance from its wall.
+        let rows: [SIMD3<Double>] = matches.map { match in
+            let lever = match.facing.x * (match.position.z - pivot.y) - match.facing.z * (match.position.x - pivot.x)
+            return SIMD3(Double(lever), Double(match.facing.x), Double(match.facing.z))
+        }
+        var used = Array(repeating: true, count: matches.count)
+        var solution = SIMD3<Double>(0, 0, 0)
+        for _ in 0..<4 {
+            var normal = simd_double3x3(0)
+            var right = SIMD3<Double>(0, 0, 0)
+            var hold = simd_double2x2(0)
+            var leverSquares = 0.0
+            var usedCount = 0.0
+            for (index, row) in rows.enumerated() where used[index] {
+                normal += simd_double3x3(columns: (row * row.x, row * row.y, row * row.z))
+                right -= row * Double(matches[index].distance)
+                hold += simd_double2x2(columns: (SIMD2(row.y * row.y, row.y * row.z), SIMD2(row.y * row.z, row.z * row.z)))
+                leverSquares += row.x * row.x
+                usedCount += 1
+            }
+            guard usedCount >= Double(FrameCorrectionConstants.minimumMatchedWallSamples) else {
+                return .failure(.samplesDoNotAgree)
+            }
+            // Both directions on the floor plan must be held by walls.
+            let mean = (hold.columns.0.x + hold.columns.1.y) / 2
+            let spread = ((hold.columns.0.x - hold.columns.1.y) / 2).magnitude
+            let root = (spread * spread + hold.columns.0.y * hold.columns.0.y).squareRoot()
+            let weakest = mean - root
+            guard weakest > 0, (mean + root) / weakest <= Double(FrameCorrectionConstants.largestConditionNumber) else {
+                return .failure(.wallsOfOneDirectionOnly)
+            }
+            guard (leverSquares / usedCount).squareRoot() >= Double(FrameCorrectionConstants.smallestLeverMeters),
+                  abs(normal.determinant) > 1e-9 else {
+                return .failure(.tooLittleOfTheRoomSeen)
+            }
+            solution = normal.inverse * right
+
+            let left = rows.enumerated().map { abs(Double(matches[$0.offset].distance) + simd_dot($0.element, solution)) }
+            let sorted = left.enumerated().filter { used[$0.offset] }.map(\.element).sorted()
+            let scale = max(1.4826 * sorted[sorted.count / 2], 0.01)
+            let kept = left.map { $0 <= 2.5 * scale }
+            if kept == used { break }
+            used = kept
+        }
+        guard solution.x.isFinite, solution.y.isFinite, solution.z.isFinite else {
+            return .failure(.tooLittleOfTheRoomSeen)
+        }
+        return .success(Update(turn: Float(solution.x), shift: SIMD2(Float(solution.y), Float(solution.z)), pivot: pivot))
+    }
+
+    private static func result(pose: Pose, lift: Float, vertical: [ScanAlignmentSample], planes: [ModelPlane]) -> FrameCorrectionEstimate {
+        let matches = matched(vertical, pose: pose, lift: lift, planes: planes)
+        guard matches.count >= FrameCorrectionConstants.minimumMatchedWallSamples else {
+            return .cannotTell(.tooFewWallSamples)
+        }
+        // Of all samples and of the samples of every direction of walls, most must lie on
+        // their walls now. Otherwise the fit followed something that is not the walls.
+        let limit = FrameCorrectionConstants.residualLimitMeters
+        let sameAxis = ScanAlignmentConstants.parallelNormalLimitDegrees / 2 * .pi / 180
+        var axes: [(angle: Float, all: Int, close: Int)] = []
+        for match in matches {
+            let isClose = abs(match.distance) <= limit
+            if let index = axes.firstIndex(where: { ScanAlignmentCheck.difference($0.angle, match.axisAngle) <= sameAxis }) {
+                axes[index].all += 1
+                axes[index].close += isClose ? 1 : 0
+            } else {
+                axes.append((match.axisAngle, 1, isClose ? 1 : 0))
+            }
+        }
+        let close = matches.filter { abs($0.distance) <= limit }.count
+        let share = Float(close) / Float(matches.count)
+        let judged = axes.filter { $0.all >= ScanAlignmentConstants.minimumSamplesPerDirection }
+        guard judged.count >= ScanAlignmentConstants.minimumWallDirections else {
+            return .cannotTell(.wallsOfOneDirectionOnly)
+        }
+        let everyAxisAgrees = judged.allSatisfy {
+            Float($0.close) / Float($0.all) >= FrameCorrectionConstants.minimumShareWithinResidual
+        }
+        guard share >= FrameCorrectionConstants.minimumShareWithinResidual, everyAxisAgrees else {
+            return .cannotTell(.samplesDoNotAgree)
+        }
+
+        let middle = vertical.reduce(SIMD3<Float>(0, 0, 0)) { $0 + $1.position } / Float(vertical.count)
+        var moved = pose.apply(middle)
+        moved.y += lift
+        let shift = moved - middle
+        let yawDegrees = pose.yaw * 180 / .pi
+        guard abs(yawDegrees) <= FrameCorrectionConstants.largestTurnDegrees,
+              simd_length(SIMD2(shift.x, shift.z)) <= FrameCorrectionConstants.searchDistanceMeters else {
+            return .cannotTell(.tooFarOff)
+        }
+        if simd_length(shift) < FrameCorrectionConstants.smallestShiftMeters, abs(yawDegrees) < FrameCorrectionConstants.smallestTurnDegrees {
+            return .notNeeded
+        }
+        var transform = simd_float4x4(simd_quatf(angle: pose.yaw, axis: SIMD3(0, 1, 0)))
+        transform.columns.3 = SIMD4(pose.shift.x, lift, pose.shift.y, 1)
+        let distances = matches.map { abs($0.distance) }.sorted()
+        return .correction(FrameCorrection(
+            transform: transform,
+            yawDegrees: yawDegrees,
+            shift: shift,
+            matchedWallSamples: matches.count,
+            residualMeters: distances[distances.count / 2],
+            shareWithinResidualLimit: share
+        ))
+    }
+}
