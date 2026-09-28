@@ -8,6 +8,8 @@ struct ARSessionStatus: Equatable {
     static let pollingInterval: Duration = .milliseconds(500)
     /// How often the status is read while the session holds the frame of a finished scan.
     static let trackingWatchInterval: Duration = .milliseconds(100)
+    static let trackingWatchSeconds: TimeInterval = 0.1
+    static let pollingSeconds: TimeInterval = 0.5
     /// How often the marker is read while the world frame is being restored.
     static let restoringInterval: Duration = .milliseconds(15)
     static let noFrameDescription = "not available"
@@ -30,9 +32,16 @@ struct ARSessionStatus: Equatable {
         trackingCondition.userMessage
     }
 
+    /// Reads whatever frame the session has, also an old one of a session that stopped. The
+    /// app reads through `ARSessionManager.currentFrameWhileRunning` and `read(frame:)`.
     @MainActor
     static func read(from session: ARSession) -> ARSessionStatus {
-        guard let frame = session.currentFrame else { return notRunning }
+        read(frame: session.currentFrame)
+    }
+
+    @MainActor
+    static func read(frame: ARFrame?) -> ARSessionStatus {
+        guard let frame else { return notRunning }
         return ARSessionStatus(
             trackingCondition: condition(of: frame.camera.trackingState),
             meshAnchorCount: frame.anchors.reduce(0) { $1 is ARMeshAnchor ? $0 + 1 : $0 },

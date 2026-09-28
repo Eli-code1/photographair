@@ -102,9 +102,13 @@ public enum WorldFrameConstants {
     public static let fastestPlausibleTurnDegreesPerSecond: Float = 720
     /// Frames farther apart than this are not compared: too much can happen in between.
     public static let cameraJumpLongestIntervalSeconds: TimeInterval = 0.1
-    /// After the app moved the world origin itself, breaks are not counted for this long.
-    /// Measured: the marker put the origin back within 0.4 s after a configuration was run.
-    public static let cameraJumpQuietSecondsAfterOriginMove: TimeInterval = 0.5
+    /// After the app changed the frame itself (it ran a configuration or put the origin back
+    /// onto the marker), breaks are not counted for this long, and not before this many frames
+    /// arrived. Measured: the first frame after a run came 0.42 s after it, already in the
+    /// moved frame. A session that needs longer delivers nothing meanwhile, which is what the
+    /// count of frames is for.
+    public static let cameraJumpQuietSecondsAfterOriginMove: TimeInterval = 1.0
+    public static let cameraJumpQuietFramesAfterOriginMove = 5
 
     /// Largest error of a position at `distance` meters from the scan origin that the monitor
     /// leaves uncorrected while the frame is held.

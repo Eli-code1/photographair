@@ -75,26 +75,35 @@ final class FrameVerificationRulesTests: XCTestCase {
     func testASessionThatAlreadyRunsTheAnnotationConfigurationIsNotRunAgain() {
         for state in [WorldFrameState.held, .unverified, .restoring] {
             XCTAssertFalse(SessionLifetimeRules.mustRunConfiguration(
-                isSessionRunning: true, runsAnnotationConfiguration: true, frameState: state
+                isSessionRunning: true, runsAnnotationConfiguration: true, frameState: state, captureHasJustEnded: false
             ), "\(state)")
         }
     }
 
     func testTheSwitchAfterAScanRunsTheConfiguration() {
         XCTAssertTrue(SessionLifetimeRules.mustRunConfiguration(
-            isSessionRunning: true, runsAnnotationConfiguration: false, frameState: .held
+            isSessionRunning: true, runsAnnotationConfiguration: false, frameState: .held, captureHasJustEnded: true
+        ))
+    }
+
+    func testAfterACaptureTheConfigurationIsAlwaysRun() {
+        // Measured on the iPad: after a second scan in one launch the session's configuration
+        // already looked like the annotation configuration (the reset before the capture had
+        // run it). The run was skipped, and the camera view stayed black with live frames.
+        XCTAssertTrue(SessionLifetimeRules.mustRunConfiguration(
+            isSessionRunning: true, runsAnnotationConfiguration: true, frameState: .held, captureHasJustEnded: true
         ))
     }
 
     func testTryAgainAfterALostFrameRunsTheConfiguration() {
         XCTAssertTrue(SessionLifetimeRules.mustRunConfiguration(
-            isSessionRunning: true, runsAnnotationConfiguration: true, frameState: .lost
+            isSessionRunning: true, runsAnnotationConfiguration: true, frameState: .lost, captureHasJustEnded: false
         ))
     }
 
     func testASessionThatDoesNotRunIsRun() {
         XCTAssertTrue(SessionLifetimeRules.mustRunConfiguration(
-            isSessionRunning: false, runsAnnotationConfiguration: true, frameState: .notEstablished
+            isSessionRunning: false, runsAnnotationConfiguration: true, frameState: .notEstablished, captureHasJustEnded: false
         ))
     }
 }

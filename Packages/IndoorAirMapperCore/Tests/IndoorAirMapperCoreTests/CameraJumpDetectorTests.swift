@@ -137,16 +137,75 @@ final class CameraJumpDetectorTests: XCTestCase {
 
     func testTheMoveOfTheOriginByTheAppIsNoJump() {
         // Measured with a carried iPad: running the configuration moved the origin by 0.29 to
-        // 0.87 m, and the marker put it back within 0.4 s. Both show as breaks in the camera pose.
+        // 2.30 m, and the marker put it back. Both show as breaks in the camera pose.
         var detector = CameraJumpDetector()
         XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: 100))
-        detector.originWasMoved(atFrameTime: 100)
+        detector.appChangedTheFrame(atFrameTime: 100)
         XCTAssertNil(detector.observe(pose: pose(position: SIMD3(0.87, 0, 0)), frameTime: 100 + frameSeconds))
         XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: 100.4))
-        // After the quiet time breaks count again.
-        let later = 100 + WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove + 0.1
-        XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: later))
-        XCTAssertNotNil(detector.observe(pose: pose(position: SIMD3(0.5, 0, 0)), frameTime: later + frameSeconds))
+    }
+
+    func testAfterTheQuietTimeAndTheQuietFramesBreaksCountAgain() {
+        var detector = CameraJumpDetector()
+        detector.appChangedTheFrame(atFrameTime: 100)
+        var time = 100.0
+        let frames = Int(WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove / frameSeconds) + 2
+        for _ in 0..<frames {
+            time += frameSeconds
+            XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: time))
+        }
+        XCTAssertNotNil(detector.observe(pose: pose(position: SIMD3(0.5, 0, 0)), frameTime: time + frameSeconds))
+    }
+
+    func testTheRecordedSwitchAfterAWalkedScanIsNoJump() {
+        // From the recording on the iPad: the configuration was run at 46.986 with the camera
+        // 2.30 m from the origin. The first frame afterwards came at 47.403, in a frame whose
+        // origin was at the camera (the pose had moved by 2.347 m). The marker was 2.298 m off,
+        // and the origin was put back at once. The next frame, at 47.420, had moved by 2.350 m.
+        var detector = CameraJumpDetector()
+        let carried = pose(position: SIMD3(2.30, 0.1, 0.45))
+        var time = 46.0
+        while time < 46.986 {
+            XCTAssertNil(detector.observe(pose: carried, frameTime: time))
+            time += frameSeconds
+        }
+        detector.appChangedTheFrame(atFrameTime: 46.986)
+        // A last frame of the old configuration can still arrive.
+        XCTAssertNil(detector.observe(pose: carried, frameTime: 46.99))
+        XCTAssertNil(detector.observe(pose: pose(position: SIMD3(0.002, 0, 0.001)), frameTime: 47.403))
+        detector.appChangedTheFrame(atFrameTime: 47.403)
+        XCTAssertNil(detector.observe(pose: carried, frameTime: 47.420))
+        time = 47.420
+        for _ in 0..<120 {
+            time += frameSeconds
+            XCTAssertNil(detector.observe(pose: carried, frameTime: time))
+        }
+    }
+
+    func testAChangeThatShowsLateIsStillNoJump() {
+        // The session delivers nothing for a while after the run, longer than the quiet time.
+        // The break then shows within the first frames that arrive.
+        var detector = CameraJumpDetector()
+        XCTAssertNil(detector.observe(pose: pose(position: SIMD3(2.3, 0, 0)), frameTime: 100))
+        detector.appChangedTheFrame(atFrameTime: 100)
+        let late = 100 + WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove + 0.5
+        XCTAssertNil(detector.observe(pose: pose(position: SIMD3(2.3, 0, 0)), frameTime: late))
+        XCTAssertNil(detector.observe(pose: pose(position: SIMD3(2.3, 0, 0)), frameTime: late + frameSeconds))
+        XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: late + 2 * frameSeconds))
+    }
+
+    func testTheSwitchAfterAWalkedScanEndsHeld() {
+        // The same recording for the state machine: no jump is reported, so the marker alone
+        // decides, as after every scan.
+        var machine = WorldFrameStateMachine()
+        _ = machine.handle(.roomBegan, at: 0)
+        _ = machine.handle(.configurationChanged(hasMarker: true), at: 46.986)
+        let farOff = WorldFrameDeviation(positionMeters: 2.297619, yawDegrees: 0)
+        XCTAssertEqual(machine.handle(.markerRead(deviation: farOff, cameraJumped: false), at: 47.403), .correctOrigin)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            _ = machine.handle(.markerRead(deviation: WorldFrameDeviation(positionMeters: 0, yawDegrees: 0), cameraJumped: false), at: 47.42 + Double(index) * 0.017)
+        }
+        XCTAssertEqual(machine.state, .held)
     }
 
     func testResetForgetsTheReference() {
@@ -170,7 +229,8 @@ final class CameraJumpDetectorTests: XCTestCase {
         XCTAssertEqual(WorldFrameConstants.cameraTurnAllowanceDegrees, 5)
         XCTAssertEqual(WorldFrameConstants.fastestPlausibleTurnDegreesPerSecond, 720)
         XCTAssertEqual(WorldFrameConstants.cameraJumpLongestIntervalSeconds, 0.1)
-        XCTAssertEqual(WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove, 0.5)
+        XCTAssertEqual(WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove, 1.0)
+        XCTAssertEqual(WorldFrameConstants.cameraJumpQuietFramesAfterOriginMove, 5)
     }
 
     func testTheLimitsGrowWithTheTimeBetweenTheFrames() {

@@ -50,12 +50,16 @@ public enum SessionLifetimeRules {
     /// Whether the annotation configuration has to be run on the session. Every run moves the
     /// world origin (measured on the device), so a session that already runs this configuration
     /// is left alone. After a lost frame, running it again is the new attempt ("Try Again").
+    ///
+    /// After a capture it is ALWAYS run, whatever the configuration of the session looks like.
+    /// Measured: a run that was skipped after a capture left the camera view black.
     public static func mustRunConfiguration(
         isSessionRunning: Bool,
         runsAnnotationConfiguration: Bool,
-        frameState: WorldFrameState
+        frameState: WorldFrameState,
+        captureHasJustEnded: Bool
     ) -> Bool {
-        guard isSessionRunning, runsAnnotationConfiguration else { return true }
+        guard !captureHasJustEnded, isSessionRunning, runsAnnotationConfiguration else { return true }
         switch frameState {
         case .held, .unverified, .restoring:
             return false
