@@ -201,7 +201,7 @@ extension RoomReviewModel {
         }
     }
 
-    func saveNewHVAC(dischargePattern: DischargePattern, notes: String) async -> Bool {
+    func saveNewHVAC(direction: VentDirectionStoredValues, notes: String) async -> Bool {
         guard case .hvac(let type) = placementSession?.goal else { return false }
         return await saveNew(affectsAirflow: true) { placement, transform in
             let hvac = try await self.editor.addManualHVAC(
@@ -212,7 +212,8 @@ extension RoomReviewModel {
                 heightMeters: nil,
                 trackingQuality: Self.roomModelTrackingQuality,
                 now: Date(),
-                dischargePattern: type == .supply ? dischargePattern : .unknown,
+                dischargePattern: direction.forType(type).dischargePattern,
+                direction: direction.forType(type).direction,
                 notes: notes,
                 placementMethod: .roomModelTap
             )

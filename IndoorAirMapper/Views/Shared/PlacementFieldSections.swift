@@ -1,12 +1,14 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// The HVAC fields shown right after a vent is placed: its type, the discharge pattern for
+/// The HVAC fields shown right after a vent is placed: its type, the way the air blows for
 /// supplies (spec §41), and notes. Used by the live AR form and by placing on the room model in
 /// the 3D review, so both ask the same questions.
 struct HVACPlacementFieldsSection: View {
     let type: HVACType
-    @Binding var dischargePattern: DischargePattern
+    @Binding var direction: VentDirectionForm
+    /// Walls of the room model for the side dial; empty where no room model is at hand.
+    var landmarks: [VentDialLandmark] = []
     @Binding var notes: String
     let identifierPrefix: String
     /// Shown under the fields, for example when the surface direction could not be measured.
@@ -15,11 +17,8 @@ struct HVACPlacementFieldsSection: View {
     var body: some View {
         Section {
             LabeledContent("Type", value: ReviewInspectorFormatter.title(for: type))
-            if type == .supply {
-                Picker("Approximate discharge pattern", selection: $dischargePattern) {
-                    ForEach(DischargePattern.allCases, id: \.self) { Text(ReviewInspectorFormatter.title(for: $0)).tag($0) }
-                }
-                .accessibilityIdentifier("\(identifierPrefix).dischargePattern")
+            if HVACCandidateText.asksDischargePattern(for: type) {
+                VentDirectionControl(form: $direction, landmarks: landmarks, identifierPrefix: identifierPrefix)
             }
             TextField("Notes", text: $notes, axis: .vertical)
                 .lineLimit(2...6)

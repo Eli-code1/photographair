@@ -110,4 +110,46 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertEqual(label("review.edit.height.value", in: app), "61 cm", "The untouched height is kept.")
         capture("t29-04-reopened")
     }
+
+    /// Fix round 1: a supply placed with "Place Here" gets its direction from the same control.
+    func testASupplyPlacedOnTheRoomModelGetsItsDirectionFromTheControl() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"]
+        app.launch()
+        openReview(in: app)
+        element("review.add", in: app).tap()
+        let hvac = element("review.add.hvac", in: app)
+        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        hvac.tap()
+        let supply = app.buttons["Supply"]
+        XCTAssertTrue(supply.waitForExistence(timeout: 5))
+        supply.tap()
+        element("review.debug.lookUpFromInside", in: app).tap()
+        let probe = element("review.probe.ceiling", in: app)
+        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        element("review.place.confirm", in: app).tap()
+        let save = element("review.place.hvac.save", in: app)
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+
+        XCTAssertFalse(app.staticTexts["Approximate discharge pattern"].exists, "the old picker is gone")
+        XCTAssertEqual(label("review.place.hvac.direction.current", in: app), "Not sure", "a new vent starts on Not sure")
+        capture("t29b-01-place-here-form")
+        reveal("review.place.hvac.direction.toOneSide", in: app).tap()
+        let left = reveal("review.place.hvac.dial.Left", in: app)
+        left.tap()
+        XCTAssertTrue(left.isSelected)
+        capture("t29b-02-place-here-one-side")
+        save.tap()
+        XCTAssertFalse(save.waitForExistence(timeout: 3), "the form closes after saving")
+
+        // The new vent is selected: its edit sheet opens on the choice and side made when placing it.
+        let edit = element("review.inspector.edit", in: app)
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        XCTAssertTrue(element("review.edit.save", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(label("review.edit.direction.current", in: app), "To one side")
+        XCTAssertTrue(reveal("review.edit.dial.Left", in: app).isSelected)
+        capture("t29b-03-placed-vent-reopened")
+    }
 }

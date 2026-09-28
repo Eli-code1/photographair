@@ -40,14 +40,15 @@ extension AnnotationEditor {
                 trackingQualityAtPlacement: trackingQuality
             )
             // Pattern, direction, and notes go into the same single save as the vent itself.
+            let blowing = VentDirectionStoredValues(dischargePattern: dischargePattern, direction: direction).forType(type)
             let hvac = HVACAnnotation(
                 type: type,
                 transform: transform,
                 widthMeters: widthMeters,
                 heightMeters: heightMeters,
                 surfaceNormal: surfaceNormal.map(CodableVector3.init),
-                direction: direction,
-                dischargePattern: dischargePattern,
+                direction: blowing.direction,
+                dischargePattern: blowing.dischargePattern,
                 detectionMethod: .manual,
                 detectionScore: nil,
                 userConfirmed: true,
@@ -81,6 +82,7 @@ extension AnnotationEditor {
         score: HVACCandidateScore,
         type: HVACType,
         dischargePattern: DischargePattern = .unknown,
+        direction: CodableVector3? = nil,
         referencePhoto: HVACReferencePhoto? = nil,
         typeSuggestion: VentTypeSuggestionRecord? = nil,
         now: Date
@@ -96,11 +98,7 @@ extension AnnotationEditor {
             }
             let transform: SpatialTransform
             do {
-                transform = try SpatialTransform.planeAligned(
-                    center: candidate.center.simd,
-                    normal: candidate.normal.simd,
-                    widthDirection: candidate.widthDirection?.simd
-                )
+                transform = try candidate.confirmedTransform()
             } catch {
                 // Review Focus 3 (degenerate geometry): a candidate with a non-finite or
                 // zero-length center/normal is rejected with a handled error instead of ever
@@ -109,6 +107,7 @@ extension AnnotationEditor {
             }
             var record = typeSuggestion
             record?.acceptedByUser = typeSuggestion?.suggestedType == type
+            let blowing = VentDirectionStoredValues(dischargePattern: dischargePattern, direction: direction).forType(type)
             let provenance = AnnotationProvenance(
                 placementMethod: .visionProjection,
                 classificationMethod: record?.classificationMethod ?? .userConfirmed,
@@ -121,7 +120,8 @@ extension AnnotationEditor {
                 widthMeters: Double(candidate.widthMeters),
                 heightMeters: Double(candidate.heightMeters),
                 surfaceNormal: candidate.normal,
-                dischargePattern: dischargePattern,
+                direction: blowing.direction,
+                dischargePattern: blowing.dischargePattern,
                 detectionMethod: .visionAutomatic,
                 detectionScore: Double(score.total),
                 userConfirmed: true,
@@ -171,6 +171,9 @@ extension AnnotationEditor {
                 throw Self.notFound("HVAC feature")
             }
             var updated = annotation
+            let blowing = VentDirectionStoredValues(vent: annotation).forType(annotation.type)
+            updated.dischargePattern = blowing.dischargePattern
+            updated.direction = blowing.direction
             updated.createdAt = annotations.hvac[index].createdAt
             updated.updatedAt = now
             annotations.hvac[index] = updated

@@ -62,10 +62,10 @@ struct HVACCandidateReviewView: View {
                     isSaving: target.review.savingCandidateID != nil,
                     errorMessage: target.review.errorMessage,
                     suggestionState: target.review.suggestionState(for: target.row.id),
-                    onSave: { type, pattern, shown in
+                    onSave: { type, direction, shown in
                         target.review.errorMessage = nil
                         Task {
-                            if await target.review.confirm(target.row, type: type, dischargePattern: pattern, shownSuggestion: shown) {
+                            if await target.review.confirm(target.row, type: type, direction: direction, shownSuggestion: shown) {
                                 confirmTarget = nil
                             }
                         }

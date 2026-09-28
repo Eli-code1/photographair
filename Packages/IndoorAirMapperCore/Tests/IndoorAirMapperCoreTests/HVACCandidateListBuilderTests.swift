@@ -95,12 +95,10 @@ final class HVACCandidateListBuilderTests: XCTestCase {
     }
 
     /// Spec §35 and §41: the choices and their defaults.
-    func testTypeAndDischargeChoices() {
+    func testTypeChoices() {
         XCTAssertEqual(HVACCandidateText.typeChoices.map(\.title), ["Supply", "Return", "Exhaust", "Unknown HVAC"])
         XCTAssertEqual(HVACCandidateText.typeChoices.map(\.value), [.supply, .returnAir, .exhaust, .unknown])
         XCTAssertEqual(HVACCandidateText.defaultType, .unknown)
-        XCTAssertEqual(HVACCandidateText.dischargeChoices.map(\.title), ["Downward", "Four-way", "Linear / directional", "Custom", "Unknown"])
-        XCTAssertEqual(HVACCandidateText.defaultDischargePattern, .unknown)
     }
 
     /// Spec §139 text, verbatim.
@@ -155,9 +153,6 @@ final class HVACCandidateListBuilderTests: XCTestCase {
     func testDischargePatternIsKeptOnlyForSupplies() {
         XCTAssertTrue(HVACCandidateText.asksDischargePattern(for: .supply))
         XCTAssertFalse(HVACCandidateText.asksDischargePattern(for: .returnAir))
-        XCTAssertEqual(HVACCandidateText.dischargePattern(for: .supply, chosen: .fourWay), .fourWay)
-        XCTAssertEqual(HVACCandidateText.dischargePattern(for: .exhaust, chosen: .fourWay), .unknown)
-        XCTAssertEqual(HVACCandidateText.dischargePattern(for: .unknown, chosen: .downward), .unknown)
     }
 
     func testScreenTitles() {

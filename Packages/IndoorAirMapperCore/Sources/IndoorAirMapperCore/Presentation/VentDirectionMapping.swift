@@ -14,6 +14,14 @@ public struct VentDirectionStoredValues: Equatable, Sendable {
     public init(vent: HVACAnnotation) {
         self.init(dischargePattern: vent.dischargePattern, direction: vent.direction)
     }
+
+    /// Nothing known about the way the air goes.
+    public static let none = VentDirectionStoredValues(dischargePattern: .unknown, direction: nil)
+
+    /// Only a supply blows air (spec §41): any other vent stores no pattern and no direction.
+    public func forType(_ type: HVACType) -> VentDirectionStoredValues {
+        type == .supply ? self : .none
+    }
 }
 
 /// Between the plain choices of the direction control and the stored pattern and direction.

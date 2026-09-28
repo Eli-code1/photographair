@@ -51,9 +51,26 @@ final class AnnotateModel {
         var placement: ManualHVACPlacement
         var trackingQuality: TrackingQuality
         /// Set only by the three-corner step. Its pose then replaces `placement.transform`.
-        var rectangle: VentRectangle?
-        var dischargePattern: DischargePattern = .unknown
+        private(set) var rectangle: VentRectangle?
+        /// The way the air blows, framed by the pose the vent will be saved with.
+        var direction: VentDirectionForm
         var notes = ""
+
+        init(type: HVACType, placement: ManualHVACPlacement, trackingQuality: TrackingQuality) {
+            self.type = type
+            self.placement = placement
+            self.trackingQuality = trackingQuality
+            direction = VentDirectionForm.newPlacement(transform: placement.transform, normal: placement.surfaceNormal)
+        }
+
+        var savedTransform: SpatialTransform { rectangle?.transform ?? placement.transform }
+
+        /// A measured rectangle turns the vent to its edges, so the dial is turned with it and
+        /// keeps the choice and side.
+        mutating func setRectangle(_ rectangle: VentRectangle?) {
+            self.rectangle = rectangle
+            direction = direction.reframed(transform: savedTransform, normal: placement.surfaceNormal)
+        }
     }
 
     struct PendingReferencePoint {
@@ -539,10 +556,10 @@ final class AnnotateModel {
             }
             aimToken = token
             formRefusal = nil
-            var vent = PendingHVAC(type: type, placement: placement, trackingQuality: hit.trackingQuality, dischargePattern: .unknown)
+            var vent = PendingHVAC(type: type, placement: placement, trackingQuality: hit.trackingQuality)
             if reaimingSheet == .hvacForm, let kept = pendingHVAC {
                 // A new center means a new plane: the size is measured again, the typed details stay.
-                vent.dischargePattern = kept.dischargePattern
+                vent.direction = kept.direction.reframed(transform: vent.savedTransform, normal: placement.surfaceNormal)
                 vent.notes = kept.notes
             }
             reaimingSheet = nil
@@ -553,7 +570,7 @@ final class AnnotateModel {
             // Every corner must be in the same verified frame as the vent's center.
             if let refusal = frameSource.mayStore(positionTakenAt: aimToken, roomID: roomID) {
                 // Back to the vent form with the reason and Aim Again; the typed details stay.
-                pendingHVAC?.rectangle = nil
+                pendingHVAC?.setRectangle(nil)
                 mode = .idle
                 formRefusal = refusal
                 sheet = .hvacForm
@@ -610,7 +627,7 @@ final class AnnotateModel {
         }
         switch VentRectangleFromCorners.rectangle(a: filled[0], b: filled[1], c: filled[2], planePoint: pending.placement.transform.position, planeNormal: normal) {
         case .success(let rectangle):
-            pendingHVAC?.rectangle = rectangle
+            pendingHVAC?.setRectangle(rectangle)
             mode = .idle
             sheet = .hvacForm
         case .failure(let reason):
