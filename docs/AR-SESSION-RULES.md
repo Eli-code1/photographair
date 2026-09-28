@@ -118,6 +118,10 @@ and the real floor agree with the saved room model (rule 11).
      store nil then. Never store a pose read from `session.currentFrame` directly.
    - Store a position only while `isPlacementAllowed` is true (rule 4). It is never true while
      `isFrameVerified` is false.
+   - A position that waits in a form until "Save" keeps the token of the moment it was found:
+     `arSessionManager.frameGeneration.token(for: roomID)`. At "Save" it is compared with the
+     session again (`FrameGenerationState` in the package). `frameGeneration` is read-only and
+     up to date at the moment it is read.
 
    The frame becomes `unverified` after: the camera was switched off and on again, the app was
    in the background or the screen was locked, the session stopped by itself (no frames for
@@ -203,6 +207,18 @@ check):
   correction, so ordinary refinement of anchors by ARKit does not make positions jitter.
 - More than 5 corrections within 10 seconds count as a lost frame. The first correction after a
   configuration change is not counted, and running the configuration again starts a new count.
+
+## During a capture
+
+What can be known during a capture is said during the capture (`ScanCaptureAdvice` in the
+package, `ScanFlowModel.captureWarning(at:)` and `finishHint(at:)`): tracking that is lost or
+poor for longer than 1.5 seconds, and after 8 seconds what the samples have not covered yet
+(walls, walls on a second side, the floor). "Finish Room" is disabled while the capture is
+shorter than 12 seconds and while tracking is lost. The completion screen must never be the
+first place where the user hears about a problem that was visible during the scan.
+
+When the position is not confirmed at the end of a scan, the completion screen offers "Check
+Position" first and "Scan Again" last (`ScanRules.completionActions`). The scan itself is saved.
 
 ## What to show the user
 

@@ -57,6 +57,7 @@ final class ARSessionManager {
     /// True while the session has stopped although the app did not stop it.
     @ObservationIgnored private var cameraStoppedByItself = false
     @ObservationIgnored private var isAppActive = true
+    @ObservationIgnored private var frameGenerationState = FrameGenerationState()
     /// Finds breaks in the camera pose between two frames that follow each other.
     @ObservationIgnored private var jumpDetector = CameraJumpDetector()
     /// True from a break in the camera pose until the marker was read the next time.
@@ -125,6 +126,24 @@ final class ARSessionManager {
             isSessionRunning: isCameraLive,
             sessionHoldsThisRoom: activeRoomID != nil
         )
+    }
+
+    /// Which frame the session is in: the room, the scan, and the verification of the frame
+    /// (`FrameGenerationState`). A position that waits in a form keeps the token of the moment
+    /// it was found (`frameGeneration.token(for:)`) and is compared again when it is stored.
+    /// Read-only. It is brought up to date on every change of the state of the frame, on every
+    /// pass of the monitor, and at the moment it is read.
+    var frameGeneration: FrameGenerationState {
+        observeFrameGeneration()
+        return frameGenerationState
+    }
+
+    private func observeFrameGeneration() {
+        let before = frameGenerationState
+        frameGenerationState.observe(roomID: activeRoomID, scanGeneration: scanGeneration, isFrameVerified: isFrameVerified)
+        if frameGenerationState.verificationEpoch != before.verificationEpoch {
+            AppLog.record("ar", "frame verified, verification \(frameGenerationState.verificationEpoch) of scan \(scanGeneration)")
+        }
     }
 
     /// `isFrameVerified` for the screen of one room: false when the session holds another room.
@@ -551,6 +570,7 @@ final class ARSessionManager {
         if watchesEveryFrame {
             watchCameraPose()
         }
+        observeFrameGeneration()
         if now >= nextFullReadingTime || worldFrameState == .restoring {
             watchCameraLiveness()
             let status = ARSessionStatus.read(frame: currentFrameWhileRunning)
@@ -673,6 +693,7 @@ final class ARSessionManager {
             AppLog.record("ar", "world frame \(worldFrameState.rawValue) to \(frameMachine.state.rawValue) on \(String(describing: event).prefix(260))")
             worldFrameState = frameMachine.state
         }
+        observeFrameGeneration()
         if hasGivenUpOnFrame != frameMachine.hasGivenUp {
             hasGivenUpOnFrame = frameMachine.hasGivenUp
             AppLog.record("ar", hasGivenUpOnFrame
