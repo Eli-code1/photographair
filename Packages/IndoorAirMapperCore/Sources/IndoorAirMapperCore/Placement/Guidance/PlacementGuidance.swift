@@ -1,7 +1,7 @@
 import Foundation
 
 /// Every number of the sampler placement guidance, in one replaceable table. The source is the controller's written
-/// guidance ("generalGuidance", version 1, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
+/// guidance ("generalGuidance", version 2, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
 /// value from here, so a later version of the guidance changes this table, not the code.
 ///
 /// Distances are in meters from the sampler's air intake. Heights are the intake's height above the floor.
@@ -60,6 +60,10 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
     /// Principle numbers relaxed in this order when every spot is removed. Cumulative: the second step relaxes the
     /// first two.
     public var relaxationOrder: [Int]
+    /// The order without a tripod. It ends with breathing height (1), which is then relaxed for furniture tops only,
+    /// never for the floor, and only down to `lowestFurnitureIntakeWithoutStandMeters`.
+    public var relaxationOrderWithoutStand: [Int]
+    public var lowestFurnitureIntakeWithoutStandMeters: Double
     public var weights: PlacementGuidanceWeights
     public var minimumSpacingBetweenSuggestionsMeters: Double
     public var maximumSuggestions: Int
@@ -72,7 +76,7 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
 
     public static let generalGuidance = PlacementGuidance(
         name: "generalGuidance",
-        version: 1,
+        version: 2,
         preferredIntakeHeightMeters: 1.0...1.5,
         bestIntakeHeightMeters: 1.2,
         acceptableIntakeHeightMeters: 0.7...1.8,
@@ -99,6 +103,8 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
         standFootprintDiameterMeters: 0.6,
         maximumReachableIntakeHeightMeters: 1.8,
         relaxationOrder: [6, 4, 5, 2],
+        relaxationOrderWithoutStand: [6, 4, 5, 2, 1],
+        lowestFurnitureIntakeWithoutStandMeters: 0.40,
         weights: PlacementGuidanceWeights(
             breathingHeight: 20, supplyStream: 20, nearPeople: 20, towardReturn: 10,
             doorsAndWindows: 10, wallsAndCorners: 10, otherSources: 5, central: 5

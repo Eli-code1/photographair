@@ -63,6 +63,9 @@ struct PlacementGeometry: Sendable {
     let objects: [PlacementLabeledObject]
     let vents: [PlacementLabeledVent]
     let samplers: [SIMD3<Float>]
+    /// The user's IDs of the placed samplers, in the same order as `samplers`. Used only to say which sampler blocks
+    /// a spot; never sent to the language model.
+    let samplerIDs: [String]
 
     /// RoomPlan categories that are places people sit or lie. Reported as seats, a plain fact about the object.
     static let seatCategories: Set<String> = ["sofa", "chair", "bed"]
@@ -99,7 +102,9 @@ struct PlacementGeometry: Sendable {
                     measuredDirection: chosen, knownDischargeDirections: vent.type == .supply ? known : []
                 )
             }
-        samplers = annotations.samplers.map { $0.transform.position }.filter(SpatialMath.isFinite)
+        let placed = annotations.samplers.filter { SpatialMath.isFinite($0.transform.position) }
+        samplers = placed.map { $0.transform.position }
+        samplerIDs = placed.map(\.samplerID)
         seats = objects.filter { Self.seatCategories.contains($0.object.category.lowercased()) }
         outlineCenter = footprint?.centroid
         outlineRadius = footprint?.radius
