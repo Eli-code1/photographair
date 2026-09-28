@@ -101,8 +101,12 @@ struct RoomDetailView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("room.unsupportedDeviceMessage")
             }
-            Button("Annotate in AR", systemImage: "mappin.and.ellipse") { open(.annotate) }
-                .accessibilityIdentifier("room.annotateButton")
+            // Only while the session holds this room; otherwise the action is not offered at all
+            // (`activeRoomID` is observable, so this updates when a scan finishes or the session ends).
+            if RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID) {
+                Button("Annotate in AR", systemImage: "mappin.and.ellipse") { open(.annotate) }
+                    .accessibilityIdentifier("room.annotateButton")
+            }
             if environment.featureFlags.automaticHVACDetection {
                 NavigationLink(value: AppRoute.hvacCandidates(projectID: projectID, roomID: roomID)) {
                     Label("HVAC Candidates", systemImage: "fan")
@@ -113,6 +117,12 @@ struct RoomDetailView: View {
                 Label("Review in 3D", systemImage: "cube")
             }
             .accessibilityIdentifier("room.reviewButton")
+            if !RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID) {
+                Text(RoomActionsPolicy.useReviewNote)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("room.useReviewNote")
+            }
         }
         .font(.headline)
     }
@@ -198,8 +208,6 @@ private struct RoomMetadataFields: View {
             TextField("Room name", text: $values.name)
             TextField("Room number", text: $values.roomNumber)
                 .accessibilityIdentifier("room.roomNumberField")
-            TextField("Building", text: $values.building)
-            TextField("Floor", text: $values.floor)
         } header: {
             Text("Room")
         } footer: {
@@ -209,13 +217,13 @@ private struct RoomMetadataFields: View {
         }
 
         Section {
-            statePicker("Door", selection: $values.doorState, options: OpeningState.allCases, title: RoomMetadataForm.title(for:))
-            statePicker("Window", selection: $values.windowState, options: OpeningState.allCases, title: RoomMetadataForm.title(for:))
-            statePicker("HVAC appears:", selection: $values.hvacOperatingState, options: HVACOperatingState.allCases, title: RoomMetadataForm.title(for:))
+            statePicker(RoomMetadataForm.doorQuestion, identifier: "room.doorQuestion", selection: $values.doorState, options: RoomMetadataForm.openingChoices, title: RoomMetadataForm.title(for:))
+            statePicker(RoomMetadataForm.windowQuestion, identifier: "room.windowQuestion", selection: $values.windowState, options: RoomMetadataForm.openingChoices, title: RoomMetadataForm.title(for:))
+            statePicker(RoomMetadataForm.hvacQuestion, identifier: "room.hvacQuestion", selection: $values.hvacOperatingState, options: RoomMetadataForm.hvacChoices, title: RoomMetadataForm.title(for:))
         } header: {
             Text("Conditions")
         } footer: {
-            Text("Record what you observe. The iPad cannot tell whether the HVAC system is running.")
+            Text("Record what you observe. The iPad cannot tell whether the heating or air conditioning is running.")
         }
 
         Section {
@@ -242,14 +250,18 @@ private struct RoomMetadataFields: View {
         }
     }
 
-    private func statePicker<Option: Hashable>(_ label: String, selection: Binding<Option>, options: [Option], title: @escaping (Option) -> String) -> some View {
-        LabeledContent(label) {
-            Picker(label, selection: selection) {
+    /// The full question above its plain choices, so it is clear what is being asked.
+    private func statePicker<Option: Hashable>(_ question: String, identifier: String, selection: Binding<Option>, options: [Option], title: @escaping (Option) -> String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(question)
+                .accessibilityIdentifier(identifier)
+            Picker(question, selection: selection) {
                 ForEach(options, id: \.self) { Text(title($0)).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 480)
+            .accessibilityIdentifier(identifier + ".choices")
         }
+        .padding(.vertical, 4)
     }
 }

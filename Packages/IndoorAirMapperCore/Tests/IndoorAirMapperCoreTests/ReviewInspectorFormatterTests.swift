@@ -37,6 +37,9 @@ final class ReviewInspectorFormatterTests: XCTestCase {
         // Intake height is derived from the 3D reconstruction, so only "Height above floor" is shown.
         XCTAssertNil(byLabel["Intake height"])
         XCTAssertEqual(byLabel["Height above floor"], "0.95 m")
+        // No cartridge ID anywhere in the app: it changes as cartridges are swapped.
+        XCTAssertNil(byLabel["Cartridge ID"])
+        XCTAssertFalse(rows.contains { $0.label.localizedCaseInsensitiveContains("cartridge") })
         XCTAssertEqual(byLabel["Nearest supply"], "2.50 m")
         XCTAssertEqual(byLabel["Nearest return"], "Not available")
         XCTAssertEqual(byLabel["Placement"], "Demo data")

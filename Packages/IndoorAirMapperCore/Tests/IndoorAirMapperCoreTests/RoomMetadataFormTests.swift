@@ -33,8 +33,6 @@ final class RoomMetadataFormTests: XCTestCase {
         var values = RoomMetadataFormValues(room: room)
         values.name = "  Lab 3  "
         values.roomNumber = " 214 "
-        values.building = "Engineering"
-        values.floor = "   "
         values.occupancyText = " 24 "
         values.activity = "Classroom / seated"
         values.notes = "Door propped open."
@@ -45,8 +43,6 @@ final class RoomMetadataFormTests: XCTestCase {
         let result = RoomMetadataForm.updatedRoom(room, with: values, now: later)
         XCTAssertEqual(result?.name, "Lab 3")
         XCTAssertEqual(result?.roomNumber, "214")
-        XCTAssertEqual(result?.building, "Engineering")
-        XCTAssertNil(result?.floor)
         XCTAssertEqual(result?.approximateOccupancy, 24)
         XCTAssertEqual(result?.activity, "Classroom / seated")
         XCTAssertEqual(result?.notes, "Door propped open.")
@@ -89,8 +85,36 @@ final class RoomMetadataFormTests: XCTestCase {
         XCTAssertEqual(RoomMetadataForm.message(for: .occupancyNotAWholeNumber), "Enter the approximate number of occupants as a whole number, for example 24.")
     }
 
-    func testStateTitles() {
-        XCTAssertEqual(OpeningState.allCases.map(RoomMetadataForm.title(for:)), ["Open", "Closed", "Partially open", "Unknown"])
-        XCTAssertEqual(HVACOperatingState.allCases.map(RoomMetadataForm.title(for:)), ["On", "Off", "Unknown"])
+    /// Building and floor are not asked any more (owner decision), but a value an older room
+    /// already has is kept when the form saves.
+    func testBuildingAndFloorAreNotInTheFormAndOldValuesAreKeptOnSave() {
+        var room = makeRoom()
+        room.building = "Engineering Hall"
+        room.floor = "2"
+        var values = RoomMetadataFormValues(room: room)
+        values.roomNumber = "214"
+        let result = RoomMetadataForm.updatedRoom(room, with: values, now: later)
+        XCTAssertEqual(result?.building, "Engineering Hall")
+        XCTAssertEqual(result?.floor, "2")
+        XCTAssertEqual(result?.roomNumber, "214")
+        XCTAssertFalse(String(describing: values).contains("building"))
+        XCTAssertFalse(String(describing: values).contains("floor"))
+    }
+
+    /// The owner could not tell that "HVAC appears" asked whether the system is running.
+    func testQuestionsAreFullSentences() {
+        XCTAssertEqual(RoomMetadataForm.hvacQuestion, "Is the heating or air conditioning running right now?")
+        XCTAssertEqual(RoomMetadataForm.doorQuestion, "Are the doors open?")
+        XCTAssertEqual(RoomMetadataForm.windowQuestion, "Are the windows open?")
+    }
+
+    /// Plain choices, mapped one to one to the stored cases, so stored values do not change.
+    func testChoicesMapToTheStoredCases() {
+        XCTAssertEqual(RoomMetadataForm.hvacChoices, [.on, .off, .unknown])
+        XCTAssertEqual(RoomMetadataForm.hvacChoices.map(RoomMetadataForm.title(for:)), ["Running", "Not running", "Not sure"])
+        XCTAssertEqual(Set(RoomMetadataForm.hvacChoices), Set(HVACOperatingState.allCases))
+        XCTAssertEqual(RoomMetadataForm.openingChoices, [.open, .partiallyOpen, .closed, .unknown])
+        XCTAssertEqual(RoomMetadataForm.openingChoices.map(RoomMetadataForm.title(for:)), ["Open", "Partly open", "Closed", "Not sure"])
+        XCTAssertEqual(Set(RoomMetadataForm.openingChoices), Set(OpeningState.allCases))
     }
 }
