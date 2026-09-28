@@ -1,0 +1,196 @@
+import SwiftUI
+import Observation
+import IndoorAirMapperCore
+
+/// "Export 3D Models Only": the room models as plain .usdz files for the share sheet, one per
+/// room, without the data files of the full export. Reached from the Export screen.
+struct ModelExportView: View {
+    let projectID: UUID
+
+    @Environment(AppEnvironment.self) private var environment
+    @State private var viewModel: ModelExportViewModel?
+
+    var body: some View {
+        Group {
+            if let viewModel {
+                phaseView(viewModel)
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("3D Models")
+        .task {
+            guard viewModel == nil else { return }
+            let model = ModelExportViewModel(service: Self.service(for: environment), projectID: projectID)
+            viewModel = model
+            // The files are made as soon as the screen opens, so one tap leads to the share button.
+            await model.run()
+        }
+    }
+
+    @ViewBuilder
+    private func phaseView(_ viewModel: ModelExportViewModel) -> some View {
+        switch viewModel.phase {
+        case .working:
+            ProgressView("Getting the 3D models ready")
+                .accessibilityIdentifier("modelExport.progress")
+        case .done(let result):
+            ModelExportResultView(result: result)
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 20) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(.orange)
+                Text(message)
+                    .accessibilityIdentifier("modelExport.errorMessage")
+                Button("Try Again") {
+                    Task { await viewModel.run() }
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("modelExport.retryButton")
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+    }
+
+    private static func service(for environment: AppEnvironment) -> any RoomModelExporting {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains(SampleRoomModelExporter.launchArgument) {
+            return SampleRoomModelExporter(outputDirectory: outputDirectory())
+        }
+        #endif
+        return RoomModelExportService(store: environment.projectStore, outputDirectory: outputDirectory())
+    }
+
+    /// `<Caches>/ModelExports`. The system may clear caches when space runs low, which suits files
+    /// that are made again on every export. Never a folder of the project itself.
+    private static func outputDirectory() -> URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+        return caches.appendingPathComponent("ModelExports", isDirectory: true)
+    }
+}
+
+private struct ModelExportResultView: View {
+    let result: RoomModelExportResult
+
+    var body: some View {
+        List {
+            Section {
+                Text(RoomModelExportText.explanation)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("modelExport.explanation")
+                ShareLink(items: result.files.map(\.url)) {
+                    Label(result.files.count == 1 ? "Share 3D Model" : "Share All 3D Models", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("modelExport.shareAllButton")
+            }
+
+            Section("Files") {
+                ForEach(result.files) { file in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(file.fileName)
+                                .font(.headline)
+                            Text("\(file.roomName), \(ExportSummaryFormatter.fileSize(file.bytes))")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        ShareLink(item: file.url) {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel("Share \(file.fileName)")
+                        .accessibilityIdentifier("modelExport.share.\(file.fileName)")
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("modelExport.file.\(file.fileName)")
+                }
+            }
+
+            if !result.roomsWithoutModel.isEmpty {
+                Section("No 3D model yet") {
+                    ForEach(Array(result.roomsWithoutModel.enumerated()), id: \.offset) { _, name in
+                        Text(name)
+                    }
+                }
+                .accessibilityIdentifier("modelExport.roomsWithoutModel")
+            }
+        }
+        .accessibilityIdentifier("modelExport.list")
+    }
+}
+
+/// Runs the export away from the main actor and keeps what the screen shows.
+@MainActor
+@Observable
+final class ModelExportViewModel {
+    enum Phase: Equatable {
+        case working
+        case done(RoomModelExportResult)
+        case failed(String)
+    }
+
+    private(set) var phase: Phase = .working
+    private var isRunning = false
+
+    private let service: any RoomModelExporting
+    private let projectID: UUID
+
+    init(service: any RoomModelExporting, projectID: UUID) {
+        self.service = service
+        self.projectID = projectID
+    }
+
+    /// A second call while one runs does nothing, so a fast double tap on Try Again makes one set of files.
+    func run() async {
+        guard !isRunning else { return }
+        isRunning = true
+        defer { isRunning = false }
+        phase = .working
+
+        let service = self.service
+        let projectID = self.projectID
+        do {
+            let result = try await Task.detached(priority: .userInitiated) {
+                try await service.exportModels(projectID: projectID)
+            }.value
+            phase = .done(result)
+        } catch let error as RoomModelExportError {
+            phase = .failed(error.localizedDescription)
+        } catch {
+            phase = .failed(RoomModelExportError.projectUnreadable.localizedDescription)
+        }
+    }
+}
+
+#if DEBUG
+/// Two small stand-in files, so the screen with files on it can be seen and tested in the
+/// simulator, where no room has a model from RoomPlan. They are not valid 3D models.
+struct SampleRoomModelExporter: RoomModelExporting {
+    static let launchArgument = "-sampleRoomModels"
+
+    let outputDirectory: URL
+
+    func exportModels(projectID: UUID) async throws -> RoomModelExportResult {
+        let folder = outputDirectory.appendingPathComponent("IndoorAirMapper-Sample-3D-models", isDirectory: true)
+        let names = [("Classroom 101", "Sample-classroom-101.usdz"), ("Lab B", "Sample-lab-b.usdz")]
+        var files: [RoomModelFile] = []
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for (roomName, fileName) in names {
+                let data = Data("sample model of \(roomName)".utf8)
+                let url = folder.appendingPathComponent(fileName)
+                try data.write(to: url)
+                files.append(RoomModelFile(roomID: UUID(), roomName: roomName, fileName: fileName, url: url, bytes: data.count))
+            }
+        } catch {
+            throw RoomModelExportError.copyFailed(roomName: names[0].0)
+        }
+        return RoomModelExportResult(folderURL: folder, files: files, roomsWithoutModel: ["Hallway"])
+    }
+}
+#endif

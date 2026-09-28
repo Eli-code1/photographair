@@ -44,7 +44,7 @@ struct ExportView: View {
     private func phaseView(_ viewModel: ExportViewModel) -> some View {
         switch viewModel.flowState {
         case .idle:
-            ExportSummaryView(summary: summary) {
+            ExportSummaryView(projectID: projectID, summary: summary) {
                 Task { await viewModel.startExport() }
             }
         case .exporting:
@@ -96,6 +96,7 @@ struct ExportProjectCounts: Equatable {
 }
 
 private struct ExportSummaryView: View {
+    let projectID: UUID
     let summary: ExportProjectCounts?
     let start: () -> Void
 
@@ -117,6 +118,19 @@ private struct ExportSummaryView: View {
             Button("Export Project", action: start)
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("export.startButton")
+
+            Divider()
+            // For somebody who wants to open the model of a room and has no use for the data files.
+            NavigationLink {
+                ModelExportView(projectID: projectID)
+            } label: {
+                Label(RoomModelExportText.buttonTitle, systemImage: "cube")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("export.modelsButton")
+            Text(RoomModelExportText.explanation)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Spacer()
         }
         .padding()
