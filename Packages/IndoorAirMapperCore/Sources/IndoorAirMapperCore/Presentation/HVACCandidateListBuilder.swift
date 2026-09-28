@@ -14,9 +14,14 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var note: String?
     /// "About 2.4 m above the floor". Nil when the room has no floor height.
     public var heightText: String?
+    /// Task 33: the rejection this row is, when the user rejected the thing before. Such a row is
+    /// listed under "Less likely", is not counted as a possible vent, and can be brought back.
+    public var rejectedBefore: UUID?
+    /// Task 33: what was learned from the user's answers about things like this one, in words.
+    public var reasons: [String]
     public var id: UUID { candidate.id }
 
-    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String, number: Int = 0, note: String? = nil, heightText: String? = nil) {
+    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String, number: Int = 0, note: String? = nil, heightText: String? = nil, rejectedBefore: UUID? = nil, reasons: [String] = []) {
         self.candidate = candidate
         self.score = score
         self.contextText = contextText
@@ -25,6 +30,8 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
         self.number = number
         self.note = note
         self.heightText = heightText
+        self.rejectedBefore = rejectedBefore
+        self.reasons = reasons
     }
 }
 
@@ -39,8 +46,10 @@ public struct HVACCandidateList: Equatable, Sendable {
         self.lessLikely = lessLikely
     }
 
-    public var count: Int { likely.count + lessLikely.count }
-    public var isEmpty: Bool { count == 0 }
+    /// Possible vents: the rows the user has not rejected before.
+    public var count: Int { (likely + lessLikely).filter { $0.rejectedBefore == nil }.count }
+    /// No row at all, not even one rejected before.
+    public var isEmpty: Bool { likely.isEmpty && lessLikely.isEmpty }
     public var headline: String { HVACCandidateText.detectedCount(count) }
 
     public func row(for candidateID: UUID) -> HVACCandidateRow? {
@@ -78,11 +87,12 @@ public enum HVACCandidateListBuilder {
         candidates: [HVACCandidate],
         context: RoomSpatialContext,
         annotations: RoomAnnotations,
+        roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         locale: Locale = .current
     ) -> HVACCandidateList {
         var numbering = HVACCandidateNumbering()
-        return build(candidates: candidates, context: context, annotations: annotations, numbering: &numbering, scorer: scorer, locale: locale)
+        return build(candidates: candidates, context: context, annotations: annotations, numbering: &numbering, roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, locale: locale)
     }
 
     /// Rules (Task 18, from the owner's real scans): a candidate with a side under
@@ -95,30 +105,56 @@ public enum HVACCandidateListBuilder {
         context: RoomSpatialContext,
         annotations: RoomAnnotations,
         numbering: inout HVACCandidateNumbering,
+        roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         locale: Locale = .current
     ) -> HVACCandidateList {
-        let resolvedSpots = annotations.rejectedHVACCandidates.map(\.center.simd) + annotations.hvac.map(\.transform.position)
-        let rows = candidates
+        // Task 33, the room remembers. A candidate at a saved vent is not offered. A candidate at
+        // a spot the user rejected (same place, facing the same way, same scan) is not offered as
+        // new: it is listed as "Rejected before". A rejection whose thing the detector does not
+        // list any more (it leaves hvac-candidates.json when rejected) is listed from its record.
+        let listable = candidates
             .filter { $0.status == .stable && isFinite($0) }
             .filter { min($0.widthMeters, $0.heightMeters) >= HVACDetectionConstants.obviouslyTooSmallSideMeters }
-            .filter { candidate in
-                !resolvedSpots.contains { simd_distance($0, candidate.center.simd) <= HVACDetectionConstants.rejectedSuppressionRadiusMeters }
-            }
-            .map { candidate -> HVACCandidateRow in
+            .filter { !HVACRoomMemory.isNearSavedVent($0, in: annotations) }
+        var matchedRejections = Set<UUID>()
+        var entries: [(candidate: HVACCandidate, rejection: UUID?)] = listable.map { candidate in
+            let rejection = HVACRoomMemory.rejection(near: candidate, in: annotations, roomScanCompletedAt: roomScanCompletedAt)
+            if let rejection { matchedRejections.insert(rejection.id) }
+            return (candidate, rejection?.id)
+        }
+        let listedIDs = Set(entries.map(\.candidate.id))
+        for rejection in annotations.rejectedHVACCandidates where !matchedRejections.contains(rejection.id) {
+            guard rejection.isComparable(withScanCompletedAt: roomScanCompletedAt), var snapshot = rejection.candidate,
+                  !listedIDs.contains(snapshot.id), isFinite(snapshot),
+                  !HVACRoomMemory.isNearSavedVent(snapshot, in: annotations) else { continue }
+            snapshot.status = .stable
+            entries.append((snapshot, rejection.id))
+        }
+        let rows = entries
+            .map { entry -> HVACCandidateRow in
+                let candidate = entry.candidate
                 let score = scorer.score(candidate, context: context)
+                let note = entry.rejection != nil ? HVACAnswerText.rejectedBeforeNote : (isUnsteady(candidate) ? HVACCandidateText.unsteadyNote : nil)
+                let reasons = scorer.answers?.reasons(
+                    surface: score.surfaceContext,
+                    longerSide: Double(max(candidate.widthMeters, candidate.heightMeters)),
+                    grilleScore: candidate.meanGrilleScore
+                ) ?? []
                 return HVACCandidateRow(
                     candidate: candidate,
                     score: score,
                     contextText: HVACCandidateText.context(score.surfaceContext),
                     sizeText: HVACCandidateText.size(widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters), locale: locale),
                     confidenceText: HVACCandidateText.confidence(score.level),
-                    note: isUnsteady(candidate) ? HVACCandidateText.unsteadyNote : nil,
-                    heightText: HVACCandidateText.heightAboveFloor(centerY: candidate.center.y, floorY: context.floorY, locale: locale)
+                    note: note,
+                    heightText: HVACCandidateText.heightAboveFloor(centerY: candidate.center.y, floorY: context.floorY, locale: locale),
+                    rejectedBefore: entry.rejection,
+                    reasons: reasons
                 )
             }
             .sorted(by: isListedBefore)
-        let isLessLikely: (HVACCandidateRow) -> Bool = { $0.score.level == .low || $0.note != nil }
+        let isLessLikely: (HVACCandidateRow) -> Bool = { $0.score.level == .low || $0.note != nil || $0.rejectedBefore != nil }
         var likely = rows.filter { !isLessLikely($0) }.sorted {
             locationRank($0) != locationRank($1) ? locationRank($0) < locationRank($1) : isListedBefore($0, $1)
         }

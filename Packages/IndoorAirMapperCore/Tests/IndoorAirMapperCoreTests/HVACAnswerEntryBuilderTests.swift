@@ -100,3 +100,27 @@ final class HVACAnswerEntryBuilderTests: XCTestCase {
         XCTAssertNil(rejected.scanCompletedAt)
     }
 }
+
+// MARK: - Rejecting and bringing back
+
+extension HVACAnswerEntryBuilderTests {
+    func testARejectedCandidateCanBeBroughtBack() async throws {
+        let store = InMemoryProjectStore()
+        let project = try await store.createProject(ProjectDraft(name: "Lab", date: date))
+        let room = try await store.createRoom(projectID: project.id, name: "Room")
+        let editor = AnnotationEditor(store: store, projectID: project.id, roomID: room.id)
+        let seen = candidate(center: SIMD3(1, 2.98, 0))
+        try await editor.rejectCandidate(seen, now: date)
+        var stored = try await store.loadAnnotations(projectID: project.id, roomID: room.id)
+        let rejection = try XCTUnwrap(stored.rejectedHVACCandidates.first)
+        XCTAssertEqual(rejection.candidate?.id, seen.id)
+        XCTAssertEqual(rejection.normal, seen.normal)
+
+        let restored = try await editor.restoreRejectedCandidate(id: rejection.id)
+        XCTAssertEqual(restored?.id, seen.id)
+        stored = try await store.loadAnnotations(projectID: project.id, roomID: room.id)
+        XCTAssertTrue(stored.rejectedHVACCandidates.isEmpty)
+        let list = HVACCandidateListBuilder.build(candidates: [seen], context: self.room, annotations: stored)
+        XCTAssertEqual(list.likely.map(\.id), [seen.id], "offered again")
+    }
+}

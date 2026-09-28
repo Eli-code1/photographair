@@ -152,17 +152,31 @@ extension AnnotationEditor {
 
     /// Stored with the candidate's center, width, and height (spec §33) so the same spot is not
     /// suggested again.
+    /// Task 33: the record keeps the candidate itself, its normal, and the scan it was found in, so
+    /// the room can list it as "Rejected before" and the user can bring it back.
     public func rejectCandidate(_ candidate: HVACCandidate, now: Date) async throws {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
-            let rejected = RejectedHVACCandidate(
-                center: candidate.center,
-                widthMeters: Double(candidate.widthMeters),
-                heightMeters: Double(candidate.heightMeters),
-                rejectedAt: now
-            )
+            // Without the room record the scan is not known; the record is then compared with any scan.
+            let scanCompletedAt = try? await store.loadRoom(projectID: projectID, roomID: roomID).scanCompletedAt
+            let rejected = RejectedHVACCandidate(rejecting: candidate, scanCompletedAt: scanCompletedAt ?? nil, at: now)
             annotations.rejectedHVACCandidates.append(rejected)
             try await persist(annotations)
+        }
+    }
+
+    /// "Bring Back" (Task 33): the rejection is taken back, so the thing is offered again.
+    /// Returns the candidate the rejection kept, nil for an older record that kept none.
+    @discardableResult
+    public func restoreRejectedCandidate(id: UUID) async throws -> HVACCandidate? {
+        try await withExclusiveAccess {
+            var annotations = try await ensureLoaded()
+            guard let index = annotations.rejectedHVACCandidates.firstIndex(where: { $0.id == id }) else {
+                throw Self.notFound("rejected candidate")
+            }
+            let restored = annotations.rejectedHVACCandidates.remove(at: index)
+            try await persist(annotations)
+            return restored.candidate
         }
     }
 
