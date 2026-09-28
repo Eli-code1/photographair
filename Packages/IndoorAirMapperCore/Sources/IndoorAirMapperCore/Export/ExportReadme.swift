@@ -137,8 +137,13 @@ enum ExportReadme {
             is from the nearest wall, door, window, or opening of the room model.
 
             scan-alignment.json holds the result for one room:
-              result.sampleCount      Positions on walls that were compared.
+              result.sampleCount      Positions on walls that were compared. Counted as what was
+                                      seen during the scan, so thousands after a long scan.
               result.agreeingCount    How many of them lie on the room model.
+              result.directions       The same two counts for every way that walls face:
+                                      facingDegrees (on the floor plan, 0 up to 360), sampleCount,
+                                      agreeingCount. Walls that face each other are two
+                                      directions.
               result.verdict          aligned: the room model and the positions line up.
                                       suspect: too few positions lie on the room model. The room
                                       model may be turned or shifted against the positions.
