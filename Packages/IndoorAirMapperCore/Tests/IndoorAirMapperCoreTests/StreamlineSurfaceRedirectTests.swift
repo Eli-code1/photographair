@@ -8,7 +8,8 @@ final class StreamlineSurfaceRedirectTests: XCTestCase {
     private let estimator = QualitativeAirflowEstimator()
 
     private func streamlines(geometry: RoomGeometry, hvac: [HVACAnnotation]) -> [AirflowStreamline] {
-        StreamlineGenerator.streamlines(input: AirflowInput(geometry: geometry, hvac: hvac, includeStreamlines: true), estimator: estimator)
+        // One pathway per supply throw, the Less detail level, so each case reads on its own.
+        StreamlineGenerator.streamlines(input: AirflowInput(geometry: geometry, hvac: hvac, settings: AirflowSettings(detail: .less), includeStreamlines: true), estimator: estimator)
     }
 
     private func assertWellFormed(_ streamline: AirflowStreamline, file: StaticString = #filePath, line: UInt = #line) {

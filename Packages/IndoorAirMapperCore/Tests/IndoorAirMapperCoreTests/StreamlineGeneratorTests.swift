@@ -6,7 +6,8 @@ final class StreamlineGeneratorTests: XCTestCase {
     private let estimator = QualitativeAirflowEstimator()
 
     private func streamlines(geometry: RoomGeometry?, hvac: [HVACAnnotation]) -> [AirflowStreamline] {
-        StreamlineGenerator.streamlines(input: AirflowInput(geometry: geometry, hvac: hvac, includeStreamlines: true), estimator: estimator)
+        // One pathway per supply throw, the Less detail level, so each case reads on its own.
+        StreamlineGenerator.streamlines(input: AirflowInput(geometry: geometry, hvac: hvac, settings: AirflowSettings(detail: .less), includeStreamlines: true), estimator: estimator)
     }
 
     private func assertWellFormed(_ lines: [AirflowStreamline], file: StaticString = #filePath, line: UInt = #line) {
@@ -128,7 +129,8 @@ final class StreamlineGeneratorTests: XCTestCase {
     }
 
     func testClassroomStreamlinesAreWellFormed() throws {
-        let input = try AirflowTestRooms.classroomInput()
+        var input = try AirflowTestRooms.classroomInput()
+        input.settings.detail = .less
         let result = StreamlineGenerator.streamlines(input: input, estimator: estimator)
         XCTAssertEqual(result.count, 5)
         assertWellFormed(result)

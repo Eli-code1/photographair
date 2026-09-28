@@ -4,72 +4,106 @@ import simd
 import IndoorAirMapperCore
 
 /// Draws an Estimated Air Movement estimate for the review scene. Everything that decides what is
-/// drawn lives in the package; this only turns arrows and pathways into meshes (spec §66, §67).
+/// drawn (seeds, directions, counts, thinning) lives in the package; this only turns arrows and
+/// pathways into meshes, and never labels them with a number (spec §66, §67).
+///
+/// Each pathway is one mesh, one entity, so a room at More detail stays smooth: the old drawing used
+/// one entity per segment and per arrow head.
 @MainActor
 enum AirflowRenderer {
     private static let arrowLengthMeters: Float = 0.5
-    /// Streamlines are sampled every 0.1 m; drawing every third point keeps the entity count low
-    /// while the curve still reads smoothly (spec §66: a few readable streamlines).
-    private static let streamlinePointStride = 3
-    private static let streamlineHeadEverySegments = 6
+    private static let arrowShaftRadius: Float = 0.014
+    private static let arrowHeadHeight: Float = 0.12
+    private static let arrowHeadRadius: Float = 0.04
+    private static let pathwayRadius: Float = 0.008
+    private static let pathwayHeadHeight: Float = 0.08
+    private static let pathwayHeadRadius: Float = 0.028
+    /// Streamlines are sampled every 0.1 m. Every second point still reads as a smooth curve.
+    private static let pathwayPointStride = 2
+    /// Arrow heads sit at this regular spacing along a pathway, and one at its end.
+    private static let pathwayHeadSpacingMeters: Float = 0.6
+    /// A pathway fades toward its end in these steps, one material each.
+    private static let fadeOpacities: [Float] = [1, 0.75, 0.5, 0.3]
 
-    /// Arrows and streamlines as thin tubes with arrow heads, all in one color and never labeled
-    /// with a number (spec §66, §67).
     static func entities(for estimate: AirflowEstimate) -> [Entity] {
-        let material = RenderStyle.unlit(RenderStyle.airflow)
-        let shaftMesh = MeshResource.generateCylinder(height: 1, radius: 0.014)
-        let lineMesh = MeshResource.generateCylinder(height: 1, radius: 0.008)
-        let headMesh = MeshResource.generateCone(height: 0.12, radius: 0.04)
-        let smallHeadMesh = MeshResource.generateCone(height: 0.08, radius: 0.028)
         var entities: [Entity] = []
-
+        let arrowMaterials: [any RealityKit.Material] = [RenderStyle.unlit(RenderStyle.airflow)]
         for arrow in estimate.arrows {
             let origin = arrow.origin.simd
             let direction = arrow.direction.simd
-            guard simd_length(direction) > 1e-4, origin.x.isFinite, origin.y.isFinite, origin.z.isFinite else { continue }
+            guard simd_length(direction) > 1e-4, isFinite(origin) else { continue }
             let tip = origin + simd_normalize(direction) * arrowLengthMeters
-            let arrowEntity = Entity()
-            arrowEntity.name = "arrow-\(arrow.hvacID.uuidString)"
-            if let shaft = RenderStyle.tube(from: origin, to: tip, mesh: shaftMesh, material: material) {
-                arrowEntity.addChild(shaft)
-            }
-            arrowEntity.addChild(head(at: tip, direction: direction, mesh: headMesh, material: material))
-            entities.append(arrowEntity)
+            var builder = AirflowMeshBuilder()
+            builder.addTube(through: [origin, tip - simd_normalize(direction) * arrowHeadHeight], radius: arrowShaftRadius) { _ in 0 }
+            builder.addCone(tip: tip, direction: direction, height: arrowHeadHeight, radius: arrowHeadRadius, material: 0)
+            guard let entity = builder.modelEntity(materials: arrowMaterials) else { continue }
+            entity.name = "arrow-\(arrow.hvacID.uuidString)"
+            entities.append(entity)
         }
 
+        let pathwayMaterials = fadingMaterials(RenderStyle.airflow)
         for streamline in estimate.streamlines {
             let points = sampled(streamline.points.map(\.simd))
-            guard points.count >= 2 else { continue }
-            let line = Entity()
-            line.name = "streamline-\(streamline.sourceHVACID.uuidString)"
-            for index in 1..<points.count {
-                let start = points[index - 1]
-                let end = points[index]
-                if let segment = RenderStyle.tube(from: start, to: end, mesh: lineMesh, material: material) {
-                    line.addChild(segment)
-                }
-                let isLast = index == points.count - 1
-                if (isLast || index % streamlineHeadEverySegments == 0), simd_length(end - start) > 1e-4 {
-                    line.addChild(head(at: end, direction: end - start, mesh: smallHeadMesh, material: material))
-                }
-            }
-            entities.append(line)
+            guard points.count >= 2, let entity = pathwayEntity(points, materials: pathwayMaterials) else { continue }
+            entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
+            entities.append(entity)
         }
         return entities
     }
 
-    private static func sampled(_ points: [SIMD3<Float>]) -> [SIMD3<Float>] {
-        let finite = points.filter { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }
-        guard let last = finite.last else { return [] }
-        var result = stride(from: 0, to: finite.count, by: streamlinePointStride).map { finite[$0] }
-        if result.last != last { result.append(last) }
-        return result
+    /// The pathways the scene actually draws: those with at least two distinct finite points.
+    static func drawnPathwayCount(_ estimate: AirflowEstimate) -> Int {
+        estimate.streamlines.filter { sampled($0.points.map(\.simd)).count >= 2 }.count
     }
 
-    private static func head(at tip: SIMD3<Float>, direction: SIMD3<Float>, mesh: MeshResource, material: UnlitMaterial) -> ModelEntity {
-        let cone = ModelEntity(mesh: mesh, materials: [material])
-        cone.orientation = RenderStyle.rotation(fromYTo: direction)
-        cone.position = tip
-        return cone
+    private static func fadingMaterials(_ color: UIColor) -> [any RealityKit.Material] {
+        fadeOpacities.map { RenderStyle.unlit(color, opacity: $0) }
+    }
+
+    /// One tube along the whole pathway, fading in steps toward its end, with arrow heads at a regular
+    /// spacing so the direction reads from anywhere along it.
+    private static func pathwayEntity(_ points: [SIMD3<Float>], materials: [any RealityKit.Material]) -> ModelEntity? {
+        var lengths: [Float] = [0]
+        for index in 1..<points.count {
+            lengths.append(lengths[index - 1] + simd_distance(points[index - 1], points[index]))
+        }
+        guard let total = lengths.last, total > 1e-4 else { return nil }
+        func band(atLength length: Float) -> UInt32 {
+            UInt32(min(fadeOpacities.count - 1, Int(length / total * Float(fadeOpacities.count))))
+        }
+
+        var builder = AirflowMeshBuilder()
+        builder.addTube(through: points, radius: pathwayRadius) { band(atLength: (lengths[$0] + lengths[$0 + 1]) / 2) }
+        var nextHead = pathwayHeadSpacingMeters
+        for index in 1..<points.count {
+            let segment = points[index] - points[index - 1]
+            let isLast = index == points.count - 1
+            while nextHead <= lengths[index], nextHead < total {
+                let fraction = (nextHead - lengths[index - 1]) / max(lengths[index] - lengths[index - 1], 1e-6)
+                builder.addCone(tip: points[index - 1] + segment * fraction, direction: segment, height: pathwayHeadHeight, radius: pathwayHeadRadius, material: band(atLength: nextHead))
+                nextHead += pathwayHeadSpacingMeters
+            }
+            if isLast {
+                builder.addCone(tip: points[index], direction: segment, height: pathwayHeadHeight, radius: pathwayHeadRadius, material: band(atLength: total))
+            }
+        }
+        return builder.modelEntity(materials: materials)
+    }
+
+    private static func sampled(_ points: [SIMD3<Float>]) -> [SIMD3<Float>] {
+        let finite = points.filter(isFinite)
+        guard let last = finite.last else { return [] }
+        var result = stride(from: 0, to: finite.count, by: pathwayPointStride).map { finite[$0] }
+        if result.last != last { result.append(last) }
+        // Repeated points have no direction to draw between them.
+        var distinct: [SIMD3<Float>] = []
+        for point in result where distinct.last.map({ simd_distance($0, point) > 1e-4 }) ?? true {
+            distinct.append(point)
+        }
+        return distinct
+    }
+
+    private static func isFinite(_ point: SIMD3<Float>) -> Bool {
+        point.x.isFinite && point.y.isFinite && point.z.isFinite
     }
 }

@@ -1,6 +1,7 @@
 import simd
 
-/// A few readable estimated pathways, one per supply arrow (spec §66).
+/// Readable estimated pathways (spec §66): one per supply throw at the Less detail level, a bundle per supply
+/// at Normal and More.
 ///
 /// Each streamline follows the unit field direction in fixed steps, so point spacing says nothing about how fast
 /// air moves. It is a path, never a speed.
@@ -9,16 +10,30 @@ public enum StreamlineGenerator {
     public static func streamlines(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> [AirflowStreamline] {
         let field = estimator.field(for: input)
         guard let space = field.space else { return [] }
-        let seedArrows = input.hvac.flatMap(AirflowVents.arrows).filter { $0.kind == .supplyDischarge }
-        return seedArrows.compactMap { trace(from: $0, field: field, space: space) }
+        let lines: [AirflowStreamline]
+        switch input.settings.detail {
+        case .less:
+            let seedArrows = input.hvac.flatMap(AirflowVents.arrows).filter { $0.kind == .supplyDischarge }
+            lines = seedArrows.compactMap { arrow in
+                let seed = AirflowPathwaySeed(hvacID: arrow.hvacID, facePoint: arrow.origin.simd, direction: arrow.direction.simd)
+                return trace(from: seed, followsSeedDirection: false, field: field, space: space)
+            }
+        case .normal, .more:
+            lines = input.hvac.flatMap(AirflowPathwaySeeds.supplySeeds).compactMap {
+                trace(from: $0, followsSeedDirection: true, field: field, space: space)
+            }
+        }
+        return AirflowPathwaySeeds.thinnedEvenly(lines, toAtMost: AirflowConstants.maximumPathwaysPerRoom)
     }
 
     /// The seed point counts toward the limit, so 15 m in 0.10 m steps gives at most 151 points.
     private static let maximumPointCount = Int((AirflowConstants.streamlineMaximumLengthMeters / AirflowConstants.streamlineStepMeters).rounded()) + 1
 
-    private static func trace(from arrow: AirflowArrow, field: AirflowField, space: AirflowSpace) -> AirflowStreamline? {
-        let origin = arrow.origin.simd
-        let seed = origin + arrow.direction.simd * AirflowConstants.streamlineSeedOffsetMeters
+    /// With `followsSeedDirection` the pathway starts along its own seed direction and hands over to the field
+    /// over `throwBlendLengthMeters`, so the pathways of one bundle open as a fan instead of lying on top of each other.
+    private static func trace(from seedValue: AirflowPathwaySeed, followsSeedDirection: Bool, field: AirflowField, space: AirflowSpace) -> AirflowStreamline? {
+        let origin = seedValue.facePoint
+        let seed = origin + seedValue.direction * AirflowConstants.streamlineSeedOffsetMeters
         // A supply aimed into its own wall, or placed outside the scanned room, has no pathway to show.
         guard space.isUsable(seed),
               space.trace(from: origin, to: seed, ignoringFirstMeters: AirflowConstants.mountingSurfaceToleranceMeters) == .clear
@@ -29,14 +44,20 @@ public enum StreamlineGenerator {
 
         var points = [seed]
         var current = seed
+        var travelled: Float = 0
         func finish(_ termination: StreamlineTermination) -> AirflowStreamline {
-            AirflowStreamline(sourceHVACID: arrow.hvacID, points: points.map(CodableVector3.init), termination: termination)
+            AirflowStreamline(sourceHVACID: seedValue.hvacID, points: points.map(CodableVector3.init), termination: termination)
         }
 
         while true {
             if field.isNearSink(current) { return finish(.reachedSink) }
             if points.count >= maximumPointCount { return finish(.maximumLength) }
-            guard let direction = field.direction(at: current) else { return finish(.stagnated) }
+            guard var direction = field.direction(at: current) else { return finish(.stagnated) }
+            if followsSeedDirection, travelled < AirflowConstants.throwBlendLengthMeters {
+                let own = 1 - travelled / AirflowConstants.throwBlendLengthMeters
+                direction = AirflowVents.unit(own * seedValue.direction + (1 - own) * direction) ?? direction
+            }
+            travelled += AirflowConstants.streamlineStepMeters
             let next = current + direction * AirflowConstants.streamlineStepMeters
             switch space.trace(from: current, to: next) {
             case .clear:
