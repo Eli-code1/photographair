@@ -41,8 +41,13 @@ final class VentControlsUITests: XCTestCase {
     /// Scrolls the edit form until the element can be tapped.
     private func reveal(_ identifier: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let target = element(identifier, in: app)
-        for _ in 0..<8 where !(target.exists && target.isHittable) {
-            app.swipeUp()
+        // Short drags without momentum: a swipe can carry a tall row (the dial) past the screen.
+        for _ in 0..<12 where !(target.exists && target.isHittable) {
+            let window = app.windows.firstMatch.frame
+            let isAbove = target.exists && target.frame.maxY < window.midY
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isAbove ? 0.4 : 0.7))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isAbove ? 0.6 : 0.5))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         XCTAssertTrue(target.exists && target.isHittable, "\(identifier) cannot be reached", file: file, line: line)
         return target
