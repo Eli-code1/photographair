@@ -187,6 +187,37 @@ enum RoomModelPlanes {
         }
     }
 
+    /// Distance from a point to the rectangle of a plane, whatever the plane faces.
+    static func distance(from position: SIMD3<Float>, to plane: ModelPlane) -> Float {
+        let offset = position - plane.center
+        let away = simd_dot(offset, plane.normal)
+        let beside = max(abs(simd_dot(offset, plane.along)) - plane.halfWidth, 0)
+        let aboveOrBelow = max(plane.lowest - position.y, position.y - plane.highest, 0)
+        return (away * away + beside * beside + aboveOrBelow * aboveOrBelow).squareRoot()
+    }
+
+    /// The nearest plane that faces the way the sample faces, with the distance from the
+    /// sample to its rectangle. Nil when no plane faces that way.
+    static func nearest(
+        to position: SIMD3<Float>,
+        facing normal: SIMD3<Float>,
+        among planes: [ModelPlane],
+        normalLimitDegrees: Float
+    ) -> (index: Int, distance: Float)? {
+        guard let flat = horizontal(normal) else { return nil }
+        let limit = cos(normalLimitDegrees * .pi / 180)
+        var best: (index: Int, distance: Float)?
+        for (index, plane) in planes.enumerated() {
+            let agreement = simd_dot(flat, plane.normal)
+            guard agreement >= limit || (!plane.facesOneWay && -agreement >= limit) else { continue }
+            let found = distance(from: position, to: plane)
+            if found.isFinite, found < (best?.distance ?? .infinity) {
+                best = (index, found)
+            }
+        }
+        return best
+    }
+
     /// The plane that a sample with this position and normal belongs to: the nearest plane
     /// that faces the way the sample faces. Nil when none is within `searchDistance`.
     /// `distance` is positive in front of the plane, on the side of `facing`.

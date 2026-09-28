@@ -25,6 +25,10 @@ struct RoomDetailView: View {
     @State private var errorMessage: String?
     /// Task 10: true when the room was scanned but its room.usdz is not on disk.
     @State private var isModelFileMissing = false
+    /// Task 10: the scan was checked by an older rule, and the position is not confirmed yet.
+    @State private var needsOlderCheck = false
+    /// Task 10: true while "Annotate in AR" gets the session ready, so a second tap does nothing.
+    @State private var isPreparingToPlace = false
     /// Task 10: what the AR session note of the room screen needs from the room record.
     @State private var scanState: (status: ScanStatus, source: GeometrySource?) = (.notScanned, nil)
 
@@ -89,6 +93,7 @@ struct RoomDetailView: View {
                 geometrySource: scanState.source,
                 sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
                 frameMessage: environment.arSessionManager.frameMessage,
+                showsOlderCheckNote: needsOlderCheck && !environment.arSessionManager.hasPassedPositionCheck,
                 onEndSession: { RoomSessionController(environment: environment).handle(.endSessionTapped, roomID: roomID) }
             )
             Button("Scan Room", systemImage: "camera.viewfinder") { open(.scan) }
@@ -124,9 +129,12 @@ struct RoomDetailView: View {
         }
         // Task 10: the alignment lock is set before the annotation screen opens. The position
         // in the room is confirmed on the annotation screen, where the user sees the camera.
+        guard !isPreparingToPlace else { return }
+        isPreparingToPlace = true
         Task {
             await RoomSessionController(environment: environment)
                 .prepareForPlacing(projectID: projectID, roomID: roomID, confirmingPosition: false)
+            isPreparingToPlace = false
             fullScreenFlow = flow
         }
     }
@@ -142,6 +150,7 @@ struct RoomDetailView: View {
                 hasModelFile: await store.artifactURL(.usdz, projectID: projectID, roomID: roomID) != nil,
                 storeKeepsFiles: await store.roomDirectoryURL(projectID: projectID, roomID: roomID) != nil
             )
+            needsOlderCheck = await RoomSessionController(environment: environment).needsOlderCheck(projectID: projectID, roomID: roomID)
         } catch {
             errorMessage = error.localizedDescription
         }

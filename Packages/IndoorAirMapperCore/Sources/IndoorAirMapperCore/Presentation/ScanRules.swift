@@ -184,6 +184,18 @@ public enum ScanRules {
         }
     }
 
+    /// Shown on the room screen for a scan whose stored result would not pass the rule of today.
+    public static let olderCheckNote = "This scan was checked with an older version. "
+        + "Check the position before placing anything."
+
+    /// Whether placing in AR asks for "Check Position" first, because the scan was called
+    /// aligned by a rule that is no longer trusted. Once the position was confirmed against
+    /// the real room in this session, nothing more is asked. The stored file is not changed.
+    public static func needsPositionCheckBeforePlacing(_ document: ScanAlignmentDocument?, positionWasConfirmedInThisSession: Bool) -> Bool {
+        guard let document, !positionWasConfirmedInThisSession, document.result.verdict == .aligned else { return false }
+        return !ScanAlignmentCheck.passesTodaysRule(document.result)
+    }
+
     /// Shown instead of the scan when the room already has annotations.
     public static let rescanBlockedMessage = "This room already has annotations. "
         + "They would not line up with a new scan. Scan it as a new room instead."

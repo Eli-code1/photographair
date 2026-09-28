@@ -29,6 +29,17 @@ struct RoomSessionController {
         )
     }
 
+    /// True when the scan of the room was called aligned by a rule that is no longer trusted,
+    /// and the position was not confirmed against the real room since. The room screen shows
+    /// `ScanRules.olderCheckNote` then, and placing asks for "Check Position" first.
+    func needsOlderCheck(projectID: UUID, roomID: UUID) async -> Bool {
+        guard holdsSession(of: roomID) else { return false }
+        let document = await gate.storedDocument(projectID: projectID, roomID: roomID)
+        return ScanRules.needsPositionCheckBeforePlacing(
+            document, positionWasConfirmedInThisSession: sessionManager.hasPassedPositionCheck
+        )
+    }
+
     func holdsSession(of roomID: UUID) -> Bool {
         sessionManager.activeRoomID == roomID
     }
@@ -74,6 +85,9 @@ struct RoomSessionController {
             sessionManager.runAnnotationConfiguration()
         }
         _ = await sessionManager.waitForWorldFrame()
+        if await needsOlderCheck(projectID: projectID, roomID: roomID) {
+            sessionManager.requirePositionCheck()
+        }
         if confirmingPosition, sessionManager.worldFrameState == .unverified {
             await gate.verifyFrame(projectID: projectID, roomID: roomID)
         }
