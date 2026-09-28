@@ -7,8 +7,12 @@ import XCTest
 final class RoomModelExportServiceTests: ProjectStoreTestCase {
     private var outputDirectory: URL { root.appendingPathComponent("ModelExports", isDirectory: true) }
 
+    /// The time the service is told it is. Tests move it to make exports old.
+    private let time = TestTime()
+
     private func makeService(_ store: any ProjectStoring) -> RoomModelExportService {
-        RoomModelExportService(store: store, outputDirectory: outputDirectory)
+        let time = self.time
+        return RoomModelExportService(store: store, outputDirectory: outputDirectory, now: { time.now })
     }
 
     private func model(_ text: String) -> Data { Data("usdz \(text)".utf8) }
@@ -26,8 +30,15 @@ final class RoomModelExportServiceTests: ProjectStoreTestCase {
         try await store.createProject(ProjectDraft(name: name, date: PersistenceFixtures.start))
     }
 
+    /// Every export has a folder of its own with a name that is never used twice. This gives
+    /// the paths below that folder.
     private func filesOnDisk() -> [String] {
-        allFiles(under: outputDirectory).sorted()
+        allFiles(under: outputDirectory).map { $0.split(separator: "/").dropFirst().joined(separator: "/") }.sorted()
+    }
+
+    private func exportFolders() throws -> [String] {
+        guard FileManager.default.fileExists(atPath: outputDirectory.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: outputDirectory.path).sorted()
     }
 
     // MARK: What is written
@@ -141,20 +152,89 @@ final class RoomModelExportServiceTests: ProjectStoreTestCase {
 
     // MARK: Exporting again
 
-    func testSecondExportReplacesTheFirst() async throws {
+    func testSecondExportLeavesTheFilesOfTheFirstWhereTheyAre() async throws {
+        // The share sheet closes as soon as somebody is picked, and the files are read after
+        // that. A second export must not take them away while they are being sent.
         let store = makeStore()
         let project = try await makeProject(store)
         let gone = try await addRoom("Old Room", to: project, in: store, model: model("old"))
         let kept = try await addRoom("Room 214", to: project, in: store, model: model("first scan"))
         let service = makeService(store)
-        _ = try await service.exportModels(projectID: project.id)
+        let first = try await service.exportModels(projectID: project.id)
 
         try await store.deleteRoom(projectID: project.id, roomID: gone.id)
         try await store.saveArtifact(model("second scan"), kind: .usdz, projectID: project.id, roomID: kept.id)
-        let result = try await service.exportModels(projectID: project.id)
+        let second = try await service.exportModels(projectID: project.id)
 
-        XCTAssertEqual(filesOnDisk(), ["IndoorAirMapper-Engineering214-3D-models/Engineering214-room-214.usdz"])
-        XCTAssertEqual(try Data(contentsOf: result.files[0].url), model("second scan"))
+        XCTAssertEqual(try first.files.map { try Data(contentsOf: $0.url) }, [model("old"), model("first scan")])
+        XCTAssertEqual(try second.files.map { try Data(contentsOf: $0.url) }, [model("second scan")])
+        XCTAssertNotEqual(first.folderURL.standardizedFileURL, second.folderURL.standardizedFileURL)
+        XCTAssertEqual(first.folderURL.lastPathComponent, second.folderURL.lastPathComponent, "the folder the user sees keeps its plain name")
+        XCTAssertEqual(try exportFolders().count, 2)
+    }
+
+    func testTwoProjectsWithTheSameNameDoNotShareAFolder() async throws {
+        let store = makeStore()
+        let one = try await makeProject(store, name: "Lab")
+        let other = try await makeProject(store, name: "Lab")
+        try await addRoom("Room 1", to: one, in: store, model: model("one"))
+        try await addRoom("Room 1", to: other, in: store, model: model("other"))
+        let service = makeService(store)
+
+        let first = try await service.exportModels(projectID: one.id)
+        let second = try await service.exportModels(projectID: other.id)
+
+        XCTAssertEqual(first.files.map(\.fileName), second.files.map(\.fileName))
+        XCTAssertEqual(try Data(contentsOf: first.files[0].url), model("one"))
+        XCTAssertEqual(try Data(contentsOf: second.files[0].url), model("other"))
+    }
+
+    func testExportsOlderThanADayAreRemovedWhenTheNextOneStarts() async throws {
+        let store = makeStore()
+        let project = try await makeProject(store)
+        try await addRoom("Room 214", to: project, in: store, model: model("214"))
+        let service = makeService(store)
+
+        let first = try await service.exportModels(projectID: project.id)
+        time.advance(hours: 23)
+        let second = try await service.exportModels(projectID: project.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.files[0].url.path), "23 hours old: kept")
+
+        time.advance(hours: 2)
+        let third = try await service.exportModels(projectID: project.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.folderURL.path), "25 hours old: removed")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.files[0].url.path), "2 hours old: kept")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: third.files[0].url.path))
+        XCTAssertEqual(try exportFolders().count, 2)
+    }
+
+    func testOnlyFoldersOfEarlierExportsAreEverRemoved() async throws {
+        let store = makeStore()
+        let project = try await makeProject(store)
+        try await addRoom("Room 214", to: project, in: store, model: model("214"))
+        try FileManager.default.createDirectory(at: outputDirectory.appendingPathComponent("Something Else", isDirectory: true), withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: outputDirectory.appendingPathComponent("notes.txt"))
+        try Data("keep".utf8).write(to: outputDirectory.appendingPathComponent("Something Else/file.txt"))
+        let service = makeService(store)
+        _ = try await service.exportModels(projectID: project.id)
+
+        time.advance(hours: 100)
+        _ = try await service.exportModels(projectID: project.id)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outputDirectory.appendingPathComponent("notes.txt").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outputDirectory.appendingPathComponent("Something Else/file.txt").path))
+        XCTAssertEqual(try exportFolders().count, 3, "one export, the other folder, and the file")
+    }
+
+    func testExplanationIsOnePlainSentence() {
+        for text in [RoomModelExportText.explanation, RoomModelExportText.annotatedExplanation] {
+            XCTAssertEqual(text.filter { $0 == "." }.count, 2, "one for .usdz and one at the end: \(text)")
+            XCTAssertTrue(text.hasSuffix("."))
+            XCTAssertFalse(text.contains("\u{2014}"))
+        }
+        XCTAssertTrue(RoomModelExportText.explanation.contains("shape of the room only"))
+        XCTAssertTrue(RoomModelExportText.annotatedExplanation.contains("samplers, vents"))
+        XCTAssertTrue(RoomModelExportText.annotatedExplanation.contains("shapes of samplers and furniture are illustrations"))
     }
 
     func testFailedExportLeavesTheEarlierFilesInPlace() async throws {
@@ -223,5 +303,23 @@ final class RoomModelExportServiceTests: ProjectStoreTestCase {
             RoomModelExportText.summary(fileCount: 2, roomsWithoutModel: ["Hallway", "Office"]),
             "2 room models. No model yet: Hallway, Office"
         )
+    }
+}
+
+/// A clock that tests set by hand.
+final class TestTime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = Date(timeIntervalSince1970: 1_790_000_000)
+
+    var now: Date {
+        lock.lock()
+        defer { lock.unlock() }
+        return current
+    }
+
+    func advance(hours: Double) {
+        lock.lock()
+        current = current.addingTimeInterval(hours * 3600)
+        lock.unlock()
     }
 }

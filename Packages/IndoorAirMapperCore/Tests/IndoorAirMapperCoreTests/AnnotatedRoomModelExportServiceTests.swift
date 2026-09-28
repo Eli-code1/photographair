@@ -44,7 +44,7 @@ final class AnnotatedRoomModelExportServiceTests: ProjectStoreTestCase {
 
         XCTAssertEqual(result.files.map(\.fileName), ["Engineering214-room-214-annotated.usdz"])
         XCTAssertEqual(result.folderURL.lastPathComponent, "IndoorAirMapper-Engineering214-3D-annotated")
-        XCTAssertEqual(allFiles(under: outputDirectory), ["IndoorAirMapper-Engineering214-3D-annotated/Engineering214-room-214-annotated.usdz"])
+        XCTAssertEqual(allFiles(under: outputDirectory).map { $0.split(separator: "/").dropFirst().joined(separator: "/") }, ["IndoorAirMapper-Engineering214-3D-annotated/Engineering214-room-214-annotated.usdz"])
         XCTAssertTrue(result.roomsWithoutModel.isEmpty)
         let file = try XCTUnwrap(result.files.first)
         XCTAssertEqual(file.bytes, try Data(contentsOf: file.url).count)
@@ -97,6 +97,39 @@ final class AnnotatedRoomModelExportServiceTests: ProjectStoreTestCase {
             XCTAssertEqual(error as? RoomModelExportError, .noModels(roomCount: 1))
         }
         XCTAssertTrue(allFiles(under: outputDirectory).isEmpty)
+    }
+
+    func testNoWorkingFolderIsLeftBehind() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        try await fillClassroom(room, project: project, in: store)
+        func stagingFolders() throws -> Set<String> {
+            Set(try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path).filter { $0.hasPrefix(AnnotatedRoomModelExportService.stagingFolderPrefix) })
+        }
+        let before = try stagingFolders()
+
+        _ = try await makeService(store).exportModels(projectID: project.id)
+
+        XCTAssertEqual(try stagingFolders(), before)
+    }
+
+    func testRoomWhoseWholeGeometryIsUnusableHasNothingToDraw() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        let unusable = RoomGeometry(
+            source: .fixture,
+            surfaces: [RoomSurface(kind: .wall, transform: .identity, dimensions: CodableVector3(x: 0, y: 3, z: 0))],
+            objects: [RoomObject(category: "table", transform: .identity, dimensions: CodableVector3(x: 1, y: 0, z: 1))],
+            capturedAt: PersistenceFixtures.start
+        )
+        try await store.saveGeometry(unusable, projectID: project.id, roomID: room.id)
+
+        do {
+            _ = try await makeService(store).exportModels(projectID: project.id)
+            XCTFail("expected noModels")
+        } catch {
+            XCTAssertEqual(error as? RoomModelExportError, .noModels(roomCount: 1))
+        }
     }
 
     func testUnknownProjectFails() async throws {
