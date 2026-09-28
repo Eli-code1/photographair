@@ -45,6 +45,8 @@ struct PlacementGeometry: Sendable {
         self.floorY = floorY
         ceilingY = geometry.ceilingY
         footprint = PlacementFootprint(geometry: geometry)
+        // Not `geometry.dimensions?.floorAreaSquareMeters`: that falls back to the bounding box when no floor was
+        // scanned, and the facts must say "not measured" then instead of an approximation.
         let floors = geometry.surfaces.filter { $0.kind == .floor }
         floorAreaSquareMeters = floors.isEmpty ? nil : floors.reduce(0) { $0 + Double(abs($1.dimensions.x * $1.dimensions.y)) }
         wallCorners = geometry.surfaces.filter { $0.kind == .wall }.map(\.worldCorners)
