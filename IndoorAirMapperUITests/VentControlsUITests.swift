@@ -41,13 +41,13 @@ final class VentControlsUITests: XCTestCase {
     /// Scrolls the edit form until the element can be tapped.
     private func reveal(_ identifier: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let target = element(identifier, in: app)
-        // Short drags without momentum, started beside the middle of the sheet: a drag that starts
-        // on the dial turns the dial instead of scrolling the form.
+        // Short drags without momentum, started in the sheet's left margin: a drag that starts on
+        // the dial turns the dial, and one on a slider moves it, instead of scrolling the form.
         for _ in 0..<12 where !(target.exists && target.isHittable) {
             let window = app.windows.firstMatch.frame
             let isAbove = target.exists && target.frame.maxY < window.midY
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: isAbove ? 0.4 : 0.7))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: isAbove ? 0.6 : 0.5))
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: isAbove ? 0.4 : 0.7))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: isAbove ? 0.6 : 0.5))
             start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         XCTAssertTrue(target.exists && target.isHittable, "\(identifier) cannot be reached", file: file, line: line)
@@ -108,6 +108,7 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertEqual(notKnown.value as? String, "0")
         XCTAssertEqual(label("review.edit.width.value", in: app), "61 cm")
         let slider = reveal("review.edit.width.slider", in: app)
+        sleep(1) // let the form settle after scrolling, or the drag on the slider can be lost
         slider.adjust(toNormalizedSliderPosition: 0.3)
         let slid = label("review.edit.width.value", in: app)
         XCTAssertTrue(slid.hasSuffix(" cm"), slid)
