@@ -6,6 +6,7 @@ import IndoorAirMapperCore
 struct ReviewInspectorView: View {
     let model: RoomReviewModel
 
+    @State private var showsDetails = false
     @State private var isEditing = false
     @State private var isConfirmingDelete = false
 
@@ -32,9 +33,18 @@ struct ReviewInspectorView: View {
                         .accessibilityIdentifier("review.inspector.done")
                 }
             }
+            // Task 35: what is needed to act first; the rest one tap away under "Details".
             Section {
-                ForEach(rows) { row in
+                ForEach(firstRows) { row in
                     LabeledContent(row.label, value: row.value)
+                }
+                if !detailRows.isEmpty {
+                    DetailsToggle(title: "Details", isOpen: $showsDetails, identifier: "review.inspector.details")
+                    if showsDetails {
+                        ForEach(detailRows) { row in
+                            LabeledContent(row.label, value: row.value)
+                        }
+                    }
                 }
                 if let hvac = model.selectedHVAC, let note = VentSurfaceSnap.note(for: hvac, geometry: model.geometry) {
                     Text(note)
@@ -91,14 +101,22 @@ struct ReviewInspectorView: View {
         return SamplerDrawingPlanner.note(for: plan)
     }
 
-    private var rows: [ReviewInspectorRow] {
+    private var firstRows: [ReviewInspectorRow] {
         if let sampler = model.selectedSampler {
-            let base = ReviewInspectorFormatter.samplerRows(sampler, metrics: model.metrics(for: sampler))
-            guard let plan = SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry) else { return base }
-            return base + SamplerDrawingPlanner.rows(for: plan)
+            return ReviewInspectorFormatter.samplerFirstRows(sampler, metrics: model.metrics(for: sampler), plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry))
         }
         if let hvac = model.selectedHVAC {
-            return ReviewInspectorFormatter.hvacRows(hvac)
+            return ReviewInspectorFormatter.hvacFirstRows(hvac)
+        }
+        return []
+    }
+
+    private var detailRows: [ReviewInspectorRow] {
+        if let sampler = model.selectedSampler {
+            return ReviewInspectorFormatter.samplerDetailRows(sampler, metrics: model.metrics(for: sampler), plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry))
+        }
+        if let hvac = model.selectedHVAC {
+            return ReviewInspectorFormatter.hvacDetailRows(hvac)
         }
         return []
     }

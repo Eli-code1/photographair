@@ -239,12 +239,19 @@ private struct HVACCandidateRowView: View {
                     .accessibilityIdentifier("hvacReview.number.\(row.number)")
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(row.contextText).font(.headline)
-                if let height = row.heightText {
-                    Text(height)
+                // Task 35: two short lines, where it is and how big it is. Each part stays its own
+                // text, so VoiceOver reads them as before.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(row.contextText).font(.headline)
+                    if let height = row.heightText {
+                        Text(height)
+                    }
                 }
-                Text(row.sizeText)
-                Text(row.confidenceText).foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(row.sizeText)
+                    Text(row.confidenceText).foregroundStyle(.secondary)
+                }
+                .font(.callout)
                 if let note = row.note {
                     Label(note, systemImage: row.rejectedBefore != nil ? "hand.thumbsdown" : "exclamationmark.triangle")
                         .font(.footnote)

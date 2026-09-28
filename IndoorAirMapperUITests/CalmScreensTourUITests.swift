@@ -138,7 +138,7 @@ final class CalmScreensTourUITests: XCTestCase {
         element("review.segment.Room", in: app).tap()
         let door = element("review.openingRow.Door 1", in: app)
         let panel = element("review.roomPanel", in: app)
-        tapIfPresent("review.room.openingsGroup", in: app)
+        app.openDetails("review.room.openingsGroup", scrolling: panel)
         for _ in 0..<5 where !(door.exists && door.isHittable) { panel.swipeUp() }
         door.tap()
         XCTAssertTrue(element("opening.inspector", in: app).waitForExistence(timeout: 5))
@@ -153,6 +153,10 @@ final class CalmScreensTourUITests: XCTestCase {
         app.buttons["Apollo"].tap()
         XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
         capture("suggestion-panel")
+        if element("review.suggestion.details.0", in: app).exists {
+            app.openDetails("review.suggestion.details.0")
+            capture("suggestion-details")
+        }
         element("review.suggestion.why.0", in: app).tap()
         XCTAssertTrue(element("review.why", in: app).waitForExistence(timeout: 5))
         capture("why-here")

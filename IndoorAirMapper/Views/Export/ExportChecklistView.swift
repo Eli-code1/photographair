@@ -4,15 +4,32 @@ import IndoorAirMapperCore
 /// One row per validation check (spec §81, §133). Classification (pass, fail, or warning) is decided
 /// by the package's `ExportChecklistRowStyle`, not by comparing strings here, so the Export screen
 /// and the validator that produces the checks can never drift apart on what "Rooms skipped" means.
+///
+/// Task 35: one line first ("All checks passed", "2 checks failed"), the list on request. It opens
+/// by itself only when a check failed (`ExportChecklistSummary`).
 struct ExportChecklistView: View {
     let checks: [ExportCheck]
+    @State private var showsList: Bool
+
+    init(checks: [ExportCheck]) {
+        self.checks = checks
+        _showsList = State(initialValue: ExportChecklistSummary.opensByItself(checks))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(checks.enumerated()), id: \.offset) { _, check in
-                row(for: check)
+            let failed = ExportChecklistSummary.opensByItself(checks)
+            Label(ExportChecklistSummary.headline(for: checks), systemImage: failed ? "xmark.circle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(failed ? Color.red : Color.primary)
+                .accessibilityIdentifier("export.checklist.summary")
+            DetailsToggle(title: "The checks", isOpen: $showsList, identifier: "export.checklist.toggle")
+            if showsList {
+                ForEach(Array(checks.enumerated()), id: \.offset) { _, check in
+                    row(for: check)
+                }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("export.checklist")
     }
 

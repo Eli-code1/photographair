@@ -40,6 +40,7 @@ struct ScanCompleteView: View {
     let onClose: () -> Void
 
     @State private var isAskingForName = false
+    @State private var showsMore = false
     @State private var typedName = ""
 
     var body: some View {
@@ -56,23 +57,27 @@ struct ScanCompleteView: View {
                 Text(Self.hvacSearchText)
                     .foregroundStyle(.secondary)
             }
-            ForEach(warnings, id: \.self) { warning in
-                warningBox(warning)
-                    .accessibilityIdentifier("scan.completeWarning")
-            }
             if let otherRoomQuestion {
                 otherRoomBox(otherRoomQuestion)
             }
             if frameIsLost {
                 positionNotice
-            } else if let alignmentMessage {
-                // While the position is not confirmed, the check of the scan waits for it.
-                warningBox(alignmentMessage)
-                    .accessibilityIdentifier("scan.alignmentWarning")
             }
-            if let choiceError {
-                warningBox(choiceError)
-                    .accessibilityIdentifier("scan.choiceError")
+            // Task 35: one headline that says what to do, the other notices under "More".
+            if let headline = notices.first {
+                warningBox(headline.text)
+                    .accessibilityIdentifier(headline.identifier)
+            }
+            if !CalmFirstView.headlineAndMore(notices.map(\.text)).more.isEmpty {
+                DetailsToggle(title: "More", isOpen: $showsMore, identifier: "scan.moreNotices")
+                    .font(.callout.weight(.medium))
+                    .frame(maxWidth: 320)
+                if showsMore {
+                    ForEach(Array(notices.dropFirst().enumerated()), id: \.offset) { _, notice in
+                        warningBox(notice.text)
+                            .accessibilityIdentifier(notice.identifier)
+                    }
+                }
             }
             if !frameIsLost, sessionIsActive {
                 // Placing in AR is only possible while this session is active.
@@ -119,6 +124,17 @@ struct ScanCompleteView: View {
         }
         .padding()
         .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// The notices in the order of what to do first: a choice that was not saved, the check of
+    /// the scan, then the warnings about what the scan captured.
+    private var notices: [(text: String, identifier: String)] {
+        var list: [(text: String, identifier: String)] = []
+        if let choiceError { list.append((choiceError, "scan.choiceError")) }
+        // While the position is not confirmed, the check of the scan waits for it.
+        if !frameIsLost, let alignmentMessage { list.append((alignmentMessage, "scan.alignmentWarning")) }
+        list += warnings.map { ($0, "scan.completeWarning") }
+        return list
     }
 
     private var alignmentMessage: String? {

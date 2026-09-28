@@ -170,6 +170,8 @@ final class ReviewSuggestionUITests: XCTestCase {
         let panel = element("review.suggestion.panel", in: app)
         assertNoForbiddenWords(in: panel)
 
+        // Task 35: "Why here?" is in the row's details.
+        app.openDetails("review.suggestion.details.0")
         element("review.suggestion.why.0", in: app).tap()
         let why = element("review.why", in: app)
         XCTAssertTrue(why.waitForExistence(timeout: 5))
@@ -242,6 +244,7 @@ final class ReviewSuggestionUITests: XCTestCase {
         let inspector = element("review.inspector", in: app)
         XCTAssertTrue(inspector.waitForExistence(timeout: 5))
         let placement = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Suggested by the app, confirmed by the user")).firstMatch
+        app.openDetails("review.inspector.details")
         for _ in 0..<5 where !(placement.exists && placement.isHittable) {
             inspector.swipeUp()
         }

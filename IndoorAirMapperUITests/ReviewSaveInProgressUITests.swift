@@ -41,6 +41,10 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         let target = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         let inspector = element("review.inspector", in: app)
         XCTAssertTrue(inspector.waitForExistence(timeout: 5))
+        // Task 35: most rows are under Details.
+        if !target.exists, app.descendants(matching: .any).matching(identifier: "review.inspector.details").firstMatch.exists {
+            app.openDetails("review.inspector.details")
+        }
         for _ in 0..<5 where !(target.exists && target.isHittable) {
             inspector.swipeUp()
         }

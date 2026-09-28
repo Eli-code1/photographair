@@ -209,7 +209,9 @@ private struct ReviewSceneOverlay: View {
 /// It starts open the first time the Airflow legend is shown in a launch.
 @MainActor
 enum ReviewAirflowLegendMemory {
-    static var isFolded = false
+    /// Task 35: starts folded to its heading and the sentence that it is an estimate, so it does not
+    /// cover the room; a tap opens the rest.
+    static var isFolded = true
 }
 
 struct ReviewAirflowLegend: View {

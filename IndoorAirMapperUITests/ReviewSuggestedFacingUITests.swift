@@ -57,8 +57,11 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
 
     func testTheGhostsShowTheirFacingAndWhyHereExplainsIt() {
         let app = openSuggestions()
-        let row = element("review.suggestion.row.0", in: app)
-        XCTAssertTrue(row.label.contains("Front"), row.label)
+        // Task 35: the facing line is in the row's details.
+        app.openDetails("review.suggestion.details.0")
+        let facingLine = element("review.suggestion.facing.0", in: app)
+        XCTAssertTrue(facingLine.waitForExistence(timeout: 5))
+        XCTAssertTrue(facingLine.label.contains("Front"), facingLine.label)
         capture("t32-ghosts-facing-portrait-b")
         assertArrowsStandOutFromTheFloor(in: app, name: "portrait")
         element("review.view.top", in: app).tap()
@@ -116,6 +119,7 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         let inspector = element("review.inspector", in: app)
         XCTAssertTrue(inspector.waitForExistence(timeout: 5))
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Suggested, then turned by the user")).firstMatch
+        app.openDetails("review.inspector.details")
         for _ in 0..<5 where !(row.exists && row.isHittable) {
             inspector.swipeUp()
         }
