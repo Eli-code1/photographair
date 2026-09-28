@@ -56,15 +56,17 @@ extension DeviceSelfTest {
         for removal in result.removed {
             placementLine("\(prefix) removed \"\(SelfTestText.oneLine(removal))\"")
         }
-        let guidance = first.guidance
-        placementLine("\(prefix) guidance \(guidance.guidanceName) v\(guidance.guidanceVersion) summary=\"\(SelfTestText.oneLine(guidance.summary))\" "
-            + "relaxed=\(guidance.relaxedPrinciples.map { String($0.rawValue) }.joined(separator: ","))")
-        for suggestion in guidance.suggestions {
-            placementLine("\(prefix) guidance \(suggestion.label) surface=\"\(suggestion.surface)\" "
-                + "intake=\(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), suggestion.intakeHeightAboveFloorMeters)) "
-                + "weak=\(suggestion.weaknesses.map { String($0.rawValue) }.joined(separator: ",")) sentence=\"\(SelfTestText.oneLine(suggestion.sentence))\"")
+        for guidance in [first.guidance, first.guidanceWithoutTripod] {
+            let mode = guidance.standAvailable ? "tripod" : "noTripod"
+            placementLine("\(prefix) guidance \(mode) \(guidance.guidanceName) v\(guidance.guidanceVersion) summary=\"\(SelfTestText.oneLine(guidance.summary))\" "
+                + "relaxed=\(guidance.relaxedPrinciples.map { String($0.rawValue) }.joined(separator: ","))")
+            for suggestion in guidance.suggestions {
+                placementLine("\(prefix) guidance \(mode) \(suggestion.label)\(suggestion.note.map { " (\($0))" } ?? "") surface=\"\(suggestion.surface)\" "
+                    + "intake=\(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), suggestion.intakeHeightAboveFloorMeters)) "
+                    + "weak=\(suggestion.weaknesses.map { String($0.rawValue) }.joined(separator: ",")) sentence=\"\(SelfTestText.oneLine(suggestion.sentence))\"")
+            }
         }
-        for missing in guidance.notKnown {
+        for missing in first.guidance.notKnown {
             placementLine("\(prefix) guidance notKnown \"\(SelfTestText.oneLine(missing))\"")
         }
         placementLine("\(prefix) secondRun status=\(second.result.status.rawValue) seconds=\(second.secondsText) "
