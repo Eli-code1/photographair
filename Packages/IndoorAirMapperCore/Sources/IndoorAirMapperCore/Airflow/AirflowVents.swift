@@ -14,11 +14,13 @@ enum AirflowVents {
         return vector / length
     }
 
-    /// Where a supply sends air. A user-chosen direction wins, then the discharge pattern (spec §41).
+    /// Where a supply sends air. A user-chosen direction wins, then the discharge pattern (spec §41). The chosen
+    /// direction comes through `VentDischargeDirections`, so a vent set to blow to two sides throws both ways.
     /// Empty for anything that is not a supply.
     static func dischargeDirections(for vent: HVACAnnotation) -> [SIMD3<Float>] {
         guard vent.type == .supply else { return [] }
-        if let chosen = unit(vent.direction?.simd) { return [chosen] }
+        let chosen = VentDischargeDirections.directions(for: vent)
+        if !chosen.isEmpty { return chosen }
         switch vent.dischargePattern {
         case .downward:
             return [down]

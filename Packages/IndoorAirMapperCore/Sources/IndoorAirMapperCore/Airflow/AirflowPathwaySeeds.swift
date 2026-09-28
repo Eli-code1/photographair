@@ -30,8 +30,19 @@ enum AirflowPathwaySeeds {
         let face = AirflowVentFace(vent)
         let count = pathwayCount(for: vent)
         let halfAngle = { (degrees: Float) in degrees * .pi / 180 }
-        if let chosen = AirflowVents.unit(vent.direction?.simd) {
-            return fan(face, around: chosen, count: count, halfAngle: halfAngle(AirflowConstants.fanHalfAngleDegrees))
+        let chosen = VentDischargeDirections.directions(for: vent)
+        if !chosen.isEmpty {
+            // A vent that blows to two sides shares its bundle between them, so each side gets its own fan and the
+            // vent as a whole shows no more than one throw would.
+            let perThrow = Int((Double(count) / Double(chosen.count)).rounded(.up))
+            return chosen.enumerated().flatMap { throwIndex, direction in
+                fan(face, around: direction, count: perThrow, halfAngle: halfAngle(AirflowConstants.fanHalfAngleDegrees))
+                    .map { seed in
+                        var numbered = seed
+                        numbered.throwIndex = throwIndex
+                        return numbered
+                    }
+            }
         }
         switch vent.dischargePattern {
         case .fourWay:
