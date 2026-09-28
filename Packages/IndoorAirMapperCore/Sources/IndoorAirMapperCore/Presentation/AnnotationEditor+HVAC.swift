@@ -71,12 +71,16 @@ extension AnnotationEditor {
     @discardableResult
     /// `dischargePattern` is set before the one save, so a confirm is never half stored (a second
     /// save that failed would leave an annotation behind that a retry would duplicate).
+    /// `typeSuggestion` is the suggestion shown in the confirm sheet. Its `acceptedByUser` is
+    /// recomputed from `type`, so the stored record and the classification method always agree
+    /// with the type that was actually saved.
     public func confirmCandidate(
         _ candidate: HVACCandidate,
         score: HVACCandidateScore,
         type: HVACType,
         dischargePattern: DischargePattern = .unknown,
         referencePhoto: HVACReferencePhoto? = nil,
+        typeSuggestion: VentTypeSuggestionRecord? = nil,
         now: Date
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
@@ -101,9 +105,11 @@ extension AnnotationEditor {
                 // reaching storage.
                 throw PersistenceError.invalidData(reason: "the candidate's position or orientation is invalid.")
             }
+            var record = typeSuggestion
+            record?.acceptedByUser = typeSuggestion?.suggestedType == type
             let provenance = AnnotationProvenance(
                 placementMethod: .visionProjection,
-                classificationMethod: .userConfirmed,
+                classificationMethod: record?.classificationMethod ?? .userConfirmed,
                 detectionMethod: .visionRectangle,
                 estimated: true
             )
@@ -120,7 +126,8 @@ extension AnnotationEditor {
                 createdAt: now,
                 updatedAt: now,
                 provenance: provenance,
-                referencePhotoID: photo?.id
+                referencePhotoID: photo?.id,
+                typeSuggestion: record
             )
             annotations.hvac.append(hvac)
             if let photo { annotations.photos.append(photo) }

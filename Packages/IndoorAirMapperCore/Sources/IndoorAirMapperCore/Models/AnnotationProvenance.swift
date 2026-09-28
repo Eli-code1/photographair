@@ -8,8 +8,10 @@ public enum PlacementMethod: String, Codable, Sendable, CaseIterable {
 }
 
 /// How the kind of an annotation (for example the HVAC type) was decided.
+/// `userConfirmed`: the person chose the type after an automatic detection. `aiSuggestedUserConfirmed`:
+/// software suggested the type (see the vent's `typeSuggestion`) and the person kept it.
 public enum ClassificationMethod: String, Codable, Sendable, CaseIterable {
-    case userConfirmed, userEntered, unclassified
+    case userConfirmed, aiSuggestedUserConfirmed, userEntered, unclassified
 }
 
 /// How the feature was found in the first place.

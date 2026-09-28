@@ -50,6 +50,8 @@ public struct SystemStatusInput: Equatable, Sendable {
     public var storageWarning: String?
     public var automaticHVACEnabled: Bool
     public var airflowEnabled: Bool
+    /// `VentSuggestionText.availability(_:)` for the current state, or nil to leave the row out.
+    public var ventTypeSuggestionDetail: String?
 
     public init(
         isLiDARSupported: Bool,
@@ -59,7 +61,8 @@ public struct SystemStatusInput: Equatable, Sendable {
         storageWritable: StorageWritableState,
         storageWarning: String?,
         automaticHVACEnabled: Bool,
-        airflowEnabled: Bool
+        airflowEnabled: Bool,
+        ventTypeSuggestionDetail: String? = nil
     ) {
         self.isLiDARSupported = isLiDARSupported
         self.cameraPermission = cameraPermission
@@ -69,6 +72,7 @@ public struct SystemStatusInput: Equatable, Sendable {
         self.storageWarning = storageWarning
         self.automaticHVACEnabled = automaticHVACEnabled
         self.airflowEnabled = airflowEnabled
+        self.ventTypeSuggestionDetail = ventTypeSuggestionDetail
     }
 }
 
@@ -77,7 +81,7 @@ public struct SystemStatusInput: Equatable, Sendable {
 /// SwiftUI type appears here, so this is tested without a simulator.
 public enum SystemStatusEvaluator {
     public static func evaluate(_ input: SystemStatusInput) -> [SystemStatusRow] {
-        [
+        let rows = [
             lidarRow(input),
             cameraRow(input),
             sceneReconstructionRow(input),
@@ -86,6 +90,9 @@ public enum SystemStatusEvaluator {
             featureFlagRow(id: "automaticHVAC", title: "Automatic HVAC", enabled: input.automaticHVACEnabled),
             featureFlagRow(id: "airflow", title: "Airflow", enabled: input.airflowEnabled)
         ]
+        // Always ok: when Apple Intelligence is missing the built-in rules still suggest (spec §135).
+        guard let detail = input.ventTypeSuggestionDetail else { return rows }
+        return rows + [SystemStatusRow(id: "ventTypeSuggestions", title: VentSuggestionText.statusRowTitle, level: .ok, detail: detail)]
     }
 
     /// Always uses "." as the decimal separator, regardless of `locale`: this text is read by

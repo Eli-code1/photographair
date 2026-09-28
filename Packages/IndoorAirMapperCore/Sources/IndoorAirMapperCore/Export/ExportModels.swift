@@ -130,6 +130,9 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     /// The vent's reference picture in this room's photos folder, from automatic detection.
     /// Written as an explicit null when there is none.
     public var referencePhotoPath: String?
+    /// The software suggestion shown when the vent was confirmed. Written as an explicit null when
+    /// there was none. It is not a measurement: the saved `type` is what the person chose.
+    public var typeSuggestion: VentTypeSuggestionRecord?
 
     init(_ hvac: HVACAnnotation, photos: [PhotoAnnotation] = []) {
         referencePhotoPath = hvac.referencePhotoID.flatMap { id in photos.first { $0.id == id }?.relativePath }
@@ -150,6 +153,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         createdAt = hvac.createdAt
         updatedAt = hvac.updatedAt
         provenance = hvac.provenance
+        typeSuggestion = hvac.typeSuggestion
     }
 
     /// A manual vent was not scored, so a stray score on it is ignored rather than exported.
@@ -161,7 +165,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, type, position, transform, widthMeters, heightMeters, areaSquareMeters, surfaceNormal, direction
         case dischargePattern, detectionMethod, detectionConfidence, userConfirmed, notes, createdAt, updatedAt, provenance
-        case referencePhotoPath
+        case referencePhotoPath, typeSuggestion
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -184,6 +188,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         try container.encode(updatedAt, forKey: .updatedAt)
         try container.encode(provenance, forKey: .provenance)
         try container.encode(referencePhotoPath, forKey: .referencePhotoPath)
+        try container.encode(typeSuggestion, forKey: .typeSuggestion)
     }
 }
 

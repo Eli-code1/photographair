@@ -41,6 +41,10 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
     /// The picture the detector took of a confirmed candidate, kept as one of the room's photos
     /// (category hvac). Nil for manual vents and for everything saved before Task 18.
     public var referencePhotoID: UUID?
+    /// The type suggestion shown when an automatic candidate was confirmed, nil for vents confirmed
+    /// without one and for every file written before suggestions existed (optional, so old files
+    /// still decode).
+    public var typeSuggestion: VentTypeSuggestionRecord?
 
     public init(
         id: UUID = UUID(),
@@ -62,7 +66,8 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         measuredFlowCFM: Double? = nil,
         temperatureCelsius: Double? = nil,
         pressurePascals: Double? = nil,
-        referencePhotoID: UUID? = nil
+        referencePhotoID: UUID? = nil,
+        typeSuggestion: VentTypeSuggestionRecord? = nil
     ) {
         self.id = id
         self.type = type
@@ -84,6 +89,7 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         self.temperatureCelsius = temperatureCelsius
         self.pressurePascals = pressurePascals
         self.referencePhotoID = referencePhotoID
+        self.typeSuggestion = typeSuggestion
     }
 
     /// Width times height when both exist.

@@ -52,6 +52,12 @@ struct DiagnosticsView: View {
             }
             #endif
             // MARK: - End Task 22 additions
+            #if DEBUG
+            Section("Tests") {
+                NavigationLink(VentSuggestionText.diagnosticsTitle) { VentSuggestionTestView() }
+                    .accessibilityIdentifier("diagnostics.ventSuggestionTestLink")
+            }
+            #endif
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")
