@@ -162,7 +162,7 @@ final class ReviewPlacementUITests: XCTestCase {
         element("review.place.confirm", in: app).tap()
         let save = element("review.place.hvac.save", in: app)
         XCTAssertTrue(save.waitForExistence(timeout: 5))
-        XCTAssertTrue(element("review.place.hvac.dischargePattern", in: app).exists, "Supplies are asked for the discharge pattern, as in AR")
+        XCTAssertTrue(element("review.place.hvac.direction.current", in: app).exists, "Supplies are asked which way the air blows, as in AR")
         save.tap()
 
         revealInInspector("Supply vent", in: app)

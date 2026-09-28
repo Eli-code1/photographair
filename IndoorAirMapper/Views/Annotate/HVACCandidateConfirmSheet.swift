@@ -1,7 +1,7 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// "What is this?" after Confirm (spec §35), with the discharge pattern for supplies (spec §41).
+/// "What is this?" after Confirm (spec §35), with the way the air blows for supplies (spec §41).
 struct HVACCandidateConfirmSheet: View {
     let row: HVACCandidateRow
     let isSaving: Bool
@@ -11,14 +11,32 @@ struct HVACCandidateConfirmSheet: View {
     /// this sheet. Plain values: the sheet never reads the presenting view's optional state.
     let suggestionState: HVACCandidateReviewModel.SuggestionState
     /// The third value is the suggestion that was on screen when Save was tapped.
-    let onSave: (HVACType, DischargePattern, VentTypeSuggestion?) -> Void
+    let onSave: (HVACType, VentDirectionStoredValues, VentTypeSuggestion?) -> Void
     /// Offered inside the sheet when the suggester says this may not be a vent.
     let onReject: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var type = HVACCandidateText.defaultType
-    @State private var dischargePattern = HVACCandidateText.defaultDischargePattern
+    /// Framed by the pose the confirm saves, so the dial shows the same sides afterwards.
+    @State private var direction: VentDirectionForm
     /// Once the person picks a type, a suggestion that arrives later never changes it.
     @State private var userChoseType = false
+
+    init(
+        row: HVACCandidateRow,
+        isSaving: Bool,
+        errorMessage: String?,
+        suggestionState: HVACCandidateReviewModel.SuggestionState,
+        onSave: @escaping (HVACType, VentDirectionStoredValues, VentTypeSuggestion?) -> Void,
+        onReject: @escaping () -> Void
+    ) {
+        self.row = row
+        self.isSaving = isSaving
+        self.errorMessage = errorMessage
+        self.suggestionState = suggestionState
+        self.onSave = onSave
+        self.onReject = onReject
+        _direction = State(initialValue: VentDirectionForm(candidate: row.candidate))
+    }
 
     private var typeSelection: Binding<HVACType> {
         Binding(get: { type }, set: { type = $0; userChoseType = true })
@@ -63,15 +81,8 @@ struct HVACCandidateConfirmSheet: View {
                     }
                 }
                 if HVACCandidateText.asksDischargePattern(for: type) {
-                    Section(HVACCandidateText.dischargeQuestion) {
-                        Picker(HVACCandidateText.dischargeQuestion, selection: $dischargePattern) {
-                            ForEach(HVACCandidateText.dischargeChoices, id: \.value) { choice in
-                                Text(choice.title).tag(choice.value)
-                            }
-                        }
-                        .pickerStyle(.inline)
-                        .labelsHidden()
-                        .accessibilityIdentifier("hvacConfirm.dischargePicker")
+                    Section {
+                        VentDirectionControl(form: $direction, landmarks: [], identifierPrefix: "hvacConfirm")
                     }
                 }
             }
@@ -85,7 +96,7 @@ struct HVACCandidateConfirmSheet: View {
                         .accessibilityIdentifier("hvacConfirm.cancelButton")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onSave(type, HVACCandidateText.dischargePattern(for: type, chosen: dischargePattern), suggestionState.suggestion) }
+                    Button("Save") { onSave(type, direction.storedValues.forType(type), suggestionState.suggestion) }
                         .disabled(isSaving)
                         .accessibilityIdentifier("hvacConfirm.saveButton")
                 }

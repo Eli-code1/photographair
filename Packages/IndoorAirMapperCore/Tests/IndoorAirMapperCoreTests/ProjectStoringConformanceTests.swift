@@ -400,6 +400,11 @@ class ProjectStoringConformanceTests: XCTestCase {
         for (index, kind) in RoomArtifact.allCases.enumerated() {
             try await store.saveArtifact(Data([UInt8(index)]), kind: kind, projectID: project.id, roomID: room.id)
         }
+        // Every kind holds its own bytes afterwards: none was dropped, and none went to the file of another.
+        for (index, kind) in RoomArtifact.allCases.enumerated() {
+            let saved = await artifactData(store, kind, project.id, room.id)
+            XCTAssertEqual(saved, Data([UInt8(index)]), kind.rawValue)
+        }
         try await store.saveTrainingSample(image: Data([1]), fileExtension: "heic", metadata: PersistenceFixtures.trainingSample(), projectID: project.id, roomID: room.id)
     }
 }
@@ -407,6 +412,18 @@ class ProjectStoringConformanceTests: XCTestCase {
 // MARK: - Candidate thumbnails (Task 18)
 
 extension ProjectStoringConformanceTests {
+    /// The bytes a store holds for an artifact: through its file URL, or for the in-memory store
+    /// (which has no files) through its test accessor.
+    func artifactData(_ store: any ProjectStoring, _ kind: RoomArtifact, _ projectID: UUID, _ roomID: UUID) async -> Data? {
+        if let url = await store.artifactURL(kind, projectID: projectID, roomID: roomID) {
+            return try? Data(contentsOf: url)
+        }
+        if let memory = store as? InMemoryProjectStore {
+            return await memory.artifactData(kind, projectID: projectID, roomID: roomID)
+        }
+        return nil
+    }
+
     /// The bytes a store holds for a thumbnail: through its file URL, or for the in-memory store
     /// (which has no files) through its test accessor.
     func thumbnailData(_ store: any ProjectStoring, _ candidateID: UUID, _ projectID: UUID, _ roomID: UUID) async -> Data? {

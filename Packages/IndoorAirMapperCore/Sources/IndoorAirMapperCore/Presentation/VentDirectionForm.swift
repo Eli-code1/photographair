@@ -10,7 +10,8 @@ public struct VentDirectionForm: Equatable, Sendable {
     private let original: VentDirectionStoredValues
     private let originalSelection: VentDirectionSelection
     /// The choice read from a measured normal that leans away from its surface, nil otherwise.
-    private let measuredSelection: VentDirectionSelection?
+    /// Cleared once the person picks, even the same choice: it is then his choice.
+    private var measuredSelection: VentDirectionSelection?
 
     public init(frame: VentDirectionFrame, stored: VentDirectionStoredValues, measuredDirection: SIMD3<Float>? = nil) {
         self.frame = frame
@@ -46,6 +47,34 @@ public struct VentDirectionForm: Equatable, Sendable {
         self.init(frame: frame, stored: VentDirectionStoredValues(vent: vent), measuredDirection: leans ? pose.measuredNormal : nil)
     }
 
+    /// A vent being placed: nothing chosen yet ("Not sure"), on the surface of its measured normal.
+    /// `transform` is the pose it will be saved with, so the dial matches the saved vent.
+    public static func newPlacement(transform: SpatialTransform, normal: SIMD3<Float>?) -> VentDirectionForm {
+        VentDirectionForm(frame: VentDirectionFrame(normal: normal, widthAxis: widthAxis(of: transform)), stored: .none)
+    }
+
+    /// A detected candidate in the confirm sheet, framed by the pose the confirm will save.
+    public init(candidate: HVACCandidate) {
+        let transform = (try? candidate.confirmedTransform()) ?? .identity
+        self.init(frame: VentDirectionFrame(normal: candidate.normal.simd, widthAxis: Self.widthAxis(of: transform)), stored: .none)
+    }
+
+    /// The same choice and side on a new pose of the vent being placed (after "Measure Size" the
+    /// vent is turned to its edges). A choice that does not exist on the new surface becomes "Not sure".
+    public func reframed(transform: SpatialTransform, normal: SIMD3<Float>?) -> VentDirectionForm {
+        var moved = VentDirectionForm.newPlacement(transform: transform, normal: normal)
+        if let choice, moved.choices.contains(choice) {
+            moved.choose(choice)
+            if let side { moved.pickSide(side) }
+        }
+        return moved
+    }
+
+    private static func widthAxis(of transform: SpatialTransform) -> SIMD3<Float> {
+        let column = transform.simdMatrix.columns.0
+        return SIMD3(column.x, column.y, column.z)
+    }
+
     /// True while the selection is the one read from the measurement.
     public var isFromMeasurement: Bool {
         measuredSelection != nil && selection == measuredSelection
@@ -65,11 +94,13 @@ public struct VentDirectionForm: Equatable, Sendable {
 
     /// A choice that needs a side keeps the side picked so far, or starts at the top of the dial.
     public mutating func choose(_ choice: VentDirectionChoice) {
+        measuredSelection = nil
         selection = .choice(choice, side: choice.needsSide ? (side ?? .top) : nil)
     }
 
     public mutating func pickSide(_ position: VentDialPosition) {
         guard let choice, choice.needsSide else { return }
+        measuredSelection = nil
         selection = .choice(choice, side: position)
     }
 

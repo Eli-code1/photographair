@@ -129,15 +129,81 @@ final class FrameCorrectionEstimatorTests: XCTestCase {
     func testAShiftInBothDirectionsAndInHeightIsFound() throws {
         let model = classroom()
         let truth = samplesOnModel(model)
-        // The frame of field finding 2 went down by 0.46 m. Sideways it is kept inside the limit here.
-        let live = seenInAFrame(shiftedBy: SIMD3(0.4, -0.46, -0.3), truth)
+        let live = seenInAFrame(shiftedBy: SIMD3(0.4, -0.15, -0.3), truth)
 
         let found = try correction(FrameCorrectionEstimator.estimate(samples: live, geometry: model))
 
         XCTAssertEqual(found.shift.x, -0.4, accuracy: 0.02)
-        XCTAssertEqual(found.shift.y, 0.46, accuracy: 0.02)
+        XCTAssertEqual(found.shift.y, 0.15, accuracy: 0.02)
         XCTAssertEqual(found.shift.z, 0.3, accuracy: 0.02)
         XCTAssertLessThan(largestError(of: found, live: live, truth: truth), 0.03)
+    }
+
+    // MARK: - The height comes from the floor itself
+
+    /// Level samples at `height` above the floor of the model, like a table top.
+    private func top(at height: Float, count: Int, _ geometry: RoomGeometry) -> [ScanAlignmentSample] {
+        (0..<count).map { index in
+            let position = SIMD3<Float>(0.4 + Float(index % 8) * 0.1, (geometry.floorY ?? 0) + height, 0.3 + Float(index / 8) * 0.1)
+            return ScanAlignmentSample(position: position, normal: up, source: .depth, viewpoint: SIMD3(0.3, 1.3, -0.2))
+        }
+    }
+
+    func testACoffeeTableWithTheFloorHardlySeenGivesNoShift() {
+        // The frame is right. The user looks at the walls over a coffee table of 0.45 m, the
+        // floor in front is hidden by the table and the sofa. Two samples reach the floor.
+        let model = classroom()
+        let seen = samplesOnModel(model, floorCount: 2) + top(at: 0.45, count: 60, model)
+
+        let estimate = FrameCorrectionEstimator.estimate(samples: seen, geometry: model)
+
+        XCTAssertEqual(estimate, .cannotTell(.floorNotSeen))
+    }
+
+    func testACoffeeTableWithoutAnyFloorGivesNoShift() {
+        let model = classroom()
+        let seen = samplesOnModel(model, floorCount: 0) + top(at: 0.45, count: 60, model)
+        XCTAssertEqual(FrameCorrectionEstimator.estimate(samples: seen, geometry: model), .cannotTell(.floorNotSeen))
+    }
+
+    func testTheTableDoesNotCountWhileTheFloorIsSeenUnderIt() throws {
+        // Enough of the floor is seen. The table top lies above a lower group, so it is furniture.
+        let model = classroom()
+        let truth = samplesOnModel(model)
+        let live = seenInAFrame(shiftedBy: SIMD3(0.2, 0.1, 0), truth + top(at: 0.45, count: 200, model))
+
+        let found = try correction(FrameCorrectionEstimator.estimate(samples: live, geometry: model))
+
+        XCTAssertEqual(found.shift.y, -0.1, accuracy: 0.02)
+        XCTAssertEqual(found.shift.x, -0.2, accuracy: 0.02)
+    }
+
+    func testFewerThanTwentyFloorSamplesGiveNoCorrection() {
+        let model = classroom()
+        let live = seenInAFrame(shiftedBy: SIMD3(0.2, 0, 0), samplesOnModel(model, floorCount: 19))
+        XCTAssertEqual(FrameCorrectionEstimator.estimate(samples: live, geometry: model), .cannotTell(.floorNotSeen))
+        XCTAssertEqual(FrameCorrectionConstants.minimumFloorSamples, 20)
+    }
+
+    func testAHeightShiftOverTwentyCentimetersIsNotMade() {
+        // ARKit keeps gravity and the height well. A floor that seems to lie a table's height
+        // off is far more likely a table than a frame that sank.
+        let model = classroom()
+        for height: Float in [0.21, -0.3, 0.46] {
+            let live = seenInAFrame(shiftedBy: SIMD3(0.1, height, 0), samplesOnModel(model))
+            XCTAssertEqual(FrameCorrectionEstimator.estimate(samples: live, geometry: model), .cannotTell(.floorNotSeen), "\(height)")
+        }
+        XCTAssertEqual(FrameCorrectionConstants.largestHeightShiftMeters, 0.2)
+    }
+
+    func testTheTextForAFloorThatWasNotSeen() {
+        XCTAssertEqual(
+            WorldFrameTexts.verifyingMessage(asking: .forTheFloor),
+            "Finding the iPad's place in the room. Point the iPad at the floor."
+        )
+        XCTAssertEqual(WorldFrameTexts.verifyingMessage(asking: nil), WorldFrameTexts.verifyingMessage)
+        XCTAssertEqual(FrameCorrectionEstimate.cannotTell(.floorNotSeen).request, .forTheFloor)
+        XCTAssertNil(FrameCorrectionEstimate.cannotTell(.tooFarOff).request)
     }
 
     func testATurnOf5DegreesAboutAPoint3MetersAwayIsFound() throws {
@@ -228,7 +294,7 @@ final class FrameCorrectionEstimatorTests: XCTestCase {
         XCTAssertEqual(FrameCorrectionEstimator.estimate(samples: live, geometry: model), .cannotTell(.tooFewWallSamples))
     }
 
-    func testWithoutTheFloorCannotTell() {
+    func testWithoutTheFloorTheAnswerIsCannotTell() {
         let model = classroom()
         let live = seenInAFrame(shiftedBy: SIMD3(0.2, 0, 0), samplesOnModel(model, floorCount: 0))
         XCTAssertEqual(FrameCorrectionEstimator.estimate(samples: live, geometry: model), .cannotTell(.floorNotSeen))

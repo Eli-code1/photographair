@@ -192,8 +192,13 @@ public actor InMemoryProjectStore: ProjectStoring {
         try updateRoom(projectID: projectID, roomID: roomID) { $0.geometry = nil }
     }
 
+    /// Nil: this store has no files. Tests read the bytes with `artifactData`.
     public func artifactURL(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) async -> URL? {
         nil
+    }
+
+    func artifactData(_ kind: RoomArtifact, projectID: UUID, roomID: UUID) -> Data? {
+        try? existingRoom(projectID: projectID, roomID: roomID).artifacts[kind]
     }
 
     // MARK: Photos and training samples

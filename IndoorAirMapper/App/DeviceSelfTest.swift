@@ -26,7 +26,8 @@
 //
 // Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls,
 // -selfTestPauseCamera (reopenWalk only: the camera is switched off while the person walks, as
-// the build did in which the shifted frame was found)
+// the build did in which the shifted frame was found), -putFrameBack (switches "put the frame
+// back" on, which is off otherwise), -selfTestShiftFrame (reopenWalk only, see DeviceSelfTestWalk.swift)
 //
 // By default the self test does nothing to the ARSession that the app itself does not do.
 // With -selfTestShiftOrigin it moves the world origin one meter away from the iPad at the start

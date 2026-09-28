@@ -1,10 +1,36 @@
 # Export format
 
-This describes exactly what is in a ZIP file produced by Indoor Air Mapper's Export Project button, taken directly from the export code in `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Export/`. If you are reading this to write a script that processes an export, this file plus the exported `README.txt` should be everything you need.
+This describes what is in the files that Indoor Air Mapper exports. It follows the export code in `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Export/`. Where this document and the code disagree, the code is right and this document has to be corrected.
+
+The app exports in three ways, all from the Export screen of a project:
+
+| Button | What you get |
+|---|---|
+| Export Project | One ZIP with everything: data files, room models, photos. Most of this document is about it. |
+| Export 3D Models Only | One `.usdz` file per room, the model of the room as RoomPlan made it. No data files. |
+| Export 3D Models With Samplers and Vents | One `.usdz` file per room, drawn by the app: the room with its samplers, vents, doors, and windows. No data files. |
+
+The two 3D exports are described at the end, under "The 3D model exports".
+
+## Two rules that hold for every JSON file
+
+**A value that was not recorded is left out.** The key is not in the file. It is not written as `null`. Test for the key before reading it.
+
+**An explicit `null` is written only where it carries meaning**, so that it cannot be mistaken for zero or for "nobody looked". These are all the places:
+
+| File | Key | What `null` means |
+|---|---|---|
+| `annotations.json` | every distance in a sampler's `derivedMetrics` | It could not be computed, for example no floor or no vent in the room. |
+| `annotations.json` | `detectionConfidence` of a vent | The vent was added by hand, so nothing was scored. |
+| `annotations.json` | `referencePhotoPath` of a vent | The vent has no reference picture. |
+| `annotations.json` | `typeSuggestion` of a vent | No suggestion was shown when the vent was saved. |
+| `airflow.json` | `estimate` | No estimate was generated for the room. |
+| `manifest.json` | `geometrySource` of a room | The room has no geometry yet. |
+| `manifest.json` | `alignmentVerdict` of a room | The room has no `scan-alignment.json`. |
 
 ## Coordinate system
 
-Every position in an export is stated in the ARKit world coordinate system established during that room's own capture session, in meters, right-handed, with +Y pointing up. This is spec §147's coordinate statement, and it appears verbatim at the top of every export's `README.txt`:
+Every position is in the ARKit world coordinate system of that room's own capture session, in meters, right-handed, with +Y pointing up. The README of every export says so, under the heading "COORDINATES AND UNITS":
 
 ```
 Positions are represented in the ARKit world
@@ -14,16 +40,27 @@ capture session.
 Units are meters.
 ```
 
-Two important consequences:
+Two consequences:
 
-- **Each room has its own coordinate frame.** Positions in one room are not related to positions in another room, even in the same project. There is no shared "building" coordinate system.
-- **The origin is wherever the iPad was when that room's scan started.** It is not a corner of the room, and it is not any fixed real-world reference point.
+- **Each room has its own coordinate frame.** Positions in one room are not related to positions in another room, also in the same project. There is no coordinate system of the building.
+- **The origin is where the iPad was when the scan of that room started.** It is not a corner of the room and not a fixed point in the real world.
 
-Every stored position also comes with its full 4x4 transform: 16 numbers in column-major order (Apple's standard matrix layout: the matrix's four columns, one after another; the last column holds the x, y, z position). Reading just the position is enough for most uses; the full transform also carries the object's orientation.
+A pose is written as 16 numbers in column-major order: the four columns of the 4x4 matrix one after another, and the last column holds the position x, y, z. It appears in two forms:
 
-## The ZIP file
+| File | Form |
+|---|---|
+| `annotations.json` | `"transform": [16 numbers]` |
+| `room-geometry.json` | `"transform": {"matrix": [16 numbers]}` |
 
-The archive is named `IndoorAirMapper-<ProjectName>.zip` (spaces and punctuation in the project name are dropped, for example "Engineering 214" becomes `IndoorAirMapper-Engineering214.zip`), and everything inside it sits under one top-level folder of the same name without the `.zip`.
+`annotations.json` also says `"coordinateUnits": "meters"` and `"coordinateSystem": "ARKit world space of the room capture session: right-handed, +Y up, meters"`.
+
+All dates are ISO 8601 in UTC, in whole seconds, with a trailing `Z`.
+
+## The ZIP of Export Project
+
+The archive is named `IndoorAirMapper-<ProjectName>.zip`, and everything in it lies under one folder of the same name without `.zip`.
+
+How the project name becomes part of the file name: letters with accents lose the accent ("Café" gives "Cafe"), letters, digits, and hyphens are kept, everything else is dropped, several hyphens in a row become one, hyphens at both ends are removed, and the result is cut at 64 characters. "Engineering 214" gives `IndoorAirMapper-Engineering214.zip`. A name with nothing left gives `IndoorAirMapper-Project.zip`.
 
 ```
 IndoorAirMapper-<ProjectName>/
@@ -37,177 +74,409 @@ IndoorAirMapper-<ProjectName>/
         ├── samplers.csv
         ├── hvac.csv
         ├── airflow.json
-        ├── room-geometry.json          (present when the room has geometry)
-        ├── room.usdz                   (present for rooms scanned with RoomPlan)
-        ├── captured-room.json          (present when RoomPlan produced one)
-        ├── captured-room-data.json     (present when RoomPlan produced one; often absent, see below)
-        ├── photos/                     (reference photographs, if any were taken)
-        └── training/                   (HVAC training images, only if that feature was turned on)
+        ├── opening-states.csv
+        ├── opening-states.json
+        ├── room-geometry.json          (when the room has geometry)
+        ├── room.usdz                   (when the scan wrote a model)
+        ├── captured-room.json          (when RoomPlan produced one)
+        ├── captured-room-data.json     (when RoomPlan produced one, often absent)
+        ├── scan-alignment.json         (when the scan was checked)
+        ├── photos/                     (when photos were taken)
+        └── training/                   (only when training data capture was turned on)
 ```
 
-Room folder names come from the room's name, reduced to lowercase ASCII letters, digits, and hyphens (for example "Room 214" becomes `room-214`); if two rooms in a project would produce the same folder name, later ones get `-2`, `-3`, and so on appended. A room the project lists but whose files could not be found is left out of `rooms/` and listed instead in `manifest.json`'s `skippedRooms`, with a reason, so it is never silently dropped without a trace.
+The first seven files are in every room folder, also for a room that was never scanned.
 
-Pictures of HVAC candidates that were not confirmed are NOT exported. While the app looks for vents it keeps one small JPEG per candidate (`candidate-thumbnails/<candidate-uuid>.jpg` in the room folder on the iPad) so the researcher can see which object a candidate means. These are camera images of the room: they stay on the iPad, are never copied into an export, and are never written to the log. The corner points and orientation that go with them are stored per candidate in the room's `hvac-candidates.json` (key `thumbnails`), which is itself an on-device file that the export does not include either. When a candidate is rejected its picture is deleted. When a candidate is confirmed, its picture becomes the vent's reference picture: it is stored as one of the room's photos (category `"hvac"`, in `photos/` with the app's own numbering, so it cannot collide with other photos), it is exported like every photo, and the vent's `referencePhotoPath` names it. All candidate pictures of a room are deleted when the room is scanned again.
+How the room name becomes the folder name: letters with accents lose the accent, everything is made lowercase, every character that is not a letter or digit becomes a hyphen, several hyphens become one, hyphens at both ends are removed, and the result is cut at 48 characters. "Room 214" gives `room-214`, and "Café Lab / 2nd floor!" gives `cafe-lab-2nd-floor`. A name with nothing left gives `room`. When two rooms would get the same folder name, the later ones get `-2`, `-3`, and so on.
 
-`captured-room-data.json` (RoomPlan's raw, lower-level capture data) is marked optional by the spec, and on the iPad used during development, saving it failed with an error from Apple's own encoder. When that happens, the app logs it and moves on; the file is simply absent from that room's folder, and nothing else about the export is affected.
+A room that the project lists but whose own file cannot be read is left out of `rooms/` and named in `skippedRooms` of `manifest.json` with the reason.
 
-## Top-level files
+`captured-room-data.json` is RoomPlan's raw capture data. Saving it fails on some iPads with an error from Apple's own encoder. The app logs that and goes on, and the file is then absent.
+
+Before the ZIP is offered, the app opens it again and checks it. A photo that `annotations.json` lists but whose file is missing makes the whole export fail, with a message that names the photo. Only paths inside `photos/` are copied. From `training/` only plain files directly in the folder are copied.
+
+## Files at the top
 
 ### `README.txt`
 
-Plain text, generated fresh for every export. States the project name, export time, app version, the coordinate system statement above, a description of every file in the archive, and the full provenance vocabulary (see below). It is meant to be the first thing a colleague who was not part of this project opens.
+Plain text, written new for every export. It says the project name, the export time, and the app version, and then explains the coordinates, every file, the accuracy of positions, the scan check, the states of doors and windows, airflow, and the provenance words. It is meant to be the first thing opened by a colleague who was not part of the project.
 
 ### `manifest.json`
 
-An inventory of the whole export.
+An inventory of the export.
 
 | Key | Type | Meaning |
 |---|---|---|
-| `schemaVersion` | integer | Currently `1`. |
-| `appVersion` | string | The app's version at export time. |
-| `exportedAt` | date (ISO 8601, UTC) | When the export was built. |
-| `projectID` | UUID | The project's permanent ID. |
-| `projectName` | string | The project's name. |
+| `schemaVersion` | integer | `1`. |
+| `appVersion` | string | The version of the app at export time. |
+| `exportedAt` | date | When the export was made. |
+| `projectID` | UUID | The permanent ID of the project. |
+| `projectName` | string | The name of the project. |
 | `coordinateUnits` | string | Always `"meters"`. |
-| `rooms` | array | One entry per exported room (see below). |
-| `skippedRooms` | array | Rooms the project lists that could not be exported, each with `roomID` and a plain-language `reason`. |
+| `rooms` | array | One entry per exported room. |
+| `skippedRooms` | array | Rooms that could not be exported, each with `roomID` and `reason`. |
 
-Each entry in `rooms` has: `roomID`, `roomName`, `folder` (relative path, for example `rooms/room-214`), `files` (every file in that room's folder with its `path` and size in `bytes`), `hasUSDZ` (boolean), `geometrySource` (`"roomPlan"`, `"fixture"`, or `null` if the room has no geometry yet), and `samplerCount`, `hvacCount`, `photoCount`.
+An entry of `rooms`:
+
+| Key | Meaning |
+|---|---|
+| `roomID`, `roomName` | The room. |
+| `folder` | For example `rooms/room-214`. |
+| `files` | Every file of the room folder with `path` (relative to the room folder, for example `photos/001.heic`) and `bytes`. |
+| `hasUSDZ` | `true` when `room.usdz` is in the folder. |
+| `geometrySource` | `"roomPlan"`, `"fixture"` (demonstration data), or `null`. |
+| `samplerCount`, `hvacCount`, `photoCount` | Counts. |
+| `alignmentVerdict` | `"aligned"`, `"suspect"`, `"insufficientData"`, or `null`. See `scan-alignment.json`. |
+| `alignmentUserOverride` | `true` when the verdict was suspect and the user went on anyway. |
+| `alignmentAcknowledgedUnchecked` | `true` when the check could not be made and the user went on. |
 
 ### `project.json`
 
-The project's own metadata: `schemaVersion`, `id`, `name`, `site`, `investigator`, `date`, `notes`, `createdAt`, `updatedAt`, and `rooms` (a list of `{id, name, folder}` in display order). `site`, `investigator`, and `notes` are `null` when not filled in.
+`schemaVersion`, `id`, `name`, `date`, `createdAt`, `updatedAt`, and `rooms`, a list of `{id, name, folder}` in the order the app shows them. `site`, `investigator`, and `notes` are present when they were filled in.
 
-## Per-room files
+## Files of a room
 
 ### `room.json`
 
-Details entered by a person about the room itself: `schemaVersion`, `id`, `projectID`, `name`, `folder`, `roomNumber`, `building`, `floor`, `approximateOccupancy`, `activity`, `notes` (all `null` if not filled in), `doorState`, `windowState`, `hvacOperatingState` (each one of `"open"`, `"closed"`, `"partiallyOpen"`, `"unknown"`, or for HVAC operating state `"on"`, `"off"`, `"unknown"`), `scanStatus` (`"notScanned"` or `"complete"`), `geometrySource`, `scanCompletedAt`, `createdAt`, `updatedAt`.
+What a person entered about the room.
+
+Always present: `schemaVersion`, `id`, `projectID`, `name`, `folder`, `doorState`, `windowState`, `hvacOperatingState`, `scanStatus`, `createdAt`, `updatedAt`.
+
+Present when recorded: `roomNumber`, `building`, `floor`, `approximateOccupancy`, `activity`, `notes`, `geometrySource`, `scanCompletedAt`. A room that was never scanned has neither `geometrySource` nor `scanCompletedAt`.
+
+| Key | Values |
+|---|---|
+| `doorState`, `windowState` | `"open"`, `"closed"`, `"partiallyOpen"`, `"unknown"`. The answer for all doors or all windows of the room. |
+| `hvacOperatingState` | `"on"`, `"off"`, `"unknown"`. |
+| `scanStatus` | `"notScanned"`, `"complete"`. |
+| `geometrySource` | `"roomPlan"`, `"fixture"`. |
 
 ### `annotations.json`
 
-Every sampler, HVAC feature, photo, measurement, and reference point in the room, plus `schemaVersion`, `coordinateUnits`, `coordinateSystem` (the same statement as above, as one string), `roomID`, and `roomName`.
+Always present: `schemaVersion`, `coordinateUnits`, `coordinateSystem`, `roomID`, `roomName`, and the five lists `samplers`, `hvac`, `photos`, `measurements`, `referencePoints`. A list without entries is written as an empty list.
 
-**A sampler** (`samplers`): `id`, `samplerID` (the human-readable label, for example "AE-104"), `samplerType` (for example "AerosolSense", or `null`), `position` (`{x, y, z}`), `transform` (16 numbers), `surfaceNormal` (`{x, y, z}` or `null`), `intakeHeightMeters` (height above the floor, derived from the 3D reconstruction, or `null`), `intakeHeightProvenance` (`"derived"` when `intakeHeightMeters` has a value), `cartridgeID`, `notes`, `createdAt`, `updatedAt`, `provenance` (see below), and `derivedMetrics`.
+Present when recorded: the list `openings`. It is left out when no door or window has a name or a changed drawing. Exports made before the list existed do not have it.
 
-`derivedMetrics` is calculated by the app from other stored values, never observed directly: `provenance` (always the string `"derived"`), `heightAboveFloorMeters`, `nearestVentMeters`, `nearestSupplyMeters`, `nearestReturnMeters`, `nearestWallMeters`, `nearestDoorMeters`. Every one of these is written as an explicit JSON `null`, never as `0`, when it could not be computed (for example, there is no floor height to measure from, or no vents exist in the room yet). Treat a `null` here as "unknown", never as zero.
+**A sampler** (`samplers`)
 
-**An HVAC feature** (`hvac`): `id`, `type` (`"supply"`, `"returnAir"`, `"exhaust"`, or `"unknown"`), `position`, `transform`, `widthMeters`, `heightMeters`, `areaSquareMeters` (width times height, when both are known), `surfaceNormal` (the plane's normal pointing into the room; **not** the airflow direction), `direction` (the discharge direction a person chose, if any), `dischargePattern` (`"downward"`, `"fourWay"`, `"linear"`, `"custom"`, or `"unknown"`), `detectionMethod` (`"visionAutomatic"` or `"manual"`), `detectionConfidence`, `userConfirmed` (boolean), `notes`, `createdAt`, `updatedAt`, `provenance`, `referencePhotoPath` (the path of the vent's reference picture in this room's folder, for example `photos/004.jpg`, taken when the vent was found automatically and confirmed; an explicit `null` for every other vent).
+Always present: `id`, `samplerID` (the label a person reads, for example "AE-104"), `position` (`{x, y, z}`), `transform`, `createdAt`, `updatedAt`, `provenance`, `derivedMetrics`.
 
-`detectionConfidence` is one of `"low"`, `"medium"`, `"high"`, or an explicit JSON `null`. It is **a heuristic level, not a probability or a percentage.** It only appears for vents found by automatic detection; a manually added vent always has `null` here, even if it happens to carry a stray internal score. Every automatically detected vent was confirmed by a person before being saved at all, so this field describes how confident the detector's heuristic was, not whether the vent is real.
+Present when recorded: `samplerType` (for example "Apollo"), `surfaceNormal` (`{x, y, z}`), `notes`.
 
-The instrument fields a future CFD or measurement integration would use (measured velocity, flow rate, temperature, pressure) are deliberately left out of the export entirely in this version, since they are always empty; see `docs/ARCHITECTURE.md`.
+The app asks the user to mark the sampler at its air intake. The export names the value by what is known, the marked position. There is no intake height and no cartridge ID in the export.
 
-**A photo** (`photos`): `id`, `path` (relative to the room folder, for example `photos/001.heic`), `category` (`"roomOverview"`, `"sampler"`, `"hvac"`, `"doorway"`, `"window"`, or `"other"`), `note`, `capturedAt`, `cameraTransform` (16 numbers, or `null`).
+`derivedMetrics` holds values that the app computed from other stored values. They were never observed directly: `provenance` (always `"derived"`), `heightAboveFloorMeters`, `nearestVentMeters`, `nearestSupplyMeters`, `nearestReturnMeters`, `nearestWallMeters`, `nearestDoorMeters`. Each is a number or `null`. Read `null` as "not known", never as zero.
 
-**A measurement** (`measurements`): `id`, `label`, `pointA`, `pointB` (each `{x, y, z}`), `distanceMeters`, `createdAt`, `provenance`.
+**An HVAC feature** (`hvac`)
 
-**A reference point** (`referencePoints`): `id`, `label`, `position`, `transform`, `notes`, `createdAt`, `provenance`.
+Always present: `id`, `type`, `position`, `transform`, `dischargePattern`, `detectionMethod`, `detectionConfidence`, `userConfirmed`, `referencePhotoPath`, `typeSuggestion`, `createdAt`, `updatedAt`, `provenance`.
+
+Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters` (width times height, when both are there), `surfaceNormal`, `direction`, `notes`.
+
+| Key | Values and meaning |
+|---|---|
+| `type` | `"supply"`, `"returnAir"`, `"exhaust"`, `"unknown"`. |
+| `dischargePattern` | `"downward"`, `"fourWay"`, `"linear"`, `"custom"`, `"unknown"`. |
+| `detectionMethod` | `"visionAutomatic"` (found by the app in the camera image) or `"manual"` (added by the user). |
+| `detectionConfidence` | `"low"`, `"medium"`, `"high"`, or `null`. A level from a heuristic, not a probability and not a percentage. Only for vents that were found automatically. |
+| `surfaceNormal` | The normal of the surface the vent is on, pointing into the room. It is not the direction of the air. |
+| `direction` | The direction of discharge that a person chose. |
+| `referencePhotoPath` | The picture of the vent that the app kept when the vent was confirmed. The path is relative to the room folder, for example `photos/001.heic`, and the picture is also in the list `photos`. `null` when no picture was kept. |
+| `typeSuggestion` | What the software suggested when the vent was confirmed, or `null`. |
+
+`typeSuggestion` has `suggestedType`, `likelihood` (`"likelyVent"`, `"unsure"`, `"unlikelyVent"`), `confidence` (`"low"`, `"medium"`, `"high"`), `source` (`"rules"` or `"appleIntelligence"`, the model on the iPad), `acceptedByUser`, and `suggestedAt`. It is not a measurement. The saved `type` is always what the person chose. Every vent that was found automatically was confirmed by a person before it was saved.
+
+Measured velocity, flow rate, temperature, and pressure are not exported. The app does not measure them.
+
+**A photo** (`photos`)
+
+Always present: `id`, `path` (relative to the room folder, for example `photos/001.heic`), `category`, `capturedAt`.
+
+Present when recorded: `note`, `cameraTransform` (16 numbers).
+
+`category` is one of `"roomOverview"`, `"sampler"`, `"hvac"`, `"doorway"`, `"window"`, `"other"`.
+
+**A measurement** (`measurements`)
+
+Always present: `id`, `pointA`, `pointB` (each `{x, y, z}`), `distanceMeters`, `createdAt`, `provenance`. Present when recorded: `label`.
+
+**A reference point** (`referencePoints`)
+
+Always present: `id`, `label`, `position`, `transform`, `createdAt`, `provenance`. Present when recorded: `notes`.
+
+**A door or window** (`openings`)
+
+What the user set for a door or window of the room model. A door or window without any of it has no entry.
+
+Always present: `surfaceID`, the `id` of the door or window in `room-geometry.json`.
+
+Present when set: `name` (the name the user gave, in place of the app's own such as "Door 1"), `hingeFlipped`, `swingFlipped`. The two flips are only ever `true`. They are left out when the user did not flip.
+
+The room scan does not record where the hinge of a door is or which way the door swings. The app draws a guess. `hingeFlipped` and `swingFlipped` say that the user turned the guess around. They are the user's choice for the drawing. They are not a measurement.
+
+```json
+"openings": [
+  { "hingeFlipped": true, "name": "Hall door", "surfaceID": "0A300000-0000-4000-8000-000000000001" }
+]
+```
 
 ### `samplers.csv`
 
-Columns, in order: `room_id, sampler_id, sampler_type, x_m, y_m, z_m, intake_height_m, notes`.
+Columns, in this order:
 
-`intake_height_m` is not typed in by the researcher. It is the height of the placed sampler point above the floor, derived from the 3D reconstruction (the floor of the room model). It is empty when the room model has no floor. In `annotations.json` the same value is `intakeHeightMeters`, with `intakeHeightProvenance: "derived"`.
+```
+room_id,sampler_id,sampler_type,x_m,y_m,z_m,height_above_floor_m,notes
+```
+
+`height_above_floor_m` is the height of the sampler's marked position above the floor. It is derived from the room model. It is not typed in and not measured on the device itself. It is empty when the room model has no floor. In `annotations.json` the same value is `derivedMetrics.heightAboveFloorMeters`.
 
 ### `hvac.csv`
 
-Columns, in order: `room_id, hvac_id, type, x_m, y_m, z_m, width_m, height_m, detection_method, user_confirmed`.
+Columns, in this order:
 
-Both CSV files follow RFC 4180 (the standard CSV format): lines end with CRLF (`\r\n`), a field is wrapped in double quotes if it contains a comma, a quote, or a line break, and a doubled `""` inside a quoted field means one literal quote character. `room_id` in the CSV files is the room's folder name (for example `room-214`), not its internal UUID; the room's permanent ID is in `room.json` and `manifest.json` if you need to join back to it. Every number uses `.` as the decimal separator no matter what region the iPad or the computer reading the file is set to, and is written to a fixed 4 decimal places. A missing or not-a-number value (for example, no intake height because the room model has no floor) is an empty field, never a `0`; the app never invents a position or a measurement. A text field that starts with `=`, `+`, `-`, or `@` (which some spreadsheet apps would otherwise try to run as a formula) gets a leading `'` added, per standard CSV-injection-safety guidance.
+```
+room_id,hvac_id,type,x_m,y_m,z_m,width_m,height_m,detection_method,user_confirmed
+```
+
+`hvac_id` is the UUID of the vent, the same as `id` in `annotations.json`. `detection_method` is `visionAutomatic` or `manual`. `user_confirmed` is `true` or `false`.
+
+### Rules for all CSV files
+
+- They follow RFC 4180 and are UTF-8. Lines end with CRLF.
+- A field is put in double quotes when it holds a comma, a quote, or a line break. A quote inside such a field is written twice.
+- `room_id` is the folder name of the room, for example `room-214`, not its UUID. The UUID is in `room.json` and `manifest.json`.
+- Every number has `.` as the decimal separator, whatever the region of the iPad, and 4 decimal places.
+- A number that is missing or not a number is an empty field, never `0`.
+- A value that rounds to zero from below is written `0.0000`, never `-0.0000`.
+- A text field that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return gets a `'` in front, so that spreadsheet programs do not run it as a formula. Remove that `'` when reading the file with a script.
 
 #### Worked example: reading `samplers.csv`
 
-Suppose `rooms/room-214/samplers.csv` contains:
+Suppose `rooms/room-214/samplers.csv` holds:
 
 ```
-room_id,sampler_id,sampler_type,x_m,y_m,z_m,intake_height_m,notes
-room-214,AE-104,AerosolSense,1.0000,0.9500,0.5000,1.2000,"Near door, facing hallway"
-room-214,AE-105,Apollo,-2.0000,1.2000,-1.0000,,
+room_id,sampler_id,sampler_type,x_m,y_m,z_m,height_above_floor_m,notes
+room-214,AE-104,Apollo,1.0000,-0.2100,0.5000,0.7500,"Near door, facing hallway"
+room-214,AE-105,AerosolSense,-2.0000,0.4100,-1.0000,1.3700,
+room-214,AE-106,,0.3000,-0.1500,2.2000,,
 ```
 
-Reading this by hand:
+Reading it by hand:
 
-- Both rows are from the room folder `room-214`. To find that room's real name and ID, look up `room-214` in `manifest.json`'s `rooms` list, or open `rooms/room-214/room.json`.
-- The first sampler, `AE-104`, is an AerosolSense unit sitting 1.0 m along the scan's X axis, 0.95 m up (its Y coordinate; remember +Y is up), and 0.5 m along Z, measured from wherever the iPad was standing when the scan for this room started. Its intake height, derived from the room model, is 1.2 m above the floor (so this room's floor is at Y = -0.25 m), and it has a note (quoted here because it contains a comma).
-- The second sampler, `AE-105`, is an Apollo unit. Its `intake_height_m` field is empty, not `0`, which would mean the height above the floor could not be derived; it has no notes.
-- Because each room has its own coordinate frame, you cannot compare `AE-104`'s position directly to a sampler position from a different room; you can only compare it to other positions inside `room-214`, including its own `hvac.csv` and `annotations.json`.
+- All three rows are from the room folder `room-214`. The name and the ID of that room are in `manifest.json` under `rooms`, and in `rooms/room-214/room.json`.
+- `AE-104` is an Apollo that was marked 1.0 m along the X axis of the scan, 0.21 m below the origin (Y is up, so a negative Y is below the height the iPad had when the scan started), and 0.5 m along Z. The marked position is 0.75 m above the floor of the room model. That is the height of a table, which fits a sampler that was marked where it stands. The note is in quotes because it holds a comma.
+- `AE-105` was marked 1.37 m above the floor and has no note.
+- `AE-106` has no type and no height above the floor. The field is empty, not `0`: the room model of this example has no floor, so the height could not be derived. In a real file either every row of a room has a height or none has.
+- `y_m` and `height_above_floor_m` are not the same number. `y_m` counts from the origin of the scan, `height_above_floor_m` from the floor.
+- Each room has its own coordinate frame. The position of `AE-104` can be compared with other positions in `room-214`, in this file, in `hvac.csv`, and in `annotations.json`. It cannot be compared with a position from another room.
 
 ### `airflow.json`
 
-`schemaVersion`, `coordinateUnits`, `roomID`, `settings` (`isEnabled`, `disclaimerAcknowledged`, `showStreamlines`, `gridResolutionMeters`), and `estimate`. `estimate` is an explicit `null` when no estimate was generated for this room; otherwise it has `label` (always `"Estimated Air Movement"`), `provenance` (`method: "qualitativePotentialField"`, `estimated: true`, `measured: false`), `arrows` (each with `hvacID`, `kind`, `origin`, and a unit-length `direction`), `streamlines` (each with `sourceHVACID`, a list of `points`, and how it ended: `"reachedSink"`, `"hitWall"`, `"leftRoom"`, `"maximumLength"`, or `"stagnated"`), and `generatedAt`. There are never any speeds, flow rates, or air-change numbers anywhere in this file.
+Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estimate`.
+
+`settings` has `isEnabled`, `disclaimerAcknowledged`, `showStreamlines`, `gridResolutionMeters`, and `detail` (`"less"`, `"normal"`, `"more"`).
+
+`estimate` is `null` when no estimate was generated. Otherwise:
+
+| Key | Meaning |
+|---|---|
+| `label` | Always `"Estimated Air Movement"`. |
+| `provenance` | `method` (`"qualitativePotentialField"`), `estimated` (`true`), `measured` (`false`). |
+| `arrows` | One or more per vent (a four-way diffuser has four): `hvacID`, `kind`, `origin`, and `direction` of length 1. |
+| `streamlines` | Pathways: `sourceHVACID`, `points` (a list of `{x, y, z}`), `termination`, and `kind`. |
+| `gridArrows` | Present only at detail "more": arrows all over the room, each with `origin` and `direction` of length 1. |
+| `ventNotes` | Present when the picture treats a vent in a special way: `hvacID` and `kind`. |
+| `generatedAt` | When the estimate was made. |
+
+| Key | Values |
+|---|---|
+| `kind` of an arrow or a pathway | `"supplyDischarge"`, `"returnIntake"`, `"exhaustIntake"`. A pathway of a file written before this key existed has none and leaves a supply. |
+| `termination` | How a pathway ended: `"reachedSink"`, `"hitWall"`, `"leftRoom"`, `"maximumLength"`, `"stagnated"`. |
+| `kind` of a vent note | `"noPathwayBlocked"`, `"noPathwayOutsideRoom"`, `"noRoomModel"`, `"movedOntoRoomSurface"`, `"insideFurniture"`. |
+
+<!-- TASK 27, NOT MERGED WHEN THIS WAS WRITTEN: a pathway will get a field that says where the "air stream" ends and the "general drift" begins. Add its name, its type, and its meaning here, from the code, after the merge. Do not guess the name. -->
+
+No file holds a speed, a flow rate, or an air change rate. The arrows all have the same length, so their length says nothing. The whole estimate is a picture from a simple model, not a measurement.
+
+### `opening-states.csv` and `opening-states.json`
+
+The states of doors and windows, and how they changed over time. Both files are in every room folder. A room without any change has a CSV with the header line only and a JSON with two empty lists.
+
+Each door and window can have its own state: `open`, `partiallyOpen`, `closed`, `doesNotOpen` (a window that cannot be opened), or `unknown`. A door or window without a state of its own follows the answer for all doors or all windows in `room.json`. A door without either starts from what the room scan saw. Every change is kept. Nothing is overwritten.
+
+Columns of `opening-states.csv`, in this order:
+
+```
+room_id,entry_id,entry_kind,target,surface_id,target_name,surface_kind,old_value,new_value,occurred_at,recorded_at,source,refers_to_entry_id,note
+```
+
+| Column | Meaning |
+|---|---|
+| `entry_kind` | `change`: a new state. `correction`: replaces the state of an earlier wrong entry, which is named in `refers_to_entry_id` and stays in the file. `note`: a note added later to the entry in `refers_to_entry_id`, with no new state. |
+| `target` | `surface` (one door or window), `allDoors`, `allWindows`, or `hvacRunning` (is the heating or air conditioning running: `on`, `off`, `unknown`). |
+| `surface_id` | For a `surface`: the `id` of the door or window in `room-geometry.json`. Empty otherwise. |
+| `target_name` | The name when the entry was made, for example "Door 2". |
+| `surface_kind` | `door` or `window`. Empty for the answers for the whole room. |
+| `old_value` | The state before. Empty when it was not recorded. |
+| `occurred_at` | When the change happened. It can be earlier than `recorded_at` when the user entered a change afterwards. |
+| `source` | `user` (set in the app) or `scan` (from the room scan). |
+
+The rows are in the order the entries were made. The current state of a target is its last entry by `occurred_at` that no correction replaced.
+
+`opening-states.json` has `schemaVersion`, `roomID`, `entries`, and `currentStates`.
+
+An entry has `id`, `kind`, `target` (`{kind, surfaceID}`, where `surfaceID` is present for a surface), `targetName`, `occurredAt`, `recordedAt`, and `source`. Present when recorded: `surfaceKind`, `oldValue`, `newValue`, `refersToEntryID`, `note`.
+
+`currentStates` has one entry per door and window of the room model, doors first: `surfaceID`, `name`, `surfaceKind`, `state`, and `basis`. `basis` says where the state comes from: `"own"` (set for this door or window), `"roomWide"` (the answer for the whole room), `"scan"` (from the room scan), or `"none"` (not known).
+
+The name a user gave a door or window, and whether the user flipped the hinge or the swing of the drawing, are in the list `openings` of `annotations.json`.
 
 ### `room-geometry.json`
 
-Present whenever the room has geometry. `schemaVersion`, `coordinateUnits`, `source` (`"roomPlan"` or `"fixture"`), `capturedAt`, `surfaces` (walls, doors, windows, openings, and the floor, each a flat rectangle with an `id`, `kind`, `transform`, `dimensions`, and `confidence`), and `objects` (furniture, each a box with an `id`, a RoomPlan `category` name such as "table" or "storage", `transform`, `dimensions`, and `confidence`).
+Present when the room has geometry. `schemaVersion`, `coordinateUnits`, `source` (`"roomPlan"` or `"fixture"`), `capturedAt`, `surfaces`, and `objects`.
+
+A surface is a flat rectangle in the local XY plane of its `transform`, with its normal along local Z.
+
+Always present: `id`, `kind`, `transform` (`{"matrix": [16 numbers]}`), `dimensions`, `confidence`. Present when recorded: `doorIsOpen` (doors only, what the scan saw) and `parentID` (the wall a door or window is in).
+
+An object is a box centered on its `transform`: `id`, `category` (a name from RoomPlan such as "table" or "storage"), `transform`, `dimensions`, `confidence`, and `attributes` when RoomPlan gave any.
+
+| Key | Values and meaning |
+|---|---|
+| `kind` | `"wall"`, `"door"`, `"window"`, `"opening"`, `"floor"`. RoomPlan gives no ceiling. |
+| `dimensions` | `{x, y, z}`. For a surface: width, height, and thickness (usually 0). For an object: the full size along its own X, Y, Z. |
+| `confidence` | `"low"`, `"medium"`, `"high"`, `"unknown"`. RoomPlan's own confidence. |
+
+`doorIsOpen` is what the scan saw and is never changed afterwards. The state of a door now is in `opening-states.json`.
+
+### `scan-alignment.json`
+
+Present when the scan was checked. The room model comes from RoomPlan, and the positions of samplers and vents come from LiDAR raycasts of the AR session. Both should be in the same coordinate frame, but a scan can come out with its room model turned against the positions. So after every scan the app takes positions on the walls and the floor with the depth sensor and compares them with the room model.
+
+| Key | Meaning |
+|---|---|
+| `schemaVersion` | `1`. |
+| `roomID` | The room. |
+| `checkedAt` | When the check ran. |
+| `result` | See below. |
+| `userOverride` | `true` when the verdict was suspect and the user went on anyway. |
+| `acknowledgedUnchecked` | `true` when the check could not be made and the user went on. |
+| `notChecked` | Present only when the check did not run at all: `"frameNotHeld"` or `"simulatedCapture"`. |
+
+`result`:
+
+| Key | Meaning |
+|---|---|
+| `verdict` | `"aligned"`: the room model and the positions line up. `"suspect"`: they do not. `"insufficientData"`: nothing can be said. |
+| `reason` | Present when the verdict is not aligned: `"wallsDoNotMatch"`, `"floorHeightDoesNotMatch"`, or `"tooFewWallSamples"`. |
+| `sampleCount` | Positions on walls that were compared. |
+| `agreeingCount` | How many of them lie on a wall, door, window, or opening of the room model. |
+| `medianDistanceMeters` | The median distance of the compared positions from the room model. Present when something could be compared. |
+| `wallDirectionCount` | Directions of walls that had enough positions to be judged. |
+| `floorSampleCount` | Positions on the floor that were used for the height of the floor. |
+| `floorOffsetMeters` | How far the floor that the camera found is from the floor of the room model. Present when it could be compared. |
+| `ignoredSampleCount` | Positions that were used for neither test: on ceilings, table tops, or sloped surfaces, or without a usable normal. |
+| `furnitureSampleCount` | Positions on furniture of the room model. They count neither for nor against. |
+| `depthSampleCount` | Positions that the depth sensor measured. Only these are used. |
+| `anchorSampleCount` | Positions from ARKit's own map. They are refused and only counted. |
+| `ruleVersion` | The version of the rule that gave the verdict. `1` for a file that does not say. |
+
+A file written by an earlier version of the app has fewer keys in `result`. Read a missing count as "not recorded".
+
+A suspect verdict with `userOverride` means that positions in that room may not line up with the room model. The positions are still right relative to each other, so distances between samplers and vents can be used. Distances to walls and doors, and everything shown on top of the room model, should not be trusted for that room.
+
+<!-- TASK 10, FIX ROUND 4, NOT MERGED WHEN THIS WAS WRITTEN: the verdict will be written twice, as it was when the room was scanned and as it is by the current rule. Add the two keys here, from the code, after the merge. -->
 
 ### `room.usdz`, `captured-room.json`, `captured-room-data.json`
 
-These are RoomPlan's and Apple's own file formats, copied byte-for-byte from what RoomPlan produced during the scan. `room.usdz` is a standard 3D model file, openable in Apple's own Quick Look and many 3D tools. `captured-room.json` and `captured-room-data.json` are Apple's own JSON shapes, not ones this app defines, so they carry no `schemaVersion` field of this app's own.
+These are RoomPlan's own files, copied byte for byte. `room.usdz` is a 3D model that Quick Look and many 3D programs open. The two JSON files have Apple's own shapes, not shapes of this app, so they have no `schemaVersion` of this app.
 
-## Provenance vocabulary
+`room.usdz` holds the shape of the room only. It is in the same coordinate frame as `room-geometry.json`: every wall, door, window, and piece of furniture has the same pose in both.
 
-Every annotation records how its values were obtained, so observed, user-entered, and estimated information are never mixed up. This table is the same one printed at the end of every export's `README.txt`:
+Apple's strict checker (`usdchecker --arkit`) reports an error for these files, "Found material bindings but no MaterialBindingAPI applied". That comes from RoomPlan. The files open all the same.
 
-| Field | Value | Meaning |
+## Provenance
+
+Every sampler, vent, measurement, and reference point has a `provenance` with exactly five keys, so that what was observed, what a person entered, and what was estimated are never mixed up.
+
+| Key | Value | Meaning |
 |---|---|---|
-| `placementMethod` | `lidarRaycast` | Measured by aiming at a surface with the iPad's LiDAR during the scan. |
+| `placementMethod` | `lidarRaycast` | Measured by aiming at a surface with the iPad's LiDAR. |
 | | `visionProjection` | Found in the camera image and projected onto the scanned surface. |
 | | `manualEntry` | Typed in by the user. |
-| | `roomModelTap` | Placed on the room model: tapped on the saved 3D room model after the scan, without AR. Only as accurate as the room model. Stored with `trackingQualityAtPlacement` `notAvailable`, because no AR tracking was involved. |
+| | `roomModelTap` | Placed on the saved 3D room model after the scan, without AR. Only as accurate as the room model. |
 | | `fixture` | Demonstration data, not from a real room. |
-| `classificationMethod` | `userConfirmed` | Suggested by the app and confirmed by the user. |
-| | `userEntered` | Chosen directly by the user. |
+| `classificationMethod` | `userConfirmed` | Found by the app, and the user chose the type. |
+| | `aiSuggestedUserConfirmed` | The type was suggested by software and the user kept it. |
+| | `userEntered` | Chosen by the user. |
 | | `unclassified` | Not classified. |
 | `detectionMethod` | `visionRectangle` | Suggested by automatic rectangle detection in the camera image. |
 | | `manual` | Added by the user. |
 | | `notApplicable` | Detection does not apply. |
-| `detectionConfidence` | `low` / `medium` / `high` / `null` | For automatically found HVAC features only: a heuristic confidence level, not a probability. `null` for manual entries. |
-| `estimated` | `true` / `false` | Whether the value is an estimate rather than an observation. |
-| `trackingQualityAtPlacement` | `normal` / `limited` / `notAvailable` / `unknown` | AR tracking quality when the position was recorded. |
-| (on `derivedMetrics`) `provenance` | `derived` | Computed by the app from other stored values. |
-| (on `airflow.json`'s estimate) `method` | `qualitativePotentialField` | The airflow model used. Airflow provenance always says `estimated: true` and `measured: false`. |
+| `estimated` | `true` or `false` | Whether the value is an estimate. |
+| `trackingQualityAtPlacement` | `normal`, `limited`, `notAvailable`, `unknown` | The quality of AR tracking when the position was taken. |
+
+Three related values are not inside `provenance`:
+
+- `detectionMethod` and `detectionConfidence` of a vent are keys of the vent itself. The vent's own `detectionMethod` has other values than the one in `provenance`: `visionAutomatic` and `manual`.
+- `derivedMetrics.provenance` of a sampler is always `derived`.
+- `provenance.method` of an airflow estimate is always `qualitativePotentialField`, with `estimated` true and `measured` false.
+
+The README explains the same words as a list.
 
 ## Position accuracy
 
-`README.txt` also includes a "Position accuracy" section describing exactly how far a stored position can be trusted, in plain language, with the app's actual tolerance numbers filled in. The authoritative copy of that text and its numbers lives in `docs/AR-SESSION-RULES.md`; read it there. As of this writing that section explains that positions can be off by a small fixed amount plus a distance-dependent term, and points to a per-room `scan-alignment.json` file that records whether raycast samples agreed with the finished room model closely enough to trust.
+The README has a section "POSITION ACCURACY" that says how far a position can be trusted, with the numbers the app works with, and a section "SCAN ALIGNMENT" about the check. The text and the numbers are kept in `docs/AR-SESSION-RULES.md`. Read them there. In short: positions are estimates from LiDAR raycasts, not survey measurements, and `scan-alignment.json` says for each room whether they line up with the room model.
 
-## `scan-alignment.json`
+## The 3D model exports
 
-Every room that was scanned gets a `scan-alignment.json`. It is copied into the room's folder of the export, and `manifest.json` repeats its result for every room.
+Both write one `.usdz` file per room and nothing else, and hand the files to the share sheet. No ZIP.
 
-What the check compares: the room model comes from RoomPlan, the positions of samplers and vents come from LiDAR raycasts of the AR session. After every scan the app takes positions on walls with the camera and measures how far each is from the nearest wall, door, window, or opening of the room model.
+| | Export 3D Models Only | Export 3D Models With Samplers and Vents |
+|---|---|---|
+| File name | `<ProjectName>-<room-folder>.usdz` | `<ProjectName>-<room-folder>-annotated.usdz` |
+| Example | `Engineering214-room-214.usdz` | `Engineering214-room-214-annotated.usdz` |
+| What it is | `room.usdz` as RoomPlan wrote it, byte for byte. | A file the app draws from `room-geometry.json` and the annotations. |
+| Which rooms | Rooms that have a `room.usdz`. | Rooms that have a scan or anything placed in them, also without a `room.usdz`. |
 
-```json
-{
-  "schemaVersion": 1,
-  "roomID": "…",
-  "checkedAt": "2026-09-27T14:24:49Z",
-  "result": {
-    "sampleCount": 81,
-    "agreeingCount": 28,
-    "ignoredSampleCount": 34,
-    "medianDistanceMeters": 0.36,
-    "verdict": "aligned"
-  },
-  "userOverride": false,
-  "acknowledgedUnchecked": false
-}
-```
+The names are made by the same rules as the ZIP name and the room folder name. Rooms that are left out are named on the screen. When no room has anything to export, the app says so and offers nothing to share.
 
-| Field | Meaning |
+### What the file with samplers and vents holds
+
+It is in the coordinate frame of the room scan, in meters, +Y up. Nothing is moved to look better, with the one exception under "Samplers" below, which the file states.
+
+| Group in the file | What is drawn |
 |---|---|
-| `result.sampleCount` | Positions on walls that were compared |
-| `result.agreeingCount` | How many of them lie within 10 cm of the room model |
-| `result.ignoredSampleCount` | Positions that were left out because they were on a floor, a ceiling, or a sloped surface |
-| `result.verdict` | `aligned`: the room model and the positions line up. `suspect`: too few positions lie on the room model. `insufficientData`: too few walls were seen, or the check could not run |
-| `notChecked` | Only present when the check did not run, with the reason (`frameNotHeld`, `simulatedCapture`) |
-| `userOverride` | `true` when the verdict was `suspect` and the user chose "Continue Anyway" |
-| `acknowledgedUnchecked` | `true` when the check could not be made and the user chose "Continue" |
+| `Structure` | Walls and floor as flat rectangles. Walls are see-through, so the inside can be seen from outside. Doors and windows with frame, leaf, and glass. Plain openings as thin see-through panels. |
+| `Furniture` | The objects of the scan as boxes of their size. |
+| `Samplers` | Each sampler: a small red ball at the recorded position, and a model of the device. |
+| `Vents` | Each vent as a plate at its recorded pose and size, colored by type. |
+| `ReferencePoints` | Balls at the recorded positions. |
+| `Measurements` | A thin rod between the two recorded ends. |
 
-In `manifest.json` every room has `alignmentVerdict` (`aligned`, `suspect`, `insufficientData`, or `null` when the room has no `scan-alignment.json`), `alignmentUserOverride`, and `alignmentAcknowledgedUnchecked`.
+Airflow and photos are not in the file.
 
-**A `suspect` verdict with `userOverride` `true` means positions in that room may not line up with the room model.** The positions are still correct relative to each other, so distances between samplers and vents can be used. Distances to walls and doors, and everything shown on top of the room model, should not be trusted for that room.
+**What is measured and what is an illustration.** Positions and vent sizes are measured. The shapes of samplers and furniture are illustrations, and so are the poles under raised samplers. The file says this in its `doc` text and on the parts themselves.
 
-The export screen shows a warning (not a failure) for a scanned room without the file ("Scan alignment not recorded", rooms scanned before the check existed) and for a room whose suspect verdict was overridden ("Scan alignment overridden").
+**Samplers.** The model is drawn at true scale from the parts the app knows of the device, with simplified shapes. It stands where the 3D review of the app draws it, by the same rule: with its air intake at the recorded position, or, when it would then reach into the table or floor under it, standing on that surface. The recorded position itself is never changed, and the red ball shows it. A sampler that stands on a tripod gets a thin pole down to what is under it. A sampler of a type the app has no model of gets a plain orange ball.
 
+**Doors and windows.** They are drawn as the 3D review draws them: a closed door closed, an open door with its leaf swung open by 80 degrees, a partly open one by 30, an open window with its pane tilted by 35 degrees, a partly open one by 12. A state that is not known is drawn closed. Which edge is the hinge and which way a door swings are guesses.
+
+**Text in the file.** Names of parts are made by the app ("Sampler_1", "Vent_2"). What a user typed, such as the ID of a sampler, is in `displayName` and in the attributes, never in a name.
+
+Attributes are written as `custom string indoorAirMapper:<name>`:
+
+| On | Attributes |
+|---|---|
+| A sampler | `samplerID`, `samplerType`, `positionIs` ("recorded"), `modelIs`, `stance` (`standingOnSurface`, `onStand`, `free`), `standsOn`, `facingIs`, `markedHeightAboveFloorMeters`, `drawnIntakeHeightAboveFloorMeters` |
+| The pole of a sampler | `poleIs` ("illustration, not recorded") |
+| A vent | `ventID`, `type`, `detectionMethod`, `sizeIs` ("recorded", or "stand-in, no size was recorded" for a vent without a size, which is drawn 0.30 m wide) |
+| A door or window | `kind`, `surfaceID`, `widthMeters`, `heightMeters`, `state`, `stateIs`, `leafAngleDegrees` or `paneTiltDegrees`, `hingeAndSwingAre` |
+| A wall, floor, or opening | `kind`, `widthMeters`, `heightMeters` |
+| A piece of furniture | `category` |
+| A reference point | `label` |
+| A measurement | `distanceMeters`, `label` |
+
+The file as a whole has `customLayerData` with `creator`, `appVersion`, `exportedAt`, `roomID`, `roomName`, `coordinateUnits`, `coordinateSystem`, `roomSource`, and `samplerAndFurnitureShapes`.
+
+The file passes Apple's checker, also its check for AR (`usdchecker --arkit`).

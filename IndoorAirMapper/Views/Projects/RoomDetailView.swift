@@ -25,8 +25,8 @@ struct RoomDetailView: View {
     @State private var errorMessage: String?
     /// Task 10: true when the room was scanned but its room.usdz is not on disk.
     @State private var isModelFileMissing = false
-    /// Task 10: the scan was checked by an older rule, and the position is not confirmed yet.
-    @State private var needsOlderCheck = false
+    /// Task 10: what the verdict of today says about a scan of an older rule, nil for nothing.
+    @State private var olderScanNote: String?
     /// Task 10: true while "Annotate in AR" gets the session ready, so a second tap does nothing.
     @State private var isPreparingToPlace = false
     /// Task 10: what the AR session note of the room screen needs from the room record.
@@ -43,7 +43,7 @@ struct RoomDetailView: View {
             if let current = values {
                 RoomMetadataFields(values: Binding.pending($values, current: current))
             }
-            RoomChangesSection(projectID: projectID, roomID: roomID, revision: changesRevision) { target, value in
+            RoomChangesSection(projectID: projectID, roomID: roomID, revision: changesRevision, doorState: values?.doorState, windowState: values?.windowState) { target, value in
                 values?.apply(roomWideValue: value, for: target)
             }
         }
@@ -101,7 +101,8 @@ struct RoomDetailView: View {
                 geometrySource: scanState.source,
                 sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
                 frameMessage: environment.arSessionManager.frameMessage,
-                showsOlderCheckNote: needsOlderCheck && !environment.arSessionManager.hasPassedPositionCheck,
+                olderScanNote: environment.arSessionManager.hasPassedPositionCheck
+                    && environment.arSessionManager.activeRoomID == roomID ? nil : olderScanNote,
                 onEndSession: { RoomSessionController(environment: environment).handle(.endSessionTapped, roomID: roomID) }
             )
             Button("Scan Room", systemImage: "camera.viewfinder") { open(.scan) }
@@ -136,12 +137,6 @@ struct RoomDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityIdentifier("room.duplicateSamplerID")
-            }
-            if !RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID) {
-                Text(RoomActionsPolicy.useReviewNote)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("room.useReviewNote")
             }
         }
         .font(.headline)
@@ -182,7 +177,7 @@ struct RoomDetailView: View {
                 hasModelFile: await store.artifactURL(.usdz, projectID: projectID, roomID: roomID) != nil,
                 storeKeepsFiles: await store.roomDirectoryURL(projectID: projectID, roomID: roomID) != nil
             )
-            needsOlderCheck = await RoomSessionController(environment: environment).needsOlderCheck(projectID: projectID, roomID: roomID)
+            olderScanNote = await RoomSessionController(environment: environment).olderScanNote(projectID: projectID, roomID: roomID)
         } catch {
             errorMessage = error.localizedDescription
         }

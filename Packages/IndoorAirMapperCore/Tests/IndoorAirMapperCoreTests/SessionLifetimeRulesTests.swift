@@ -65,8 +65,7 @@ final class SessionLifetimeRulesTests: XCTestCase {
     func testNoteForAScannedRoomWithoutASession() {
         XCTAssertEqual(
             SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: false),
-            "AR placement was available right after the scan. You can still edit annotations and type positions in Review in 3D. "
-                + "To place in AR again, scan the room as a new room."
+            "To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."
         )
     }
 
@@ -84,6 +83,15 @@ final class SessionLifetimeRulesTests: XCTestCase {
             SessionLifetimeRules.roomNote(scanStatus: .notScanned, geometrySource: nil, sessionHoldsThisRoom: true),
             SessionLifetimeRules.sessionActiveNote
         )
+    }
+
+    /// The room screen shows ONE note about a room whose session ended (Task 12b), and the
+    /// owner's rule: what is not available is not offered.
+    func testTheRoomScreenHasOneEndedNoteWithoutTechnicalWords() {
+        let note = SessionLifetimeRules.sessionEndedNote
+        for word in ["tracking", "limited", "frame", "\u{2014}"] {
+            XCTAssertFalse(note.lowercased().contains(word), word)
+        }
     }
 
     func testTexts() {

@@ -175,6 +175,12 @@ struct ReviewAirflowPanel: View {
             case .shown, .off, .failed:
                 EmptyView()
             }
+            // Task 30: the airflow model has no half open passage.
+            if model.openings.hasPartlyOpen {
+                Text(OpeningStateText.partlyOpenAirflowNote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("review.airflowPartlyOpenNote")
+            }
         }
     }
 }

@@ -68,7 +68,7 @@ struct HVACPlacementForm: View {
                     let pending = binding.wrappedValue
                     HVACPlacementFieldsSection(
                         type: pending.type,
-                        dischargePattern: binding.dischargePattern,
+                        direction: binding.direction,
                         notes: binding.notes,
                         identifierPrefix: "annotate.hvac",
                         footerNote: pending.placement.surfaceNormal == nil ? ManualHVACPlacement.normalNotMeasuredNote : nil
@@ -164,7 +164,6 @@ struct PhotoForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                FormRefusalSection(text: model.formRefusal, onAimAgain: model.aimAgain)
                 if let current = model.pendingPhoto {
                     let binding = Binding.pending($model.pendingPhoto, current: current)
                     Section {

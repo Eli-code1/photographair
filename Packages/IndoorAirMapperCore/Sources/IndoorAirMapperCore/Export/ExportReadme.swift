@@ -12,11 +12,35 @@ enum ExportReadme {
         Units are meters.
         """
 
+    /// No line of the README is longer than this.
+    static let lineWidth = 90
+
+    /// Breaks every line of `text` that is longer than `width` at a space. All lines start at
+    /// the left edge. Empty lines stay empty. A word longer than `width` stays whole.
+    static func wrapped(_ text: String, width: Int = lineWidth) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            var lines: [String] = []
+            var current = ""
+            for word in line.split(separator: " ") {
+                if current.isEmpty {
+                    current = String(word)
+                } else if current.count + 1 + word.count <= width {
+                    current += " " + word
+                } else {
+                    lines.append(current)
+                    current = String(word)
+                }
+            }
+            lines.append(current)
+            return lines.joined(separator: "\n")
+        }.joined(separator: "\n")
+    }
+
     static func text(projectName: String, appVersion: String, exportedAt: Date) -> String {
         let date = ISO8601DateFormatter().string(from: exportedAt)
-        let accuracySection = ScanAccuracyNotes.exportReadmeSection()
-            .replacingOccurrences(of: "Position accuracy\n\n", with: "")
-            .replacingOccurrences(of: "\n", with: "\n    ")
+        let accuracySection = wrapped(
+            ScanAccuracyNotes.exportReadmeSection().replacingOccurrences(of: "Position accuracy\n\n", with: "")
+        )
         let title = "\(AppIdentity.name) export"
         return """
             \(title)
@@ -45,16 +69,24 @@ enum ExportReadme {
                                   the result of the scan alignment check (see SCAN ALIGNMENT).
                                   Rooms the project lists but whose data was missing are listed under
                                   skippedRooms with the reason.
-            project.json          Project name, site, investigator, date, notes, and the list of rooms.
-            rooms/<room>/         One folder per room, named from the room name (for example room-214).
-              room.json           Room details entered by the user: number, building, floor, occupancy,
-                                  activity, door, window, and HVAC operating state, scan status, and
-                                  the room's ID.
+            project.json          Project name, site, investigator, date, notes, and the list of
+                                  rooms.
+            rooms/<room>/         One folder per room, named from the room name (for example
+                                  room-214).
+              room.json           Room details entered by the user: number, building, floor,
+                                  occupancy, activity, door, window, and HVAC operating state, scan
+                                  status, and the room's ID.
               annotations.json    Air samplers, HVAC features, photos, measurements, and reference
                                   points, each with its position, transform, and provenance. Each
                                   sampler also has derivedMetrics (distances to vents, walls, and
                                   doors, height above the floor). A null metric means it could not be
                                   computed from the data available, never zero.
+                                  referencePhotoPath of an HVAC feature is the picture of the vent
+                                  that the app kept when the vent was confirmed. The path is
+                                  relative to the room folder, for example photos/001.heic. It is
+                                  null when no picture was kept.
+                                  openings lists the doors and windows the user named or drew
+                                  another way (see DOOR AND WINDOW STATES).
               samplers.csv        One row per sampler: room_id, sampler_id, sampler_type, x_m, y_m,
                                   z_m, height_above_floor_m, notes.
                                   height_above_floor_m is the height of the sampler's marked
@@ -67,6 +99,10 @@ enum ExportReadme {
               airflow.json        Airflow settings and, when one was generated, the Estimated Air
                                   Movement (arrow directions and streamline paths). "estimate" is null
                                   when none was generated.
+              opening-states.csv  The states of doors and windows and every change of them, one
+                                  row per change (see DOOR AND WINDOW STATES).
+              opening-states.json The same changes, plus the state of every door and window at
+                                  export time.
               room.usdz           3D model of the room from the RoomPlan scan. Missing for rooms that
                                   were not scanned with RoomPlan (manifest.json says hasUSDZ false).
               room-geometry.json  Walls, doors, windows, openings, floor, and furniture as boxes and
@@ -107,7 +143,8 @@ enum ExportReadme {
                                       not run, so nothing can be said.
               notChecked              Present when the check did not run, with the reason.
               userOverride            true when the verdict was suspect and the user chose to go on.
-              acknowledgedUnchecked   true when the check could not be made and the user chose to go on.
+              acknowledgedUnchecked   true when the check could not be made and the user chose to
+                                      go on.
 
             manifest.json repeats the result for every room:
               alignmentVerdict                aligned, suspect, insufficientData, or null when the
@@ -115,6 +152,16 @@ enum ExportReadme {
                                               the check existed, and demonstration data).
               alignmentUserOverride           as userOverride above.
               alignmentAcknowledgedUnchecked  as acknowledgedUnchecked above.
+              alignmentRuleVersion            the version of the rule that gave alignmentVerdict.
+                                              1 for scans that do not say. null without the file.
+              alignmentVerdictByCurrentRule   what the numbers of the scan are worth by the rule
+                                              of the app that made this export. Never better than
+                                              alignmentVerdict. "suspect" where the scan said
+                                              "aligned" means its own numbers speak against it.
+                                              "insufficientData" where the scan said "aligned"
+                                              means it was judged by an older rule and cannot be
+                                              judged by this one. Trust this field, not the first.
+              alignmentCurrentRuleVersion     the version of the rule that gave that verdict.
 
             A suspect verdict with user override means positions in that room may not line up with
             the room model. The positions are still correct relative to each other. Distances
@@ -135,7 +182,8 @@ enum ExportReadme {
             estimated information are never mixed up.
 
             placementMethod        How the position was found.
-              lidarRaycast         Measured by aiming at a surface with the iPad LiDAR during the scan.
+              lidarRaycast         Measured by aiming at a surface with the iPad LiDAR during the
+                                   scan.
               visionProjection     Found in the camera image and projected onto the scanned surface.
               manualEntry          Typed in by the user.
               roomModelTap         Placed on the room model: tapped on the saved 3D room model after
@@ -164,9 +212,10 @@ enum ExportReadme {
             typeSuggestion         For HVAC features found automatically: the vent type the app
                                    suggested when the feature was confirmed, or null when no
                                    suggestion was shown.
-                                   The type was suggested by software and confirmed or changed by a person.
-                                   The suggestion is not a measurement. suggestedType and likelihood (likelyVent, unsure,
-                                   unlikelyVent) are what the software proposed; confidence is
+                                   The type was suggested by software and confirmed or changed by
+                                   a person. The suggestion is not a measurement. suggestedType
+                                   and likelihood (likelyVent, unsure, unlikelyVent) are what the
+                                   software proposed; confidence is
                                    low, medium, or high, never a probability; source is rules
                                    (built-in rules) or appleIntelligence (the Apple Intelligence
                                    model on the iPad); acceptedByUser is true when the person kept

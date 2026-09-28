@@ -34,9 +34,8 @@ public enum SessionLifetimeRules {
     public static let sessionActiveNote = "AR session active for this room. "
         + "You can place samplers and vents in AR until you leave this room."
 
-    public static let sessionEndedNote = "AR placement was available right after the scan. "
-        + "You can still edit annotations and type positions in Review in 3D. "
-        + "To place in AR again, scan the room as a new room."
+    /// The one note of the room screen for a scanned room whose session has ended.
+    public static let sessionEndedNote = "To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."
 
     public static let placeNowNote = "Place samplers and vents now, while the AR session for this room is active."
 

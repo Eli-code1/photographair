@@ -36,4 +36,21 @@ final class OpeningPassageTests: XCTestCase {
             return XCTFail("a closed door stops air")
         }
     }
+
+    func testAPartlyOpenWindowLetsAirThroughLikeAnOpenOne() throws {
+        let partly = try XCTUnwrap(AirflowSpace(geometry: try currentGeometry(windows: .partiallyOpen)))
+        guard case .leftRoom = partly.trace(from: throughEastWindow.0, to: throughEastWindow.1) else {
+            return XCTFail("a partly open window lets air out")
+        }
+    }
+
+    func testTheAirflowNoteShowsOnlyWhenSomethingIsPartlyOpen() throws {
+        let geometry = try OpeningTestRooms.classroom()
+        func openings(_ room: RoomRecord) -> RoomOpenings {
+            RoomOpenings(room: room, geometry: geometry, annotations: RoomAnnotations(roomID: room.id), log: OpeningStateLog(roomID: room.id))
+        }
+        XCTAssertTrue(openings(OpeningTestRooms.room(windows: .partiallyOpen)).hasPartlyOpen)
+        XCTAssertFalse(openings(OpeningTestRooms.room(doors: .open, windows: .open)).hasPartlyOpen)
+        XCTAssertEqual(OpeningStateText.partlyOpenAirflowNote, "Partly open doors and windows are drawn as open in this estimate.")
+    }
 }

@@ -11,7 +11,7 @@ import RealityKit
 /// 2. Add `root` to an `AnchorEntity(world: .zero)` of the ARView's scene: candidate positions are
 ///    in the world frame of the scan, which the session holds while placing is allowed.
 /// 3. On a tap, pass the hit entity to `select(tapped:)`; show the bar for `highlightedRow`.
-/// 4. Confirm with `confirm(type:dischargePattern:)`, reject with `reject()`.
+/// 4. Confirm with `confirm(type:direction:)`, reject with `reject()`.
 /// 5. Call `load()` again when `environment.hvacPipeline.stableCandidates` changes.
 /// 6. Call `refreshVisibility()` whenever the session's frame state may have changed (the AR
 ///    screen already polls it); the outlines are hidden while `showsWorldAnchoredContent` is false.
@@ -70,9 +70,9 @@ final class HVACCandidateAROverlayModel {
         return true
     }
 
-    func confirm(type: HVACType, dischargePattern: DischargePattern) async -> Bool {
+    func confirm(type: HVACType, direction: VentDirectionStoredValues) async -> Bool {
         guard let row = highlightedRow else { return false }
-        let saved = await review.confirm(row, type: type, dischargePattern: dischargePattern)
+        let saved = await review.confirm(row, type: type, direction: direction)
         if saved { highlightedID = nil }
         rebuild()
         return saved

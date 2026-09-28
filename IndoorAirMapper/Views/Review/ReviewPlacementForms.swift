@@ -45,8 +45,19 @@ private struct ReviewSamplerPlacementForm: View {
 
 private struct ReviewHVACPlacementForm: View {
     let model: RoomReviewModel
-    @State private var dischargePattern: DischargePattern = .unknown
+    @State private var direction: VentDirectionForm
     @State private var notes = ""
+    private let landmarks: [VentDialLandmark]
+
+    /// Framed by the pose the vent will be saved with, on the surface of the room model it was placed on.
+    init(model: RoomReviewModel) {
+        self.model = model
+        let placement = model.placementSession?.placement
+        let transform = (try? placement?.transform()) ?? .identity
+        let form = VentDirectionForm.newPlacement(transform: transform, normal: placement?.normal)
+        _direction = State(initialValue: form)
+        landmarks = VentDialLandmarks.landmarks(ventPosition: transform.position, frame: form.frame, geometry: model.geometry)
+    }
 
     private var type: HVACType {
         if case .hvac(let type) = model.placementSession?.goal { return type }
@@ -55,7 +66,7 @@ private struct ReviewHVACPlacementForm: View {
 
     var body: some View {
         ReviewPlacementFormShell(model: model, title: "Place HVAC Feature", saveIdentifier: "review.place.hvac.save", canSave: true) {
-            HVACPlacementFieldsSection(type: type, dischargePattern: $dischargePattern, notes: $notes, identifierPrefix: "review.place.hvac")
+            HVACPlacementFieldsSection(type: type, direction: $direction, landmarks: landmarks, notes: $notes, identifierPrefix: "review.place.hvac")
             Section {
                 Text(ManualHVACPlacement.sizeNotMeasuredNote + " You can set the size later in Edit.")
                     .foregroundStyle(.secondary)
@@ -63,7 +74,7 @@ private struct ReviewHVACPlacementForm: View {
                 Text("Size")
             }
         } save: {
-            await model.saveNewHVAC(dischargePattern: dischargePattern, notes: notes)
+            await model.saveNewHVAC(direction: direction.storedValues, notes: notes)
         }
     }
 }

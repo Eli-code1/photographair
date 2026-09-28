@@ -222,7 +222,7 @@ check):
 ## What the checks cannot see
 
 `ScanAlignmentCheck` is used for the check of a scan and for the position check. Rule of
-version 2: more than half of the wall samples lie within 10 cm of a wall that faces the way
+version 2 (for a scan; a position check compares with the scan, see below): more than half of the wall samples lie within 10 cm of a wall that faces the way
 the sample faces, of all together and of every direction of walls, the median distance is at
 most 15 cm, walls of two directions at least 45 degrees apart were seen, and the floor is
 within 5 cm of its height. It cannot see:
@@ -247,32 +247,68 @@ after the app changed the frame itself (1 s and 5 frames after a run of the conf
 the monitor read more than 0.1 s apart. The position check is the first line.
 
 A result that was judged by an older rule is never made better by a new one, but it can be
-made worse: `ScanAlignmentCheck.verdictToday(of:)`. A scan that was called aligned by an older
-rule asks for the position check once before anything is placed
-(`ScanRules.needsPositionCheckBeforePlacing`), and the room screen says "This scan was checked
-with an older version. Check the position before placing anything." The stored file stays as
-it is.
+made worse: `ScanAlignmentCheck.verdictToday(of:)`. The room screen and the export go by the
+verdict of today. The room screen says what it is worth whether or not the AR session holds
+the room (`ScanRules.olderScanNote`). The export writes both verdicts and both rule versions
+(docs/EXPORT-FORMAT.md). A scan that was called aligned by an older rule asks for the position
+check once before anything is placed (`ScanRules.needsPositionCheckBeforePlacing`). The stored
+file stays as it is.
+
+The position check does not use the fixed rule when the scan has numbers of its own. Its
+question is "is the frame still the one of the scan", so it passes with 0.8 times the share
+that the scan's own check found and with the median of the scan plus 5 cm
+(`ScanAlignmentRule.forThePositionCheck`). It never asks more than the fixed rule: the share
+is at most one half, the median limit at least 15 cm. A room with many things that are not in the room
+model has a low share in its scan and the same low share in every position check. A frame
+that is off has next to none.
+
+Shares are counted by weight. During a long scan samples are thinned, and each kept sample
+stands for the number that were taken (`ScanAlignmentSample.weight`). Samples on upright
+surfaces that face no wall of the room model (corners, chair backs, people) are not wall
+samples. Only when they are more than half of what stands upright is the scan suspect: then
+the room is seen at an angle to its model.
 
 ## Putting the frame back
 
-Refusing is not the end. When a position check finds that the frame is off, and the live samples
-show the floor and walls of at least two directions, the app works out the turn about the
-vertical axis and the shift that bring the samples onto the saved room model
-(`FrameCorrectionEstimator` in the package), moves the world origin by it
-(`ARSessionManager.putFrameBack`, the only place besides the monitor that calls
-`setWorldOrigin`), and starts the check over with fresh samples. **Only a check that passes
-afterwards verifies the frame.** The marker is removed and set anew on the origin that was put
-in place, because the old one marked the place that turned out to be wrong.
+**This is switched off** (`FrameCorrectionFeature`, launch argument `-putFrameBack` switches it
+on). It stays off until the walk test has shown on the device that a correction with a turn
+lands where it should. While it is off, a position check that finds the frame off says what
+it found, the user is told, and nothing moves the frame but the marker.
 
-Limits (`FrameCorrectionConstants`): nothing is attempted beyond 0.75 m or 20 degrees, with
-fewer than 40 wall samples, with walls of one direction only, or when fewer than 80 percent of
-the samples lie within 5 cm of their walls after the fit (of all together and of every
-direction). Samples on furniture of the room model are left out. At most 2 corrections per
-attempt. An attempt counts toward the limit of 3 only when it could neither pass nor be
-corrected.
+When it is on: a position check that finds the frame off works out the turn about the vertical
+axis and the shift that bring the live samples onto the saved room model
+(`FrameCorrectionEstimator` in the package) and moves the world origin by it
+(`ARSessionManager.putFrameBack`). That is a proposal. It is checked with evidence that the
+estimate did not have:
 
-What this cannot do: a frame that is off by more than the limits, and the cases that the check
-cannot see either (next section).
+- the strict rule of the estimate (`ScanAlignmentRule.afterACorrection`: 80 percent within
+  5 cm, of all wall samples and of every direction),
+- and only samples from views that are turned at least 30 degrees away from every view the
+  estimate used. Until there are such samples the screen asks to turn and look at the walls on
+  another side of the room.
+
+When that check does not pass within 10 seconds, or the attempt ends in any other way, **the
+correction is taken back** (`ARSessionManager.takeFrameCorrectionBack`) and that is recorded.
+One correction per attempt. What goes into `setWorldOrigin` comes from `WorldOriginChange` in
+the package, for the correction, for taking it back, and for the monitor.
+
+The height is corrected only from the floor itself: the lowest group of level samples in view,
+at least 20 of them, and by 20 cm at most. ARKit keeps gravity and the height well, so a floor
+that seems to lie a table's height off is a table. Otherwise nothing is corrected and the
+screen asks to point the iPad at the floor.
+
+Other limits (`FrameCorrectionConstants`): nothing is attempted beyond 0.75 m or 20 degrees,
+with fewer than 40 wall samples, or with walls of one direction only. Samples on furniture of
+the room model are left out.
+
+The marker is removed when the origin is moved, and set anew 0.2 seconds later on the origin
+as it is then. Two cases in that window, both of which leave the frame unverified and confirm
+nothing: a run of the configuration reports "no marker", so the state is `lost`. And after an
+interruption the marker is set on whatever origin ARKit comes back with.
+
+Samples are taken only from camera frames that were captured after the app last moved the
+world origin (`isFromAfterTheLastOriginChange`). The origin changes at once, the frame at hand
+can lag by one.
 
 ## During a capture
 

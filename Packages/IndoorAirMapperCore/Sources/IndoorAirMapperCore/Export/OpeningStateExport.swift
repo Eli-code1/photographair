@@ -85,6 +85,7 @@ enum OpeningStateExport {
         window that cannot be opened), or unknown. A door or window without its own state follows
         the room's answer for all doors or all windows in room.json, and a door without either
         starts from what the room scan saw. Every change of a state is kept, never overwritten.
+        The Estimated Air Movement treats a partly open door or window as open.
 
         rooms/<room>/
           opening-states.csv  One row per entry of the change log, in the order the entries were
@@ -107,6 +108,19 @@ enum OpeningStateExport {
         occurred_at    When the change happened. It can be earlier than recorded_at when the
                        user added a change afterwards.
         source         user (set in the app) or scan (from the room scan).
-        The current state of a target is its last entry by occurred_at that no correction replaced.
+        The current state of a target is its last entry by occurred_at that no correction
+        replaced.
+
+        annotations.json lists under openings the doors and windows that the user named or drew
+        another way. The list is left out when there are none.
+          surfaceID      The id of the door or window in room-geometry.json.
+          name           The name the user gave. Left out when the user gave none.
+          hingeFlipped   true when the user moved the hinge to the other edge. Left out
+                         otherwise.
+          swingFlipped   true when the user turned the swing to the other side. Left out
+                         otherwise.
+        The room scan does not record where the hinge of a door is or which way the door swings.
+        The app draws a guess. hingeFlipped and swingFlipped are the user's choice for the
+        drawing. They are not a measurement.
         """
 }

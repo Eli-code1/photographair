@@ -40,6 +40,17 @@ struct RoomSessionController {
         )
     }
 
+    /// What the room screen says about a scan that was called aligned by a rule that is no
+    /// longer trusted, nil for nothing. It goes by the verdict of today, and it is shown
+    /// whether or not the AR session holds the room.
+    func olderScanNote(projectID: UUID, roomID: UUID) async -> String? {
+        let document = await gate.storedDocument(projectID: projectID, roomID: roomID)
+        return ScanRules.olderScanNote(
+            for: document,
+            positionWasConfirmedInThisSession: holdsSession(of: roomID) && sessionManager.hasPassedPositionCheck
+        )
+    }
+
     func holdsSession(of roomID: UUID) -> Bool {
         sessionManager.activeRoomID == roomID
     }

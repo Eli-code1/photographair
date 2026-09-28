@@ -26,8 +26,8 @@ public struct HVACCandidateTracker: Sendable {
         /// Zero while no observation had a usable direction.
         ///
         /// An observation without a direction says nothing about how it is turned. Its sizes are
-        /// added as they came, also to a candidate that has a direction. The estimator gives
-        /// every observation a direction, so this only happens to observations built by hand.
+        /// added as they came, also to a candidate that has a direction. The estimator leaves the
+        /// direction out when the top and the bottom edge of the corners cancel each other: rare, but real.
         var widthDirectionSum: SIMD3<Float>
         /// Only the most recent `spreadWindowSize` centers, used solely for `positionSpread`.
         /// This bounds memory and per-ingest cost for a candidate seen thousands of times; it

@@ -177,36 +177,63 @@ enum PlacementPrinciples {
     }
 
     // 5
+    /// Without names or states: a plain door distance and a window treated as closed.
     static func doorsAndWindows(nearestDoorMeters: Double?, nearestWindowMeters: Double?, _ g: PlacementGuidance, text: Bool = true) -> PlacementPrincipleCheck {
-        guard nearestDoorMeters != nil || nearestWindowMeters != nil else {
+        doorsAndWindows(
+            nearestDoor: nearestDoorMeters.map { PlacementOpeningDistance(name: nil, meters: $0, isOpen: nil) },
+            nearestOpenWindow: nil,
+            nearestClosedWindow: nearestWindowMeters.map { PlacementOpeningDistance(name: nil, meters: $0, isOpen: nil) },
+            g, text: text
+        )
+    }
+
+    /// A door counts whatever its state, because doors get opened. A window that is open or partly open counts like
+    /// a door with its own numbers; a closed window, or one nobody marked, is only a weakness when close.
+    static func doorsAndWindows(
+        nearestDoor: PlacementOpeningDistance?, nearestOpenWindow: PlacementOpeningDistance?, nearestClosedWindow: PlacementOpeningDistance?,
+        _ g: PlacementGuidance, text: Bool = true
+    ) -> PlacementPrincipleCheck {
+        guard nearestDoor != nil || nearestOpenWindow != nil || nearestClosedWindow != nil else {
             return .init(text, .doorsAndWindows, .notKnown, meters: nil, sentence: "No doors or windows were found in the scan, so drafts from them were not considered.", credit: 0)
         }
         var mark = PlacementPrincipleMark.fits
         var sentences: [String] = []
         func add(_ sentence: @autoclosure () -> String) { if text { sentences.append(sentence()) } }
-        if let door = nearestDoorMeters {
-            if door < g.doorNotSuggestedWithinMeters {
-                mark = .notSuggested
-                add("The nearest door or opening is \(format(door)) m away, closer than \(format(g.doorNotSuggestedWithinMeters)) m.")
-            } else if door < g.doorPreferredFromMeters {
-                mark = .weak
-                add("The nearest door or opening is \(format(door)) m away, less than the preferred \(format(g.doorPreferredFromMeters)) m.")
+        func worsen(to worse: PlacementPrincipleMark) {
+            if worse == .notSuggested || (worse == .weak && mark == .fits) { mark = worse }
+        }
+        func likeADoor(_ opening: PlacementOpeningDistance, notSuggestedWithin: Double, preferredFrom: Double, fallback: String) {
+            let subject = opening.describedDistance(fallback: fallback)
+            if opening.meters < notSuggestedWithin {
+                worsen(to: .notSuggested)
+                add("It is \(subject), closer than \(format(notSuggestedWithin)) m.")
+            } else if opening.meters < preferredFrom {
+                worsen(to: .weak)
+                add("It is \(subject), less than the preferred \(format(preferredFrom)) m.")
             } else {
-                add("The nearest door or opening is \(format(door)) m away.")
+                add("It is \(subject).")
             }
         }
-        if let window = nearestWindowMeters {
-            if window < g.windowPreferredFromMeters {
-                if mark == .fits { mark = .weak }
-                add("The nearest window is \(format(window)) m away, less than the preferred \(format(g.windowPreferredFromMeters)) m. Keep it closed while sampling.")
+        if let door = nearestDoor {
+            likeADoor(door, notSuggestedWithin: g.doorNotSuggestedWithinMeters, preferredFrom: g.doorPreferredFromMeters, fallback: "the nearest door or opening")
+        }
+        if let window = nearestOpenWindow {
+            likeADoor(window, notSuggestedWithin: g.openWindowNotSuggestedWithinMeters, preferredFrom: g.openWindowPreferredFromMeters, fallback: "the nearest open window")
+        }
+        if let window = nearestClosedWindow {
+            let subject = window.describedDistance(fallback: "the nearest window")
+            if window.meters < g.windowPreferredFromMeters {
+                worsen(to: .weak)
+                add("It is \(subject), less than the preferred \(format(g.windowPreferredFromMeters)) m. Keep it closed while sampling.")
             } else {
-                add("The nearest window is \(format(window)) m away.")
+                add("It is \(subject).")
             }
         }
-        let measured = [nearestDoorMeters, nearestWindowMeters].compactMap { $0 }.min()
+        let all = [nearestDoor, nearestOpenWindow, nearestClosedWindow].compactMap { $0 }
+        let nearestOne = all.min { $0.meters < $1.meters }
         let credit: Double = mark == .fits ? 1 : (mark == .weak ? g.weakCredit : 0)
-        var phrase: String? { nearestDoorMeters.map { "\(format($0)) m from the nearest door" } ?? nearestWindowMeters.map { "\(format($0)) m from the nearest window" } }
-        return .init(text, .doorsAndWindows, mark, meters: measured, sentence: sentences.joined(separator: " "), credit: credit, phrase: mark == .fits ? phrase : nil)
+        var phrase: String? { nearestOne.map { "\(format($0.meters)) m from \($0.name ?? ($0 == nearestDoor ? "the nearest door" : "the nearest window"))" } }
+        return .init(text, .doorsAndWindows, mark, meters: nearestOne?.meters, sentence: sentences.joined(separator: " "), credit: credit, phrase: mark == .fits ? phrase : nil)
     }
 
     // 6
@@ -279,5 +306,24 @@ enum PlacementPrinciples {
         }
         return .init(text, .central, .fits, meters: d, sentence: "It is \(format(d)) m from the middle of the floor.",
                      credit: min(max(1 - d / radius, 0), 1), phrase: "\(format(d)) m from the middle of the floor")
+    }
+}
+
+/// Distance from a spot to a door or window, with the name and state the placement read from the current geometry.
+struct PlacementOpeningDistance: Equatable, Sendable {
+    var name: String?
+    var meters: Double
+    /// true: open or partly open. false: closed or does not open. nil: nobody said.
+    var isOpen: Bool?
+
+    /// "1.4 m from Window 2, which is open", or "1.4 m away from the nearest window" without a name.
+    func describedDistance(fallback: String) -> String {
+        let distance = PlacementGuidanceText.meters(meters)
+        guard let name else { return "\(distance) m from \(fallback)" }
+        switch isOpen {
+        case true?: return "\(distance) m from \(name), which is open"
+        case false?: return "\(distance) m from \(name), which is closed"
+        case nil: return "\(distance) m from \(name), which nobody has marked open or closed"
+        }
     }
 }

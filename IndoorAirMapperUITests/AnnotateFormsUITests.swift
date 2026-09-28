@@ -226,10 +226,12 @@ final class AnnotateFormsUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
     }
 
+    /// Waits for the confirmation with this text in one query: it goes away by itself after
+    /// 2 s, so reading its label in a second step can find it already gone.
     private func assertSavedConfirmation(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
-        let confirmation = element("annotate.savedConfirmation")
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 5), "no saved confirmation", file: file, line: line)
-        XCTAssertTrue(confirmation.label.contains(text), confirmation.label, file: file, line: line)
+        let confirmation = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'annotate.savedConfirmation' AND label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5), "no saved confirmation with \(text)", file: file, line: line)
     }
 
     func testDoneButtonAutosaveNoteAndCounts() {
@@ -513,6 +515,17 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(count("hvac"), before)
     }
 
+    /// The frame is lost after Confirm was tapped and checked, before the vent is written:
+    /// the second check refuses, and nothing is stored.
+    func testCandidateConfirmRefusedWhenTheFrameIsLostDuringTheSave() {
+        let before = count("hvac")
+        openFirstCandidateConfirm()
+        element("harness.losesFrameDuringConfirm").tap()
+        element("hvacConfirm.saveButton").tap()
+        XCTAssertTrue(element("hvacConfirm.error").waitForExistence(timeout: 5), "no refusal in the confirm sheet")
+        XCTAssertEqual(count("hvac"), before)
+    }
+
     func testCandidateConfirmWritesWhileVerified() {
         let before = count("hvac")
         openFirstCandidateConfirm()
@@ -534,7 +547,17 @@ final class AnnotateFormsUITests: XCTestCase {
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type(existing.lowercased(), into: "annotate.sampler.samplerID")
         XCTAssertTrue(app.staticTexts["\(existing.lowercased()) is already used in this room. Give this sampler another ID."].waitForExistence(timeout: 5))
-        XCTAssertFalse(element("annotate.sampler.save").isEnabled)
+        saveScreenshot("duplicate-id-form")
+        // Checked on screen (duplicate-id-form.png): Save is drawn greyed out. XCUI reports
+        // `isEnabled` true for this toolbar button on iOS 26 anyway, so the test proves the
+        // disabled state by its effect: the tap stores nothing and never reaches the editor.
+        let save = element("annotate.sampler.save")
+        let before = count("samplers")
+        save.tap()
+        XCTAssertTrue(element("annotate.sampler.samplerID").waitForExistence(timeout: 3), "the form closed")
+        XCTAssertEqual(count("samplers"), before, "a second sampler with the same ID was saved")
+        // A tap on a really disabled button never reaches the editor, so no save error exists.
+        XCTAssertEqual(readout()["alert"], "none", "the tap reached the save")
     }
 
     // MARK: Opening and markers

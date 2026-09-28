@@ -93,7 +93,7 @@ extension DeviceSelfTest {
         if normal != nil {
             await measureVentSize(model: model)
         }
-        model.pendingHVAC?.dischargePattern = .downward
+        model.pendingHVAC?.direction.choose(.straightDown)
         try await Task.sleep(for: .seconds(Self.presentationSeconds))
         let saved = await model.saveHVAC()
         if saved { model.sheet = nil }

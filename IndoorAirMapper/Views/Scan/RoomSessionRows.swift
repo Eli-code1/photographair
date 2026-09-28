@@ -12,11 +12,18 @@ struct RoomSessionRows: View {
     let sessionHoldsThisRoom: Bool
     /// What to tell about the coordinate frame (`ARSessionManager.frameMessage`), nil for nothing.
     let frameMessage: String?
-    /// True when the scan was checked by an older rule and the position is not confirmed yet.
-    var showsOlderCheckNote = false
+    /// What the verdict of today says about a scan that was called fine by an older rule
+    /// (`ScanRules.olderScanNote`), nil for nothing. Shown whether or not the session holds
+    /// the room.
+    var olderScanNote: String?
     let onEndSession: () -> Void
 
     var body: some View {
+        if let olderScanNote {
+            Text(olderScanNote)
+                .font(.callout)
+                .accessibilityIdentifier("room.olderCheckNote")
+        }
         if let note = SessionLifetimeRules.roomNote(
             scanStatus: scanStatus,
             geometrySource: geometrySource,
@@ -27,11 +34,6 @@ struct RoomSessionRows: View {
                 .foregroundStyle(sessionHoldsThisRoom ? .primary : .secondary)
                 .accessibilityIdentifier(sessionHoldsThisRoom ? "room.sessionActiveNote" : "room.sessionEndedNote")
             if sessionHoldsThisRoom {
-                if showsOlderCheckNote, frameMessage == nil {
-                    Text(ScanRules.olderCheckNote)
-                        .font(.callout)
-                        .accessibilityIdentifier("room.olderCheckNote")
-                }
                 if let frameMessage {
                     Text(frameMessage)
                         .font(.callout)

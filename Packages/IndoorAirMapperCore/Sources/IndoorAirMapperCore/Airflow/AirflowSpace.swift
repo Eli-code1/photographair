@@ -26,6 +26,10 @@ struct AirflowBox: Sendable {
             }
             let first = (minimum[axis] - a[axis]) / direction[axis]
             let second = (maximum[axis] - a[axis]) / direction[axis]
+            // Strictly greater, so an exact tie keeps what was found first. A segment that enters through an
+            // edge or a corner meets two or three faces at the same fraction, and the face of the earlier axis
+            // is named: x before y before z. A segment that starts exactly on a face has fraction 0 there and
+            // counts as one that starts inside.
             if min(first, second) > near {
                 near = min(first, second)
                 nearAxis = axis

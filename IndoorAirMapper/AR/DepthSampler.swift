@@ -30,6 +30,11 @@ final class DepthSampler: ScanSampling {
         guard let frame = sessionManager.currentFrameWhileRunning else {
             return DepthSampleBatch(status: .notAllowed, samples: [])
         }
+        // A frame that was captured before the app last moved the world origin shows the room
+        // in the frame of before. The origin changes at once, the frame at hand can lag by one.
+        guard sessionManager.isFromAfterTheLastOriginChange(frameTime: frame.timestamp) else {
+            return DepthSampleBatch(status: .notAllowed, samples: [])
+        }
         let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
         guard sessionManager.isVerificationSamplingAllowed(tracking: tracking) else {
             return DepthSampleBatch(status: .notAllowed, samples: [])
@@ -50,7 +55,14 @@ final class DepthSampler: ScanSampling {
             ),
             cameraToWorld: frame.camera.transform
         )
-        return DepthSampleBatch(status: .sampled, samples: DepthSampling.samples(stencils, camera: camera))
+        // An ARKit camera looks along its local minus Z axis.
+        let backward = frame.camera.transform.columns.2
+        return DepthSampleBatch(
+            status: .sampled,
+            samples: DepthSampling.samples(stencils, camera: camera),
+            cameraForward: -SIMD3(backward.x, backward.y, backward.z),
+            frameTime: frame.timestamp
+        )
     }
 
     private static func stencils(depthMap: CVPixelBuffer, confidenceMap: CVPixelBuffer) -> [DepthStencil] {

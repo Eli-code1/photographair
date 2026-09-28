@@ -251,6 +251,12 @@ private struct HarnessFrameControls: View {
             button("harness.frameUnverified", "Unverified") { frameSource.state = .unverified }
             button("harness.frameGaveUp", "Gave Up") { frameSource.state = .gaveUp }
             button("harness.losesFrameOnNextHit", "Lose Next") { raycaster?.losesFrameOnNextHit = true }
+            button("harness.losesFrameDuringConfirm", "Lose In Confirm") {
+                model.debugHooks.duringCandidateConfirm = { [frameSource] in
+                    frameSource.state = .unverified
+                    await Task.yield()
+                }
+            }
             Text(readout)
                 .font(.system(size: 4).monospaced())
                 .accessibilityIdentifier("harness.readout")

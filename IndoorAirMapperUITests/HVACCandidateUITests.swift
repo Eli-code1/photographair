@@ -62,10 +62,10 @@ final class HVACCandidateUITests: XCTestCase {
         confirm.tap()
 
         XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Approximate discharge pattern"].exists, "asked only for supplies")
+        XCTAssertFalse(element("hvacConfirm.direction.current", in: app).exists, "asked only for supplies")
         app.buttons["Supply"].tap()
-        XCTAssertTrue(app.staticTexts["Approximate discharge pattern"].waitForExistence(timeout: 5))
-        app.buttons["Four-way"].tap()
+        XCTAssertTrue(element("hvacConfirm.direction.current", in: app).waitForExistence(timeout: 5))
+        element("hvacConfirm.direction.toAllSides", in: app).tap()
         attachScreenshot("hvac-confirm-supply", of: app)
         element("hvacConfirm.saveButton", in: app).tap()
 
@@ -88,7 +88,7 @@ final class HVACCandidateUITests: XCTestCase {
         attachScreenshot("hvac-review-empty", of: app)
 
         element("hvacReview.addFeatureButton", in: app).tap()
-        XCTAssertTrue(app.staticTexts["Use Annotate in AR to place a vent by hand."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["To place a vent by hand, use Review in 3D."].waitForExistence(timeout: 5))
         app.alerts.buttons["OK"].tap()
         XCTAssertFalse(app.navigationBars["HVAC Features"].waitForExistence(timeout: 2))
     }
@@ -129,6 +129,6 @@ final class HVACCandidateUITests: XCTestCase {
         let addMissed = element("hvacReview.addMissedFeatureButton", in: app)
         XCTAssertTrue(addMissed.waitForExistence(timeout: 5))
         addMissed.tap()
-        XCTAssertTrue(app.staticTexts["Use Annotate in AR to place a vent by hand."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["To place a vent by hand, use Review in 3D."].waitForExistence(timeout: 5))
     }
 }

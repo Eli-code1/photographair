@@ -20,6 +20,9 @@ public enum ZipArchiveError: Error, Equatable {
     case notAZipFile
     case truncated
     case checksumMismatch(path: String)
+    /// The header in front of the data of an entry says something else than the central
+    /// directory. Tools read one or the other, so they would not agree on what the entry is.
+    case headerMismatch(path: String)
     case unsupportedCompression(path: String)
     case entryNotFound(String)
 }

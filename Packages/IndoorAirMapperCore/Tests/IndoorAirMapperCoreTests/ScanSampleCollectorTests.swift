@@ -27,7 +27,7 @@ final class ScanSampleCollectorTests: XCTestCase {
         }
         let coverage = ScanCoverage.of(collector.samples)
         XCTAssertGreaterThanOrEqual(coverage.floorSampleCount, 28, "the floor was seen once and must not thin away")
-        XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture)
+        XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.keptMinimumFloorSamples)
     }
 
     func testABriefLookAtASecondSideIsKept() {
@@ -50,21 +50,20 @@ final class ScanSampleCollectorTests: XCTestCase {
         XCTAssertEqual(collector.samples.filter { ($0.normal ?? .zero).x < -0.9 }.count, 10)
     }
 
-    func testWhatIsSeenMostIsThinned() {
+    func testAllKindsAreThinnedAlike() {
+        // 60, 40, and 8 of 108 in every batch. The kept samples have the same shares, except
+        // that the floor keeps its minimum.
         var collector = ScanAlignmentSampleCollector()
         for round in 0..<100 {
             collector.add(wall(facingDegrees: 0, count: 60) + wall(facingDegrees: 90, count: 40) + floor(count: 8), at: Double(round) * interval)
         }
         let maximum = ScanAlignmentConstants.maximumSamplesDuringCapture
-        XCTAssertLessThanOrEqual(collector.samples.count, maximum)
-        XCTAssertGreaterThan(collector.samples.count, maximum / 2)
         let first = collector.samples.filter { ($0.normal ?? .zero).x > 0.9 }.count
         let second = collector.samples.filter { ($0.normal ?? .zero).z > 0.9 }.count
         let onFloor = collector.samples.filter { ($0.normal ?? .zero).y > 0.9 }.count
-        // Three buckets share the room. None of them is crowded out.
-        for count in [first, second, onFloor] {
-            XCTAssertGreaterThanOrEqual(count, maximum / 3 / 2)
-        }
+        XCTAssertEqual(first, maximum * 60 / 108, accuracy: 2)
+        XCTAssertEqual(second, maximum * 40 / 108, accuracy: 2)
+        XCTAssertEqual(onFloor, ScanAlignmentConstants.keptMinimumFloorSamples)
     }
 
     func testTheSamplesOfABucketStaySpreadOverTheCapture() {
