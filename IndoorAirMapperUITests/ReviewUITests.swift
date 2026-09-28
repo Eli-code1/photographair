@@ -559,7 +559,7 @@ final class ReviewUITests: XCTestCase {
             element("review.resetButton", in: app).tap()
             settle()
             capture("t27-\(title.lowercased())-perspective", of: app)
-            element("review.topViewButton", in: app).tap()
+            element("review.view.top", in: app).tap()
             settle()
             capture("t27-\(title.lowercased())-top", of: app)
         }

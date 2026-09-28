@@ -51,6 +51,12 @@ struct ReviewSuggestionPanel: View {
             if let result = state.result {
                 Text(result.summary)
                     .accessibilityIdentifier("review.suggestion.summary")
+                // The fixed note in one line, always on the first view; the whole note is in About
+                // This Guidance and in Why Here?.
+                Text(PlacementGuidanceAdvisor.shortNote)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("review.suggestion.note")
             }
         } header: {
             HStack {
@@ -71,11 +77,6 @@ struct ReviewSuggestionPanel: View {
                 }
             }
             Section {
-                // The fixed note in one line; the whole note is in About This Guidance and Why Here?.
-                Text(PlacementGuidanceAdvisor.shortNote)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("review.suggestion.note")
                 Button("About This Guidance", systemImage: ReviewSuggestionSymbols.about) { isShowingAbout = true }
                     .accessibilityIdentifier("review.suggestion.about")
             }
@@ -171,6 +172,7 @@ private struct ReviewSuggestionRow: View {
                     if let facing = suggestion.facing {
                         Label(facing.sentence, systemImage: ReviewSuggestionSymbols.facing)
                             .font(.callout)
+                            .accessibilityElement(children: .combine)
                             .accessibilityIdentifier("review.suggestion.facing.\(index)")
                     }
                     Button("Why here?", systemImage: ReviewSuggestionSymbols.whyHere, action: showWhyHere)

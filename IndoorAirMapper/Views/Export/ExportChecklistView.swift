@@ -19,9 +19,15 @@ struct ExportChecklistView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             let failed = ExportChecklistSummary.opensByItself(checks)
-            Label(ExportChecklistSummary.headline(for: checks), systemImage: failed ? "xmark.circle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(failed ? Color.red : Color.primary)
-                .accessibilityIdentifier("export.checklist.summary")
+            HStack(spacing: 8) {
+                Image(systemName: failed ? "xmark.circle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(failed ? Color.red : Color.green)
+                    .accessibilityHidden(true)
+                Text(ExportChecklistSummary.headline(for: checks))
+                    .font(.headline)
+                    .foregroundStyle(failed ? Color.red : Color.primary)
+                    .accessibilityIdentifier("export.checklist.summary")
+            }
             DetailsToggle(title: "The checks", isOpen: $showsList, identifier: "export.checklist.toggle")
             if showsList {
                 ForEach(Array(checks.enumerated()), id: \.offset) { _, check in

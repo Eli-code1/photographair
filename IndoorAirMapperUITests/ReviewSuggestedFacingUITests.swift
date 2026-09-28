@@ -75,7 +75,9 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
 
-        element("review.suggestion.why.0", in: app).tap()
+        let why = element("review.suggestion.why.0", in: app)
+        for _ in 0..<4 where !(why.exists && why.isHittable) { element("review.suggestion.panel", in: app).swipeUp() }
+        why.tap()
         let facing = element("review.why.facing", in: app)
         let sheet = element("review.why", in: app)
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))

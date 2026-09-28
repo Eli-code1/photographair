@@ -79,7 +79,9 @@ final class FurnitureUITests: XCTestCase {
         XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
         // Task 35: the objects are in the room tab's closed "Detected objects" group.
         app.openDetails("review.room.objectsGroup", scrolling: element("review.roomPanel", in: app))
-        XCTAssertTrue(element("review.objectLegend.Table", in: app).waitForExistence(timeout: 5))
+        let table = element("review.objectLegend.Table", in: app)
+        for _ in 0..<4 where !table.exists { element("review.roomPanel", in: app).swipeUp() }
+        XCTAssertTrue(table.waitForExistence(timeout: 5))
         sleep(2)
         capture("demo-room-perspective")
         element("review.topViewButton", in: app).tap()

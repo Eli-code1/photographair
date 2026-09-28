@@ -157,7 +157,9 @@ final class CalmScreensTourUITests: XCTestCase {
             app.openDetails("review.suggestion.details.0")
             capture("suggestion-details")
         }
-        element("review.suggestion.why.0", in: app).tap()
+        let why = element("review.suggestion.why.0", in: app)
+        for _ in 0..<4 where !(why.exists && why.isHittable) { element("review.suggestion.panel", in: app).swipeUp() }
+        why.tap()
         XCTAssertTrue(element("review.why", in: app).waitForExistence(timeout: 5))
         capture("why-here")
     }

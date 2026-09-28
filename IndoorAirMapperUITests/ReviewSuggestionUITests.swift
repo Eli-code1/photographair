@@ -172,7 +172,9 @@ final class ReviewSuggestionUITests: XCTestCase {
 
         // Task 35: "Why here?" is in the row's details.
         app.openDetails("review.suggestion.details.0")
-        element("review.suggestion.why.0", in: app).tap()
+        let whyButton = element("review.suggestion.why.0", in: app)
+        for _ in 0..<4 where !(whyButton.exists && whyButton.isHittable) { panel.swipeUp() }
+        whyButton.tap()
         let why = element("review.why", in: app)
         XCTAssertTrue(why.waitForExistence(timeout: 5))
         XCTAssertTrue(element("review.why.principle.1", in: app).waitForExistence(timeout: 5))
