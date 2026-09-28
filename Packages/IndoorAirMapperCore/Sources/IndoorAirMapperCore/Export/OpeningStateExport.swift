@@ -85,6 +85,7 @@ enum OpeningStateExport {
         window that cannot be opened), or unknown. A door or window without its own state follows
         the room's answer for all doors or all windows in room.json, and a door without either
         starts from what the room scan saw. Every change of a state is kept, never overwritten.
+        The Estimated Air Movement treats a partly open door or window as open.
 
         rooms/<room>/
           opening-states.csv  One row per entry of the change log, in the order the entries were

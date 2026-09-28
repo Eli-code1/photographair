@@ -20,6 +20,8 @@ public enum OpeningStateText {
         + "A closed window, or one that does not open, has its pane in the frame. "
         + "A question mark means nobody has said yet. The hinge side and the swing are a guess."
 
+    public static let partlyOpenAirflowNote = "Partly open doors and windows are drawn as open in this estimate."
+
     public struct RoomAnswerQuestion: Equatable, Sendable {
         public var title: String
         public var message: String
