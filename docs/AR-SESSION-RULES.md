@@ -74,6 +74,8 @@ and the real floor agree with the saved room model (rule 11).
    `RaycastHit.trackingQuality` has it. Placing is allowed while tracking is `normal` and while it
    is limited for lack of visual features (recorded as `limited`). It is not allowed while
    tracking is initializing, relocalizing, limited by fast motion, or not available.
+   These are words for code and data. None of them is shown to the user (see "Words that
+   never appear on screen").
 7. **The HVAC pipeline has its own entry point: `environment.candidateRaycaster`**
    (`CandidateRaycasting.candidateRaycast(normalizedImagePoint:)`). It returns a `CandidateHit`,
    a type of its own, so that the compiler refuses to hand it to code that stores the position
@@ -232,8 +234,26 @@ Position" first and "Scan Again" last (`ScanRules.completionActions`). The scan 
 | `worldFrameState == .lost` otherwise | The marker could not be read or kept jumping | Show `frameMessage` ("The iPad lost its position in the room. Your room scan and everything you placed are saved. Tap Try Again, then look around slowly at the walls and the floor.") with the one button "Try Again", which calls `RoomSessionController.prepareForPlacing` |
 | `worldFrameState == .notEstablished` or `activeRoomID != roomID` | This session has no scan of this room (for example after the app was restarted) | Placing in AR is not possible. Editing typed positions in the review screen still is |
 | `placementBlockMessage != nil` | The room model may not line up with the camera view, or could not be checked, and the user has not chosen to continue. Or the room has no `scan-alignment.json` | Show the message. Offer what the scan completion screen offers: scan again, or continue (`ScanAlignmentGate.recordChoice`, which writes the choice into the file first) |
-| `trackingMessage` is the "limited quality" text | Tracking is limited for lack of visual features. Placing is allowed | Show the message, allow placing, record the quality as `limited` |
-| `trackingMessage != nil` | Tracking is reduced | Show the message (spec section 137) |
+| `trackingMessage != nil` | The iPad has had trouble knowing where it is for longer than 1.5 seconds (3 seconds while it gets ready) | Show the message as it is. It is one short sentence that says what to do. Whether placing is allowed is a separate question (`isPlacementAllowed`), and the quality is recorded with the position as before |
+
+### Words that never appear on screen
+
+Ruled by the owner: "tracking", "tracking quality", "world frame", "coordinate frame",
+"relocalizing", and "features" (in the sense of what the camera sees) never appear on screen.
+A message about how well the iPad knows its place is shown only when the user can do something
+about it, and then it says what to do. All these texts come from ONE place,
+`PositionSensingAdvice` in the package. Do not write your own. A package test
+(`PositionSensingAdviceTests`) reads every text of the scan flow, of the frame states, and of
+the placement errors for the forbidden words. The stored value `trackingQualityAtPlacement`
+and the diagnostics screen are not affected.
+
+| Situation | Text |
+|---|---|
+| everything fine | none |
+| moving too fast for more than 1.5 s | "Move the iPad more slowly." |
+| too little detail in view for more than 1.5 s | "Point the iPad at something with more detail, like furniture or a doorway." |
+| the iPad lost its place for more than 1.5 s | "The iPad lost its place in the room. Point it at a part of the room you already scanned." |
+| getting ready for more than 3 s | "Getting ready. Move the iPad slowly from side to side." |
 
 ## Files
 

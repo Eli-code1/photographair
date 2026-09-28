@@ -2,7 +2,7 @@ import Foundation
 
 // Every message says what happened, whether the project is still saved (only when that is true),
 // and what to do next (spec §140). Paragraphs are separated by a blank line. Text quoted in the spec
-// (§8, §81, §137, §138, §140) is used verbatim, with the spec's line wrapping joined into sentences.
+// (§8, §81, §138, §140) is used verbatim, with the spec's line wrapping joined into sentences.
 
 public enum ScanError: Error, Equatable, LocalizedError {
     case unsupportedDevice
@@ -34,7 +34,8 @@ public enum PlacementError: Error, Equatable, LocalizedError {
         case .raycastMissed:
             return "Couldn't determine that 3D position.\n\nMove closer or aim at a visible surface near the sampler and try again."
         case .trackingTooPoor:
-            return "Tracking quality reduced.\n\nMove the iPad slowly and point it toward previously scanned surfaces."
+            // Not the text of spec §137: the owner ruled that "tracking" never appears on screen.
+            return PositionSensingAdvice.placementRefused
         case .invalidTransform:
             return "That position could not be used because its 3D data was invalid. Nothing was saved.\n\nAim at a visible surface and try again."
         }

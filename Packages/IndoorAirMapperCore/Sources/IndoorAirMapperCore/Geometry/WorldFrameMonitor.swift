@@ -507,19 +507,6 @@ public enum TrackingCondition: String, Sendable, CaseIterable {
         }
     }
 
-    /// What the user is told about tracking, nil when there is nothing to tell.
-    public var userMessage: String? {
-        switch self {
-        case .normal, .noFrame:
-            return nil
-        case .insufficientFeatures:
-            // Placing is allowed in this state, so the text must not say that it is not.
-            return "Tracking is limited. Positions placed now are recorded as limited quality."
-        case .initializing, .relocalizing, .excessiveMotion, .limitedForUnknownReason, .notAvailable:
-            return PlacementError.trackingTooPoor.errorDescription
-        }
-    }
-
     /// Anchors are only trusted while tracking is normal.
     public var allowsReadingAnchors: Bool {
         self == .normal

@@ -28,10 +28,6 @@ struct ARSessionStatus: Equatable {
         trackingCondition.quality
     }
 
-    var trackingMessage: String? {
-        trackingCondition.userMessage
-    }
-
     /// Reads whatever frame the session has, also an old one of a session that stopped. The
     /// app reads through `ARSessionManager.currentFrameWhileRunning` and `read(frame:)`.
     @MainActor

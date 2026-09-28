@@ -86,7 +86,7 @@ final class ScanPlacementRulesTests: XCTestCase {
         )
         XCTAssertEqual(
             ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld),
-            "The app could not check whether the room model lines up with the camera view, because tracking was interrupted "
+            "The app could not check whether the room model lines up with the camera view, because the iPad lost its place in the room "
                 + "at the end of the scan. Scan again, or continue and check positions in Review in 3D."
         )
         XCTAssertEqual(
