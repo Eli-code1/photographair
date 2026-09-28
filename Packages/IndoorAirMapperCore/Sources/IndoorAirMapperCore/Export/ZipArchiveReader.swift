@@ -125,8 +125,9 @@ public struct ZipArchiveReader: Sendable {
               let directoryOffset = archive.littleEndianUInt32(at: offset + 16) else {
             throw ZipArchiveError.truncated
         }
-        // Split archives and ZIP64 are never produced by this app.
-        guard disk == 0, directoryDisk == 0, directorySize != UInt32.max, directoryOffset != UInt32.max else {
+        // Split archives and ZIP64 are never produced by this app. In a ZIP64 archive the largest
+        // value of a field says that the real value is in the ZIP64 record.
+        guard disk == 0, directoryDisk == 0, entryCount != UInt16.max, directorySize != UInt32.max, directoryOffset != UInt32.max else {
             throw ZipArchiveError.notAZipFile
         }
         let end = EndOfCentralDirectory(
