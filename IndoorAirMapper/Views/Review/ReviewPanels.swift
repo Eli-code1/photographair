@@ -5,6 +5,15 @@ import IndoorAirMapperCore
 struct ReviewRoomPanel: View {
     let model: RoomReviewModel
 
+    // Task 35: the first view is the room's name and size; the rest is in groups, closed at first.
+    // Kept for the launch (`ReviewRoomPanelMemory`), so a group opened before looking at a door is
+    // still open when the door's inspector is closed.
+    @State private var showsSize = ReviewRoomPanelMemory.open.contains("size")
+    @State private var showsOpenings = ReviewRoomPanelMemory.open.contains("openings")
+    @State private var showsCounts = ReviewRoomPanelMemory.open.contains("counts")
+    @State private var showsObjects = ReviewRoomPanelMemory.open.contains("objects")
+    @State private var showsSupplyToReturn = ReviewRoomPanelMemory.open.contains("supplyToReturn")
+
     var body: some View {
         List {
             Section {
@@ -12,9 +21,8 @@ struct ReviewRoomPanel: View {
                     LabeledContent("Room", value: room.name)
                 }
                 if let dimensions = model.geometry?.dimensions {
-                    ForEach(ReviewInspectorFormatter.roomSummaryRows(dimensions)) { row in
-                        LabeledContent(row.label, value: row.value)
-                    }
+                    LabeledContent("Size", value: ReviewInspectorFormatter.roomSizeLine(dimensions))
+                        .accessibilityIdentifier("review.room.sizeLine")
                 } else {
                     Text("No room scan yet. Samplers and vents are shown at their saved positions.")
                         .foregroundStyle(.secondary)
@@ -22,45 +30,84 @@ struct ReviewRoomPanel: View {
             } header: {
                 Text("Room")
             }
-            ReviewOpeningsSection(model: model)
-            Section("Annotations") {
-                LabeledContent("Samplers", value: "\(model.annotations.samplers.count)")
-                    .accessibilityIdentifier("review.samplerCount")
-                LabeledContent("HVAC features", value: "\(model.annotations.hvac.count)")
+            if let dimensions = model.geometry?.dimensions {
+                Section {
+                    DetailsToggle(title: "Size and volume", isOpen: $showsSize, identifier: "review.room.sizeGroup")
+                    if showsSize {
+                        ForEach(ReviewInspectorFormatter.roomSummaryRows(dimensions)) { row in
+                            LabeledContent(row.label, value: row.value)
+                        }
+                    }
+                }
+            }
+            if !model.openings.items.isEmpty {
+                Section {
+                    DetailsToggle(title: "Doors and windows", isOpen: $showsOpenings, identifier: "review.room.openingsGroup")
+                    if showsOpenings {
+                        ReviewOpeningsRows(model: model)
+                    }
+                } footer: {
+                    if showsOpenings {
+                        Text(OpeningStateText.legend)
+                            .accessibilityIdentifier("review.openingLegend")
+                    }
+                }
+            }
+            Section {
+                DetailsToggle(title: "Annotations", isOpen: $showsCounts, identifier: "review.room.countsGroup")
+                if showsCounts {
+                    LabeledContent("Samplers", value: "\(model.annotations.samplers.count)")
+                        .accessibilityIdentifier("review.samplerCount")
+                    LabeledContent("HVAC features", value: "\(model.annotations.hvac.count)")
+                }
             }
             let legend = RoomObjectPresentation.legend(for: model.geometry?.objects ?? [], surfaces: model.geometry?.surfaces ?? [])
             if !legend.isEmpty {
                 Section {
-                    ForEach(legend, id: \.presentation.displayName) { entry in
-                        LabeledContent {
-                            Text("\(entry.count)")
-                        } label: {
-                            Label {
-                                Text(entry.presentation.displayName)
-                            } icon: {
-                                Image(systemName: entry.presentation.symbolName)
-                                    .foregroundStyle(Color(uiColor: SamplerModelFactory.color(entry.presentation.colorHex)))
+                    DetailsToggle(title: "Detected objects", isOpen: $showsObjects, identifier: "review.room.objectsGroup")
+                    if showsObjects {
+                        ForEach(legend, id: \.presentation.displayName) { entry in
+                            LabeledContent {
+                                Text("\(entry.count)")
+                            } label: {
+                                Label {
+                                    Text(entry.presentation.displayName)
+                                } icon: {
+                                    Image(systemName: entry.presentation.symbolName)
+                                        .foregroundStyle(Color(uiColor: SamplerModelFactory.color(entry.presentation.colorHex)))
+                                }
                             }
+                            .accessibilityIdentifier("review.objectLegend.\(entry.presentation.displayName)")
                         }
-                        .accessibilityIdentifier("review.objectLegend.\(entry.presentation.displayName)")
+                        Text("Detected by the room scan. Sizes and positions are approximate.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                } header: {
-                    Text("Detected objects")
-                } footer: {
-                    Text("Detected by the room scan. Sizes and positions are approximate.")
                 }
             }
             let pairs = DerivedMetrics.supplyToReturnDistances(annotations: model.annotations)
             if !pairs.isEmpty {
-                Section("Supply to return") {
-                    ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
-                        LabeledContent("\(ReviewInspectorFormatter.ventName(pair.supplyID, in: model.annotations.hvac)) to \(ReviewInspectorFormatter.ventName(pair.returnID, in: model.annotations.hvac))", value: ReviewInspectorFormatter.distance(pair.meters))
+                Section {
+                    DetailsToggle(title: "Supply to return", isOpen: $showsSupplyToReturn, identifier: "review.room.supplyToReturnGroup")
+                    if showsSupplyToReturn {
+                        ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
+                            LabeledContent("\(ReviewInspectorFormatter.ventName(pair.supplyID, in: model.annotations.hvac)) to \(ReviewInspectorFormatter.ventName(pair.returnID, in: model.annotations.hvac))", value: ReviewInspectorFormatter.distance(pair.meters))
+                        }
                     }
                 }
             }
         }
         .accessibilityIdentifier("review.roomPanel")
+        .onChange(of: [showsSize, showsOpenings, showsCounts, showsObjects, showsSupplyToReturn]) { _, open in
+            ReviewRoomPanelMemory.open = Set(zip(["size", "openings", "counts", "objects", "supplyToReturn"], open).filter(\.1).map(\.0))
+        }
     }
+}
+
+/// Which groups of the room tab are open, for the rest of the launch. All closed at first.
+@MainActor
+enum ReviewRoomPanelMemory {
+    static var open: Set<String> = []
 }
 
 struct ReviewSamplerListPanel: View {

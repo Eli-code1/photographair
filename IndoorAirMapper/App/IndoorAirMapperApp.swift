@@ -35,7 +35,7 @@ struct IndoorAirMapperApp: App {
         #if DEBUG
         // Shows the device self test instead of the app when it was asked for (see DeviceSelfTest.swift),
         // or the annotation form harness for UI tests (see AnnotateFormHarness.swift).
-        AnnotateFormHarnessGate { DeviceSelfTestGate { root } }
+        ScanCompleteHarnessGate { AnnotateFormHarnessGate { DeviceSelfTestGate { root } } }
         #else
         root
         #endif

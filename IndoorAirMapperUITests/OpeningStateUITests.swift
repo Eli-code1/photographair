@@ -40,6 +40,8 @@ final class OpeningStateUITests: XCTestCase {
         let row = element("review.openingRow.Door 1", in: app)
         let panel = element("review.roomPanel", in: app)
         XCTAssertTrue(panel.waitForExistence(timeout: 10))
+        // Task 35: the doors and windows are in the room tab's closed group.
+        app.openDetails("review.room.openingsGroup", scrolling: panel)
         for _ in 0..<5 where !(row.exists && row.isHittable) {
             panel.swipeUp()
         }

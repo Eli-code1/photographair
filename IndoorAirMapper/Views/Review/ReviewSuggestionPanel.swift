@@ -7,6 +7,7 @@ struct ReviewSuggestionPanel: View {
     let model: RoomReviewModel
     @State private var whyHere: ReviewWhyHereItem?
     @State private var isShowingAbout = false
+    @State private var showsNotKnown = false
 
     var body: some View {
         List {
@@ -50,6 +51,12 @@ struct ReviewSuggestionPanel: View {
             if let result = state.result {
                 Text(result.summary)
                     .accessibilityIdentifier("review.suggestion.summary")
+                // The fixed note in one line, always on the first view; the whole note is in About
+                // This Guidance and in Why Here?.
+                Text(PlacementGuidanceAdvisor.shortNote)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("review.suggestion.note")
             }
         } header: {
             HStack {
@@ -70,10 +77,6 @@ struct ReviewSuggestionPanel: View {
                 }
             }
             Section {
-                Text(result.note)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("review.suggestion.note")
                 Button("About This Guidance", systemImage: ReviewSuggestionSymbols.about) { isShowingAbout = true }
                     .accessibilityIdentifier("review.suggestion.about")
             }
@@ -96,10 +99,14 @@ struct ReviewSuggestionPanel: View {
     @ViewBuilder
     private func notKnownSection(_ result: PlacementGuidanceResult) -> some View {
         if !result.notKnown.isEmpty {
-            Section("Not known") {
-                ForEach(Array(result.notKnown.enumerated()), id: \.offset) { index, sentence in
-                    Label(sentence, systemImage: ReviewSuggestionSymbols.notKnown)
-                        .accessibilityIdentifier("review.suggestion.notKnown.\(index)")
+            Section {
+                // Task 35: what the app did not know, on request. Marking a vent stays on the first view.
+                DetailsToggle(title: "What the app did not know", isOpen: $showsNotKnown, identifier: "review.suggestion.notKnownGroup")
+                if showsNotKnown {
+                    ForEach(Array(result.notKnown.enumerated()), id: \.offset) { index, sentence in
+                        Label(sentence, systemImage: ReviewSuggestionSymbols.notKnown)
+                            .accessibilityIdentifier("review.suggestion.notKnown.\(index)")
+                    }
                 }
                 if result.noVentsMarked {
                     Menu {
@@ -121,6 +128,7 @@ private struct ReviewSuggestionRow: View {
     let index: Int
     let isSelected: Bool
     let showWhyHere: () -> Void
+    @State private var showsDetails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -128,13 +136,31 @@ private struct ReviewSuggestionRow: View {
             Button {
                 model.selectSuggestion(suggestion.id)
             } label: {
+                // Task 35: the label and one line; the rest under "Details".
                 VStack(alignment: .leading, spacing: 4) {
                     Label(suggestion.label, systemImage: isSelected ? ReviewSuggestionSymbols.selectedRow : ReviewSuggestionSymbols.row)
                         .font(.headline)
+                    Text(suggestion.shortLine)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityIdentifier("review.suggestion.row.\(index)")
+            DetailsToggle(title: "Details", isOpen: $showsDetails, identifier: "review.suggestion.details.\(index)")
+                .font(.callout)
+            if showsDetails {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(suggestion.sentence)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("review.suggestion.sentence.\(index)")
                     if let standLine = suggestion.standLine {
                         Text(standLine)
                             .font(.callout.weight(.medium))
@@ -146,19 +172,15 @@ private struct ReviewSuggestionRow: View {
                     if let facing = suggestion.facing {
                         Label(facing.sentence, systemImage: ReviewSuggestionSymbols.facing)
                             .font(.callout)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("review.suggestion.facing.\(index)")
                     }
+                    Button("Why here?", systemImage: ReviewSuggestionSymbols.whyHere, action: showWhyHere)
+                        .buttonStyle(.borderless)
+                        .font(.callout)
+                        .accessibilityIdentifier("review.suggestion.why.\(index)")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-            .accessibilityIdentifier("review.suggestion.row.\(index)")
-            Button("Why here?", systemImage: ReviewSuggestionSymbols.whyHere, action: showWhyHere)
-                .buttonStyle(.borderless)
-                .font(.callout)
-                .accessibilityIdentifier("review.suggestion.why.\(index)")
         }
         .listRowBackground(isSelected ? Color.accentColor.opacity(0.12) : nil)
     }

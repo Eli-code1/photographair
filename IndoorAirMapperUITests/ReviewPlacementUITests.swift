@@ -83,6 +83,8 @@ final class ReviewPlacementUITests: XCTestCase {
         let row = element("review.samplerCount", in: app)
         let panel = element("review.roomPanel", in: app)
         XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        // Task 35: the counts are in the room tab's closed "Annotations" group.
+        app.openDetails("review.room.countsGroup", scrolling: panel)
         for _ in 0..<6 where !(row.exists && row.isHittable) {
             panel.swipeUp()
         }
@@ -95,6 +97,10 @@ final class ReviewPlacementUITests: XCTestCase {
         let target = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         let inspector = element("review.inspector", in: app)
         XCTAssertTrue(inspector.waitForExistence(timeout: 5), file: file, line: line)
+        // Task 35: most rows are under Details.
+        if !target.exists, app.descendants(matching: .any).matching(identifier: "review.inspector.details").firstMatch.exists {
+            app.openDetails("review.inspector.details")
+        }
         for _ in 0..<5 where !(target.exists && target.isHittable) {
             inspector.swipeUp()
         }

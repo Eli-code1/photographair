@@ -70,6 +70,10 @@ final class ReviewUITests: XCTestCase {
     private func revealInInspector(_ text: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let target = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         let inspector = element("review.inspector", in: app)
+        // Task 35: most rows are under Details.
+        if !target.exists, app.descendants(matching: .any).matching(identifier: "review.inspector.details").firstMatch.exists {
+            app.openDetails("review.inspector.details")
+        }
         for _ in 0..<4 where !(target.exists && target.isHittable) {
             inspector.swipeUp()
         }
@@ -79,6 +83,8 @@ final class ReviewUITests: XCTestCase {
     /// Label and value of the room summary's sampler count row.
     private func samplerCountText(in app: XCUIApplication) -> String {
         let row = element("review.samplerCount", in: app)
+        // Task 35: the counts are in the room tab's closed "Annotations" group.
+        app.openDetails("review.room.countsGroup", scrolling: element("review.roomPanel", in: app))
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let texts = row.descendants(matching: .staticText).allElementsBoundByIndex.map(\.label)
         return ([row.label, (row.value as? String) ?? ""] + texts).joined(separator: " ")
@@ -194,6 +200,8 @@ final class ReviewUITests: XCTestCase {
     /// Task 17: RoomPlan objects are listed with their icon, name, and count, with the scan caveat.
     func testRoomPanelListsDetectedObjects() {
         let app = openDemoReview()
+        // Task 35: the objects are in the room tab's closed "Detected objects" group.
+        app.openDetails("review.room.objectsGroup", scrolling: element("review.roomPanel", in: app))
         for name in ["Table", "Storage"] {
             let row = element("review.objectLegend.\(name)", in: app)
             for _ in 0..<3 where !row.exists {
@@ -512,20 +520,22 @@ final class ReviewUITests: XCTestCase {
         assertNoAirflowQuantities(in: app)
     }
 
-    /// The legend folds to its heading and the estimate sentence, which always stay, and stays folded for the
-    /// rest of the launch.
+    /// The legend starts folded to its heading and the estimate sentence, which always stay (task 35),
+    /// opens on a tap, and stays as it was left for the rest of the launch.
     func testAirflowLegendFoldsAndIsRememberedForTheLaunch() {
         let app = openDemoAirflow()
         let legend = element("review.airflowLegend", in: app)
         let fold = element("review.airflowLegendFold", in: app)
-        XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "starts open: \(legend.label)")
+        let folded = legend.label
+        XCTAssertFalse(folded.contains(ReviewUITests.airStreamLine), "starts folded: \(folded)")
+        XCTAssertTrue(folded.contains("Estimated Air Movement"))
+        XCTAssertTrue(folded.contains("Qualitative estimate"))
 
         fold.tap()
         XCTAssertTrue(legend.waitForExistence(timeout: 5))
-        let folded = legend.label
-        XCTAssertFalse(folded.contains(ReviewUITests.airStreamLine), "folded: \(folded)")
-        XCTAssertTrue(folded.contains("Estimated Air Movement"))
-        XCTAssertTrue(folded.contains("Qualitative estimate"))
+        XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "opens: \(legend.label)")
+        fold.tap()
+        XCTAssertFalse(legend.label.contains(ReviewUITests.airStreamLine), "folds again: \(legend.label)")
 
         // Leave the review and come back in the same launch: still folded.
         app.navigationBars.buttons["Close"].tap()
@@ -549,7 +559,7 @@ final class ReviewUITests: XCTestCase {
             element("review.resetButton", in: app).tap()
             settle()
             capture("t27-\(title.lowercased())-perspective", of: app)
-            element("review.topViewButton", in: app).tap()
+            element("review.view.top", in: app).tap()
             settle()
             capture("t27-\(title.lowercased())-top", of: app)
         }
