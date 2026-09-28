@@ -1,4 +1,5 @@
 import Foundation
+import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
@@ -101,5 +102,21 @@ enum AirflowTestRooms {
             try vent(.exhaust, at: SIMD3(-4.5, 2.4, 3), surfaceNormal: SIMD3(1, 0, 0)),
         ]
         return AirflowInput(geometry: geometry, hvac: hvac, includeStreamlines: true)
+    }
+
+    /// The work an estimate does, counted instead of timed so a busy machine cannot fail a test: trace steps
+    /// (one per point of every traced pathway, drawn or not) and grid samples (one per grid position). The limit
+    /// for each is what the design allows: every seed traced to the full length, every grid position sampled once.
+    static func work(of input: AirflowInput) throws -> (steps: Int, stepLimit: Int, samples: Int, sampleLimit: Int) {
+        let estimator = QualitativeAirflowEstimator()
+        let traced = StreamlineGenerator.pathways(input: input, estimator: estimator).traced
+        let seeds = input.hvac.map { AirflowPathwaySeeds.supplySeeds(for: $0).count }.reduce(0, +)
+        let maximumPoints = Int((AirflowConstants.streamlineMaximumLengthMeters / AirflowConstants.streamlineStepMeters).rounded()) + 1
+        let space = try XCTUnwrap(input.geometry.flatMap(AirflowSpace.init))
+        let positions = AirflowDirectionGrid.positions(from: space.bounds.minimum.x, to: space.bounds.maximum.x).count
+            * AirflowDirectionGrid.positions(from: space.bounds.minimum.z, to: space.bounds.maximum.z).count
+        let estimate = try estimator.estimate(input)
+        let samples = (estimate.gridArrows?.count ?? 0) + (estimate.notEstimatedMarks?.count ?? 0)
+        return (traced.map(\.points.count).reduce(0, +), seeds * maximumPoints, samples, positions)
     }
 }
