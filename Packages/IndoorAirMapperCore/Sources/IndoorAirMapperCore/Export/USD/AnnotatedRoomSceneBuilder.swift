@@ -23,6 +23,8 @@ enum AnnotatedRoomSceneBuilder {
         + "The origin is where the iPad was when the scan of this room started. "
         + "Positions and vent sizes are measured; the shapes of samplers and furniture are illustrations, "
         + "and the poles under raised samplers are illustrations too: they are not recorded. "
+        + "The red ball of a sampler is its recorded position. Its body is drawn under that position, "
+        + "or standing on the table or floor when it would otherwise be inside it. "
         + "Walls, floor, doors, and windows are the flat rectangles of the room scan. "
         + "This file holds no airflow information."
 
@@ -125,21 +127,32 @@ enum AnnotatedRoomSceneBuilder {
     // MARK: What was placed
 
     /// Upright at the recorded position. Only the position is taken from the record, because
-    /// how the device was turned is not something the app measures.
+    /// how the device was turned is not something the app measures. The body is drawn under the
+    /// position or, when that would put it into a table or the floor, standing on that surface.
     private static func sampler(_ sampler: SamplerAnnotation, number: Int, geometry: RoomGeometry?) -> USDNode {
         var attributes = [USDAttribute(name: "samplerID", value: sampler.samplerID)]
         if let type = sampler.samplerType {
             attributes.append(USDAttribute(name: "samplerType", value: type))
         }
-        attributes.append(USDAttribute(name: "positionIs", value: "recorded"))
-        attributes.append(USDAttribute(name: "bodyIs", value: "illustration"))
         let position = sampler.transform.position
+        let bodyHeight = SamplerBody.size(forType: sampler.samplerType).y
+        let underside = bodyUnderside(ofHeight: bodyHeight, at: position, geometry: geometry)
+        attributes.append(USDAttribute(name: "positionIs", value: "recorded"))
+        attributes.append(USDAttribute(
+            name: "bodyIs",
+            value: underside.standsOnSurface ? "illustration, drawn standing on the surface under the recorded position" : "illustration"
+        ))
         var children = [
             USDNode(name: "Position", displayName: "\(sampler.samplerID) position", shape: .sphere(radius: Drawing.samplerPositionRadius), material: Materials.samplerPosition),
-            USDNode(name: "Body", displayName: "\(sampler.samplerID) body", shape: SamplerBody.shape(forType: sampler.samplerType), material: Materials.samplerBody),
+            USDNode(
+                name: "Body",
+                displayName: "\(sampler.samplerID) body",
+                shape: SamplerBody.shape(forType: sampler.samplerType, undersideBelowPosition: underside.belowPosition),
+                material: Materials.samplerBody
+            ),
         ]
-        let bodyHeight = SamplerBody.size(forType: sampler.samplerType).y
-        if let pole = pole(underBodyOfHeight: bodyHeight, at: position, geometry: geometry) {
+        // A body that stands on a surface needs nothing under it.
+        if !underside.standsOnSurface, let pole = pole(underBodyOfHeight: bodyHeight, at: position, geometry: geometry) {
             children.append(pole)
         }
         return USDNode(

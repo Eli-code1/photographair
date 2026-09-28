@@ -79,10 +79,9 @@ final class AnnotatedRoomSamplerPoleTests: XCTestCase {
         XCTAssertNotNil(raised.children.first { $0.name == "Pole" })
     }
 
-    func testSamplerWhoseBodyReachesIntoTheTableIsLeftWhereItIs() throws {
-        // Marked on the table top itself: the body hangs into the table. The position is what
-        // was recorded, so the sampler is not moved. A pole from inside the table down to the
-        // floor would show something that is not there, so none is drawn.
+    func testSamplerMarkedOnTheTableTopKeepsItsPositionAndGetsNoPole() throws {
+        // Marked on the table top itself. The position is what was recorded, so it is not
+        // changed. The body is drawn standing on the table (see the standing tests).
         let table = try AirflowTestRooms.object("table", center: SIMD3(1, 0.375, 1), size: SIMD3(1.6, 0.75, 0.8))
         let sampler = try samplerNode(at: SIMD3(1, 0.76, 1), geometry: try room(objects: [table]))
 
