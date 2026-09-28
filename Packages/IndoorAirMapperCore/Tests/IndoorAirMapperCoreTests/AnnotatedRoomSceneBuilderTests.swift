@@ -51,8 +51,12 @@ final class AnnotatedRoomSceneBuilderTests: XCTestCase {
         XCTAssertEqual(structure.map(\.transform), geometry.surfaces.map(\.transform.simdMatrix), "every surface keeps the pose of the scan")
         XCTAssertEqual(structure[0].shape, .rectangle(width: 9, height: 3))
         XCTAssertEqual(structure[0].material?.opacity, AnnotatedRoomSceneBuilder.Drawing.wallOpacity, "walls are see-through")
-        XCTAssertEqual(structure[5].shape, .box(size: SIMD3(0.9, 2.0, AnnotatedRoomSceneBuilder.Drawing.panelThickness), center: .zero))
-        XCTAssertTrue(structure[5].attributes.contains(USDAttribute(name: "doorIsOpen", value: "true")))
+        // Doors and windows are groups of parts, drawn as the review draws them.
+        XCTAssertNil(structure[5].shape)
+        XCTAssertTrue(structure[5].children.contains { $0.name == "leaf" })
+        XCTAssertTrue(structure[5].attributes.contains(USDAttribute(name: "state", value: "open")))
+        XCTAssertTrue(structure[5].attributes.contains(USDAttribute(name: "stateIs", value: "from the room scan")))
+        XCTAssertTrue(structure[6].children.contains { $0.name == "glass" })
 
         let furniture = group("Furniture", in: built)
         XCTAssertEqual(furniture.map(\.name), ["Object_1", "Object_2", "Object_3", "Object_4"])
@@ -79,7 +83,7 @@ final class AnnotatedRoomSceneBuilderTests: XCTestCase {
 
     // MARK: Samplers
 
-    func testSamplerIsAtItsRecordedPositionWithTheBodyBelowIt() throws {
+    func testSamplerIsAtItsRecordedPosition() throws {
         var annotations = RoomAnnotations(roomID: UUID())
         annotations.samplers = [try sampler("AE-104", type: "Apollo", at: SIMD3(0.5, 1.2, -1))]
         let node = try XCTUnwrap(group("Samplers", in: scene(annotations: annotations)).first)
@@ -89,25 +93,12 @@ final class AnnotatedRoomSceneBuilderTests: XCTestCase {
         XCTAssertEqual(position(of: node), SIMD3(0.5, 1.2, -1))
         XCTAssertTrue(node.attributes.contains(USDAttribute(name: "samplerID", value: "AE-104")))
         XCTAssertTrue(node.attributes.contains(USDAttribute(name: "samplerType", value: "Apollo")))
-        XCTAssertTrue(node.attributes.contains(USDAttribute(name: "bodyIs", value: "illustration")))
+        XCTAssertTrue(node.attributes.contains(USDAttribute(name: "positionIs", value: "recorded")))
 
         let marker = try XCTUnwrap(node.children.first { $0.name == "Position" })
         XCTAssertEqual(marker.shape, .sphere(radius: AnnotatedRoomSceneBuilder.Drawing.samplerPositionRadius))
         XCTAssertEqual(marker.transform, matrix_identity_float4x4, "the marker is exactly at the recorded position")
-
-        let body = try XCTUnwrap(node.children.first { $0.name == "Body" })
-        let size = SIMD3<Float>(0.1105, 0.119, 0.0635)
-        XCTAssertEqual(body.shape, .box(size: size, center: SIMD3(0, -size.y / 2, 0)), "the top of the body is at the recorded position")
-    }
-
-    func testBodySizeFollowsTheTypeOfTheSampler() {
-        typealias Body = AnnotatedRoomSceneBuilder.SamplerBody
-        XCTAssertEqual(Body.size(forType: "Apollo"), SIMD3(0.1105, 0.119, 0.0635))
-        XCTAssertEqual(Body.size(forType: "InBio APOLLO v2"), Body.apollo)
-        XCTAssertEqual(Body.size(forType: "AerosolSense"), SIMD3(0.356, 0.368, 0.330))
-        XCTAssertEqual(Body.size(forType: "aerosolsense 2900"), Body.aerosolSense)
-        XCTAssertEqual(Body.size(forType: "Other"), Body.other)
-        XCTAssertEqual(Body.size(forType: nil), Body.other)
+        XCTAssertNotNil(node.children.first { $0.name == "Model" })
     }
 
     // MARK: Vents

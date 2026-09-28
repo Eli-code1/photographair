@@ -33,14 +33,18 @@ public struct AnnotatedRoomModelExportService: RoomModelExporting {
         return try await RoomModelExportDriver.export(projectID: projectID, store: store, outputDirectory: outputDirectory, job: Self.job, now: started) { room in
             let annotations: RoomAnnotations
             let geometry: RoomGeometry?
+            let log: OpeningStateLog
             do {
                 annotations = try await store.loadAnnotations(projectID: projectID, roomID: room.id)
                 geometry = try await store.loadGeometry(projectID: projectID, roomID: room.id)
+                // A store without a log (a test double) has no states of its own to add.
+                log = try await OpeningStateLogStorage.logStore(for: store)?.loadOpeningStateLog(projectID: projectID, roomID: room.id) ?? OpeningStateLog(roomID: room.id)
             } catch {
                 AppLog.export.error("Room \(room.id.uuidString, privacy: .public) could not be read: \(String(describing: error), privacy: .public)")
                 throw RoomModelExportError.copyFailed(roomName: room.name)
             }
-            let scene = AnnotatedRoomSceneBuilder.scene(room: room, geometry: geometry, annotations: annotations, appVersion: appVersion, exportedAt: exportedAt)
+            let openings = RoomOpenings(room: room, geometry: geometry, annotations: annotations, log: log)
+            let scene = AnnotatedRoomSceneBuilder.scene(room: room, geometry: geometry, annotations: annotations, openings: openings, appVersion: appVersion, exportedAt: exportedAt)
             // Asked of the finished scene, so a room whose whole geometry is unusable counts as empty.
             guard !scene.children.isEmpty else { return nil }
             do {

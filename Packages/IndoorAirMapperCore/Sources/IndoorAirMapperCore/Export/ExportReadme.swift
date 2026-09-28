@@ -17,9 +17,10 @@ enum ExportReadme {
         let accuracySection = ScanAccuracyNotes.exportReadmeSection()
             .replacingOccurrences(of: "Position accuracy\n\n", with: "")
             .replacingOccurrences(of: "\n", with: "\n    ")
+        let title = "\(AppIdentity.name) export"
         return """
-            Indoor Air Mapper export
-            ========================
+            \(title)
+            \(String(repeating: "=", count: title.count))
 
             Project: \(projectName)
             Exported: \(date)

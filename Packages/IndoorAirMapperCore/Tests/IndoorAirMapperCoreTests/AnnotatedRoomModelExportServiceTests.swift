@@ -195,7 +195,7 @@ final class AnnotatedRoomModelExportServiceTests: ProjectStoreTestCase {
 
         let tree = try USDToolRunner.run("usdtree", [file.url.path])
         XCTAssertEqual(tree.status, 0, tree.text)
-        for prim in ["Room [def Xform]", "Structure [def Xform]", "Wall_1 [def Mesh]", "Door_1 [def Mesh]", "Object_1 [def Mesh]", "Sampler_1 [def Xform]", "Position [def Sphere]", "Body [def Mesh]", "Vent_1 [def Xform]", "Face [def Mesh]", "ReferencePoint_1 [def Sphere]", "Line [def Cylinder]"] {
+        for prim in ["Room [def Xform]", "Structure [def Xform]", "Wall_1 [def Mesh]", "Door_1 [def Xform]", "leaf [def Mesh]", "Object_1 [def Mesh]", "Sampler_1 [def Xform]", "Position [def Sphere]", "Model [def Xform]", "Vent_1 [def Xform]", "Face [def Mesh]", "ReferencePoint_1 [def Sphere]", "Line [def Cylinder]"] {
             XCTAssertTrue(tree.text.contains(prim), "\(prim) is missing from:\n\(tree.text)")
         }
 
