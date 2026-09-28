@@ -37,6 +37,8 @@ final class ARSessionManager {
     /// What the last attempt to confirm the position found, for diagnostics.
     @ObservationIgnored private(set) var lastFrameVerification: ScanAlignmentResult?
     @ObservationIgnored private(set) var lastFrameVerificationOutcome: FrameVerificationOutcome?
+    /// The rule that the last position check was judged by, for diagnostics.
+    @ObservationIgnored private(set) var lastFrameVerificationRule: ScanAlignmentRule?
     /// True once a position check against the real room has passed for the scan the session
     /// holds. A scan that was called aligned by an older rule asks for that check once.
     private(set) var hasPassedPositionCheck = false
@@ -323,16 +325,26 @@ final class ARSessionManager {
     /// Only an attempt that passed or failed counts toward the limit of attempts. One that
     /// could not run (no depth, no room model) or was broken off does not. `measuredUnder` is
     /// the stamp of the samples: a result for a frame that has changed since is not taken.
-    func frameVerificationEnded(outcome: FrameVerificationOutcome, result: ScanAlignmentResult?, measuredUnder: FrameStamp? = nil) {
+    /// `rule` is the rule the result was judged by, for the lines of the recording.
+    func frameVerificationEnded(
+        outcome: FrameVerificationOutcome,
+        result: ScanAlignmentResult?,
+        measuredUnder: FrameStamp? = nil,
+        judgedBy rule: ScanAlignmentRule? = nil
+    ) {
         isVerifyingFrame = false
         verificationRequest = nil
         lastFrameVerification = result
         lastFrameVerificationOutcome = outcome
+        lastFrameVerificationRule = rule
         let floor = result?.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
         AppLog.record("ar", "position check \(outcome.rawValue): \(result?.sourceDescription ?? "no samples"), "
             + "verdict=\(result?.verdict.rawValue ?? "none") "
             + "reason=\(result?.reason?.rawValue ?? "none") walls=\(result?.agreeingCount ?? 0)/\(result?.sampleCount ?? 0) "
             + "directions=\(result?.wallDirectionCount ?? 0) floorSamples=\(result?.floorSampleCount ?? 0) floorOffset=\(floor)")
+        if let result, let rule {
+            ScanAlignmentDirectionLines.record("ar", "position check direction", of: result, judgedBy: rule)
+        }
         if outcome.countsAsAttempt {
             handle(.physicalVerification(passed: outcome == .passed, disturbance: measuredUnder?.disturbance))
         }
@@ -414,6 +426,7 @@ final class ARSessionManager {
         sessionWasRun()
         lastFrameVerification = nil
         lastFrameVerificationOutcome = nil
+        lastFrameVerificationRule = nil
         frameCorrections = []
         frameCorrectionsTakenBack = 0
         originChangedAtFrameTime = nil

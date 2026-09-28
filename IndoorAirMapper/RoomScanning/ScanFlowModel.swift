@@ -656,6 +656,8 @@ final class ScanFlowModel {
         let floor = result.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
         AppLog.record("scan", "scan alignment \(result.verdict.rawValue): \(result.sourceDescription), walls=\(result.agreeingCount)/\(result.sampleCount) "
             + "directions=\(result.wallDirectionCount) floorSamples=\(result.floorSampleCount) floorOffset=\(floor) reason=\(result.reason?.rawValue ?? "none")")
+        // One line per wall direction: which wall, what share lay on it, what share was asked.
+        ScanAlignmentDirectionLines.record("scan", "scan alignment direction", of: result, judgedBy: .ofToday)
         AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree in \(result.wallDirectionCount, privacy: .public) directions, floor offset \(floor, privacy: .public) m from \(result.floorSampleCount, privacy: .public) samples, \(result.ignoredSampleCount, privacy: .public) samples not used, reason \(result.reason?.rawValue ?? "none", privacy: .public)")
         return ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: result)
     }
