@@ -2,7 +2,7 @@ import XCTest
 
 /// Once Save (or Place Here for a move) was tapped, Cancel and the tabs are off until the write
 /// has ended, and the saved position is on screen afterwards. `-reviewSlowPlacementSaves` makes
-/// the write wait 3 seconds, so the test can try Cancel and a tab switch while it runs.
+/// the write wait 6 seconds, so the test can try Cancel and a tab switch while it runs.
 @MainActor
 final class ReviewSaveInProgressUITests: XCTestCase {
     override func setUp() {
@@ -69,7 +69,7 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         XCTAssertFalse(hvacTab.isSelected, "The tabs are off while the move is saved")
         XCTAssertTrue(element("review.place.banner", in: app).exists, "Nothing stopped the save")
 
-        XCTAssertTrue(element("review.place.banner", in: app).waitForNonExistence(timeout: 8), "The save ended")
+        XCTAssertTrue(element("review.place.banner", in: app).waitForNonExistence(timeout: 12), "The save ended")
         revealInInspector("2.17 m", in: app)
     }
 
@@ -97,7 +97,7 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         cancel.tap()
         XCTAssertTrue(element("review.place.sampler.samplerID", in: app).exists, "Cancel did not close the form while saving")
 
-        XCTAssertTrue(cancel.waitForNonExistence(timeout: 8), "The form closes when the save has ended")
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 12), "The form closes when the save has ended")
         revealInInspector("Sampler AS-777", in: app)
     }
 }

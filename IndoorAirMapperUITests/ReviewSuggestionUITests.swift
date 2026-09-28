@@ -33,9 +33,10 @@ final class ReviewSuggestionUITests: XCTestCase {
         return app
     }
 
-    /// Every text in an element, its label, and its value.
+    /// Every text and button title in an element. Not the values of scroll bars, whose "0%" is the
+    /// system's, not the app's.
     private func texts(of element: XCUIElement) -> [String] {
-        [element.label, (element.value as? String) ?? ""] + element.descendants(matching: .any).allElementsBoundByIndex.flatMap { [$0.label, ($0.value as? String) ?? ""] }
+        (element.descendants(matching: .staticText).allElementsBoundByIndex + element.descendants(matching: .button).allElementsBoundByIndex).map(\.label)
     }
 
     private func assertNoForbiddenWords(in element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {

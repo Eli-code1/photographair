@@ -255,7 +255,7 @@ extension RoomReviewModel {
     private static func debugWaitWhileSaving() async {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-reviewSlowPlacementSaves") {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(6))
         }
         #endif
     }
