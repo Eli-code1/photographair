@@ -42,10 +42,18 @@ final class CalmFirstViewTests: XCTestCase {
         for suggestion in result.suggestions {
             let line = suggestion.shortLine
             XCTAssertFalse(line.isEmpty)
-            XCTAssertLessThanOrEqual(line.count, 60, line)
+            XCTAssertLessThanOrEqual(line.count, 80, line)
             XCTAssertTrue(line.hasSuffix("."), line)
             XCTAssertTrue(suggestion.sentence.hasPrefix(String(line.dropLast())), "\(line) comes from \(suggestion.sentence)")
+            XCTAssertNil(line.range(of: #"\d\.$"#, options: .regularExpression), "A number is never cut at its decimal point: \(line)")
+            XCTAssertTrue(line.contains(" m ") || !suggestion.sentence.contains(" m "), "The first fact keeps its unit: \(line)")
         }
+    }
+
+    func testTheShortLineKeepsDecimals() {
+        var suggestion = DemoClassroom.make(now: date).bundleSuggestion
+        suggestion.sentence = "At breathing height, 3.5 m from the supply vent and out of its air stream, on the return side, 2.4 m from the return."
+        XCTAssertEqual(suggestion.shortLine, "At breathing height, 3.5 m from the supply vent and out of its air stream.")
     }
 
     func testTheShortLineOfABestAvailableSpotNamesItsWeakness() {

@@ -31,12 +31,13 @@ extension PlacementGuidanceSuggestion {
     /// The suggestion's one line on the first view: its weakness for a "Best available spot",
     /// otherwise its first two measured facts. The whole sentence is in the row's details.
     public var shortLine: String {
-        if sentence.hasPrefix("Weak on "), let end = sentence.firstIndex(of: ".") {
-            return String(sentence[...end])
+        // Sentences end with ". " or at the end; a decimal point ("3.5 m") is never an end.
+        let firstSentence = sentence.components(separatedBy: ". ").first ?? sentence
+        if sentence.hasPrefix("Weak on ") {
+            return firstSentence.hasSuffix(".") ? firstSentence : firstSentence + "."
         }
-        let firstSentence = sentence.split(separator: ".", maxSplits: 1).first.map(String.init) ?? sentence
-        let parts = firstSentence.components(separatedBy: ", ")
-        return parts.prefix(2).joined(separator: ", ") + "."
+        let trimmed = firstSentence.hasSuffix(".") ? String(firstSentence.dropLast()) : firstSentence
+        return trimmed.components(separatedBy: ", ").prefix(2).joined(separator: ", ") + "."
     }
 }
 
