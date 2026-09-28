@@ -74,7 +74,15 @@ final class HVACCandidatePictureUITests: XCTestCase {
         // The camera now looks at candidate 2 from close by, so the others may be out of view;
         // they are still drawn.
         XCTAssertEqual(element("hvacRoom.drawnCount", in: app).value as? String, "3", "other candidates are drawn too")
+        XCTAssertTrue(element("hvacRoom.miniMap", in: app).exists, "the small map")
+        XCTAssertEqual(element("hvacRoom.miniMap", in: app).value as? String, "Candidate 2")
         attachScreenshot("task18-show-in-room", of: app)
+        let picture = element("hvacRoom.picture", in: app)
+        XCTAssertTrue(picture.exists, "the picture beside the place")
+        picture.tap()
+        XCTAssertTrue(element("hvacPicture.large", in: app).waitForExistence(timeout: 5))
+        element("hvacPicture.doneButton", in: app).tap()
+        XCTAssertTrue(element("hvacPicture.large", in: app).waitForNonExistence(timeout: 5))
 
         element("hvacRoom.confirmButton", in: app).tap()
         XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))

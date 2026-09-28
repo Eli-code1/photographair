@@ -25,6 +25,7 @@ struct HVACCandidateRoomView: View {
     @State private var model: HVACCandidateRoomModel
     @State private var cache = HVACCandidateSceneCache()
     @State private var confirmTarget: HVACCandidateConfirmTarget?
+    @State private var enlargedPicture: HVACCandidatePicture?
     @Environment(\.dismiss) private var dismiss
 
     private static let cameraName = "candidateRoomCamera"
@@ -59,6 +60,9 @@ struct HVACCandidateRoomView: View {
                     Button("Frame", systemImage: "scope") { model.frameHighlighted() }
                         .accessibilityIdentifier("hvacRoom.frameButton")
                 }
+            }
+            .sheet(item: $enlargedPicture) { picture in
+                HVACCandidatePictureSheet(picture: picture)
             }
             .sheet(item: $confirmTarget) { target in
                 HVACCandidateConfirmSheet(row: target.row, isSaving: target.review.savingCandidateID != nil, errorMessage: target.review.errorMessage) { type, pattern in
@@ -96,6 +100,9 @@ struct HVACCandidateRoomView: View {
                     onTap: { point, size in selectCandidate(at: point, in: size) }
                 )
                 HVACCandidateRoomAccessibilityLayer(model: model, size: geometry.size)
+                HVACCandidateRoomMiniMap(model: model)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
             .onAppear { model.updateViewport(geometry.size) }
             .onChange(of: geometry.size) { _, size in model.updateViewport(size) }
@@ -161,6 +168,14 @@ struct HVACCandidateRoomView: View {
         let review = model.review
         HStack(spacing: 12) {
             if let row = model.highlightedRow {
+                // The picture next to the place, so both are seen together.
+                if let picture = review.pictures[row.id] {
+                    Button { enlargedPicture = picture } label: {
+                        HVACCandidatePictureView(picture: picture, width: 88)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("hvacRoom.picture")
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(HVACCandidateText.candidateTitle(row.number))
                         .font(.headline)
