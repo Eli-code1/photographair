@@ -121,3 +121,50 @@ final class HVACCandidateCameraPoseTests: XCTestCase {
         XCTAssertEqual(camera.elevationRangeRadians, OrbitCamera.fullElevationRangeRadians, "the person can keep looking up after moving the camera")
     }
 }
+
+// MARK: - Room context in view (fix round 3)
+
+extension HVACCandidateCameraPoseTests {
+    /// A wall edge (wall against ceiling, or wall against wall) must be in view with the candidate,
+    /// so the picture shows where in the room it is; the candidate still fills a tenth of the height.
+    private func assertRoomContextInView(_ camera: OrbitCamera, _ candidate: HVACCandidate, file: StaticString = #filePath, line: UInt = #line) {
+        let edges = HVACCandidateCameraPose.wallEdges(of: room)
+        XCTAssertFalse(edges.isEmpty, file: file, line: line)
+        let visible = edges.contains { edge in
+            (0...8).contains { step in
+                let point = edge.0 + (edge.1 - edge.0) * Float(step) / 8
+                guard let projected = ReviewCameraFraming.project(point, camera: camera, viewportAspect: aspect, verticalFOVRadians: fov) else { return false }
+                return abs(projected.x) <= 0.95 && abs(projected.y) <= 0.95
+            }
+        }
+        XCTAssertTrue(visible, "a wall edge is in view", file: file, line: line)
+        let coverage = HVACCandidateCameraPose.viewHeightFraction(of: candidate, camera: camera, viewportAspect: aspect, verticalFOVRadians: fov)
+        XCTAssertGreaterThanOrEqual(coverage, 0.1, "the candidate covers at least a tenth of the view's height", file: file, line: line)
+    }
+
+    func testCeilingCandidateOffCenterShowsAWallEdgeToo() throws {
+        let vent = candidate(center: SIMD3(1.5, 3, 1.5), normal: SIMD3(0, -1, 0))
+        let camera = pose(vent)
+        assertInsideRoom(camera)
+        try assertFaceInView(camera, vent)
+        assertRoomContextInView(camera, vent)
+        XCTAssertGreaterThanOrEqual(-camera.elevationRadians / degree, 35 - 1e-3)
+        XCTAssertLessThanOrEqual(-camera.elevationRadians / degree, 50 + 1e-3)
+    }
+
+    func testCeilingCandidateInTheMiddleOfTheRoomShowsAWallEdgeToo() throws {
+        let vent = candidate(center: SIMD3(-2.5, 3, 0), normal: SIMD3(0, -1, 0))
+        let camera = pose(vent)
+        assertInsideRoom(camera)
+        try assertFaceInView(camera, vent)
+        assertRoomContextInView(camera, vent)
+    }
+
+    func testWallCandidateShowsAWallEdgeToo() throws {
+        let grille = candidate(center: SIMD3(3.99, 2.4, -2), normal: SIMD3(-1, 0, 0), width: 0.84, height: 0.25)
+        let camera = pose(grille)
+        assertInsideRoom(camera)
+        try assertFaceInView(camera, grille)
+        assertRoomContextInView(camera, grille)
+    }
+}

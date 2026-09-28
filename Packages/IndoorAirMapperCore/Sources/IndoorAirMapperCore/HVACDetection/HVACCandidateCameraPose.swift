@@ -12,8 +12,12 @@ import simd
 /// - Anything else: along its normal.
 ///
 /// The camera must stay inside the walls' outline, at least `wallClearanceMeters` from every wall,
-/// and between floor and ceiling. When the preferred pose would leave the room, the camera comes
-/// closer; when even that does not help, other directions around the candidate are tried.
+/// and between floor and ceiling. Besides the candidate's face, at least one wall edge (a wall
+/// against the ceiling or against another wall) must be in view, so the picture shows WHERE in
+/// the room the candidate is, and the candidate must still cover `minimumViewHeightFraction` of
+/// the view's height. To get there the camera moves back along its line of sight, then looks up
+/// (or down) less, then tries other directions around the candidate. Only if no pose meets all of
+/// that is the first pose inside the room used, coming closer as before.
 public enum HVACCandidateCameraPose {
     public static let wallClearanceMeters: Float = 0.3
     public static let floorCeilingClearanceMeters: Float = 0.1
@@ -26,6 +30,17 @@ public enum HVACCandidateCameraPose {
     public static let minimumDistanceMeters: Float = 0.6
     /// The candidate's longer side takes at most this fraction of the shorter viewport axis.
     public static let fillFraction: Float = 0.35
+
+    /// The candidate covers at least this fraction of the view's height.
+    public static let minimumViewHeightFraction: Float = 0.1
+    /// How far back the camera may move to bring a wall edge into view.
+    public static let maximumDistanceMeters: Float = 8
+    /// Smaller look-up angles tried for a ceiling candidate, largest first (all within 35 to 50 degrees).
+    public static let ceilingLookUpAlternatives: [Float] = [42, 38, 35].map { $0 * .pi / 180 }
+    public static let floorLookDownAlternatives: [Float] = [55, 45, 38].map { $0 * .pi / 180 }
+    /// A wall edge counts as in view when a point of it projects inside this part of the view.
+    private static let edgeViewFraction: Float = 0.95
+    private static let contextDistanceStep: Float = 0.1
 
     private static let distanceStep: Float = 0.05
     private static let azimuthStep: Float = 15 * .pi / 180
@@ -53,6 +68,18 @@ public enum HVACCandidateCameraPose {
             return simd_length(offset) > 1e-3 ? atan2(offset.x, offset.y) : nil
         }
         let options = poseOptions(facing: facing, normal: normal, towardMiddle: towardMiddle)
+        if let outline, let room {
+            let edges = wallEdges(of: room)
+            let context = ViewCheck(candidate: candidate, edges: edges, aspect: viewportAspect, fov: verticalFOVRadians)
+            for option in options {
+                for elevation in elevationAlternatives(facing: facing, first: option.elevation) {
+                    for distance in contextDistances(preferred: preferredDistance) {
+                        let camera = orbitCamera(center: center, distance: distance, option: (option.azimuth, elevation))
+                        if outline.allows(camera.position), context.isSatisfied(by: camera) { return camera }
+                    }
+                }
+            }
+        }
         for option in options {
             var distance = preferredDistance
             while distance >= minimumDistanceMeters - 1e-4 {
@@ -63,6 +90,110 @@ public enum HVACCandidateCameraPose {
         }
         // Nothing fits (a room smaller than the clearances): the closest preferred pose.
         return orbitCamera(center: center, distance: minimumDistanceMeters, option: options[0])
+    }
+
+    /// Preferred first, then farther back (moving back along the line of sight), then closer.
+    private static func contextDistances(preferred: Float) -> [Float] {
+        var result: [Float] = []
+        var distance = preferred
+        while distance <= maximumDistanceMeters + 1e-4 {
+            result.append(distance)
+            distance += contextDistanceStep
+        }
+        distance = preferred - contextDistanceStep
+        while distance >= minimumDistanceMeters - 1e-4 {
+            result.append(distance)
+            distance -= contextDistanceStep
+        }
+        return result
+    }
+
+    private static func elevationAlternatives(facing: Facing, first: Float) -> [Float] {
+        switch facing {
+        case .ceiling: return ceilingLookUpAlternatives.map { -$0 }
+        case .floor: return floorLookDownAlternatives
+        case .wall, .other: return [first]
+        }
+    }
+
+    /// Edges of every wall except its bottom edge: the top edge (where it meets the ceiling) and
+    /// the two side edges (where it meets the next wall). World coordinates.
+    public static func wallEdges(of room: RoomGeometry) -> [(SIMD3<Float>, SIMD3<Float>)] {
+        room.surfaces.filter { $0.kind == .wall }.flatMap { surface -> [(SIMD3<Float>, SIMD3<Float>)] in
+            let corners = surface.worldCorners
+            guard corners.count == 4, corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else { return [] }
+            let edges = (0..<4).map { (corners[$0], corners[($0 + 1) % 4]) }
+            guard let bottom = edges.indices.min(by: { edges[$0].0.y + edges[$0].1.y < edges[$1].0.y + edges[$1].1.y }) else { return [] }
+            return edges.indices.filter { $0 != bottom }.map { edges[$0] }
+        }
+    }
+
+    /// Height of the candidate on screen as a fraction of the view's height (0 when behind the camera).
+    public static func viewHeightFraction(of candidate: HVACCandidate, camera: OrbitCamera, viewportAspect: Float, verticalFOVRadians: Float) -> Float {
+        let projection = Projection(camera: camera, aspect: viewportAspect, fov: verticalFOVRadians)
+        let points = candidateCorners(candidate).compactMap(projection.project)
+        guard points.count == 4, let low = points.map(\.y).min(), let high = points.map(\.y).max() else { return 0 }
+        return (high - low) / 2
+    }
+
+    static func candidateCorners(_ candidate: HVACCandidate) -> [SIMD3<Float>] {
+        guard let transform = try? SpatialTransform.planeAligned(center: candidate.center.simd, normal: candidate.normal.simd) else { return [] }
+        let w = candidate.widthMeters / 2, h = candidate.heightMeters / 2
+        let matrix = transform.simdMatrix
+        return [SIMD3<Float>(-w, -h, 0), SIMD3(w, -h, 0), SIMD3(w, h, 0), SIMD3(-w, h, 0)].map { local in
+            let world = matrix * SIMD4<Float>(local, 1)
+            return SIMD3(world.x, world.y, world.z)
+        }
+    }
+
+    /// The same pinhole projection as `ReviewCameraFraming.project`, with the camera matrix
+    /// inverted once instead of once per point (the pose search projects many points).
+    struct Projection {
+        let view: simd_float4x4
+        let tanHalf: Float
+        let aspect: Float
+
+        init(camera: OrbitCamera, aspect: Float, fov: Float) {
+            view = camera.transformMatrix.inverse
+            let validFOV = fov.isFinite && fov > 0.01 ? fov : 50 * .pi / 180
+            tanHalf = tan(validFOV / 2)
+            self.aspect = aspect.isFinite && aspect > 0.01 ? aspect : 1
+        }
+
+        func project(_ point: SIMD3<Float>) -> SIMD2<Float>? {
+            let local = view * SIMD4<Float>(point, 1)
+            let depth = -local.z
+            guard depth > 0.01 else { return nil }
+            return SIMD2(local.x / depth / (tanHalf * aspect), local.y / depth / tanHalf)
+        }
+    }
+
+    /// Face fully in view, big enough, and a wall edge in view.
+    private struct ViewCheck {
+        let corners: [SIMD3<Float>]
+        let edgeSamples: [SIMD3<Float>]
+        let aspect: Float
+        let fov: Float
+
+        init(candidate: HVACCandidate, edges: [(SIMD3<Float>, SIMD3<Float>)], aspect: Float, fov: Float) {
+            corners = HVACCandidateCameraPose.candidateCorners(candidate)
+            edgeSamples = edges.flatMap { edge in (0...8).map { edge.0 + (edge.1 - edge.0) * Float($0) / 8 } }
+            self.aspect = aspect
+            self.fov = fov
+        }
+
+        func isSatisfied(by camera: OrbitCamera) -> Bool {
+            let projection = Projection(camera: camera, aspect: aspect, fov: fov)
+            let face = corners.compactMap(projection.project)
+            guard face.count == 4, face.allSatisfy({ abs($0.x) <= 1 && abs($0.y) <= 1 }) else { return false }
+            guard let low = face.map(\.y).min(), let high = face.map(\.y).max(),
+                  (high - low) / 2 >= HVACCandidateCameraPose.minimumViewHeightFraction else { return false }
+            let limit = HVACCandidateCameraPose.edgeViewFraction
+            return edgeSamples.contains { sample in
+                guard let point = projection.project(sample) else { return false }
+                return abs(point.x) <= limit && abs(point.y) <= limit
+            }
+        }
     }
 
     private static func orbitCamera(center: SIMD3<Float>, distance: Float, option: (azimuth: Float, elevation: Float)) -> OrbitCamera {
@@ -121,8 +252,8 @@ public enum HVACCandidateCameraPose {
 /// A room that is not convex (an L shape) is treated as its convex outline; the wall clearance
 /// still keeps the camera away from every wall, including the inner corner.
 struct RoomOutline {
-    private let walls: [(SIMD2<Float>, SIMD2<Float>)]
-    private let hull: [SIMD2<Float>]
+    let walls: [(SIMD2<Float>, SIMD2<Float>)]
+    let hull: [SIMD2<Float>]
     private let floorY: Float?
     private let ceilingY: Float?
     let middle: SIMD2<Float>
