@@ -65,7 +65,12 @@ struct RoomSessionController {
         guard holdsSession(of: roomID) else {
             return SessionLifetimeRules.sessionEndedNote
         }
-        if sessionManager.worldFrameState == .lost, !sessionManager.hasGivenUpOnFrame {
+        // The room is held, so the camera should be on. It is not when the session stopped by
+        // itself. After a lost frame, running the configuration again is the new attempt.
+        let cameraIsOff = !sessionManager.isCameraRunning
+        let frameIsLost = sessionManager.worldFrameState == .lost
+        if (cameraIsOff || frameIsLost), !sessionManager.hasGivenUpOnFrame {
+            AppLog.record("ar", "prepareForPlacing runs the session again: cameraIsOff=\(cameraIsOff) frameIsLost=\(frameIsLost)")
             sessionManager.runAnnotationConfiguration()
         }
         _ = await sessionManager.waitForWorldFrame()

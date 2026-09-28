@@ -28,6 +28,15 @@ Found in the field on an iPad Pro (11 inch, M4) with iPadOS 26.5:
   their numbers in the new frame, so the marker read "on the origin". A sampler was stored
   1.247 m from where it really was, and nothing in the app noticed.
 
+- When the view that RoomPlan captured with was released, the session stopped delivering frames
+  within a second. No callback reported it. The last frame stayed readable and said tracking
+  "normal", and a camera view opened afterwards was black. `ARSessionManager.holdCapture` now
+  keeps the capture alive as long as the session of its room.
+- While the owner simply walked, the frame went from held to lost twice in one minute. The
+  check for a jump of the camera compared poses half a second apart.
+- With a carried iPad, running a configuration moved the world origin by the distance of the
+  camera from the origin (0.29 to 0.87 m). The marker put it back within 0.4 seconds each time.
+
 So the marker is not enough. It can show that the origin moved inside ARKit's map. It cannot
 show that the map moved against the real room, because the marker moves with the map. After
 anything that can move the map, the frame is `unverified` until live samples of the real walls
@@ -89,6 +98,13 @@ and the real floor agree with the saved room model (rule 11).
 9. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
 10. **A room is never scanned again in place once it has annotations.** `ScanFlowView` enforces
    this (`ScanRules.canRescanInPlace`). Do not work around it.
+8a. **Never read `session.currentFrame` for tracking, a raycast, or a pose.** Read
+   `arSessionManager.currentFrameWhileRunning`. It is nil while the camera delivers no frames
+   (the newest frame is older than 1 second), also when the session stopped without the app
+   having stopped it. `trackingCondition`, `isPlacementAllowed`, `isSamplingAllowed`,
+   `isFrameVerified`, and the raycasts all go through this one check (`CameraLiveness` in the
+   package). A session that stopped by itself counts as an interruption: the frame is
+   unverified, and `prepareForPlacing` runs the session again and confirms the position.
 11. **While the frame is not verified, markers are hidden and no camera pose is stored.**
    One read-only property says whether the frame is verified:
    `arSessionManager.isFrameVerified`, and for the screen of one room
@@ -104,9 +120,12 @@ and the real floor agree with the saved room model (rule 11).
      `isFrameVerified` is false.
 
    The frame becomes `unverified` after: the camera was switched off and on again, the app was
-   in the background or the screen was locked, ARKit relocalized, tracking was not available,
-   the camera delivered no frames for more than 0.5 seconds, or tracking was limited for more
-   than 2 seconds in a row. The only way back to `held` is
+   in the background or the screen was locked, the session stopped by itself (no frames for
+   more than 1 second), ARKit relocalized, tracking was not available, tracking was limited for
+   more than 2 seconds in a row, or the camera pose broke between two frames that follow each
+   other while the marker stayed in place (`CameraJumpDetector`, limits in
+   `WorldFrameConstants`: 0.05 m plus 5 m/s, 5 degrees plus 720 degrees per second). Movement
+   of the person never counts as such a break. The only way back to `held` is
    `RoomSessionController(environment:).prepareForPlacing(projectID:roomID:)`. It takes samples
    of the walls and the floor for up to 10 seconds while the user looks around, and compares
    them with the SAVED room model (`ScanAlignmentGate.verifyFrame`): walls of at least two
@@ -194,7 +213,7 @@ check):
 | `isVerifyingFrame` | An attempt to confirm the position runs | Show `frameMessage` ("Checking the iPad's position in the room. Look around slowly at the walls and the floor."), hide markers, disable placing |
 | `worldFrameState == .unverified` | The map of ARKit may have moved against the room | Hide markers, store no camera pose, disable placing. Show `frameMessage` ("The iPad's position in the room could not be confirmed. Look around slowly at the walls and the floor.") with a "Try Again" button that calls `RoomSessionController.prepareForPlacing` |
 | `worldFrameState == .lost` and `hasGivenUpOnFrame` | The position could not be confirmed in 3 attempts | Show `frameMessage` ("Placing in AR is not available for this room anymore. You can still edit annotations and type positions in Review in 3D."). No "Try Again" |
-| `worldFrameState == .lost` otherwise | The marker could not be read or kept jumping | Show `frameMessage` with a "Try Again" button that calls `RoomSessionController.prepareForPlacing` |
+| `worldFrameState == .lost` otherwise | The marker could not be read or kept jumping | Show `frameMessage` ("The iPad lost its position in the room. Your room scan and everything you placed are saved. Tap Try Again, then look around slowly at the walls and the floor.") with the one button "Try Again", which calls `RoomSessionController.prepareForPlacing` |
 | `worldFrameState == .notEstablished` or `activeRoomID != roomID` | This session has no scan of this room (for example after the app was restarted) | Placing in AR is not possible. Editing typed positions in the review screen still is |
 | `placementBlockMessage != nil` | The room model may not line up with the camera view, or could not be checked, and the user has not chosen to continue. Or the room has no `scan-alignment.json` | Show the message. Offer what the scan completion screen offers: scan again, or continue (`ScanAlignmentGate.recordChoice`, which writes the choice into the file first) |
 | `trackingMessage` is the "limited quality" text | Tracking is limited for lack of visual features. Placing is allowed | Show the message, allow placing, record the quality as `limited` |
@@ -207,6 +226,11 @@ check):
   the decisions (state machine, tolerances, placement policy), unit tested.
 - `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Geometry/ScanAlignmentCheck.swift`:
   the check of the room model against raycast hits.
+- `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Geometry/CameraLiveness.swift` and
+  `CameraJumpDetector.swift`: whether the camera delivers frames, and whether the frame changed
+  under the camera.
+- `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Support/FlightRecorder.swift`: the
+  file that records what the session did. Every change of state writes a line (`AppLog.record`).
 - `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/FrameVerificationRules.swift`:
   how an attempt to confirm the position is run.
 - `IndoorAirMapper/App/DeviceSelfTest.swift`: how to run the checks on a real iPad from the Mac.
