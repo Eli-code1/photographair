@@ -95,7 +95,7 @@ enum PlacementGuidanceMeasure {
             let categories = Set(g.sourceCategories.map { $0.lowercased() })
             sources = room.objects
                 .filter { categories.contains($0.object.category.lowercased()) }
-                .map { ($0, "\($0.label) \($0.object.category.lowercased())") }
+                .map { ($0, PlacementGuidanceText.objectName($0.object.category)) }
         }
     }
 
@@ -147,7 +147,7 @@ enum PlacementGuidanceMeasure {
                 work.lineOfSightTests += 1
                 clear = room.lineFromSupply(vent.position, to: intake, supportingObjectID: supportID) == .clear
             }
-            supplies.append(PlacementSupplyMeasurement(label: vent.label, meters: Double(distance), angleDegrees: angle, lineClear: clear))
+            supplies.append(PlacementSupplyMeasurement(label: vent.name, meters: Double(distance), angleDegrees: angle, lineClear: clear))
         }
         let nearestSink = context.sinks.map { Double(simd_distance(intake, $0.position)) }.min()
         let nearestSupply = supplies.map(\.meters).min()

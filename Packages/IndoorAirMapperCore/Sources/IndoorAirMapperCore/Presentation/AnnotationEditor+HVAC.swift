@@ -27,6 +27,7 @@ extension AnnotationEditor {
         now: Date,
         dischargePattern: DischargePattern = .unknown,
         direction: CodableVector3? = nil,
+        blowsBothWays: Bool = false,
         notes: String? = nil,
         placementMethod: PlacementMethod = .lidarRaycast
     ) async throws -> HVACAnnotation {
@@ -40,7 +41,7 @@ extension AnnotationEditor {
                 trackingQualityAtPlacement: trackingQuality
             )
             // Pattern, direction, and notes go into the same single save as the vent itself.
-            let blowing = VentDirectionStoredValues(dischargePattern: dischargePattern, direction: direction).forType(type)
+            let blowing = VentDirectionStoredValues(dischargePattern: dischargePattern, direction: direction, blowsBothWays: blowsBothWays).forType(type)
             let hvac = HVACAnnotation(
                 type: type,
                 transform: transform,
@@ -57,7 +58,8 @@ extension AnnotationEditor {
                 updatedAt: now,
                 provenance: provenance,
                 // A vent placed by hand gets a size only from the three corner taps in AR.
-                sizeSource: widthMeters != nil || heightMeters != nil ? .measuredByApp : nil
+                sizeSource: widthMeters != nil || heightMeters != nil ? .measuredByApp : nil,
+                blowsBothWays: blowing.blowsBothWays ? true : nil
             )
             annotations.hvac.append(hvac)
             try await persist(annotations)
@@ -83,6 +85,7 @@ extension AnnotationEditor {
         type: HVACType,
         dischargePattern: DischargePattern = .unknown,
         direction: CodableVector3? = nil,
+        blowsBothWays: Bool = false,
         referencePhoto: HVACReferencePhoto? = nil,
         typeSuggestion: VentTypeSuggestionRecord? = nil,
         now: Date
@@ -107,7 +110,7 @@ extension AnnotationEditor {
             }
             var record = typeSuggestion
             record?.acceptedByUser = typeSuggestion?.suggestedType == type
-            let blowing = VentDirectionStoredValues(dischargePattern: dischargePattern, direction: direction).forType(type)
+            let blowing = VentDirectionStoredValues(dischargePattern: dischargePattern, direction: direction, blowsBothWays: blowsBothWays).forType(type)
             let provenance = AnnotationProvenance(
                 placementMethod: .visionProjection,
                 classificationMethod: record?.classificationMethod ?? .userConfirmed,
@@ -130,7 +133,8 @@ extension AnnotationEditor {
                 provenance: provenance,
                 referencePhotoID: photo?.id,
                 typeSuggestion: record,
-                sizeSource: .measuredByApp
+                sizeSource: .measuredByApp,
+                blowsBothWays: blowing.blowsBothWays ? true : nil
             )
             annotations.hvac.append(hvac)
             if let photo { annotations.photos.append(photo) }
@@ -171,9 +175,7 @@ extension AnnotationEditor {
                 throw Self.notFound("HVAC feature")
             }
             var updated = annotation
-            let blowing = VentDirectionStoredValues(vent: annotation).forType(annotation.type)
-            updated.dischargePattern = blowing.dischargePattern
-            updated.direction = blowing.direction
+            VentDirectionStoredValues(vent: annotation).forType(annotation.type).apply(to: &updated)
             updated.createdAt = annotations.hvac[index].createdAt
             updated.updatedAt = now
             annotations.hvac[index] = updated

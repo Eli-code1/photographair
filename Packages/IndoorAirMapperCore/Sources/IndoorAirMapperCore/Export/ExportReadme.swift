@@ -98,7 +98,8 @@ enum ExportReadme {
                                   empty when the room model has no floor. In annotations.json
                                   the same value is derivedMetrics.heightAboveFloorMeters.
               hvac.csv            One row per HVAC feature: room_id, hvac_id, type, x_m, y_m, z_m,
-                                  width_m, height_m, detection_method, user_confirmed.
+                                  width_m, height_m, detection_method, user_confirmed,
+                                  blows_both_ways (true: air to two opposite sides).
               airflow.json        Airflow settings and, when one was generated, the Estimated Air
                                   Movement (arrow directions and streamline paths). "estimate" is null
                                   when none was generated (see AIRFLOW).
@@ -208,8 +209,8 @@ enum ExportReadme {
                                       nearest surface.
                 insideFurniture       A vent inside a closed piece of furniture of the room
                                       model. Its pathways start at the edge of the furniture.
-                coveredByFurniture    A supply whose every pathway stays under the furniture
-                                      that is over it.
+                coveredByFurniture    A supply with furniture over it. Every pathway from it
+                                      ends under that furniture, so it is drawn a short way.
 
             PROVENANCE
 

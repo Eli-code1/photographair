@@ -174,7 +174,7 @@ The app asks the user to mark the sampler at its air intake. The export names th
 
 Always present: `id`, `type`, `position`, `transform`, `dischargePattern`, `detectionMethod`, `detectionConfidence`, `userConfirmed`, `referencePhotoPath`, `typeSuggestion`, `createdAt`, `updatedAt`, `provenance`.
 
-Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfaceNormal`, `direction`, `notes`.
+Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfaceNormal`, `direction`, `blowsBothWays`, `notes`.
 
 `areaSquareMeters` is the width times the height of the vent as recorded, computed by the app. It is absent when a side is not known.
 
@@ -186,6 +186,7 @@ Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfa
 | `detectionConfidence` | `"low"`, `"medium"`, `"high"`, or `null`. A level from a heuristic, not a probability and not a percentage. Only for vents that were found automatically. |
 | `surfaceNormal` | The normal of the surface the vent is on, pointing into the room. It is not the direction of the air. |
 | `direction` | The direction of discharge that a person chose. |
+| `blowsBothWays` | `true` when the air also leaves opposite to `direction` ("To two sides"). Left out otherwise. |
 | `referencePhotoPath` | The picture of the vent that the app kept when the vent was confirmed. The path is relative to the room folder, for example `photos/001.heic`, and the picture is also in the list `photos`. `null` when no picture was kept. |
 | `typeSuggestion` | What the software suggested when the vent was confirmed, or `null`. |
 
@@ -242,10 +243,10 @@ room_id,sampler_id,sampler_type,x_m,y_m,z_m,height_above_floor_m,notes
 Columns, in this order:
 
 ```
-room_id,hvac_id,type,x_m,y_m,z_m,width_m,height_m,detection_method,user_confirmed
+room_id,hvac_id,type,x_m,y_m,z_m,width_m,height_m,detection_method,user_confirmed,blows_both_ways
 ```
 
-`hvac_id` is the UUID of the vent, the same as `id` in `annotations.json`. `detection_method` is `visionAutomatic` or `manual`. `user_confirmed` is `true` or `false`.
+`hvac_id` is the UUID of the vent, the same as `id` in `annotations.json`. `detection_method` is `visionAutomatic` or `manual`. `user_confirmed` is `true` or `false`. `blows_both_ways` is `true` for a supply whose air leaves to two opposite sides, otherwise `false`; it comes last, so older scripts keep their column numbers.
 
 ### Rules for all CSV files
 
@@ -300,7 +301,7 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 |---|---|
 | `kind` of an arrow or a pathway | `"supplyDischarge"`, `"returnIntake"`, `"exhaustIntake"`. A pathway of a file written before this key existed has none and leaves a supply. |
 | `termination` | How a pathway ended: `"reachedSink"`, `"hitWall"`, `"leftRoom"`, `"maximumLength"`, `"stagnated"`. |
-| `kind` of a vent note | `"noPathwayBlocked"`, `"noPathwayOutsideRoom"`, `"noRoomModel"`, `"movedOntoRoomSurface"`, `"insideFurniture"`, `"coveredByFurniture"` (a supply whose every pathway stays under the furniture that is over it). |
+| `kind` of a vent note | `"noPathwayBlocked"`, `"noPathwayOutsideRoom"`, `"noRoomModel"`, `"movedOntoRoomSurface"`, `"insideFurniture"`, `"coveredByFurniture"` (a supply with furniture over it, every pathway from it ends under that furniture). |
 
 **Air stream and general drift.** A pathway that leaves a supply has two parts. The air stream is the part inside the throw of the supply, where the air still moves as the supply sent it. General drift is the part after it: the likely way the air moves on toward a return or exhaust. `driftStartIndex` is a whole number, the index into `points` of the point where the air stream ends and general drift begins. The first point has index 0. A pathway without the key is air stream from its first point to its last. How far a real air stream reaches depends on the flow rate, which a scan cannot observe. Where the app puts the change is a choice for the picture, not a measurement.
 

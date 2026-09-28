@@ -5,14 +5,25 @@ import simd
 public struct VentDirectionStoredValues: Equatable, Sendable {
     public var dischargePattern: DischargePattern
     public var direction: CodableVector3?
+    /// "To two sides": the air also leaves opposite to `direction`.
+    public var blowsBothWays: Bool
 
-    public init(dischargePattern: DischargePattern, direction: CodableVector3?) {
+    public init(dischargePattern: DischargePattern, direction: CodableVector3?, blowsBothWays: Bool = false) {
         self.dischargePattern = dischargePattern
         self.direction = direction
+        self.blowsBothWays = blowsBothWays
     }
 
     public init(vent: HVACAnnotation) {
-        self.init(dischargePattern: vent.dischargePattern, direction: vent.direction)
+        self.init(dischargePattern: vent.dischargePattern, direction: vent.direction, blowsBothWays: vent.blowsBothWays == true)
+    }
+
+    /// Writes these values onto a vent. `blowsBothWays` is stored only when true, so files of
+    /// vents that blow one way are unchanged.
+    public func apply(to vent: inout HVACAnnotation) {
+        vent.dischargePattern = dischargePattern
+        vent.direction = direction
+        vent.blowsBothWays = blowsBothWays ? true : nil
     }
 
     /// Nothing known about the way the air goes.
@@ -31,9 +42,9 @@ public struct VentDirectionStoredValues: Equatable, Sendable {
 /// - "Straight down" is `downward`, "To all sides" is `fourWay`, "Not sure" is `unknown`, all
 ///   without a direction, as the airflow estimate already reads them.
 /// - Every other choice stores its direction, with `linear` ("Linear / directional").
-/// - "To two sides" stores `custom` with the direction of the picked side. There is no two way
-///   pattern, and `custom` with a direction keeps it apart from "To one side". The airflow
-///   estimate reads the direction only, so it draws the picked side.
+/// - "To two sides" stores `custom` with the direction of the picked side and `blowsBothWays`.
+///   There is no two way pattern, and `custom` with a direction keeps it apart from "To one
+///   side" also in files written before `blowsBothWays` existed.
 public enum VentDirectionMapping {
     public static func storedValues(for choice: VentDirectionChoice, side: VentDialPosition?, frame: VentDirectionFrame) -> VentDirectionStoredValues {
         let up = SIMD3<Float>(0, 1, 0)
@@ -41,15 +52,15 @@ public enum VentDirectionMapping {
         let tilt = VentDirectionConstants.tiltDegrees * .pi / 180
         let along = VentDirectionConstants.alongWallDegrees * .pi / 180
         let sideDirection = frame.direction(of: side ?? .top)
-        func directional(_ vector: SIMD3<Float>, _ pattern: DischargePattern = .linear) -> VentDirectionStoredValues {
-            VentDirectionStoredValues(dischargePattern: pattern, direction: CodableVector3(simd_normalize(vector)))
+        func directional(_ vector: SIMD3<Float>, _ pattern: DischargePattern = .linear, bothWays: Bool = false) -> VentDirectionStoredValues {
+            VentDirectionStoredValues(dischargePattern: pattern, direction: CodableVector3(simd_normalize(vector)), blowsBothWays: bothWays)
         }
         switch choice {
         case .straightDown: return VentDirectionStoredValues(dischargePattern: .downward, direction: nil)
         case .toAllSides: return VentDirectionStoredValues(dischargePattern: .fourWay, direction: nil)
         case .notSure: return VentDirectionStoredValues(dischargePattern: .unknown, direction: nil)
         case .toOneSide: return directional(sideDirection)
-        case .toTwoSides: return directional(sideDirection, .custom)
+        case .toTwoSides: return directional(sideDirection, .custom, bothWays: true)
         case .straightOut, .straightUp: return directional(n)
         case .outAndDown: return directional(cos(tilt) * n - sin(tilt) * up)
         case .outAndUp: return directional(cos(tilt) * n + sin(tilt) * up)

@@ -10,11 +10,14 @@ import IndoorAirMapperCore
 @MainActor
 enum ReviewSuggestionGhosts {
     static let name = "suggestionGhosts"
-    private static let color = UIColor(red: 0.55, green: 0.35, blue: 0.85, alpha: 1)
-    private static let bodyOpacity: Float = 0.18
-    private static let selectedBodyOpacity: Float = 0.38
-    private static let intakeRadiusMeters: Float = 0.035
-    private static let poleRadiusMeters: Float = 0.01
+    /// Also the edge of the plates over the ghosts, so both read as the same thing.
+    static let color = UIColor(red: 0.55, green: 0.35, blue: 0.85, alpha: 1)
+    /// The best spot stands out; the others are fainter but still clearly a sampler.
+    private static let bestOpacity: Float = 0.8
+    private static let otherOpacity: Float = 0.5
+    private static let intakeRadiusMeters: Float = 0.03
+    private static let ringInnerRadius: Float = 0.22
+    private static let ringOuterRadius: Float = 0.28
     private static let signaturePrefix = "suggestionGhosts.built:"
 
     static func make() -> Entity {
@@ -38,31 +41,46 @@ enum ReviewSuggestionGhosts {
         let marker = Entity()
         marker.name = key
         root.addChild(marker)
-        for suggestion in suggestions where suggestion.id != hiddenID {
-            root.addChild(ghost(for: suggestion, samplerType: samplerType, selected: suggestion.id == selectedID, geometry: geometry))
+        for (index, suggestion) in suggestions.enumerated() where suggestion.id != hiddenID {
+            root.addChild(ghost(for: suggestion, isBest: index == 0, samplerType: samplerType, selected: suggestion.id == selectedID, geometry: geometry))
         }
     }
 
-    private static func ghost(for suggestion: PlacementGuidanceSuggestion, samplerType: String?, selected: Bool, geometry: RoomGeometry?) -> Entity {
+    private static func ghost(for suggestion: PlacementGuidanceSuggestion, isBest: Bool, samplerType: String?, selected: Bool, geometry: RoomGeometry?) -> Entity {
         let intake = suggestion.intakePosition.simd
         let entity = Entity()
         entity.position = intake
-        let bodyMaterial = RenderStyle.unlit(color, opacity: selected ? selectedBodyOpacity : bodyOpacity)
-        entity.addChild(ModelEntity(mesh: .generateSphere(radius: intakeRadiusMeters), materials: [RenderStyle.unlit(color, opacity: 0.6)]))
-        let body = SamplerMount.body(forSamplerType: samplerType)
-        if let size = body.size {
-            let box = ModelEntity(mesh: .generateBox(size: size, cornerRadius: 0.01), materials: [bodyMaterial])
-            box.position = body.centerOffset(for: .standing)
-            entity.addChild(box)
+        let opacity = isBest ? bestOpacity : otherOpacity
+        // The sampler's own true-scale model, see-through: clearly the device, clearly not saved.
+        let model: Entity
+        if let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerType)) {
+            model = SamplerModelFactory.makeEntity(for: description)
+            model.position = -description.intakePoint
+        } else {
+            let body = SamplerMount.body(forSamplerType: samplerType)
+            let size = body.size ?? SIMD3<Float>(repeating: 0.15)
+            model = ModelEntity(mesh: .generateBox(size: size, cornerRadius: 0.01), materials: [RenderStyle.unlit(color)])
+            model.position = body.centerOffset(for: .standing)
         }
-        // A spot on the floor needs a stand: drawn as a thin see-through pole down to the floor.
+        model.components.set(OpacityComponent(opacity: opacity))
+        entity.addChild(model)
+        entity.addChild(ModelEntity(mesh: .generateSphere(radius: intakeRadiusMeters), materials: [RenderStyle.unlit(color, opacity: 0.9)]))
+        // A spot on the floor needs a stand: its pole and foot, drawn as for a saved sampler.
+        var groundPoint = intake
         if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry), pole.lengthMeters > 0 {
-            let shaft = ModelEntity(mesh: .generateCylinder(height: pole.lengthMeters, radius: poleRadiusMeters), materials: [bodyMaterial])
-            shaft.position = (pole.top + pole.bottom) / 2 - intake
-            entity.addChild(shaft)
-            let foot = ModelEntity(mesh: .generateCylinder(height: 0.004, radius: 0.3), materials: [RenderStyle.unlit(color, opacity: bodyOpacity)])
-            foot.position = pole.bottom - intake
-            entity.addChild(foot)
+            let poleEntity = ReviewStandPole.make()
+            ReviewStandPole.update(poleEntity, pole: pole, relativeTo: intake)
+            poleEntity.components.set(OpacityComponent(opacity: max(opacity, 0.7)))
+            entity.addChild(poleEntity)
+            groundPoint = pole.bottom
+        } else {
+            groundPoint.y -= Float(suggestion.intakeHeightAboveFloorMeters - suggestion.baseHeightAboveFloorMeters)
+        }
+        // The best spot, and the one picked, get a ring on the surface below them.
+        if isBest || selected, let ring = SamplerModelFactory.flatRing(innerRadius: ringInnerRadius, outerRadius: ringOuterRadius) {
+            let ringEntity = ModelEntity(mesh: ring, materials: [RenderStyle.unlit(color, opacity: selected ? 0.95 : 0.7)])
+            ringEntity.position = groundPoint - intake + SIMD3<Float>(0, 0.004, 0)
+            entity.addChild(ringEntity)
         }
         return entity
     }

@@ -21,6 +21,12 @@ public enum ReviewSceneBounds {
         return padded(min: minBound, max: maxBound)
     }
 
+    /// What the framed camera fits into the view: every corner of the room's surfaces, and every
+    /// annotation (one may lie outside the walls). A turned room then fills the view, not its box.
+    public static func framingPoints(geometry: RoomGeometry?, annotations: RoomAnnotations) -> [SIMD3<Float>] {
+        (geometry?.surfaces.flatMap(\.worldCorners) ?? []) + annotationPoints(annotations)
+    }
+
     private static func annotationPoints(_ annotations: RoomAnnotations) -> [SIMD3<Float>] {
         annotations.samplers.map(\.transform.position)
             + annotations.hvac.map(\.transform.position)

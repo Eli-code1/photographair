@@ -131,6 +131,41 @@ struct ReviewSceneView: View {
         for label in cache.labels {
             label.setOrientation(cameraTransform.rotation, relativeTo: nil)
         }
+        spreadLabels(cameraTransform: cameraTransform)
+    }
+
+    /// Two labels that would cover each other on screen move apart, upward (`ReviewLabelSpread`),
+    /// the one nearer the camera keeping its place. Every label starts from its own place each time,
+    /// so a spread never builds up and a label goes back once the other one is out of the way.
+    private func spreadLabels(cameraTransform: Transform) {
+        let size = model.viewportSize
+        guard size.width > 0, size.height > 0 else { return }
+        var entries: [(label: Entity, rect: CGRect, depth: Float)] = []
+        for label in cache.labels {
+            if let base = cache.labelPositions[ObjectIdentifier(label)] { label.position = base }
+            guard label.isEnabledInHierarchy else { continue }
+            let bounds = label.visualBounds(relativeTo: nil)
+            var corners: [CGPoint] = []
+            for x in [bounds.min.x, bounds.max.x] {
+                for y in [bounds.min.y, bounds.max.y] {
+                    for z in [bounds.min.z, bounds.max.z] {
+                        guard let point = model.project(SIMD3<Float>(x, y, z)) else { continue }
+                        corners.append(CGPoint(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height))
+                    }
+                }
+            }
+            guard corners.count == 8, let minX = corners.map(\.x).min(), let maxX = corners.map(\.x).max(),
+                  let minY = corners.map(\.y).min(), let maxY = corners.map(\.y).max() else { continue }
+            entries.append((label, CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY), simd_distance(cameraTransform.translation, bounds.center)))
+        }
+        entries.sort { $0.depth < $1.depth }
+        let shifts = ReviewLabelSpread.upwardShifts(for: entries.map(\.rect))
+        let up = cameraTransform.rotation.act(SIMD3<Float>(0, 1, 0))
+        let tanHalf = tan(RoomReviewModel.verticalFOVRadians / 2)
+        for (entry, shift) in zip(entries, shifts) where shift > 0 {
+            let metersPerPoint = 2 * entry.depth * tanHalf / Float(size.height)
+            entry.label.setPosition(entry.label.position(relativeTo: nil) + up * Float(shift) * metersPerPoint, relativeTo: nil)
+        }
     }
 
     /// Stand poles under saved samplers with a gap below them. Kept out of the room scene, which
@@ -183,6 +218,8 @@ struct ReviewSceneView: View {
     var holder: Entity?
     var scaledGroups: [Entity] = []
     var labels: [Entity] = []
+    /// Each label's own place in its parent, before any spreading.
+    var labelPositions: [ObjectIdentifier: SIMD3<Float>] = [:]
     /// A sampler model's selection ring and dot, by sampler ID.
     var selectionHighlights: [UUID: Entity] = [:]
 
@@ -190,6 +227,7 @@ struct ReviewSceneView: View {
     func collect(from root: Entity) {
         scaledGroups = []
         labels = []
+        labelPositions = [:]
         selectionHighlights = [:]
         var stack = [root]
         while let entity = stack.popLast() {
@@ -200,6 +238,7 @@ struct ReviewSceneView: View {
             if entity.name == AnnotationMarkerFactory.labelName {
                 entity.components.remove(BillboardComponent.self)
                 labels.append(entity)
+                labelPositions[ObjectIdentifier(entity)] = entity.position
             }
             stack.append(contentsOf: entity.children)
         }

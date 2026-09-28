@@ -9,10 +9,7 @@ struct ReviewAddMenu: View {
     var body: some View {
         Menu {
             Menu {
-                ForEach(SamplerTypeChoice.allCases, id: \.self) { choice in
-                    Button(choice.rawValue) { model.beginPlacement(.sampler(type: choice == .other ? nil : choice.rawValue)) }
-                        .accessibilityIdentifier("review.add.sampler.\(choice.rawValue)")
-                }
+                samplerTypeButtons(identifierPrefix: "review.add.sampler") { model.beginPlacement(.sampler(type: $0)) }
             } label: {
                 Label("Air Sampler", systemImage: "sensor")
             }
@@ -99,12 +96,15 @@ private struct ReviewPlacementBanner: View {
             HStack(spacing: 10) {
                 Button("Cancel", role: .cancel) { model.cancelPlacement() }
                     .buttonStyle(.bordered)
+                    .disabled(session.isSaving)
                     .accessibilityIdentifier("review.place.cancel")
                 Button("Place Here") { Task { await model.confirmPlacement() } }
                     .buttonStyle(.borderedProminent)
                     .disabled(session.placement == nil || session.isSaving)
                     .accessibilityIdentifier("review.place.confirm")
             }
+            // At least 44 points high, like every control while placing.
+            .controlSize(.large)
         }
         .padding(12)
         .frame(maxWidth: 360, alignment: .leading)
@@ -154,9 +154,11 @@ private struct ReviewHeightControls: View {
     }
 
     private func stepButton(_ direction: PlacementNudge, title: String, identifier: String) -> some View {
-        Button(title) { model.nudgePlacement(direction, stepMeters: RoomModelPlacement.largeNudgeStepMeters) }
+        // The size is on the label, inside the bordered shape, so the whole 44 point button is drawn and takes taps.
+        Button { model.nudgePlacement(direction, stepMeters: RoomModelPlacement.largeNudgeStepMeters) } label: {
+            Text(title).frame(minWidth: 44, minHeight: 44)
+        }
             .font(.callout.monospacedDigit())
-            .frame(minWidth: 56, minHeight: 44)
             .buttonStyle(.bordered)
             .disabled(!model.canNudgePlacement(direction))
             .accessibilityLabel(direction == .up ? "Raise 10 centimeters" : "Lower 10 centimeters")
@@ -169,14 +171,15 @@ private struct ReviewHorizontalNudgeControls: View {
     let model: RoomReviewModel
 
     var body: some View {
-        VStack(spacing: 4) {
+        // No spacing: each arrow's touch area is 44 points, larger than the arrow it holds.
+        VStack(spacing: 0) {
             Text("Nudge 1 cm").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            NudgeHoldButton(model: model, direction: .away, systemImage: "arrow.up", label: "Away", accelerates: false, size: 34)
-            HStack(spacing: 4) {
-                NudgeHoldButton(model: model, direction: .left, systemImage: "arrow.left", label: "Left", accelerates: false, size: 34)
-                NudgeHoldButton(model: model, direction: .right, systemImage: "arrow.right", label: "Right", accelerates: false, size: 34)
+            NudgeHoldButton(model: model, direction: .away, systemImage: "arrow.up", label: "Away, toward the top of the screen", accelerates: false, size: 34)
+            HStack(spacing: 0) {
+                NudgeHoldButton(model: model, direction: .left, systemImage: "arrow.left", label: "Left on the screen", accelerates: false, size: 34)
+                NudgeHoldButton(model: model, direction: .right, systemImage: "arrow.right", label: "Right on the screen", accelerates: false, size: 34)
             }
-            NudgeHoldButton(model: model, direction: .toward, systemImage: "arrow.down", label: "Closer", accelerates: false, size: 34)
+            NudgeHoldButton(model: model, direction: .toward, systemImage: "arrow.down", label: "Closer, toward the bottom of the screen", accelerates: false, size: 34)
         }
         .padding(8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -197,6 +200,8 @@ private struct NudgeHoldButton: View {
     let size: CGFloat
 
     @State private var repeatTask: Task<Void, Never>?
+    /// Apple's smallest comfortable touch target. A smaller arrow keeps its look inside it.
+    private static let minimumTouchSize: CGFloat = 44
 
     private var isEnabled: Bool { model.canNudgePlacement(direction) }
 
@@ -206,6 +211,7 @@ private struct NudgeHoldButton: View {
             .frame(width: size, height: size)
             .background(isEnabled ? Color.accentColor.opacity(repeatTask == nil ? 0.15 : 0.35) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
+            .frame(width: max(size, Self.minimumTouchSize), height: max(size, Self.minimumTouchSize))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)

@@ -158,12 +158,12 @@ struct ReviewSuggestSpotMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(SamplerTypeChoice.allCases, id: \.self) { choice in
-                Button(choice.rawValue) { model.suggestSpot(samplerType: choice == .other ? nil : choice.rawValue) }
-                    .accessibilityIdentifier("review.suggest.\(choice.rawValue)")
-            }
+            samplerTypeButtons(identifierPrefix: "review.suggest") { model.suggestSpot(samplerType: $0) }
         } label: {
+            // The whole row opens the menu, not only its words.
             Label("Suggest a Spot", systemImage: ReviewSuggestionSymbols.suggest)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .disabled(!model.canSuggestSpot)
         .accessibilityIdentifier("review.suggest")
@@ -178,18 +178,20 @@ struct ReviewSuggestSpotButton: View {
         if model.suggestionState == nil, case .sampler(let type) = model.placementSession?.goal {
             Button("Suggest a Spot", systemImage: ReviewSuggestionSymbols.suggest) { model.suggestSpot(samplerType: type) }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
                 .disabled(!model.canSuggestSpot)
                 .accessibilityIdentifier("review.place.suggest")
         }
     }
 }
 
-/// A small plate over each pale ghost with its label, drawn at the ghost's projected screen
-/// point. Its dashed edge matches the ghost's see-through look. Tapping it picks that spot.
+/// A small plate for each ghost with its label, drawn straight above the spot on screen and joined
+/// to it by a short line, so it points at its own spot even when a wall hides the ghost from this
+/// view. Its dashed edge matches the ghost's see-through look. Tapping it picks that spot.
 struct ReviewSuggestionPlates: View {
     let model: RoomReviewModel
-    /// Above the top of the sampler, so the plate does not cover the ghost.
-    private static let plateClearanceMeters: Float = 0.12
+    /// Screen points between the spot and the middle of its plate.
+    private static let leaderLength: CGFloat = 56
 
     var body: some View {
         GeometryReader { geometry in
@@ -197,7 +199,7 @@ struct ReviewSuggestionPlates: View {
                 ZStack {
                     ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
                         if suggestion.id != state.acceptedID {
-                            plate(suggestion, index: index, isSelected: suggestion.id == state.selectedID, samplerType: state.samplerType, size: geometry.size)
+                            plate(suggestion, index: index, isSelected: suggestion.id == state.selectedID, size: geometry.size)
                         }
                     }
                 }
@@ -207,9 +209,25 @@ struct ReviewSuggestionPlates: View {
     }
 
     @ViewBuilder
-    private func plate(_ suggestion: PlacementGuidanceSuggestion, index: Int, isSelected: Bool, samplerType: String?, size: CGSize) -> some View {
-        let top = SamplerMount.body(forSamplerType: samplerType).topAboveIntakeMeters + Self.plateClearanceMeters
-        if let point = model.project(suggestion.intakePosition.simd + SIMD3<Float>(0, top, 0)), abs(point.x) <= 1, abs(point.y) <= 1 {
+    private func plate(_ suggestion: PlacementGuidanceSuggestion, index: Int, isSelected: Bool, size: CGSize) -> some View {
+        if let point = model.project(suggestion.intakePosition.simd), abs(point.x) <= 1, abs(point.y) <= 1 {
+            let spot = CGPoint(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height)
+            let plateCenter = CGPoint(x: spot.x, y: spot.y - Self.leaderLength)
+            let tint = Color(uiColor: ReviewSuggestionGhosts.color)
+            Path { path in
+                path.move(to: spot)
+                path.addLine(to: plateCenter)
+            }
+            .stroke(tint.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+            .allowsHitTesting(false)
+            Circle()
+                .fill(tint)
+                .frame(width: 8, height: 8)
+                .position(spot)
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityLabel("\(suggestion.label) spot")
+                .accessibilityIdentifier("review.suggestion.spot.\(index)")
             Button {
                 model.selectSuggestion(suggestion.id)
             } label: {
@@ -218,10 +236,10 @@ struct ReviewSuggestionPlates: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.25)) : AnyShapeStyle(.regularMaterial), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.purple.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
             }
             .buttonStyle(.plain)
-            .position(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height)
+            .position(plateCenter)
             .accessibilityIdentifier("review.suggestion.plate.\(index)")
         }
     }

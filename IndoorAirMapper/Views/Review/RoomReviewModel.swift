@@ -267,6 +267,7 @@ enum ReviewAirflowStatus: Equatable {
         return ReviewCameraFraming.camera(
             boundsMin: bounds.min,
             boundsMax: bounds.max,
+            fitting: ReviewSceneBounds.framingPoints(geometry: geometry, annotations: annotations),
             viewportAspect: viewportAspect,
             verticalFOVRadians: Self.verticalFOVRadians,
             topView: mode == .top

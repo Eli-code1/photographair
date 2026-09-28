@@ -47,7 +47,10 @@ struct PlacementLabeledOpening: Sendable {
 /// A confirmed HVAC feature with its label ("V1"). Only user-confirmed features are facts; an unconfirmed
 /// automatic candidate is a guess and is left out.
 struct PlacementLabeledVent: Sendable {
+    /// "V1", for the facts given to the on-device model.
     let label: String
+    /// "Supply 1", the name the rest of the app uses, for every text the person reads.
+    let name: String
     let type: HVACType
     let position: SIMD3<Float>
     /// Only the direction the user chose. A direction inferred from the discharge pattern is not a measurement.
@@ -107,7 +110,7 @@ struct PlacementGeometry: Sendable {
                 let fromPattern = vent.dischargePattern == .downward || vent.dischargePattern == .fourWay
                 let known = chosen.map { [$0] } ?? (fromPattern ? AirflowVents.dischargeDirections(for: vent) : [])
                 return PlacementLabeledVent(
-                    label: "V\(index + 1)", type: vent.type, position: vent.transform.position,
+                    label: "V\(index + 1)", name: ReviewInspectorFormatter.ventName(vent.id, in: annotations.hvac), type: vent.type, position: vent.transform.position,
                     measuredDirection: chosen, knownDischargeDirections: vent.type == .supply ? known : []
                 )
             }

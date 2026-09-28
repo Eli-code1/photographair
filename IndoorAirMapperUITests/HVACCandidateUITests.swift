@@ -65,7 +65,13 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertFalse(element("hvacConfirm.direction.current", in: app).exists, "asked only for supplies")
         app.buttons["Supply"].tap()
         XCTAssertTrue(element("hvacConfirm.direction.current", in: app).waitForExistence(timeout: 5))
-        element("hvacConfirm.direction.toAllSides", in: app).tap()
+        // The choices are further down the sheet: short drags without momentum until the row is on screen.
+        let allSides = element("hvacConfirm.direction.toAllSides", in: app)
+        for _ in 0..<8 where !(allSides.exists && allSides.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        allSides.tap()
         attachScreenshot("hvac-confirm-supply", of: app)
         element("hvacConfirm.saveButton", in: app).tap()
 

@@ -16,10 +16,22 @@ extension RoomReviewModel {
     /// Switching tabs is like tapping Done on what is open (`ReviewTabSwitchRule`). Nothing is
     /// saved: an unconfirmed ghost or move is cancelled. The camera stays where it is.
     func switchTab(from old: ReviewSegment, to new: ReviewSegment) {
-        let before = ReviewPanelState(tab: old.tab, selectedAnnotationID: selectedAnnotationID, placement: placementActivity)
+        let before = panelState(tab: old.tab)
         let after = ReviewTabSwitchRule.state(afterTapping: new.tab, from: before)
         if after.selectedAnnotationID == nil { selection = nil }
         if after.placement == .none, placementSession != nil { cancelPlacement() }
+        if !after.suggestionsOpen { suggestionState = nil }
+    }
+
+    /// Off while a save runs (`ReviewTabSwitchRule`), so the tabs are disabled then.
+    var allowsTabSwitch: Bool {
+        ReviewTabSwitchRule.allowsTabSwitch(panelState(tab: .room))
+    }
+
+    var isSavingPlacement: Bool { placementActivity == .saving }
+
+    private func panelState(tab: ReviewTab) -> ReviewPanelState {
+        ReviewPanelState(tab: tab, selectedAnnotationID: selectedAnnotationID, placement: placementActivity, suggestionsOpen: suggestionState != nil)
     }
 
     private var selectedAnnotationID: UUID? {
@@ -31,6 +43,7 @@ extension RoomReviewModel {
 
     private var placementActivity: ReviewPlacementActivity {
         guard let session = placementSession else { return .none }
+        if session.isSaving { return .saving }
         return session.goal.isMove ? .moving : .placingNew
     }
 }
