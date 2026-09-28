@@ -13,10 +13,14 @@ struct ScanCompleteView: View {
     let verdict: ScanAlignmentVerdict?
     /// Why the check did not run, when it did not.
     var notChecked: ScanAlignmentNotCheckedReason?
+    /// What the check found, for the text that says what did not match.
+    var alignmentResult: ScanAlignmentResult?
     /// Set when the user's choice to continue could not be saved.
     let choiceError: String?
     /// True when the coordinate frame of the scan could not be verified. "Try Again" is offered.
     var frameIsLost = false
+    /// False when the position could not be confirmed in several attempts.
+    var offersTryAgain = true
     /// True while the AR session of this room is active.
     var sessionIsActive = true
     /// The search line is shown only while automatic HVAC detection is switched on, so the screen never claims a search that is not happening.
@@ -55,9 +59,11 @@ struct ScanCompleteView: View {
                     .accessibilityIdentifier("scan.choiceError")
             }
             if frameIsLost {
-                Button(SessionLifetimeRules.tryAgainButtonTitle, action: onTryAgain)
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("scan.tryAgainButton")
+                if offersTryAgain {
+                    Button(SessionLifetimeRules.tryAgainButtonTitle, action: onTryAgain)
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("scan.tryAgainButton")
+                }
             } else if sessionIsActive {
                 // Placing in AR is only possible while this session is active.
                 Text(SessionLifetimeRules.placeNowNote)
@@ -76,8 +82,11 @@ struct ScanCompleteView: View {
         case .aligned:
             return nil
         case .suspect:
-            return ScanRules.alignmentSuspectMessage
+            return alignmentResult.flatMap(ScanRules.alignmentMessage(for:)) ?? ScanRules.alignmentSuspectMessage
         case .insufficientData:
+            if notChecked == nil, let message = alignmentResult.flatMap(ScanRules.alignmentMessage(for:)) {
+                return message
+            }
             return ScanRules.alignmentUncheckedMessage(reason: notChecked)
         case nil:
             return ScanRules.alignmentMissingMessage

@@ -112,6 +112,66 @@ struct ScanAlignmentGate {
         return (wasSaved ? chosen : document, message)
     }
 
+    // MARK: - Confirming the position against the real room
+
+    /// One attempt to confirm that the coordinate frame of the session is still the frame of
+    /// the scan of this room. Takes samples of the walls and the floor for a few seconds, while
+    /// the user looks around, and compares them with the SAVED room model. Returns true when
+    /// the frame is verified afterwards.
+    ///
+    /// The result that was stored after the scan is never used here, and the result of this
+    /// attempt is not stored: it is about the session, not about the scan.
+    ///
+    /// Does nothing when the frame is not `unverified`. Show `sessionManager.frameMessage`
+    /// while it runs and after it failed.
+    @discardableResult
+    func verifyFrame(projectID: UUID, roomID: UUID) async -> Bool {
+        guard sessionManager.activeRoomID == roomID, sessionManager.worldFrameState == .unverified,
+              !sessionManager.isVerifyingFrame else {
+            return sessionManager.isFrameVerified(for: roomID)
+        }
+        let generation = sessionManager.scanGeneration
+        func canGoOn() -> Bool {
+            sessionManager.activeRoomID == roomID && sessionManager.scanGeneration == generation
+                && sessionManager.worldFrameState == .unverified && !Task.isCancelled
+        }
+
+        sessionManager.frameVerificationBegan()
+        guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID) else {
+            AppLog.scan.error("The position could not be confirmed: the room model could not be read")
+            sessionManager.frameVerificationEnded(passed: canGoOn() ? false : nil, result: nil)
+            return false
+        }
+
+        let start = ProcessInfo.processInfo.systemUptime
+        var samples: [ScanAlignmentSample] = []
+        var result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+        while canGoOn() {
+            samples = FrameVerificationRules.limited(samples + samplesAfterSwitch().all)
+            result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            switch FrameVerificationRules.step(result: result, elapsedSeconds: elapsed) {
+            case .keepSampling:
+                try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
+            case .passed, .failed:
+                let passed = result.verdict == .aligned
+                Self.log(result, passed: passed, seconds: elapsed)
+                sessionManager.frameVerificationEnded(passed: passed, result: result)
+                return sessionManager.isFrameVerified(for: roomID)
+            }
+        }
+        // The session moved on, or the app was interrupted again. The attempt does not count.
+        sessionManager.frameVerificationEnded(passed: nil, result: result)
+        return false
+    }
+
+    private static func log(_ result: ScanAlignmentResult, passed: Bool, seconds: TimeInterval) {
+        let floor = result.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
+        AppLog.scan.info("Position in the room \(passed ? "confirmed" : "not confirmed", privacy: .public) after \(seconds, privacy: .public) s: \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree in \(result.wallDirectionCount, privacy: .public) directions, floor offset \(floor, privacy: .public) m from \(result.floorSampleCount, privacy: .public) samples, reason \(result.reason?.rawValue ?? "none", privacy: .public)")
+    }
+
+    // MARK: - The alignment lock of the scan
+
     /// Call before the user may place anything in a room that was scanned earlier in this
     /// session, after `waitForWorldFrame()` returned. Runs the check now if it could not run
     /// after the scan, and locks or unlocks placing. Returns the text for the user when placing
@@ -120,6 +180,10 @@ struct ScanAlignmentGate {
     ///
     /// When the session does not hold the frame of this room, the lock is not touched: it
     /// belongs to the room the session holds. Nothing can be placed in this room then anyway.
+    ///
+    /// This is about the scan only. Whether the session is still in the frame of the scan is a
+    /// different question (`verifyFrame`, `ARSessionManager.isFrameVerified`). While the frame
+    /// is unverified nothing can be placed, whatever the lock says.
     @discardableResult
     func prepareForPlacement(projectID: UUID, roomID: UUID) async -> String? {
         // Taken before the first wait. A new capture, also of the same room, changes it.

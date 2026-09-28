@@ -47,6 +47,23 @@ public enum SessionLifetimeRules {
     /// `sessionHoldsThisRoom` is about the room the event belongs to. An event of a room the
     /// session does not hold never ends the session of another room, with one exception: a scan
     /// that begins takes the session over, whatever it held.
+    /// Whether the annotation configuration has to be run on the session. Every run moves the
+    /// world origin (measured on the device), so a session that already runs this configuration
+    /// is left alone. After a lost frame, running it again is the new attempt ("Try Again").
+    public static func mustRunConfiguration(
+        isSessionRunning: Bool,
+        runsAnnotationConfiguration: Bool,
+        frameState: WorldFrameState
+    ) -> Bool {
+        guard isSessionRunning, runsAnnotationConfiguration else { return true }
+        switch frameState {
+        case .held, .unverified, .restoring:
+            return false
+        case .lost, .notEstablished:
+            return true
+        }
+    }
+
     public static func decision(for event: SessionLifetimeEvent, sessionHoldsThisRoom: Bool) -> SessionLifetimeDecision {
         if event == .scanOfAnotherRoomBegan {
             return .end

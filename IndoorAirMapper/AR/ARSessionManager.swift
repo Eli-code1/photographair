@@ -15,9 +15,9 @@ import UIKit
 @MainActor
 @Observable
 final class ARSessionManager {
-    /// Shown when `worldFrameState` is `lost`.
-    static let worldFrameLostMessage = "The iPad lost its position in the scanned room, so new positions would not "
-        + "line up with the room.\n\nYour room scan is still saved.\n\nScan the room again to place annotations."
+    /// Shown when `worldFrameState` is `lost`. Screens should show `frameMessage` instead,
+    /// which has the right text for every state.
+    static let worldFrameLostMessage = WorldFrameTexts.lostMessage
 
     static let markerName = "IndoorAirMapper.scanFrameOrigin"
 
@@ -29,6 +29,13 @@ final class ARSessionManager {
     /// the session still belongs to the scan it started with, also when the room is the same.
     @ObservationIgnored private(set) var scanGeneration = 0
     private(set) var worldFrameState: WorldFrameState = .notEstablished
+    /// True when the position of the iPad in the room could not be confirmed in several
+    /// attempts. Placing in AR is over for this room then. Only a new scan starts afresh.
+    private(set) var hasGivenUpOnFrame = false
+    /// True while an attempt to confirm the position runs (`ScanAlignmentGate.verifyFrame`).
+    private(set) var isVerifyingFrame = false
+    /// What the last attempt to confirm the position found, for diagnostics.
+    @ObservationIgnored private(set) var lastFrameVerification: ScanAlignmentResult?
     /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
     private(set) var placementBlockMessage: String?
     private(set) var trackingQuality: TrackingQuality = .unknown
@@ -39,6 +46,10 @@ final class ARSessionManager {
 
     /// False while the camera is off. The last frame stays readable then, but it is old.
     @ObservationIgnored private var isRunning = false
+    /// True from the start of a room scan until the configuration is changed at its end.
+    @ObservationIgnored private var isCapturing = false
+    /// When the camera last delivered a frame that was new, to notice a camera that delivers none.
+    @ObservationIgnored private var newestFrame: (timestamp: TimeInterval, seenAt: TimeInterval)?
     /// True once the session has been started at least once since the app launched.
     @ObservationIgnored private var hasRunBefore = false
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
@@ -84,6 +95,81 @@ final class ARSessionManager {
     var currentFrame: ARFrame? {
         session.currentFrame
     }
+
+    // MARK: - Is the frame verified
+
+    /// THE condition for drawing markers of annotations in AR and for storing a camera pose
+    /// (docs/AR-SESSION-RULES.md rule 11). True only while the session runs, holds the frame
+    /// of a room, and that frame is verified (`worldFrameState == .held`).
+    ///
+    /// False while the frame is being put back, and false after anything that can move ARKit's
+    /// map against the real room (the camera was off, the app was in the background, ARKit
+    /// relocalized, tracking was lost), until live samples of the walls and the floor agree
+    /// with the saved room model again. While it is false, a marker would be drawn at a wrong
+    /// place and a camera pose would be in an unknown frame.
+    ///
+    /// It says nothing about the alignment lock and about tracking at this moment. For storing
+    /// a position, `isPlacementAllowed` is the condition. It is never true while this is false.
+    /// A screen of one room uses `isFrameVerified(for:)`, which also checks the room.
+    var isFrameVerified: Bool {
+        PlacementPolicy.isFrameVerified(
+            frameState: worldFrameState,
+            isSessionRunning: isRunning,
+            sessionHoldsThisRoom: activeRoomID != nil
+        )
+    }
+
+    /// `isFrameVerified` for the screen of one room: false when the session holds another room.
+    func isFrameVerified(for roomID: UUID) -> Bool {
+        activeRoomID == roomID && isFrameVerified
+    }
+
+    /// The pose of the camera in the frame of the scan of `roomID`, for example for a photo.
+    /// Nil while the frame is not verified or tracking is not usable. Store nil then, never a
+    /// pose from `session.currentFrame` directly.
+    func verifiedCameraTransform(for roomID: UUID) -> simd_float4x4? {
+        guard isFrameVerified(for: roomID), let frame = currentFrameWhileRunning else { return nil }
+        let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
+        guard isSamplingAllowed(tracking: tracking) else { return nil }
+        return frame.camera.transform
+    }
+
+    /// What to tell the user about the coordinate frame, nil when there is nothing to tell.
+    var frameMessage: String? {
+        guard activeRoomID != nil else { return nil }
+        if isVerifyingFrame {
+            return WorldFrameTexts.verifyingMessage
+        }
+        return WorldFrameTexts.message(for: worldFrameState, hasGivenUp: hasGivenUpOnFrame)
+    }
+
+    /// Whether "Try Again" (`RoomSessionController.prepareForPlacing`) can help.
+    var offersTryAgainForFrame: Bool {
+        guard activeRoomID != nil, !isVerifyingFrame else { return false }
+        return WorldFrameTexts.offersTryAgain(for: worldFrameState, hasGivenUp: hasGivenUpOnFrame)
+    }
+
+    /// Whether a position may be determined for the check of the frame itself. Such samples
+    /// are compared with the saved room model and thrown away.
+    func isVerificationSamplingAllowed(tracking: TrackingCondition) -> Bool {
+        PlacementPolicy.isVerificationSamplingAllowed(tracking: tracking, frameState: worldFrameState, isSessionRunning: isRunning)
+    }
+
+    /// Only `ScanAlignmentGate.verifyFrame` calls these two.
+    func frameVerificationBegan() {
+        isVerifyingFrame = true
+    }
+
+    /// `passed` is nil when the attempt was broken off and does not count.
+    func frameVerificationEnded(passed: Bool?, result: ScanAlignmentResult?) {
+        isVerifyingFrame = false
+        lastFrameVerification = result
+        if let passed {
+            handle(.physicalVerification(passed: passed))
+        }
+    }
+
+    // MARK: - Tracking
 
     /// Tracking as the newest frame reports it, with the reason when it is limited.
     var trackingCondition: TrackingCondition {
@@ -135,8 +221,12 @@ final class ARSessionManager {
         // scan has been checked. The alignment gate lifts or replaces this lock afterwards.
         placementBlockMessage = ScanRules.placingOpensAfterScanMessage
         cameraReference = nil
+        newestFrame = nil
+        lastFrameVerification = nil
+        isVerifyingFrame = false
         // RoomPlan starts the session itself, right after this call.
         isRunning = true
+        isCapturing = true
         handle(.roomBegan)
         AppLog.record("ar", "beginRoom room=\(roomID.uuidString) generation=\(scanGeneration) \(sessionDescription)")
         AppLog.ar.info("AR session now holds the coordinate frame of room \(roomID.uuidString, privacy: .public)")
@@ -185,6 +275,18 @@ final class ARSessionManager {
             AppLog.ar.notice("World tracking is not supported here. The annotation configuration was not started.")
             return
         }
+        let mustRun = SessionLifetimeRules.mustRunConfiguration(
+            isSessionRunning: isRunning,
+            runsAnnotationConfiguration: Self.isAnnotationConfiguration(session.configuration),
+            frameState: worldFrameState
+        )
+        guard mustRun else {
+            // Every run moves the world origin, so a session that already runs this
+            // configuration is left alone.
+            AppLog.ar.info("The annotation configuration already runs. The session was not run again.")
+            startMonitoring()
+            return
+        }
         let configuration = Self.annotationConfiguration(continuing: session.configuration)
         // A pose from before the camera was switched off says nothing about where the iPad is now.
         if isRunning, let frame = session.currentFrame {
@@ -210,14 +312,19 @@ final class ARSessionManager {
         AppLog.record("ar", "runAnnotationConfiguration before: wasRunning=\(isRunning) \(sessionDescription)")
         session.run(configuration)
         isRunning = true
+        isCapturing = false
         hasRunBefore = true
+        newestFrame = nil
         framesAreStalled = false
         handle(.configurationChanged(hasMarker: frameMarker != nil))
         startMonitoring()
     }
 
-    /// Suspends until the coordinate frame is verified after `runAnnotationConfiguration()` or
-    /// after the app came back to the foreground. Returns false when it could not be put back.
+    /// Suspends while the coordinate frame is being put back onto the marker, after
+    /// `runAnnotationConfiguration()` or after the app came back to the foreground. Returns
+    /// true only when the frame is verified afterwards. It returns false when the frame is lost,
+    /// and also when it is `unverified`: then `RoomSessionController.prepareForPlacing` has to
+    /// confirm the position against the real room.
     func waitForWorldFrame() async -> Bool {
         while worldFrameState == .restoring, isRunning, !Task.isCancelled {
             try? await Task.sleep(for: ARSessionStatus.restoringInterval)
@@ -240,6 +347,12 @@ final class ARSessionManager {
         }
         configuration.planeDetection = [.horizontal, .vertical]
         return configuration
+    }
+
+    static func isAnnotationConfiguration(_ configuration: ARConfiguration?) -> Bool {
+        guard let configuration = configuration as? ARWorldTrackingConfiguration else { return false }
+        let hasMesh = !isLiDARSupported || configuration.sceneReconstruction == .meshWithClassification
+        return hasMesh && configuration.planeDetection == [.horizontal, .vertical]
     }
 
     /// Blocks or allows placing for a reason that has nothing to do with tracking, for example a
@@ -284,8 +397,19 @@ final class ARSessionManager {
         removeFrameMarker()
         activeRoomID = nil
         placementBlockMessage = nil
+        isCapturing = false
+        isVerifyingFrame = false
         handle(.roomEnded)
     }
+
+    #if DEBUG
+    /// For the device self test only (`-selfTestPauseCamera`): switches the camera off while
+    /// the session keeps the room, which the app itself never does. It is what the app did
+    /// when the annotation screen was closed in the build in which the shifted frame was found.
+    func debugSwitchCameraOffKeepingRoom() {
+        stopCamera()
+    }
+    #endif
 
     private func stopCamera() {
         guard isRunning || monitorTask != nil else { return }
@@ -294,6 +418,7 @@ final class ARSessionManager {
         isRunning = false
         framesAreStalled = false
         cameraReference = nil
+        newestFrame = nil
         handle(.interrupted)
         stopMonitoring()
         apply(ARSessionStatus.notRunning)
@@ -329,6 +454,7 @@ final class ARSessionManager {
         guard activeRoomID != nil else { return }
         // Where the iPad was before the interruption says nothing about where it is afterwards.
         cameraReference = nil
+        newestFrame = nil
         handle(isActive ? .resumed : .interrupted)
         AppLog.record("ar", "app became \(isActive ? "active" : "inactive") \(sessionDescription)")
         AppLog.ar.info("App became \(isActive ? "active" : "inactive", privacy: .public), world frame is \(self.worldFrameState.rawValue, privacy: .public)")
@@ -356,10 +482,33 @@ final class ARSessionManager {
 
     /// Returns how long to wait until the next reading.
     private func monitorOnce() -> Duration {
-        apply(ARSessionStatus.read(from: session))
+        let status = ARSessionStatus.read(from: session)
+        apply(status)
         recordFrameLiveness()
+        watchTracking(status.trackingCondition)
         checkWorldFrame()
-        return worldFrameState == .restoring ? ARSessionStatus.restoringInterval : ARSessionStatus.pollingInterval
+        if worldFrameState == .restoring {
+            return ARSessionStatus.restoringInterval
+        }
+        // After the scan, a short loss of tracking must not slip through between two readings.
+        let watchesTracking = activeRoomID != nil && !isCapturing
+        return watchesTracking ? ARSessionStatus.trackingWatchInterval : ARSessionStatus.pollingInterval
+    }
+
+    /// Tells the state machine how tracking is. After a loss of tracking the marker cannot
+    /// vouch for the frame any more, and the frame becomes unverified.
+    private func watchTracking(_ reported: TrackingCondition) {
+        guard isRunning, activeRoomID != nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let frame = session.currentFrame else {
+            handle(.trackingObserved(.noFrame))
+            return
+        }
+        if newestFrame?.timestamp != frame.timestamp {
+            newestFrame = (frame.timestamp, now)
+        }
+        let age = now - (newestFrame?.seenAt ?? now)
+        handle(.trackingObserved(TrackingCondition.observed(reported, secondsSinceNewestFrame: age)))
     }
 
     /// Reads the marker from the newest frame and lets the state machine decide.
@@ -446,6 +595,9 @@ final class ARSessionManager {
             AppLog.ar.info("World frame: \(self.worldFrameState.rawValue, privacy: .public) to \(self.frameMachine.state.rawValue, privacy: .public)")
             AppLog.record("ar", "world frame \(worldFrameState.rawValue) to \(frameMachine.state.rawValue) on \(String(describing: event).prefix(260))")
             worldFrameState = frameMachine.state
+        }
+        if hasGivenUpOnFrame != frameMachine.hasGivenUp {
+            hasGivenUpOnFrame = frameMachine.hasGivenUp
         }
         return action
     }

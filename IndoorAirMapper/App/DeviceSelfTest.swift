@@ -17,8 +17,14 @@
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //   annotate        one room, then live AR annotation: two samplers, a supply vent, a measurement, a photo
 //   hvac            one short scan, then 60 seconds of automatic HVAC detection (DeviceSelfTestHVAC.swift)
+//   reopenWalk      NEEDS A PERSON who holds the iPad. Scan, place a point at the cross, close
+//                   annotation, walk two steps away and back, open annotation, place a point at
+//                   the same spot. Both points must agree, or the second must be refused.
+//                   See DeviceSelfTestWalk.swift.
 //
-// Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls
+// Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls,
+// -selfTestPauseCamera (reopenWalk only: the camera is switched off while the person walks, as
+// the build did in which the shifted frame was found)
 //
 // By default the self test does nothing to the ARSession that the app itself does not do.
 // With -selfTestShiftOrigin it moves the world origin one meter away from the iPad at the start
@@ -50,6 +56,7 @@ final class DeviceSelfTest {
 
     enum Mode: String {
         case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, annotate, hvac
+        case reopenWalk
     }
 
     static let captureSeconds = 15.0
@@ -91,6 +98,12 @@ final class DeviceSelfTest {
     /// The annotation screen the `annotate` mode drives, shown over the scan flow.
     var annotation: AnnotateModel?
     private(set) var lines: [String] = []
+    /// What the person who holds the iPad should do now, shown large. Nil for nothing.
+    var instruction: String?
+    /// Seconds left for that, nil when no time is counted.
+    var countdown: Int?
+    /// Shows the camera with a cross in the middle, so the person can aim.
+    var showsCamera = false
 
     var store: any ProjectStoring {
         environment.projectStore
@@ -147,6 +160,7 @@ final class DeviceSelfTest {
             case .verifyLastScan: try await runVerifyLastScan()
             case .annotate: try await runAnnotate()
             case .hvac: try await runHVAC()
+            case .reopenWalk: try await runReopenWalk()
             }
             failure = nil
         } catch let error as SelfTestFailure {
@@ -154,6 +168,9 @@ final class DeviceSelfTest {
         } catch {
             failure = SelfTestText.oneLine(String(describing: error))
         }
+        instruction = nil
+        countdown = nil
+        showsCamera = false
         reportAppLog(since: startedAt)
         // The camera is switched off at the end so the unattended iPad does not keep it running.
         environment.hvacPipeline.stop()

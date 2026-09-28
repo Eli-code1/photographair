@@ -38,6 +38,8 @@ final class ScanFlowModel {
         /// True when the coordinate frame of the scan could not be verified. The camera stays
         /// on, and "Try Again" makes another attempt.
         var frameIsLost = false
+        /// False when the position could not be confirmed in several attempts.
+        var offersTryAgain = true
 
         var verdict: ScanAlignmentVerdict? {
             alignment?.result.verdict
@@ -418,13 +420,22 @@ final class ScanFlowModel {
         guard case .complete = phase else { return }
         let held = sessionManager.worldFrameState == .held
         completion.frameIsLost = !held
+        completion.offersTryAgain = sessionManager.offersTryAgainForFrame
+        completion.warnings.removeAll { Self.frameMessages.contains($0) }
+        if !held {
+            completion.warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.lostMessage)
+        }
         if held {
-            completion.warnings.removeAll { $0 == ARSessionManager.worldFrameLostMessage }
             completion.alignment = await gate.storedDocument(projectID: projectID, roomID: roomID) ?? completion.alignment
             completion.placementBlockMessage = message
         }
         phase = .complete(completion)
     }
+
+    private static let frameMessages = [
+        WorldFrameTexts.lostMessage, WorldFrameTexts.unverifiedMessage, WorldFrameTexts.givenUpMessage,
+        WorldFrameTexts.verifyingMessage,
+    ]
 
     // MARK: - Result handling
 
@@ -449,6 +460,11 @@ final class ScanFlowModel {
             lastSummary = summary
             sessionManager.runAnnotationConfiguration()
             var frameKept = await sessionManager.waitForWorldFrame()
+            if sessionManager.worldFrameState == .unverified {
+                // The app was interrupted during the capture. The marker cannot vouch for the
+                // frame then, so the position is confirmed against the room model just saved.
+                frameKept = await gate.verifyFrame(projectID: projectID, roomID: roomID)
+            }
             #if DEBUG
             if debugTreatsFrameAsNotHeld {
                 frameKept = false
@@ -462,13 +478,14 @@ final class ScanFlowModel {
             if !frameKept {
                 // The scan itself is saved. The camera stays on, so "Try Again" can verify the
                 // frame once tracking is good again. Placing is locked until then.
-                warnings.append(ARSessionManager.worldFrameLostMessage)
+                warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.lostMessage)
             }
             phase = .complete(ScanCompletion(
                 warnings: warnings,
                 alignment: alignment,
                 placementBlockMessage: ScanRules.placementBlockMessage(for: alignment),
-                frameIsLost: !frameKept
+                frameIsLost: !frameKept,
+                offersTryAgain: frameKept || sessionManager.offersTryAgainForFrame
             ))
             AppLog.scan.info("Room scan saved with \(summary.geometry.surfaces.count, privacy: .public) surfaces and \(summary.geometry.objects.count, privacy: .public) objects")
         } catch {
@@ -494,7 +511,8 @@ final class ScanFlowModel {
             result.verdict = debugForcedVerdict
         }
         #endif
-        AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree, \(result.ignoredSampleCount, privacy: .public) samples not on walls")
+        let floor = result.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
+        AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree in \(result.wallDirectionCount, privacy: .public) directions, floor offset \(floor, privacy: .public) m from \(result.floorSampleCount, privacy: .public) samples, \(result.ignoredSampleCount, privacy: .public) samples not used, reason \(result.reason?.rawValue ?? "none", privacy: .public)")
         return ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: result)
     }
 

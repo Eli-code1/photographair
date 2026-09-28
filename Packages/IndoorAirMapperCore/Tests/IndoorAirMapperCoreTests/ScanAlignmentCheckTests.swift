@@ -27,9 +27,10 @@ final class ScanAlignmentCheckTests: XCTestCase {
 
     /// Samples on the floor around the world origin, where a camera that looks down would hit it.
     private func samplesOnFloor(count: Int = 16) -> [ScanAlignmentSample] {
-        (0..<count).map { index in
+        let floorY = demoGeometry().floorY ?? 0
+        return (0..<count).map { index in
             let angle = Float(index) / Float(count) * 2 * .pi
-            return ScanAlignmentSample(position: SIMD3(cos(angle) * 0.8, 0, sin(angle) * 0.8), normal: up)
+            return ScanAlignmentSample(position: SIMD3(cos(angle) * 0.8, floorY, sin(angle) * 0.8), normal: up)
         }
     }
 
@@ -39,9 +40,35 @@ final class ScanAlignmentCheckTests: XCTestCase {
         return samples.map { ScanAlignmentSample(position: rotation.act($0.position), normal: $0.normal.map { rotation.act($0) }) }
     }
 
-    private func inTheAir(count: Int) -> [ScanAlignmentSample] {
-        // The middle of the room at 1.5 m height is far from every wall. The normal is a wall's.
-        Array(repeating: ScanAlignmentSample(position: SIMD3(0, 1.5, 0), normal: SIMD3(1, 0, 0)), count: count)
+    /// The walls of the demo room in two groups: one direction and the direction across it.
+    private func wallsByDirection(_ geometry: RoomGeometry) -> (first: [RoomSurface], second: [RoomSurface]) {
+        let walls = geometry.surfaces.filter { $0.kind == .wall }
+        guard let reference = walls.first?.worldNormal else { return ([], []) }
+        return (
+            walls.filter { abs(simd_dot($0.worldNormal, reference)) > 0.9 },
+            walls.filter { abs(simd_dot($0.worldNormal, reference)) < 0.1 }
+        )
+    }
+
+    /// Samples on walls, taking turns between the two directions of walls, starting with the first.
+    private func samplesOnWallsTakingTurns(_ geometry: RoomGeometry, count: Int) -> [ScanAlignmentSample] {
+        let groups = wallsByDirection(geometry)
+        let all = samplesOnWalls(of: geometry)
+        let first = all.filter { sample in groups.first.contains { $0.worldNormal == sample.normal } }
+        let second = all.filter { sample in groups.second.contains { $0.worldNormal == sample.normal } }
+        return (0..<count).compactMap { index in
+            let group = index.isMultiple(of: 2) ? first : second
+            return index / 2 < group.count ? group[index / 2] : nil
+        }
+    }
+
+    /// The middle of the room at 1.5 m height is far from every wall. The normals are those of
+    /// walls, taking turns between the two directions, starting with the second.
+    private func inTheAir(_ geometry: RoomGeometry, count: Int) -> [ScanAlignmentSample] {
+        let groups = wallsByDirection(geometry)
+        let normals = [groups.second.first?.worldNormal, groups.first.first?.worldNormal].compactMap { $0 }
+        guard !normals.isEmpty else { return [] }
+        return (0..<count).map { ScanAlignmentSample(position: SIMD3(0, 1.5, 0), normal: normals[$0 % normals.count]) }
     }
 
     // MARK: - Verdicts
@@ -50,11 +77,12 @@ final class ScanAlignmentCheckTests: XCTestCase {
         let geometry = demoGeometry()
         let samples = samplesOnWalls(of: geometry)
 
-        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+        let result = ScanAlignmentCheck.evaluate(samples: samples + samplesOnFloor(), geometry: geometry)
 
         XCTAssertEqual(result.verdict, .aligned)
         XCTAssertEqual(result.sampleCount, samples.count)
         XCTAssertEqual(result.agreeingCount, samples.count)
+        XCTAssertEqual(result.floorSampleCount, 16)
         XCTAssertEqual(result.ignoredSampleCount, 0)
         XCTAssertEqual(result.medianDistanceMeters ?? 1, 0, accuracy: 0.001)
     }
@@ -80,8 +108,10 @@ final class ScanAlignmentCheckTests: XCTestCase {
         let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
 
         XCTAssertEqual(result.verdict, .insufficientData)
+        XCTAssertEqual(result.reason, .tooFewWallSamples)
         XCTAssertEqual(result.sampleCount, 0)
-        XCTAssertEqual(result.ignoredSampleCount, samples.count)
+        // They are used for the height of the floor, and for nothing else.
+        XCTAssertEqual(result.floorSampleCount, samples.count)
     }
 
     func testMixedSamplesAreJudgedByTheWallSamplesOnly() {
@@ -93,7 +123,7 @@ final class ScanAlignmentCheckTests: XCTestCase {
 
         XCTAssertEqual(result.verdict, .suspect)
         XCTAssertEqual(result.sampleCount, walls.count)
-        XCTAssertEqual(result.ignoredSampleCount, floor.count)
+        XCTAssertEqual(result.floorSampleCount, floor.count)
     }
 
     func testWallSamplesAreComparedWithVerticalSurfacesOnly() {
@@ -141,7 +171,7 @@ final class ScanAlignmentCheckTests: XCTestCase {
 
     func testSamplesWithoutAUsableNormalOrPositionAreIgnored() {
         let geometry = demoGeometry()
-        let good = Array(samplesOnWalls(of: geometry).prefix(ScanAlignmentConstants.minimumSampleCount))
+        let good = samplesOnWallsTakingTurns(geometry, count: ScanAlignmentConstants.minimumSampleCount)
         let position = good[0].position
         let bad = [
             ScanAlignmentSample(position: position, normal: nil),
@@ -151,7 +181,7 @@ final class ScanAlignmentCheckTests: XCTestCase {
             ScanAlignmentSample(position: SIMD3(0, .infinity, 0), normal: SIMD3(1, 0, 0)),
         ]
 
-        let result = ScanAlignmentCheck.evaluate(samples: bad + good + bad, geometry: geometry)
+        let result = ScanAlignmentCheck.evaluate(samples: bad + good + bad + samplesOnFloor(), geometry: geometry)
 
         XCTAssertEqual(result.sampleCount, good.count)
         XCTAssertEqual(result.agreeingCount, good.count)
@@ -176,8 +206,8 @@ final class ScanAlignmentCheckTests: XCTestCase {
 
     private func verdict(agreeing: Int, of total: Int) -> ScanAlignmentVerdict {
         let geometry = demoGeometry()
-        let samples = Array(samplesOnWalls(of: geometry).prefix(agreeing)) + inTheAir(count: total - agreeing)
-        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
+        let samples = samplesOnWallsTakingTurns(geometry, count: agreeing) + inTheAir(geometry, count: total - agreeing)
+        let result = ScanAlignmentCheck.evaluate(samples: samples + samplesOnFloor(), geometry: geometry)
         XCTAssertEqual(result.sampleCount, total)
         XCTAssertEqual(result.agreeingCount, agreeing)
         return result.verdict

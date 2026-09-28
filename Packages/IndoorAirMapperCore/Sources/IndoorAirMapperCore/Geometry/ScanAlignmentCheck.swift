@@ -22,6 +22,34 @@ public enum ScanAlignmentConstants {
     /// A sample counts as lying on a vertical surface when the normal of the surface is at most
     /// this far from horizontal.
     public static let verticalNormalLimitDegrees: Float = 30
+    // The wall test judges every direction of walls by itself. Reason: a frame that is shifted
+    // along one pair of walls keeps the samples of that pair on their walls. In a rectangular
+    // room that is half of all wall samples, far above the share that good scans reach. Counted
+    // together they hide the shift. The four values below are judgments, not measurements.
+    /// A sample belongs to a direction of walls when its normal is at most this far from the
+    /// normal of those walls, to either side.
+    public static let parallelNormalLimitDegrees: Float = 30
+    /// A direction with fewer samples than this is not judged: a few samples on a cabinet in
+    /// front of a wall must not make a good scan suspect.
+    public static let minimumSamplesPerDirection = 4
+    /// So many samples of a judged direction must lie on its walls, and the share above too.
+    public static let minimumAgreeingPerDirection = 2
+    /// A position on the floor plan has two directions to be wrong in, so walls of at least two
+    /// directions are needed to confirm it.
+    public static let minimumWallDirections = 2
+    /// A sample counts as lying on a surface that faces up when its normal is at most this far
+    /// from straight up.
+    public static let upFacingNormalLimitDegrees: Float = 30
+    /// The floor that the camera finds must be at the height of the floor of the room model,
+    /// give or take this much. LiDAR finds a floor a few meters away to about 2 cm.
+    public static let floorToleranceMeters: Double = 0.05
+    /// Fewer samples on the floor than this say nothing about its height.
+    public static let minimumFloorSampleCount = 5
+    /// Samples that face up and lie within this distance of the lowest ones are the floor.
+    /// Table tops, shelves, and seats face up too, but they are higher.
+    public static let floorBandMeters: Float = 0.10
+    /// So many of the lowest samples may be stray points below the floor.
+    public static let ignoredLowestSamples = 2
     /// Samples are taken all through a capture, so walls seen during the walk are represented.
     public static let secondsBetweenSamplesDuringCapture: TimeInterval = 2
     public static let maximumSamplesDuringCapture = 200
@@ -34,6 +62,20 @@ public enum ScanAlignmentVerdict: String, Codable, Sendable {
     case suspect
     /// Not enough samples on walls, or no walls in the model. Nothing can be said.
     case insufficientData
+}
+
+/// Why the check did not end with "aligned".
+public enum ScanAlignmentReason: String, Codable, Sendable {
+    /// Too few samples on walls lie on walls of the room model: the model is turned or shifted sideways.
+    case wallsDoNotMatch
+    /// The floor is not at the height of the floor of the room model: the model is shifted up or down.
+    case floorHeightDoesNotMatch
+    case tooFewWallSamples
+    /// Walls of one direction only were seen. A shift along them cannot be seen on them.
+    case tooFewWallDirections
+    case tooFewFloorSamples
+    /// The room model has no floor and no wall to take the floor height from.
+    case noFloorInModel
 }
 
 /// One position found by raycasting, with the normal of the surface that was hit.
@@ -55,6 +97,16 @@ public struct ScanAlignmentSample: Equatable, Sendable {
         let limit = sin(ScanAlignmentConstants.verticalNormalLimitDegrees * .pi / 180)
         return abs(normal.y / length) <= limit
     }
+
+    /// True for floors, table tops, and seats: the normal points up. False for ceilings.
+    /// Nil when the sample has no usable normal or position.
+    public var isOnUpFacingSurface: Bool? {
+        guard let normal, position.x.isFinite, position.y.isFinite, position.z.isFinite else { return nil }
+        let length = simd_length(normal)
+        guard length.isFinite, length > 0 else { return nil }
+        let limit = cos(ScanAlignmentConstants.upFacingNormalLimitDegrees * .pi / 180)
+        return normal.y / length >= limit
+    }
 }
 
 public struct ScanAlignmentResult: Codable, Equatable, Sendable {
@@ -62,32 +114,61 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     public var sampleCount: Int
     /// Compared samples within the tolerance of a vertical surface of the model.
     public var agreeingCount: Int
-    /// Samples that were left out: on floors, ceilings, or sloped surfaces, or without a usable normal.
+    /// Samples that were used for neither test: on ceilings, table tops, or sloped surfaces,
+    /// or without a usable normal.
     public var ignoredSampleCount: Int
-    /// Nil when nothing could be compared.
+    /// Median distance of the wall samples from the walls of the model. Nil when nothing could be compared.
     public var medianDistanceMeters: Double?
     public var verdict: ScanAlignmentVerdict
+    /// Samples on the floor that were used for the height of the floor.
+    public var floorSampleCount: Int
+    /// How far the floor that the camera found is from the floor of the room model, up or down.
+    /// Nil when the height of the floor could not be compared.
+    public var floorOffsetMeters: Double?
+    /// Nil when the verdict is aligned.
+    public var reason: ScanAlignmentReason?
+    /// Directions of walls that had enough samples to be judged.
+    public var wallDirectionCount: Int
 
-    public init(sampleCount: Int, agreeingCount: Int, ignoredSampleCount: Int, medianDistanceMeters: Double?, verdict: ScanAlignmentVerdict) {
+    public init(
+        sampleCount: Int,
+        agreeingCount: Int,
+        ignoredSampleCount: Int,
+        medianDistanceMeters: Double?,
+        verdict: ScanAlignmentVerdict,
+        floorSampleCount: Int = 0,
+        floorOffsetMeters: Double? = nil,
+        reason: ScanAlignmentReason? = nil,
+        wallDirectionCount: Int = 0
+    ) {
         self.sampleCount = sampleCount
         self.agreeingCount = agreeingCount
         self.ignoredSampleCount = ignoredSampleCount
         self.medianDistanceMeters = medianDistanceMeters
         self.verdict = verdict
+        self.floorSampleCount = floorSampleCount
+        self.floorOffsetMeters = floorOffsetMeters
+        self.reason = reason
+        self.wallDirectionCount = wallDirectionCount
     }
 
     private enum CodingKeys: String, CodingKey {
         case sampleCount, agreeingCount, ignoredSampleCount, medianDistanceMeters, verdict
+        case floorSampleCount, floorOffsetMeters, reason, wallDirectionCount
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         sampleCount = try container.decode(Int.self, forKey: .sampleCount)
         agreeingCount = try container.decode(Int.self, forKey: .agreeingCount)
-        // Files written by the first version of the check do not have this field.
+        // Files written by earlier versions of the check do not have the fields below.
         ignoredSampleCount = try container.decodeIfPresent(Int.self, forKey: .ignoredSampleCount) ?? 0
         medianDistanceMeters = try container.decodeIfPresent(Double.self, forKey: .medianDistanceMeters)
         verdict = try container.decode(ScanAlignmentVerdict.self, forKey: .verdict)
+        floorSampleCount = try container.decodeIfPresent(Int.self, forKey: .floorSampleCount) ?? 0
+        floorOffsetMeters = try container.decodeIfPresent(Double.self, forKey: .floorOffsetMeters)
+        reason = try container.decodeIfPresent(ScanAlignmentReason.self, forKey: .reason)
+        wallDirectionCount = try container.decodeIfPresent(Int.self, forKey: .wallDirectionCount) ?? 0
     }
 }
 
@@ -192,42 +273,219 @@ public struct ScanAlignmentSampleCollector: Sendable {
 }
 
 /// Checks that positions determined by raycasting are in the same coordinate frame as the room
-/// model of the scan.
+/// model. Used after every scan, and again whenever the frame has to be confirmed physically.
 ///
 /// Why: on the device, RoomPlan sometimes reported a room that was turned by 73 to 79 degrees
-/// about the vertical axis against the ARKit world frame (seen in short scans). Annotations are
-/// placed by raycast in the ARKit frame, so in such a scan they would not match the room model.
+/// about the vertical axis against the ARKit world frame (seen in short scans). And in the
+/// field, after a session was paused and run again, ARKit's frame was 0.46 m lower and 1.16 m
+/// to the side of the frame of the scan. Annotations are placed by raycast in the ARKit frame,
+/// so in both cases they would not match the room model.
 ///
-/// Only samples on vertical surfaces are compared, and only with the vertical surfaces of the
-/// model. A turn about the vertical axis hardly moves points of the floor or the ceiling near the
-/// origin, so those would agree with a turned model and hide the error.
+/// Two tests, because each is blind to what the other sees:
+///
+/// - Walls: samples on vertical surfaces are compared with the vertical surfaces of the model,
+///   all together and then for every direction of walls by itself. This sees a turn and a
+///   shift to the side. It does not see a shift up or down, which keeps the points of a wall
+///   on the plane of that wall.
+/// - Floor: the height of the lowest samples that face up is compared with the height of the
+///   floor of the model. This sees a shift up or down. It does not see a turn about the
+///   vertical axis or a shift to the side.
+///
+/// Floor and ceiling points are not used for the wall test: a turn about the vertical axis
+/// hardly moves them near the origin, so they would agree with a turned model and hide the error.
 public enum ScanAlignmentCheck {
     static let verticalKinds: Set<SurfaceKind> = [.wall, .door, .window, .opening]
 
+    private struct WallTest {
+        var agreeing: Int
+        var median: Double?
+        var judgedDirections: Int
+        var verdict: ScanAlignmentVerdict
+        var reason: ScanAlignmentReason?
+    }
+
+    private struct FloorTest {
+        var used: Int
+        var offset: Double?
+        var verdict: ScanAlignmentVerdict
+        var modelHasFloor: Bool
+    }
+
+    /// Vertical surfaces of the model whose normals are parallel.
+    private struct WallDirection {
+        /// Direction of the normal on the floor plan, between 0 and pi. A normal and its
+        /// opposite are the same direction.
+        var angle: Float
+        var rectangles: [[SIMD3<Float>]]
+        var sampleCount = 0
+        var agreeingCount = 0
+
+        var isJudged: Bool {
+            sampleCount >= ScanAlignmentConstants.minimumSamplesPerDirection
+        }
+
+        var passes: Bool {
+            guard agreeingCount >= ScanAlignmentConstants.minimumAgreeingPerDirection else { return false }
+            return Double(agreeingCount) / Double(sampleCount) >= ScanAlignmentConstants.minimumAgreeingFraction
+        }
+    }
+
     public static func evaluate(samples: [ScanAlignmentSample], geometry: RoomGeometry) -> ScanAlignmentResult {
         let vertical = samples.filter { $0.isOnVerticalSurface == true }
-        let rectangles = geometry.surfaces.filter { verticalKinds.contains($0.kind) }.map(\.worldCorners)
-        let distances = vertical
-            .compactMap { sample in
-                rectangles.compactMap { DerivedMetrics.distanceToRectangle(point: sample.position, corners: $0) }.min()
-            }
-            .filter(\.isFinite)
-            .sorted()
+        let upFacing = samples.filter { $0.isOnUpFacingSurface == true }
+        let walls = wallTest(vertical, geometry: geometry)
+        let floor = floorTest(upFacing, geometry: geometry)
 
-        let agreeing = distances.filter { $0 <= ScanAlignmentConstants.toleranceMeters }.count
+        let (verdict, reason) = combined(walls: walls, floor: floor)
         return ScanAlignmentResult(
             sampleCount: vertical.count,
-            agreeingCount: agreeing,
-            ignoredSampleCount: samples.count - vertical.count,
-            medianDistanceMeters: distances.isEmpty ? nil : distances[distances.count / 2],
-            verdict: verdict(comparedCount: distances.count, agreeingCount: agreeing)
+            agreeingCount: walls.agreeing,
+            ignoredSampleCount: samples.count - vertical.count - floor.used,
+            medianDistanceMeters: walls.median,
+            verdict: verdict,
+            floorSampleCount: floor.used,
+            floorOffsetMeters: floor.offset,
+            reason: reason,
+            wallDirectionCount: walls.judgedDirections
         )
     }
 
-    private static func verdict(comparedCount: Int, agreeingCount: Int) -> ScanAlignmentVerdict {
-        guard comparedCount >= ScanAlignmentConstants.minimumSampleCount else { return .insufficientData }
-        guard agreeingCount >= ScanAlignmentConstants.minimumAgreeingCount else { return .suspect }
-        let fraction = Double(agreeingCount) / Double(comparedCount)
-        return fraction >= ScanAlignmentConstants.minimumAgreeingFraction ? .aligned : .suspect
+    /// A test that failed counts more than a test that could not decide.
+    private static func combined(walls: WallTest, floor: FloorTest) -> (ScanAlignmentVerdict, ScanAlignmentReason?) {
+        if walls.verdict == .suspect {
+            return (.suspect, walls.reason)
+        }
+        if floor.verdict == .suspect {
+            return (.suspect, .floorHeightDoesNotMatch)
+        }
+        if walls.verdict == .insufficientData {
+            return (.insufficientData, walls.reason)
+        }
+        if floor.verdict == .insufficientData {
+            return (.insufficientData, floor.modelHasFloor ? .tooFewFloorSamples : .noFloorInModel)
+        }
+        return (.aligned, nil)
+    }
+
+    // MARK: - Walls
+
+    private static func wallTest(_ vertical: [ScanAlignmentSample], geometry: RoomGeometry) -> WallTest {
+        let surfaces = geometry.surfaces.filter { verticalKinds.contains($0.kind) }
+        let rectangles = surfaces.map(\.worldCorners)
+        let distances = vertical
+            .compactMap { nearestDistance(from: $0.position, to: rectangles) }
+            .sorted()
+        let agreeing = distances.filter { $0 <= ScanAlignmentConstants.toleranceMeters }.count
+        let directions = judged(directions(of: surfaces), with: vertical)
+
+        var test = WallTest(
+            agreeing: agreeing,
+            median: distances.isEmpty ? nil : distances[distances.count / 2],
+            judgedDirections: directions.count,
+            verdict: .aligned,
+            reason: nil
+        )
+        if distances.count < ScanAlignmentConstants.minimumSampleCount {
+            test.verdict = .insufficientData
+            test.reason = .tooFewWallSamples
+        } else if !passesTogether(comparedCount: distances.count, agreeingCount: agreeing) || directions.contains(where: { !$0.passes }) {
+            test.verdict = .suspect
+            test.reason = .wallsDoNotMatch
+        } else if directions.count < ScanAlignmentConstants.minimumWallDirections {
+            test.verdict = .insufficientData
+            test.reason = .tooFewWallDirections
+        }
+        return test
+    }
+
+    private static func nearestDistance(from point: SIMD3<Float>, to rectangles: [[SIMD3<Float>]]) -> Double? {
+        rectangles
+            .compactMap { DerivedMetrics.distanceToRectangle(point: point, corners: $0) }
+            .filter(\.isFinite)
+            .min()
+    }
+
+    private static func passesTogether(comparedCount: Int, agreeingCount: Int) -> Bool {
+        guard agreeingCount >= ScanAlignmentConstants.minimumAgreeingCount else { return false }
+        return Double(agreeingCount) / Double(comparedCount) >= ScanAlignmentConstants.minimumAgreeingFraction
+    }
+
+    /// Nil for a normal that points straight up or down, or is not a number.
+    private static func planAngle(of normal: SIMD3<Float>) -> Float? {
+        guard normal.x.isFinite, normal.z.isFinite, abs(normal.x) + abs(normal.z) > 0 else { return nil }
+        let angle = atan2(normal.z, normal.x)
+        return angle < 0 ? angle + .pi : (angle >= .pi ? angle - .pi : angle)
+    }
+
+    private static func difference(_ first: Float, _ second: Float) -> Float {
+        let apart = abs(first - second)
+        return min(apart, .pi - apart)
+    }
+
+    private static func directions(of surfaces: [RoomSurface]) -> [WallDirection] {
+        // Walls that are closer together than half the limit are one direction. So a sample
+        // within the limit of one direction is never equally near to another.
+        let sameDirection = ScanAlignmentConstants.parallelNormalLimitDegrees / 2 * .pi / 180
+        var directions: [WallDirection] = []
+        for surface in surfaces {
+            guard let angle = planAngle(of: surface.worldNormal) else { continue }
+            if let index = directions.firstIndex(where: { difference($0.angle, angle) <= sameDirection }) {
+                directions[index].rectangles.append(surface.worldCorners)
+            } else {
+                directions.append(WallDirection(angle: angle, rectangles: [surface.worldCorners]))
+            }
+        }
+        return directions
+    }
+
+    /// Sorts the samples into the directions and returns the directions that can be judged.
+    private static func judged(_ directions: [WallDirection], with samples: [ScanAlignmentSample]) -> [WallDirection] {
+        let limit = ScanAlignmentConstants.parallelNormalLimitDegrees * .pi / 180
+        var directions = directions
+        for sample in samples {
+            guard let normal = sample.normal, let angle = planAngle(of: normal) else { continue }
+            let nearest = directions.indices.min { difference(directions[$0].angle, angle) < difference(directions[$1].angle, angle) }
+            guard let nearest, difference(directions[nearest].angle, angle) <= limit else { continue }
+            guard let distance = nearestDistance(from: sample.position, to: directions[nearest].rectangles) else { continue }
+            directions[nearest].sampleCount += 1
+            if distance <= ScanAlignmentConstants.toleranceMeters {
+                directions[nearest].agreeingCount += 1
+            }
+        }
+        return directions.filter(\.isJudged)
+    }
+
+    // MARK: - Floor
+
+    /// The floor is the lowest surface that faces up. Nothing real lies below it, so the lowest
+    /// samples are the floor wherever the frame is, and table tops and seats above it do not
+    /// matter however many there are. A few of the very lowest samples are left out as stray
+    /// points. (If the camera saw a table and never the floor, the table is taken for the floor
+    /// and the test fails. That is why the user is asked to look at the floor.)
+    private static func floorTest(_ upFacing: [ScanAlignmentSample], geometry: RoomGeometry) -> FloorTest {
+        // The height comes from floor surfaces only. The lower edge of the walls is an estimate
+        // of RoomPlan, not something it saw, and the tolerance is small.
+        let floorCorners = geometry.surfaces.filter { $0.kind == .floor }.flatMap(\.worldCorners).map(\.y)
+        guard let modelFloor = floorCorners.min(), modelFloor.isFinite else {
+            return FloorTest(used: 0, offset: nil, verdict: .insufficientData, modelHasFloor: false)
+        }
+        let heights = upFacing.map(\.position.y).sorted()
+        guard heights.count >= ScanAlignmentConstants.minimumFloorSampleCount else {
+            return FloorTest(used: 0, offset: nil, verdict: .insufficientData, modelHasFloor: true)
+        }
+        let skipped = min(ScanAlignmentConstants.ignoredLowestSamples, heights.count - ScanAlignmentConstants.minimumFloorSampleCount)
+        let lowest = heights[skipped]
+        let floorHeights = heights.filter { abs($0 - lowest) <= ScanAlignmentConstants.floorBandMeters }
+        guard floorHeights.count >= ScanAlignmentConstants.minimumFloorSampleCount else {
+            return FloorTest(used: 0, offset: nil, verdict: .insufficientData, modelHasFloor: true)
+        }
+        let found = floorHeights[floorHeights.count / 2]
+        let offset = Double(abs(found - modelFloor))
+        return FloorTest(
+            used: floorHeights.count,
+            offset: offset,
+            verdict: offset <= ScanAlignmentConstants.floorToleranceMeters ? .aligned : .suspect,
+            modelHasFloor: true
+        )
     }
 }

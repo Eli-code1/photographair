@@ -1,0 +1,48 @@
+import Foundation
+
+/// How one attempt to confirm the position of the iPad in the room is run.
+///
+/// While the attempt runs, the app takes raycast samples of the walls and the floor twice a
+/// second and compares all of them with the saved room model (`ScanAlignmentCheck`). The user
+/// looks around meanwhile. The result of the check that was stored after the scan is never
+/// used for this: it says that the frame was right then, not that it is right now.
+public enum FrameVerificationRules {
+    /// An attempt that has not passed by now has failed. Looking at two walls and the floor
+    /// takes a few seconds. The value is a judgment, not a measurement.
+    public static let timeLimitSeconds: TimeInterval = 10
+    /// No attempt passes on the very first look.
+    public static let minimumSeconds: TimeInterval = 1.5
+    public static let secondsBetweenSamples: TimeInterval = 0.5
+    /// When there are more, the oldest are dropped.
+    public static let maximumSampleCount = 1200
+    /// The walk test of the device self test: the same physical spot, aimed at before and
+    /// after closing and opening the annotation screen, must come out this close.
+    public static let walkTestToleranceMeters = 0.05
+
+    public enum Step: Equatable, Sendable {
+        case keepSampling
+        case passed
+        case failed
+    }
+
+    public static func step(result: ScanAlignmentResult, elapsedSeconds: TimeInterval) -> Step {
+        if result.verdict == .aligned, elapsedSeconds >= minimumSeconds {
+            return .passed
+        }
+        return elapsedSeconds >= timeLimitSeconds ? .failed : .keepSampling
+    }
+
+    public static func limited(_ samples: [ScanAlignmentSample]) -> [ScanAlignmentSample] {
+        Array(samples.suffix(maximumSampleCount))
+    }
+
+    /// The expected outcome of the walk test: both positions agree, or the app refused to
+    /// place the second one. A second position somewhere else is the failure from the field.
+    public static func walkTestPasses(distanceMeters: Double?, secondPlacementWasRefused: Bool) -> Bool {
+        if secondPlacementWasRefused {
+            return true
+        }
+        guard let distanceMeters, distanceMeters.isFinite else { return false }
+        return distanceMeters < walkTestToleranceMeters
+    }
+}

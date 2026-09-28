@@ -70,14 +70,41 @@ public enum WorldFrameConstants {
     /// be read, and after this long the frame counts as lost.
     public static let restoreTimeLimitSeconds: TimeInterval = 10
 
-    /// The camera cannot really have moved farther than the allowance plus this speed times the
-    /// time between two readings. 1.5 m/s is a fast walk.
+    // 4. The marker is an anchor, and an anchor is only a set of numbers in ARKit's own map. It
+    //    can show that the ORIGIN moved inside that map. It cannot show that the MAP moved
+    //    against the real room, because it moves with the map. Seen in the field: after the
+    //    session was paused and run again, tracking was "normal", the marker read "on the
+    //    origin", and a position was stored 1.247 m from where it really was.
+    //    The same happens, more slowly, whenever ARKit tracks without the camera image for a
+    //    while: the pose drifts, and every anchor drifts with it.
+    //    So after a pause, after the app was in the background, after relocalizing, after
+    //    tracking was not available, and after tracking was limited for longer than the limit
+    //    below, the frame is unverified until live samples of the real walls and the real
+    //    floor agree with the saved room model.
+    /// Limited tracking for up to this long keeps the frame. A short moment of few features or
+    /// fast motion happens all the time and moves the pose by millimeters. The value is a
+    /// judgment, not a measurement.
+    public static let trackingLossLimitSeconds: TimeInterval = 2
+    /// After this many failed attempts to confirm the position, placing in AR ends for the room.
+    public static let maximumVerificationAttempts = 3
+
+    // 5. A coordinate frame that changes under the camera shows as a break in the camera
+    //    pose between two frames that follow each other (`CameraJumpDetector`). The limits
+    //    are what the fastest hand can do in the time between the two frames, so movement is
+    //    never taken for a break. They are judgments, not measurements: change them here.
+    //    At 60 frames a second they allow 0.13 m and 17 degrees from one frame to the next.
+    /// A break smaller than this is not counted, whatever the time between the frames.
     public static let cameraJumpAllowanceMeters: Float = 0.05
-    public static let fastestPlausibleSpeedMetersPerSecond: Float = 1.5
-    /// A hand can turn an iPad quickly, so the yaw limit is generous. It still catches a frame
-    /// that is turned by tens of degrees from one reading to the next.
-    public static let cameraYawAllowanceDegrees: Float = 5
-    public static let fastestPlausibleTurnDegreesPerSecond: Float = 120
+    /// An iPad swung at arm's length passes 2 m/s. No hand reaches 5 m/s.
+    public static let fastestPlausibleSpeedMetersPerSecond: Float = 5
+    public static let cameraTurnAllowanceDegrees: Float = 5
+    /// A quick turn of the wrist passes 180 degrees per second. Two turns a second is out of reach.
+    public static let fastestPlausibleTurnDegreesPerSecond: Float = 720
+    /// Frames farther apart than this are not compared: too much can happen in between.
+    public static let cameraJumpLongestIntervalSeconds: TimeInterval = 0.1
+    /// After the app moved the world origin itself, breaks are not counted for this long.
+    /// Measured: the marker put the origin back within 0.4 s after a configuration was run.
+    public static let cameraJumpQuietSecondsAfterOriginMove: TimeInterval = 0.5
 
     /// Largest error of a position at `distance` meters from the scan origin that the monitor
     /// leaves uncorrected while the frame is held.
@@ -95,6 +122,10 @@ public enum WorldFrameState: String, Sendable, CaseIterable {
     case held
     /// The frame is being verified or put back. Nothing may be placed meanwhile.
     case restoring
+    /// Something happened that can move ARKit's map against the real room. The marker cannot
+    /// see that. Nothing may be placed, and no marker may be drawn, until live samples of the
+    /// room agree with the saved room model.
+    case unverified
     /// The frame of the scan could not be put back. Positions would not line up with the room.
     case lost
 }
@@ -152,7 +183,7 @@ public struct WorldFrameDeviation: Equatable, Sendable {
         return wrapped > 180 ? 360 - wrapped : wrapped
     }
 
-    private static func rotation(of pose: simd_float4x4) -> simd_float3x3 {
+    static func rotation(of pose: simd_float4x4) -> simd_float3x3 {
         simd_float3x3(
             SIMD3(pose.columns.0.x, pose.columns.0.y, pose.columns.0.z),
             SIMD3(pose.columns.1.x, pose.columns.1.y, pose.columns.1.z),
@@ -160,28 +191,56 @@ public struct WorldFrameDeviation: Equatable, Sendable {
         )
     }
 
-    private static func isFinite(_ pose: simd_float4x4) -> Bool {
+    static func isFinite(_ pose: simd_float4x4) -> Bool {
         [pose.columns.0, pose.columns.1, pose.columns.2, pose.columns.3].allSatisfy {
             $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite
         }
     }
 }
 
-/// Tells a camera that was carried from a camera whose coordinate frame changed under it.
+/// The limits for a break in the camera pose, and the measure of the break.
 public enum CameraJumpCheck {
-    /// True when the camera pose changed more, in position or in heading, than a person could
-    /// have moved the iPad in `seconds`. Input that is not a number counts as a jump.
-    public static func isJump(before: simd_float4x4, after: simd_float4x4, seconds: TimeInterval) -> Bool {
-        guard seconds.isFinite, seconds >= 0,
-              let change = WorldFrameDeviation.between(expected: before, observed: after) else {
-            return true
+    /// How far and how much the camera can have been moved and turned in `seconds`.
+    public static func limits(seconds: TimeInterval) -> (meters: Float, degrees: Float) {
+        let elapsed = Float(max(seconds, 0))
+        return (
+            WorldFrameConstants.cameraJumpAllowanceMeters + WorldFrameConstants.fastestPlausibleSpeedMetersPerSecond * elapsed,
+            WorldFrameConstants.cameraTurnAllowanceDegrees + WorldFrameConstants.fastestPlausibleTurnDegreesPerSecond * elapsed
+        )
+    }
+
+    /// Distance and the whole rotation between two poses. The rotation is not only the turn
+    /// about the vertical axis: for a camera that points at the floor, a twist of the wrist
+    /// is such a turn, and it is movement like any other.
+    /// Nil when a pose contains a value that is not a number.
+    public static func change(before: simd_float4x4, after: simd_float4x4) -> (meters: Float, degrees: Float)? {
+        guard WorldFrameDeviation.isFinite(before), WorldFrameDeviation.isFinite(after) else { return nil }
+        let meters = simd_distance(WorldFrameDeviation.translation(of: before), WorldFrameDeviation.translation(of: after))
+        let relative = simd_quatf(WorldFrameDeviation.rotation(of: after) * WorldFrameDeviation.rotation(of: before).transpose)
+        let halfAngle: Float = atan2(simd_length(relative.imag), abs(relative.real))
+        let degrees: Float = 2 * halfAngle * 180 / Float.pi
+        guard meters.isFinite, degrees.isFinite else { return nil }
+        return (meters, degrees)
+    }
+
+    /// The jump between two poses `seconds` apart, nil when a person can have done it.
+    /// Input that is not a number counts as a jump.
+    public static func jump(before: simd_float4x4, after: simd_float4x4, seconds: TimeInterval) -> CameraJump? {
+        guard seconds.isFinite, seconds >= 0, let change = change(before: before, after: after) else {
+            return CameraJump(movedMeters: .infinity, turnedDegrees: .infinity, seconds: seconds.isFinite ? seconds : 0, exceeded: .position)
         }
-        let elapsed = Float(seconds)
-        let farthest = WorldFrameConstants.cameraJumpAllowanceMeters
-            + WorldFrameConstants.fastestPlausibleSpeedMetersPerSecond * elapsed
-        let widestTurn = WorldFrameConstants.cameraYawAllowanceDegrees
-            + WorldFrameConstants.fastestPlausibleTurnDegreesPerSecond * elapsed
-        return change.positionMeters > farthest || change.yawDegrees > widestTurn
+        let limits = limits(seconds: seconds)
+        if change.meters > limits.meters {
+            return CameraJump(movedMeters: change.meters, turnedDegrees: change.degrees, seconds: seconds, exceeded: .position)
+        }
+        if change.degrees > limits.degrees {
+            return CameraJump(movedMeters: change.meters, turnedDegrees: change.degrees, seconds: seconds, exceeded: .rotation)
+        }
+        return nil
+    }
+
+    public static func isJump(before: simd_float4x4, after: simd_float4x4, seconds: TimeInterval) -> Bool {
+        jump(before: before, after: after, seconds: seconds) != nil
     }
 }
 
@@ -194,13 +253,17 @@ public enum WorldFrameEvent: Equatable, Sendable {
     /// The app left the foreground or the session was interrupted (screen lock, app switch, Control Center).
     case interrupted
     case resumed
-    /// The marker was read from a frame with normal tracking. `cameraJumped` compares the camera
-    /// pose with the one of the previous reading (`CameraJumpCheck`).
+    /// The marker was read from a frame with normal tracking. `cameraJumped` says whether the
+    /// camera pose broke between two frames since the reading before (`CameraJumpDetector`).
     case markerRead(deviation: WorldFrameDeviation, cameraJumped: Bool)
     /// A frame with normal tracking did not contain the marker.
     case markerMissing
     /// Nothing was read. Lets the time limit run out while tracking is poor.
     case timePassed
+    /// What the newest frame says about tracking. Sent on every poll.
+    case trackingObserved(TrackingCondition)
+    /// Live samples of the walls and the floor were compared with the saved room model.
+    case physicalVerification(passed: Bool)
 }
 
 public enum WorldFrameAction: Equatable, Sendable {
@@ -221,6 +284,17 @@ public struct WorldFrameStateMachine: Sendable {
     /// True from a configuration change until the first reading after it.
     private var owesSystematicCorrection = false
     private var isInterrupted = false
+    /// True from the start of a room scan until the configuration is changed at its end. While
+    /// RoomPlan captures, the frame is the one of the capture, whatever tracking does. The
+    /// alignment check at the end of the scan is what verifies it.
+    private var isCapturing = false
+    /// True once something happened that the marker cannot vouch for.
+    private var needsPhysicalVerification = false
+    private var trackingNotNormalSince: TimeInterval?
+    /// Attempts to confirm the position that failed since the frame became unverified.
+    public private(set) var failedVerifications = 0
+    /// True when placing in AR has ended for this room for good.
+    public private(set) var hasGivenUp = false
 
     public init() {}
 
@@ -230,10 +304,17 @@ public struct WorldFrameStateMachine: Sendable {
         case .roomBegan:
             self = WorldFrameStateMachine()
             state = .held
+            isCapturing = true
         case .roomEnded:
             self = WorldFrameStateMachine()
         case .configurationChanged(let hasMarker):
-            guard state != .notEstablished else { break }
+            guard state != .notEstablished, !hasGivenUp else { break }
+            if state == .lost {
+                // A marker that was missing or jumping cannot vouch for what comes back.
+                needsPhysicalVerification = true
+            }
+            isCapturing = false
+            trackingNotNormalSince = nil
             if hasMarker {
                 beginRestoring(at: time)
                 owesSystematicCorrection = true
@@ -243,7 +324,9 @@ public struct WorldFrameStateMachine: Sendable {
                 state = .lost
             }
         case .interrupted:
-            guard state == .held || state == .restoring else { break }
+            guard state == .held || state == .restoring || state == .unverified else { break }
+            // Whatever comes back after this, the marker cannot vouch for it.
+            needsPhysicalVerification = true
             beginRestoring(at: time)
             isInterrupted = true
             restoringSince = nil
@@ -264,12 +347,58 @@ public struct WorldFrameStateMachine: Sendable {
             loseFrameIfOutOfTime(at: time)
         case .markerRead(let deviation, let cameraJumped):
             return handleReading(deviation, cameraJumped: cameraJumped, at: time)
+        case .trackingObserved(let condition):
+            handleTracking(condition, at: time)
+        case .physicalVerification(let passed):
+            handleVerification(passed: passed)
         }
         return .none
     }
 
     private var canRead: Bool {
-        !isInterrupted && (state == .held || state == .restoring)
+        !isInterrupted && (state == .held || state == .restoring || state == .unverified)
+    }
+
+    private mutating func handleTracking(_ condition: TrackingCondition, at time: TimeInterval) {
+        guard !isCapturing, canRead else { return }
+        switch condition {
+        case .normal:
+            trackingNotNormalSince = nil
+        case .relocalizing, .notAvailable:
+            // ARKit lost its place. Where it finds itself again is not known.
+            markUnverified()
+        case .initializing, .excessiveMotion, .insufficientFeatures, .limitedForUnknownReason, .noFrame:
+            guard let since = trackingNotNormalSince else {
+                trackingNotNormalSince = time
+                return
+            }
+            if time - since > WorldFrameConstants.trackingLossLimitSeconds {
+                markUnverified()
+            }
+        }
+    }
+
+    private mutating func markUnverified() {
+        needsPhysicalVerification = true
+        if state == .held {
+            state = .unverified
+        }
+    }
+
+    private mutating func handleVerification(passed: Bool) {
+        guard state == .unverified, !isInterrupted else { return }
+        if passed {
+            state = .held
+            needsPhysicalVerification = false
+            failedVerifications = 0
+            trackingNotNormalSince = nil
+            return
+        }
+        failedVerifications += 1
+        if failedVerifications >= WorldFrameConstants.maximumVerificationAttempts {
+            state = .lost
+            hasGivenUp = true
+        }
     }
 
     private mutating func handleReading(_ deviation: WorldFrameDeviation, cameraJumped: Bool, at time: TimeInterval) -> WorldFrameAction {
@@ -277,11 +406,17 @@ public struct WorldFrameStateMachine: Sendable {
         loseFrameIfOutOfTime(at: time)
         guard state != .lost else { return .none }
 
-        if cameraJumped, deviation.isWithinStableTolerance {
-            // The marker says nothing moved, the camera says the frame changed. So the marker was
-            // not carried along and cannot say where the frame of the scan is.
-            state = .lost
-            return .none
+        if cameraJumped {
+            // The camera pose broke between two frames, and it was not the app that moved the
+            // origin (the detector leaves those breaks out). So ARKit changed something at
+            // once, and whatever the marker says now, it cannot vouch for the frame. The frame
+            // is not given up for that: the check against the real room decides.
+            markUnverified()
+        }
+        if state == .unverified {
+            // The origin is still kept on the marker, so that the physical verification looks
+            // at the best frame there is. The state does not change by that.
+            return deviation.isAboveHeldTrigger ? correct(at: time) : .none
         }
         if owesSystematicCorrection, deviation.showsAnOffset {
             owesSystematicCorrection = false
@@ -303,7 +438,9 @@ public struct WorldFrameStateMachine: Sendable {
         if state == .restoring {
             stableReadings += 1
             if stableReadings >= WorldFrameConstants.requiredStableReadings {
-                state = .held
+                // After an interruption the marker says only that the origin is where the
+                // marker is. Whether both are still where they were in the room is not known.
+                state = needsPhysicalVerification ? .unverified : .held
                 restoringSince = nil
             }
         }
@@ -413,11 +550,75 @@ public enum PlacementPolicy {
     /// locked during a capture and until the alignment check has passed, and both of these
     /// must work exactly then.
     public static func isSamplingAllowed(tracking: TrackingCondition, frameState: WorldFrameState, isSessionRunning: Bool) -> Bool {
-        guard isSessionRunning, frameState == .held else { return false }
+        guard frameState == .held else { return false }
+        return isTrackingUsable(tracking, isSessionRunning: isSessionRunning)
+    }
+
+    /// Whether a position may be determined for the physical verification of the frame itself:
+    /// the samples that are compared with the saved room model. They are needed exactly while
+    /// the frame is unverified, and they are never stored.
+    public static func isVerificationSamplingAllowed(tracking: TrackingCondition, frameState: WorldFrameState, isSessionRunning: Bool) -> Bool {
+        guard frameState == .held || frameState == .unverified else { return false }
+        return isTrackingUsable(tracking, isSessionRunning: isSessionRunning)
+    }
+
+    /// The one condition for drawing markers of annotations in AR and for storing a camera pose
+    /// (for example with a photo): the session runs, it holds the frame of this room, and that
+    /// frame is verified. While this is false, markers would be drawn at wrong places, and a
+    /// stored pose would be in an unknown frame.
+    public static func isFrameVerified(frameState: WorldFrameState, isSessionRunning: Bool, sessionHoldsThisRoom: Bool) -> Bool {
+        isSessionRunning && sessionHoldsThisRoom && frameState == .held
+    }
+
+    private static func isTrackingUsable(_ tracking: TrackingCondition, isSessionRunning: Bool) -> Bool {
+        guard isSessionRunning else { return false }
         switch tracking {
         case .normal, .insufficientFeatures:
             return true
         case .initializing, .relocalizing, .excessiveMotion, .limitedForUnknownReason, .notAvailable, .noFrame:
+            return false
+        }
+    }
+}
+
+/// What the user is told about the coordinate frame.
+public enum WorldFrameTexts {
+    public static let unverifiedMessage = "The iPad's position in the room could not be confirmed. "
+        + "Look around slowly at the walls and the floor."
+
+    public static let givenUpMessage = "Placing in AR is not available for this room anymore. "
+        + "You can still edit annotations and type positions in Review in 3D."
+
+    /// Shown with the one button "Try Again".
+    public static let lostMessage = "The iPad lost its position in the room. "
+        + "Your room scan and everything you placed are saved.\n\n"
+        + "Tap Try Again, then look around slowly at the walls and the floor."
+
+    public static let tryAgainButtonTitle = "Try Again"
+
+    /// Shown while an attempt to confirm the position runs.
+    public static let verifyingMessage = "Checking the iPad's position in the room. "
+        + "Look around slowly at the walls and the floor."
+
+    /// Nil when there is nothing to tell.
+    public static func message(for state: WorldFrameState, hasGivenUp: Bool) -> String? {
+        switch state {
+        case .held, .restoring, .notEstablished:
+            return nil
+        case .unverified:
+            return unverifiedMessage
+        case .lost:
+            return hasGivenUp ? givenUpMessage : lostMessage
+        }
+    }
+
+    public static func offersTryAgain(for state: WorldFrameState, hasGivenUp: Bool) -> Bool {
+        switch state {
+        case .unverified:
+            return true
+        case .lost:
+            return !hasGivenUp
+        case .held, .restoring, .notEstablished:
             return false
         }
     }

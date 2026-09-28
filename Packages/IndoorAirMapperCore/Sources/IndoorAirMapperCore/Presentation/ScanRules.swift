@@ -153,6 +153,34 @@ public enum ScanRules {
         }
     }
 
+    /// What the user is told about the result of the alignment check, nil when it is aligned.
+    public static func alignmentMessage(for result: ScanAlignmentResult) -> String? {
+        switch result.verdict {
+        case .aligned:
+            return nil
+        case .suspect:
+            guard result.reason == .floorHeightDoesNotMatch else { return alignmentSuspectMessage }
+            let apart = result.floorOffsetMeters.map {
+                " (" + String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) + " m apart)"
+            } ?? ""
+            return "The floor of the room model is not at the height where the camera finds the floor\(apart). "
+                + "Annotations placed now could be at the wrong height. "
+                + "Scan the room again, moving slowly for at least 15 seconds."
+        case .insufficientData:
+            switch result.reason {
+            case .tooFewFloorSamples, .noFloorInModel:
+                return "The app could not check the height of the floor, because too little of the floor was seen. "
+                    + "Scan again and point the iPad at the floor too, or continue and check positions in Review in 3D."
+            case .tooFewWallDirections:
+                return "The app could not check the position of the room model, because walls of one direction only "
+                    + "were seen. Scan again and point the iPad at walls on different sides of the room, "
+                    + "or continue and check positions in Review in 3D."
+            case .tooFewWallSamples, .wallsDoNotMatch, .floorHeightDoesNotMatch, nil:
+                return alignmentUncheckedMessage(reason: nil)
+            }
+        }
+    }
+
     /// Shown while a capture runs and while its result is saved and checked.
     public static let placingOpensAfterScanMessage = "Placing opens when the scan is finished and checked."
 
@@ -172,12 +200,10 @@ public enum ScanRules {
     public static func placementBlockMessage(for document: ScanAlignmentDocument?) -> String? {
         guard let document else { return alignmentMissingMessage }
         guard !document.allowsPlacement else { return nil }
-        switch document.result.verdict {
-        case .suspect:
-            return alignmentSuspectMessage
-        case .insufficientData, .aligned:
-            return alignmentUncheckedMessage(reason: document.notChecked)
+        if let notChecked = document.notChecked {
+            return alignmentUncheckedMessage(reason: notChecked)
         }
+        return alignmentMessage(for: document.result) ?? alignmentUncheckedMessage(reason: nil)
     }
 
     /// The same after the user chose "Continue Anyway" or "Continue". The choice only counts

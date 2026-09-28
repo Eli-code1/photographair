@@ -18,6 +18,8 @@ public enum ScanAccuracyNotes {
         let tolerance = Int((ScanAlignmentConstants.toleranceMeters * 100).rounded())
         let fraction = Int((ScanAlignmentConstants.minimumAgreeingFraction * 100).rounded())
         let count = ScanAlignmentConstants.minimumAgreeingCount
+        let floorTolerance = Int((ScanAlignmentConstants.floorToleranceMeters * 100).rounded())
+        let directions = ScanAlignmentConstants.minimumWallDirections
 
         return """
         Position accuracy
@@ -35,8 +37,13 @@ public enum ScanAccuracyNotes {
         The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
 
         After every scan the app checks whether the room model lines up with positions from the \
-        camera: raycast samples on walls must lie within \(tolerance) cm of a wall, door, window, or \
-        opening of the room model, and at least \(fraction) percent of them and at least \(count) of them must. The result is in \
+        camera. Raycast samples on walls must lie within \(tolerance) cm of a wall, door, window, or \
+        opening of the room model: at least \(fraction) percent of them and at least \(count) of them, \
+        and the same share of the samples on the walls of every direction, with walls of at least \
+        \(directions) directions. The floor that the camera finds must be within \(floorTolerance) cm of \
+        the height of the floor of the room model. The same check is repeated with the saved room \
+        model whenever the app was interrupted or tracking was lost, before anything can be placed \
+        again. The result of the check after the scan is in \
         scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
         verdict "aligned": the room model and the positions line up.
