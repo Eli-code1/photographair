@@ -108,8 +108,13 @@ struct ScanAlignmentGate {
             return false
         }
 
+        // The question is whether the frame is still the one of the scan, so the check
+        // compares with what the scan's own check found. The verdict of the scan is not used.
+        let scan = await storedDocument(projectID: projectID, roomID: roomID)?.result
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
+        AppLog.record("ar", "position check rule: share at least \(String(format: "%.2f", rule.minimumShare)), median at most \(String(format: "%.2f", rule.largestMedianMeters)) m")
         var attempt = FrameVerificationAttempt(at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp)
-        var result = ScanAlignmentCheck.evaluate(samples: [], geometry: geometry)
+        var result = ScanAlignmentCheck.evaluate(samples: [], geometry: geometry, rule: rule)
         while canGoOn() {
             let now = ProcessInfo.processInfo.systemUptime
             let restartsBefore = attempt.restarts
@@ -118,7 +123,7 @@ struct ScanAlignmentGate {
             if attempt.restarts != restartsBefore {
                 AppLog.record("ar", "position check starts over, the frame changed during it \(sessionManager.sessionDescription)")
             }
-            result = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: geometry)
+            result = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: geometry, rule: rule)
             // When the samples show the room clearly, only in the wrong place, the frame is
             // put back onto the room model. The check then starts over with fresh samples,
             // and only that check can verify the frame.

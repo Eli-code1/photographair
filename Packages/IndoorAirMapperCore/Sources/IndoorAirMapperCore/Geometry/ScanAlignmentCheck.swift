@@ -31,6 +31,10 @@ public enum ScanAlignmentConstants {
     /// Two directions of walls hold a position on the floor plan only when they are not
     /// nearly parallel.
     public static let minimumAngleBetweenDirectionsDegrees: Float = 45
+    /// The position check passes with this share of the share that the scan's own check found.
+    public static let positionCheckShareOfTheScan: Double = 0.8
+    /// And with a median distance of at most the median of the scan plus this.
+    public static let positionCheckMedianSlackMeters: Double = 0.05
     /// Goes up when the rule for "aligned" gets stricter. A result that was judged by an
     /// older rule is not trusted for placing without a position check.
     public static let ruleVersion = 2
@@ -83,6 +87,54 @@ public enum ScanAlignmentConstants {
     public static let largestShareFacingNoWall: Double = 0.5
     /// Walls are kept apart by the way they face, in steps of this many degrees.
     public static let bucketStepDegrees: Float = 30
+}
+
+/// What the wall samples must reach for "aligned". The floor and the two directions of walls
+/// are asked for whatever the rule.
+public struct ScanAlignmentRule: Equatable, Sendable {
+    /// A sample agrees when it lies at most this far from its wall.
+    public var toleranceMeters: Double
+    /// At least this share of the wall samples must agree, of all together and of every
+    /// direction of walls.
+    public var minimumShare: Double
+    /// The median distance of the wall samples from their walls may be at most this.
+    public var largestMedianMeters: Double
+
+    public init(toleranceMeters: Double, minimumShare: Double, largestMedianMeters: Double) {
+        self.toleranceMeters = toleranceMeters
+        self.minimumShare = minimumShare
+        self.largestMedianMeters = largestMedianMeters
+    }
+
+    /// The rule for the check of a scan.
+    public static let ofToday = ScanAlignmentRule(
+        toleranceMeters: ScanAlignmentConstants.toleranceMeters,
+        minimumShare: ScanAlignmentConstants.minimumAgreeingFractionPerDirection,
+        largestMedianMeters: ScanAlignmentConstants.largestMedianDistanceMeters
+    )
+
+    /// The rule for a position check. Its question is "is the frame still the one of the
+    /// scan", so it compares with what the scan's own check found: 0.8 times its share, its
+    /// median plus 5 cm. A room with many things that are not in the room model has a low
+    /// share in its scan, and has the same low share in every position check. A frame that is
+    /// off has next to none.
+    ///
+    /// The fixed rule applies when the scan has no numbers to compare with: no result, too
+    /// few wall samples, nothing on its walls, or samples that were not measured by depth.
+    public static func forThePositionCheck(after scan: ScanAlignmentResult?) -> ScanAlignmentRule {
+        guard let scan, scan.depthSampleCount > 0, scan.ruleVersion >= ScanAlignmentConstants.ruleVersion,
+              scan.sampleCount >= ScanAlignmentConstants.minimumSampleCount,
+              scan.agreeingCount >= ScanAlignmentConstants.minimumAgreeingCount,
+              let median = scan.medianDistanceMeters, median.isFinite else {
+            return .ofToday
+        }
+        let share = Double(scan.agreeingCount) / Double(scan.sampleCount)
+        return ScanAlignmentRule(
+            toleranceMeters: ScanAlignmentConstants.toleranceMeters,
+            minimumShare: ScanAlignmentConstants.positionCheckShareOfTheScan * share,
+            largestMedianMeters: median + ScanAlignmentConstants.positionCheckMedianSlackMeters
+        )
+    }
 }
 
 public enum ScanAlignmentVerdict: String, Codable, Sendable {
@@ -573,19 +625,23 @@ public enum ScanAlignmentCheck {
             sampleCount >= ScanAlignmentConstants.minimumSamplesPerDirection
         }
 
-        var passes: Bool {
+        func passes(_ rule: ScanAlignmentRule) -> Bool {
             guard agreeingCount >= ScanAlignmentConstants.minimumAgreeingPerDirection, weight > 0 else { return false }
-            return agreeingWeight / weight >= ScanAlignmentConstants.minimumAgreeingFractionPerDirection
+            return agreeingWeight / weight >= rule.minimumShare
         }
     }
 
-    public static func evaluate(samples all: [ScanAlignmentSample], geometry: RoomGeometry) -> ScanAlignmentResult {
+    public static func evaluate(
+        samples all: [ScanAlignmentSample],
+        geometry: RoomGeometry,
+        rule: ScanAlignmentRule = .ofToday
+    ) -> ScanAlignmentResult {
         // Only what the depth sensor measured in a camera frame is evidence about the real
         // room. A sample from ARKit's own map agrees with the room model by construction.
         let samples = all.filter { $0.source == .depth }
         let vertical = samples.filter { $0.isOnVerticalSurface == true }
         let upFacing = samples.filter { $0.isOnUpFacingSurface == true }
-        let walls = wallTest(vertical, geometry: geometry)
+        let walls = wallTest(vertical, geometry: geometry, rule: rule)
         let floor = floorTest(upFacing, geometry: geometry)
 
         let (verdict, reason) = combined(walls: walls, floor: floor)
@@ -672,10 +728,12 @@ public enum ScanAlignmentCheck {
     /// no wall of the room model (corners, chair backs, people) are not wall samples and do
     /// not count in the share. Only when they are most of what stands upright do they say
     /// something: then the room is seen at an angle to its model.
-    private static func wallTest(_ vertical: [ScanAlignmentSample], geometry: RoomGeometry) -> WallTest {
+    private static func wallTest(_ vertical: [ScanAlignmentSample], geometry: RoomGeometry, rule: ScanAlignmentRule) -> WallTest {
         let walls = RoomModelPlanes.walls(of: geometry)
         let furniture = RoomModelPlanes.furnitureSides(of: geometry)
-        let tolerance = Float(ScanAlignmentConstants.toleranceMeters)
+        let tolerance = Float(rule.toleranceMeters)
+        // What lies on furniture of the room model is judged by the tolerance of a scan.
+        let furnitureTolerance = Float(ScanAlignmentConstants.toleranceMeters)
         let normalLimit = ScanAlignmentConstants.parallelNormalLimitDegrees
         let sameDirection = normalLimit / 2 * .pi / 180
 
@@ -688,7 +746,7 @@ public enum ScanAlignmentCheck {
             guard let normal = sample.normal else { continue }
             let weight = Double(sample.weight)
             if let side = RoomModelPlanes.nearest(to: sample.position, facing: normal, among: furniture, normalLimitDegrees: normalLimit),
-               side.distance <= tolerance {
+               side.distance <= furnitureTolerance {
                 onFurniture += weight
                 continue
             }
@@ -712,7 +770,7 @@ public enum ScanAlignmentCheck {
             }
         }
         compared.sort { $0.distance < $1.distance }
-        let agreeing = compared.filter { $0.distance <= ScanAlignmentConstants.toleranceMeters }
+        let agreeing = compared.filter { $0.distance <= Double(tolerance) }
         let comparedWeight = compared.reduce(0) { $0 + $1.weight }
         let agreeingWeight = agreeing.reduce(0) { $0 + $1.weight }
         let judged = directions.filter(\.isJudged)
@@ -731,14 +789,14 @@ public enum ScanAlignmentCheck {
         let mostFaceNoWall = compared.count + facingNoWallCount >= ScanAlignmentConstants.minimumSampleCount
             && upright > 0 && facingNoWall / upright > ScanAlignmentConstants.largestShareFacingNoWall
         let wallsAgree = agreeing.count >= ScanAlignmentConstants.minimumAgreeingCount
-            && wallsPass(comparedWeight: comparedWeight, agreeingWeight: agreeingWeight, medianDistanceMeters: test.median)
+            && wallsPass(comparedWeight: comparedWeight, agreeingWeight: agreeingWeight, medianDistanceMeters: test.median, rule: rule)
         if mostFaceNoWall {
             test.verdict = .suspect
             test.reason = .wallsDoNotMatch
         } else if compared.count < ScanAlignmentConstants.minimumSampleCount {
             test.verdict = .insufficientData
             test.reason = .tooFewWallSamples
-        } else if !wallsAgree || judged.contains(where: { !$0.passes }) {
+        } else if !wallsAgree || judged.contains(where: { !$0.passes(rule) }) {
             test.verdict = .suspect
             test.reason = .wallsDoNotMatch
         } else if !holdThePosition(judged) {
@@ -762,14 +820,17 @@ public enum ScanAlignmentCheck {
         return sorted.last?.distance
     }
 
-    private static func wallsPass(comparedWeight: Double, agreeingWeight: Double, medianDistanceMeters: Double?) -> Bool {
+    private static func wallsPass(
+        comparedWeight: Double,
+        agreeingWeight: Double,
+        medianDistanceMeters: Double?,
+        rule: ScanAlignmentRule = .ofToday
+    ) -> Bool {
         guard comparedWeight > 0, let median = medianDistanceMeters, median.isFinite,
-              median <= ScanAlignmentConstants.largestMedianDistanceMeters else {
+              median <= rule.largestMedianMeters else {
             return false
         }
-        let share = agreeingWeight / comparedWeight
-        return share >= ScanAlignmentConstants.minimumAgreeingFractionPerDirection
-            && share >= ScanAlignmentConstants.minimumAgreeingFraction
+        return agreeingWeight / comparedWeight >= rule.minimumShare
     }
 
     /// At least two directions, and two of them far enough from parallel.
