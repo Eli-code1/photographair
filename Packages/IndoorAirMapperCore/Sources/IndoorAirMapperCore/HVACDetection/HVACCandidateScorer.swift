@@ -56,6 +56,15 @@ public struct HVACCandidateScorer: Sendable {
         return HVACCandidateScore(total: total, level: HVACConfidenceLevel(score: total), surfaceContext: surfaceContext, components: components)
     }
 
+    /// A grille, and a longer and shorter side in the ranges of a floor register.
+    static func isFloorRegister(_ candidate: HVACCandidate) -> Bool {
+        guard let grille = candidate.meanGrilleScore, grille >= HVACDetectionConstants.floorRegisterMinimumGrilleScore else { return false }
+        let longer = max(candidate.widthMeters, candidate.heightMeters)
+        let shorter = min(candidate.widthMeters, candidate.heightMeters)
+        return HVACDetectionConstants.floorRegisterLongerSideMeters.contains(longer)
+            && HVACDetectionConstants.floorRegisterShorterSideMeters.contains(shorter)
+    }
+
     /// The four location-based factors all depend on knowing both the floor and the ceiling
     /// height (spec: "When floorY or ceilingY is nil the location factors score 0"), so they are
     /// scored together and none of them apply when either is missing.
@@ -103,7 +112,7 @@ public struct HVACCandidateScorer: Sendable {
             components["highWallLocation"] = 15
         }
         if facesUp && isNearFloor {
-            components["onFloor"] = -40
+            components["onFloor"] = Self.isFloorRegister(candidate) ? 0 : -40
             surfaceContext = .floor
         }
         if facesUp && isFurnitureHeight {
