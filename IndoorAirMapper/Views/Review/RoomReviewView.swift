@@ -196,6 +196,20 @@ struct ReviewAirflowLegend: View {
             // Task 27: the two ways a pathway is drawn.
             ReviewAirflowLegendRow(text: ReviewAirflowText.airStreamLegend, dashed: false)
             ReviewAirflowLegendRow(text: ReviewAirflowText.driftLegend, dashed: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(spacing: 3) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        Circle().fill(Color.gray.opacity(0.6)).frame(width: 4, height: 4)
+                    }
+                }
+                .frame(width: 24)
+                Text(ReviewAirflowText.notEstimatedLegend)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Text(ReviewAirflowText.noLineLegend)
+                .font(.callout)
+                .foregroundStyle(.secondary)
         }
         .padding(10)
         .frame(maxWidth: 340, alignment: .leading)

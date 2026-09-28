@@ -69,6 +69,8 @@ struct AirflowObstacle: Sendable {
     private let localToWorld: simd_float4x4
     private let worldToLocal: simd_float4x4
     private let parts: [AirflowBox]
+    /// A closed body blocks with its whole box, so what lies right behind it is hidden from a vent.
+    let isClosedBody: Bool
 
     init?(_ object: RoomObject) {
         let size = simd_abs(object.dimensions.simd)
@@ -78,7 +80,9 @@ struct AirflowObstacle: Sendable {
         guard abs(matrix.determinant) > AirflowConstants.degenerateLength else { return nil }
         localToWorld = matrix
         worldToLocal = matrix.inverse
-        parts = Self.parts(of: AirflowConstants.obstacleShapeByCategory[object.category] ?? .closedBody, size: size)
+        let shape = AirflowConstants.obstacleShapeByCategory[object.category] ?? .closedBody
+        isClosedBody = shape == .closedBody
+        parts = Self.parts(of: shape, size: size)
     }
 
     /// RoomPlan object poses keep local +Y up, so a top is at the box's local maximum Y. Which side of a chair its
@@ -142,6 +146,7 @@ struct AirflowSpace: Sendable {
     private var obstacles: [AirflowObstacle]
     private let barriers: [[SIMD3<Float>]]
     private let passages: [[SIMD3<Float>]]
+    private let outline: AirflowWallOutline
 
     /// Nil when there are no surfaces or they enclose no volume (for example a floor alone).
     init?(geometry: RoomGeometry) {
@@ -172,6 +177,23 @@ struct AirflowSpace: Sendable {
         }
         self.barriers = barriers
         self.passages = passages
+        outline = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
+    }
+
+    /// Inside the room's walls seen from above, which the bounds box alone cannot say for a turned or L shaped room.
+    func isInsideWalls(_ point: SIMD3<Float>) -> Bool {
+        outline.contains(point)
+    }
+
+    /// True when the straight line from `source` to `point` runs through a closed body (a cabinet, a sofa), so
+    /// the estimate has nothing to say about `point` from that source. A body that holds the source itself is
+    /// not in the way, since the vent's air leaves it.
+    func isHiddenByClosedBody(_ point: SIMD3<Float>, from source: SIMD3<Float>) -> Bool {
+        obstacles.contains { obstacle in
+            obstacle.isClosedBody
+                && !obstacle.contains(source, tolerance: AirflowConstants.ventInsideObjectToleranceMeters)
+                && obstacle.entry(from: source, to: point) != nil
+        }
     }
 
     /// Indices of the obstacles whose box holds any of `points` (within `tolerance`), for `ignoring(_:)`.

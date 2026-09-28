@@ -150,6 +150,9 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     /// Plain reasons for vents the picture treats specially, so a room with vents and no pathways always says
     /// why. Optional in airflow.json.
     public var ventNotes: [AirflowVentNote]?
+    /// Points on the floor where the estimate has nothing to say: its influences cancel there, or a large closed
+    /// body hides the place from every supply. Air may be still or mixed. Optional in airflow.json.
+    public var notEstimatedMarks: [CodableVector3]?
     public var generatedAt: Date
 
     public init(
@@ -159,9 +162,11 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         streamlines: [AirflowStreamline],
         gridArrows: [AirflowGridArrow]? = nil,
         ventNotes: [AirflowVentNote]? = nil,
+        notEstimatedMarks: [CodableVector3]? = nil,
         generatedAt: Date
     ) {
         self.ventNotes = ventNotes
+        self.notEstimatedMarks = notEstimatedMarks
         self.label = label
         self.provenance = provenance
         self.arrows = arrows

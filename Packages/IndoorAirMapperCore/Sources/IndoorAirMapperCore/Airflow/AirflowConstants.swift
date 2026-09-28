@@ -72,6 +72,8 @@ public enum AirflowConstants {
     public static let directionGridSpacingMeters: Float = 0.75
     /// Every direction arrow has this one length. It shows a direction only, never a speed.
     public static let directionArrowLengthMeters: Float = 0.3
+    /// "Not estimated here" marks lie this far above the floor, on the same grid as the direction arrows.
+    public static let notEstimatedMarkHeightMeters: Float = 0.005
 
     // MARK: Furniture and vent placement
 

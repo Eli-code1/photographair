@@ -17,6 +17,10 @@ public enum ReviewAirflowText {
     public static let airStreamLegend = "Air stream: air leaving a supply."
     public static let driftLegend = "General drift: where that air likely moves on, toward a return or exhaust."
 
+    /// Beside the light dotted floor marks, and a reminder that the picture is incomplete.
+    public static let notEstimatedLegend = "Not estimated here. Air may be still or mixed."
+    public static let noLineLegend = "No line does not mean no air movement."
+
     /// The control that sets how many pathways are drawn. It never names a number.
     public static let detailLabel = "Detail"
 

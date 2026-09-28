@@ -1,0 +1,50 @@
+import simd
+
+/// The room's walls seen from above, as line segments on the floor plane (X and Z). RoomPlan keeps no floor
+/// outline, only one floor rectangle, and the box around a room turned in the scan, or shaped like an L, holds
+/// space outside its walls. This tells inside from outside by the walls themselves.
+struct AirflowWallOutline: Sendable {
+    private let segments: [(SIMD2<Float>, SIMD2<Float>)]
+
+    init(walls: [RoomSurface]) {
+        segments = walls.compactMap { wall in
+            let corners = wall.worldCorners.filter(SpatialMath.isFinite)
+            guard corners.count == 4 else { return nil }
+            // The two lowest corners are the wall's foot on the floor.
+            let foot = corners.sorted { $0.y < $1.y }.prefix(2).map { SIMD2($0.x, $0.z) }
+            guard simd_distance(foot[0], foot[1]) > AirflowConstants.degenerateLength else { return nil }
+            return (foot[0], foot[1])
+        }
+    }
+
+    /// Rays cast this many ways from a point. RoomPlan walls meet only roughly, so a ray can slip through a gap
+    /// at a corner; a majority of rays decides.
+    private static let rayCount = 8
+    /// Turned off the room's own axes, so a ray is unlikely to run exactly through the corner where two walls meet.
+    private static let rayAngleOffset: Float = 0.137
+
+    /// True when `point` lies inside the walls seen from above: most rays from it cross the walls an odd number
+    /// of times. With fewer than three walls there is no outline to test, and every point counts as inside.
+    func contains(_ point: SIMD3<Float>) -> Bool {
+        guard segments.count >= 3, SpatialMath.isFinite(point) else { return true }
+        let origin = SIMD2(point.x, point.z)
+        var inside = 0
+        for index in 0..<Self.rayCount {
+            let angle = Self.rayAngleOffset + 2 * Float.pi * Float(index) / Float(Self.rayCount)
+            let direction = SIMD2(cos(angle), sin(angle))
+            let crossings = segments.filter { Self.ray(from: origin, along: direction, crosses: $0) }.count
+            if !crossings.isMultiple(of: 2) { inside += 1 }
+        }
+        return inside * 2 > Self.rayCount
+    }
+
+    private static func ray(from origin: SIMD2<Float>, along direction: SIMD2<Float>, crosses segment: (SIMD2<Float>, SIMD2<Float>)) -> Bool {
+        let edge = segment.1 - segment.0
+        let denominator = direction.x * edge.y - direction.y * edge.x
+        guard abs(denominator) > AirflowConstants.degenerateLength else { return false }
+        let offset = segment.0 - origin
+        let alongRay = (offset.x * edge.y - offset.y * edge.x) / denominator
+        let alongSegment = (offset.x * direction.y - offset.y * direction.x) / denominator
+        return alongRay > 0 && alongSegment >= 0 && alongSegment < 1
+    }
+}

@@ -34,6 +34,11 @@ enum AirflowRenderer {
     private static let gridArrowShaftRadius: Float = 0.006
     private static let gridArrowHeadHeight: Float = 0.07
     private static let gridArrowHeadRadius: Float = 0.022
+    /// "Not estimated here": a small square of light dots on the floor at each marked grid point.
+    private static let notEstimatedColor = UIColor(white: 0.55, alpha: 1)
+    private static let notEstimatedOpacity: Float = 0.5
+    private static let notEstimatedDotRadius: Float = 0.018
+    private static let notEstimatedDotSpacing: Float = 0.12
 
     static func entities(for estimate: AirflowEstimate) -> [Entity] {
         var entities: [Entity] = []
@@ -60,11 +65,29 @@ enum AirflowRenderer {
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)
         }
+        if let marks = estimate.notEstimatedMarks, let entity = notEstimatedEntity(marks) {
+            entity.name = "notEstimated"
+            entities.append(entity)
+        }
         if let gridArrows = estimate.gridArrows, let entity = gridArrowEntity(gridArrows) {
             entity.name = "gridArrows"
             entities.append(entity)
         }
         return entities
+    }
+
+    /// All marks in one mesh, each a three by three patch of dots, so it reads as "nothing drawn here on purpose".
+    private static func notEstimatedEntity(_ marks: [CodableVector3]) -> ModelEntity? {
+        var builder = AirflowMeshBuilder()
+        for mark in marks where isFinite(mark.simd) {
+            for i in -1...1 {
+                for k in -1...1 {
+                    let offset = SIMD3<Float>(Float(i), 0, Float(k)) * notEstimatedDotSpacing
+                    builder.addFloorDot(center: mark.simd + offset, radius: notEstimatedDotRadius, material: 0)
+                }
+            }
+        }
+        return builder.modelEntity(materials: [RenderStyle.unlit(notEstimatedColor, opacity: notEstimatedOpacity)])
     }
 
     /// Every direction arrow in one mesh: the layer can hold a hundred or more, and each has the same
