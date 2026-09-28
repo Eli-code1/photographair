@@ -137,8 +137,8 @@ final class ReviewUITests: XCTestCase {
 
     func testReviewOpensForDemoRoom() {
         let app = openDemoReview()
-        XCTAssertTrue(element("review.topViewButton", in: app).exists)
-        XCTAssertTrue(element("review.perspectiveButton", in: app).exists)
+        XCTAssertTrue(element("review.view.top", in: app).exists)
+        XCTAssertTrue(element("review.view.3d", in: app).exists)
         XCTAssertTrue(element("review.showMenu", in: app).exists)
         for name in ["Room", "Samplers", "HVAC", "Airflow"] {
             XCTAssertTrue(segment(name, in: app).exists, name)
@@ -261,6 +261,100 @@ final class ReviewUITests: XCTestCase {
         }
     }
 
+    // MARK: 3D and Top control
+
+    private func isSelected(_ identifier: String, in app: XCUIApplication) -> Bool {
+        element(identifier, in: app).isSelected
+    }
+
+    func testViewControlShowsTheActiveViewAndSwitches() {
+        let app = openDemoReview()
+        XCTAssertEqual(element("review.view.3d", in: app).label, "3D view")
+        XCTAssertEqual(element("review.view.top", in: app).label, "Top view")
+        XCTAssertTrue(isSelected("review.view.3d", in: app))
+        XCTAssertFalse(isSelected("review.view.top", in: app))
+        let framed = camera(in: app)
+        capture("t24-view-control-3d", of: app)
+
+        element("review.view.3d", in: app).tap()
+        settle()
+        XCTAssertEqual(camera(in: app), framed, "Tapping the active part does nothing")
+
+        element("review.view.top", in: app).tap()
+        settle()
+        XCTAssertTrue(isSelected("review.view.top", in: app))
+        XCTAssertFalse(isSelected("review.view.3d", in: app))
+        XCTAssertGreaterThan(camera(in: app)["el"] ?? 0, 89)
+        capture("t24-view-control-top", of: app)
+
+        // Reset returns to the framed view of the ACTIVE mode.
+        let top = camera(in: app)
+        let scene = element("review.scene", in: app)
+        scene.pinch(withScale: 1.6, velocity: 1)
+        settle()
+        XCTAssertTrue(isSelected("review.view.top", in: app), "Zoom keeps Top")
+        element("review.resetButton", in: app).tap()
+        settle()
+        let reset = camera(in: app)
+        for key in ["az", "el", "dist", "tx", "ty", "tz"] {
+            XCTAssertEqual(reset[key] ?? .nan, top[key] ?? 0, accuracy: 0.05, key)
+        }
+
+        element("review.view.3d", in: app).tap()
+        settle()
+        XCTAssertTrue(isSelected("review.view.3d", in: app))
+        XCTAssertEqual(camera(in: app)["el"] ?? 0, framed["el"] ?? 0, accuracy: 0.5)
+    }
+
+    func testOrbitingInTopSwitchesTheControlTo3D() {
+        let app = openDemoReview()
+        element("review.view.top", in: app).tap()
+        settle()
+        XCTAssertTrue(isSelected("review.view.top", in: app))
+        let scene = element("review.scene", in: app)
+        scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)))
+        settle()
+        XCTAssertTrue(isSelected("review.view.3d", in: app))
+        XCTAssertFalse(isSelected("review.view.top", in: app))
+    }
+
+    // MARK: Tabs
+
+    func testSwitchingTabsAfterLookingAtASamplerIsLikeDone() {
+        let app = openDemoReview()
+        segment("Samplers", in: app).tap()
+        let row = element("review.samplerRow.AE-104", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        let before = camera(in: app)
+
+        segment("HVAC", in: app).tap()
+        XCTAssertFalse(element("review.inspector", in: app).waitForExistence(timeout: 2), "No sampler is selected any more")
+        XCTAssertTrue(element("review.hvacRow", in: app).waitForExistence(timeout: 5), "The HVAC tab's overview is shown")
+        XCTAssertEqual(camera(in: app), before, "The camera stays where it was")
+
+        // Coming back, nothing is selected either.
+        segment("Samplers", in: app).tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertFalse(element("review.inspector", in: app).exists)
+    }
+
+    func testSwitchingTabsCancelsAnUnconfirmedMoveWithoutSaving() {
+        let app = openDemoReview()
+        tapMarker("review.marker.AE-104", in: app)
+        element("review.inspector.move", in: app).tap()
+        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
+        element("review.scene", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        segment("HVAC", in: app).tap()
+        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2), "The ghost and banner are gone")
+        segment("Samplers", in: app).tap()
+        let row = element("review.samplerRow.AE-104", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("X 1.00 m") && row.label.contains("Y 0.95 m"), "AE-104 stayed where it was: \(row.label)")
+    }
+
     // MARK: Markers, inspector, editing
 
     func testTappingAMarkerInTheSceneOpensItsInspector() {
@@ -347,7 +441,7 @@ final class ReviewUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             sleep(2)
             capture("\(prefix)-perspective", of: app)
-            element("review.topViewButton", in: app).tap()
+            element("review.view.top", in: app).tap()
             settle()
             capture("\(prefix)-top", of: app)
             element("review.resetButton", in: app).tap()

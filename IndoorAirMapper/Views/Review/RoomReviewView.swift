@@ -35,6 +35,9 @@ struct RoomReviewView: View {
             }
             if let model {
                 ToolbarItem(placement: .primaryAction) {
+                    ReviewAddMenu(model: model)
+                }
+                ToolbarItem(placement: .primaryAction) {
                     ReviewShowMenu(model: model)
                 }
             }
@@ -66,6 +69,12 @@ private struct ReviewContent: View {
         ZStack {
             ReviewSceneView(model: model)
             ReviewSceneOverlay(model: model)
+            ReviewPlacementOverlay(model: model)
+            #if DEBUG
+            if ReviewPlacementProbeLayer.isEnabled {
+                ReviewPlacementProbeLayer(model: model)
+            }
+            #endif
         }
     }
 
@@ -82,6 +91,7 @@ private struct ReviewContent: View {
                 }
             }
             .pickerStyle(.segmented)
+            .onChange(of: segment) { old, new in model.switchTab(from: old, to: new) }
             .frame(maxWidth: 560)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -112,10 +122,14 @@ private struct ReviewContent: View {
         } message: {
             Text(ReviewAirflowText.disclaimerMessage)
         }
-        .alert("Something Went Wrong", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+        // While a placement form is open it shows the error itself.
+        .alert("Something Went Wrong", isPresented: Binding(get: { model.errorMessage != nil && model.placementForm == nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? "")
+        }
+        .sheet(item: $model.placementForm) { form in
+            ReviewPlacementFormSheet(model: model, form: form)
         }
     }
 
@@ -164,10 +178,7 @@ private struct ReviewSceneOverlay: View {
             HStack(spacing: 10) {
                 Button("Reset", systemImage: "arrow.counterclockwise") { model.resetCamera() }
                     .accessibilityIdentifier("review.resetButton")
-                Button("Top", systemImage: "square.grid.3x3") { model.showTopView() }
-                    .accessibilityIdentifier("review.topViewButton")
-                Button("Perspective", systemImage: "cube") { model.showPerspective() }
-                    .accessibilityIdentifier("review.perspectiveButton")
+                ReviewViewModeControl(model: model)
             }
             .buttonStyle(.bordered)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))

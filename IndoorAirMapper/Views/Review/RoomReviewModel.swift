@@ -24,7 +24,8 @@ enum ReviewAirflowStatus: Equatable {
     let roomID: UUID
     private let store: any ProjectStoring
     private let estimator: any AirflowEstimating
-    private let editor: AnnotationEditor
+    /// Internal, not private, for placing on the room model (RoomReviewModel+Placement.swift).
+    let editor: AnnotationEditor
 
     private(set) var room: RoomRecord?
     private(set) var geometry: RoomGeometry?
@@ -41,6 +42,9 @@ enum ReviewAirflowStatus: Equatable {
     var selection: ReviewSelection?
     var isShowingAirflowDisclaimer = false
     var errorMessage: String?
+    /// Placing or moving an annotation by tapping the room model. See RoomReviewModel+Placement.swift.
+    var placementSession: ReviewPlacementSession?
+    var placementForm: ReviewPlacementForm?
 
     init(projectID: UUID, roomID: UUID, store: any ProjectStoring, estimator: any AirflowEstimating, flags: FeatureFlags) {
         self.projectID = projectID
@@ -109,7 +113,7 @@ enum ReviewAirflowStatus: Equatable {
             airflowDocument = AirflowDocument(roomID: roomID)
         }
         isLoaded = true
-        resetCamera()
+        frame(viewMode)
         sceneRevision += 1
         if isAirflowAvailable, airflowDocument.settings.isEnabled {
             visibility.set(.airflow, visible: true)
@@ -119,18 +123,21 @@ enum ReviewAirflowStatus: Equatable {
 
     // MARK: Camera
 
-    enum FramingMode { case perspective, top }
-
     /// The render camera's vertical field of view. The framing and tap math use the same value.
     static let verticalFOVDegrees: Float = 50
     static var verticalFOVRadians: Float { verticalFOVDegrees * .pi / 180 }
+    /// Length of the switch between 3D and Top, so the person sees where the view went.
+    private static let viewSwitchSeconds: Double = 0.3
+    private static let viewSwitchSteps = 18
 
     /// Size of the 3D view in points, reported by the view whenever it changes.
     private(set) var viewportSize: CGSize = .zero
-    /// True from a Reset or Top until the person moves the camera, so a rotation re-frames only a
-    /// camera nobody has touched.
+    /// True from a Reset or a view switch until the person moves the camera, so a rotation
+    /// re-frames only a camera nobody has touched.
     private(set) var isCameraFramed = true
-    private var framingMode: FramingMode = .perspective
+    /// Which part of the "3D" and "Top" control is active (`ReviewViewModeRule`).
+    private(set) var viewMode: ReviewViewMode = .threeD
+    @ObservationIgnored private var cameraAnimation: Task<Void, Never>?
 
     var viewportAspect: Float {
         guard viewportSize.width > 0, viewportSize.height > 0 else { return 1 }
@@ -140,36 +147,52 @@ enum ReviewAirflowStatus: Equatable {
     func updateViewport(_ size: CGSize) {
         guard size != viewportSize, size.width > 0, size.height > 0 else { return }
         viewportSize = size
-        if isCameraFramed { frame(framingMode) }
+        if isCameraFramed { frame(viewMode) }
     }
 
-    func resetCamera() { frame(.perspective) }
-    func showTopView() { frame(.top) }
+    /// Back to the framed starting view of the active mode.
+    func resetCamera() {
+        viewMode = ReviewViewModeRule.change(from: viewMode, action: .reset).mode
+        animateCamera(to: framedCamera(viewMode))
+        isCameraFramed = true
+    }
 
-    /// Back to the three-quarter angles. A camera nobody moved is re-framed; a moved one keeps its
-    /// target and zoom so the person does not lose their place.
-    func showPerspective() {
-        if isCameraFramed {
-            frame(.perspective)
+    /// A tap on "3D" or "Top". The active part does nothing. Switching to 3D re-frames a camera
+    /// nobody moved; a moved one keeps its target and zoom so the person does not lose their place.
+    func chooseViewMode(_ mode: ReviewViewMode) {
+        let change = ReviewViewModeRule.change(from: viewMode, action: .choose(mode))
+        viewMode = change.mode
+        guard change.movesCamera else { return }
+        if mode == .top || isCameraFramed {
+            animateCamera(to: framedCamera(mode))
+            isCameraFramed = true
             return
         }
-        let framed = framedCamera(.perspective)
-        camera.azimuthRadians = framed.azimuthRadians
-        camera.elevationRadians = framed.elevationRadians
+        let framed = framedCamera(.threeD)
+        var turned = camera
+        turned.azimuthRadians = framed.azimuthRadians
+        turned.elevationRadians = framed.elevationRadians
+        animateCamera(to: turned)
     }
 
     func orbit(deltaAzimuth: Float, deltaElevation: Float) {
+        stopCameraAnimation()
         camera.orbit(deltaAzimuth: deltaAzimuth, deltaElevation: deltaElevation)
+        viewMode = ReviewViewModeRule.change(from: viewMode, action: .orbit).mode
         isCameraFramed = false
     }
 
     func pan(deltaRight: Float, deltaUp: Float) {
+        stopCameraAnimation()
         camera.pan(deltaRight: deltaRight, deltaUp: deltaUp)
+        viewMode = ReviewViewModeRule.change(from: viewMode, action: .pan).mode
         isCameraFramed = false
     }
 
     func zoom(scale: Float) {
+        stopCameraAnimation()
         camera.zoom(scale: scale)
+        viewMode = ReviewViewModeRule.change(from: viewMode, action: .zoom).mode
         isCameraFramed = false
     }
 
@@ -192,13 +215,44 @@ enum ReviewAirflowStatus: Equatable {
         )
     }
 
-    private func frame(_ mode: FramingMode) {
-        framingMode = mode
+    #if DEBUG
+    /// UI tests only: a camera pose that gestures would take many steps to reach.
+    func debugSetCamera(_ newCamera: OrbitCamera) {
+        stopCameraAnimation()
+        camera = newCamera
+        viewMode = .threeD
+        isCameraFramed = false
+    }
+    #endif
+
+    /// Immediate, for loading and for a viewport change of a camera nobody moved.
+    private func frame(_ mode: ReviewViewMode) {
+        stopCameraAnimation()
+        viewMode = mode
         camera = framedCamera(mode)
         isCameraFramed = true
     }
 
-    private func framedCamera(_ mode: FramingMode) -> OrbitCamera {
+    /// A short eased move, so a switch reads as the camera going somewhere rather than a jump.
+    private func animateCamera(to end: OrbitCamera) {
+        stopCameraAnimation()
+        let start = camera
+        cameraAnimation = Task { [weak self] in
+            for step in 1...Self.viewSwitchSteps {
+                try? await Task.sleep(for: .seconds(Self.viewSwitchSeconds / Double(Self.viewSwitchSteps)))
+                guard !Task.isCancelled, let self else { return }
+                let t = Float(step) / Float(Self.viewSwitchSteps)
+                self.camera = start.interpolated(to: end, fraction: t * t * (3 - 2 * t))
+            }
+        }
+    }
+
+    private func stopCameraAnimation() {
+        cameraAnimation?.cancel()
+        cameraAnimation = nil
+    }
+
+    private func framedCamera(_ mode: ReviewViewMode) -> OrbitCamera {
         guard let bounds = ReviewSceneBounds.bounds(geometry: geometry, annotations: annotations) else { return ReviewCameraFraming.defaultCamera }
         return ReviewCameraFraming.camera(
             boundsMin: bounds.min,
@@ -321,7 +375,7 @@ enum ReviewAirflowStatus: Equatable {
 
     /// Runs one edit, then refreshes from what the editor actually saved. A failed save leaves the
     /// stored annotations unchanged and says so (spec §140).
-    private func performEdit(affectsAirflow: Bool = false, _ edit: () async throws -> Void) async -> Bool {
+    func performEdit(affectsAirflow: Bool = false, _ edit: () async throws -> Void) async -> Bool {
         var succeeded = true
         do {
             try await edit()

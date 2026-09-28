@@ -1,0 +1,252 @@
+import Foundation
+import simd
+import IndoorAirMapperCore
+
+/// Placing or moving one annotation by tapping the saved room model. No camera and no AR session
+/// are involved: the ray comes from the review's own camera and meets the stored RoomPlan geometry.
+struct ReviewPlacementSession: Equatable {
+    enum Goal: Equatable {
+        /// The sampler type is chosen first, so the ghost stands on the surface at its true size.
+        case sampler(type: String?)
+        case hvac(HVACType)
+        case referencePoint
+        case moveSampler(UUID)
+        case moveHVAC(UUID)
+
+        var textGoal: RoomModelPlacementGoal {
+            switch self {
+            case .sampler: return .sampler
+            case .hvac(let type): return .hvac(type)
+            case .referencePoint: return .referencePoint
+            case .moveSampler: return .moveSampler
+            case .moveHVAC: return .moveHVAC
+            }
+        }
+
+        var isMove: Bool {
+            switch self {
+            case .moveSampler, .moveHVAC: return true
+            case .sampler, .hvac, .referencePoint: return false
+            }
+        }
+    }
+
+    var goal: Goal
+    /// What the ghost stands for: a sampler of a type (offset to stand or hang), or a point.
+    var kind: RoomModelPlacedKind
+    /// Nil until a tap hits the model. A tap that misses leaves it as it was.
+    var placement: RoomModelPlacement?
+    /// Set by a tap that missed, cleared by the next hit.
+    var missMessage: String?
+    var isSaving = false
+}
+
+/// The form shown by "Place Here" for a new annotation.
+enum ReviewPlacementForm: String, Identifiable {
+    case sampler, hvac, referencePoint
+    var id: String { rawValue }
+}
+
+extension RoomReviewModel {
+    /// No AR tracking was involved, which is what manual entry records too (`AnnotationEditor+EditForm`).
+    static let roomModelTrackingQuality: TrackingQuality = .notAvailable
+
+    var canPlaceOnModel: Bool { hasGeometry && placementSession == nil }
+
+    func beginPlacement(_ goal: ReviewPlacementSession.Goal) {
+        guard hasGeometry else { return }
+        if !goal.isMove { selection = nil }
+        placementForm = nil
+        placementSession = ReviewPlacementSession(goal: goal, kind: placedKind(for: goal))
+    }
+
+    private func placedKind(for goal: ReviewPlacementSession.Goal) -> RoomModelPlacedKind {
+        switch goal {
+        case .sampler(let type): return .sampler(type: type)
+        case .moveSampler(let id): return .sampler(type: annotations.samplers.first { $0.id == id }?.samplerType)
+        case .hvac, .referencePoint, .moveHVAC: return .point
+        }
+    }
+
+    /// "Move" in the inspector, for the selected sampler or vent.
+    func beginMoveOfSelection() {
+        switch selection {
+        case .sampler(let id): beginPlacement(.moveSampler(id))
+        case .hvac(let id): beginPlacement(.moveHVAC(id))
+        case nil: return
+        }
+    }
+
+    func cancelPlacement() {
+        placementForm = nil
+        placementSession = nil
+    }
+
+    /// A tap on the 3D view while placing. `point` is normalized (-1...1, y up).
+    func placementTap(normalized point: SIMD2<Float>) {
+        guard var session = placementSession, !session.isSaving, let geometry else { return }
+        let ray = ray(throughNormalized: point)
+        if let hit = RoomModelRaycaster.raycast(origin: ray.origin, direction: ray.direction, in: geometry) {
+            var placement = RoomModelPlacement(hit: hit, kind: session.kind, geometry: geometry)
+            // A sampler already raised onto its stand keeps that lift when it is tapped elsewhere.
+            if let lift = session.placement?.offset.y, lift > 0, case .sampler = session.kind {
+                placement.nudge(.up, stepMeters: lift, cameraRight: .zero, geometry: geometry)
+            }
+            session.placement = placement
+            session.missMessage = nil
+        } else {
+            session.missMessage = RoomModelPlacementText.missMessage
+        }
+        placementSession = session
+    }
+
+    func nudgePlacement(_ direction: PlacementNudge, stepMeters: Float = RoomModelPlacement.nudgeStepMeters) {
+        guard placementSession?.placement != nil else { return }
+        let right = camera.transformMatrix.columns.0
+        placementSession?.placement?.nudge(direction, stepMeters: stepMeters, cameraRight: SIMD3<Float>(right.x, right.y, right.z), geometry: geometry)
+    }
+
+    func canNudgePlacement(_ direction: PlacementNudge) -> Bool {
+        placementSession?.placement?.canNudge(direction, geometry: geometry) ?? false
+    }
+
+    /// Places the ghost at `position` (on a surface or above it) as if the person had tapped the
+    /// surface below it and raised it there, with the same limits. For a later placement
+    /// suggestion. False when there is no placement in progress or nothing is below `position`.
+    @discardableResult
+    func setGhost(position: SIMD3<Float>) -> Bool {
+        guard var session = placementSession, !session.isSaving, let geometry,
+              let placement = RoomModelPlacement(ghostAt: position, kind: session.kind, geometry: geometry) else { return false }
+        session.placement = placement
+        session.missMessage = nil
+        placementSession = session
+        return true
+    }
+
+    /// The type picked in the new sampler's form: the ghost is redrawn and its intake recomputed.
+    func setPlacementSamplerType(_ type: String?) {
+        guard var session = placementSession, case .sampler = session.goal else { return }
+        session.goal = .sampler(type: type)
+        session.kind = .sampler(type: type)
+        session.placement?.setKind(session.kind, geometry: geometry)
+        placementSession = session
+    }
+
+    /// The stand drawn under the ghost while it is raised above the surface below it.
+    var placementStandPole: SamplerStandPole? {
+        guard let placement = placementSession?.placement, case .sampler(let type) = placement.kind else { return nil }
+        return SamplerStand.pole(intake: placement.position, samplerType: type, surfaceNormal: placement.normal, geometry: geometry)
+    }
+
+    /// Stands drawn under saved samplers that have a gap below them. Drawn only, never stored.
+    var savedStandPoles: [(samplerID: String, pole: SamplerStandPole)] {
+        annotations.samplers.compactMap { sampler in
+            SamplerStand.pole(intake: sampler.transform.position, samplerType: sampler.samplerType, surfaceNormal: sampler.surfaceNormal?.simd, geometry: geometry)
+                .map { (sampler.samplerID, $0) }
+        }
+    }
+
+    var placementDescription: String? {
+        placementSession?.placement.map { RoomModelPlacementText.description(of: $0, geometry: geometry) }
+    }
+
+    /// "Place Here": a new annotation opens its form; a move is saved at once, in one save.
+    func confirmPlacement() async {
+        guard let session = placementSession, session.placement != nil else { return }
+        switch session.goal {
+        case .sampler: placementForm = .sampler
+        case .hvac: placementForm = .hvac
+        case .referencePoint: placementForm = .referencePoint
+        case .moveSampler(let id): await saveMove { try await self.moveSampler(id: id, to: $0) }
+        case .moveHVAC(let id): await saveMove { try await self.moveHVAC(id: id, to: $0) }
+        }
+    }
+
+    // MARK: Saving new annotations
+
+    func saveNewSampler(values: SamplerFormValues) async -> Bool {
+        let provenance = AnnotationProvenance(
+            placementMethod: .roomModelTap,
+            classificationMethod: .userEntered,
+            detectionMethod: .manual,
+            estimated: false,
+            trackingQualityAtPlacement: Self.roomModelTrackingQuality
+        )
+        return await saveNew { placement, transform in
+            let sampler = try await self.editor.addSampler(values: values, transform: transform, surfaceNormal: placement.normal, provenance: provenance, now: Date())
+            return .sampler(sampler.id)
+        }
+    }
+
+    func saveNewHVAC(dischargePattern: DischargePattern, notes: String) async -> Bool {
+        guard case .hvac(let type) = placementSession?.goal else { return false }
+        return await saveNew(affectsAirflow: true) { placement, transform in
+            let hvac = try await self.editor.addManualHVAC(
+                type: type,
+                transform: transform,
+                surfaceNormal: placement.normal,
+                widthMeters: nil,
+                heightMeters: nil,
+                trackingQuality: Self.roomModelTrackingQuality,
+                now: Date(),
+                dischargePattern: type == .supply ? dischargePattern : .unknown,
+                notes: notes,
+                placementMethod: .roomModelTap
+            )
+            return .hvac(hvac.id)
+        }
+    }
+
+    func saveNewReferencePoint(label: String) async -> Bool {
+        await saveNew { _, transform in
+            _ = try await self.editor.addReferencePoint(label: label, transform: transform, trackingQuality: Self.roomModelTrackingQuality, now: Date(), placementMethod: .roomModelTap)
+            return nil
+        }
+    }
+
+    /// One save through the editor. On success the ghost goes and what was saved is selected, so
+    /// the inspector shows it; on failure the ghost and the form stay for another try.
+    private func saveNew(affectsAirflow: Bool = false, _ add: @escaping (RoomModelPlacement, SpatialTransform) async throws -> ReviewSelection?) async -> Bool {
+        guard let placement = placementSession?.placement else { return false }
+        guard let transform = try? placement.transform() else {
+            errorMessage = PlacementError.invalidTransform.errorDescription
+            return false
+        }
+        placementSession?.isSaving = true
+        var saved: ReviewSelection?
+        let succeeded = await performEdit(affectsAirflow: affectsAirflow) { saved = try await add(placement, transform) }
+        placementSession?.isSaving = false
+        guard succeeded else { return false }
+        cancelPlacement()
+        selection = saved
+        return true
+    }
+
+    // MARK: Moving
+
+    private func saveMove(_ move: @escaping (RoomModelPlacement) async throws -> Void) async {
+        guard let placement = placementSession?.placement else { return }
+        placementSession?.isSaving = true
+        let affectsAirflow: Bool
+        if case .moveHVAC = placementSession?.goal { affectsAirflow = true } else { affectsAirflow = false }
+        let succeeded = await performEdit(affectsAirflow: affectsAirflow) { try await move(placement) }
+        placementSession?.isSaving = false
+        if succeeded { cancelPlacement() }
+    }
+
+    private func moveSampler(id: UUID, to placement: RoomModelPlacement) async throws {
+        let transform = try placement.transform()
+        try await editor.relocateSampler(id: id, to: transform, surfaceNormal: placement.normal, trackingQuality: Self.roomModelTrackingQuality, now: Date(), placementMethod: .roomModelTap)
+    }
+
+    /// The vent keeps its type and size (task brief). Its pose follows the new surface: on a
+    /// surface facing the same way the old in-plane rotation is carried across, otherwise it gets
+    /// the plane-aligned pose of the new surface (`VentRelocation`).
+    private func moveHVAC(id: UUID, to placement: RoomModelPlacement) async throws {
+        guard let hvac = annotations.hvac.first(where: { $0.id == id }),
+              let relocation = VentRelocation.relocate(hvac, to: placement.position, normal: placement.normal) else {
+            throw PlacementError.invalidTransform
+        }
+        try await editor.relocateHVAC(id: id, to: relocation.transform, surfaceNormal: relocation.surfaceNormal, trackingQuality: Self.roomModelTrackingQuality, clearsSize: false, now: Date(), placementMethod: .roomModelTap)
+    }
+}

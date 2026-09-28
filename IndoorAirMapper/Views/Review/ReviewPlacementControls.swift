@@ -1,0 +1,220 @@
+import SwiftUI
+import IndoorAirMapperCore
+
+/// "Add" in the review's toolbar: what to place on the room model. HVAC asks for the type in a
+/// submenu, as the AR screen's HVAC menu does.
+struct ReviewAddMenu: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        Menu {
+            Menu {
+                ForEach(SamplerTypeChoice.allCases, id: \.self) { choice in
+                    Button(choice.rawValue) { model.beginPlacement(.sampler(type: choice == .other ? nil : choice.rawValue)) }
+                        .accessibilityIdentifier("review.add.sampler.\(choice.rawValue)")
+                }
+            } label: {
+                Label("Air Sampler", systemImage: "sensor")
+            }
+            .accessibilityIdentifier("review.add.sampler")
+            Menu {
+                hvacTypeButtons { model.beginPlacement(.hvac($0)) }
+            } label: {
+                Label("HVAC Feature", systemImage: "fan")
+            }
+            .accessibilityIdentifier("review.add.hvac")
+            Button("Reference Point", systemImage: "mappin") { model.beginPlacement(.referencePoint) }
+                .accessibilityIdentifier("review.add.referencePoint")
+        } label: {
+            Label("Add", systemImage: "plus")
+        }
+        .disabled(!model.canPlaceOnModel)
+        .accessibilityIdentifier("review.add")
+    }
+}
+
+/// Drawn over the 3D view while placing: the banner with what to do and what was hit, the large
+/// up and down arrows beside it (the main way to raise a sampler onto its stand), and the smaller
+/// horizontal nudges. Orbit, pan, and zoom keep working around them.
+struct ReviewPlacementOverlay: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        if let session = model.placementSession {
+            VStack(alignment: .trailing, spacing: 12) {
+                HStack(alignment: .top, spacing: 10) {
+                    if session.placement != nil {
+                        ReviewHeightControls(model: model)
+                    }
+                    ReviewPlacementBanner(model: model, session: session)
+                }
+                Spacer()
+                if session.placement != nil {
+                    ReviewHorizontalNudgeControls(model: model)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        }
+    }
+}
+
+private struct ReviewPlacementBanner: View {
+    let model: RoomReviewModel
+    let session: ReviewPlacementSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(RoomModelPlacementText.instruction(for: session.goal.textGoal))
+                .font(.headline)
+                .accessibilityIdentifier("review.place.instruction")
+            if let missMessage = session.missMessage {
+                Label(missMessage, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("review.place.message")
+            }
+            if let description = model.placementDescription {
+                Text(description)
+                    .font(.body.weight(.semibold))
+                    .accessibilityIdentifier("review.place.description")
+                Text(RoomModelPlacementText.adjustHint)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                if case .hvac = session.goal {
+                    Text(RoomModelPlacementText.ceilingHint)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Text(RoomModelPlacementText.orbitHint)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                Button("Cancel", role: .cancel) { model.cancelPlacement() }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("review.place.cancel")
+                Button("Place Here") { Task { await model.confirmPlacement() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(session.placement == nil || session.isSaving)
+                    .accessibilityIdentifier("review.place.confirm")
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: 360, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("review.place.banner")
+    }
+}
+
+/// Up and down, large enough for a thumb. One tap is 1 cm; holding repeats and after about a
+/// second moves 5 cm per step (`NudgeHold`). The 10 cm buttons are for big jumps. A button is
+/// disabled at its limit (the surface below, the ceiling above).
+private struct ReviewHeightControls: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            NudgeHoldButton(model: model, direction: .up, systemImage: "arrow.up", label: "Raise", accelerates: true, size: 56)
+            Text("1 cm").font(.caption2).foregroundStyle(.secondary)
+            NudgeHoldButton(model: model, direction: .down, systemImage: "arrow.down", label: "Lower", accelerates: true, size: 56)
+            Divider().frame(width: 44)
+            stepButton(.up, title: "+10 cm", identifier: "up10")
+            stepButton(.down, title: "-10 cm", identifier: "down10")
+        }
+        .padding(8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("review.place.height")
+    }
+
+    private func stepButton(_ direction: PlacementNudge, title: String, identifier: String) -> some View {
+        Button(title) { model.nudgePlacement(direction, stepMeters: RoomModelPlacement.largeNudgeStepMeters) }
+            .font(.callout.monospacedDigit())
+            .frame(minWidth: 56, minHeight: 44)
+            .buttonStyle(.bordered)
+            .disabled(!model.canNudgePlacement(direction))
+            .accessibilityLabel(direction == .up ? "Raise 10 centimeters" : "Lower 10 centimeters")
+            .accessibilityIdentifier("review.place.nudge.\(identifier)")
+    }
+}
+
+/// Along the floor, following the screen. Smaller than the height controls on purpose.
+private struct ReviewHorizontalNudgeControls: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("Nudge 1 cm").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            NudgeHoldButton(model: model, direction: .away, systemImage: "arrow.up", label: "Away", accelerates: false, size: 34)
+            HStack(spacing: 4) {
+                NudgeHoldButton(model: model, direction: .left, systemImage: "arrow.left", label: "Left", accelerates: false, size: 34)
+                NudgeHoldButton(model: model, direction: .right, systemImage: "arrow.right", label: "Right", accelerates: false, size: 34)
+            }
+            NudgeHoldButton(model: model, direction: .toward, systemImage: "arrow.down", label: "Closer", accelerates: false, size: 34)
+        }
+        .padding(8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("review.place.nudge")
+    }
+}
+
+/// A press starts one step at once and repeats while held. A plain Button cannot change its step
+/// size while held, so the press is tracked with a zero-distance drag. VoiceOver gets one step
+/// per activation.
+private struct NudgeHoldButton: View {
+    let model: RoomReviewModel
+    let direction: PlacementNudge
+    let systemImage: String
+    let label: String
+    let accelerates: Bool
+    let size: CGFloat
+
+    @State private var repeatTask: Task<Void, Never>?
+
+    private var isEnabled: Bool { model.canNudgePlacement(direction) }
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(size > 44 ? .title2.weight(.semibold) : .body)
+            .frame(width: size, height: size)
+            .background(isEnabled ? Color.accentColor.opacity(repeatTask == nil ? 0.15 : 0.35) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in startIfNeeded() }
+                    .onEnded { _ in stop() }
+            )
+            .disabled(!isEnabled)
+            .onChange(of: isEnabled) { _, enabled in if !enabled { stop() } }
+            .onDisappear { stop() }
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.nudgePlacement(direction) }
+            .accessibilityIdentifier("review.place.nudge.\(direction.rawValue)")
+    }
+
+    private func startIfNeeded() {
+        guard repeatTask == nil, isEnabled else { return }
+        model.nudgePlacement(direction)
+        let start = Date()
+        repeatTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(NudgeHold.initialDelaySeconds))
+            while !Task.isCancelled, model.canNudgePlacement(direction) {
+                let held = Date().timeIntervalSince(start)
+                model.nudgePlacement(direction, stepMeters: NudgeHold.stepMeters(heldSeconds: held, accelerates: accelerates))
+                try? await Task.sleep(for: .seconds(NudgeHold.repeatIntervalSeconds))
+            }
+        }
+    }
+
+    private func stop() {
+        repeatTask?.cancel()
+        repeatTask = nil
+    }
+}

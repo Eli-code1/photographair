@@ -16,6 +16,9 @@ struct ReviewInspectorView: View {
                 HStack(spacing: 12) {
                     Button("Edit", systemImage: "pencil") { isEditing = true }
                         .accessibilityIdentifier("review.inspector.edit")
+                    Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") { model.beginMoveOfSelection() }
+                        .disabled(!model.canPlaceOnModel)
+                        .accessibilityIdentifier("review.inspector.move")
                     Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
                         .accessibilityIdentifier("review.inspector.delete")
                 }

@@ -1,0 +1,280 @@
+import XCTest
+
+/// Placing and moving annotations by tapping the room model in the 3D review of the demo room.
+/// Tap points are the projected screen points of known model spots (the DEBUG probe layer), and
+/// every tap goes through the app's real gesture view.
+@MainActor
+final class ReviewPlacementUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    // MARK: Helpers
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func openDemoReview() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"]
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.Classroom 101", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        let review = element("room.reviewButton", in: app)
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        review.tap()
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        return app
+    }
+
+    private func add(_ item: String, in app: XCUIApplication) {
+        element("review.add", in: app).tap()
+        let button = element("review.add.\(item)", in: app)
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
+    }
+
+    /// Air Sampler, then its type, as the owner does it.
+    private func addSampler(_ type: String, in app: XCUIApplication) {
+        element("review.add", in: app).tap()
+        let sampler = element("review.add.sampler", in: app)
+        XCTAssertTrue(sampler.waitForExistence(timeout: 5))
+        sampler.tap()
+        let choice = app.buttons[type]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.tap()
+        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
+    }
+
+    /// The intake height the banner shows, in meters.
+    private func intakeHeight(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> Double {
+        let text = description(in: app)
+        guard let range = text.range(of: #"Intake (\d+\.\d+) m"#, options: .regularExpression),
+              let value = Double(text[range].dropFirst("Intake ".count).dropLast(2)) else {
+            XCTFail("No intake height in \(text)", file: file, line: line)
+            return .nan
+        }
+        return value
+    }
+
+    /// A tap at a probe's projected point, through the real gesture view.
+    private func tapProbe(_ name: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let probe = element("review.probe.\(name)", in: app)
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "No probe \(name) on screen", file: file, line: line)
+        probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    private func description(in app: XCUIApplication) -> String {
+        let text = element("review.place.description", in: app)
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        return text.label
+    }
+
+    /// Label and value of the room summary's sampler count row.
+    private func samplerCount(in app: XCUIApplication) -> String {
+        let row = element("review.samplerCount", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let texts = row.descendants(matching: .staticText).allElementsBoundByIndex.map(\.label)
+        return ([row.label, (row.value as? String) ?? ""] + texts).joined(separator: " ")
+    }
+
+    private func revealInInspector(_ text: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let target = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let inspector = element("review.inspector", in: app)
+        XCTAssertTrue(inspector.waitForExistence(timeout: 5), file: file, line: line)
+        for _ in 0..<5 where !(target.exists && target.isHittable) {
+            inspector.swipeUp()
+        }
+        XCTAssertTrue(target.waitForExistence(timeout: 3), "\(text) is not in the inspector", file: file, line: line)
+    }
+
+    /// Saved as PNG files when TEST_RUNNER_REVIEW_SCREENSHOT_DIR is set, and always attached.
+    private func capture(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["REVIEW_SCREENSHOT_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    // MARK: Tests
+
+    func testAddSamplerOnTheTableShowsTheTableHeightInTheInspector() {
+        let app = openDemoReview()
+        addSampler("AerosolSense", in: app)
+        XCTAssertEqual(element("review.place.instruction", in: app).label, "Tap the spot where the sampler stands.")
+        XCTAssertFalse(element("review.place.confirm", in: app).isEnabled, "Nothing to place before a tap")
+
+        // It stands on the table: the intake is the top of the sampling head, 0.368 m above its base.
+        tapProbe("tableTop", in: app)
+        XCTAssertEqual(description(in: app), "Intake 1.12 m above the floor, 0.37 m above the Table")
+        capture("t24-ghost-on-table")
+
+        let up = element("review.place.nudge.up", in: app)
+        XCTAssertTrue(up.exists)
+        up.tap()
+        up.tap()
+        XCTAssertEqual(description(in: app), "Intake 1.14 m above the floor, 0.39 m above the Table")
+        capture("t24-nudge-controls")
+
+        element("review.place.confirm", in: app).tap()
+        let samplerID = element("review.place.sampler.samplerID", in: app)
+        XCTAssertTrue(samplerID.waitForExistence(timeout: 5))
+        XCTAssertFalse(element("review.place.sampler.intakeHeight", in: app).exists, "Intake height is never typed")
+        XCTAssertFalse(element("review.place.sampler.cartridgeID", in: app).exists)
+        samplerID.tap()
+        samplerID.typeText("AS-201")
+        element("review.place.sampler.save", in: app).tap()
+
+        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2), "The ghost is gone after saving")
+        revealInInspector("Sampler AS-201", in: app)
+        revealInInspector("1.14 m", in: app)
+        revealInInspector("Placed on the room model", in: app)
+        capture("t24-saved-sampler-inspector")
+    }
+
+    func testAddSupplyVentOnTheCeiling() {
+        let app = openDemoReview()
+        element("review.add", in: app).tap()
+        let hvac = element("review.add.hvac", in: app)
+        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        hvac.tap()
+        let supply = app.buttons["Supply"]
+        XCTAssertTrue(supply.waitForExistence(timeout: 5))
+        supply.tap()
+        XCTAssertEqual(element("review.place.instruction", in: app).label, "Tap the center of the supply vent.")
+
+        element("review.debug.lookUpFromInside", in: app).tap()
+        tapProbe("ceiling", in: app)
+        XCTAssertEqual(description(in: app), "On Ceiling, 3.00 m above the floor")
+        capture("t24-ghost-on-ceiling")
+
+        element("review.place.confirm", in: app).tap()
+        let save = element("review.place.hvac.save", in: app)
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.hvac.dischargePattern", in: app).exists, "Supplies are asked for the discharge pattern, as in AR")
+        save.tap()
+
+        revealInInspector("Supply vent", in: app)
+        revealInInspector("Y 3.00 m", in: app)
+        revealInInspector("Placed on the room model", in: app)
+    }
+
+    func testMoveASamplerOntoTheStorageTop() {
+        let app = openDemoReview()
+        element("review.view.top", in: app).tap()
+        sleep(1)
+        element("review.marker.AE-104", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let move = element("review.inspector.move", in: app)
+        XCTAssertTrue(move.waitForExistence(timeout: 5))
+        move.tap()
+        XCTAssertEqual(element("review.place.instruction", in: app).label, "Tap the new spot for the sampler.")
+
+        tapProbe("storageTop", in: app)
+        XCTAssertEqual(description(in: app), "Intake 2.17 m above the floor, 0.37 m above the Storage")
+        element("review.place.confirm", in: app).tap()
+
+        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2))
+        revealInInspector("Sampler AE-104", in: app)
+        revealInInspector("2.17 m", in: app)
+        revealInInspector("Placed on the room model", in: app)
+    }
+
+    func testCancelLeavesTheAnnotationCountUnchanged() {
+        let app = openDemoReview()
+        let before = samplerCount(in: app)
+        XCTAssertTrue(before.contains("2"), before)
+
+        addSampler("AerosolSense", in: app)
+        tapProbe("tableTop", in: app)
+        element("review.place.confirm", in: app).tap()
+        let cancel = element("review.place.form.cancel", in: app)
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2), "Cancel removes the ghost")
+        XCTAssertEqual(samplerCount(in: app), before)
+
+        addSampler("Apollo", in: app)
+        tapProbe("tableTop", in: app)
+        element("review.place.cancel", in: app).tap()
+        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2))
+        XCTAssertEqual(samplerCount(in: app), before)
+    }
+
+    func testTapOutsideTheModelSaysSoAndChangesNothing() {
+        let app = openDemoReview()
+        add("referencePoint", in: app)
+        tapProbe("miss", in: app)
+        let message = element("review.place.message", in: app)
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(message.label.contains("That spot is outside the room model. Tap a surface."), message.label)
+        XCTAssertFalse(element("review.place.description", in: app).exists, "No ghost")
+        XCTAssertFalse(element("review.place.confirm", in: app).isEnabled)
+
+        // A miss after a hit keeps the ghost where it was.
+        tapProbe("tableTop", in: app)
+        let placed = description(in: app)
+        tapProbe("miss", in: app)
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertEqual(description(in: app), placed)
+    }
+
+    /// The owner's tripod flow: drop an Apollo on the floor, raise it with the arrows, save.
+    func testRaiseAnApolloFromTheFloorOntoATripod() {
+        let app = openDemoReview()
+        addSampler("Apollo", in: app)
+        tapProbe("floor", in: app)
+        XCTAssertEqual(description(in: app), "Intake 0.06 m above the floor")
+        let down = element("review.place.nudge.down", in: app)
+        XCTAssertFalse(down.isEnabled, "It cannot go below the floor it stands on")
+
+        let up10 = element("review.place.nudge.up10", in: app)
+        let up = element("review.place.nudge.up", in: app)
+        XCTAssertGreaterThanOrEqual(up.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(up.frame.height, 44)
+        var taps = 0
+        while intakeHeight(in: app) < 1.1, taps < 20 { up10.tap(); taps += 1 }
+        while intakeHeight(in: app) < 1.195, taps < 40 { up.tap(); taps += 1 }
+        XCTAssertEqual(intakeHeight(in: app), 1.2, accuracy: 0.011)
+        XCTAssertTrue(down.isEnabled)
+        capture("t24-apollo-on-tripod-ghost")
+
+        element("review.place.confirm", in: app).tap()
+        let samplerID = element("review.place.sampler.samplerID", in: app)
+        XCTAssertTrue(samplerID.waitForExistence(timeout: 5))
+        samplerID.tap()
+        samplerID.typeText("AP-7")
+        element("review.place.sampler.save", in: app).tap()
+
+        revealInInspector("Sampler AP-7", in: app)
+        revealInInspector("1.20 m", in: app)
+        XCTAssertTrue(element("review.stand.AP-7", in: app).waitForExistence(timeout: 5), "The stand pole is drawn under the saved sampler")
+        capture("t24-apollo-on-tripod-saved")
+    }
+
+    func testHoldingRaiseSpeedsUp() {
+        let app = openDemoReview()
+        addSampler("Apollo", in: app)
+        tapProbe("floor", in: app)
+        element("review.place.nudge.up", in: app).press(forDuration: 2.5)
+        // 1 cm steps for the first second, then 5 cm steps: well over half a meter in 2.5 s.
+        XCTAssertGreaterThan(intakeHeight(in: app), 0.6)
+    }
+
+    func testTappingAMarkerWhileNotPlacingStillSelectsIt() {
+        let app = openDemoReview()
+        element("review.marker.AE-104", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.inspector.move", in: app).exists)
+    }
+}

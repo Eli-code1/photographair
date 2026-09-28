@@ -1,0 +1,111 @@
+#if DEBUG
+import SwiftUI
+import simd
+import IndoorAirMapperCore
+
+/// Debug builds only, with `-reviewPlacementProbes`: invisible accessibility elements at the
+/// projected screen points of known spots on the room model, so UI tests tap real model points
+/// instead of guessed coordinates. A probe appears only when a tap there really hits the spot it
+/// names (nothing in front of it). They do not take touches; a tap at their position goes through
+/// the real gesture view.
+struct ReviewPlacementProbeLayer: View {
+    static let launchArgument = "-reviewPlacementProbes"
+    static var isEnabled: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
+
+    let model: RoomReviewModel
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                ForEach(probes(size: geometry.size), id: \.identifier) { probe in
+                    Color.clear
+                        .frame(width: 8, height: 8)
+                        .position(probe.point)
+                        .accessibilityElement()
+                        .accessibilityLabel(probe.identifier)
+                        .accessibilityIdentifier(probe.identifier)
+                        .allowsHitTesting(false)
+                }
+                VStack {
+                    Spacer()
+                    Button("Look Up From Inside") { lookUpFromInside() }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("review.debug.lookUpFromInside")
+                }
+                .padding(.bottom, 64)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private struct Probe {
+        var identifier: String
+        var point: CGPoint
+    }
+
+    private func probes(size: CGSize) -> [Probe] {
+        guard model.isLoaded, let geometry = model.geometry, size.width > 0, size.height > 0 else { return [] }
+        var result: [Probe] = []
+        for (category, identifier) in [("table", "review.probe.tableTop"), ("storage", "review.probe.storageTop")] {
+            guard let object = geometry.objects.first(where: { $0.category == category }) else { continue }
+            let top = object.transform.simdMatrix * SIMD4<Float>(0, object.dimensions.y / 2, 0, 1)
+            if let probe = probe(identifier, at: SIMD3<Float>(top.x, top.y, top.z), size: size, geometry: geometry, expects: { if case .object(category, _, .top) = $0 { return true } else { return false } }) {
+                result.append(probe)
+            }
+        }
+        let floorPoint = SIMD3<Float>(-2.5, geometry.floorY ?? 0, -1.5)
+        if let probe = probe("review.probe.floor", at: floorPoint, size: size, geometry: geometry, expects: { if case .surface(.floor, _) = $0 { return true } else { return false } }) {
+            result.append(probe)
+        }
+        // One element per saved sampler that has a stand drawn under it, at the pole's middle.
+        for (samplerID, pole) in model.savedStandPoles {
+            if let normalized = model.project((pole.top + pole.bottom) / 2) {
+                result.append(Probe(identifier: "review.stand.\(samplerID)", point: screenPoint(normalized, size: size)))
+            }
+        }
+        if let ceilingY = geometry.ceilingY {
+            let target = model.camera.target
+            if let probe = probe("review.probe.ceiling", at: SIMD3<Float>(target.x, ceilingY, target.z), size: size, geometry: geometry, expects: { $0 == .ceiling }) {
+                result.append(probe)
+            }
+        }
+        if let miss = missPoint(geometry: geometry) {
+            result.append(Probe(identifier: "review.probe.miss", point: screenPoint(miss, size: size)))
+        }
+        return result
+    }
+
+    private func probe(_ identifier: String, at world: SIMD3<Float>, size: CGSize, geometry: RoomGeometry, expects: (RoomModelHitTarget) -> Bool) -> Probe? {
+        guard let normalized = model.project(world), abs(normalized.x) < 0.95, abs(normalized.y) < 0.95 else { return nil }
+        let ray = model.ray(throughNormalized: normalized)
+        guard let hit = RoomModelRaycaster.raycast(origin: ray.origin, direction: ray.direction, in: geometry),
+              expects(hit.target), simd_distance(hit.position, world) < 0.05 else { return nil }
+        return Probe(identifier: identifier, point: screenPoint(normalized, size: size))
+    }
+
+    /// The first point on a coarse grid, from the top left, whose ray hits nothing.
+    private func missPoint(geometry: RoomGeometry) -> SIMD2<Float>? {
+        let steps: [Float] = stride(from: -0.85, through: 0.85, by: 0.17).map { $0 }
+        for y in steps.reversed() {
+            for x in steps {
+                let point = SIMD2<Float>(x, y)
+                let ray = model.ray(throughNormalized: point)
+                if RoomModelRaycaster.raycast(origin: ray.origin, direction: ray.direction, in: geometry) == nil { return point }
+            }
+        }
+        return nil
+    }
+
+    private func screenPoint(_ normalized: SIMD2<Float>, size: CGSize) -> CGPoint {
+        CGPoint(x: CGFloat(normalized.x + 1) / 2 * size.width, y: CGFloat(1 - normalized.y) / 2 * size.height)
+    }
+
+    /// Inside the room, 0.6 m below the ceiling, looking slightly up: where a person reaches the
+    /// ceiling with orbit and zoom.
+    private func lookUpFromInside() {
+        guard let geometry = model.geometry, let low = geometry.boundsMin, let high = geometry.boundsMax, let ceilingY = geometry.ceilingY else { return }
+        let center = (low + high) / 2
+        model.debugSetCamera(OrbitCamera(target: SIMD3<Float>(center.x, ceilingY - 0.6, center.z), distance: 2, azimuthRadians: .pi / 4, elevationRadians: -5 * .pi / 180))
+    }
+}
+#endif
