@@ -45,6 +45,8 @@ public enum ExportValidator {
         for room in expectation.rooms {
             checks.checkRoom(room)
         }
+        checks.checkManifest(against: expectation)
+        checks.checkSchemaVersions(of: expectation)
         checks.addAlignmentWarnings()
         return ExportValidationReport(checks: checks.results)
     }
@@ -57,12 +59,14 @@ extension ExportValidationReport {
     }
 }
 
-private struct ArchiveChecks {
+/// The checks of one archive. The checks of manifest.json against the archive are in
+/// ExportValidator+Manifest.swift.
+struct ArchiveChecks {
     let reader: ZipArchiveReader
     let root: String
     private(set) var results: [ExportCheck] = []
     /// Rooms from the manifest, for naming a room in a check and for its geometry source.
-    private var manifestRooms: [ExportManifestRoom] = []
+    private(set) var manifestRooms: [ExportManifestRoom] = []
     private var roomsWithoutAlignment: [String] = []
     private var roomsWithOverride: [String] = []
     private var roomsThatFailTodaysCheck: [String] = []
@@ -206,7 +210,7 @@ private struct ArchiveChecks {
         record("\(path) row count matches", valid, "\(path) has \(max(rows, 0)) data rows, expected \(expectedRows).")
     }
 
-    private func data(_ path: String) -> Data? {
+    func data(_ path: String) -> Data? {
         try? reader.data(forEntryPath: root + "/" + path)
     }
 
@@ -219,7 +223,7 @@ private struct ArchiveChecks {
         return Set(folders).sorted()
     }
 
-    private mutating func record(_ name: String, _ passed: Bool, _ failureDetail: String) {
+    mutating func record(_ name: String, _ passed: Bool, _ failureDetail: String) {
         results.append(ExportCheck(name: name, passed: passed, detail: passed ? nil : failureDetail))
     }
 }
