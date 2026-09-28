@@ -43,7 +43,7 @@ struct RoomDetailView: View {
             if let current = values {
                 RoomMetadataFields(values: Binding.pending($values, current: current))
             }
-            RoomChangesSection(projectID: projectID, roomID: roomID, revision: changesRevision) { target, value in
+            RoomChangesSection(projectID: projectID, roomID: roomID, revision: changesRevision, doorState: values?.doorState, windowState: values?.windowState) { target, value in
                 values?.apply(roomWideValue: value, for: target)
             }
         }

@@ -8,12 +8,17 @@ struct RoomChangesSection: View {
     let roomID: UUID
     /// Bumped by the room screen after it logged a changed answer, so the list reloads.
     let revision: Int
+    /// The room form's current answers. When one changes while some doors or windows have their own
+    /// answer, the user is asked whether they change too, so nothing is replaced without asking.
+    let doorState: OpeningState?
+    let windowState: OpeningState?
     let onRoomWideValue: (OpeningLogTarget, String) -> Void
 
     @Environment(AppEnvironment.self) private var environment
     @State private var model: RoomChangesModel?
     @State private var isAdding = false
     @State private var openEntryID: UUID?
+    @State private var pendingQuestion: PendingRoomAnswer?
 
     var body: some View {
         Section {
@@ -49,6 +54,23 @@ struct RoomChangesSection: View {
             model = current
             await current.load()
         }
+        .onChange(of: doorState) { old, new in ask(old: old, new: new, kind: .door) }
+        .onChange(of: windowState) { old, new in ask(old: old, new: new, kind: .window) }
+        .confirmationDialog(
+            pendingQuestion?.question.title ?? "",
+            isPresented: Binding(get: { pendingQuestion != nil }, set: { if !$0 { pendingQuestion = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingQuestion
+        ) { pending in
+            Button(pending.question.allButton) {
+                Task { await model?.applyRoomAnswer(pending.answer, to: pending.items) }
+            }
+            .accessibilityIdentifier("room.changes.roomAnswer.all")
+            Button(pending.question.othersButton, role: .cancel) {}
+                .accessibilityIdentifier("room.changes.roomAnswer.others")
+        } message: { pending in
+            Text(pending.question.message)
+        }
         .sheet(isPresented: $isAdding) {
             if let model {
                 AddOpeningChangeSheet(model: model)
@@ -64,6 +86,22 @@ struct RoomChangesSection: View {
         } message: {
             Text(model?.errorMessage ?? "")
         }
+    }
+
+    /// A first value is the room being loaded, not a change by the user.
+    private func ask(old: OpeningState?, new: OpeningState?, kind: SurfaceKind) {
+        guard let old, let new, old != new, let model else { return }
+        Task {
+            let items = await model.ownAnswersDiffering(from: new, kind: kind)
+            guard !items.isEmpty else { return }
+            pendingQuestion = PendingRoomAnswer(answer: new, items: items, question: OpeningStateText.roomAnswerQuestion(kind: kind, names: items.map(\.name)))
+        }
+    }
+
+    private struct PendingRoomAnswer {
+        var answer: OpeningState
+        var items: [RoomOpeningItem]
+        var question: OpeningStateText.RoomAnswerQuestion
     }
 
     private struct EntryID: Identifiable {

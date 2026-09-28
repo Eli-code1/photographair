@@ -20,6 +20,28 @@ public enum OpeningStateText {
         + "A closed window, or one that does not open, has its pane in the frame. "
         + "A question mark means nobody has said yet. The hinge side and the swing are a guess."
 
+    public struct RoomAnswerQuestion: Equatable, Sendable {
+        public var title: String
+        public var message: String
+        public var allButton: String
+        public var othersButton: String
+    }
+
+    /// Asked when the room answer for all doors (or windows) changes while some have their own answer.
+    public static func roomAnswerQuestion(kind: SurfaceKind, names: [String]) -> RoomAnswerQuestion {
+        let plural = kind == .window ? "windows" : "doors"
+        let list: String
+        switch names.count {
+        case 0, 1: list = names.first ?? ""
+        case 2: list = "\(names[0]) and \(names[1])"
+        default: list = names.dropLast().joined(separator: ", ") + ", and " + (names.last ?? "")
+        }
+        let message = names.count == 1
+            ? "\(list) was set on its own. Change it too, or only the other \(plural)?"
+            : "\(list) were set one by one. Change them too, or only the other \(plural)?"
+        return RoomAnswerQuestion(title: "Some \(plural) have their own answer", message: message, allButton: "All \(plural)", othersButton: "Only the others")
+    }
+
     public static func title(_ state: SurfaceOpeningState) -> String {
         switch state {
         case .open: return "Open"
