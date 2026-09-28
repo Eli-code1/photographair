@@ -9,8 +9,14 @@ struct AirflowField: Sendable {
         var directions: [SIMD3<Float>]
     }
 
+    private struct Sink: Sendable {
+        var position: SIMD3<Float>
+        var reach: Float
+    }
+
     private let supplies: [Supply]
-    let sinks: [SIMD3<Float>]
+    private let sinkVents: [Sink]
+    var sinks: [SIMD3<Float>] { sinkVents.map(\.position) }
     /// Nil when there is no usable geometry. The field is then defined everywhere.
     private(set) var space: AirflowSpace?
 
@@ -26,7 +32,7 @@ struct AirflowField: Sendable {
             let directions = AirflowVents.dischargeDirections(for: vent)
             return directions.isEmpty ? nil : Supply(position: vent.transform.position, directions: directions)
         }
-        sinks = input.hvac.filter(AirflowVents.isSink).map(\.transform.position)
+        sinkVents = input.hvac.filter(AirflowVents.isSink).map { Sink(position: $0.transform.position, reach: AirflowVents.sinkReach(of: $0)) }
         space = input.geometry.flatMap(AirflowSpace.init)
     }
 
@@ -92,14 +98,23 @@ struct AirflowField: Sendable {
                 total += direction * decay * (alignment + AirflowConstants.supplyAngularWeightFloor) * share
             }
         }
-        for sink in sinks {
-            let offset = sink - point
+        for sink in sinkVents {
+            let offset = sink.position - point
             let distance = simd_length(offset)
             // Exactly at the grille the direction to it is undefined, so the sink adds nothing there (spec §63).
             guard distance > AirflowConstants.degenerateLength else { continue }
-            total += (offset / distance) * Self.decay(max(distance, AirflowConstants.sinkClampDistanceMeters))
+            total += (offset / distance) * Self.sinkDecay(distance: max(distance, AirflowConstants.sinkClampDistanceMeters), reach: sink.reach)
         }
         return total
+    }
+
+    /// A return's or exhaust's pull: one half at one grille width (`reach`), then falling with the fourth power of
+    /// distance, so two grille widths out it is about a twentieth. Air approaches a return from all sides, so its
+    /// pull is gone within about one grille size (CIBSE; Int-Hout).
+    static func sinkDecay(distance: Float, reach: Float) -> Float {
+        let scaled = distance / reach
+        let squared = scaled * scaled
+        return 1 / (1 + squared * squared)
     }
 
     /// 1 at the vent, one half at `decayDistanceMeters`, falling off with the square of distance beyond that.

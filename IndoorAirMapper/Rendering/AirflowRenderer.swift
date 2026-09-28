@@ -28,10 +28,6 @@ enum AirflowRenderer {
     private static let driftGapMeters: Float = 0.12
     private static let streamMaterial: UInt32 = 0
     private static let driftMaterial: UInt32 = 1
-    /// Pathways into returns and exhausts take a light tint of their vent's color family, so the kind of
-    /// pathway reads at a glance while it is still never mistaken for the vent marker itself (spec §57).
-    private static let returnPathway = UIColor(red: 1.00, green: 0.55, blue: 0.45, alpha: 1)
-    private static let exhaustPathway = UIColor(red: 0.80, green: 0.62, blue: 1.00, alpha: 1)
     /// The room-wide direction arrows: all one muted color, so they sit behind the pathways in the picture.
     private static let gridArrow = UIColor(red: 0.55, green: 0.78, blue: 0.80, alpha: 1)
     private static let gridArrowOpacity: Float = 0.8
@@ -46,24 +42,21 @@ enum AirflowRenderer {
             let origin = arrow.origin.simd
             let direction = arrow.direction.simd
             guard simd_length(direction) > 1e-4, isFinite(origin) else { continue }
-            let tip = origin + simd_normalize(direction) * arrowLengthMeters
+            // Intake arrows carry their own short length so they end just short of the grille.
+            let length = arrow.lengthMeters.map { min(max($0, 0.05), arrowLengthMeters) } ?? arrowLengthMeters
+            let headHeight = min(arrowHeadHeight, length * 0.4)
+            let tip = origin + simd_normalize(direction) * length
             var builder = AirflowMeshBuilder()
-            builder.addTube(through: [origin, tip - simd_normalize(direction) * arrowHeadHeight], radius: arrowShaftRadius) { _ in 0 }
-            builder.addCone(tip: tip, direction: direction, height: arrowHeadHeight, radius: arrowHeadRadius, material: 0)
+            builder.addTube(through: [origin, tip - simd_normalize(direction) * headHeight], radius: arrowShaftRadius) { _ in 0 }
+            builder.addCone(tip: tip, direction: direction, height: headHeight, radius: min(arrowHeadRadius, headHeight / 2), material: 0)
             guard let entity = builder.modelEntity(materials: arrowMaterials) else { continue }
             entity.name = "arrow-\(arrow.hvacID.uuidString)"
             entities.append(entity)
         }
 
-        let materials: [AirflowArrowKind: [any RealityKit.Material]] = [
-            .supplyDischarge: fadingMaterials(RenderStyle.airflow),
-            .returnIntake: fadingMaterials(returnPathway),
-            .exhaustIntake: fadingMaterials(exhaustPathway),
-        ]
+        let materials = pathwayMaterials(RenderStyle.airflow)
         for streamline in estimate.streamlines {
-            // Files written before pathways had a kind hold only supply pathways.
-            let kind = streamline.kind ?? .supplyDischarge
-            guard sampled(streamline.points.map(\.simd)).count >= 2, let entity = pathwayEntity(streamline, materials: materials[kind] ?? []) else { continue }
+            guard sampled(streamline.points.map(\.simd)).count >= 2, let entity = pathwayEntity(streamline, materials: materials) else { continue }
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)
         }
@@ -96,7 +89,7 @@ enum AirflowRenderer {
         estimate.streamlines.filter { sampled($0.points.map(\.simd)).count >= 2 }.count
     }
 
-    private static func fadingMaterials(_ color: UIColor) -> [any RealityKit.Material] {
+    private static func pathwayMaterials(_ color: UIColor) -> [any RealityKit.Material] {
         [RenderStyle.unlit(color), RenderStyle.unlit(color, opacity: driftOpacity)]
     }
 

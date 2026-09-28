@@ -63,12 +63,16 @@ public struct AirflowArrow: Codable, Hashable, Sendable {
     public var origin: CodableVector3
     /// Unit length and dimensionless. It shows a direction only, never a speed.
     public var direction: CodableVector3
+    /// How long the arrow is drawn, when it must stay short (an intake arrow ends just short of its grille).
+    /// A drawing length only, never a speed. Nil draws the usual length, and in files written before it existed.
+    public var lengthMeters: Float?
 
-    public init(hvacID: UUID, kind: AirflowArrowKind, origin: CodableVector3, direction: CodableVector3) {
+    public init(hvacID: UUID, kind: AirflowArrowKind, origin: CodableVector3, direction: CodableVector3, lengthMeters: Float? = nil) {
         self.hvacID = hvacID
         self.kind = kind
         self.origin = origin
         self.direction = direction
+        self.lengthMeters = lengthMeters
     }
 }
 
