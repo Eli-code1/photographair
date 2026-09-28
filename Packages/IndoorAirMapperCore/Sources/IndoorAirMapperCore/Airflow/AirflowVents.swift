@@ -31,10 +31,10 @@ enum AirflowVents {
         }
     }
 
-    /// The four throws of a four-way diffuser, along the vent's local +X, -X, +Y, -Y, tilted down.
+    /// The four throws of a four-way diffuser, along the vent's local +X, -X, +Y, -Y, just below the ceiling.
     /// The vent's local X axis is flattened onto the horizontal plane first, and the second pair is taken at a right
     /// angle to it about world up. For a ceiling vent posed like a RoomPlan surface (local Z facing down into the room)
-    /// this is exactly local +-X and +-Y. For any other pose it still gives four readable, downward tilted throws.
+    /// this is exactly local +-X and +-Y. For any other pose it still gives four readable throws along the ceiling.
     private static func fourWayDirections(for vent: HVACAnnotation) -> [SIMD3<Float>] {
         let columns = vent.transform.simdMatrix.columns
         let localX = SIMD3<Float>(columns.0.x, columns.0.y, columns.0.z)
@@ -42,7 +42,7 @@ enum AirflowVents {
         func horizontal(_ axis: SIMD3<Float>) -> SIMD3<Float>? { unit(SIMD3(axis.x, 0, axis.z)) }
         let first = horizontal(localX) ?? horizontal(localY) ?? SIMD3<Float>(1, 0, 0)
         let second = simd_normalize(simd_cross(up, first))
-        let tilt = AirflowConstants.fourWayDownwardTiltDegrees * .pi / 180
+        let tilt = AirflowConstants.ceilingThrowTiltDegrees * .pi / 180
         return [first, -first, second, -second].map { cos(tilt) * $0 + sin(tilt) * down }
     }
 

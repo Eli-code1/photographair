@@ -61,7 +61,9 @@ final class QualitativeAirflowEstimatorTests: XCTestCase {
         let result = try arrows(for: [vent])
 
         XCTAssertEqual(result.count, 4)
-        let tilt = AirflowConstants.fourWayDownwardTiltDegrees * .pi / 180
+        // Along the ceiling: the same small tilt the pathway bundles use, in the field and the arrows alike.
+        let tilt = AirflowConstants.ceilingThrowTiltDegrees * .pi / 180
+        XCTAssertEqual(AirflowConstants.ceilingThrowTiltDegrees, 10)
         for arrow in result {
             assertUnit(arrow.direction.simd)
             XCTAssertLessThan(arrow.direction.y, 0)

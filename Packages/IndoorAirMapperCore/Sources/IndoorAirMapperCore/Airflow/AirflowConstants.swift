@@ -27,9 +27,6 @@ public enum AirflowConstants {
     public static let stagnationThreshold: Float = 1e-4
     /// Objects at least this large on their longest side block air (spec §65). Chairs and small items are ignored.
     public static let obstacleMinimumSizeMeters: Float = 0.80
-    /// Four-way diffusers throw air sideways along the ceiling and somewhat down. 45 degrees is a
-    /// readable compromise for a picture, not a claim about any real diffuser's throw angle.
-    public static let fourWayDownwardTiltDegrees: Float = 45
     /// Added to a supply's angular weight so air just beside or behind a supply still moves away from it
     /// instead of being pulled back through the vent by distant sinks.
     public static let supplyAngularWeightFloor: Float = 0.1
@@ -53,7 +50,9 @@ public enum AirflowConstants {
     public static let fanHalfAngleDegrees: Float = 15
     /// The smaller opening of the bundle for a vent whose discharge pattern is not known.
     public static let unknownPatternHalfAngleDegrees: Float = 5
-    /// A four-way diffuser's pathways leave this far below the ceiling plane, so they run along it.
+    /// A four-way ceiling diffuser sends its air along the ceiling (the Coanda effect, CIBSE), so its throws, its
+    /// arrows, and its pathways all leave this far below the ceiling plane. Real diffusers differ; this is one
+    /// readable average, not a measured angle.
     public static let ceilingThrowTiltDegrees: Float = 10
     /// Over this distance a bundle pathway turns from its own seed direction to the field direction. Without it
     /// every pathway of a bundle would follow the same field and draw as parallel copies.
