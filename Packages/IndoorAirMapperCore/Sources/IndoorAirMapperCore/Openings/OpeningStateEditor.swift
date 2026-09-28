@@ -39,12 +39,25 @@ public actor OpeningStateEditor {
     /// Several entries in one write, all or nothing.
     public func record(_ newEntries: [OpeningStateLogEntry]) async throws {
         guard !newEntries.isEmpty else { return }
+        try await record(making: { _ in newEntries })
+    }
+
+    /// Entries made from the freshly read stored log, all written in one go. Nothing is written
+    /// when `make` returns none.
+    @discardableResult
+    public func record(making make: @Sendable (OpeningStateLog) throws -> [OpeningStateLogEntry]) async throws -> [OpeningStateLogEntry] {
         try await exclusively {
             // Always from the store, so entries another screen added since are kept.
             var log = try await store.loadOpeningStateLog(projectID: projectID, roomID: roomID)
+            let newEntries = try make(log)
+            guard !newEntries.isEmpty else {
+                loaded = log
+                return []
+            }
             for entry in newEntries { log = try log.appending(entry) }
             try await store.saveOpeningStateLog(log, projectID: projectID)
             loaded = log
+            return newEntries
         }
     }
 

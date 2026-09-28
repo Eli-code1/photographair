@@ -190,6 +190,7 @@ struct ScanResultSaver: Sendable {
         completedAt: Date
     ) async throws -> RoomRecord {
         var record = try await store.loadRoom(projectID: projectID, roomID: roomID)
+        let before = record
         record.scanStatus = .complete
         record.geometrySource = geometry.source
         record.scanCompletedAt = completedAt
@@ -199,6 +200,7 @@ struct ScanResultSaver: Sendable {
             record.doorState = observed
         }
         try await store.saveRoom(record)
+        await OpeningScanRecorder.record(store: store, projectID: projectID, geometry: geometry, previous: before, updated: record, at: completedAt)
         return record
     }
 
