@@ -8,6 +8,8 @@ import IndoorAirMapperCore
 @MainActor @Observable final class RoomChangesModel {
     private(set) var log: OpeningStateLog
     private(set) var targets: [OpeningChangeTargetOption] = []
+    /// The doors and windows of the room model now; entries of others are from an earlier scan.
+    private(set) var currentSurfaceIDs: Set<UUID>?
     var errorMessage: String?
 
     @ObservationIgnored private let store: any ProjectStoring
@@ -29,7 +31,7 @@ import IndoorAirMapperCore
     var canAdd: Bool { editor != nil }
 
     func rows(now: Date) -> [OpeningChangeRow] {
-        OpeningStateText.rows(for: log, now: now)
+        OpeningStateText.rows(for: log, now: now, currentSurfaceIDs: currentSurfaceIDs)
     }
 
     func entry(_ id: UUID) -> OpeningStateLogEntry? {
@@ -44,6 +46,7 @@ import IndoorAirMapperCore
             let annotations = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID)) ?? RoomAnnotations(roomID: roomID)
             let room = try? await store.loadRoom(projectID: projectID, roomID: roomID)
             targets = OpeningChangeForm.targets(openings: RoomOpenings(room: room, geometry: geometry, annotations: annotations, log: log))
+            currentSurfaceIDs = geometry.map { Set($0.surfaces.map(\.id)) }
         } catch {
             AppLog.persistence.error("opening-states.json could not be read: \(error.localizedDescription, privacy: .public)")
             errorMessage = "The list of changes could not be read: \(error.localizedDescription)"

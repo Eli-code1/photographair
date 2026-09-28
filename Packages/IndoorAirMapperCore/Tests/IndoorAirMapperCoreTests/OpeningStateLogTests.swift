@@ -203,26 +203,93 @@ final class OpeningStateLogTests: XCTestCase {
     }
 }
 
-/// Two screens of the same room each have their own editor. Every write reads the stored log first
-/// and the store refuses a write that would drop entries, so both screens' entries are kept.
+/// Two screens of the same room each have their own editor. They share one gate per room, so two changes
+/// made at the same moment run one after the other and both are recorded, every time.
 final class OpeningStateTwoEditorsTests: XCTestCase {
-    func testTwoEditorsOfOneRoomKeepEachOthersEntries() async throws {
+    func testTwoEditorsOfOneRoomKeepEachOthersEntriesEveryTime() async throws {
         let start = OpeningTestRooms.start
         let store = InMemoryProjectStore()
         let project = try await store.createProject(ProjectDraft(name: "P", date: start))
         let room = try await store.createRoom(projectID: project.id, name: "R")
         let review = OpeningStateEditor(store: store, projectID: project.id, roomID: room.id)
         let roomScreen = OpeningStateEditor(store: store, projectID: project.id, roomID: room.id)
-        try await review.load()
-        try await roomScreen.load()
-        func entry(_ value: String, _ minutes: Double) -> OpeningStateLogEntry {
+        func entry(_ value: String, _ round: Int) -> OpeningStateLogEntry {
             .change(target: .surface(OpeningTestRooms.southDoorID), targetName: "Door 1", surfaceKind: .door, from: nil, to: value,
-                    occurredAt: start.addingTimeInterval(minutes * 60), recordedAt: start.addingTimeInterval(minutes * 60), source: .user)
+                    occurredAt: start.addingTimeInterval(Double(round)), recordedAt: start.addingTimeInterval(Double(round)), source: .user)
         }
-        async let first: Void = review.record(entry("open", 1))
-        async let second: Void = roomScreen.record(entry("closed", 2))
-        _ = try await (first, second)
+        var failures = 0
+        for round in 0..<200 {
+            let first = entry("open", round), second = entry("closed", round)
+            async let a: Void = review.record(first)
+            async let b: Void = roomScreen.record(second)
+            do { _ = try await (a, b) } catch { failures += 1 }
+        }
         let stored = try await store.loadOpeningStateLog(projectID: project.id, roomID: room.id)
-        XCTAssertEqual(Set(stored.entries.compactMap(\.newValue)), ["open", "closed"])
+        XCTAssertEqual(failures, 0, "rounds with a refused write, of 200")
+        XCTAssertEqual(stored.entries.count, 400, "both entries of every round are kept")
     }
 }
+
+/// The second line: a write refused because another writer added entries first is read, appended, and
+/// written again, up to three times, and only then reported.
+final class OpeningStateRetryTests: XCTestCase {
+    /// Adds one entry of "another writer" to the stored log just before each of the first `interruptions` saves.
+    actor InterruptingStore: OpeningStateLogStoring {
+        let wrapped = InMemoryProjectStore()
+        var interruptions: Int
+        var saves = 0
+
+        init(interruptions: Int) { self.interruptions = interruptions }
+
+        func loadOpeningStateLog(projectID: UUID, roomID: UUID) async throws -> OpeningStateLog {
+            try await wrapped.loadOpeningStateLog(projectID: projectID, roomID: roomID)
+        }
+
+        func saveOpeningStateLog(_ log: OpeningStateLog, projectID: UUID) async throws {
+            saves += 1
+            if interruptions > 0 {
+                interruptions -= 1
+                let stored = try await wrapped.loadOpeningStateLog(projectID: projectID, roomID: log.roomID)
+                let other = OpeningStateLogEntry.change(target: .allDoors, targetName: "All doors", surfaceKind: nil, from: nil, to: "open",
+                                                        occurredAt: OpeningTestRooms.start, recordedAt: OpeningTestRooms.start, source: .user)
+                try await wrapped.saveOpeningStateLog(try stored.appending(other), projectID: projectID)
+            }
+            try await wrapped.saveOpeningStateLog(log, projectID: projectID)
+        }
+    }
+
+    private func setUp(_ interruptions: Int) async throws -> (InterruptingStore, OpeningStateEditor, UUID, UUID) {
+        let store = InterruptingStore(interruptions: interruptions)
+        let project = try await store.wrapped.createProject(ProjectDraft(name: "P", date: OpeningTestRooms.start))
+        let room = try await store.wrapped.createRoom(projectID: project.id, name: "R")
+        return (store, OpeningStateEditor(store: store, projectID: project.id, roomID: room.id), project.id, room.id)
+    }
+
+    private let mine = OpeningStateLogEntry.change(target: .surface(OpeningTestRooms.southDoorID), targetName: "Door 1", surfaceKind: .door, from: nil,
+                                                   to: "open", occurredAt: OpeningTestRooms.start, recordedAt: OpeningTestRooms.start, source: .user)
+
+    func testARefusedWriteIsReadAndWrittenAgain() async throws {
+        let (store, editor, projectID, roomID) = try await setUp(2)
+        try await editor.record(mine)
+        let stored = try await store.loadOpeningStateLog(projectID: projectID, roomID: roomID)
+        XCTAssertEqual(stored.entries.count, 3, "both entries of the other writer and this one")
+        XCTAssertEqual(stored.entries.last?.id, mine.id)
+        let current = await editor.current
+        XCTAssertEqual(current, stored)
+    }
+
+    func testAfterThreeRefusalsTheErrorIsShown() async throws {
+        let (store, editor, projectID, roomID) = try await setUp(10)
+        do {
+            try await editor.record(mine)
+            XCTFail("the fourth refusal is reported")
+        } catch let error as OpeningStateLogError {
+            XCTAssertEqual(error, .entriesWouldBeLost)
+        }
+        let saves = await store.saves
+        XCTAssertEqual(saves, 3, "three tries")
+        let stored = try await store.loadOpeningStateLog(projectID: projectID, roomID: roomID)
+        XCTAssertFalse(stored.entries.contains { $0.id == mine.id })
+    }
+}
+

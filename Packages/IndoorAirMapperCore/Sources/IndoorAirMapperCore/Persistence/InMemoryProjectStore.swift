@@ -285,7 +285,7 @@ extension InMemoryProjectStore: OpeningStateLogStoring {
     public func saveOpeningStateLog(_ log: OpeningStateLog, projectID: UUID) async throws {
         let stored = try await loadOpeningStateLog(projectID: projectID, roomID: log.roomID)
         guard log.isAppendOnlyExtension(of: stored) else {
-            throw PersistenceError.writeFailed(file: OpeningStateLog.fileName, reason: OpeningStateLogError.entriesWouldBeLost.errorDescription ?? "")
+            throw OpeningStateLogError.entriesWouldBeLost
         }
         try updateRoom(projectID: projectID, roomID: log.roomID) { $0.openingStateLog = log }
     }
