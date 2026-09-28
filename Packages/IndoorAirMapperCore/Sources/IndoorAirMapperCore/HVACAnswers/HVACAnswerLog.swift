@@ -8,9 +8,12 @@ public enum HVACAnswerOutcome: String, Codable, Sendable, CaseIterable {
     case rejected
     /// A vent the user placed by hand: the detection missed it or did not offer it.
     case addedByHand
+    /// Task 33b, "Bring Back": the user took back an earlier rejection of the same candidate.
+    /// The rejection stays in the file; together they count as no answer.
+    case rejectionTakenBack
 
     /// Confirmed and added by hand count as vents, rejected as no vent.
-    public var isVent: Bool { self != .rejected }
+    public var isVent: Bool { self == .confirmed || self == .addedByHand }
 }
 
 /// Why a vent the user added by hand had not been offered.
@@ -123,10 +126,33 @@ public struct HVACAnswerLog: Codable, Equatable, Sendable {
         self.countsFrom = countsFrom
     }
 
-    /// The entries the app learns from.
+    /// The entries from the date on which answers count ("Forget" sets it).
     public var countedEntries: [HVACAnswerEntry] {
         guard let countsFrom else { return entries }
         return entries.filter { $0.date >= countsFrom }
+    }
+
+    /// The answers the app learns from: the counted entries without the rejections that were
+    /// taken back (and without the entries that took them back). A candidate rejected again
+    /// after being brought back counts again.
+    public var effectiveEntries: [HVACAnswerEntry] {
+        var result: [HVACAnswerEntry] = []
+        for entry in countedEntries {
+            guard entry.outcome == .rejectionTakenBack else {
+                result.append(entry)
+                continue
+            }
+            if let candidateID = entry.candidateID,
+               let index = result.lastIndex(where: { $0.outcome == .rejected && $0.candidateID == candidateID }) {
+                result.remove(at: index)
+            }
+        }
+        return result
+    }
+
+    /// How many rejections were taken back, of the counted entries.
+    public var takenBackCount: Int {
+        countedEntries.filter { $0.outcome == .rejectionTakenBack }.count
     }
 
     public func entries(ofProject projectID: UUID) -> [HVACAnswerEntry] {

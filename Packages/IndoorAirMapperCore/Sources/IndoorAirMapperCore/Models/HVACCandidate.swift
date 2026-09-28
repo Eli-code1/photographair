@@ -5,6 +5,9 @@ import Foundation
 
 public enum HVACCandidateStatus: String, Codable, Sendable {
     case tracking, stable
+    /// Task 33b: saved in hvac-candidates.json for a candidate that was seen but never offered.
+    /// The tracker never gives this status; the list never shows such a candidate.
+    case seenNotShown
 }
 
 /// A possible HVAC feature built from several camera observations. All values are running means in world space.

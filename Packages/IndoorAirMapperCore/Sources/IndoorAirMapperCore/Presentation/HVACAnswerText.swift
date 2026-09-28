@@ -23,6 +23,7 @@ public enum HVACAnswerText {
         case .confirmed: return "Confirmed"
         case .rejected: return "Rejected"
         case .addedByHand: return "Added by hand"
+        case .rejectionTakenBack: return "Rejections taken back"
         }
     }
 

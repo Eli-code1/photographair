@@ -1,0 +1,96 @@
+import Foundation
+
+/// Decides and writes the answer entries of the screens (Task 33b): the screens call one function
+/// and show the outcome in the diagnostics. A failed write is reported, never thrown, because the
+/// user's own save has already succeeded.
+public enum HVACAnswerRecording {
+    public enum Outcome: String, Equatable, Sendable {
+        case recorded
+        /// The answers file could not be written (or read before the append).
+        case failed
+        /// The store keeps no answers (a test double).
+        case noAnswerStore
+        /// The vent was not in the room's saved annotations.
+        case ventNotFound
+    }
+
+    /// How a screen knows the vent it just saved.
+    public enum VentReference: Equatable, Sendable {
+        /// The 3D review knows the vent's id.
+        case id(UUID)
+        /// AR knows the transform it saved.
+        case transform(SpatialTransform)
+    }
+
+    public static func record(_ entry: HVACAnswerEntry, store: any HVACAnswerLogStoring) async -> Outcome {
+        do {
+            try await store.appendHVACAnswer(entry)
+            return .recorded
+        } catch {
+            AppLog.hvac.error("An answer about a vent could not be kept: \(String(describing: error), privacy: .public)")
+            return .failed
+        }
+    }
+
+    public static func record(_ entry: HVACAnswerEntry, projectStore: any ProjectStoring) async -> Outcome {
+        guard let logStore = HVACAnswerLogStorage.logStore(for: projectStore) else { return .noAnswerStore }
+        return await record(entry, store: logStore)
+    }
+
+    /// What was learned so far, nil without an answer store or when the file cannot be read.
+    public static func model(store: any ProjectStoring) async -> HVACAnswerModel? {
+        guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return nil }
+        return (try? await logStore.loadHVACAnswerLog()).map(HVACAnswerModel.init(log:))
+    }
+
+    /// A vent the user placed by hand, in AR or in the 3D review. `knownCandidates` are the
+    /// candidates of the room the detection knows now; the saved ones in hvac-candidates.json
+    /// are read here and added.
+    public static func recordAddedByHand(
+        _ reference: VentReference,
+        knownCandidates: [HVACCandidate],
+        store: any ProjectStoring,
+        projectID: UUID,
+        roomID: UUID,
+        date: Date
+    ) async -> Outcome {
+        guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return .noAnswerStore }
+        guard let annotations = try? await store.loadAnnotations(projectID: projectID, roomID: roomID),
+              let vent = vent(reference, in: annotations) else { return .ventNotFound }
+        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        let room = try? await store.loadRoom(projectID: projectID, roomID: roomID)
+        var candidates = knownCandidates
+        for saved in await savedCandidates(store: store, projectID: projectID, roomID: roomID) where !candidates.contains(where: { $0.id == saved.id }) {
+            candidates.append(saved)
+        }
+        let answers = (try? await logStore.loadHVACAnswerLog()).map(HVACAnswerModel.init(log:))
+        let entry = HVACAnswerEntryBuilder.addedByHand(
+            vent,
+            candidates: candidates,
+            annotations: annotations,
+            context: geometry?.spatialContext ?? RoomSpatialContext(),
+            roomScanCompletedAt: room?.scanCompletedAt,
+            scorer: HVACCandidateScorer(answers: answers),
+            projectID: projectID,
+            roomID: roomID,
+            date: date
+        )
+        return await record(entry, store: logStore)
+    }
+
+    static func vent(_ reference: VentReference, in annotations: RoomAnnotations) -> HVACAnnotation? {
+        switch reference {
+        case .id(let id): return annotations.hvac.first { $0.id == id }
+        case .transform(let transform): return annotations.hvac.last { $0.transform == transform }
+        }
+    }
+
+    /// Every candidate of the room's hvac-candidates.json, of any status. Empty without a file.
+    static func savedCandidates(store: any ProjectStoring, projectID: UUID, roomID: UUID) async -> [HVACCandidate] {
+        guard let url = await store.artifactURL(.hvacCandidates, projectID: projectID, roomID: roomID),
+              let data = try? Data(contentsOf: url),
+              let document = try? HVACCandidatesDocument.decode(from: data),
+              document.roomID == roomID else { return [] }
+        return document.candidates + document.unshownCandidates
+    }
+}

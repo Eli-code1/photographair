@@ -95,7 +95,7 @@ public struct HVACAnswerModel: Sendable, Equatable {
     private let summaries: [HVACAnswerFactorValue: HVACAnswerValueSummary]
 
     public init(log: HVACAnswerLog) {
-        let entries = log.countedEntries
+        let entries = log.effectiveEntries
         answerCount = entries.count
         let vents = entries.filter { $0.outcome.isVent }.count
         ventCount = vents

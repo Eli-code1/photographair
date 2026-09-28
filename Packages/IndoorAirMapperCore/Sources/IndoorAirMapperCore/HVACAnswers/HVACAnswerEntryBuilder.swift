@@ -17,6 +17,11 @@ public enum HVACAnswerEntryBuilder {
         )
     }
 
+    /// "Bring Back": the user took back the rejection of `candidateID`.
+    public static func rejectionTakenBack(rejected facts: HVACAnswerFacts, candidateID: UUID, projectID: UUID, roomID: UUID, date: Date) -> HVACAnswerEntry {
+        HVACAnswerEntry(date: date, projectID: projectID, roomID: roomID, outcome: .rejectionTakenBack, assignedType: nil, facts: facts, candidateID: candidateID)
+    }
+
     /// `candidates`: every candidate of the room the app knows, of any status, also those never
     /// shown. The nearest within `handAddedMatchRadiusMeters` gives the values and says why it had
     /// not been offered; without one, the vent's own place and size are kept and the detection
