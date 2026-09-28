@@ -301,7 +301,7 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 |---|---|
 | `kind` of an arrow or a pathway | `"supplyDischarge"`, `"returnIntake"`, `"exhaustIntake"`. A pathway of a file written before this key existed has none and leaves a supply. |
 | `termination` | How a pathway ended: `"reachedSink"`, `"hitWall"`, `"leftRoom"`, `"maximumLength"`, `"stagnated"`. |
-| `kind` of a vent note | `"noPathwayBlocked"`, `"noPathwayOutsideRoom"`, `"noRoomModel"`, `"movedOntoRoomSurface"`, `"insideFurniture"`. |
+| `kind` of a vent note | `"noPathwayBlocked"`, `"noPathwayOutsideRoom"`, `"noRoomModel"`, `"movedOntoRoomSurface"`, `"insideFurniture"`, `"coveredByFurniture"` (a supply with furniture over it, every pathway from it ends under that furniture). |
 
 **Air stream and general drift.** A pathway that leaves a supply has two parts. The air stream is the part inside the throw of the supply, where the air still moves as the supply sent it. General drift is the part after it: the likely way the air moves on toward a return or exhaust. `driftStartIndex` is a whole number, the index into `points` of the point where the air stream ends and general drift begins. The first point has index 0. A pathway without the key is air stream from its first point to its last. How far a real air stream reaches depends on the flow rate, which a scan cannot observe. Where the app puts the change is a choice for the picture, not a measurement.
 

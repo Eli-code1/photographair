@@ -203,6 +203,8 @@ enum ExportReadme {
                                       nearest surface.
                 insideFurniture       A vent inside a closed piece of furniture of the room
                                       model. Its pathways start at the edge of the furniture.
+                coveredByFurniture    A supply with furniture over it. Every pathway from it
+                                      ends under that furniture, so it is drawn a short way.
 
             PROVENANCE
 
