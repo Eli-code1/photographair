@@ -21,6 +21,8 @@ struct ScanCompleteView: View {
     var frameIsLost = false
     /// False when the position could not be confirmed in several attempts.
     var offersTryAgain = true
+    /// True while the app compares what the camera sees with the room model.
+    var isCheckingPosition = false
     /// True while the AR session of this room is active.
     var sessionIsActive = true
     /// The search line is shown only while automatic HVAC detection is switched on, so the screen never claims a search that is not happening.
@@ -50,7 +52,10 @@ struct ScanCompleteView: View {
                 warningBox(warning)
                     .accessibilityIdentifier("scan.completeWarning")
             }
-            if let alignmentMessage {
+            if frameIsLost {
+                positionNotice
+            } else if let alignmentMessage {
+                // While the position is not confirmed, the check of the scan waits for it.
                 warningBox(alignmentMessage)
                     .accessibilityIdentifier("scan.alignmentWarning")
             }
@@ -58,13 +63,7 @@ struct ScanCompleteView: View {
                 warningBox(choiceError)
                     .accessibilityIdentifier("scan.choiceError")
             }
-            if frameIsLost {
-                if offersTryAgain {
-                    Button(SessionLifetimeRules.tryAgainButtonTitle, action: onTryAgain)
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("scan.tryAgainButton")
-                }
-            } else if sessionIsActive {
+            if !frameIsLost, sessionIsActive {
                 // Placing in AR is only possible while this session is active.
                 Text(SessionLifetimeRules.placeNowNote)
                     .font(.callout.weight(.medium))
@@ -93,36 +92,72 @@ struct ScanCompleteView: View {
         }
     }
 
+    /// Shown while the position of the iPad in the room is not confirmed. The scan is saved,
+    /// and checking the position is the first thing to do, not scanning again.
     @ViewBuilder
-    private var buttons: some View {
-        VStack(spacing: 12) {
-            switch verdict {
-            case .aligned:
-                Button("Continue to Annotation", action: onContinue)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("scan.continueButton")
-            case .suspect:
-                scanAgainButton
-                Button("Continue Anyway", action: onContinueWithChoice)
-                    .accessibilityIdentifier("scan.continueAnywayButton")
-            case .insufficientData:
-                scanAgainButton
-                Button("Continue", action: onContinueWithChoice)
-                    .accessibilityIdentifier("scan.continueUncheckedButton")
-            case nil:
-                scanAgainButton
+    private var positionNotice: some View {
+        if isCheckingPosition {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text(WorldFrameTexts.verifyingMessage)
             }
-            Button(SessionLifetimeRules.doneButtonTitle, action: onClose)
-                .accessibilityIdentifier("scan.completeCloseButton")
+            .font(.callout.weight(.medium))
+            .accessibilityIdentifier("scan.checkingPosition")
+        } else if offersTryAgain {
+            warningBox(ScanRules.completionMessageWhilePositionIsNotConfirmed)
+                .accessibilityIdentifier("scan.positionNotConfirmed")
         }
     }
 
-    private var scanAgainButton: some View {
-        Button("Scan Again", action: onScanAgain)
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .accessibilityIdentifier("scan.scanAgainButton")
+    private var actions: [ScanCompletionAction] {
+        ScanRules.completionActions(verdict: verdict, frameIsVerified: !frameIsLost, canCheckPosition: offersTryAgain)
+    }
+
+    private var buttons: some View {
+        VStack(spacing: 12) {
+            ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                if index == 0 {
+                    button(for: action)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                } else {
+                    button(for: action)
+                }
+            }
+            if frameIsLost, offersTryAgain {
+                Text(ScanRules.scanAgainReplacesNote)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("scan.scanAgainNote")
+            }
+        }
+        .disabled(isCheckingPosition)
+    }
+
+    private func button(for action: ScanCompletionAction) -> some View {
+        Button(action.title) { perform(action) }
+            .accessibilityIdentifier(identifier(of: action))
+    }
+
+    private func perform(_ action: ScanCompletionAction) {
+        switch action {
+        case .checkPosition: onTryAgain()
+        case .continueToAnnotation: onContinue()
+        case .continueAnyway, .continueUnchecked: onContinueWithChoice()
+        case .scanAgain: onScanAgain()
+        case .done: onClose()
+        }
+    }
+
+    private func identifier(of action: ScanCompletionAction) -> String {
+        switch action {
+        case .checkPosition: return "scan.tryAgainButton"
+        case .continueToAnnotation: return "scan.continueButton"
+        case .continueAnyway: return "scan.continueAnywayButton"
+        case .continueUnchecked: return "scan.continueUncheckedButton"
+        case .scanAgain: return "scan.scanAgainButton"
+        case .done: return "scan.completeCloseButton"
+        }
     }
 
     private func warningBox(_ text: String) -> some View {

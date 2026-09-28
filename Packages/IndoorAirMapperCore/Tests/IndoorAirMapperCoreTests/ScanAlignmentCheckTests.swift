@@ -263,10 +263,11 @@ final class ScanAlignmentCheckTests: XCTestCase {
     func testTheCollectorKeepsAtMostTheMaximum() {
         var collector = ScanAlignmentSampleCollector()
         let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 16)
-        for round in 0..<20 {
+        for round in 0..<200 {
             collector.add(batch, at: Double(round) * ScanAlignmentConstants.secondsBetweenSamplesDuringCapture)
+            XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture)
         }
-        XCTAssertEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture)
+        XCTAssertGreaterThan(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture / 2 - 16)
     }
 
     func testTheCollectorSaysWhenTheNextSamplesAreDue() {
@@ -277,11 +278,16 @@ final class ScanAlignmentCheckTests: XCTestCase {
         XCTAssertTrue(collector.isDue(at: 102))
     }
 
-    func testAFullCollectorIsNeverDue() {
+    func testAFullCollectorMakesRoomAndTakesSamplesLessOften() {
+        // A long capture is covered from its start to its end, with every second sample dropped
+        // each time the collector is full.
         var collector = ScanAlignmentSampleCollector()
-        let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 200)
+        let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 208)
         collector.add(batch, at: 0)
-        XCTAssertFalse(collector.isDue(at: 1_000))
+        XCTAssertEqual(collector.samples.count, 104)
+        let interval = ScanAlignmentConstants.secondsBetweenSamplesDuringCapture
+        XCTAssertFalse(collector.isDue(at: interval))
+        XCTAssertTrue(collector.isDue(at: interval * 2))
     }
 
     // MARK: - Document
