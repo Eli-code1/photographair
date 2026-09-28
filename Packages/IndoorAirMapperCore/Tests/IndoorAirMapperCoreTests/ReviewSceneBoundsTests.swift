@@ -14,10 +14,12 @@ final class ReviewSceneBoundsTests: XCTestCase {
     func testFallsBackToAnnotationsWhenThereIsNoGeometry() throws {
         let bundle = DemoClassroom.make(now: Date(timeIntervalSince1970: 0))
         let bounds = try XCTUnwrap(ReviewSceneBounds.bounds(geometry: nil, annotations: bundle.annotations))
-        // Samplers at x = 1 and -2, vents at x = -2.5, 1.5, 3.99. Every axis already spans more than the minimum.
+        // Samplers at x = 0.5 and -2, vents at x = -2.5, 1.5, 3.99: X spans more than the minimum. In Y the
+        // points span 1.118 (AE-104 on the table) to 3.0 (the ceiling vents), less than the minimum of
+        // 2 m, so Y is padded to 2 m around its middle.
         XCTAssertEqual(bounds.min.x, -2.5, accuracy: 0.001)
         XCTAssertEqual(bounds.max.x, 3.99, accuracy: 0.001)
-        XCTAssertEqual(bounds.max.y, 3, accuracy: 0.001)
+        XCTAssertEqual(bounds.max.y, (1.118 + 3) / 2 + ReviewSceneBounds.minimumHalfExtentMeters, accuracy: 0.001)
     }
 
     func testEmptyGeometryAlsoFallsBackToAnnotations() throws {
