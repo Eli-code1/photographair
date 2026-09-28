@@ -289,10 +289,10 @@ final class ModelCodingTests: XCTestCase {
 
     // MARK: Encoder safety
 
-    func testEncoderRefusesNaN() {
+    func testEncoderRefusesNaN() throws {
         XCTAssertThrowsError(try JSONCoding.encoder().encode([Double.nan]))
-        var hvac = try? makeHVAC()
-        hvac?.widthMeters = .nan
+        var hvac = try makeHVAC()
+        hvac.widthMeters = .nan
         XCTAssertThrowsError(try JSONCoding.encoder().encode(hvac))
     }
 }
