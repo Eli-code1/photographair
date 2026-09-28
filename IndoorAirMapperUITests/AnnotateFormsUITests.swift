@@ -321,6 +321,205 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(readout()["events"]?.contains("openReview") ?? false)
     }
 
+    // MARK: Every position path: refused when the frame is lost after aiming, written otherwise
+
+    private func waitFor(_ key: String, _ value: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while readout()[key] != value, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+        XCTAssertEqual(readout()[key], value, key, file: file, line: line)
+    }
+
+    /// The form stays open, shows why, keeps what was typed, and nothing is written.
+    private func assertRefusedInForm(field: String, save: String, countKey: String, before: Int, typed: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        element("harness.frameUnverified").tap()
+        element(save).tap()
+        XCTAssertTrue(element("annotate.form.refusal").waitForExistence(timeout: 5), "no reason shown in the form", file: file, line: line)
+        XCTAssertTrue(element(field).exists, "the form closed", file: file, line: line)
+        if let typed { XCTAssertTrue(((element(field).value as? String) ?? "").contains(typed), "typed text lost", file: file, line: line) }
+        XCTAssertEqual(count(countKey), before, "something was written", file: file, line: line)
+        XCTAssertFalse(element("annotate.savedConfirmation").exists, file: file, line: line)
+    }
+
+    func testSamplerRefusedWhenTheFrameIsLostAfterAiming() {
+        let before = count("samplers")
+        open("harness.samplerForm", field: "annotate.sampler.samplerID")
+        type("R-1", into: "annotate.sampler.samplerID")
+        assertRefusedInForm(field: "annotate.sampler.samplerID", save: "annotate.sampler.save", countKey: "samplers", before: before, typed: "R-1")
+    }
+
+    func testVentRefusedWhenTheFrameIsLostAfterAiming() {
+        let before = count("hvac")
+        open("harness.hvacForm", field: "annotate.hvac.notes")
+        type("n", into: "annotate.hvac.notes")
+        assertRefusedInForm(field: "annotate.hvac.notes", save: "annotate.hvac.save", countKey: "hvac", before: before, typed: "n")
+    }
+
+    func testReferencePointRefusedWhenTheFrameIsLostAfterAiming() {
+        let before = count("referencePoints")
+        open("harness.referencePointForm", field: "annotate.referencePoint.label")
+        type("Door", into: "annotate.referencePoint.label")
+        assertRefusedInForm(field: "annotate.referencePoint.label", save: "annotate.referencePoint.save", countKey: "referencePoints", before: before, typed: "Door")
+    }
+
+    private func measureVentSize() {
+        open("harness.hvacForm", field: "annotate.hvac.notes")
+        app.buttons["Measure Size"].tap()
+        for _ in 0..<3 {
+            XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
+            element("annotate.place").tap()
+        }
+        XCTAssertTrue(element("annotate.hvac.notes").waitForExistence(timeout: 10), "the vent form did not come back after the size step")
+    }
+
+    func testMeasuredVentRefusedWhenTheFrameIsLostAfterMeasuring() {
+        let before = count("hvac")
+        measureVentSize()
+        assertRefusedInForm(field: "annotate.hvac.notes", save: "annotate.hvac.save", countKey: "hvac", before: before)
+    }
+
+    func testMeasuredVentSavesWithItsSizeWhileVerified() {
+        let before = count("hvacSized")
+        measureVentSize()
+        element("annotate.hvac.save").tap()
+        waitForSheetGone("annotate.hvac.notes")
+        XCTAssertEqual(count("hvacSized"), before + 1)
+    }
+
+    /// Verified, lost, verified again between two corners: the corners may be in different frames.
+    func testVentCornerRefusedAfterTheFrameWasLostInBetween() {
+        open("harness.hvacForm", field: "annotate.hvac.notes")
+        app.buttons["Measure Size"].tap()
+        XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
+        element("annotate.place").tap()
+        element("harness.frameUnverified").tap()
+        element("harness.frameVerified").tap()
+        element("annotate.place").tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "no refusal after the frame changed")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertEqual(readout()["mode"], "idle")
+        XCTAssertEqual(readout()["sheet"], "none")
+    }
+
+    private func measureTwoPoints() {
+        element("annotate.tool.measure").tap()
+        for _ in 0..<2 {
+            XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
+            element("annotate.place").tap()
+        }
+        XCTAssertTrue(element("annotate.measure.save").waitForExistence(timeout: 5))
+    }
+
+    func testMeasurementRefusedAfterTheFrameWasLostInBetween() {
+        let before = count("measurements")
+        measureTwoPoints()
+        element("harness.frameUnverified").tap()
+        XCTAssertFalse(element("annotate.measure.save").isEnabled, "Save must be off while unverified")
+        element("harness.frameVerified").tap()
+        waitFor("markersShown", "true")
+        element("annotate.measure.save").tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "no refusal")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertEqual(count("measurements"), before)
+    }
+
+    func testMeasurementSavesWhileVerified() {
+        let before = count("measurements")
+        measureTwoPoints()
+        element("annotate.measure.save").tap()
+        waitFor("measurements", String(before + 1))
+        assertSavedConfirmation("Saved: measurement")
+    }
+
+    func testMoveRefusedWhenTheFrameIsLostWhileAiming() {
+        let x = readout()["firstSamplerX"]
+        element("harness.selectSampler").tap()
+        XCTAssertTrue(element("annotate.selection.move").waitForExistence(timeout: 5))
+        element("annotate.selection.move").tap()
+        element("harness.losesFrameOnNextHit").tap()
+        element("annotate.place").tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "no refusal")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertEqual(readout()["firstSamplerX"], x, "the sampler moved")
+    }
+
+    func testMoveWritesWhileVerified() {
+        let x = readout()["firstSamplerX"]
+        element("harness.selectSampler").tap()
+        XCTAssertTrue(element("annotate.selection.move").waitForExistence(timeout: 5))
+        element("annotate.selection.move").tap()
+        element("annotate.place").tap()
+        let deadline = Date().addingTimeInterval(5)
+        while readout()["firstSamplerX"] == x, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+        XCTAssertNotEqual(readout()["firstSamplerX"], x)
+        assertSavedConfirmation("Saved: changes to")
+    }
+
+    func testPhotoSavedWithoutPoseWhenTheFrameIsLostBeforeSave() {
+        let before = count("photos")
+        open("harness.photoForm", field: "annotate.photo.note")
+        XCTAssertEqual(element("annotate.photo.poseNote").label, "The camera position is saved with this photo.")
+        element("harness.frameUnverified").tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'The camera position is not saved'"), object: element("annotate.photo.poseNote"))
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "the footer did not change")
+        element("annotate.photo.save").tap()
+        waitForSheetGone("annotate.photo.note")
+        XCTAssertEqual(count("photos"), before + 1, "the picture itself is saved")
+        XCTAssertEqual(readout()["storedPhotoPose"], "nil")
+    }
+
+    func testPhotoSavedWithPoseWhileVerified() {
+        open("harness.photoForm", field: "annotate.photo.note")
+        element("annotate.photo.save").tap()
+        waitForSheetGone("annotate.photo.note")
+        XCTAssertEqual(readout()["storedPhotoPose"], "stored")
+    }
+
+    private func openFirstCandidateConfirm() {
+        element("harness.candidates").tap()
+        let confirm = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "no candidate to confirm")
+        confirm.tap()
+        XCTAssertTrue(element("hvacConfirm.saveButton").waitForExistence(timeout: 5))
+        app.buttons["Supply"].tap()
+    }
+
+    func testCandidateConfirmRefusedWhenTheFrameIsLost() {
+        let before = count("hvac")
+        openFirstCandidateConfirm()
+        element("harness.frameUnverified").tap()
+        element("hvacConfirm.saveButton").tap()
+        XCTAssertTrue(element("hvacConfirm.error").waitForExistence(timeout: 5), "no refusal in the confirm sheet")
+        XCTAssertEqual(count("hvac"), before)
+    }
+
+    func testCandidateConfirmWritesWhileVerified() {
+        let before = count("hvac")
+        openFirstCandidateConfirm()
+        element("hvacConfirm.saveButton").tap()
+        element("hvacReview.closeButton").tap()
+        waitFor("hvac", String(before + 1), timeout: 10)
+    }
+
+    func testCandidatesToolIsOffWhileUnverified() {
+        element("harness.frameUnverified").tap()
+        waitFor("markersShown", "false")
+        element("annotate.tool.more").tap()
+        XCTAssertFalse(app.buttons["HVAC Candidates"].isEnabled)
+    }
+
+    // MARK: Opening and markers
+
+    func testOpeningPreparesPlacingExactlyOnce() {
+        XCTAssertEqual(readout()["prepareCalls"], "1")
+    }
+
+    func testMarkersReturnWhenTheFrameIsVerifiedAgain() {
+        element("harness.frameUnverified").tap()
+        waitFor("markersShown", "false")
+        element("harness.frameVerified").tap()
+        waitFor("markersShown", "true")
+    }
+
     func testMessageAlertDismisses() {
         element("harness.alert").tap()
         let ok = app.alerts.buttons["OK"]

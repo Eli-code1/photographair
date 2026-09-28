@@ -68,6 +68,7 @@ struct AnnotateModePanel: View {
                         Button("Discard") { model.measurement.discard() }
                             .buttonStyle(.bordered)
                         Button("Save") { Task { await model.saveMeasurement() } }
+                            .accessibilityIdentifier("annotate.measure.save")
                             .buttonStyle(.borderedProminent)
                             .disabled(!model.canPlace)
                     } else if let title = model.placeButtonTitle {
@@ -100,6 +101,7 @@ struct AnnotateSelectionPanel: View {
                 HStack(spacing: 10) {
                     if isMovable(selected) {
                         Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") { model.beginMove() }
+                            .accessibilityIdentifier("annotate.selection.move")
                         Button("Rotate Left", systemImage: "rotate.left") { Task { await model.rotate(steps: 1) } }
                             .labelStyle(.iconOnly)
                             .disabled(!model.canRotateSelection)
