@@ -23,9 +23,18 @@ final class HVACCandidateReviewModel {
     /// The candidate whose confirm or reject is being saved, so its buttons cannot be tapped twice.
     private(set) var savingCandidateID: UUID?
     var errorMessage: String?
+    /// Thumbnails by candidate. A candidate missing here has none (older data).
+    private(set) var pictures: [UUID: HVACCandidatePicture] = [:]
+    /// The room model, for "Show in Room". Nil when the room has none.
+    private(set) var geometry: RoomGeometry?
+    /// The room's saved annotations, shown in the 3D view for orientation.
+    private(set) var annotations: RoomAnnotations
+    /// Bumped whenever the list changes, so a 3D view rebuilds its candidate markers.
+    private(set) var revision = 0
 
     @ObservationIgnored private var spatialContext = RoomSpatialContext()
-    @ObservationIgnored private var annotations: RoomAnnotations
+    /// Numbers stay with their candidate while the screen is open (Task 18).
+    @ObservationIgnored private var numbering = HVACCandidateNumbering()
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let pipeline: HVACDetectionPipeline
     @ObservationIgnored private let diagnostics: DiagnosticsModel
@@ -61,10 +70,12 @@ final class HVACCandidateReviewModel {
             // What the room already resolved, so no candidate there is offered again.
             annotations = try await editor.load()
             // Without geometry every location reads "Location unknown", which is honest.
-            let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+            geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
             let alignment = await loadAlignment()
             spatialContext = geometry?.spatialContext ?? RoomSpatialContext()
-            list = HVACCandidateListBuilder.build(candidates: candidates, context: spatialContext, annotations: annotations)
+            list = HVACCandidateListBuilder.build(candidates: candidates, context: spatialContext, annotations: annotations, numbering: &numbering)
+            revision += 1
+            await loadPictures()
             // A room without scan-alignment.json never allows placing (docs/AR-SESSION-RULES.md
             // rule 5), and a confirmed candidate is a placed annotation.
             let allowsPlacement = alignment?.allowsPlacement ?? false
@@ -131,7 +142,23 @@ final class HVACCandidateReviewModel {
     private func removeFromList(_ candidateID: UUID) async {
         let remaining = (list.likely + list.lessLikely).map(\.candidate).filter { $0.id != candidateID }
         annotations = await editor.current
-        list = HVACCandidateListBuilder.build(candidates: remaining, context: spatialContext, annotations: annotations)
+        list = HVACCandidateListBuilder.build(candidates: remaining, context: spatialContext, annotations: annotations, numbering: &numbering)
+        pictures[candidateID] = nil
+        revision += 1
+    }
+
+    /// Every listed candidate, in list order.
+    var rows: [HVACCandidateRow] { list.likely + list.lessLikely }
+
+    private func loadPictures() async {
+        let sources = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)
+        var loaded: [UUID: HVACCandidatePicture] = [:]
+        for row in rows {
+            guard let source = sources[row.id],
+                  let picture = HVACCandidatePicture(candidateID: row.id, number: row.number, data: source.data, info: source.info) else { continue }
+            loaded[row.id] = picture
+        }
+        pictures = loaded
     }
 
     /// Rule 5 of docs/AR-SESSION-RULES.md: `prepareForPlacement` runs a pending alignment check

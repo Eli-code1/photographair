@@ -23,11 +23,15 @@ extension HVACDetectionPipeline {
 
     /// Nil when the file does not exist (or the store has no files, like the in-memory store).
     func loadSavedCandidates(of room: RoomKey) async throws -> [HVACCandidate]? {
+        try await loadSavedDocument(of: room)?.candidates
+    }
+
+    func loadSavedDocument(of room: RoomKey) async throws -> HVACCandidatesDocument? {
         guard let url = await store.artifactURL(.hvacCandidates, projectID: room.projectID, roomID: room.roomID) else { return nil }
         let data = try Data(contentsOf: url)
         let document = try HVACCandidatesDocument.decode(from: data)
         // A file copied from another room must not show up here.
-        return document.roomID == room.roomID ? document.candidates : []
+        return document.roomID == room.roomID ? document : HVACCandidatesDocument(roomID: room.roomID, candidates: [])
     }
 
     /// Call after the annotation change was saved. Removes the candidate from memory and from
@@ -37,6 +41,10 @@ extension HVACDetectionPipeline {
         let room = RoomKey(projectID: projectID, roomID: roomID)
         let candidateID = row.candidate.id
         await saveTrainingSample(for: row, resolution: resolution, room: room, at: date)
+        if currentRoom == room {
+            thumbnails.removeCrop(for: candidateID)
+            writtenThumbnailQuality[candidateID] = nil
+        }
 
         if var roomMemory = memory[roomID] {
             switch resolution {
@@ -47,14 +55,19 @@ extension HVACDetectionPipeline {
             // spot is suppressed explicitly. For a tracked one this repeats what remove/reject did.
             roomMemory.tracker.suppress(center: row.candidate.center.simd)
             roomMemory.carried.removeAll { $0.id == candidateID }
+            roomMemory.carriedThumbnails.removeAll { $0.candidateID == candidateID }
             memory[roomID] = roomMemory
             publish(for: room)
             // Saved now, not on the throttle: a restart must not bring the candidate back.
             saveCandidates(of: room)
+            enqueueThumbnailCleanup(of: room, keeping: Set(roomMemory.published.map(\.id)))
         } else {
             do {
-                let remaining = (try await loadSavedCandidates(of: room) ?? []).filter { $0.id != candidateID }
-                enqueueSave(remaining, of: room)
+                let saved = try await loadSavedDocument(of: room)
+                let remaining = (saved?.candidates ?? []).filter { $0.id != candidateID }
+                let infos = (saved?.thumbnails ?? []).filter { $0.candidateID != candidateID }
+                enqueueSave(remaining, thumbnails: infos, of: room)
+                enqueueThumbnailCleanup(of: room, keeping: Set(remaining.map(\.id)))
             } catch {
                 AppLog.hvac.error("hvac-candidates.json could not be read to remove a candidate: \(String(describing: error), privacy: .public)")
             }
@@ -62,9 +75,60 @@ extension HVACDetectionPipeline {
         await saveTask?.value
     }
 
-    /// Saves the stable candidates the room has in memory.
+    /// Saves the stable candidates the room has in memory, with their thumbnails: the images that
+    /// are new or better since the last save are written first, then the list that describes them.
     func saveCandidates(of room: RoomKey) {
-        enqueueSave(memory[room.roomID]?.published ?? [], of: room)
+        guard let roomMemory = memory[room.roomID] else {
+            enqueueSave([], thumbnails: [], of: room)
+            return
+        }
+        let published = roomMemory.published
+        var infos: [HVACCandidateThumbnailInfo] = []
+        var images: [(UUID, Data)] = []
+        for candidate in published {
+            if currentRoom == room, let thumbnail = thumbnails.crop(for: candidate.id) {
+                infos.append(thumbnail.info(candidateID: candidate.id))
+                if writtenThumbnailQuality[candidate.id] != thumbnail.visionConfidence {
+                    images.append((candidate.id, thumbnail.jpeg))
+                    writtenThumbnailQuality[candidate.id] = thumbnail.visionConfidence
+                }
+            } else if let carried = roomMemory.carriedThumbnails.first(where: { $0.candidateID == candidate.id }) {
+                infos.append(carried)
+            }
+        }
+        enqueueThumbnailWrites(images, of: room)
+        enqueueSave(published, thumbnails: infos, of: room)
+    }
+
+    /// Thumbnails are camera images of the room. They are written only into the room's own
+    /// candidate-thumbnails/ folder and never logged.
+    private func enqueueThumbnailWrites(_ images: [(UUID, Data)], of room: RoomKey) {
+        guard !images.isEmpty else { return }
+        let previous = saveTask
+        let store = store
+        saveTask = Task {
+            await previous?.value
+            for (candidateID, data) in images {
+                do {
+                    try await store.saveCandidateThumbnail(data, candidateID: candidateID, projectID: room.projectID, roomID: room.roomID)
+                } catch {
+                    AppLog.hvac.error("A candidate thumbnail could not be saved: \(String(describing: error), privacy: .public)")
+                }
+            }
+        }
+    }
+
+    func enqueueThumbnailCleanup(of room: RoomKey, keeping: Set<UUID>) {
+        let previous = saveTask
+        let store = store
+        saveTask = Task {
+            await previous?.value
+            do {
+                try await store.deleteCandidateThumbnails(projectID: room.projectID, roomID: room.roomID, keeping: keeping)
+            } catch {
+                AppLog.hvac.error("Old candidate thumbnails could not be deleted: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     func enqueueDeleteOfSavedCandidates(of room: RoomKey) {
@@ -74,6 +138,7 @@ extension HVACDetectionPipeline {
             await previous?.value
             do {
                 try await store.deleteArtifact(.hvacCandidates, projectID: room.projectID, roomID: room.roomID)
+                try await store.deleteCandidateThumbnails(projectID: room.projectID, roomID: room.roomID, keeping: [])
             } catch {
                 AppLog.hvac.error("hvac-candidates.json of the previous scan could not be deleted: \(String(describing: error), privacy: .public)")
             }
@@ -81,10 +146,10 @@ extension HVACDetectionPipeline {
     }
 
     /// Saves run one after another, so an older list can never overwrite a newer one.
-    private func enqueueSave(_ candidates: [HVACCandidate], of room: RoomKey) {
+    private func enqueueSave(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], of room: RoomKey) {
         let data: Data
         do {
-            data = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: room.roomID, candidates: candidates))
+            data = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: room.roomID, candidates: candidates, thumbnails: thumbnails))
         } catch {
             AppLog.hvac.error("hvac-candidates.json could not be encoded: \(String(describing: error), privacy: .public)")
             return

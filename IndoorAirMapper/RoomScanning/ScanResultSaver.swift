@@ -114,6 +114,8 @@ struct ScanResultSaver: Sendable {
         for kind in Self.scanArtifacts {
             try await store.deleteArtifact(kind, projectID: projectID, roomID: roomID)
         }
+        // Task 18: the candidate thumbnails belong to hvac-candidates.json and go with it.
+        try await store.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: [])
         try await store.deleteGeometry(projectID: projectID, roomID: roomID)
         let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
         if let reset = ScanRules.roomRecordForNewScan(room, at: date) {

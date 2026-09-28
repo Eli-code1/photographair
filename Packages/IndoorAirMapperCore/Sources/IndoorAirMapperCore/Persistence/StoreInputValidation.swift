@@ -25,6 +25,8 @@ enum StoreInputValidation {
 enum StoreFileNaming {
     static let photosFolder = "photos"
     static let trainingFolder = "training"
+    static let candidateThumbnailsFolder = "candidate-thumbnails"
+    static let candidateThumbnailExtension = "jpg"
     static let trainingPrefix = "candidate-"
     /// Three digits, growing past 999 without truncation.
     static let photoNumberFormat = "%03ld"

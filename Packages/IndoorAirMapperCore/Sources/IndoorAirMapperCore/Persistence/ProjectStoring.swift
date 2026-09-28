@@ -60,6 +60,16 @@ public protocol ProjectStoring: Sendable {
     func fileURL(relativePath: String, projectID: UUID, roomID: UUID) async -> URL?
 
     func saveTrainingSample(image: Data, fileExtension: String, metadata: HVACTrainingSample, projectID: UUID, roomID: UUID) async throws
+
+    /// A JPEG of what the camera saw around an HVAC candidate, in candidate-thumbnails/<uuid>.jpg.
+    /// These are camera images of the room: they stay on the iPad, are never exported, and are
+    /// never logged. Replaces an existing thumbnail of the same candidate.
+    func saveCandidateThumbnail(_ data: Data, candidateID: UUID, projectID: UUID, roomID: UUID) async throws
+    /// Nil if there is none, or the store has no files (the in-memory store).
+    func candidateThumbnailURL(candidateID: UUID, projectID: UUID, roomID: UUID) async -> URL?
+    /// Deletes every candidate thumbnail of the room except those in `keeping`. Touches nothing
+    /// outside candidate-thumbnails/.
+    func deleteCandidateThumbnails(projectID: UUID, roomID: UUID, keeping: Set<UUID>) async throws
     /// Nil for stores with no disk backing.
     func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL?
 }

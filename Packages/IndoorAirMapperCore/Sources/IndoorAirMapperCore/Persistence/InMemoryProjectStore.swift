@@ -21,6 +21,7 @@ public actor InMemoryProjectStore: ProjectStoring {
         var photos: [String: Data] = [:]
         var lastPhotoNumber = 0
         var trainingSamples: [TrainingEntry] = []
+        var candidateThumbnails: [UUID: Data] = [:]
     }
 
     private let now: @Sendable () -> Date
@@ -212,6 +213,25 @@ public actor InMemoryProjectStore: ProjectStoring {
 
     public func fileURL(relativePath: String, projectID: UUID, roomID: UUID) async -> URL? {
         nil
+    }
+
+    public func saveCandidateThumbnail(_ data: Data, candidateID: UUID, projectID: UUID, roomID: UUID) async throws {
+        try updateRoom(projectID: projectID, roomID: roomID) { $0.candidateThumbnails[candidateID] = data }
+    }
+
+    /// Like `artifactURL`, nil: this store has no files. Tests read the bytes with `candidateThumbnailData`.
+    public func candidateThumbnailURL(candidateID: UUID, projectID: UUID, roomID: UUID) async -> URL? {
+        nil
+    }
+
+    public func deleteCandidateThumbnails(projectID: UUID, roomID: UUID, keeping: Set<UUID>) async throws {
+        try updateRoom(projectID: projectID, roomID: roomID) { state in
+            state.candidateThumbnails = state.candidateThumbnails.filter { keeping.contains($0.key) }
+        }
+    }
+
+    func candidateThumbnailData(candidateID: UUID, projectID: UUID, roomID: UUID) -> Data? {
+        try? existingRoom(projectID: projectID, roomID: roomID).candidateThumbnails[candidateID]
     }
 
     public func saveTrainingSample(image: Data, fileExtension: String, metadata: HVACTrainingSample, projectID: UUID, roomID: UUID) async throws {

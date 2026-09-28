@@ -1,35 +1,57 @@
 import Foundation
 import simd
 
-/// Keeps the most recent image crop of each tracked candidate, for the opt-in training data
-/// (spec §44). At most one crop per candidate is ever held (spec §150), and a crop whose candidate
-/// is gone is dropped. Only used while `FeatureFlags.hvacTrainingDataCapture` is on.
+/// Keeps one small image per tracked candidate: the most recent crop for the opt-in training data
+/// (spec §44, `store`), or the best thumbnail for the review screen (`storeBest`). At most one per
+/// candidate is ever held (spec §150), and the image of a candidate that is gone is dropped.
 public struct HVACCandidateCropCache<Crop: Sendable>: Sendable {
-    private var crops: [UUID: Crop] = [:]
+    private struct Entry: Sendable {
+        var crop: Crop
+        var quality: Float
+    }
+
+    private var crops: [UUID: Entry] = [:]
 
     public init() {}
 
     public var count: Int { crops.count }
+    public var candidateIDs: Set<UUID> { Set(crops.keys) }
+    public var entries: [(id: UUID, crop: Crop)] { crops.map { ($0.key, $0.value.crop) } }
 
     /// The tracker does not say which candidate absorbed an observation, so the crop goes to the
     /// candidate nearest to the observation's center within the tracker's merge distance. A crop
     /// with no such candidate (for example an observation near a rejected spot) is not kept.
     public mutating func store(_ crop: Crop, observationCenter: SIMD3<Float>, candidates: [HVACCandidate]) {
-        let nearest = candidates
-            .map { (id: $0.id, distance: simd_distance($0.center.simd, observationCenter)) }
-            .filter { $0.distance.isFinite && $0.distance <= HVACDetectionConstants.mergeDistanceMeters }
-            .min { $0.distance < $1.distance }
-        guard let nearest else { return }
-        crops[nearest.id] = crop
+        guard let id = Self.owner(of: observationCenter, in: candidates) else { return }
+        crops[id] = Entry(crop: crop, quality: 0)
+    }
+
+    /// Keeps `crop` only when its candidate has none yet or has one of lower `quality` (Vision confidence).
+    public mutating func storeBest(_ crop: Crop, quality: Float, observationCenter: SIMD3<Float>, candidates: [HVACCandidate]) {
+        guard quality.isFinite, let id = Self.owner(of: observationCenter, in: candidates) else { return }
+        if let existing = crops[id], existing.quality >= quality { return }
+        crops[id] = Entry(crop: crop, quality: quality)
     }
 
     public func crop(for candidateID: UUID) -> Crop? {
-        crops[candidateID]
+        crops[candidateID]?.crop
+    }
+
+    public func quality(for candidateID: UUID) -> Float? {
+        crops[candidateID]?.quality
     }
 
     @discardableResult
     public mutating func removeCrop(for candidateID: UUID) -> Crop? {
-        crops.removeValue(forKey: candidateID)
+        crops.removeValue(forKey: candidateID)?.crop
+    }
+
+    private static func owner(of observationCenter: SIMD3<Float>, in candidates: [HVACCandidate]) -> UUID? {
+        candidates
+            .map { (id: $0.id, distance: simd_distance($0.center.simd, observationCenter)) }
+            .filter { $0.distance.isFinite && $0.distance <= HVACDetectionConstants.mergeDistanceMeters }
+            .min { $0.distance < $1.distance }?
+            .id
     }
 
     public mutating func retainOnly(candidateIDs: Set<UUID>) {

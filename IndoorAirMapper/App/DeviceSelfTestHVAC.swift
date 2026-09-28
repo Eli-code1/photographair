@@ -59,7 +59,10 @@ extension DeviceSelfTest {
         }
         emit("hvac detectionOffMainThread=\(stats.detectionsOnMainThread == 0) "
             + "detectionMs mean=\(Self.format(stats.detectionMilliseconds.mean)) max=\(Self.format(stats.detectionMilliseconds.maximum)) "
-            + "raycastMsPerFrame mean=\(Self.format(stats.raycastMilliseconds.mean)) max=\(Self.format(stats.raycastMilliseconds.maximum))")
+            + "raycastMsPerFrame mean=\(Self.format(stats.raycastMilliseconds.mean)) max=\(Self.format(stats.raycastMilliseconds.maximum)) "
+            + "thumbnailMsPerFrame mean=\(Self.format(stats.thumbnailMilliseconds.mean)) max=\(Self.format(stats.thumbnailMilliseconds.maximum))")
+        emit("hvac thumbnailsInMemory count=\(pipeline.thumbnails.count) totalKB=\(String(format: "%.1f", Double(pipeline.thumbnailMemoryBytes) / 1024)) "
+            + "trackedCandidates=\(pipeline.memory[roomID]?.tracker.candidates.count ?? 0)")
         emit("hvac cornerMappingCheck count=\(stats.centerCheckMeters.count) "
             + "centerDistanceM mean=\(Self.format(stats.centerCheckMeters.mean, digits: 3)) max=\(Self.format(stats.centerCheckMeters.maximum, digits: 3)) "
             + "within\(Int(HVACPipelineStats.centerCheckToleranceMeters * 100))cm=\(stats.centerChecksWithinTolerance) "
@@ -85,6 +88,13 @@ extension DeviceSelfTest {
                 emit("hvac savedCandidate center=\(SelfTestText.describe(candidate.center.simd)) normal=\(SelfTestText.describe(candidate.normal.simd)) "
                     + "size=\(Self.format(Double(candidate.widthMeters)))x\(Self.format(Double(candidate.heightMeters))) observations=\(candidate.observationCount) "
                     + "spread=\(Self.format(Double(candidate.positionSpreadMeters), digits: 3)) grille=\(Self.format(candidate.meanGrilleScore))")
+                // Numbers only: a thumbnail is a camera image of the room and is never printed.
+                let file = await store.candidateThumbnailURL(candidateID: candidate.id, projectID: projectID, roomID: roomID)
+                let bytes = file.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+                let info = document.thumbnail(for: candidate.id)
+                emit("hvac savedThumbnail fileExists=\(file != nil) bytes=\(bytes.map(String.init) ?? "none") "
+                    + "pixels=\(info.map { "\($0.pixelWidth)x\($0.pixelHeight)" } ?? "none") orientation=\(info?.orientation.rawValue ?? "none") "
+                    + "confidence=\(info.map { String(format: "%.2f", $0.visionConfidence) } ?? "none")")
             }
         } catch {
             emit("hvac savedFile present=true readable=false reason=\(SelfTestText.oneLine(String(describing: error)))")

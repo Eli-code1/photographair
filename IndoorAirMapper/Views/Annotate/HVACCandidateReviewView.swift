@@ -16,7 +16,9 @@ struct HVACCandidateReviewView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var model: HVACCandidateReviewModel?
-    @State private var confirmingRow: HVACCandidateRow?
+    @State private var confirmTarget: HVACCandidateConfirmTarget?
+    @State private var enlargedPicture: HVACCandidatePicture?
+    @State private var roomTarget: HVACCandidateRoomTarget?
     @State private var showsLessLikely = false
     @State private var showsManualNote = false
 
@@ -48,15 +50,23 @@ struct HVACCandidateReviewView: View {
                 model = newModel
                 await newModel.load()
             }
-            .sheet(item: $confirmingRow, onDismiss: { model?.errorMessage = nil }) { row in
-                HVACCandidateConfirmSheet(row: row, isSaving: model?.savingCandidateID != nil, errorMessage: model?.errorMessage) { type, pattern in
-                    model?.errorMessage = nil
+            // Every sheet reads only the item it was given, never optional state of this view,
+            // which can be cleared while the sheet is still on screen (lesson of 2026-09-27).
+            .sheet(item: $confirmTarget, onDismiss: { model?.errorMessage = nil }) { target in
+                HVACCandidateConfirmSheet(row: target.row, isSaving: target.review.savingCandidateID != nil, errorMessage: target.review.errorMessage) { type, pattern in
+                    target.review.errorMessage = nil
                     Task {
-                        if await model?.confirm(row, type: type, dischargePattern: pattern) == true {
-                            confirmingRow = nil
+                        if await target.review.confirm(target.row, type: type, dischargePattern: pattern) {
+                            confirmTarget = nil
                         }
                     }
                 }
+            }
+            .sheet(item: $enlargedPicture) { picture in
+                HVACCandidatePictureSheet(picture: picture)
+            }
+            .fullScreenCover(item: $roomTarget, onDismiss: { model?.errorMessage = nil }) { target in
+                HVACCandidateRoomView(target: target)
             }
             .alert(HVACCandidateText.manualNoteTitle, isPresented: $showsManualNote) {
                 Button("OK") { dismiss() }
@@ -130,7 +140,7 @@ struct HVACCandidateReviewView: View {
         if !model.list.likely.isEmpty {
             Section {
                 ForEach(model.list.likely) { row in
-                    HVACCandidateRowView(row: row, model: model, onConfirm: { confirmingRow = row })
+                    rowView(row, model)
                 }
             }
         }
@@ -138,7 +148,7 @@ struct HVACCandidateReviewView: View {
             Section {
                 DisclosureGroup(isExpanded: $showsLessLikely) {
                     ForEach(model.list.lessLikely) { row in
-                        HVACCandidateRowView(row: row, model: model, onConfirm: { confirmingRow = row })
+                        rowView(row, model)
                     }
                 } label: {
                     Text("\(HVACCandidateText.lessLikelySection) (\(model.list.lessLikely.count))")
@@ -146,6 +156,17 @@ struct HVACCandidateReviewView: View {
                 .accessibilityIdentifier("hvacReview.lessLikely")
             }
         }
+    }
+
+    private func rowView(_ row: HVACCandidateRow, _ model: HVACCandidateReviewModel) -> some View {
+        HVACCandidateRowView(
+            row: row,
+            model: model,
+            picture: model.pictures[row.id],
+            onConfirm: { confirmTarget = HVACCandidateConfirmTarget(row: row, review: model) },
+            onShowPicture: { enlargedPicture = $0 },
+            onShowInRoom: { roomTarget = HVACCandidateRoomTarget(candidateID: row.id, review: model) }
+        )
     }
 
     private func addManually() {
@@ -160,36 +181,73 @@ struct HVACCandidateReviewView: View {
     /// would sit behind the sheet and never appear.
     private var errorBinding: Binding<Bool> {
         Binding(
-            get: { model?.errorMessage != nil && confirmingRow == nil },
+            get: { model?.errorMessage != nil && confirmTarget == nil && roomTarget == nil },
             set: { if !$0 { model?.errorMessage = nil } }
         )
     }
 }
 
-/// One candidate: where, how big, how likely, and the two decisions (spec §34).
+/// One candidate: its picture and number, where, how big, how likely, and the decisions (spec §34, Task 18).
 private struct HVACCandidateRowView: View {
+    static let thumbnailWidth: CGFloat = 120
+
     let row: HVACCandidateRow
     let model: HVACCandidateReviewModel
+    let picture: HVACCandidatePicture?
     let onConfirm: () -> Void
+    let onShowPicture: (HVACCandidatePicture) -> Void
+    let onShowInRoom: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(row.contextText).font(.headline)
-            Text(row.sizeText)
-            Text(row.confidenceText).foregroundStyle(.secondary)
-            HStack {
-                Button("Confirm", action: onConfirm)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
-                    .accessibilityIdentifier("hvacReview.confirm.\(row.id.uuidString)")
-                Button("Reject", role: .destructive) {
-                    Task { await model.reject(row) }
+        HStack(alignment: .top, spacing: 12) {
+            ZStack(alignment: .topLeading) {
+                if let picture {
+                    Button { onShowPicture(picture) } label: {
+                        HVACCandidatePictureView(picture: picture, width: Self.thumbnailWidth)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("hvacReview.picture.\(row.number)")
+                } else {
+                    HVACCandidatePicturePlaceholder(width: Self.thumbnailWidth)
                 }
-                .buttonStyle(.bordered)
-                .disabled(model.savingCandidateID != nil)
-                .accessibilityIdentifier("hvacReview.reject.\(row.id.uuidString)")
+                Text("\(row.number)")
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(.black)
+                    .frame(minWidth: 26, minHeight: 26)
+                    .background(Circle().fill(Color.yellow))
+                    .padding(4)
+                    .accessibilityLabel(HVACCandidateText.candidateTitle(row.number))
+                    .accessibilityIdentifier("hvacReview.number.\(row.number)")
             }
-            .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(row.contextText).font(.headline)
+                if let height = row.heightText {
+                    Text(height)
+                }
+                Text(row.sizeText)
+                Text(row.confidenceText).foregroundStyle(.secondary)
+                if let note = row.note {
+                    Label(note, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                HStack {
+                    Button("Confirm", action: onConfirm)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
+                        .accessibilityIdentifier("hvacReview.confirm.\(row.id.uuidString)")
+                    Button("Reject", role: .destructive) {
+                        Task { await model.reject(row) }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(model.savingCandidateID != nil)
+                    .accessibilityIdentifier("hvacReview.reject.\(row.id.uuidString)")
+                    Button(HVACCandidateText.showInRoom, systemImage: "cube", action: onShowInRoom)
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("hvacReview.showInRoom.\(row.number)")
+                }
+                .padding(.top, 4)
+            }
         }
         .padding(.vertical, 4)
     }

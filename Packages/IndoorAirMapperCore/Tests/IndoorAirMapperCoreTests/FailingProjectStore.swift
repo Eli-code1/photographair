@@ -118,4 +118,14 @@ actor FailingProjectStore: ProjectStoring {
     func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL? {
         await wrapped.roomDirectoryURL(projectID: projectID, roomID: roomID)
     }
+
+    func saveCandidateThumbnail(_ data: Data, candidateID: UUID, projectID: UUID, roomID: UUID) async throws {
+        try await wrapped.saveCandidateThumbnail(data, candidateID: candidateID, projectID: projectID, roomID: roomID)
+    }
+    func candidateThumbnailURL(candidateID: UUID, projectID: UUID, roomID: UUID) async -> URL? {
+        await wrapped.candidateThumbnailURL(candidateID: candidateID, projectID: projectID, roomID: roomID)
+    }
+    func deleteCandidateThumbnails(projectID: UUID, roomID: UUID, keeping: Set<UUID>) async throws {
+        try await wrapped.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: keeping)
+    }
 }

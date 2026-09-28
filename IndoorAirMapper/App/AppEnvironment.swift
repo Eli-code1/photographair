@@ -162,6 +162,13 @@ enum LaunchArgument {
                 storageWarning: diskUnavailableMessage
             )
         }
+        // MARK: - Task 18 additions
+        // A temporary on-disk store for UI tests that need files (candidate thumbnails), and for
+        // opening a copied project folder in the simulator (`-importProjectFolder <path>`).
+        if let store = HVACCandidateDebugStore.temporaryStore(for: arguments) {
+            return AppEnvironment(projectStore: store, featureFlags: .defaults, isLiDARSupported: DeviceCapability.isLiDARSupported)
+        }
+        // MARK: - End Task 18 additions
         #endif
         guard arguments.contains(LaunchArgument.uiTestingInMemoryStore) else { return live() }
         return AppEnvironment(
