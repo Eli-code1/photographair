@@ -124,8 +124,8 @@ struct ScanCompleteView: View {
                     button(for: action)
                 }
             }
-            if frameIsLost, offersTryAgain {
-                Text(ScanRules.scanAgainReplacesNote)
+            if frameIsLost {
+                Text(ScanRules.scanAgainNote(canCheckPosition: offersTryAgain))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("scan.scanAgainNote")

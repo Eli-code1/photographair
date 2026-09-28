@@ -19,11 +19,16 @@ public enum CameraLiveness {
     /// really runs. A judgment, not a measurement.
     public static let startGraceSeconds: TimeInterval = 3.0
 
+    /// The age is the difference of two clocks that are read at different moments, so a frame
+    /// can seem a little younger than nothing. More than this means the clocks do not agree,
+    /// and then the age says nothing: the frame does not count as live.
+    public static let largestSecondsAheadOfTheClock: TimeInterval = 0.5
+
     /// Whether the newest frame may be read as what the camera sees now. Everything that reads
     /// a frame for tracking, for a raycast, or for a pose asks this first.
     public static func isLive(newestFrameAgeSeconds: TimeInterval?) -> Bool {
         guard let age = newestFrameAgeSeconds, age.isFinite else { return false }
-        return age <= stoppedAfterSeconds
+        return age <= stoppedAfterSeconds && age >= -largestSecondsAheadOfTheClock
     }
 
     /// A frame that was captured after the session was last run.

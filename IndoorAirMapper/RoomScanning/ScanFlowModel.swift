@@ -367,13 +367,19 @@ final class ScanFlowModel {
     /// and while tracking is not lost.
     func isFinishAllowed(at date: Date) -> Bool {
         guard phase == .capturing, captureStartedAt != nil else { return false }
-        return ScanCaptureAdvice.isFinishAllowed(with: captureProblems(at: date))
+        return ScanCaptureAdvice.isFinishAllowed(
+            with: captureProblems(at: date),
+            troubleSeconds: captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
+        )
     }
 
     /// What "Finish Room" still needs: "Keep scanning: 8 s", and what has not been seen yet.
     func finishHint(at date: Date) -> String? {
         guard phase == .capturing, captureStartedAt != nil else { return nil }
-        return ScanCaptureAdvice.finishHint(for: captureProblems(at: date))
+        return ScanCaptureAdvice.finishHint(
+            for: captureProblems(at: date),
+            troubleSeconds: captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
+        )
     }
 
     /// `ignoringMinimumDuration` exists for the device self test, which measures short scans on purpose.

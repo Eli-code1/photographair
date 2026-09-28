@@ -27,6 +27,11 @@ public enum ScanCaptureAdvice {
     /// everything is missing.
     public static let coverageGraceSeconds: TimeInterval = 8
 
+    /// "Finish Room" is locked at most this long for a place that stays lost. Afterwards
+    /// finishing is allowed, and the check of the scan decides. Otherwise Cancel would be
+    /// the only way out, and Cancel throws the capture away.
+    public static let longestFinishLockSeconds: TimeInterval = 10
+
     /// The problems of the capture, the most urgent first.
     public static func problems(
         tracking: TrackingCondition,
@@ -94,12 +99,15 @@ public enum ScanCaptureAdvice {
     }
 
     /// Whether "Finish Room" is enabled. What is missing does not lock it: a room can have no
-    /// floor in sight. The hint says what finishing without it means.
-    public static func isFinishAllowed(with problems: [ScanCaptureProblem]) -> Bool {
+    /// floor in sight. The hint says what finishing without it means. `troubleSeconds` is for
+    /// how long the iPad has not known its place.
+    public static func isFinishAllowed(with problems: [ScanCaptureProblem], troubleSeconds: TimeInterval = 0) -> Bool {
         !problems.contains { problem in
             switch problem {
-            case .tooShort, .positionLost, .startingUp:
+            case .tooShort:
                 return true
+            case .positionLost, .startingUp:
+                return troubleSeconds <= longestFinishLockSeconds
             case .movingTooFast, .tooLittleDetail, .wallsMissing, .secondWallDirectionMissing, .floorMissing:
                 return false
             }
@@ -107,15 +115,20 @@ public enum ScanCaptureAdvice {
     }
 
     /// What "Finish Room" still needs, shown next to the button. Nil when nothing is missing.
-    public static func finishHint(for problems: [ScanCaptureProblem]) -> String? {
+    public static func finishHint(for problems: [ScanCaptureProblem], troubleSeconds: TimeInterval = 0) -> String? {
         var missing: [String] = []
         var keepScanning: String?
+        let lockIsOver = troubleSeconds > longestFinishLockSeconds
         for problem in problems {
             switch problem {
-            case .positionLost:
+            case .positionLost where !lockIsOver:
                 return "Wait until the iPad has found its place again before you finish."
-            case .startingUp:
+            case .startingUp where !lockIsOver:
                 return "Wait until the iPad is ready before you finish."
+            case .positionLost, .startingUp:
+                if !problems.contains(where: { if case .tooShort = $0 { return true } else { return false } }) {
+                    return "The iPad has not found its place again. You can finish: the app checks the scan afterwards."
+                }
             case .tooShort(let secondsLeft):
                 keepScanning = "Keep scanning: \(secondsLeft) s"
             case .wallsMissing:
@@ -167,6 +180,11 @@ public extension ScanRules {
         + "Tap Check Position and look around slowly at the walls and the floor."
 
     static let scanAgainReplacesNote = "Scan Again replaces this scan. Use it only when Check Position does not help."
+
+    /// Shown under the buttons whenever the position is not confirmed and Scan Again is offered.
+    static func scanAgainNote(canCheckPosition: Bool) -> String {
+        canCheckPosition ? scanAgainReplacesNote : "Scan Again replaces this scan."
+    }
 
     /// While the position of the iPad is not confirmed, checking it is the first offer and
     /// scanning again the last: the scan itself is saved and may be fine.

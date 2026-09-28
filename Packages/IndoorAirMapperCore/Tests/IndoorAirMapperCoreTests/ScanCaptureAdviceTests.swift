@@ -235,3 +235,30 @@ final class ScanCaptureAdviceTests: XCTestCase {
         )
     }
 }
+
+extension ScanCaptureAdviceTests {
+    func testFinishRoomIsNotLockedForEver() {
+        // A place that stays lost would leave Cancel as the only way out, and Cancel throws
+        // the capture away. After a while finishing is allowed, and the check decides.
+        let limit = ScanCaptureAdvice.longestFinishLockSeconds
+        XCTAssertEqual(limit, 10)
+        XCTAssertFalse(ScanCaptureAdvice.isFinishAllowed(with: [.positionLost], troubleSeconds: limit))
+        XCTAssertTrue(ScanCaptureAdvice.isFinishAllowed(with: [.positionLost], troubleSeconds: limit + 0.1))
+        XCTAssertTrue(ScanCaptureAdvice.isFinishAllowed(with: [.startingUp], troubleSeconds: limit + 0.1))
+        // The minimum time of a capture is not touched by that.
+        XCTAssertFalse(ScanCaptureAdvice.isFinishAllowed(with: [.positionLost, .tooShort(secondsLeft: 2)], troubleSeconds: limit + 5))
+        XCTAssertEqual(
+            ScanCaptureAdvice.finishHint(for: [.positionLost], troubleSeconds: limit + 0.1),
+            "The iPad has not found its place again. You can finish: the app checks the scan afterwards."
+        )
+        XCTAssertEqual(
+            ScanCaptureAdvice.finishHint(for: [.positionLost], troubleSeconds: 3),
+            "Wait until the iPad has found its place again before you finish."
+        )
+    }
+
+    func testTheNoteAboutScanAgainWhenThePositionCanNoLongerBeChecked() {
+        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: true), ScanRules.scanAgainReplacesNote)
+        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Scan Again replaces this scan.")
+    }
+}

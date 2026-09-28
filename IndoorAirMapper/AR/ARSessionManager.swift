@@ -114,8 +114,10 @@ final class ARSessionManager {
         observeAppLifecycle()
     }
 
+    /// The same as `currentFrameWhileRunning`: nil while the camera delivers no frames. The
+    /// name is kept for code that was written before the newest frame had to be checked.
     var currentFrame: ARFrame? {
-        session.currentFrame
+        currentFrameWhileRunning
     }
 
     // MARK: - Is the frame verified
@@ -144,11 +146,14 @@ final class ARSessionManager {
     /// Which frame the session is in: the room, the scan, and the verification of the frame
     /// (`FrameGenerationState`). A position that waits in a form keeps the token of the moment
     /// it was found (`frameGeneration.token(for:)`) and is compared again when it is stored.
-    /// Read-only. It is brought up to date on every change of the state of the frame, on every
-    /// pass of the monitor, and at the moment it is read.
+    /// Read-only, and reading changes nothing. The stored state is brought up to date on every
+    /// change of the state of the frame and on every pass of the monitor. What is returned is
+    /// that state as it would be after one more look at the session, so it is current at the
+    /// moment it is read.
     var frameGeneration: FrameGenerationState {
-        observeFrameGeneration()
-        return frameGenerationState
+        var current = frameGenerationState
+        current.observe(roomID: activeRoomID, scanGeneration: scanGeneration, isFrameVerified: isFrameVerified)
+        return current
     }
 
     private func observeFrameGeneration() {
