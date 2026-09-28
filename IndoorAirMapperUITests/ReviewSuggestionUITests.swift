@@ -182,6 +182,15 @@ final class ReviewSuggestionUITests: XCTestCase {
         XCTAssertTrue(first.label.hasPrefix("Best spot") || first.label.hasPrefix("Best available spot"), first.label)
         XCTAssertGreaterThan(first.label.count, "Best available spot".count + 10, "The row has the sentence: \(first.label)")
         XCTAssertTrue(element("review.suggestion.plate.0", in: app).waitForExistence(timeout: 5), "The ghost's plate")
+        // Each plate stands straight above its own spot.
+        for index in 0..<3 {
+            let plate = element("review.suggestion.plate.\(index)", in: app)
+            let spot = element("review.suggestion.spot.\(index)", in: app)
+            guard plate.exists, spot.exists else { continue }
+            XCTAssertEqual(plate.frame.midX, spot.frame.midX, accuracy: 2, "Plate \(index) is over its spot")
+            XCTAssertLessThan(plate.frame.midY, spot.frame.midY)
+            XCTAssertLessThan(spot.frame.midY - plate.frame.midY, 80)
+        }
         // A symbol name the OS does not have draws nothing and leaves a button looking broken.
         let symbols = element("review.suggestion.symbolCheck", in: app)
         XCTAssertTrue(symbols.waitForExistence(timeout: 5))
