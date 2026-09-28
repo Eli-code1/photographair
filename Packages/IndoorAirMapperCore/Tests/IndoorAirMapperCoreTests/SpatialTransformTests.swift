@@ -62,7 +62,10 @@ final class SpatialTransformTests: XCTestCase {
     func testDecodingWrongElementCountThrowsDecodingError() {
         let json = Data(#"{"matrix":[1,2,3]}"#.utf8)
         XCTAssertThrowsError(try JSONCoding.decoder().decode(SpatialTransform.self, from: json)) { error in
-            XCTAssertTrue(error is DecodingError, "got \(error)")
+            guard case DecodingError.dataCorrupted(let context) = error else {
+                return XCTFail("got \(error)")
+            }
+            XCTAssertEqual(context.codingPath.map(\.stringValue), ["matrix"])
         }
     }
 
