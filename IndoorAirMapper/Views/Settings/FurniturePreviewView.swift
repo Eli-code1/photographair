@@ -35,7 +35,6 @@ struct FurniturePreviewView: View {
             }
             Text(timing).font(.footnote.monospacedDigit()).accessibilityIdentifier("furniturePreview.timing")
             FurnitureStage(selection: selection, yaw: yaw)
-                .id(selection)
                 .background(Color(white: 0.94))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .gesture(DragGesture().onChanged { value in yaw = -.pi / 6 + Float(value.translation.width) * 0.01 })
@@ -78,18 +77,21 @@ struct FurniturePreviewView: View {
     }
 }
 
+/// One RealityView for the whole screen; a new selection rebuilds the turntable's children in
+/// place, because swapping in a fresh RealityView left it blank on the simulator.
 private struct FurnitureStage: View {
     let selection: String
     let yaw: Float
 
+    private static let cameraName = "furnitureCamera"
+    private static let turntableName = "turntable"
+
     var body: some View {
         RealityView { content in
             content.camera = .virtual
-            let objects = FurniturePreviewView.objects(for: selection)
-            let extent = selection == FurniturePreviewView.allName ? Float(16) : max((objects.first?.size.max() ?? 1) * 2.6, 1.2)
             let camera = PerspectiveCamera()
+            camera.name = Self.cameraName
             camera.camera.fieldOfViewInDegrees = 40
-            camera.look(at: SIMD3<Float>(0, 0.3, 0), from: SIMD3<Float>(0, extent * 0.55, extent * 0.85), relativeTo: nil)
             content.add(camera)
             for (from, intensity) in [(SIMD3<Float>(2, 5, 4), Float(2600)), (SIMD3<Float>(-3, 2, 1), 1200)] {
                 let light = DirectionalLight()
@@ -98,21 +100,38 @@ private struct FurnitureStage: View {
                 content.add(light)
             }
             let turntable = Entity()
-            turntable.name = "turntable"
-            for object in objects {
-                let holder = Entity()
-                holder.position = object.position + SIMD3(0, object.size.y / 2, 0)
-                holder.addChild(FurnitureRenderer.entity(for: FurnitureDesigner.model(category: object.category, size: object.size, attributes: object.attributes)))
-                let label = ObjectIconRenderer.iconLabel(RoomObjectPresentation.forCategory(object.category), textHeight: selection == FurniturePreviewView.allName ? 0.18 : 0.06)
-                label.position = SIMD3(0, object.size.y / 2 + (selection == FurniturePreviewView.allName ? 0.3 : 0.12), 0)
-                holder.addChild(label)
-                turntable.addChild(holder)
-            }
-            turntable.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+            turntable.name = Self.turntableName
             content.add(turntable)
         } update: { content in
-            content.entities.first { $0.name == "turntable" }?.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+            guard let turntable = content.entities.first(where: { $0.name == Self.turntableName }) else { return }
+            if turntable.children.first?.name != "selection.\(selection)" {
+                turntable.children.removeAll()
+                let built = Self.build(selection)
+                turntable.addChild(built.entity)
+                content.entities.first { $0.name == Self.cameraName }?
+                    .look(at: SIMD3<Float>(0, 0.3, 0), from: SIMD3<Float>(0, built.extent * 0.55, built.extent * 0.85), relativeTo: nil)
+            }
+            turntable.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
         }
+    }
+
+    private static func build(_ selection: String) -> (entity: Entity, extent: Float) {
+        let isAll = selection == FurniturePreviewView.allName
+        let objects = FurniturePreviewView.objects(for: selection)
+        let group = Entity()
+        group.name = "selection.\(selection)"
+        for object in objects {
+            let holder = Entity()
+            holder.position = object.position + SIMD3(0, object.size.y / 2, 0)
+            holder.addChild(FurnitureRenderer.entity(for: FurnitureDesigner.model(category: object.category, size: object.size, attributes: object.attributes)))
+            let label = ObjectIconRenderer.iconLabel(RoomObjectPresentation.forCategory(object.category), textHeight: isAll ? 0.18 : 0.06)
+            label.position = SIMD3(0, object.size.y / 2 + (isAll ? 0.3 : 0.12), 0)
+            label.components.set(BillboardComponent())
+            holder.addChild(label)
+            group.addChild(holder)
+        }
+        let extent = isAll ? Float(16) : max((objects.first?.size.max() ?? 1) * 2.6, 1.2)
+        return (group, extent)
     }
 }
 #endif
