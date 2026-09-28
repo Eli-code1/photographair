@@ -106,6 +106,8 @@ private struct ReviewPlacementBanner: View {
                     .disabled(session.placement == nil || session.isSaving)
                     .accessibilityIdentifier("review.place.confirm")
             }
+            // At least 44 points high, like every control while placing.
+            .controlSize(.large)
         }
         .padding(12)
         .frame(maxWidth: 360, alignment: .leading)
@@ -170,10 +172,11 @@ private struct ReviewHorizontalNudgeControls: View {
     let model: RoomReviewModel
 
     var body: some View {
-        VStack(spacing: 4) {
+        // No spacing: each arrow's touch area is 44 points, larger than the arrow it holds.
+        VStack(spacing: 0) {
             Text("Nudge 1 cm").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             NudgeHoldButton(model: model, direction: .away, systemImage: "arrow.up", label: "Away", accelerates: false, size: 34)
-            HStack(spacing: 4) {
+            HStack(spacing: 0) {
                 NudgeHoldButton(model: model, direction: .left, systemImage: "arrow.left", label: "Left", accelerates: false, size: 34)
                 NudgeHoldButton(model: model, direction: .right, systemImage: "arrow.right", label: "Right", accelerates: false, size: 34)
             }
@@ -198,6 +201,8 @@ private struct NudgeHoldButton: View {
     let size: CGFloat
 
     @State private var repeatTask: Task<Void, Never>?
+    /// Apple's smallest comfortable touch target. A smaller arrow keeps its look inside it.
+    private static let minimumTouchSize: CGFloat = 44
 
     private var isEnabled: Bool { model.canNudgePlacement(direction) }
 
@@ -207,6 +212,7 @@ private struct NudgeHoldButton: View {
             .frame(width: size, height: size)
             .background(isEnabled ? Color.accentColor.opacity(repeatTask == nil ? 0.15 : 0.35) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
+            .frame(width: max(size, Self.minimumTouchSize), height: max(size, Self.minimumTouchSize))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)

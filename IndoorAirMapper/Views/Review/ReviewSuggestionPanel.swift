@@ -178,6 +178,7 @@ struct ReviewSuggestSpotButton: View {
         if model.suggestionState == nil, case .sampler(let type) = model.placementSession?.goal {
             Button("Suggest a Spot", systemImage: ReviewSuggestionSymbols.suggest) { model.suggestSpot(samplerType: type) }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
                 .disabled(!model.canSuggestSpot)
                 .accessibilityIdentifier("review.place.suggest")
         }

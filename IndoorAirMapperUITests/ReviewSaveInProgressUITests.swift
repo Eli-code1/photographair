@@ -98,3 +98,45 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         revealInInspector("Sampler AS-777", in: app)
     }
 }
+
+/// Every button of the placement controls is at least 44 by 44 points.
+@MainActor
+final class ReviewPlacementControlSizeUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    func testEveryPlacementButtonIsAtLeast44Points() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"]
+        app.launch()
+        func element(_ identifier: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        }
+        element("projects.card.Demo Classroom").tap()
+        let room = element("project.viewRoom.Classroom 101")
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        element("room.reviewButton").tap()
+        XCTAssertTrue(element("review.marker.AE-104").waitForExistence(timeout: 10))
+        element("review.add").tap()
+        element("review.add.sampler").tap()
+        app.buttons["AerosolSense"].tap()
+        let probe = element("review.probe.tableTop")
+        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(element("review.place.nudge.up").waitForExistence(timeout: 5))
+
+        var checked = 0
+        for container in ["review.place.banner", "review.place.height", "review.place.nudge"] {
+            let buttons = element(container).descendants(matching: .button).allElementsBoundByIndex
+            for button in buttons where button.exists {
+                XCTAssertGreaterThanOrEqual(button.frame.width, 44, "\(button.identifier) \(button.label) is \(button.frame.size)")
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(button.identifier) \(button.label) is \(button.frame.size)")
+                checked += 1
+            }
+        }
+        XCTAssertGreaterThanOrEqual(checked, 10, "The banner, height, and nudge buttons were found")
+    }
+}
