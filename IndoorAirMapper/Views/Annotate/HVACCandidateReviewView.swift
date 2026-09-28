@@ -12,6 +12,9 @@ struct HVACCandidateReviewView: View {
     let roomID: UUID
     private let editor: AnnotationEditor?
     private let onAddManually: (() -> Void)?
+    /// Set by the live AR screen: the text to show when a confirm must be refused now (the
+    /// frame is not verified). Nil elsewhere, where the stored alignment document decides.
+    private let confirmGate: (@MainActor () -> String?)?
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
@@ -27,11 +30,12 @@ struct HVACCandidateReviewView: View {
     }
 
     /// `editor`: pass the AnnotationEditor of a screen open for the same room at the same time.
-    init(projectID: UUID, roomID: UUID, editor: AnnotationEditor?, onAddManually: (() -> Void)?) {
+    init(projectID: UUID, roomID: UUID, editor: AnnotationEditor?, onAddManually: (() -> Void)?, confirmGate: (@MainActor () -> String?)? = nil) {
         self.projectID = projectID
         self.roomID = roomID
         self.editor = editor
         self.onAddManually = onAddManually
+        self.confirmGate = confirmGate
     }
 
     var body: some View {
@@ -46,7 +50,7 @@ struct HVACCandidateReviewView: View {
             }
             .task {
                 guard model == nil else { return }
-                let newModel = HVACCandidateReviewModel(projectID: projectID, roomID: roomID, environment: environment, editor: editor)
+                let newModel = HVACCandidateReviewModel(projectID: projectID, roomID: roomID, environment: environment, editor: editor, confirmGate: confirmGate)
                 model = newModel
                 await newModel.load()
             }

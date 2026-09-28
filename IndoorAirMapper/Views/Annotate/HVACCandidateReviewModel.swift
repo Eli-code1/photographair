@@ -44,7 +44,13 @@ final class HVACCandidateReviewModel {
     /// Pass the editor of a screen that is open for the same room at the same time (AnnotateView).
     /// Two editors for one room would each keep their own copy of the annotations, and the next
     /// save of one would drop what the other added (spec §94: one editor per open room).
-    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, editor: AnnotationEditor? = nil) {
+    @ObservationIgnored private let confirmGate: (@MainActor () -> String?)?
+
+    /// `confirmGate`: from the live AR screen, refuses a confirm while the iPad's position in the
+    /// room is not verified at that moment. Opened elsewhere it is nil and the stored alignment
+    /// document decides, as the candidate positions were measured during detection.
+    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, editor: AnnotationEditor? = nil, confirmGate: (@MainActor () -> String?)? = nil) {
+        self.confirmGate = confirmGate
         self.projectID = projectID
         self.roomID = roomID
         store = environment.projectStore
@@ -91,6 +97,10 @@ final class HVACCandidateReviewModel {
     /// Returns true when the HVAC feature was saved.
     func confirm(_ row: HVACCandidateRow, type: HVACType, dischargePattern: DischargePattern) async -> Bool {
         guard !confirmIsBlocked, savingCandidateID == nil else { return false }
+        if let refusal = confirmGate?() {
+            errorMessage = refusal
+            return false
+        }
         savingCandidateID = row.id
         defer { savingCandidateID = nil }
         let now = Date()

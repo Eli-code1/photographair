@@ -99,9 +99,9 @@ extension AnnotateModel {
         }
     }
 
-    func relocate(id: UUID, to hit: RaycastHit) async {
+    func relocate(id: UUID, to hit: RaycastHit, token: Int?) async {
         if let sampler = annotations.samplers.first(where: { $0.id == id }) {
-            await performPlacementSave(feedback: .changes(name: name(of: .sampler(sampler)))) {
+            await performPlacementSave(token: token, feedback: .changes(name: name(of: .sampler(sampler)))) {
                 try await self.editor.relocateSampler(id: id, to: hit.transform, surfaceNormal: hit.normal, trackingQuality: hit.trackingQuality, now: Date())
             }
         } else if let hvac = annotations.hvac.first(where: { $0.id == id }) {
@@ -110,7 +110,7 @@ extension AnnotateModel {
                 message = PlacementError.invalidTransform.errorDescription
                 return
             }
-            let saved = await performPlacementSave(feedback: .changes(name: name(of: .hvac(hvac)))) {
+            let saved = await performPlacementSave(token: token, feedback: .changes(name: name(of: .hvac(hvac)))) {
                 try await self.editor.relocateHVAC(
                     id: id, to: relocation.transform, surfaceNormal: relocation.surfaceNormal,
                     trackingQuality: hit.trackingQuality, clearsSize: relocation.clearsSize, now: Date()

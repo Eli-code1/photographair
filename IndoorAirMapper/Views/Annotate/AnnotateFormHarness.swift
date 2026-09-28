@@ -19,10 +19,44 @@ enum AnnotateFormHarness {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
     }
 
-    /// Not a measured position: a fixed point in front of the demo room's origin.
-    static func fakeHit() -> RaycastHit? {
-        guard let transform = try? SpatialTransform(translation: SIMD3<Float>(1.0, 1.1, -1.5)) else { return nil }
-        return RaycastHit(transform: transform, position: transform.position, normal: SIMD3<Float>(0, 1, 0), trackingQuality: .normal)
+}
+
+/// Fake raycasts for the harness: NOT measured positions. Points on a ceiling plane, in turn,
+/// so any three in a row span a vent rectangle and any two differ for a measurement. The real
+/// placement code (`AnnotateModel.place`) receives them exactly as it would a LiDAR hit.
+@MainActor
+final class HarnessRaycaster: Raycasting {
+    private static let points: [SIMD3<Float>] = [
+        SIMD3(1.0, 2.7, -1.5), SIMD3(0.7, 2.7, -1.7), SIMD3(1.3, 2.7, -1.7), SIMD3(1.0, 2.7, -1.3),
+    ]
+    private var next = 0
+    private weak var frameSource: HarnessFrameSource?
+    /// Makes the frame unverified while the next raycast runs, as if the iPad lost its position
+    /// between aiming and storing.
+    var losesFrameOnNextHit = false
+
+    init(frameSource: HarnessFrameSource) {
+        self.frameSource = frameSource
+    }
+
+    func raycast(normalizedImagePoint: CGPoint) -> Result<RaycastHit, PlacementError> {
+        raycastFromScreenCenter()
+    }
+
+    func raycastFromScreenCenter() -> Result<RaycastHit, PlacementError> {
+        let point = Self.points[next % Self.points.count]
+        next += 1
+        if losesFrameOnNextHit {
+            losesFrameOnNextHit = false
+            frameSource?.state = .unverified
+        }
+        // Ceiling hit: the raycast result's local Y is the surface normal, pointing down into the room.
+        var matrix = matrix_identity_float4x4
+        matrix.columns.1 = SIMD4<Float>(0, -1, 0, 0)
+        matrix.columns.2 = SIMD4<Float>(0, 0, -1, 0)
+        matrix.columns.3 = SIMD4<Float>(point, 1)
+        guard let transform = try? SpatialTransform(validating: matrix) else { return .failure(.invalidTransform) }
+        return .success(RaycastHit(transform: transform, position: point, normal: SIMD3<Float>(0, -1, 0), trackingQuality: .normal))
     }
 }
 
@@ -45,10 +79,18 @@ struct AnnotateFormHarnessGate<Content: View>: View {
 final class HarnessFrameSource: AnnotateFrameSource {
     enum State: String { case verified, verifying, unverified, gaveUp }
 
-    var state: State = .verified
+    var state: State = .verified {
+        didSet {
+            if (oldValue == .verified) != (state == .verified) { verifiedChanges += 1 }
+        }
+    }
     private(set) var prepareCalls = 0
+    private(set) var verifiedChanges = 0
 
     func holdsRoom(_ roomID: UUID) -> Bool { true }
+    func isPlacementAllowed(for roomID: UUID) -> Bool { state == .verified }
+    /// The harness has no camera; photos are made with `presentPhoto` and a fake image.
+    func captureFrame(for roomID: UUID) -> AnnotateFrameCapture? { nil }
     func isFrameVerified(for roomID: UUID) -> Bool { state == .verified }
     func verifiedCameraTransform(for roomID: UUID) -> simd_float4x4? {
         state == .verified ? matrix_identity_float4x4 : nil
@@ -71,6 +113,7 @@ final class HarnessFrameSource: AnnotateFrameSource {
 private struct AnnotateFormHarnessView: View {
     @State private var environment = AppEnvironment(projectStore: InMemoryProjectStore(), featureFlags: .defaults, isLiDARSupported: false)
     @State private var frameSource = HarnessFrameSource()
+    @State private var raycaster: HarnessRaycaster?
     @State private var model: AnnotateModel?
     @State private var events: [String] = []
 
@@ -87,7 +130,7 @@ private struct AnnotateFormHarnessView: View {
                     onOpenReview: { events.append("openReview") },
                     showsCamera: false
                 )
-                HarnessControls(model: model, frameSource: frameSource, events: events)
+                HarnessControls(model: model, frameSource: frameSource, raycaster: raycaster, events: events)
             } else {
                 ProgressView()
             }
@@ -95,41 +138,60 @@ private struct AnnotateFormHarnessView: View {
         .environment(environment)
         .task {
             guard model == nil, let bundle = try? await DemoClassroom.install(into: environment.projectStore) else { return }
-            let created = AnnotateModel(projectID: bundle.project.id, roomID: bundle.room.id, environment: environment, frameSource: frameSource)
-            created.debugBypassesPlacementCheck = true
+            let fakeRaycaster = HarnessRaycaster(frameSource: frameSource)
+            raycaster = fakeRaycaster
+            seedCandidates(roomID: bundle.room.id)
+            let created = AnnotateModel(projectID: bundle.project.id, roomID: bundle.room.id, environment: environment, frameSource: frameSource, raycaster: fakeRaycaster)
             await created.prepare()
             model = created
         }
     }
 }
 
+extension AnnotateFormHarnessView {
+    /// The package's demo candidates, moved 1.5 m so they are not hidden by the demo room's
+    /// saved vents, with an "aligned" check, so confirming is decided by the frame alone.
+    fileprivate func seedCandidates(roomID: UUID) {
+        let candidates = HVACCandidatesDocument.demo(roomID: roomID).candidates.map { candidate -> HVACCandidate in
+            var moved = candidate
+            moved.center = CodableVector3(x: candidate.center.x + 1.5, y: candidate.center.y, z: candidate.center.z)
+            return moved
+        }
+        environment.hvacPipeline.memory[roomID] = HVACDetectionPipeline.RoomMemory(tracker: HVACCandidateTracker(), carried: candidates)
+        HVACCandidateSeeder.alignmentDocuments[roomID] = ScanAlignmentDocument(
+            roomID: roomID,
+            checkedAt: Date(),
+            result: ScanAlignmentResult(sampleCount: 20, agreeingCount: 18, ignoredSampleCount: 0, medianDistanceMeters: 0.02, verdict: .aligned)
+        )
+    }
+}
+
 private struct HarnessControls: View {
     let model: AnnotateModel
     let frameSource: HarnessFrameSource
+    let raycaster: HarnessRaycaster?
     let events: [String]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // Each form is reached through the real tools and Place, with a fake hit.
             button("harness.samplerForm", "Sampler Form") {
-                guard let hit = AnnotateFormHarness.fakeHit() else { return }
-                model.pendingSampler = AnnotateModel.PendingSampler(hit: hit)
-                model.sheet = .samplerForm
+                model.choose(.sampler)
+                model.place()
             }
             button("harness.hvacForm", "HVAC Form") {
-                guard let hit = AnnotateFormHarness.fakeHit(), let placement = ManualHVACPlacement.make(position: hit.position, normal: SIMD3<Float>(0, -1, 0)) else { return }
-                model.pendingHVAC = AnnotateModel.PendingHVAC(type: .supply, placement: placement, trackingQuality: .normal)
-                model.sheet = .hvacForm
+                model.chooseHVACType(.supply)
+                model.place()
             }
             button("harness.referencePointForm", "Reference Point Form") {
-                guard let hit = AnnotateFormHarness.fakeHit() else { return }
-                model.pendingReferencePoint = AnnotateModel.PendingReferencePoint(hit: hit)
-                model.sheet = .referencePointForm
+                model.choose(.referencePoint)
+                model.place()
             }
             button("harness.photoForm", "Photo Form") {
-                // The pose goes through the same decision as a real photo.
-                model.pendingPhoto = AnnotateModel.PendingPhoto(photo: EncodedPhoto(data: Data("harness photo".utf8), fileExtension: "jpg"), cameraTransform: model.cameraPoseForPhoto())
-                model.sheet = .photoForm
+                // The pose and its token go through the same decisions as a real photo.
+                model.presentPhoto(EncodedPhoto(data: Data("harness photo".utf8), fileExtension: "jpg"), pose: model.cameraPoseForPhoto(), token: frameSource.positionToken(for: model.roomID))
             }
+            button("harness.losesFrameOnNextHit", "Lose Frame On Next Hit") { raycaster?.losesFrameOnNextHit = true }
             button("harness.editSampler", "Edit Sampler") {
                 model.selectedID = model.annotations.samplers.first?.id
                 model.beginEdit()
@@ -150,12 +212,13 @@ private struct HarnessControls: View {
                 button("harness.frameGaveUp", "Gave Up") { frameSource.state = .gaveUp }
             }
             button("harness.saveSamplerNow", "Save Sampler") {
-                guard let hit = AnnotateFormHarness.fakeHit() else { return }
-                var pending = AnnotateModel.PendingSampler(hit: hit)
-                pending.values.samplerID = "A-01"
-                pending.values.samplerType = "Apollo"
-                model.pendingSampler = pending
-                Task { _ = await model.saveSampler() }
+                model.choose(.sampler)
+                model.place()
+                model.pendingSampler?.values.samplerID = "A-01"
+                model.pendingSampler?.values.samplerType = "Apollo"
+                Task {
+                    if await model.saveSampler() { model.sheet = nil }
+                }
             }
             button("harness.alert", "Alert") { model.message = "Harness message" }
             Text(readout)
@@ -174,6 +237,11 @@ private struct HarnessControls: View {
             + "samplerIDs=\(annotations.samplers.map(\.samplerID).joined(separator: "|")) "
             + "notes=\(annotations.samplers.compactMap(\.notes).joined(separator: "|"))|\(annotations.hvac.compactMap(\.notes).joined(separator: "|")) "
             + "markersShown=\(model.showsMarkers) samplerTool=\(AnnotateToolbarPolicy.isEnabled(.sampler, state: model.toolbarState)) "
+            + "measurements=\(annotations.measurements.count) hvacSized=\(annotations.hvac.filter { $0.widthMeters != nil }.count) "
+            + "firstSamplerX=\(annotations.samplers.first.map { String(format: "%.2f", $0.transform.position.x) } ?? "none") "
+            + "firstHVACX=\(annotations.hvac.first.map { String(format: "%.2f", $0.transform.position.x) } ?? "none") "
+            + "storedPhotoPose=\(annotations.photos.last.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") "
+            + "formRefusal=\(model.formRefusal == nil ? "none" : "shown") alert=\(model.message == nil ? "none" : "shown") "
             + "prepareCalls=\(frameSource.prepareCalls) closeActions=\(model.debugCloseActions?.joined(separator: "|") ?? "notClosed") "
             + "sessionPaused=\(model.debugCloseActions?.contains { $0.lowercased().contains("pause") } ?? false) "
             + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.joined(separator: "|"))"

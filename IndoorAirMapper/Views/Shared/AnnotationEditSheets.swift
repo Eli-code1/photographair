@@ -72,31 +72,40 @@ struct SamplerFieldsSection: View {
     let issues: [SamplerFormIssue]
     let identifierPrefix: String
 
-    private var choice: Binding<SamplerTypeChoice> {
-        Binding(
-            get: { SamplerTypeChoice(samplerType: values.samplerType) },
-            set: { values.samplerType = $0 == .other ? nil : $0.rawValue }
-        )
+    /// The picker and the "Other" text are the user's input and are not derived from
+    /// `values.samplerType` while typing: deriving them trimmed every keystroke ("SASS 3100"
+    /// could not be typed) and flipped the picker when the text read "Apollo". The typed text is
+    /// cleaned and matched to a known type only when saved (`SamplerTypeChoice.storedValue`).
+    @State private var choice: SamplerTypeChoice
+    @State private var otherText: String
+
+    init(values: Binding<SamplerFormValues>, issues: [SamplerFormIssue], identifierPrefix: String) {
+        _values = values
+        self.issues = issues
+        self.identifierPrefix = identifierPrefix
+        let stored = values.wrappedValue.samplerType
+        let initial = SamplerTypeChoice(samplerType: stored)
+        _choice = State(initialValue: initial)
+        _otherText = State(initialValue: initial.otherText(from: stored))
     }
 
-    private var otherType: Binding<String> {
-        Binding(
-            get: { SamplerTypeChoice(samplerType: values.samplerType).otherText(from: values.samplerType) },
-            set: { values.samplerType = SamplerTypeChoice.other.storedType(otherText: $0) }
-        )
+    private func apply() {
+        values.samplerType = choice == .other ? otherText : choice.rawValue
     }
 
     var body: some View {
         Section {
             TextField("Sampler ID", text: $values.samplerID)
                 .accessibilityIdentifier("\(identifierPrefix).samplerID")
-            Picker("Type", selection: choice) {
+            Picker("Type", selection: $choice) {
                 ForEach(SamplerTypeChoice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .accessibilityIdentifier("\(identifierPrefix).type")
-            if choice.wrappedValue == .other {
-                TextField("Sampler type", text: otherType, prompt: Text("Type of sampler"))
+            .onChange(of: choice) { apply() }
+            if choice == .other {
+                TextField("Sampler type", text: $otherText, prompt: Text("Type of sampler"))
                     .accessibilityIdentifier("\(identifierPrefix).otherType")
+                    .onChange(of: otherText) { apply() }
             }
             TextField("Notes", text: $values.notes, axis: .vertical)
                 .lineLimit(2...6)
