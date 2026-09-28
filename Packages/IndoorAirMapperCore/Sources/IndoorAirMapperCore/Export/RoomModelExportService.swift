@@ -68,6 +68,11 @@ public enum RoomModelExportText {
     public static let explanation = "One .usdz file per room, and no data files. "
         + "Each file holds the shape of the room only. Samplers, vents, photos, and notes are in the full export."
 
+    public static let annotatedButtonTitle = "Export 3D Models With Samplers and Vents"
+    public static let annotatedExplanation = "One .usdz file per room, and no data files. "
+        + "Each file holds the room with its samplers, vents, reference points, and measurements at their recorded positions. "
+        + "The room is drawn from the scan as flat walls and boxes. The bodies of samplers are illustrations."
+
     /// "2 room models. No model yet: Hallway, Office"
     public static func summary(fileCount: Int, roomsWithoutModel: [String]) -> String {
         let count = ProjectCardFormatter.counted(fileCount, "room model", "room models")
@@ -149,7 +154,7 @@ public struct RoomModelExportService: RoomModelExporting {
             throw RoomModelExportError.noModels(roomCount: rooms.count)
         }
 
-        let folder = try publish(stagedFolder, named: folderName, failureRoomName: staged[0].room.name)
+        let folder = try RoomModelExportFolder.publish(stagedFolder, named: folderName, into: outputDirectory, failureRoomName: staged[0].room.name)
         AppLog.export.info("Exported \(staged.count, privacy: .public) room models, \(roomsWithoutModel.count, privacy: .public) rooms without a model")
         return RoomModelExportResult(
             folderURL: folder,
@@ -160,9 +165,13 @@ public struct RoomModelExportService: RoomModelExporting {
         )
     }
 
+}
+
+/// The last step of both 3D exports.
+enum RoomModelExportFolder {
     /// Puts the finished folder in place of the one from an earlier export of the same project.
     /// The earlier folder is removed only now, when the new one is complete.
-    private func publish(_ stagedFolder: URL, named folderName: String, failureRoomName: String) throws -> URL {
+    static func publish(_ stagedFolder: URL, named folderName: String, into outputDirectory: URL, failureRoomName: String) throws -> URL {
         let destination = outputDirectory.appendingPathComponent(folderName, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
