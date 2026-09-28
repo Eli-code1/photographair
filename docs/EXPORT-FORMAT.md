@@ -174,7 +174,9 @@ The app asks the user to mark the sampler at its air intake. The export names th
 
 Always present: `id`, `type`, `position`, `transform`, `dischargePattern`, `detectionMethod`, `detectionConfidence`, `userConfirmed`, `referencePhotoPath`, `typeSuggestion`, `createdAt`, `updatedAt`, `provenance`.
 
-Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters` (width times height, when both are there), `surfaceNormal`, `direction`, `notes`.
+Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfaceNormal`, `direction`, `notes`.
+
+`areaSquareMeters` is the width times the height of the vent as recorded, computed by the app. It is absent when a side is not known.
 
 | Key | Values and meaning |
 |---|---|
@@ -287,10 +289,11 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 |---|---|
 | `label` | Always `"Estimated Air Movement"`. |
 | `provenance` | `method` (`"qualitativePotentialField"`), `estimated` (`true`), `measured` (`false`). |
-| `arrows` | One or more per vent (a four-way diffuser has four): `hvacID`, `kind`, `origin`, and `direction` of length 1. |
-| `streamlines` | Pathways: `sourceHVACID`, `points` (a list of `{x, y, z}`), `termination`, and `kind`. |
+| `arrows` | One or more per vent (a four-way diffuser has four): `hvacID`, `kind`, `origin`, and `direction` of length 1. An arrow into a return or exhaust also has `lengthMeters`. |
+| `streamlines` | Pathways: `sourceHVACID`, `points` (a list of `{x, y, z}`), `termination`, and `kind`. Present when the pathway has both parts: `driftStartIndex`. |
 | `gridArrows` | Present only at detail "more": arrows all over the room, each with `origin` and `direction` of length 1. |
 | `ventNotes` | Present when the picture treats a vent in a special way: `hvacID` and `kind`. |
+| `notEstimatedMarks` | Present when the room has a room model: a list of `{x, y, z}`, points on the floor where the estimate has nothing to say. The list can be empty. |
 | `generatedAt` | When the estimate was made. |
 
 | Key | Values |
@@ -299,9 +302,15 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 | `termination` | How a pathway ended: `"reachedSink"`, `"hitWall"`, `"leftRoom"`, `"maximumLength"`, `"stagnated"`. |
 | `kind` of a vent note | `"noPathwayBlocked"`, `"noPathwayOutsideRoom"`, `"noRoomModel"`, `"movedOntoRoomSurface"`, `"insideFurniture"`. |
 
-<!-- TASK 27, NOT MERGED WHEN THIS WAS WRITTEN: a pathway will get a field that says where the "air stream" ends and the "general drift" begins. Add its name, its type, and its meaning here, from the code, after the merge. Do not guess the name. -->
+**Air stream and general drift.** A pathway that leaves a supply has two parts. The air stream is the part inside the throw of the supply, where the air still moves as the supply sent it. General drift is the part after it: the likely way the air moves on toward a return or exhaust. `driftStartIndex` is a whole number, the index into `points` of the point where the air stream ends and general drift begins. The first point has index 0. A pathway without the key is air stream from its first point to its last. How far a real air stream reaches depends on the flow rate, which a scan cannot observe. Where the app puts the change is a choice for the picture, not a measurement.
 
-No file holds a speed, a flow rate, or an air change rate. The arrows all have the same length, so their length says nothing. The whole estimate is a picture from a simple model, not a measurement.
+**The length of an arrow.** `direction` always has length 1 and says nothing about speed. `lengthMeters` is on the arrows into a return or exhaust. It is how long the arrow is drawn, so that it ends just short of the grille. It is never a speed. An arrow without it is drawn at the usual length.
+
+**Not estimated.** `notEstimatedMarks` are points just above the floor, on the grid of the arrows. At such a point the influences of the vents cancel each other, or a large closed piece of furniture hides the place from every supply. The estimate says nothing there. It does not say that the air is still. It may be still or mixed.
+
+Files written before these keys existed do not have them.
+
+No file holds a speed, a flow rate, or an air change rate. The whole estimate is a picture from a simple model, not a measurement.
 
 ### `opening-states.csv` and `opening-states.json`
 
