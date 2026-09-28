@@ -57,6 +57,7 @@ extension RoomReviewModel {
         guard hasGeometry else { return }
         if !goal.isMove { selection = nil }
         placementForm = nil
+        suggestionState = nil
         placementSession = ReviewPlacementSession(goal: goal, kind: placedKind(for: goal))
     }
 
@@ -80,6 +81,7 @@ extension RoomReviewModel {
     func cancelPlacement() {
         placementForm = nil
         placementSession = nil
+        suggestionState = nil
     }
 
     /// A tap on the 3D view while placing. `point` is normalized (-1...1, y up).

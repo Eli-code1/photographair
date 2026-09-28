@@ -67,6 +67,7 @@ struct ReviewSamplerListPanel: View {
 
     var body: some View {
         List {
+            ReviewSuggestSpotMenu(model: model)
             if model.annotations.samplers.isEmpty {
                 Text("No samplers in this room yet.").foregroundStyle(.secondary)
             }

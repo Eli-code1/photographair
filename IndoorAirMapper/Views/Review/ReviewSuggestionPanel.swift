@@ -1,0 +1,198 @@
+import SwiftUI
+import IndoorAirMapperCore
+
+/// The side panel while "Suggest a Spot" is open: the package's suggestions in its order, what
+/// the room lacked, and the fixed note. Every word comes from `PlacementGuidanceResult`.
+struct ReviewSuggestionPanel: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        List {
+            if let state = model.suggestionState {
+                content(state)
+            }
+        }
+        .accessibilityIdentifier("review.suggestion.panel")
+        .task(id: model.suggestionInput) { await model.computeSuggestions() }
+    }
+
+    @ViewBuilder
+    private func content(_ state: ReviewSuggestionState) -> some View {
+        Section {
+            if state.showsProgress || (state.result == nil && state.isComputing) {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Looking for good spots")
+                        .foregroundStyle(.secondary)
+                }
+                .opacity(state.showsProgress ? 1 : 0)
+                .accessibilityIdentifier("review.suggestion.progress")
+            }
+            if let result = state.result {
+                Text(result.summary)
+                    .accessibilityIdentifier("review.suggestion.summary")
+            }
+        } header: {
+            HStack {
+                Text("Suggested Spots").font(.title3.bold()).foregroundStyle(.primary).textCase(nil)
+                Spacer()
+                Button("Close") { model.closeSuggestions() }
+                    .textCase(nil)
+                    .accessibilityIdentifier("review.suggestion.close")
+            }
+        }
+        if let result = state.result {
+            suggestionRows(result, selectedID: state.selectedID)
+            notKnownSection(result)
+            if result.suggestions.isEmpty, model.placementSession != nil {
+                Section {
+                    Button("Place by Hand", systemImage: "hand.tap") { model.closeSuggestions() }
+                        .accessibilityIdentifier("review.suggestion.placeByHand")
+                }
+            }
+            Section {
+                Text(result.note)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("review.suggestion.note")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func suggestionRows(_ result: PlacementGuidanceResult, selectedID: UUID?) -> some View {
+        if !result.suggestions.isEmpty {
+            Section {
+                ForEach(Array(result.suggestions.enumerated()), id: \.element.id) { index, suggestion in
+                    ReviewSuggestionRow(model: model, suggestion: suggestion, index: index, isSelected: suggestion.id == selectedID)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func notKnownSection(_ result: PlacementGuidanceResult) -> some View {
+        if !result.notKnown.isEmpty {
+            Section("Not known") {
+                ForEach(Array(result.notKnown.enumerated()), id: \.offset) { index, sentence in
+                    Label(sentence, systemImage: "questionmark.circle")
+                        .accessibilityIdentifier("review.suggestion.notKnown.\(index)")
+                }
+                if result.noVentsMarked {
+                    Menu {
+                        hvacTypeButtons { model.beginPlacement(.hvac($0)) }
+                    } label: {
+                        Label("Mark a Vent", systemImage: "fan")
+                    }
+                    .disabled(!model.hasGeometry)
+                    .accessibilityIdentifier("review.suggestion.markVent")
+                }
+            }
+        }
+    }
+}
+
+private struct ReviewSuggestionRow: View {
+    let model: RoomReviewModel
+    let suggestion: PlacementGuidanceSuggestion
+    let index: Int
+    let isSelected: Bool
+
+    var body: some View {
+        Button {
+            model.selectSuggestion(suggestion.id)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(suggestion.label, systemImage: isSelected ? "checkmark.circle.fill" : "circle.dashed")
+                    .font(.headline)
+                Text(suggestion.sentence)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("review.suggestion.row.\(index)")
+        .listRowBackground(isSelected ? Color.accentColor.opacity(0.12) : nil)
+    }
+}
+
+/// "Suggest a Spot" in the Samplers tab: the sampler type first, since the type decides where it
+/// fits and how high its intake is.
+struct ReviewSuggestSpotMenu: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        Menu {
+            ForEach(SamplerTypeChoice.allCases, id: \.self) { choice in
+                Button(choice.rawValue) { model.suggestSpot(samplerType: choice == .other ? nil : choice.rawValue) }
+                    .accessibilityIdentifier("review.suggest.\(choice.rawValue)")
+            }
+        } label: {
+            Label("Suggest a Spot", systemImage: "sparkle.magnifyingglass")
+        }
+        .disabled(!model.canSuggestSpot)
+        .accessibilityIdentifier("review.suggest")
+    }
+}
+
+/// "Suggest a Spot" in the placing banner, for the sampler type already chosen.
+struct ReviewSuggestSpotButton: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        if model.suggestionState == nil, case .sampler(let type) = model.placementSession?.goal {
+            Button("Suggest a Spot", systemImage: "sparkle.magnifyingglass") { model.suggestSpot(samplerType: type) }
+                .buttonStyle(.bordered)
+                .disabled(!model.canSuggestSpot)
+                .accessibilityIdentifier("review.place.suggest")
+        }
+    }
+}
+
+/// A small plate over each pale ghost with its label, drawn at the ghost's projected screen
+/// point. Its dashed edge matches the ghost's see-through look. Tapping it picks that spot.
+struct ReviewSuggestionPlates: View {
+    let model: RoomReviewModel
+    /// Above the top of the sampler, so the plate does not cover the ghost.
+    private static let plateClearanceMeters: Float = 0.12
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let state = model.suggestionState, let suggestions = state.result?.suggestions {
+                ZStack {
+                    ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
+                        if suggestion.id != state.acceptedID {
+                            plate(suggestion, index: index, isSelected: suggestion.id == state.selectedID, samplerType: state.samplerType, size: geometry.size)
+                        }
+                    }
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func plate(_ suggestion: PlacementGuidanceSuggestion, index: Int, isSelected: Bool, samplerType: String?, size: CGSize) -> some View {
+        let top = SamplerMount.body(forSamplerType: samplerType).topAboveIntakeMeters + Self.plateClearanceMeters
+        if let point = model.project(suggestion.intakePosition.simd + SIMD3<Float>(0, top, 0)), abs(point.x) <= 1, abs(point.y) <= 1 {
+            Button {
+                model.selectSuggestion(suggestion.id)
+            } label: {
+                Text(suggestion.label)
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.25)) : AnyShapeStyle(.regularMaterial), in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.purple.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+            }
+            .buttonStyle(.plain)
+            .position(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height)
+            .accessibilityIdentifier("review.suggestion.plate.\(index)")
+        }
+    }
+}

@@ -45,6 +45,8 @@ enum ReviewAirflowStatus: Equatable {
     /// Placing or moving an annotation by tapping the room model. See RoomReviewModel+Placement.swift.
     var placementSession: ReviewPlacementSession?
     var placementForm: ReviewPlacementForm?
+    /// The open "Suggest a Spot" panel. See RoomReviewModel+Suggestions.swift.
+    var suggestionState: ReviewSuggestionState?
 
     init(projectID: UUID, roomID: UUID, store: any ProjectStoring, estimator: any AirflowEstimating, flags: FeatureFlags) {
         self.projectID = projectID
@@ -234,7 +236,7 @@ enum ReviewAirflowStatus: Equatable {
     }
 
     /// A short eased move, so a switch reads as the camera going somewhere rather than a jump.
-    private func animateCamera(to end: OrbitCamera) {
+    func animateCamera(to end: OrbitCamera) {
         stopCameraAnimation()
         let start = camera
         cameraAnimation = Task { [weak self] in
