@@ -41,8 +41,8 @@ final class FileDurabilityTests: XCTestCase {
         try FileManager.default.removeItem(at: directory)
     }
 
-    private let smallFilesThatCostWork = ["project.json", "room.json", "annotations.json", "opening-states.json", "scan-alignment.json"]
-    private let filesThatCanBeMadeAgain = ["room.usdz", "captured-room.json", "captured-room-data.json", "world-map.data", "001.heic", "candidate-0001.jpg", "room-geometry.json", "airflow.json", "manifest.json", "hvac-candidates.json"]
+    private let smallFilesThatCostWork = ["project.json", "room.json", "annotations.json", "opening-states.json", "scan-alignment.json", "room-geometry.json"]
+    private let filesThatCanBeMadeAgain = ["room.usdz", "captured-room.json", "captured-room-data.json", "world-map.data", "001.heic", "candidate-0001.jpg", "airflow.json", "manifest.json", "hvac-candidates.json"]
 
     func testTheKindOfFileDecides() {
         for name in smallFilesThatCostWork {
@@ -61,6 +61,7 @@ final class FileDurabilityTests: XCTestCase {
             disk.projectFile(project), disk.roomFile(project, room), disk.annotationsFile(project, room),
             disk.roomDirectory(project, room).appendingPathComponent(OpeningStateLog.fileName),
             disk.artifactFile(.scanAlignment, project, room),
+            disk.geometryFile(project, room),
         ]
         XCTAssertEqual(written.map(\.lastPathComponent), smallFilesThatCostWork)
         XCTAssertEqual(FileDurability.of(fileNamed: disk.artifactFile(.usdz, project, room).lastPathComponent), .plain)

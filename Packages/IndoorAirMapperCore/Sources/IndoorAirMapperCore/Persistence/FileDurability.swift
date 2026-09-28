@@ -9,14 +9,17 @@ import Foundation
 enum FileDurability: Equatable, Sendable {
     /// F_FULLFSYNC.
     case full
-    /// fsync. For files that are large and can be made again: the room model, photos, the
-    /// RoomPlan data, and what the app works out from other files.
+    /// fsync. For files that are large or can be made again: the 3D file of the room, photos,
+    /// the RoomPlan data, and what the app works out from other files, such as the airflow
+    /// estimate.
     case plain
 
-    /// What the user entered, and the two records that cannot be made again without the room:
-    /// the changes of doors and windows, and the result of the check of the scan.
+    /// What the user entered, and what cannot be made again without the room: the changes of
+    /// doors and windows, the result of the check of the scan, and the room model as this app
+    /// reads it, whose loss costs a rescan.
     static let fullyFlushedFileNames: Set<String> = [
         "project.json", "room.json", "annotations.json", OpeningStateLog.fileName, RoomArtifact.scanAlignment.fileName,
+        "room-geometry.json",
     ]
 
     static func of(fileNamed name: String) -> FileDurability {
