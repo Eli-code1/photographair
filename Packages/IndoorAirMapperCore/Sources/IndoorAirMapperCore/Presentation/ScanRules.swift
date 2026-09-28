@@ -146,7 +146,7 @@ public enum ScanRules {
             return alignmentUncheckedStart + "because too few walls were seen. "
                 + "Scan again and point the iPad at the walls, or continue and check positions in Review in 3D."
         case .frameNotHeld:
-            return alignmentUncheckedStart + "because tracking was interrupted at the end of the scan. "
+            return alignmentUncheckedStart + "because the iPad lost its place in the room at the end of the scan. "
                 + "Scan again, or continue and check positions in Review in 3D."
         case .simulatedCapture:
             return alignmentUncheckedStart + "because this capture was simulated."
@@ -180,6 +180,10 @@ public enum ScanRules {
             }
         }
     }
+
+    /// Shown instead of the scan when the room already has annotations.
+    public static let rescanBlockedMessage = "This room already has annotations. "
+        + "They would not line up with a new scan. Scan it as a new room instead."
 
     /// Shown while a capture runs and while its result is saved and checked.
     public static let placingOpensAfterScanMessage = "Placing opens when the scan is finished and checked."

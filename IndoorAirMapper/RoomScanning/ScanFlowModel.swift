@@ -46,8 +46,7 @@ final class ScanFlowModel {
         }
     }
 
-    static let rescanBlockedMessage = "This room already has annotations. A new scan would use a different "
-        + "coordinate frame, so they would no longer line up. Scan it as a new room instead."
+    static let rescanBlockedMessage = ScanRules.rescanBlockedMessage
 
     /// Spec §134: the room is kept even though the model file is missing.
     static let modelFileWarning = "The 3D model file (room.usdz) could not be created. "
@@ -95,8 +94,8 @@ final class ScanFlowModel {
     @ObservationIgnored private var collector = ScanAlignmentSampleCollector()
     /// What the samples of the running capture cover so far.
     private(set) var captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
-    /// Since when tracking has not been normal during the running capture, in system uptime.
-    @ObservationIgnored private var trackingNotNormalSince: TimeInterval?
+    /// For how long the iPad has had trouble knowing its place during the running capture.
+    @ObservationIgnored private var captureWatch = PositionSensingWatch()
     @ObservationIgnored private var lastRecordedWarning: String?
     /// True after "Scan Again": this flow made a scan that the user did not accept, and the
     /// session still holds its frame. See `ScanRules.releasesSessionWhenLeaving`.
@@ -258,7 +257,7 @@ final class ScanFlowModel {
         captureService.startCapture()
         collector = ScanAlignmentSampleCollector()
         captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
-        trackingNotNormalSince = nil
+        captureWatch.reset()
         lastRecordedWarning = nil
         samplesDuringCapture = []
         captureStartedAt = Date()
@@ -336,11 +335,7 @@ final class ScanFlowModel {
 
     private func watchTrackingDuringCapture(at now: TimeInterval) {
         let tracking = sessionManager.trackingCondition
-        if tracking == .normal || tracking == .noFrame {
-            trackingNotNormalSince = nil
-        } else if trackingNotNormalSince == nil {
-            trackingNotNormalSince = now
-        }
+        _ = captureWatch.observe(tracking, at: now)
         // What the user was told goes into the recording, once per text.
         let warning = captureWarning(at: Date())
         if warning != lastRecordedWarning {
@@ -354,7 +349,7 @@ final class ScanFlowModel {
     /// What is known about the running capture right now (`ScanCaptureAdvice`).
     func captureProblems(at date: Date) -> [ScanCaptureProblem] {
         guard phase == .capturing, let captureStartedAt else { return [] }
-        let notNormalFor = trackingNotNormalSince.map { ProcessInfo.processInfo.systemUptime - $0 } ?? 0
+        let notNormalFor = captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
         return ScanCaptureAdvice.problems(
             tracking: sessionManager.trackingCondition,
             secondsTrackingNotNormal: notNormalFor,

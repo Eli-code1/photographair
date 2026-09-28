@@ -31,10 +31,12 @@ final class ErrorMessageTests: XCTestCase {
         XCTAssertTrue(message.contains("Move closer or aim at a visible surface near the sampler and try again."))
     }
 
-    func testTrackingTooPoorUsesSpecText() throws {
+    func testTrackingTooPoorSaysWhatToDoInPlainWords() throws {
+        // The owner's ruling replaces the text of spec §137: no "tracking" on screen.
         let message = try XCTUnwrap(PlacementError.trackingTooPoor.errorDescription)
-        XCTAssertTrue(message.contains("Tracking quality reduced."))
-        XCTAssertTrue(message.contains("Move the iPad slowly and point it toward previously scanned surfaces."))
+        XCTAssertTrue(message.contains("The iPad lost its place in the room."))
+        XCTAssertTrue(message.contains("Point it at a part of the room you already scanned."))
+        XCTAssertFalse(message.lowercased().contains("tracking"))
     }
 
     func testValidationFailedListsDetails() throws {

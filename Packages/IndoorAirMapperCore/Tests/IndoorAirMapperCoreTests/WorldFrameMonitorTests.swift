@@ -575,19 +575,6 @@ final class WorldFrameMonitorTests: XCTestCase {
         }
     }
 
-    func testTrackingMessages() {
-        XCTAssertNil(TrackingCondition.normal.userMessage)
-        XCTAssertNil(TrackingCondition.noFrame.userMessage)
-        // Placing is allowed in this state, so the text must not tell the user that it is not.
-        XCTAssertEqual(
-            TrackingCondition.insufficientFeatures.userMessage,
-            "Tracking is limited. Positions placed now are recorded as limited quality."
-        )
-        for condition in [TrackingCondition.excessiveMotion, .initializing, .relocalizing, .limitedForUnknownReason, .notAvailable] {
-            XCTAssertEqual(condition.userMessage, PlacementError.trackingTooPoor.errorDescription, "\(condition)")
-        }
-    }
-
     func testPlacementCanIgnoreTheBlockForTheAlignmentCheckOnly() {
         // The alignment check and the HVAC pipeline must be able to raycast while placing is
         // still locked, for example during a capture.

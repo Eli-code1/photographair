@@ -2,8 +2,10 @@ import Foundation
 
 /// Something about a running capture that the user should know now, not on the completion screen.
 public enum ScanCaptureProblem: Equatable, Sendable {
-    /// ARKit lost its place, or tracking stays limited for a reason it does not name.
-    case trackingLost
+    /// The iPad lost its place in the room.
+    case positionLost
+    /// The iPad has been getting ready for longer than a session normally needs.
+    case startingUp
     case movingTooFast
     case tooLittleDetail
     /// The capture has not run for the minimum time yet.
@@ -15,12 +17,12 @@ public enum ScanCaptureProblem: Equatable, Sendable {
 
 /// What is said during a capture, and what "Finish Room" still needs.
 ///
-/// Everything here can be known while the capture runs: how tracking is, how long the capture
+/// Everything here can be known while the capture runs: how well the iPad knows its place, how long the capture
 /// has run, and what the samples taken so far cover. Whether the room model lines up with the
 /// camera can only be known after RoomPlan has made the model.
 public enum ScanCaptureAdvice {
-    /// Poor tracking for up to this long is not mentioned: it happens all the time while walking.
-    public static let trackingMomentSeconds: TimeInterval = 1.5
+    /// Trouble for up to this long is not mentioned: it happens all the time while walking.
+    public static let trackingMomentSeconds = PositionSensingAdvice.momentSeconds
     /// What is missing is mentioned after the capture has run for this long. At the start
     /// everything is missing.
     public static let coverageGraceSeconds: TimeInterval = 8
@@ -33,22 +35,21 @@ public enum ScanCaptureAdvice {
         elapsedSeconds: TimeInterval
     ) -> [ScanCaptureProblem] {
         var problems: [ScanCaptureProblem] = []
-        let lasted = secondsTrackingNotNormal > trackingMomentSeconds
         let hasStarted = elapsedSeconds >= coverageGraceSeconds
-        switch tracking {
-        case .normal, .noFrame:
-            break
-        case .relocalizing, .notAvailable:
-            problems.append(.trackingLost)
-        case .initializing:
-            // Every capture starts with this.
-            if lasted, hasStarted { problems.append(.trackingLost) }
-        case .limitedForUnknownReason:
-            if lasted { problems.append(.trackingLost) }
-        case .excessiveMotion:
-            if lasted { problems.append(.movingTooFast) }
-        case .insufficientFeatures:
-            if lasted { problems.append(.tooLittleDetail) }
+        // What is said, and when, is decided in one place for all screens.
+        if PositionSensingAdvice.message(for: tracking, lastingSeconds: secondsTrackingNotNormal) != nil {
+            switch tracking {
+            case .normal, .noFrame:
+                break
+            case .relocalizing, .notAvailable:
+                problems.append(.positionLost)
+            case .initializing:
+                problems.append(.startingUp)
+            case .excessiveMotion, .limitedForUnknownReason:
+                problems.append(.movingTooFast)
+            case .insufficientFeatures:
+                problems.append(.tooLittleDetail)
+            }
         }
 
         let secondsLeft = ScanRules.secondsUntilFinishIsAllowed(elapsedSeconds: elapsedSeconds)
@@ -71,13 +72,14 @@ public enum ScanCaptureAdvice {
     public static func warning(for problems: [ScanCaptureProblem]) -> String? {
         for problem in problems {
             switch problem {
-            case .trackingLost:
-                return "The iPad lost track of the room. Hold it still and point it at a part of the room you already scanned. "
-                    + "If this does not go away, cancel and start the scan again."
+            case .positionLost:
+                return PositionSensingAdvice.placeLost
+            case .startingUp:
+                return PositionSensingAdvice.gettingReady
             case .movingTooFast:
-                return "You are moving too fast for the scan. Move the iPad slowly."
+                return PositionSensingAdvice.moveSlowly
             case .tooLittleDetail:
-                return "The camera sees too little detail here. Point the iPad at furniture, doors, or corners, and switch on the lights."
+                return PositionSensingAdvice.moreDetail
             case .wallsMissing:
                 return "Point the iPad at the walls."
             case .secondWallDirectionMissing:
@@ -96,7 +98,7 @@ public enum ScanCaptureAdvice {
     public static func isFinishAllowed(with problems: [ScanCaptureProblem]) -> Bool {
         !problems.contains { problem in
             switch problem {
-            case .tooShort, .trackingLost:
+            case .tooShort, .positionLost, .startingUp:
                 return true
             case .movingTooFast, .tooLittleDetail, .wallsMissing, .secondWallDirectionMissing, .floorMissing:
                 return false
@@ -110,8 +112,10 @@ public enum ScanCaptureAdvice {
         var keepScanning: String?
         for problem in problems {
             switch problem {
-            case .trackingLost:
-                return "Wait until tracking is back before you finish."
+            case .positionLost:
+                return "Wait until the iPad has found its place again before you finish."
+            case .startingUp:
+                return "Wait until the iPad is ready before you finish."
             case .tooShort(let secondsLeft):
                 keepScanning = "Keep scanning: \(secondsLeft) s"
             case .wallsMissing:

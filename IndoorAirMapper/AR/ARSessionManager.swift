@@ -39,8 +39,12 @@ final class ARSessionManager {
     /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
     private(set) var placementBlockMessage: String?
     private(set) var trackingQuality: TrackingQuality = .unknown
-    /// Spec §137 text while tracking is reduced, nil while tracking is normal or not started.
+    /// What to tell the user when the iPad has trouble knowing where it is, nil for nothing:
+    /// one short sentence that says what to do (`PositionSensingAdvice`, the one place for
+    /// these texts). Nil while everything is fine, and nil for trouble that lasted less than
+    /// 1.5 seconds. The name is kept for the screens that read it.
     private(set) var trackingMessage: String?
+    @ObservationIgnored private var positionSensingWatch = PositionSensingWatch()
     private(set) var meshAnchorCount = 0
     private(set) var worldMappingStatusDescription = ARSessionStatus.noFrameDescription
 
@@ -706,7 +710,11 @@ final class ARSessionManager {
     /// Assigns only what changed, because every assignment to an observed property redraws the views that read it.
     private func apply(_ status: ARSessionStatus) {
         if trackingQuality != status.trackingQuality { trackingQuality = status.trackingQuality }
-        if trackingMessage != status.trackingMessage { trackingMessage = status.trackingMessage }
+        let message = positionSensingWatch.observe(status.trackingCondition, at: ProcessInfo.processInfo.systemUptime)
+        if trackingMessage != message {
+            trackingMessage = message
+            AppLog.record("ar", "message on screen: \(message ?? "none") [condition=\(status.trackingCondition)]")
+        }
         if meshAnchorCount != status.meshAnchorCount { meshAnchorCount = status.meshAnchorCount }
         if worldMappingStatusDescription != status.worldMappingDescription {
             worldMappingStatusDescription = status.worldMappingDescription
