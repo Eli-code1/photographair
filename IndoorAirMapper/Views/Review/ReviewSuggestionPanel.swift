@@ -211,6 +211,7 @@ struct ReviewSuggestionPlates: View {
     @ViewBuilder
     private func plate(_ suggestion: PlacementGuidanceSuggestion, index: Int, isSelected: Bool, size: CGSize) -> some View {
         if let point = model.project(suggestion.intakePosition.simd), abs(point.x) <= 1, abs(point.y) <= 1 {
+            let isBest = index == 0
             let spot = CGPoint(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height)
             let plateCenter = CGPoint(x: spot.x, y: spot.y - Self.leaderLength)
             let tint = Color(uiColor: ReviewSuggestionGhosts.color)
@@ -231,15 +232,31 @@ struct ReviewSuggestionPlates: View {
             Button {
                 model.selectSuggestion(suggestion.id)
             } label: {
+                // The best spot's plate is filled, the others are outlined, so the best one reads
+                // at a glance and not by color alone.
                 Text(suggestion.label)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.25)) : AnyShapeStyle(.regularMaterial), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                    .font(.caption.weight(isBest ? .bold : .semibold))
+                    .foregroundStyle(isBest ? Color.white : Color.primary)
+                    .padding(.horizontal, isBest ? 10 : 8)
+                    .padding(.vertical, isBest ? 5 : 4)
+                    .background(
+                        isBest ? AnyShapeStyle(tint) : isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.25)) : AnyShapeStyle(.regularMaterial),
+                        in: RoundedRectangle(cornerRadius: 6)
+                    )
+                    .overlay {
+                        if !isBest {
+                            RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        }
+                    }
+                    .overlay {
+                        if isBest, isSelected {
+                            RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary, lineWidth: 2)
+                        }
+                    }
             }
             .buttonStyle(.plain)
             .position(plateCenter)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityIdentifier("review.suggestion.plate.\(index)")
         }
     }

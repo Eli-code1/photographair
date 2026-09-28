@@ -16,8 +16,10 @@ enum ReviewSuggestionGhosts {
     private static let bestOpacity: Float = 0.8
     private static let otherOpacity: Float = 0.5
     private static let intakeRadiusMeters: Float = 0.03
-    private static let ringInnerRadius: Float = 0.22
-    private static let ringOuterRadius: Float = 0.28
+    /// Every spot has a ring on the surface below it; the best spot's is much thicker, so it is
+    /// told apart by shape, not by color alone.
+    private static let bestRing: (inner: Float, outer: Float) = (0.16, 0.36)
+    private static let otherRing: (inner: Float, outer: Float) = (0.25, 0.28)
     private static let signaturePrefix = "suggestionGhosts.built:"
 
     static func make() -> Entity {
@@ -76,9 +78,9 @@ enum ReviewSuggestionGhosts {
         } else {
             groundPoint.y -= Float(suggestion.intakeHeightAboveFloorMeters - suggestion.baseHeightAboveFloorMeters)
         }
-        // The best spot, and the one picked, get a ring on the surface below them.
-        if isBest || selected, let ring = SamplerModelFactory.flatRing(innerRadius: ringInnerRadius, outerRadius: ringOuterRadius) {
-            let ringEntity = ModelEntity(mesh: ring, materials: [RenderStyle.unlit(color, opacity: selected ? 0.95 : 0.7)])
+        let size = isBest ? bestRing : otherRing
+        if let ring = SamplerModelFactory.flatRing(innerRadius: size.inner, outerRadius: size.outer) {
+            let ringEntity = ModelEntity(mesh: ring, materials: [RenderStyle.unlit(color, opacity: isBest || selected ? 0.95 : 0.6)])
             ringEntity.position = groundPoint - intake + SIMD3<Float>(0, 0.004, 0)
             entity.addChild(ringEntity)
         }
