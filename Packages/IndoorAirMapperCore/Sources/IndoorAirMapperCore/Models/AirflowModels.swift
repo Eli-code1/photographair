@@ -1,17 +1,42 @@
 import Foundation
 
+/// How much of the Estimated Air Movement the review draws. Less is one pathway per supply throw,
+/// Normal a bundle per supply, More adds pathways into returns and exhausts and a room-wide layer
+/// of direction arrows. It changes only how much is drawn, never what the estimate claims.
+public enum AirflowDetail: String, Codable, Sendable, CaseIterable {
+    case less, normal, more
+}
+
 public struct AirflowSettings: Codable, Equatable, Sendable {
     public var isEnabled: Bool
     public var disclaimerAcknowledged: Bool
     public var showStreamlines: Bool
     /// Spec §60 allows 0.25...0.50 meters.
     public var gridResolutionMeters: Double
+    /// Optional in airflow.json: files written before it existed load as Normal.
+    public var detail: AirflowDetail
 
-    public init(isEnabled: Bool = false, disclaimerAcknowledged: Bool = false, showStreamlines: Bool = true, gridResolutionMeters: Double = 0.35) {
+    public init(
+        isEnabled: Bool = false,
+        disclaimerAcknowledged: Bool = false,
+        showStreamlines: Bool = true,
+        gridResolutionMeters: Double = 0.35,
+        detail: AirflowDetail = .normal
+    ) {
         self.isEnabled = isEnabled
         self.disclaimerAcknowledged = disclaimerAcknowledged
         self.showStreamlines = showStreamlines
         self.gridResolutionMeters = gridResolutionMeters
+        self.detail = detail
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
+        disclaimerAcknowledged = try container.decode(Bool.self, forKey: .disclaimerAcknowledged)
+        showStreamlines = try container.decode(Bool.self, forKey: .showStreamlines)
+        gridResolutionMeters = try container.decode(Double.self, forKey: .gridResolutionMeters)
+        detail = try container.decodeIfPresent(AirflowDetail.self, forKey: .detail) ?? .normal
     }
 }
 

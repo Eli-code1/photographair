@@ -163,6 +163,10 @@ private struct ReviewSceneOverlay: View {
             }
             if model.isCategoryVisible("airflow") {
                 ReviewAirflowLegend()
+                #if DEBUG
+                    // Task 27: UI tests read how much is drawn from here, never from pixels.
+                    .accessibilityValue(model.airflowDrawnDescription)
+                #endif
             }
             // Shown over the model, so it is visible on every segment, and only while airflow is on.
             if model.airflowStatus == .failed {

@@ -23,6 +23,31 @@ public enum AirflowConstants {
     /// Added to a supply's angular weight so air just beside or behind a supply still moves away from it
     /// instead of being pulled back through the vent by distant sinks.
     public static let supplyAngularWeightFloor: Float = 0.1
+
+    // MARK: Pathway bundles
+    //
+    // Air leaves a vent across its whole face and spreads, so each supply is drawn as a bundle of pathways.
+    // These values shape a readable picture. None of them is a measured property of any real vent.
+
+    /// A bundle has one pathway for each this much vent face area, so a large diffuser shows more than a small grille.
+    public static let ventFaceAreaPerPathwaySquareMeters: Double = 0.04
+    /// Fewest pathways in a bundle. Also the count for a vent whose size is not known.
+    public static let pathwaysPerVentMinimum = 3
+    /// Most pathways in a bundle, so one large vent does not crowd the room.
+    public static let pathwaysPerVentMaximum = 12
+    /// Upper bound for the whole room. Above it pathways are thinned evenly so the room stays readable.
+    public static let maximumPathwaysPerRoom = 60
+    /// Seeds lie within this share of the face's half width and half height, inside its edges.
+    public static let seedFaceFraction: Float = 0.7
+    /// How far the outermost pathway of a one-direction fan opens from the vent's direction.
+    public static let fanHalfAngleDegrees: Float = 15
+    /// The smaller opening of the bundle for a vent whose discharge pattern is not known.
+    public static let unknownPatternHalfAngleDegrees: Float = 5
+    /// A four-way diffuser's pathways leave this far below the ceiling plane, so they run along it.
+    public static let ceilingThrowTiltDegrees: Float = 10
+    /// Over this distance a bundle pathway turns from its own seed direction to the field direction. Without it
+    /// every pathway of a bundle would follow the same field and draw as parallel copies.
+    public static let throwBlendLengthMeters: Float = 1.0
 }
 
 extension AirflowConstants {

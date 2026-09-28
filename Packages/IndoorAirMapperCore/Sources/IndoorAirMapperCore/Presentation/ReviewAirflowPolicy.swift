@@ -12,6 +12,17 @@ public enum ReviewAirflowText {
     public static let legend = "Qualitative estimate. Not a measurement of airflow speed or ventilation rate."
     public static let failureNote = "Estimated Air Movement could not be shown for this room. Everything else in the review still works."
     public static let noVentsNote = "Add a supply, return, or exhaust vent to see Estimated Air Movement."
+
+    /// The control that sets how many pathways are drawn. It never names a number.
+    public static let detailLabel = "Detail"
+
+    public static func detailTitle(_ detail: AirflowDetail) -> String {
+        switch detail {
+        case .less: return "Less"
+        case .normal: return "Normal"
+        case .more: return "More"
+        }
+    }
 }
 
 /// When the airflow estimate may be offered, asked for, and computed (spec §59, §92, D10).

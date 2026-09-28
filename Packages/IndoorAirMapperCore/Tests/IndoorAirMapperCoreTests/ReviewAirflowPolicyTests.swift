@@ -48,4 +48,9 @@ final class ReviewAirflowPolicyTests: XCTestCase {
         XCTAssertFalse(settings.showStreamlines, "Other settings are kept.")
         XCTAssertEqual(settings.gridResolutionMeters, 0.4)
     }
+
+    func testDetailControlReadsLessNormalMore() {
+        XCTAssertEqual(ReviewAirflowText.detailLabel, "Detail")
+        XCTAssertEqual(AirflowDetail.allCases.map(ReviewAirflowText.detailTitle), ["Less", "Normal", "More"])
+    }
 }
