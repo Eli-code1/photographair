@@ -33,7 +33,7 @@ final class PlacementCandidateTests: XCTestCase {
     }
 
     func testTopMustFitTheSamplerFootprintWithAMargin() throws {
-        // AerosolSense is about 0.33 x 0.36 m, so it needs 0.40 x 0.37 m with 0.02 m on each side.
+        // AerosolSense is 0.356 x 0.330 m, so it needs 0.396 x 0.370 m with 0.02 m on each side.
         let tooSmall = try AirflowTestRooms.object("table", center: SIMD3(0, 0.375, 0), size: SIMD3(0.39, 0.75, 0.39))
         let fits = try AirflowTestRooms.object("table", center: SIMD3(2, 0.375, 0), size: SIMD3(0.41, 0.75, 0.38))
         let found = try candidates([tooSmall, fits])

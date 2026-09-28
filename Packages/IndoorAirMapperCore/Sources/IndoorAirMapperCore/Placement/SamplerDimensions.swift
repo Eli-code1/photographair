@@ -14,9 +14,11 @@ public enum SamplerDimensions {
         public var source: String
     }
 
+    /// The same size as Task 17's sampler catalog (`SamplerCatalog.aerosolSenseOverallSize`), which the controller
+    /// ruled is the one to use.
     public static let aerosolSense = Entry(
-        samplerType: "AerosolSense", widthMeters: 0.33, depthMeters: 0.36, heightMeters: nil,
-        source: "Thermo Fisher AerosolSense reseller specification sheet"
+        samplerType: "AerosolSense", widthMeters: 0.356, depthMeters: 0.330, heightMeters: 0.368,
+        source: "Task 17 sampler catalog (overall size of the AerosolSense model)"
     )
     public static let apollo = Entry(
         samplerType: "Apollo", widthMeters: 0.1105, depthMeters: 0.0635, heightMeters: 0.119,
