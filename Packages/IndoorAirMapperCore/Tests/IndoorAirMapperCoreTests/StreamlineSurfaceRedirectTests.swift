@@ -98,11 +98,12 @@ final class StreamlineSurfaceRedirectTests: XCTestCase {
     }
 
     func testPathwayMeetingASurfaceHeadOnStillEndsThere() throws {
-        // Straight down onto the floor with nothing pulling sideways: no direction along the floor is better than another.
+        // Straight down onto the floor with nothing pulling sideways: no direction along the floor is better than
+        // another. The bundle's center pathway leaves straight down.
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .downward)
-        let result = streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: [supply])
+        let result = StreamlineGenerator.streamlines(input: AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: [supply], settings: AirflowSettings(detail: .normal), includeStreamlines: true), estimator: estimator)
 
-        let streamline = try XCTUnwrap(result.first)
+        let streamline = try XCTUnwrap(result.first { abs($0.points[0].x) < 1e-4 && abs($0.points[0].z) < 1e-4 })
         XCTAssertEqual(streamline.termination, .hitWall)
         let last = try XCTUnwrap(streamline.points.last)
         XCTAssertEqual(last.x, 0, accuracy: 1e-3)
@@ -112,16 +113,19 @@ final class StreamlineSurfaceRedirectTests: XCTestCase {
     func testPathwayRunsOverATableAndNeverEntersIt() throws {
         let table = try AirflowTestRooms.object("table", center: SIMD3(1.5, 0.375, 0), size: SIMD3(1.6, 0.75, 0.8))
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .linear, direction: SIMD3(1, -2, 0))
-        let result = streamlines(geometry: try AirflowTestRooms.standardRoom(objects: [table]), hvac: [supply])
+        let input = AirflowInput(geometry: try AirflowTestRooms.standardRoom(objects: [table]), hvac: [supply], settings: AirflowSettings(detail: .normal), includeStreamlines: true)
+        let result = StreamlineGenerator.streamlines(input: input, estimator: estimator)
 
-        let streamline = try XCTUnwrap(result.first)
-        for point in streamline.points where abs(point.x - 1.5) < 0.8 && abs(point.z) < 0.4 {
-            XCTAssertGreaterThanOrEqual(point.y, 0.75, "\(point) is inside the table")
+        // A table is a top on legs: air may pass under it, never through the top.
+        let top = try XCTUnwrap(AirflowObstacle(table))
+        for streamline in result {
+            XCTAssertFalse(streamline.points.contains { top.contains($0.simd) }, "a pathway went through the table top")
+            assertWellFormed(streamline)
         }
-        // It lands on the table top, runs off its far edge, and carries on to the wall.
-        XCTAssertTrue(streamline.points.contains { abs($0.y - 0.75) < 0.01 })
-        XCTAssertGreaterThan(try XCTUnwrap(streamline.points.last).x, 2.3)
-        assertWellFormed(streamline)
+        // A pathway lands on the table top, runs off its far edge, and carries on to the wall.
+        XCTAssertTrue(result.contains { line in
+            line.points.contains { abs($0.y - 0.75) < 0.01 && abs($0.x - 1.5) < 0.8 } && (line.points.last?.x ?? 0) > 2.3
+        })
     }
 
     func testRedirectedPathwaysNeverCrossAWall() throws {

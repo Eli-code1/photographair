@@ -43,9 +43,10 @@ final class StreamlineBundleTests: XCTestCase {
         let lines = StreamlineGenerator.streamlines(input: input(try AirflowTestRooms.standardRoom(), [supply], detail: .normal), estimator: estimator)
         let seeds = AirflowPathwaySeeds.supplySeeds(for: supply)
         XCTAssertEqual(lines.count, seeds.count)
-        for (line, seed) in zip(lines, seeds) {
+        let starts = seeds.map { $0.facePoint + $0.direction * AirflowConstants.streamlineSeedOffsetMeters }
+        for line in lines {
             let first = try XCTUnwrap(line.points.first).simd
-            XCTAssertEqual(simd_distance(first, seed.facePoint + seed.direction * AirflowConstants.streamlineSeedOffsetMeters), 0, accuracy: 1e-5)
+            XCTAssertTrue(starts.contains { simd_distance($0, first) < 1e-5 })
             XCTAssertLessThan(first.y, 3)
         }
     }

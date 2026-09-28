@@ -191,6 +191,25 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
         }
     }
 
+    /// As in the owner's room, the return hangs on the wall just above the table the register is under. Some
+    /// pathways of the bundle get out from under the table to the return and some do not. At Less, the one
+    /// pathway shown must be one that gets out, not one that ends out of sight under the table.
+    func testLessShowsThePathwayThatGetsOutFromUnderTheTable() throws {
+        let table = try AirflowTestRooms.object("table", center: SIMD3(-3.55, Self.floorY + 0.38, 0), size: SIMD3(1.9, 0.76, 0.9))
+        var register = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.9, Self.floorY + 0.013, 0.1), pattern: .linear, surfaceNormal: SIMD3(0, 1, 0))
+        register.widthMeters = 0.8
+        register.heightMeters = 0.3
+        let returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(-4.49, 1.4, -0.45), surfaceNormal: SIMD3(1, 0, 0))
+        let input = AirflowInput(geometry: try room(objects: [table]), hvac: [register, returnVent], settings: AirflowSettings(detail: .less), includeStreamlines: true)
+        let result = StreamlineGenerator.pathways(input: input, estimator: estimator)
+        XCTAssertTrue(result.traced.contains { $0.termination == .reachedSink }, "the bundle has a way out")
+        XCTAssertNotEqual(result.traced.first?.termination, .reachedSink, "and the first pathway traced is not it")
+
+        let shown = result.drawn.filter { $0.sourceHVACID == register.id }
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertEqual(shown.first?.termination, .reachedSink)
+    }
+
     // MARK: Floor register chain
 
     func testFloorRegisterPathwaysStayUnderTheTopOfTheRoomAndTurnAlongIt() throws {

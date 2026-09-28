@@ -9,27 +9,46 @@ import simd
 public enum StreamlineGenerator {
     /// Empty when there is no usable geometry, because without walls a pathway would run through them (spec §64).
     public static func streamlines(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> [AirflowStreamline] {
+        pathways(input: input, estimator: estimator).drawn
+    }
+
+    /// Everything traced, and what of it is drawn. Notes about a vent are made from `traced`, so leaving a
+    /// pathway out for readability never makes a vent look blocked.
+    struct Pathways {
+        var traced: [AirflowStreamline] = []
+        var drawn: [AirflowStreamline] = []
+    }
+
+    static func pathways(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> Pathways {
         let input = AirflowVentPlacement.placed(input).input
         let field = estimator.field(for: input)
-        guard let space = field.space else { return [] }
+        guard let space = field.space else { return Pathways() }
         let room = Room(field: field, space: space)
-        let lines: [AirflowStreamline]
-        switch input.settings.detail {
-        case .less:
-            lines = input.hvac.flatMap { vent in
-                AirflowVents.arrows(for: vent).filter { $0.kind == .supplyDischarge }.compactMap { arrow in
-                    let seed = AirflowPathwaySeed(hvacID: arrow.hvacID, facePoint: arrow.origin.simd, direction: arrow.direction.simd)
-                    return trace(from: seed, of: vent, followsSeedDirection: false, room: room.around(vent))
+        var result = Pathways()
+        var groups: [[AirflowStreamline]] = []
+        for vent in input.hvac {
+            let around = room.around(vent)
+            let traced = AirflowPathwaySeeds.supplySeeds(for: vent).compactMap { seed in
+                trace(from: seed, of: vent, room: around).map { (throwIndex: seed.throwIndex, line: $0) }
+            }
+            guard !traced.isEmpty else { continue }
+            result.traced += traced.map(\.line)
+            let kept: [AirflowStreamline]
+            switch input.settings.detail {
+            case .less:
+                // One pathway per throw, as ever, but the most telling of the bundle traced for it.
+                let throwIndices = Set(traced.map(\.throwIndex)).sorted()
+                kept = throwIndices.compactMap { index in
+                    AirflowPathwaySelection.ranked(traced.filter { $0.throwIndex == index }.map(\.line)).first
                 }
+            case .normal, .more:
+                kept = traced.map(\.line)
             }
-        case .normal, .more:
-            lines = input.hvac.flatMap { vent in
-                let seeds = AirflowPathwaySeeds.supplySeeds(for: vent)
-                let around = room.around(vent)
-                return seeds.compactMap { trace(from: $0, of: vent, followsSeedDirection: true, room: around) }
-            }
+            // Best first, so dropping copies and thinning keep the most telling pathway of the vent.
+            groups.append(AirflowPathwaySpread.spread(AirflowPathwaySelection.ranked(kept)))
         }
-        return AirflowPathwaySeeds.thinnedEvenly(AirflowPathwaySpread.spread(lines), toAtMost: AirflowConstants.maximumPathwaysPerRoom)
+        result.drawn = AirflowPathwaySelection.thinned(groups, toAtMost: AirflowConstants.maximumPathwaysPerRoom)
+        return result
     }
 
     /// The field and room a pathway is traced through. A vent inside a piece of furniture's box (a floor register
@@ -58,9 +77,9 @@ public enum StreamlineGenerator {
     /// The seed point counts toward the limit, so 15 m in 0.10 m steps gives at most 151 points.
     private static let maximumPointCount = Int((AirflowConstants.streamlineMaximumLengthMeters / AirflowConstants.streamlineStepMeters).rounded()) + 1
 
-    /// With `followsSeedDirection` the pathway starts along its own seed direction and hands over to the field
-    /// over `throwBlendLengthMeters`, so the pathways of one bundle open as a fan instead of lying on top of each other.
-    private static func trace(from seedValue: AirflowPathwaySeed, of vent: HVACAnnotation, followsSeedDirection: Bool, room: Room) -> AirflowStreamline? {
+    /// The pathway starts along its own seed direction and hands over to the field over `throwBlendLengthMeters`,
+    /// so the pathways of one bundle open as a fan instead of lying on top of each other.
+    private static func trace(from seedValue: AirflowPathwaySeed, of vent: HVACAnnotation, room: Room) -> AirflowStreamline? {
         let seed = seedValue.facePoint + seedValue.direction * AirflowConstants.streamlineSeedOffsetMeters
         let space = room.start.space
         // A supply aimed into its own wall, or placed outside the scanned room, has no pathway to show. The way out
@@ -72,10 +91,10 @@ public enum StreamlineGenerator {
             AppLog.airflow.debug("Skipped a streamline whose seed is not in usable room space")
             return nil
         }
-        return follow(from: seed, hvacID: seedValue.hvacID, throwDirection: followsSeedDirection ? seedValue.direction : nil, room: room)
+        return follow(from: seed, hvacID: seedValue.hvacID, throwDirection: seedValue.direction, room: room)
     }
 
-    private static func follow(from seed: SIMD3<Float>, hvacID: UUID, throwDirection: SIMD3<Float>?, room: Room) -> AirflowStreamline {
+    private static func follow(from seed: SIMD3<Float>, hvacID: UUID, throwDirection: SIMD3<Float>, room: Room) -> AirflowStreamline {
         var (field, space) = room.start
         var isIgnoringFurniture = !room.ignored.isEmpty
         var points = [seed]
@@ -112,7 +131,7 @@ public enum StreamlineGenerator {
                 if carriesOnAsDrift() { continue }
                 return finish(.stagnated)
             }
-            if driftStartIndex == nil, let throwDirection, travelled < AirflowConstants.throwBlendLengthMeters {
+            if driftStartIndex == nil, travelled < AirflowConstants.throwBlendLengthMeters {
                 let own = 1 - travelled / AirflowConstants.throwBlendLengthMeters
                 direction = AirflowVents.unit(own * throwDirection + (1 - own) * direction) ?? direction
             }

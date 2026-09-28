@@ -7,6 +7,8 @@ struct AirflowPathwaySeed: Equatable, Sendable {
     var facePoint: SIMD3<Float>
     /// Unit length. A direction only, never a speed.
     var direction: SIMD3<Float>
+    /// Which throw of its vent the seed belongs to: 0 for a one-direction fan, 0...3 for a four-way diffuser.
+    var throwIndex = 0
 }
 
 /// Seeds for the pathway bundles of the Normal and More detail levels, taken only from what the vent
@@ -93,7 +95,7 @@ enum AirflowPathwaySeeds {
         let perThrow = Int((Double(count) / 4).rounded(.up))
         let tilt = AirflowConstants.ceilingThrowTiltDegrees * .pi / 180
         let spread = tan(AirflowConstants.fanHalfAngleDegrees * .pi / 180)
-        return AirflowVents.dischargeDirections(for: vent).flatMap { throwDirection -> [AirflowPathwaySeed] in
+        return AirflowVents.dischargeDirections(for: vent).enumerated().flatMap { throwIndex, throwDirection -> [AirflowPathwaySeed] in
             let along = AirflowVents.unit(throwDirection - simd_dot(throwDirection, face.normal) * face.normal) ?? throwDirection
             let lateral = simd_normalize(simd_cross(face.normal, along))
             let leaving = cos(tilt) * along + sin(tilt) * face.normal
@@ -104,7 +106,7 @@ enum AirflowPathwaySeeds {
                 let position = perThrow > 1 ? 2 * Float(index) / Float(perThrow - 1) - 1 : 0
                 let point = face.center + AirflowConstants.seedFaceFraction * (edge * along + position * edgeHalfLength * lateral)
                 let direction = simd_normalize(leaving + position * spread * lateral)
-                return AirflowPathwaySeed(hvacID: vent.id, facePoint: point, direction: direction)
+                return AirflowPathwaySeed(hvacID: vent.id, facePoint: point, direction: direction, throwIndex: throwIndex)
             }
         }
     }

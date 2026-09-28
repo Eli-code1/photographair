@@ -133,9 +133,10 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         // Vents just outside the simplified room model are taken onto its surfaces, for the estimate only.
         let (input, moved) = AirflowVentPlacement.placed(input)
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
-        let streamlines = input.includeStreamlines ? StreamlineGenerator.streamlines(input: input, estimator: self) : []
+        let pathways = input.includeStreamlines ? StreamlineGenerator.pathways(input: input, estimator: self) : StreamlineGenerator.Pathways()
+        let streamlines = pathways.drawn
         let gridArrows = input.settings.detail == .more ? AirflowDirectionGrid.arrows(field: field(for: input)) : nil
-        let ventNotes = AirflowVentPlacement.notes(input: input, moved: moved, streamlines: streamlines)
+        let ventNotes = AirflowVentPlacement.notes(input: input, moved: moved, traced: pathways.traced)
         AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines, \(gridArrows?.count ?? 0, privacy: .public) direction arrows")
         return AirflowEstimate(arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, generatedAt: Date())
     }

@@ -41,11 +41,11 @@ enum AirflowVentPlacement {
     }
 
     /// A plain reason for every vent the picture treats specially: moved onto a surface, or a supply that got
-    /// no pathway at all. Nil when there is nothing to say. Nothing is said about missing pathways when the
-    /// person turned pathways off.
-    static func notes(input: AirflowInput, moved: [UUID], streamlines: [AirflowStreamline]) -> [AirflowVentNote]? {
+    /// no pathway at all. Made from the pathways traced, before any is left out for readability. Nil when there
+    /// is nothing to say. Nothing is said about missing pathways when the person turned pathways off.
+    static func notes(input: AirflowInput, moved: [UUID], traced: [AirflowStreamline]) -> [AirflowVentNote]? {
         let space = input.geometry.flatMap(AirflowSpace.init)
-        let drawn = Set(streamlines.map(\.sourceHVACID))
+        let withPathways = Set(traced.map(\.sourceHVACID))
         var notes: [AirflowVentNote] = []
         for vent in input.hvac {
             if moved.contains(vent.id) {
@@ -54,7 +54,7 @@ enum AirflowVentPlacement {
             if let space, isInsideFurniture(vent, space: space) {
                 notes.append(AirflowVentNote(hvacID: vent.id, kind: .insideFurniture))
             }
-            guard input.includeStreamlines, vent.type == .supply, !drawn.contains(vent.id) else { continue }
+            guard input.includeStreamlines, vent.type == .supply, !withPathways.contains(vent.id) else { continue }
             let kind: AirflowVentNoteKind
             if let space {
                 kind = space.bounds.contains(vent.transform.position, tolerance: AirflowConstants.boundsToleranceMeters) ? .noPathwayBlocked : .noPathwayOutsideRoom

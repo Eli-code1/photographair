@@ -113,9 +113,11 @@ final class StreamlineGeneratorTests: XCTestCase {
     }
 
     func testSeedStartsOffsetAlongTheSupplyArrow() throws {
+        // At Less the one pathway is the best of the vent's bundle, so it starts at one of the bundle's seeds.
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-2, 3, 1), pattern: .downward)
-        let first = try XCTUnwrap(streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: [supply]).first?.points.first)
-        XCTAssertEqual(first, CodableVector3(x: -2, y: 3 - AirflowConstants.streamlineSeedOffsetMeters, z: 1))
+        let first = try XCTUnwrap(streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: [supply]).first?.points.first).simd
+        let starts = AirflowPathwaySeeds.supplySeeds(for: supply).map { $0.facePoint + $0.direction * AirflowConstants.streamlineSeedOffsetMeters }
+        XCTAssertTrue(starts.contains { simd_distance($0, first) < 1e-5 })
     }
 
     func testSupplyAimedOutOfTheRoomGivesNoStreamline() throws {
