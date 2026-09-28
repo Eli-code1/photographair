@@ -16,6 +16,8 @@ enum ZipFormat {
     static let methodDeflate: UInt16 = 8
 
     static let encryptedFlag: UInt16 = 1 << 0
+    /// Bit 3: checksum and sizes follow the data, and their fields in the local header are zero.
+    static let dataDescriptorFlag: UInt16 = 1 << 3
     /// Bit 11: names are UTF-8. Without it, readers assume IBM code page 437 and mangle accents.
     static let utf8NameFlag: UInt16 = 1 << 11
 

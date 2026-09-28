@@ -57,4 +57,57 @@ final class ZipArchiveReaderHardeningTests: XCTestCase {
         let reader = try archive.reader()
         assertThrows(.checksumMismatch(path: path)) { _ = try reader.data(forEntryPath: path) }
     }
+
+    // MARK: Local header against central record
+
+    /// The archive has one entry, so its local header is at the start of the file.
+    private let localHeader = 0
+
+    func testLocalHeaderThatNamesAnotherFileIsRefused() throws {
+        let nameStart = localHeader + ZipFormat.localFileHeaderSize
+        XCTAssertEqual(archive.bytes.subdata(in: nameStart ..< nameStart + path.utf8.count), Data(path.utf8))
+        archive.bytes[nameStart + path.utf8.count - 5] = UInt8(ascii: "x")
+
+        let reader = try archive.reader()
+        XCTAssertEqual(reader.entries.map(\.path), [path], "the central directory still names a.txt")
+        assertThrows(.headerMismatch(path: path)) { _ = try reader.data(forEntryPath: path) }
+    }
+
+    func testNameWithAccentsReadsHoweverTheCallerSpellsIt() throws {
+        let composed = "notes \u{E9}.txt"
+        let decomposed = "notes e\u{301}.txt"
+        XCTAssertEqual(composed, decomposed)
+        XCTAssertNotEqual(Data(composed.utf8), Data(decomposed.utf8))
+        let accents = try ZipTestArchive(files: [composed: contents])
+        defer { accents.remove() }
+        let reader = try accents.reader()
+        XCTAssertEqual(try reader.data(forEntryPath: "\(ZipTestArchive.root)/\(composed)"), contents)
+        XCTAssertEqual(try reader.data(forEntryPath: "\(ZipTestArchive.root)/\(decomposed)"), contents)
+    }
+
+    func testLocalHeaderWithAnotherMethodIsRefused() throws {
+        archive.write(ZipFormat.methodStored, at: localHeader + 8)
+        let reader = try archive.reader()
+        assertThrows(.headerMismatch(path: path)) { _ = try reader.data(forEntryPath: path) }
+    }
+
+    func testLocalHeaderWithAnotherChecksumOrSizeIsRefused() throws {
+        for (offset, name) in [(14, "checksum"), (18, "compressed size"), (22, "uncompressed size")] {
+            var changed: ZipTestArchive = archive
+            let value = try XCTUnwrap(changed.bytes.littleEndianUInt32(at: localHeader + offset), name)
+            changed.write(value ^ 1, at: localHeader + offset)
+            let reader = try changed.reader()
+            assertThrows(.headerMismatch(path: path)) { _ = try reader.data(forEntryPath: path) }
+        }
+    }
+
+    func testLocalHeaderThatLeavesChecksumAndSizesToADataDescriptorIsRead() throws {
+        // Tools that write an archive as a stream set bit 3 and put zeros in the local header.
+        // The values that count are then the ones of the central record.
+        archive.write(ZipFormat.utf8NameFlag | ZipFormat.dataDescriptorFlag, at: localHeader + 6)
+        for offset in [14, 18, 22] {
+            archive.write(UInt32(0), at: localHeader + offset)
+        }
+        XCTAssertEqual(try archive.reader().data(forEntryPath: path), contents)
+    }
 }
