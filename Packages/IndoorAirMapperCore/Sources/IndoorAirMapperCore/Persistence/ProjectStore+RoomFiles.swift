@@ -150,13 +150,15 @@ extension ProjectStore {
         _ = try requireRoom(projectID: projectID, roomID: roomID)
         let directory = disk.trainingDirectory(projectID, roomID)
         let name = StoreFileNaming.trainingBaseName(number: disk.highestTrainingNumber(in: directory) + 1)
-        let imageURL = directory.appendingPathComponent(name + "." + fileExtension)
-        try files.writeAtomically(data: image, to: imageURL)
+        // The metadata first, the image second. If the app is stopped between the two, what is
+        // left behind is a small text file and not a picture of the room.
+        let metadataURL = directory.appendingPathComponent(name + ".json")
+        try files.writeAtomically(metadata, to: metadataURL)
         do {
-            try files.writeAtomically(metadata, to: directory.appendingPathComponent(name + ".json"))
+            try files.writeAtomically(data: image, to: directory.appendingPathComponent(name + "." + fileExtension))
         } catch {
-            // An image without its metadata is useless for training, so both are dropped together.
-            try? FileManager.default.removeItem(at: imageURL)
+            // One without the other is useless for training, so both are dropped together.
+            try? FileManager.default.removeItem(at: metadataURL)
             throw error
         }
         refreshManifest(projectID)

@@ -197,13 +197,29 @@ struct ProjectPackager: Sendable {
             throw ExportError.failedToExportRoom(roomName: room.name)
         }
         let destination = directory.appendingPathComponent(StoreFileNaming.trainingFolder, isDirectory: true)
-        for child in children {
+        let plainFiles = children.filter { child in
             let values = try? child.resourceValues(forKeys: keys)
-            guard values?.isRegularFile == true, values?.isSymbolicLink != true else { continue }
+            return values?.isRegularFile == true && values?.isSymbolicLink != true
+        }
+        for child in Self.completeTrainingPairs(in: plainFiles) {
             guard let data = readPlainly(child) else {
                 throw ExportError.failedToExportRoom(roomName: room.name)
             }
             try write(data, to: destination.appendingPathComponent(child.lastPathComponent))
+        }
+    }
+
+    /// The files of `files` that belong to a complete training sample: an image and the .json
+    /// of the same name. A lone file is what a stopped save left behind. It is of no use to a
+    /// reader, so it is not exported. It stays where it is on the iPad.
+    static func completeTrainingPairs(in files: [URL]) -> [URL] {
+        let metadataExtension = "json"
+        let byName = Dictionary(grouping: files) { $0.deletingPathExtension().lastPathComponent }
+        return files.filter { file in
+            let sample = byName[file.deletingPathExtension().lastPathComponent] ?? []
+            let hasMetadata = sample.contains { $0.pathExtension.lowercased() == metadataExtension }
+            let hasImage = sample.contains { $0.pathExtension.lowercased() != metadataExtension }
+            return hasMetadata && hasImage
         }
     }
 

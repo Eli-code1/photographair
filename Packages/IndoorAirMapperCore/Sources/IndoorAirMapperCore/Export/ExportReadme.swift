@@ -117,7 +117,8 @@ enum ExportReadme {
               photos/             Reference photographs. annotations.json refers to them by path, for
                                   example photos/001.heic.
               training/           Optional HVAC detection training images with their metadata, only
-                                  when training data capture was turned on.
+                                  when training data capture was turned on. Only pairs of a
+                                  picture and its .json are exported.
 
             In the CSV files room_id is the room folder name. The room's permanent ID is in
             room.json and manifest.json. CSV files follow RFC 4180 and are UTF-8. A text field that
