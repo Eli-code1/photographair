@@ -233,7 +233,9 @@ final class ReviewSuggestionUITests: XCTestCase {
         about.tap()
         let aboutSheet = element("review.about", in: app)
         XCTAssertTrue(aboutSheet.waitForExistence(timeout: 5))
-        XCTAssertTrue(element("review.about.version", in: app).label.contains("version 1"))
+        // The version comes from the guidance table (3 since build-2's guidance update), so only its form is checked.
+        let version = element("review.about.version", in: app).label
+        XCTAssertNotNil(version.range(of: #"^generalGuidance, version \d+$"#, options: .regularExpression), version)
         XCTAssertTrue(element("review.about.principle.10", in: app).exists)
         capture("t28-about-guidance")
         assertNoForbiddenWords(in: aboutSheet)
