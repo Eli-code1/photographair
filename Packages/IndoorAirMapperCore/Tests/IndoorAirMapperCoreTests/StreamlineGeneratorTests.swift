@@ -35,7 +35,8 @@ final class StreamlineGeneratorTests: XCTestCase {
             }
             XCTAssertTrue(streamline.points.allSatisfy { $0.x <= 0 })
         }
-        XCTAssertTrue(result.contains { $0.termination == .hitWall })
+        // The partition stops them: a pathway either ends there, or, past its supply's throw, drifts along it.
+        XCTAssertTrue(result.contains { $0.termination == .hitWall || ($0.points.last.map { abs($0.x) < 0.05 } ?? false) })
         assertWellFormed(result)
     }
 

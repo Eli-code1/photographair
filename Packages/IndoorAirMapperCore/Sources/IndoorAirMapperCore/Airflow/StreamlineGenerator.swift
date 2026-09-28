@@ -86,6 +86,15 @@ public enum StreamlineGenerator {
             AirflowStreamline(sourceHVACID: hvacID, points: points.map(CodableVector3.init), termination: termination, kind: .supplyDischarge, driftStartIndex: driftStartIndex)
         }
 
+        /// Where the air stream is stopped for good (in a corner, or where its influences cancel) while the room
+        /// has a return or exhaust, the throw is spent there and general drift carries the air on. Without one
+        /// nothing says where the air goes next, and the pathway ends.
+        func carriesOnAsDrift() -> Bool {
+            guard driftStartIndex == nil, !field.sinks.isEmpty else { return false }
+            driftStartIndex = points.count - 1
+            return true
+        }
+
         while true {
             // Once out of the furniture box it started in, the pathway meets that furniture like any other.
             if isIgnoringFurniture, !room.space.isInside(current, anyOf: room.ignored) {
@@ -99,7 +108,10 @@ public enum StreamlineGenerator {
                 driftStartIndex = points.count - 1
             }
             let fieldDirection = driftStartIndex == nil ? field.direction(at: current) : field.driftDirection(at: current)
-            guard var direction = fieldDirection else { return finish(.stagnated) }
+            guard var direction = fieldDirection else {
+                if carriesOnAsDrift() { continue }
+                return finish(.stagnated)
+            }
             if driftStartIndex == nil, let throwDirection, travelled < AirflowConstants.throwBlendLengthMeters {
                 let own = 1 - travelled / AirflowConstants.throwBlendLengthMeters
                 direction = AirflowVents.unit(own * throwDirection + (1 - own) * direction) ?? direction
@@ -113,8 +125,14 @@ public enum StreamlineGenerator {
             case .blocked(let stop, let normal):
                 appendIfDistinct(stop, to: &points)
                 switch redirect(from: stop, direction: direction, turningHeadOnToward: field.driftDirection(at: stop), along: normal, space: space, points: &points) {
-                case .moved(let end): current = end
-                case .ended(let termination): return finish(termination)
+                case .moved(let end):
+                    current = end
+                case .ended(let termination):
+                    if termination == .hitWall, carriesOnAsDrift() {
+                        current = points[points.count - 1]
+                        continue
+                    }
+                    return finish(termination)
                 }
             case .leftRoom(let exit):
                 appendIfDistinct(exit, to: &points)
@@ -150,11 +168,16 @@ public enum StreamlineGenerator {
         case .finished(let result):
             return result
         case .blocked(let corner, let secondNormal):
-            // In the edge between two surfaces only the direction along the edge is left.
+            // In the edge between two surfaces only the direction along the edge is left. Where the pathway's own
+            // direction runs almost straight across the edge (air under a table top meeting the wall the table
+            // stands against), the general drift says which way along it, as it does for a surface met head on.
             let edge = simd_cross(normal, secondNormal)
-            guard let edgeUnit = AirflowVents.unit(edge),
-                  let alongEdge = tangent(of: edgeUnit * simd_dot(direction, edgeUnit), onSurfaceWith: secondNormal),
-                  case .finished(let result) = step(from: corner, along: alongEdge, space: space, points: &points)
+            guard let edgeUnit = AirflowVents.unit(edge) else { return .ended(.hitWall) }
+            func alongEdge(_ heading: SIMD3<Float>) -> SIMD3<Float>? {
+                tangent(of: edgeUnit * simd_dot(heading, edgeUnit), onSurfaceWith: secondNormal)
+            }
+            guard let along = alongEdge(direction) ?? drift.flatMap(alongEdge),
+                  case .finished(let result) = step(from: corner, along: along, space: space, points: &points)
             else { return .ended(.hitWall) }
             return result
         }

@@ -164,6 +164,33 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
         }
     }
 
+    // MARK: The owner's room "Frog", second report
+
+    /// A register under a long table whose far side stands against a wall, like the owner's room: the air rises
+    /// to the underside of the top, slides toward the wall, and must find its way out and on to a return or
+    /// exhaust instead of ending in the corner under the table, where nothing of it can be seen.
+    func testRegisterUnderATableAgainstAWallReachesTheReturnOrExhaustAtEveryDetail() throws {
+        let table = try AirflowTestRooms.object("table", center: SIMD3(-3.55, Self.floorY + 0.38, 0), size: SIMD3(1.9, 0.76, 0.9))
+        var register = try AirflowTestRooms.vent(.supply, at: SIMD3(-4.2, Self.floorY + 0.013, 0), pattern: .unknown, surfaceNormal: SIMD3(-0.156, 0.987, -0.033))
+        register.widthMeters = 0.42
+        register.heightMeters = 0.11
+        register.detectionMethod = .visionAutomatic
+        let sinks = [
+            try AirflowTestRooms.vent(.returnAir, at: SIMD3(-3.5, 0.8, -3.5), surfaceNormal: SIMD3(0, 0, 1)),
+            try AirflowTestRooms.vent(.exhaust, at: SIMD3(-1.0, 0.6, 3.5), surfaceNormal: SIMD3(0, 0, -1)),
+        ]
+        let geometry = try room(objects: [table])
+        for detail in AirflowDetail.allCases {
+            let result = try estimate(geometry, [register] + sinks, detail: detail)
+            let fromSupply = result.streamlines.filter { $0.sourceHVACID == register.id }
+            XCTAssertFalse(fromSupply.isEmpty, "\(detail)")
+            XCTAssertTrue(fromSupply.contains { line in
+                guard line.termination == .reachedSink, let last = line.points.last?.simd else { return false }
+                return sinks.contains { simd_distance($0.transform.position, last) <= AirflowConstants.sinkClampDistanceMeters + 1e-4 }
+            }, "\(detail): no pathway from the register ends at the return or the exhaust")
+        }
+    }
+
     // MARK: Floor register chain
 
     func testFloorRegisterPathwaysStayUnderTheTopOfTheRoomAndTurnAlongIt() throws {
