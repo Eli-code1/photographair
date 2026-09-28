@@ -102,13 +102,17 @@ public enum WorldFrameConstants {
     public static let fastestPlausibleTurnDegreesPerSecond: Float = 720
     /// Frames farther apart than this are not compared: too much can happen in between.
     public static let cameraJumpLongestIntervalSeconds: TimeInterval = 0.1
-    /// After the app changed the frame itself (it ran a configuration or put the origin back
-    /// onto the marker), breaks are not counted for this long, and not before this many frames
-    /// arrived. Measured: the first frame after a run came 0.42 s after it, already in the
-    /// moved frame. A session that needs longer delivers nothing meanwhile, which is what the
-    /// count of frames is for.
-    public static let cameraJumpQuietSecondsAfterOriginMove: TimeInterval = 1.0
-    public static let cameraJumpQuietFramesAfterOriginMove = 5
+    /// After the app changed the frame itself, breaks are not counted for some time, and not
+    /// before some frames arrived. A real break inside that window goes unseen by the jump
+    /// detector. That is why the detector is the second line only, behind the position check.
+    /// After a run of the session. Recorded: the first frame after a run came 0.42 s after
+    /// it, already in the moved frame. A session that needs longer delivers nothing
+    /// meanwhile, which is what the count of frames is for.
+    public static let cameraJumpQuietSecondsAfterRun: TimeInterval = 1.0
+    public static let cameraJumpQuietFramesAfterRun = 5
+    /// After the origin was put back. Recorded: the pose showed it in the next frame.
+    public static let cameraJumpQuietSecondsAfterOriginMove: TimeInterval = 0.3
+    public static let cameraJumpQuietFramesAfterOriginMove = 3
 
     /// Largest error of a position at `distance` meters from the scan origin that the monitor
     /// leaves uncorrected while the frame is held.
@@ -270,6 +274,9 @@ public enum WorldFrameEvent: Equatable, Sendable {
     /// `disturbance` is the value of `disturbances` that the samples were measured under. A
     /// result for a frame that has changed since is not taken. Nil skips that comparison.
     case physicalVerification(passed: Bool, disturbance: Int? = nil)
+    /// The scan of the room was called aligned by a rule that is no longer trusted. Before
+    /// anything is placed, the position has to be confirmed against the real room.
+    case positionCheckRequired
     /// The app moved the frame onto the room model, by what the live samples showed
     /// (`FrameCorrectionEstimator`). That is a proposal: the frame stays unverified until a
     /// check with fresh samples passes.
@@ -368,6 +375,9 @@ public struct WorldFrameStateMachine: Sendable {
             return handleReading(deviation, cameraJumped: cameraJumped, at: time)
         case .trackingObserved(let condition):
             handleTracking(condition, at: time)
+        case .positionCheckRequired:
+            guard state == .held || state == .restoring else { break }
+            markUnverified()
         case .framePutBack:
             guard state == .unverified, !isInterrupted else { break }
             disturbances += 1

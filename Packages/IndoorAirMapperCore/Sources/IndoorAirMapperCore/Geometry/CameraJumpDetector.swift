@@ -46,16 +46,34 @@ public struct CameraJumpDetector: Sendable {
         previous = nil
     }
 
-    /// The app changed the frame itself: it ran a configuration on the session (which moves
-    /// the world origin to the camera, measured up to 2.30 m with a carried iPad), or it put
-    /// the origin back onto the marker. The break that follows in the camera pose is the app's
-    /// own doing and no jump. No pose from before the call is compared with a pose after it,
-    /// and breaks are not counted for a short time and a few frames, because the change can
-    /// show some frames after the call.
-    public mutating func appChangedTheFrame(atFrameTime time: TimeInterval) {
+    /// What the app did to the frame.
+    public enum OwnChange: Sendable {
+        /// `session.run`. It moves the world origin to the camera (measured up to 2.30 m with
+        /// a carried iPad), and the first frame afterwards can take half a second.
+        case runningTheSession
+        /// `setWorldOrigin`. The pose shows it in the next frame.
+        case movingTheOrigin
+    }
+
+    /// The app changed the frame itself. The break that follows in the camera pose is the
+    /// app's own doing and no jump. No pose from before the call is compared with a pose
+    /// after it, and breaks are not counted for a short time and a few frames, because the
+    /// change can show some frames after the call. A quiet that is already running is never
+    /// cut short.
+    public mutating func appChangedTheFrame(atFrameTime time: TimeInterval, by change: OwnChange) {
         previous = nil
-        quietUntil = time + WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove
-        quietFramesLeft = WorldFrameConstants.cameraJumpQuietFramesAfterOriginMove
+        let seconds: TimeInterval
+        let frames: Int
+        switch change {
+        case .runningTheSession:
+            seconds = WorldFrameConstants.cameraJumpQuietSecondsAfterRun
+            frames = WorldFrameConstants.cameraJumpQuietFramesAfterRun
+        case .movingTheOrigin:
+            seconds = WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove
+            frames = WorldFrameConstants.cameraJumpQuietFramesAfterOriginMove
+        }
+        quietUntil = max(quietUntil, time + seconds)
+        quietFramesLeft = max(quietFramesLeft, frames)
     }
 
     /// Call with every new frame. Returns the jump when the pose broke since the frame before.

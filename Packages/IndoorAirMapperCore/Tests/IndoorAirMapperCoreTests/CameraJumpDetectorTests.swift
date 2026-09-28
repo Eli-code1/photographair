@@ -140,16 +140,16 @@ final class CameraJumpDetectorTests: XCTestCase {
         // 2.30 m, and the marker put it back. Both show as breaks in the camera pose.
         var detector = CameraJumpDetector()
         XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: 100))
-        detector.appChangedTheFrame(atFrameTime: 100)
+        detector.appChangedTheFrame(atFrameTime: 100, by: .runningTheSession)
         XCTAssertNil(detector.observe(pose: pose(position: SIMD3(0.87, 0, 0)), frameTime: 100 + frameSeconds))
         XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: 100.4))
     }
 
     func testAfterTheQuietTimeAndTheQuietFramesBreaksCountAgain() {
         var detector = CameraJumpDetector()
-        detector.appChangedTheFrame(atFrameTime: 100)
+        detector.appChangedTheFrame(atFrameTime: 100, by: .runningTheSession)
         var time = 100.0
-        let frames = Int(WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove / frameSeconds) + 2
+        let frames = Int(WorldFrameConstants.cameraJumpQuietSecondsAfterRun / frameSeconds) + 2
         for _ in 0..<frames {
             time += frameSeconds
             XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: time))
@@ -169,11 +169,11 @@ final class CameraJumpDetectorTests: XCTestCase {
             XCTAssertNil(detector.observe(pose: carried, frameTime: time))
             time += frameSeconds
         }
-        detector.appChangedTheFrame(atFrameTime: 46.986)
+        detector.appChangedTheFrame(atFrameTime: 46.986, by: .runningTheSession)
         // A last frame of the old configuration can still arrive.
         XCTAssertNil(detector.observe(pose: carried, frameTime: 46.99))
         XCTAssertNil(detector.observe(pose: pose(position: SIMD3(0.002, 0, 0.001)), frameTime: 47.403))
-        detector.appChangedTheFrame(atFrameTime: 47.403)
+        detector.appChangedTheFrame(atFrameTime: 47.403, by: .movingTheOrigin)
         XCTAssertNil(detector.observe(pose: carried, frameTime: 47.420))
         time = 47.420
         for _ in 0..<120 {
@@ -187,8 +187,8 @@ final class CameraJumpDetectorTests: XCTestCase {
         // The break then shows within the first frames that arrive.
         var detector = CameraJumpDetector()
         XCTAssertNil(detector.observe(pose: pose(position: SIMD3(2.3, 0, 0)), frameTime: 100))
-        detector.appChangedTheFrame(atFrameTime: 100)
-        let late = 100 + WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove + 0.5
+        detector.appChangedTheFrame(atFrameTime: 100, by: .runningTheSession)
+        let late = 100 + WorldFrameConstants.cameraJumpQuietSecondsAfterRun + 0.5
         XCTAssertNil(detector.observe(pose: pose(position: SIMD3(2.3, 0, 0)), frameTime: late))
         XCTAssertNil(detector.observe(pose: pose(position: SIMD3(2.3, 0, 0)), frameTime: late + frameSeconds))
         XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: late + 2 * frameSeconds))
@@ -229,8 +229,10 @@ final class CameraJumpDetectorTests: XCTestCase {
         XCTAssertEqual(WorldFrameConstants.cameraTurnAllowanceDegrees, 5)
         XCTAssertEqual(WorldFrameConstants.fastestPlausibleTurnDegreesPerSecond, 720)
         XCTAssertEqual(WorldFrameConstants.cameraJumpLongestIntervalSeconds, 0.1)
-        XCTAssertEqual(WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove, 1.0)
-        XCTAssertEqual(WorldFrameConstants.cameraJumpQuietFramesAfterOriginMove, 5)
+        XCTAssertEqual(WorldFrameConstants.cameraJumpQuietSecondsAfterRun, 1.0)
+        XCTAssertEqual(WorldFrameConstants.cameraJumpQuietFramesAfterRun, 5)
+        XCTAssertEqual(WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove, 0.3)
+        XCTAssertEqual(WorldFrameConstants.cameraJumpQuietFramesAfterOriginMove, 3)
     }
 
     func testTheLimitsGrowWithTheTimeBetweenTheFrames() {
@@ -312,5 +314,55 @@ extension CameraJumpDetectorTests {
         XCTAssertEqual(machine.handle(.markerRead(deviation: farOff, cameraJumped: true), at: 30), .correctOrigin)
 
         XCTAssertEqual(machine.state, .unverified)
+    }
+}
+
+extension CameraJumpDetectorTests {
+    /// The two rules of the quiet window, each by itself.
+    func testTheTimeAloneDoesNotEndTheQuiet() {
+        // The time is over, but only two frames have arrived since.
+        var detector = CameraJumpDetector()
+        detector.appChangedTheFrame(atFrameTime: 100, by: .movingTheOrigin)
+        let late = 100 + WorldFrameConstants.cameraJumpQuietSecondsAfterOriginMove + 0.2
+        XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: late))
+        XCTAssertNil(detector.observe(pose: pose(position: SIMD3(0.5, 0, 0)), frameTime: late + frameSeconds))
+    }
+
+    func testTheFramesAloneDoNotEndTheQuiet() {
+        // Five frames have arrived, but the time is not over.
+        var detector = CameraJumpDetector()
+        detector.appChangedTheFrame(atFrameTime: 100, by: .runningTheSession)
+        var time = 100.0
+        for _ in 0..<(WorldFrameConstants.cameraJumpQuietFramesAfterRun + 3) {
+            time += frameSeconds
+            XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: time))
+        }
+        XCTAssertLessThan(time, 100 + WorldFrameConstants.cameraJumpQuietSecondsAfterRun)
+        XCTAssertNil(detector.observe(pose: pose(position: SIMD3(0.5, 0, 0)), frameTime: time + frameSeconds))
+    }
+
+    func testAfterTheOriginWasPutBackTheQuietIsShort() {
+        // Recorded: the pose showed the corrected origin in the next frame, 17 ms later.
+        var detector = CameraJumpDetector()
+        detector.appChangedTheFrame(atFrameTime: 100, by: .movingTheOrigin)
+        var time = 100.0
+        while time < 100.35 {
+            time += frameSeconds
+            XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: time))
+        }
+        XCTAssertNotNil(detector.observe(pose: pose(position: SIMD3(0.5, 0, 0)), frameTime: time + frameSeconds))
+    }
+
+    func testAShortQuietDoesNotCutALongOneShort() {
+        // The origin is put back 0.4 s after a run. The quiet of the run still holds.
+        var detector = CameraJumpDetector()
+        detector.appChangedTheFrame(atFrameTime: 100, by: .runningTheSession)
+        detector.appChangedTheFrame(atFrameTime: 100.4, by: .movingTheOrigin)
+        var time = 100.4
+        while time < 100.9 {
+            time += frameSeconds
+            XCTAssertNil(detector.observe(pose: pose(position: .zero), frameTime: time))
+        }
+        XCTAssertNil(detector.observe(pose: pose(position: SIMD3(0.5, 0, 0)), frameTime: time + frameSeconds))
     }
 }

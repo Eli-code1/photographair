@@ -37,6 +37,9 @@ final class ARSessionManager {
     /// What the last attempt to confirm the position found, for diagnostics.
     @ObservationIgnored private(set) var lastFrameVerification: ScanAlignmentResult?
     @ObservationIgnored private(set) var lastFrameVerificationOutcome: FrameVerificationOutcome?
+    /// True once a position check against the real room has passed for the scan the session
+    /// holds. A scan that was called aligned by an older rule asks for that check once.
+    private(set) var hasPassedPositionCheck = false
     /// The corrections that put the frame back since the room's scan, newest last, for diagnostics.
     @ObservationIgnored private(set) var frameCorrections: [FrameCorrection] = []
     /// After the frame was put back, the marker is set anew on the origin. That waits for a
@@ -198,6 +201,15 @@ final class ARSessionManager {
         AppLog.record("ar", "position check began \(sessionDescription)")
     }
 
+    /// The scan of the room was called aligned by a rule that is no longer trusted
+    /// (`ScanRules.needsPositionCheckBeforePlacing`). The frame becomes unverified, so nothing
+    /// can be placed until the position is confirmed against the real room.
+    func requirePositionCheck() {
+        guard activeRoomID != nil, !hasPassedPositionCheck else { return }
+        AppLog.record("ar", "position check asked for: the scan was checked by an older rule \(sessionDescription)")
+        handle(.positionCheckRequired)
+    }
+
     // MARK: - Putting the frame back
 
     /// Moves the world origin so that what the camera sees lies on the saved room model
@@ -217,7 +229,7 @@ final class ARSessionManager {
         session.setWorldOrigin(relativeTransform: correction.worldOriginChange)
         let now = ProcessInfo.processInfo.systemUptime
         markerIsDueSince = now
-        jumpDetector.appChangedTheFrame(atFrameTime: now)
+        jumpDetector.appChangedTheFrame(atFrameTime: now, by: .movingTheOrigin)
         cameraJumpedSinceLastReading = false
         frameCorrections.append(correction)
         handle(.framePutBack)
@@ -260,6 +272,9 @@ final class ARSessionManager {
             + "directions=\(result?.wallDirectionCount ?? 0) floorSamples=\(result?.floorSampleCount ?? 0) floorOffset=\(floor)")
         if outcome.countsAsAttempt {
             handle(.physicalVerification(passed: outcome == .passed, disturbance: measuredUnder?.disturbance))
+        }
+        if outcome == .passed, worldFrameState == .held {
+            hasPassedPositionCheck = true
         }
     }
 
@@ -337,6 +352,7 @@ final class ARSessionManager {
         lastFrameVerification = nil
         lastFrameVerificationOutcome = nil
         frameCorrections = []
+        hasPassedPositionCheck = false
         markerIsDueSince = nil
         isVerifyingFrame = false
         // RoomPlan starts the session itself, right after this call.
@@ -449,7 +465,7 @@ final class ARSessionManager {
         freshFramesSeenSinceLastRun = false
         cameraStoppedByItself = false
         cameraJumpedSinceLastReading = false
-        jumpDetector.appChangedTheFrame(atFrameTime: lastRunTime)
+        jumpDetector.appChangedTheFrame(atFrameTime: lastRunTime, by: .runningTheSession)
         nextFullReadingTime = 0
     }
 
@@ -735,7 +751,7 @@ final class ARSessionManager {
         if action == .correctOrigin {
             session.setWorldOrigin(relativeTransform: marker.transform)
             // The move of the origin shows as a break in the camera pose. It is no jump.
-            jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp)
+            jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .movingTheOrigin)
             cameraJumpedSinceLastReading = false
             AppLog.record("ar", "world origin put back: was \(deviation.positionMeters) m and \(deviation.yawDegrees) degrees off")
             AppLog.ar.info("World origin was \(deviation.positionMeters, privacy: .public) m and \(deviation.yawDegrees, privacy: .public) degrees off the scan frame, put back")
