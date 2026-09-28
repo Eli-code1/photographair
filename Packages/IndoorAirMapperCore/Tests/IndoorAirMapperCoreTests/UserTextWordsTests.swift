@@ -1,64 +1,162 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// No text on a screen of the scan flow, the room session, or the position check uses a word
-/// the owner ruled out, or an em dash or en dash.
+/// No text for the user has a word the owner ruled out, or an em dash or en dash.
 ///
-/// The test finds the texts itself: it reads the source files that hold them and takes every
-/// string literal. So a text that is added later is checked without anyone listing it. What
-/// is not shown to the user is left out by the line it stands on (recordings, logs,
-/// identifiers for UI tests, names of symbols).
+/// The test finds the texts itself. It reads every Swift file of the app and of the package's
+/// Presentation folder (and the few other files of the package that hold texts) and takes every
+/// string literal. A literal is left out for what it IS, never for what else stands on its
+/// line: an identifier for UI tests, the name of a symbol, a text for the log or the
+/// recording, the raw value of a case, a key or a file name.
 final class UserTextWordsTests: XCTestCase {
     /// About how the iPad knows its place. "HVAC features" is another word and stays.
     static let forbiddenWords = ["tracking", "world frame", "coordinate frame", "relocaliz", "feature points", "features"]
     static let allowedPhrases = ["hvac features"]
     static let forbiddenCharacters: [Character] = ["\u{2014}", "\u{2013}"]
 
-    /// Source files whose string literals are texts for the user.
+    /// Folders of which every Swift file is read, with the folders inside them.
+    static let folders = [
+        "IndoorAirMapper",
+        "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation",
+    ]
+    /// Files of the package outside the Presentation folder that hold texts for the user.
     static let files = [
-        "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/PositionSensingAdvice.swift",
-        "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/ScanCaptureAdvice.swift",
-        "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/ScanRules.swift",
-        "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/SessionLifetimeRules.swift",
-        "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/RoomResemblance.swift",
         "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Geometry/WorldFrameMonitor.swift",
         "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Models/DomainErrors.swift",
-        "IndoorAirMapper/RoomScanning/ScanFlowModel.swift",
+        "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Export/ExportValidator.swift",
+        "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Export/ExportCheckNames.swift",
     ]
-    /// Folders of which every Swift file is read.
-    static let folders = ["IndoorAirMapper/Views/Scan"]
+    /// Ruled by the owner: the diagnostics screen under Settings may keep technical words.
+    static let filesThatMayUseTechnicalWords = ["IndoorAirMapper/Views/Settings/DiagnosticsView.swift"]
 
-    /// A line with one of these holds no text for the user.
-    static let marksOfOtherLines = [
-        "AppLog.", "accessibilityIdentifier", "systemImage", "Image(systemName", "emit(", "CodingKey",
-        "#Preview", "import ", "fatalError", "XCT",
+    /// Texts in files of other tasks that have a forbidden word or dash. They are reported,
+    /// not changed by this task. Each entry is the end of the path of the file and the text.
+    ///
+    /// Both use "features" for things of the app or of the room, not for what the camera sees.
+    /// The ruling keeps "HVAC features". Whether these two stay is for their tasks to say.
+    static let knownInFilesOfOtherTasks: [(file: String, text: String)] = [
+        (file: "Views/Settings/SettingsView.swift", text: "Features"),
+        (file: "Presentation/HVACCandidateListBuilder.swift", text: #"Possible features detected: \(count)"#),
     ]
 
-    struct Finding: Equatable {
+    enum Kind: Equatable {
+        case forTheUser
+        case identifier
+        case symbolName
+        case logOrRecording
+        case rawValue
+        case keyOrFileName
+    }
+
+    struct Literal: Equatable {
         var text: String
-        var problem: String
+        var kind: Kind
+        var line: Int
     }
 
     // MARK: - The scanner
 
-    /// The string literals of a source text that are texts for the user.
-    static func userTexts(in source: String) -> [String] {
-        var texts: [String] = []
-        var belongsToOtherLine = false
-        for line in source.components(separatedBy: .newlines) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.hasPrefix("//") else { continue }
-            // A text that goes on over several lines with "+" belongs to the line it began on.
-            let continues = trimmed.hasPrefix("+ \"")
-            if !continues {
-                // The raw value of a case is a word for files, not for the screen.
-                let isRawValue = trimmed.hasPrefix("case ") && trimmed.contains(" = \"")
-                belongsToOtherLine = isRawValue || marksOfOtherLines.contains { trimmed.contains($0) }
+    /// Calls whose texts go to the log, the recording, or the console, never to the screen.
+    static let callsThatDoNotShow = [
+        "AppLog.", "emit(", "print(", "NSLog(", "os_log(", "Logger(", "assertionFailure(", "preconditionFailure(",
+        "fatalError(", "XCTFail(", "SelfTestFailure(",
+    ]
+    /// What stands right before a literal that is an identifier for UI tests.
+    static let identifierLabels = ["accessibilityIdentifier(", "accessibilityIdentifier: ", "identifier: "]
+    /// What stands right before a literal that is the name of a symbol or an image.
+    static let symbolLabels = ["systemImage: ", "systemName: ", "Image(", "named: "]
+    /// What stands right before a literal that is a key or a name of a file or a type.
+    static let keyLabels = [
+        "forKey: ", "forResource: ", "withExtension: ", "ofType: ", "subsystem: ", "category: ", "format: ", "dateFormat = ",
+        "launchArgument = ", "Argument = ", "Key = ", "Prefix = ", "Suffix = ", "Name = ", "fileName: ", "identifier = ",
+        "rawValue: ", "pathExtension == ", "hasPrefix(", "hasSuffix(", "contains(", "appendingPathComponent(",
+    ]
+
+    static func literals(in source: String) -> [Literal] {
+        var found: [Literal] = []
+        var lastKind: Kind?
+        var blockKind: Kind?
+        var blockText = ""
+        var blockLine = 0
+        for (index, rawLine) in source.components(separatedBy: .newlines).enumerated() {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            if let kind = blockKind {
+                // Inside a text of several lines between triple quotes.
+                if trimmed.hasPrefix("\"\"\"") {
+                    found.append(Literal(text: blockText, kind: kind, line: blockLine))
+                    blockKind = nil
+                    blockText = ""
+                } else {
+                    blockText += (blockText.isEmpty ? "" : " ") + trimmed
+                }
+                continue
             }
-            guard !belongsToOtherLine else { continue }
-            texts += literals(in: withoutComment(trimmed))
+            guard !trimmed.hasPrefix("//") else { continue }
+            let line = withoutComment(trimmed)
+            if let open = line.range(of: "\"\"\""), line[open.upperBound...].range(of: "\"\"\"") == nil {
+                blockKind = kind(before: String(line[..<open.lowerBound]), text: "", continuing: nil)
+                blockLine = index + 1
+                continue
+            }
+            let continues = line.hasPrefix("+ \"") || line.hasPrefix("+ (")
+            for (text, before) in pieces(of: line) {
+                let kind = kind(before: before, text: text, continuing: continues ? lastKind : nil)
+                found.append(Literal(text: text, kind: kind, line: index + 1))
+                lastKind = kind
+            }
         }
-        return texts
+        return found
+    }
+
+    /// What a literal is, by what stands before it and by its own form.
+    static func kind(before: String, text: String, continuing: Kind?) -> Kind {
+        if callsThatDoNotShow.contains(where: { isInsideCall($0, before: before) }) {
+            return .logOrRecording
+        }
+        if identifierLabels.contains(where: { before.hasSuffix($0) }) { return .identifier }
+        if symbolLabels.contains(where: { before.hasSuffix($0) }) { return .symbolName }
+        if keyLabels.contains(where: { before.hasSuffix($0) }) { return .keyOrFileName }
+        let code = before.trimmingCharacters(in: .whitespaces)
+        if code.hasPrefix("case "), code.hasSuffix("=") { return .rawValue }
+        // A continued text is what the text before it was.
+        if let continuing, code == "+" || code.hasSuffix("+") { return continuing }
+        if looksLikeARecordingLine(text) { return .logOrRecording }
+        if looksLikeAKey(text) { return .keyOrFileName }
+        return .forTheUser
+    }
+
+    /// True when `before` opens the call and does not close it again.
+    static func isInsideCall(_ call: String, before: String) -> Bool {
+        guard let start = before.range(of: call, options: .backwards) else { return false }
+        var depth = call.hasSuffix("(") ? 1 : 0
+        var isInsideText = false
+        var previous: Character?
+        for character in before[start.upperBound...] {
+            if character == "\"", previous != "\\" { isInsideText.toggle() }
+            if !isInsideText {
+                if character == "(" { depth += 1 }
+                if character == ")" { depth -= 1 }
+            }
+            previous = character
+        }
+        return depth > 0
+    }
+
+    /// "worldFrameState=held tracking=normal": names with values, as the recording has them.
+    static func looksLikeARecordingLine(_ text: String) -> Bool {
+        text.range(of: #"(^|[\s\[(])[A-Za-z][A-Za-z0-9]*=(\\\(|[A-Za-z0-9"])"#, options: .regularExpression) != nil
+    }
+
+    /// One word without a space that is no word of a sentence: "scan.trackingMessage",
+    /// "trackingQualityAtPlacement", "-deviceSelfTest", "scan-alignment.json", and a value as
+    /// the recording writes it: "limited(relocalizing)".
+    static func looksLikeAKey(_ text: String) -> Bool {
+        guard !text.contains(" "), let first = text.first else { return false }
+        if text.contains(".") || text.contains("_") || text.contains("/") || text.contains("(") || first == "-" || first == "%" {
+            return true
+        }
+        // camelCase: begins small and has a capital inside.
+        return first.isLowercase && text.dropFirst().contains(where: \.isUppercase)
     }
 
     /// The part of a line before a comment that stands after the code.
@@ -80,20 +178,26 @@ final class UserTextWordsTests: XCTestCase {
         return result
     }
 
-    static func literals(in line: String) -> [String] {
-        var found: [String] = []
+    /// Every string literal of a line with what stands before it on the line.
+    static func pieces(of line: String) -> [(text: String, before: String)] {
+        var found: [(String, String)] = []
         var current: String?
+        var before = ""
+        var soFar = ""
         var previous: Character?
         var depth = 0
         for character in line {
             if var text = current {
                 if character == "(", previous == "\\" {
                     depth += 1
+                } else if character == "(", depth > 0 {
+                    depth += 1
                 } else if character == ")", depth > 0 {
                     depth -= 1
                 } else if character == "\"", previous != "\\", depth == 0 {
-                    found.append(text)
+                    if !text.isEmpty { found.append((text, before)) }
                     current = nil
+                    soFar.append(character)
                     previous = character
                     continue
                 }
@@ -101,10 +205,16 @@ final class UserTextWordsTests: XCTestCase {
                 current = text
             } else if character == "\"" {
                 current = ""
+                before = soFar
             }
+            soFar.append(character)
             previous = character
         }
-        return found.filter { !$0.isEmpty }
+        return found
+    }
+
+    static func userTexts(in source: String) -> [String] {
+        literals(in: source).filter { $0.kind == .forTheUser }.map(\.text)
     }
 
     static func problems(of text: String) -> [String] {
@@ -148,24 +258,80 @@ final class UserTextWordsTests: XCTestCase {
         XCTAssertEqual(Self.problems(of: texts[1]), ["coordinate frame"])
     }
 
-    func testRecordingsIdentifiersAndCommentsAreNotTextsForTheUser() {
+    func testTheTitleOfAButtonIsReadAndTheNameOfItsSymbolIsNot() {
+        let source = """
+            Button("Resume tracking", systemImage: "arrow.clockwise") { }
+            Label("Tracking", systemImage: "location.viewfinder")
+            Image(systemName: "features.circle")
+        """
+        let found = Self.literals(in: source)
+        XCTAssertEqual(found.filter { $0.kind == .forTheUser }.map(\.text), ["Resume tracking", "Tracking"])
+        XCTAssertEqual(found.filter { $0.kind == .symbolName }.map(\.text), ["arrow.clockwise", "location.viewfinder", "features.circle"])
+    }
+
+    func testATextNextToAnIdentifierIsRead() {
+        let source = """
+            Text("Tracking quality reduced").accessibilityIdentifier("scan.trackingMessage")
+        """
+        let found = Self.literals(in: source)
+        XCTAssertEqual(found.map(\.kind), [.forTheUser, .identifier])
+        XCTAssertEqual(found.first?.text, "Tracking quality reduced")
+    }
+
+    func testATextWithTheWordImportInItIsRead() {
+        XCTAssertEqual(Self.userTexts(in: #"static let note = "Tracking is important here.""#), ["Tracking is important here."])
+    }
+
+    func testTextsForTheLogAndTheRecordingAreNotTextsForTheUser() {
         let source = """
             // "tracking" is a word for code.
-            AppLog.record("ar", "tracking lost [condition=relocalizing]")
+            AppLog.record("ar", "tracking lost while the user looked at the wall")
             AppLog.scan.info("Scan alignment: tracking was limited, "
                 + "features were few")
-            .accessibilityIdentifier("scan.trackingMessage")
+            emit("point tracking=\\(detail)")
+            guard ready else { AppLog.ar.error("no tracking yet"); return }
             Text(message) // shows "tracking" never
         """
         XCTAssertEqual(Self.userTexts(in: source), [])
+        // Six texts: the category and the message of the recording, two of the log, one of the
+        // self test, one of the log inside a guard.
+        XCTAssertEqual(Self.literals(in: source).filter { $0.kind == .logOrRecording }.count, 6)
     }
 
-    func testATextBehindACaseIsRead() {
+    func testATextAfterALogCallThatHasEndedIsRead() {
+        let source = """
+            AppLog.record("ar", "done"); banner = "Tracking quality reduced."
+        """
+        XCTAssertEqual(Self.userTexts(in: source), ["Tracking quality reduced."])
+    }
+
+    func testALineOfTheRecordingIsKnownByItsForm() {
+        XCTAssertTrue(Self.looksLikeARecordingLine(#"[isRunning=\(isRunning) frameAge=\(age)s tracking=\(tracking)]"#))
+        XCTAssertTrue(Self.looksLikeARecordingLine("worldFrameState=held placementAllowed=true"))
+        XCTAssertFalse(Self.looksLikeARecordingLine("Tracking quality reduced."))
+        XCTAssertFalse(Self.looksLikeARecordingLine("Keep scanning: 8 s"))
+    }
+
+    func testKeysAndNamesOfFilesAreKnownByTheirForm() {
+        for key in ["scan.trackingMessage", "trackingQualityAtPlacement", "-deviceSelfTest", "scan-alignment.json", "%.2f", "limited(relocalizing)"] {
+            XCTAssertTrue(Self.looksLikeAKey(key), key)
+        }
+        for text in ["Tracking", "Done", "Scan Again", "features"] {
+            XCTAssertFalse(Self.looksLikeAKey(text), text)
+        }
+    }
+
+    func testTheRawValueOfACaseIsNoText() {
         let source = """
             case .checkPosition: return "Check the tracking"
-            case scanAlignment = "scan-alignment.json"
+            case scanAlignment = "Tracking file"
         """
         XCTAssertEqual(Self.userTexts(in: source), ["Check the tracking"])
+    }
+
+    func testATextBetweenTripleQuotesIsRead() {
+        let source = "let note = \"\"\"\n    The tracking is lost.\n    Scan again.\n    \"\"\"\nlet next = \"Done\""
+        XCTAssertEqual(Self.userTexts(in: source), ["The tracking is lost. Scan again.", "Done"])
     }
 
     func testHVACFeaturesIsAnotherWord() {
@@ -174,7 +340,7 @@ final class UserTextWordsTests: XCTestCase {
     }
 
     func testTextInsideAnInsertedValueIsRead() {
-        let texts = Self.literals(in: #"return "Keep scanning: \(seconds) s""#)
+        let texts = Self.pieces(of: #"return "Keep scanning: \(seconds) s""#).map(\.text)
         XCTAssertEqual(texts, [#"Keep scanning: \(seconds) s"#])
     }
 
@@ -187,53 +353,82 @@ final class UserTextWordsTests: XCTestCase {
         return url
     }
 
-    private func sourceFiles() throws -> [URL] {
-        let root = repository()
-        var urls = Self.files.map { root.appendingPathComponent($0) }
-        for folder in Self.folders {
-            let directory = root.appendingPathComponent(folder)
-            let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-            urls += names.filter { $0.hasSuffix(".swift") }.sorted().map { directory.appendingPathComponent($0) }
-        }
-        return urls
+    private var hasTheApp: Bool {
+        FileManager.default.fileExists(atPath: repository().appendingPathComponent("IndoorAirMapper").path)
     }
 
-    func testEveryFileWithTextsIsThere() throws {
-        guard FileManager.default.fileExists(atPath: repository().appendingPathComponent("IndoorAirMapper").path) else {
-            throw XCTSkip("the app sources are not next to this package")
+    /// Every Swift file to read, with its path from the root of the repository.
+    private func sourceFiles() -> [(path: String, url: URL)] {
+        let root = repository()
+        var found: [(String, URL)] = Self.files.map { ($0, root.appendingPathComponent($0)) }
+        for folder in Self.folders {
+            let directory = root.appendingPathComponent(folder)
+            guard let walker = FileManager.default.enumerator(atPath: directory.path) else { continue }
+            let names = walker.compactMap { $0 as? String }.filter { $0.hasSuffix(".swift") }.sorted()
+            found += names.map { (folder + "/" + $0, directory.appendingPathComponent($0)) }
         }
-        for url in try sourceFiles() {
+        return found
+    }
+
+    func testEveryFileOfTheAppIsRead() throws {
+        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        let paths = sourceFiles().map(\.path)
+        for url in sourceFiles().map(\.url) {
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "\(url.lastPathComponent) is gone: name its successor in this test")
         }
-        XCTAssertGreaterThanOrEqual(try sourceFiles().count, Self.files.count + 5)
+        for mustBeThere in [
+            "IndoorAirMapper/Views/Projects/RoomDetailView.swift", "IndoorAirMapper/Views/Projects/ProjectDetailView.swift",
+            "IndoorAirMapper/Views/Scan/ScanResultViews.swift", "IndoorAirMapper/RoomScanning/ScanFlowModel.swift",
+            "IndoorAirMapper/App/DeviceSelfTestWalk.swift",
+            "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/RoomCardFormatter.swift",
+            "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/ScanRules.swift",
+        ] {
+            XCTAssertTrue(paths.contains(mustBeThere), mustBeThere)
+        }
+        XCTAssertGreaterThanOrEqual(paths.count, 100)
     }
 
     func testNoTextForTheUserHasAForbiddenWordOrDash() throws {
-        guard FileManager.default.fileExists(atPath: repository().appendingPathComponent("IndoorAirMapper").path) else {
-            throw XCTSkip("the app sources are not next to this package")
-        }
+        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
         var checked = 0
-        for url in try sourceFiles() {
-            let source = try String(contentsOf: url, encoding: .utf8)
-            for text in Self.userTexts(in: source) {
+        var findings: [String] = []
+        for file in sourceFiles() where !Self.filesThatMayUseTechnicalWords.contains(file.path) {
+            let source = try String(contentsOf: file.url, encoding: .utf8)
+            for literal in Self.literals(in: source) where literal.kind == .forTheUser {
                 checked += 1
-                let problems = Self.problems(of: text)
-                XCTAssertTrue(problems.isEmpty, "\(url.lastPathComponent): \(problems) in \"\(text)\"")
+                let problems = Self.problems(of: literal.text)
+                guard !problems.isEmpty else { continue }
+                let isKnown = Self.knownInFilesOfOtherTasks.contains { file.path.hasSuffix($0.file) && $0.text == literal.text }
+                if !isKnown {
+                    findings.append("\(file.path):\(literal.line): \(problems) in \"\(literal.text)\"")
+                }
             }
         }
-        // The texts named by review 4 as not covered are among them.
-        XCTAssertGreaterThan(checked, 80)
+        XCTAssertEqual(findings, [], findings.joined(separator: "\n"))
+        XCTAssertGreaterThan(checked, 400)
+    }
+
+    func testTheKnownTextsOfOtherTasksAreStillThere() throws {
+        // An entry that no longer matches anything is taken out of the list.
+        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
+        for known in Self.knownInFilesOfOtherTasks {
+            let file = sourceFiles().first { $0.path.hasSuffix(known.file) }
+            let source = try String(contentsOf: try XCTUnwrap(file, known.file).url, encoding: .utf8)
+            XCTAssertTrue(Self.userTexts(in: source).contains(known.text), "\(known.file): \(known.text)")
+        }
     }
 
     func testTheTextsThatWereMissedBeforeAreFound() throws {
-        guard FileManager.default.fileExists(atPath: repository().appendingPathComponent("IndoorAirMapper").path) else {
-            throw XCTSkip("the app sources are not next to this package")
-        }
+        guard hasTheApp else { throw XCTSkip("the app sources are not next to this package") }
         var all = Set<String>()
-        for url in try sourceFiles() {
-            all.formUnion(Self.userTexts(in: try String(contentsOf: url, encoding: .utf8)))
+        for file in sourceFiles() {
+            all.formUnion(Self.userTexts(in: try String(contentsOf: file.url, encoding: .utf8)))
         }
-        for fragment in ["Check Position", "This scan was checked with an older version. ", "Same room", "Another room: give it a name", "Scan Again replaces this scan.", "Room name", "The iPad has not found its place again. You can finish: the app checks the scan afterwards."] {
+        for fragment in [
+            "Check Position", "This scan was checked with an older version. ", "Same room", "Another room: give it a name",
+            "Scan Again replaces this scan.", "Room name", "Scan Room", "Scan alignment fails today's check",
+            "The iPad has not found its place again. You can finish: the app checks the scan afterwards.",
+        ] {
             XCTAssertTrue(all.contains(fragment), "not found: \(fragment)")
         }
     }
