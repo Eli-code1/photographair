@@ -92,6 +92,11 @@ extension RoomReviewModel {
             if let lift = session.placement?.offset.y, lift > 0, case .sampler = session.kind {
                 placement.nudge(.up, stepMeters: lift, cameraRight: .zero, geometry: geometry)
             }
+            // A standing sampler keeps the way it was turned: the ghost's, or the saved one's on a
+            // Move. On a wall it always faces away from the wall.
+            if placement.mounting == .standing, let facing = session.placement?.facing ?? movedSamplerFacing(session.goal) {
+                placement.setFacing(facing)
+            }
             session.placement = placement
             session.missMessage = nil
         } else {
@@ -104,6 +109,22 @@ extension RoomReviewModel {
         guard placementSession?.placement != nil else { return }
         let right = camera.transformMatrix.columns.0
         placementSession?.placement?.nudge(direction, stepMeters: stepMeters, cameraRight: SIMD3<Float>(right.x, right.y, right.z), geometry: geometry)
+    }
+
+    func turnPlacement(_ direction: PlacementTurn) {
+        placementSession?.placement?.turn(direction)
+    }
+
+    var placementFacingText: String? {
+        placementSession?.placement.flatMap { RoomModelPlacementText.facing(of: $0, geometry: geometry) }
+    }
+
+    /// The front (local Z) of the sampler being moved, flattened; nil when it has no horizontal front.
+    private func movedSamplerFacing(_ goal: ReviewPlacementSession.Goal) -> SIMD3<Float>? {
+        guard case .moveSampler(let id) = goal, let sampler = annotations.samplers.first(where: { $0.id == id }) else { return nil }
+        let front = sampler.transform.simdMatrix.columns.2
+        let flat = SIMD3<Float>(front.x, 0, front.z)
+        return simd_length(flat) > 0.1 ? flat : nil
     }
 
     func canNudgePlacement(_ direction: PlacementNudge) -> Bool {
