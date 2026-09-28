@@ -1,4 +1,4 @@
-# Sampler placement guidance, version 1 ("generalGuidance")
+# Sampler placement guidance, version 2 ("generalGuidance")
 
 Written by the controller on 2026-09-27 at the owner's request: "I want you to please
 generate your OWN recommendations. The lungfish ones might not have been that good. Generate
@@ -150,15 +150,26 @@ to the nearest person.
    hand ("I have a tripod").
    - With a tripod: as above. When none of the three picks is on furniture, one furniture top
      that breaks no "not suggested" rule is kept among them as "Also good", with the note
-     "No tripod needed", so the user sees the choice without a tripod without switching.
+     "No tripod needed", so the user sees the choice without a tripod without switching. It
+     may stand closer than 1.5 m to the other picks: the spacing keeps picks of the same kind
+     from being the same place, and this pick is of a different kind. It is at most one.
+     Breathing height is never relaxed with a tripod.
    - Without a tripod: no spot needs a stand. The candidates are furniture tops and the floor
      itself, and the height is what the surface gives (the top, or the floor, plus the device's
      own intake height). Principle 1 judges that height as it is, so a sampler on the floor is
      below breathing height and is not suggested, and a table top at about 0.75 m with the
-     Apollo (intake about 0.81 m) is within the acceptable range. The order of relaxing stays
-     the same. If no furniture top is left, the result says: "No table or shelf at a usable
-     height was found. Without a tripod the sampler would stand on the floor, below breathing
-     height."
+     Apollo (intake about 0.81 m) is within the acceptable range. Without a tripod the rules are
+     relaxed in the order 6, 4, 5, 2, and last 1: breathing height is then relaxed for furniture
+     tops only, never for the floor, and only down to an intake 0.40 m above the floor (sure:
+     low). Such a spot is shown as "Best available spot" and its weakness comes first: "Lower
+     than breathing height. A tripod or a higher table would be better." The owner's rooms have
+     coffee tables about 0.5 m high, and his words were "if we dont have tripods table is a
+     suitable alternative". If no furniture top is left, the result says: "No table or shelf at
+     a usable height was found. Without a tripod the sampler would stand on the floor, below
+     breathing height."
+   - When nothing can be suggested, the result names the rule that removed the last
+     candidates, for example "Every table or shelf top left is within 2.0 m of sampler
+     AE-104."
    - The sentence of a spot on furniture names it: "On the table, intake 0.8 m above the
      floor, ...".
 8. Ranking detail: a principle marked "weak" earns half of its weight (0.5, a choice of the
@@ -183,10 +194,18 @@ Simple, with the details one tap away:
 ## What is recorded
 
 With every suggestion that the user accepts: the guidance name and version
-("generalGuidance", 1), which rule was relaxed if any, and that the position was suggested by
+("generalGuidance", 2), which rule was relaxed if any, and that the position was suggested by
 the app and confirmed by the user. The ranking number is not recorded.
 
 ## The on-device model
 
 It no longer decides anything. The test screen under Settings > Diagnostics stays, so its
 answers can be compared with the guidance. It is not shown in the normal screens.
+
+## Changes
+
+- Version 1 (2026-09-27): the ten principles and how a suggestion is made.
+- Version 2 (2026-09-27): the tripod switch ("I have a tripod"); the "No tripod needed"
+  alternative may stand closer than 1.5 m to the other picks; without a tripod, breathing
+  height may be relaxed for furniture tops down to an intake of 0.40 m; when nothing can be
+  suggested, the rule that removed the last candidates is named.

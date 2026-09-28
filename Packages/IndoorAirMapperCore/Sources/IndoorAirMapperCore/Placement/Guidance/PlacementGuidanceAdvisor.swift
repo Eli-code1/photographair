@@ -127,13 +127,25 @@ public enum PlacementGuidanceAdvisor {
         }
         let notKnown = notKnownSentences(room: room, sampler: sampler)
 
-        let relaxation = relax(evaluated.map(\.checks), order: g.relaxationOrder)
-        let relaxed = relaxation.relaxed
+        let order = standAvailable ? g.relaxationOrder : g.relaxationOrderWithoutStand
+        // Breathing height is relaxed only without a tripod, only for furniture tops, and only down to the lowest intake.
+        let lowest = g.lowestFurnitureIntakeWithoutStandMeters
+        let allows: (Int, PlacementPrinciple) -> Bool = { index, principle in
+            guard principle == .breathingHeight else { return true }
+            let spot = evaluated[index].spot
+            return !standAvailable && spot.candidate.supportingObject != nil && spot.intakeHeightAboveFloorMeters >= lowest - 1e-9
+        }
+        let relaxation = relax(evaluated.map(\.checks), order: order, allows: allows)
         let kept = relaxation.kept.map { evaluated[$0] }
-        let noUsableFurniture = !standAvailable && !kept.contains { $0.spot.candidate.supportingObject != nil }
+        // Relaxing is cumulative, but only the rules that a remaining spot actually breaks are named, so the user is
+        // not told that rules were relaxed which made no difference.
+        let relaxed = relaxation.relaxed.filter { principle in
+            kept.contains { $0.checks.contains { $0.principle == principle && $0.mark == .notSuggested } }
+        }
         guard !kept.isEmpty else {
-            let summary = noUsableFurniture ? PlacementGuidanceText.noFurnitureWithoutStand
-                : (spots.isEmpty ? PlacementGuidanceText.noSpotFits : PlacementGuidanceText.noSpotAfterRelaxing)
+            let summary = spots.isEmpty
+                ? PlacementGuidanceText.noSpotFits
+                : whyNothing(evaluated, order: order, allows: allows, room: room, standAvailable: standAvailable, g)
             return result([], relaxed: [], notKnown: notKnown, summary: summary)
         }
         let ranked = kept
@@ -143,36 +155,73 @@ public enum PlacementGuidanceAdvisor {
                 lhs.rank != rhs.rank ? lhs.rank > rhs.rank : PlacementCandidateGenerator.isBefore(lhs.spot.basePosition, rhs.spot.basePosition)
             }
         let spacing = Float(g.minimumSpacingBetweenSuggestionsMeters)
-        func pick(_ forced: PlacementGuidanceSpot?) -> [PlacementGuidanceSpot] {
-            var picked: [PlacementGuidanceSpot] = []
-            for entry in ranked where picked.count < g.maximumSuggestions - (forced == nil ? 0 : 1) {
-                let apart = (picked + [forced].compactMap { $0 }).allSatisfy { simd_distance($0.basePosition, entry.spot.basePosition) >= spacing }
-                if apart, entry.spot.basePosition != forced?.basePosition { picked.append(entry.spot) }
+        var picked: [PlacementGuidanceSpot] = []
+        for entry in ranked where picked.count < g.maximumSuggestions {
+            if picked.allSatisfy({ simd_distance($0.basePosition, entry.spot.basePosition) >= spacing }) {
+                picked.append(entry.spot)
             }
-            return picked + [forced].compactMap { $0 }
         }
-        var picked = pick(nil)
-        var alternative: PlacementGuidanceSpot?
         // With a tripod the best spots are usually on a stand. One furniture top that breaks no "not suggested" rule is
-        // kept among the picks, so the user sees the choice that needs no tripod.
-        if standAvailable, picked.count > 1, !picked.contains(where: { $0.candidate.supportingObject != nil }), let best = picked.first {
-            let unrelaxed = Set(evaluated.indices.filter { !evaluated[$0].checks.contains { $0.mark == .notSuggested } }.map { evaluated[$0].spot.basePosition })
-            alternative = ranked.first { entry in
-                entry.spot.candidate.supportingObject != nil
-                    && unrelaxed.contains(entry.spot.basePosition)
-                    && simd_distance(entry.spot.basePosition, best.basePosition) >= spacing
-            }?.spot
-            if let alternative { picked = pick(alternative) }
+        // kept as the last pick, so the user sees the choice that needs no tripod. It is a different kind of pick, so
+        // the spacing between picks does not apply to it.
+        var alternative: PlacementGuidanceSpot?
+        if standAvailable, !picked.isEmpty, !picked.contains(where: { $0.candidate.supportingObject != nil }) {
+            let passing = Set(evaluated.filter { !$0.checks.contains { $0.mark == .notSuggested } }.map(\.spot.basePosition))
+            alternative = ranked.first { $0.spot.candidate.supportingObject != nil && passing.contains($0.spot.basePosition) }?.spot
+            if let alternative {
+                picked = Array(picked.prefix(max(g.maximumSuggestions - 1, 1))) + [alternative]
+            }
         }
+        let lowIntakeRelaxed = relaxed.contains(.breathingHeight)
         let suggestions = picked.enumerated().map { index, spot in
             let described = PlacementGuidanceMeasure.checks(for: spot, context: context, sampler: sampler, guidance: g, text: true, work: &work)
-                .map { relax($0, relaxed: relaxed, g) }
-            var made = suggestion(spot, described, index: index, roomID: roomID, relaxed: relaxed, g)
+            let lowIntake = lowIntakeRelaxed && described.contains { $0.principle == .breathingHeight && $0.mark == .notSuggested }
+            var made = suggestion(spot, described.map { relax($0, relaxed: relaxed, g) }, index: index, roomID: roomID, relaxed: relaxed, lowIntake: lowIntake, g)
             if let alternative, spot.basePosition == alternative.basePosition { made.note = PlacementGuidanceText.noTripodNeeded }
             return made
         }
+        let noUsableFurniture = !standAvailable && !kept.contains { $0.spot.candidate.supportingObject != nil }
         let summary = noUsableFurniture ? PlacementGuidanceText.noFurnitureWithoutStand : PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed)
         return result(suggestions, relaxed: relaxed, notKnown: notKnown, summary: summary)
+    }
+
+    /// When nothing can be suggested: the rule that removed the last candidates. Those are the spots that break the
+    /// fewest rules that cannot be relaxed (without a tripod, the furniture tops when there are any); the rule most of
+    /// them break is named.
+    private static func whyNothing(
+        _ evaluated: [(spot: PlacementGuidanceSpot, checks: [PlacementPrincipleCheck])],
+        order: [Int],
+        allows: (Int, PlacementPrinciple) -> Bool,
+        room: PlacementGeometry,
+        standAvailable: Bool,
+        _ g: PlacementGuidance
+    ) -> String {
+        let relaxable = order.compactMap(PlacementPrinciple.init(rawValue:))
+        let furniture = evaluated.indices.filter { evaluated[$0].spot.candidate.supportingObject != nil }
+        if !standAvailable && furniture.isEmpty { return PlacementGuidanceText.noFurnitureWithoutStand }
+        let considered = standAvailable ? Array(evaluated.indices) : furniture
+        let blockers = considered.map { index in
+            (index, evaluated[index].checks.filter { $0.mark == .notSuggested && !(relaxable.contains($0.principle) && allows(index, $0.principle)) }.map(\.principle))
+        }
+        guard let fewest = blockers.map(\.1.count).min() else { return PlacementGuidanceText.noSpotAfterRelaxing }
+        let last = blockers.filter { $0.1.count == fewest }
+        let rule = PlacementPrinciple.allCases.max { a, b in
+            let countA = last.filter { $0.1.contains(a) }.count
+            let countB = last.filter { $0.1.contains(b) }.count
+            return countA != countB ? countA < countB : a.rawValue > b.rawValue
+        } ?? .breathingHeight
+        let what = standAvailable ? "spot" : "table or shelf top"
+        var samplerID: String?
+        if rule == .otherSources {
+            // The placed sampler nearest to most of the last spots.
+            let nearest = last.compactMap { entry -> Int? in
+                let intake = evaluated[entry.0].spot.intakePosition
+                return room.samplers.indices.min { simd_distance(room.samplers[$0], intake) < simd_distance(room.samplers[$1], intake) }
+            }
+            let counts = Dictionary(nearest.map { ($0, 1) }, uniquingKeysWith: +)
+            samplerID = counts.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }.map { room.samplerIDs[$0.key] }
+        }
+        return PlacementGuidanceText.nothingSuggested(rule: rule, what: what, samplerID: samplerID, standAvailable: standAvailable, g)
     }
 
     /// The provenance of a sampler the user placed by accepting `suggestion`.
@@ -193,10 +242,15 @@ public enum PlacementGuidanceAdvisor {
     /// each time (cumulative), until some spot is left. Principles outside `order` are never relaxed. Returns the
     /// indices of the spots kept and the rules relaxed; `relaxed` is empty when nothing had to be relaxed or when even
     /// relaxing every rule in the order left no spot.
-    static func relax(_ checksPerSpot: [[PlacementPrincipleCheck]], order: [Int]) -> (kept: [Int], relaxed: [PlacementPrinciple]) {
+    /// `allows` says whether a relaxed rule may be relaxed for one spot (breathing height only for furniture tops).
+    static func relax(
+        _ checksPerSpot: [[PlacementPrincipleCheck]],
+        order: [Int],
+        allows: (Int, PlacementPrinciple) -> Bool = { _, _ in true }
+    ) -> (kept: [Int], relaxed: [PlacementPrinciple]) {
         func allowed(_ relaxed: [PlacementPrinciple]) -> [Int] {
             checksPerSpot.indices.filter { index in
-                checksPerSpot[index].allSatisfy { $0.mark != .notSuggested || relaxed.contains($0.principle) }
+                checksPerSpot[index].allSatisfy { $0.mark != .notSuggested || (relaxed.contains($0.principle) && allows(index, $0.principle)) }
             }
         }
         var relaxed: [PlacementPrinciple] = []
@@ -238,12 +292,13 @@ public enum PlacementGuidanceAdvisor {
         index: Int,
         roomID: UUID,
         relaxed: [PlacementPrinciple],
+        lowIntake: Bool = false,
         _ g: PlacementGuidance
     ) -> PlacementGuidanceSuggestion {
         let weaknesses = checks.filter { $0.mark == .weak }.map(\.principle)
         let label: String
         if index == 0 {
-            label = weaknesses.count > g.bestAvailableAboveWeaknessCount ? "Best available spot" : "Best spot"
+            label = lowIntake || weaknesses.count > g.bestAvailableAboveWeaknessCount ? "Best available spot" : "Best spot"
         } else {
             label = "Also good"
         }
@@ -259,7 +314,7 @@ public enum PlacementGuidanceAdvisor {
             intakeHeightAboveFloorMeters: PlacementFactsBuilder.rounded(spot.intakeHeightAboveFloorMeters),
             needsStand: spot.onStand,
             sentence: PlacementGuidanceText.sentence(
-                checks: checks, bestAvailable: label == "Best available spot",
+                checks: checks, bestAvailable: label == "Best available spot", lowIntake: lowIntake,
                 furniture: spot.candidate.supportingObject.map { PlacementGuidanceText.furnitureName($0.object.category) },
                 intakeMeters: spot.intakeHeightAboveFloorMeters, g
             ),

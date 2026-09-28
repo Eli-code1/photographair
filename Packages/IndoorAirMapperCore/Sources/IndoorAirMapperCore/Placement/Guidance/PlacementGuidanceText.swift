@@ -36,7 +36,12 @@ enum PlacementGuidanceText {
         return lowered == "storage" ? "storage unit" : lowered
     }
 
-    static func sentence(checks: [PlacementPrincipleCheck], bestAvailable: Bool, furniture: String? = nil, intakeMeters: Double = 0, _ g: PlacementGuidance) -> String {
+    static let lowerThanBreathingHeight = "Lower than breathing height. A tripod or a higher table would be better."
+
+    static func sentence(
+        checks: [PlacementPrincipleCheck], bestAvailable: Bool, lowIntake: Bool = false,
+        furniture: String? = nil, intakeMeters: Double = 0, _ g: PlacementGuidance
+    ) -> String {
         // On furniture the sentence starts with the furniture and the height it gives, so the height phrase is not repeated.
         let strongest = checks.enumerated()
             .filter { $0.element.mark == .fits && $0.element.phrase != nil && !(furniture != nil && $0.element.principle == .breathingHeight) }
@@ -48,9 +53,10 @@ enum PlacementGuidanceText {
             .prefix(3)
             .compactMap(\.element.phrase)
         var parts: [String] = []
+        if lowIntake { parts.append(lowerThanBreathingHeight) }
         if bestAvailable {
-            let weak = checks.filter { $0.mark == .weak }.map { shortName($0.principle) }
-            parts.append("Weak on \(list(weak)).")
+            let weak = checks.filter { $0.mark == .weak && !(lowIntake && $0.principle == .breathingHeight) }.map { shortName($0.principle) }
+            if !weak.isEmpty { parts.append("Weak on \(list(weak)).") }
         }
         let lead = furniture.map { ["On the \($0)", "intake \(meters(intakeMeters)) m above the floor"] } ?? []
         let phrases = lead + strongest
@@ -61,6 +67,27 @@ enum PlacementGuidanceText {
             parts.append(joined.prefix(1).uppercased() + joined.dropFirst() + ".")
         }
         return parts.joined(separator: " ")
+    }
+
+    /// Why nothing can be suggested, naming the rule that removed the last candidates.
+    static func nothingSuggested(rule: PlacementPrinciple, what: String, samplerID: String?, standAvailable: Bool, _ g: PlacementGuidance) -> String {
+        let reason: String
+        switch rule {
+        case .otherSources:
+            let sampler = samplerID.map { "sampler \($0)" } ?? "a placed sampler"
+            reason = "Every \(what) left is within \(meters(g.otherSamplerMinimumMeters)) m of \(sampler)."
+        case .breathingHeight:
+            reason = standAvailable
+                ? "Every \(what) left would put the intake outside \(meters(g.acceptableIntakeHeightMeters.lowerBound)) to \(meters(g.acceptableIntakeHeightMeters.upperBound)) m."
+                : "Every \(what) left would put the intake lower than \(meters(g.lowestFurnitureIntakeWithoutStandMeters)) m or higher than \(meters(g.acceptableIntakeHeightMeters.upperBound)) m."
+        case .freeAir:
+            reason = "Every \(what) left has furniture within \(meters(g.intakeClearanceMeters)) m of the intake or above it."
+        case .stableAndReachable:
+            reason = "Every \(what) left would put the intake above \(meters(g.maximumReachableIntakeHeightMeters)) m, out of reach."
+        default:
+            reason = "Every \(what) left breaks the rule for \(shortName(rule))."
+        }
+        return "No spot can be suggested. " + reason
     }
 
     static func summary(count: Int, relaxed: [PlacementPrinciple]) -> String {
