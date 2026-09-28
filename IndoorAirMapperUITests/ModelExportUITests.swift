@@ -65,6 +65,28 @@ final class ModelExportUITests: XCTestCase {
         attachScreenshot("model-export-no-models", of: app)
     }
 
+    /// The demo classroom has stored geometry, samplers, and vents, so this is the real export,
+    /// with no stand-in.
+    func testModelsWithSamplersAndVentsAreMadeFromTheDemoRoom() {
+        let app = launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
+        let exportButton = element("project.exportButton", in: app)
+        XCTAssertTrue(exportButton.waitForExistence(timeout: 10))
+        exportButton.tap()
+        let annotatedButton = element("export.annotatedModelsButton", in: app)
+        XCTAssertTrue(annotatedButton.waitForExistence(timeout: 10))
+        annotatedButton.tap()
+
+        XCTAssertTrue(element("modelExport.shareAllButton", in: app).waitForExistence(timeout: 20))
+        XCTAssertFalse(element("modelExport.errorMessage", in: app).exists)
+        let files = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'modelExport.file.' AND identifier ENDSWITH '-annotated.usdz'"))
+        XCTAssertGreaterThanOrEqual(files.count, 1)
+        XCTAssertTrue(element("modelExport.explanation", in: app).label.contains("samplers, vents"))
+        attachScreenshot("model-export-annotated", of: app)
+    }
+
     func testTheFullExportStillWorksFromTheSameScreen() {
         let app = launch()
         let card = element("projects.card.Demo Classroom", in: app)

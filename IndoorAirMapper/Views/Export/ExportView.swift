@@ -131,6 +131,17 @@ private struct ExportSummaryView: View {
             Text(RoomModelExportText.explanation)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+
+            NavigationLink {
+                ModelExportView(projectID: projectID, kind: .withAnnotations)
+            } label: {
+                Label(RoomModelExportText.annotatedButtonTitle, systemImage: "cube.transparent")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("export.annotatedModelsButton")
+            Text(RoomModelExportText.annotatedExplanation)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Spacer()
         }
         .padding()

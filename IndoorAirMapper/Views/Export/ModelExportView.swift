@@ -2,10 +2,34 @@ import SwiftUI
 import Observation
 import IndoorAirMapperCore
 
-/// "Export 3D Models Only": the room models as plain .usdz files for the share sheet, one per
-/// room, without the data files of the full export. Reached from the Export screen.
+/// Which 3D files the screen makes.
+enum ModelExportKind {
+    /// The model file RoomPlan wrote for each scan, as it is. The shape of the room only.
+    case roomOnly
+    /// The room drawn from the stored scan, with samplers, vents, reference points, and
+    /// measurements at their recorded positions.
+    case withAnnotations
+
+    var title: String {
+        switch self {
+        case .roomOnly: return "3D Models"
+        case .withAnnotations: return "3D Models With Samplers"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .roomOnly: return RoomModelExportText.explanation
+        case .withAnnotations: return RoomModelExportText.annotatedExplanation
+        }
+    }
+}
+
+/// The room models as .usdz files for the share sheet, one per room, without the data files of
+/// the full export. Reached from the Export screen.
 struct ModelExportView: View {
     let projectID: UUID
+    var kind: ModelExportKind = .roomOnly
 
     @Environment(AppEnvironment.self) private var environment
     @State private var viewModel: ModelExportViewModel?
@@ -18,10 +42,10 @@ struct ModelExportView: View {
                 ProgressView()
             }
         }
-        .navigationTitle("3D Models")
+        .navigationTitle(kind.title)
         .task {
             guard viewModel == nil else { return }
-            let model = ModelExportViewModel(service: Self.service(for: environment), projectID: projectID)
+            let model = ModelExportViewModel(service: Self.service(for: environment, kind: kind), projectID: projectID)
             viewModel = model
             // The files are made as soon as the screen opens, so one tap leads to the share button.
             await model.run()
@@ -35,7 +59,7 @@ struct ModelExportView: View {
             ProgressView("Getting the 3D models ready")
                 .accessibilityIdentifier("modelExport.progress")
         case .done(let result):
-            ModelExportResultView(result: result)
+            ModelExportResultView(result: result, explanation: kind.explanation)
         case .failed(let message):
             VStack(alignment: .leading, spacing: 20) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -55,13 +79,19 @@ struct ModelExportView: View {
         }
     }
 
-    private static func service(for environment: AppEnvironment) -> any RoomModelExporting {
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains(SampleRoomModelExporter.launchArgument) {
-            return SampleRoomModelExporter(outputDirectory: outputDirectory())
+    private static func service(for environment: AppEnvironment, kind: ModelExportKind) -> any RoomModelExporting {
+        switch kind {
+        case .roomOnly:
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains(SampleRoomModelExporter.launchArgument) {
+                return SampleRoomModelExporter(outputDirectory: outputDirectory())
+            }
+            #endif
+            return RoomModelExportService(store: environment.projectStore, outputDirectory: outputDirectory())
+        case .withAnnotations:
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+            return AnnotatedRoomModelExportService(store: environment.projectStore, outputDirectory: outputDirectory(), appVersion: version)
         }
-        #endif
-        return RoomModelExportService(store: environment.projectStore, outputDirectory: outputDirectory())
     }
 
     /// `<Caches>/ModelExports`. The system may clear caches when space runs low, which suits files
@@ -74,11 +104,12 @@ struct ModelExportView: View {
 
 private struct ModelExportResultView: View {
     let result: RoomModelExportResult
+    let explanation: String
 
     var body: some View {
         List {
             Section {
-                Text(RoomModelExportText.explanation)
+                Text(explanation)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("modelExport.explanation")
                 ShareLink(items: result.files.map(\.url)) {
