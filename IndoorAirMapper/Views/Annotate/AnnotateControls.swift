@@ -211,6 +211,9 @@ struct AnnotateSaveStatus: View {
                     .background(.green.opacity(0.85), in: Capsule())
                     .foregroundStyle(.white)
                     .transition(.opacity.combined(with: .move(edge: .top)))
+                    // One element with the text as its label; the checkmark image alone reads as "Selected".
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(confirmation))
                     .accessibilityIdentifier("annotate.savedConfirmation")
             }
             Text(AnnotateSaveFeedback.autosaveNote)
