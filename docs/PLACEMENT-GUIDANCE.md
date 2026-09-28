@@ -1,4 +1,4 @@
-# Sampler placement guidance, version 2 ("generalGuidance")
+# Sampler placement guidance, version 3 ("generalGuidance")
 
 Written by the controller on 2026-09-27 at the owner's request: "I want you to please
 generate your OWN recommendations. The lungfish ones might not have been that good. Generate
@@ -80,8 +80,15 @@ to the nearest person.
 - Why: a door brings in air from the corridor and makes drafts each time it opens. An open
   window brings in outdoor air. People also walk through doors and bump things.
 - Not suggested: closer than 1.0 m to a door or an opening. Preferred: 2.0 m or more.
-- Windows: preferred 1.0 m or more. Closer is a weakness, not a rejection (many windows do
-  not open).
+- Doors count whatever their state: a closed door gets opened.
+- A window that is open or partly open counts like a door: not suggested closer than 1.0 m,
+  preferred 2.0 m or more.
+- A closed window, or one nobody marked open or closed: preferred 1.0 m or more. Closer is a
+  weakness, not a rejection (many windows do not open).
+- The states are the current ones of the room (the room's answer for all doors or windows,
+  a door's or window's own answer, or the scan), the same the drawing and the airflow view
+  use. "Why here?" names the door or window and the state it used, for example "1.4 m from
+  Window 2, which is open".
 - Sure: high for doors. Medium for windows.
 
 ### 6. Away from walls and corners
@@ -209,3 +216,7 @@ answers can be compared with the guidance. It is not shown in the normal screens
   alternative may stand closer than 1.5 m to the other picks; without a tripod, breathing
   height may be relaxed for furniture tops down to an intake of 0.40 m; when nothing can be
   suggested, the rule that removed the last candidates is named.
+- Version 3 (2026-09-28): the current door and window states are read; an open or partly
+  open window counts like a door (not suggested closer than 1.0 m, preferred 2.0 m), a
+  closed window stays a weakness below 1.0 m; "Why here?" names the door or window and its
+  state.

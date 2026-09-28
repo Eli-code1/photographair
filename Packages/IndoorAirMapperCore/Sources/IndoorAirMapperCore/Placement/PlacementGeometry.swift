@@ -37,6 +37,11 @@ struct PlacementLabeledOpening: Sendable {
     let label: String
     let kind: SurfaceKind
     let corners: [SIMD3<Float>]
+    /// The room's name for a door or window ("Window 2"), nil for a plain opening.
+    var name: String?
+    /// Whether it lets air through now: the geometry's `doorIsOpen`, which `RoomOpenings.currentGeometry` sets
+    /// to the current state. Nil when not known.
+    var isOpen: Bool?
 }
 
 /// A confirmed HVAC feature with its label ("V1"). Only user-confirmed features are facts; an unconfirmed
@@ -83,9 +88,13 @@ struct PlacementGeometry: Sendable {
         wallCorners = geometry.surfaces.filter { $0.kind == .wall }.map(\.worldCorners)
 
         var openings: [PlacementLabeledOpening] = []
+        let names = OpeningNumbering.names(in: geometry, annotations: annotations)
         for (kind, prefix) in [(SurfaceKind.door, "D"), (.window, "W"), (.opening, "O")] {
             for (index, surface) in geometry.surfaces.filter({ $0.kind == kind }).enumerated() {
-                openings.append(PlacementLabeledOpening(label: "\(prefix)\(index + 1)", kind: kind, corners: surface.worldCorners))
+                openings.append(PlacementLabeledOpening(
+                    label: "\(prefix)\(index + 1)", kind: kind, corners: surface.worldCorners,
+                    name: names[surface.id], isOpen: kind == .opening ? true : surface.doorIsOpen
+                ))
             }
         }
         self.openings = openings

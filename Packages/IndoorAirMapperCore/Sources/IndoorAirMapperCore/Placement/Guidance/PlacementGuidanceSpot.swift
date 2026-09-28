@@ -80,7 +80,8 @@ enum PlacementGuidanceMeasure {
         let supplies: [PlacementLabeledVent]
         let sinks: [PlacementLabeledVent]
         let doors: [PlacementLabeledOpening]
-        let windows: [PlacementLabeledOpening]
+        let openWindows: [PlacementLabeledOpening]
+        let closedWindows: [PlacementLabeledOpening]
         let sources: [(object: PlacementLabeledObject, label: String)]
 
         init(room: PlacementGeometry, guidance g: PlacementGuidance) {
@@ -88,7 +89,9 @@ enum PlacementGuidanceMeasure {
             supplies = room.vents.filter { $0.type == .supply }
             sinks = room.vents.filter { $0.type == .returnAir || $0.type == .exhaust }
             doors = room.openings.filter { $0.kind == .door || $0.kind == .opening }
-            windows = room.openings.filter { $0.kind == .window }
+            // Version 3: an open (or partly open) window counts like a door; closed or not known ones only weaken.
+            openWindows = room.openings.filter { $0.kind == .window && $0.isOpen == true }
+            closedWindows = room.openings.filter { $0.kind == .window && $0.isOpen != true }
             let categories = Set(g.sourceCategories.map { $0.lowercased() })
             sources = room.objects
                 .filter { categories.contains($0.object.category.lowercased()) }
@@ -149,8 +152,14 @@ enum PlacementGuidanceMeasure {
         let nearestSink = context.sinks.map { Double(simd_distance(intake, $0.position)) }.min()
         let nearestSupply = supplies.map(\.meters).min()
         let seatDistance = room.seats.compactMap { horizontalDistance(intake, to: $0, in: room) }.min()
-        let doorDistance = context.doors.compactMap { room.openingDistance(intake, $0).map(Double.init) }.min()
-        let windowDistance = context.windows.compactMap { room.openingDistance(intake, $0).map(Double.init) }.min()
+        func nearest(_ openings: [PlacementLabeledOpening]) -> PlacementOpeningDistance? {
+            openings.compactMap { opening in
+                room.openingDistance(intake, opening).map { PlacementOpeningDistance(name: opening.name, meters: Double($0), isOpen: opening.isOpen) }
+            }.min { $0.meters < $1.meters }
+        }
+        let nearestDoor = nearest(context.doors)
+        let nearestOpenWindow = nearest(context.openWindows)
+        let nearestClosedWindow = nearest(context.closedWindows)
 
         let flat = PlacementFootprint.flatten(intake)
         let edges = room.footprint?.edgeDistances(flat) ?? []
@@ -195,7 +204,7 @@ enum PlacementGuidanceMeasure {
             PlacementPrinciples.supplyStream(supplies: supplies, g, text: text),
             PlacementPrinciples.towardReturn(nearestSinkMeters: nearestSink, nearestSupplyMeters: nearestSupply, g, text: text),
             PlacementPrinciples.nearPeople(nearestSeatMeters: seatDistance, g, text: text),
-            PlacementPrinciples.doorsAndWindows(nearestDoorMeters: doorDistance, nearestWindowMeters: windowDistance, g, text: text),
+            PlacementPrinciples.doorsAndWindows(nearestDoor: nearestDoor, nearestOpenWindow: nearestOpenWindow, nearestClosedWindow: nearestClosedWindow, g, text: text),
             PlacementPrinciples.wallsAndCorners(nearestWallMeters: nearestWall, wallsWithinCornerDistance: wallsInCorner, g, text: text),
             PlacementPrinciples.freeAir(nearestObjectMeters: nearestObject, overheadGapMeters: overheadGap, g, text: text),
             PlacementPrinciples.otherSources(nearestSource: nearestSource, nearestSamplerMeters: nearestSampler, g, text: text),
