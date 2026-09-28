@@ -16,8 +16,7 @@ public struct AirflowGrid: Sendable {
         let resolution = min(max(resolutionMeters, range.lowerBound), range.upperBound)
         let step = Float(resolution)
         let extent = space.bounds.maximum - space.bounds.minimum
-        // The small subtraction keeps an exact multiple (8 m at 0.5 m) from gaining a sliver cell through rounding.
-        let counts = (extent / step - 1e-3).rounded(.up)
+        let counts = (extent / step - AirflowConstants.gridCellCountSlack).rounded(.up)
         let cellCount = Double(counts.x) * Double(counts.y) * Double(counts.z)
         guard cellCount <= Double(AirflowConstants.maximumGridCellCount) else {
             AppLog.airflow.error("Airflow grid skipped: \(cellCount, privacy: .public) cells exceeds the limit")

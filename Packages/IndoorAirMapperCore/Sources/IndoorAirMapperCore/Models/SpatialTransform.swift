@@ -4,6 +4,8 @@ import simd
 public enum SpatialTransformError: Error, Equatable {
     case invalidElementCount(Int)
     case nonFiniteElement(index: Int)
+    /// A plane normal that is not finite or has no length, so it names no plane.
+    case unusableNormal
 }
 
 /// A full 4x4 pose in ARKit world space, meters (spec §23, §146).
@@ -74,11 +76,18 @@ public struct SpatialTransform: Codable, Hashable, Sendable {
     /// If the angle or the result is not finite the transform is returned unchanged, because this
     /// method cannot throw and must never produce an invalid pose.
     public func rotatedAboutWorldY(radians: Float) -> SpatialTransform {
-        guard radians.isFinite else { return self }
+        guard radians.isFinite else {
+            AppLog.ar.debug("Rotation about the vertical axis skipped: the angle is not a finite number")
+            return self
+        }
         let rotation = simd_float4x4(simd_quatf(angle: radians, axis: SIMD3<Float>(0, 1, 0)))
         var rotated = rotation * simdMatrix
         rotated.columns.3 = simdMatrix.columns.3
-        return (try? SpatialTransform(validating: rotated)) ?? self
+        guard let result = try? SpatialTransform(validating: rotated) else {
+            AppLog.ar.debug("Rotation about the vertical axis skipped: the result is not a valid pose")
+            return self
+        }
+        return result
     }
 
     private enum CodingKeys: String, CodingKey {

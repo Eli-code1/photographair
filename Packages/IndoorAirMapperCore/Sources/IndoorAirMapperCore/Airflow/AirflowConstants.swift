@@ -136,4 +136,7 @@ extension AirflowConstants {
     static let gridResolutionRangeMeters: ClosedRange<Double> = 0.25...0.50
     /// Guards memory when geometry is huge or corrupt. One million cells covers a 60 x 60 x 17 m hall at 0.50 m.
     static let maximumGridCellCount = 1_000_000
+    /// Taken off the number of cells along an axis before it is rounded up, in cells. It keeps an exact multiple
+    /// (8 m at 0.5 m) from gaining a sliver cell through rounding.
+    static let gridCellCountSlack: Float = 1e-3
 }

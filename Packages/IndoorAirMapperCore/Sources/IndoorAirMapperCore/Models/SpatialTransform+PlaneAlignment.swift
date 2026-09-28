@@ -32,11 +32,12 @@ public extension SpatialTransform {
     /// A direction that is nil, not finite, or has no part in the plane gives the conventional
     /// pose. The rectangle is still in its real plane then, which matters more than its turn.
     static func planeAligned(center: SIMD3<Float>, normal: SIMD3<Float>, widthDirection: SIMD3<Float>?) throws -> SpatialTransform {
-        guard SpatialMath.isFinite(center) else {
-            throw SpatialTransformError.nonFiniteElement(index: 12)
+        // The position is elements 12, 13, and 14 of the 16 numbers of a pose.
+        for axis in 0..<3 where !center[axis].isFinite {
+            throw SpatialTransformError.nonFiniteElement(index: 12 + axis)
         }
         guard SpatialMath.isFinite(normal), simd_length(normal) > 1e-6 else {
-            throw SpatialTransformError.nonFiniteElement(index: 8)
+            throw SpatialTransformError.unusableNormal
         }
         let localZ = simd_normalize(normal)
 
@@ -47,7 +48,7 @@ public extension SpatialTransform {
         // projected onto a near-horizontal plane would otherwise be almost zero length), but a
         // transform must never be built from a near-zero basis vector regardless.
         guard simd_length(projectedUp) > 1e-6 else {
-            throw SpatialTransformError.nonFiniteElement(index: 4)
+            throw SpatialTransformError.unusableNormal
         }
         let conventionalY = simd_normalize(projectedUp)
         // X = Y x Z for an orthonormal Y, Z gives a right-handed, determinant +1 basis by

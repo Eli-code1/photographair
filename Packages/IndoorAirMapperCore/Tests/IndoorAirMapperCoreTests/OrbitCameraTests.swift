@@ -68,10 +68,10 @@ final class OrbitCameraTests: XCTestCase {
     func testZoomClampsAtMinimumAndMaximum() {
         var camera = OrbitCamera.framing(boundsMin: boundsMin, boundsMax: boundsMax)
         camera.zoom(scale: 0.00001)
-        XCTAssertEqual(camera.distance, 0.3, accuracy: 1e-5)
+        XCTAssertEqual(camera.distance, OrbitCamera.distanceRangeMeters.lowerBound, accuracy: 1e-5)
 
         camera.zoom(scale: 100000)
-        XCTAssertEqual(camera.distance, 60, accuracy: 1e-5)
+        XCTAssertEqual(camera.distance, OrbitCamera.distanceRangeMeters.upperBound, accuracy: 1e-5)
     }
 
     func testTransformMatrixHasNoNaNWhenLookingStraightDown() {

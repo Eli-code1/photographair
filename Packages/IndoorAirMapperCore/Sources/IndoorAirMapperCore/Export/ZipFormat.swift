@@ -16,6 +16,8 @@ enum ZipFormat {
     static let methodDeflate: UInt16 = 8
 
     static let encryptedFlag: UInt16 = 1 << 0
+    /// Bit 3: checksum and sizes follow the data, and their fields in the local header are zero.
+    static let dataDescriptorFlag: UInt16 = 1 << 3
     /// Bit 11: names are UTF-8. Without it, readers assume IBM code page 437 and mangle accents.
     static let utf8NameFlag: UInt16 = 1 << 11
 
@@ -48,27 +50,39 @@ struct DOSTimestamp: Equatable {
     var time: UInt16
     var date: UInt16
 
+    /// The format counts years from 1980 in 7 bits.
+    static let firstYear = 1980
+    static let lastYear = firstYear + 127
+    /// 1980-01-01 00:00:00, for dates before the format begins.
+    static let earliest = DOSTimestamp(year: firstYear, month: 1, day: 1, hour: 0, minute: 0, second: 0)
+    /// 2107-12-31 23:59:58, for dates after the format ends. Seconds are stored in steps of 2.
+    static let latest = DOSTimestamp(year: lastYear, month: 12, day: 31, hour: 23, minute: 59, second: 58)
+
+    /// Time: hour in bits 11 to 15, minute in bits 5 to 10, half the second in bits 0 to 4.
+    /// Date: year since 1980 in bits 9 to 15, month in bits 5 to 8, day in bits 0 to 4.
+    private init(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int) {
+        time = UInt16(hour) << 11 | UInt16(minute) << 5 | UInt16(second) / 2
+        date = UInt16(year - Self.firstYear) << 9 | UInt16(month) << 5 | UInt16(day)
+    }
+
     /// Uses the device time zone because unzip tools interpret DOS timestamps as local time.
     init(_ date: Date, timeZone: TimeZone = .current) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        let year = parts.year ?? 1980
-        guard year >= 1980 else {
-            self.time = 0
-            self.date = 1 << 5 | 1
+        let year = parts.year ?? Self.firstYear
+        guard year >= Self.firstYear else {
+            self = .earliest
             return
         }
-        guard year <= 2107 else {
-            self.time = 23 << 11 | 59 << 5 | 29
-            self.date = 127 << 9 | 12 << 5 | 31
+        guard year <= Self.lastYear else {
+            self = .latest
             return
         }
-        let hour = UInt16(parts.hour ?? 0)
-        let minute = UInt16(parts.minute ?? 0)
-        let second = UInt16(parts.second ?? 0)
-        self.time = hour << 11 | minute << 5 | second / 2
-        self.date = UInt16(year - 1980) << 9 | UInt16(parts.month ?? 1) << 5 | UInt16(parts.day ?? 1)
+        self.init(
+            year: year, month: parts.month ?? 1, day: parts.day ?? 1,
+            hour: parts.hour ?? 0, minute: parts.minute ?? 0, second: parts.second ?? 0
+        )
     }
 }
 

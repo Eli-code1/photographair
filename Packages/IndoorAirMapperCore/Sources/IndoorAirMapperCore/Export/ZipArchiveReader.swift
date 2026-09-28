@@ -9,6 +9,8 @@ public struct ZipArchiveReader: Sendable {
     private let records: [String: CentralRecord]
 
     private struct CentralRecord: Sendable {
+        /// The name as it is spelled in the central directory.
+        var name: Data
         var flags: UInt16
         var method: UInt16
         var crc32: UInt32
@@ -53,6 +55,7 @@ public struct ZipArchiveReader: Sendable {
         guard signature == ZipFormat.localFileHeaderSignature else {
             throw ZipArchiveError.notAZipFile
         }
+        try checkLocalHeader(at: header, nameLength: Int(nameLength), against: record, path: path)
         let start = header + ZipFormat.localFileHeaderSize + Int(nameLength) + Int(extraLength)
         let (endOfData, overflow) = start.addingReportingOverflow(record.compressedSize)
         guard !overflow, endOfData <= archive.count else {
@@ -81,6 +84,32 @@ public struct ZipArchiveReader: Sendable {
             throw ZipArchiveError.checksumMismatch(path: path)
         }
         return contents
+    }
+
+    /// A reader that takes an archive as a stream trusts the local header, one that seeks
+    /// trusts the central directory. Only an entry on which both agree is handed out.
+    private func checkLocalHeader(at header: Int, nameLength: Int, against record: CentralRecord, path: String) throws {
+        let nameStart = header + ZipFormat.localFileHeaderSize
+        guard let flags = archive.littleEndianUInt16(at: header + 6),
+              let method = archive.littleEndianUInt16(at: header + 8),
+              let crc = archive.littleEndianUInt32(at: header + 14),
+              let compressedSize = archive.littleEndianUInt32(at: header + 18),
+              let uncompressedSize = archive.littleEndianUInt32(at: header + 22),
+              nameStart + nameLength <= archive.count else {
+            throw ZipArchiveError.truncated
+        }
+        // Byte for byte, and against the name in the central record, not against `path`: two
+        // strings that are equal can be spelled with different bytes (an accent as its own
+        // character or as part of the letter).
+        let name = archive.subdata(in: archive.startIndex + nameStart ..< archive.startIndex + nameStart + nameLength)
+        guard name == record.name, method == record.method else {
+            throw ZipArchiveError.headerMismatch(path: path)
+        }
+        // With a data descriptor the three fields of the local header are zero by the format.
+        guard flags & ZipFormat.dataDescriptorFlag == 0 else { return }
+        guard crc == record.crc32, Int(compressedSize) == record.compressedSize, Int(uncompressedSize) == record.uncompressedSize else {
+            throw ZipArchiveError.headerMismatch(path: path)
+        }
     }
 
     // MARK: Parsing
@@ -125,8 +154,9 @@ public struct ZipArchiveReader: Sendable {
               let directoryOffset = archive.littleEndianUInt32(at: offset + 16) else {
             throw ZipArchiveError.truncated
         }
-        // Split archives and ZIP64 are never produced by this app.
-        guard disk == 0, directoryDisk == 0, directorySize != UInt32.max, directoryOffset != UInt32.max else {
+        // Split archives and ZIP64 are never produced by this app. In a ZIP64 archive the largest
+        // value of a field says that the real value is in the ZIP64 record.
+        guard disk == 0, directoryDisk == 0, entryCount != UInt16.max, directorySize != UInt32.max, directoryOffset != UInt32.max else {
             throw ZipArchiveError.notAZipFile
         }
         let end = EndOfCentralDirectory(
@@ -181,6 +211,7 @@ public struct ZipArchiveReader: Sendable {
             // If a name repeats, lookups return the first copy.
             if records[path] == nil {
                 records[path] = CentralRecord(
+                    name: nameBytes,
                     flags: flags,
                     method: method,
                     crc32: crc,

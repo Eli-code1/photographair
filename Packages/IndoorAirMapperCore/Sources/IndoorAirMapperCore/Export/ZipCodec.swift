@@ -46,9 +46,22 @@ enum ZipCodec {
         return output
     }
 
-    /// Returns nil unless the stream decodes to exactly `expectedSize` bytes.
+    /// Deflate cannot pack more than this many bytes into one: a match of 258 bytes takes at
+    /// least 2 bits.
+    static let maximumDeflateRatio = 1032
+
+    /// The most bytes a deflate stream of `compressedSize` bytes can decode to.
+    static func maximumInflatedSize(ofCompressedSize compressedSize: Int) -> Int {
+        let (size, overflow) = compressedSize.multipliedReportingOverflow(by: maximumDeflateRatio)
+        return overflow ? Int.max : size
+    }
+
+    /// Returns nil unless the stream decodes to exactly `expectedSize` bytes. A size that the
+    /// stream cannot reach is refused before any memory is set aside for it, so a damaged or
+    /// hostile header cannot ask for gigabytes.
     static func inflate(_ data: Data, expectedSize: Int) -> Data? {
         guard expectedSize > 0 else { return Data() }
+        guard expectedSize <= maximumInflatedSize(ofCompressedSize: data.count) else { return nil }
         // One spare byte: the decoder silently stops when the buffer is full, so a stream that
         // is longer than the header claims would otherwise look like an exact fit.
         let capacity = expectedSize + 1
