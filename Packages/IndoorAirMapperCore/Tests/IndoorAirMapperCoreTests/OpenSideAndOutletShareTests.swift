@@ -131,6 +131,22 @@ final class OpenSideAndOutletShareTests: XCTestCase {
         XCTAssertFalse(notes.contains { $0.kind == .shortWayToOutlet })
     }
 
+    /// As in the owner's room, the exhaust hangs on the main room's wall beside the alcove, around the corner of
+    /// the alcove's side wall: the straight line to it runs through that wall. Drift goes around the corner.
+    func testDriftGoesAroundTheAlcoveCornerToAnExhaustBesideIt() throws {
+        let vents = try alcoveVents()
+        let exhaust = try AirflowTestRooms.vent(.exhaust, at: SIMD3(-1.6, 1.92, 0.01), surfaceNormal: SIMD3(0, 0, 1))
+        let space = try XCTUnwrap(AirflowSpace(geometry: try alcoveRoom()))
+        let route = try XCTUnwrap(AirflowDriftRoute(to: exhaust.transform.position, in: space))
+        let inAlcove = SIMD3<Float>(1.0, 0.7, -0.2)
+        XCTAssertNotEqual(space.withoutObstacles.trace(from: inAlcove, to: exhaust.transform.position), .clear, "the straight way runs through a wall")
+        XCTAssertGreaterThan(try XCTUnwrap(route.direction(from: inAlcove)).z, 0, "drift first moves out of the alcove")
+        for detail in [AirflowDetail.normal, .more] {
+            let lines = try estimate(try alcoveRoom(), [vents.supply, vents.returnVent, exhaust], detail: detail).streamlines
+            XCTAssertTrue(lines.contains { $0.termination == .reachedSink && simd_distance($0.points.last?.simd ?? .zero, exhaust.transform.position) <= AirflowConstants.sinkClampDistanceMeters + 1e-4 }, "\(detail)")
+        }
+    }
+
     // MARK: Other desks
 
     func testFreeStandingDeskLetsAirOutOnMoreThanOneSide() throws {

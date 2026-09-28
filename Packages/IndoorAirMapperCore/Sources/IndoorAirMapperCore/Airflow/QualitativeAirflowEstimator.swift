@@ -67,13 +67,13 @@ struct AirflowField: Sendable {
 
     /// The direction of general drift at `point`: toward the returns and exhausts, the nearest pulling hardest,
     /// because the air that comes into a room leaves there. Without any, drift keeps to the field direction.
-    /// With a `target`, drift heads for that one return or exhaust: the pathways of a room are shared between its
-    /// outlets, so each pathway carries its share of the air to its own.
-    func driftDirection(at point: SIMD3<Float>, toward target: SIMD3<Float>? = nil) -> SIMD3<Float>? {
+    /// With a `route`, drift follows the way through the room to that one return or exhaust: the pathways of a
+    /// room are shared between its outlets, so each pathway carries its share of the air to its own.
+    func driftDirection(at point: SIMD3<Float>, along route: AirflowDriftRoute? = nil) -> SIMD3<Float>? {
         guard !sinks.isEmpty else { return direction(at: point) }
         guard SpatialMath.isFinite(point) else { return nil }
         if let space, !space.isUsable(point) { return nil }
-        if let target { return AirflowVents.unit(target - point) }
+        if let route { return route.direction(from: point) }
         var total = SIMD3<Float>(repeating: 0)
         for sink in sinks {
             let offset = sink - point

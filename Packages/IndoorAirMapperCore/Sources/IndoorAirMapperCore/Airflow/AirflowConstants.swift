@@ -112,6 +112,12 @@ public enum AirflowConstants {
     static let undersideNormalMinimum: Float = 0.7
     /// A pathway this close below a part's underside has met that part.
     static let coverUndersideToleranceMeters: Float = 0.02
+    /// Cell size of the grid on which general drift finds its way around walls to a return or exhaust.
+    public static let driftRouteCellMeters: Float = 0.3
+    /// Drift heads for the cell this many cells ahead on its way, so a pathway runs smoothly past corners.
+    public static let driftRouteLookaheadCells = 3
+    /// Guards memory when geometry is huge or corrupt. 40 000 cells covers a 60 x 60 m hall at 0.3 m.
+    static let maximumDriftRouteCells = 40_000
     /// A return or exhaust this close to a supply, along the floor, gives the note that part of the air may take
     /// a short way there.
     public static let shortWayDistanceMeters: Float = 1.5
