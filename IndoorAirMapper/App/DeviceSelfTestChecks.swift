@@ -66,6 +66,9 @@ extension DeviceSelfTest {
                 + "medianMeters=\(SelfTestText.describe(document.result.medianDistanceMeters.map { Float($0) })) "
                 + "notChecked=\(document.notChecked?.rawValue ?? "no") "
                 + "placementLocked=\(completion.placementBlockMessage != nil) placementAllowed=\(manager.isPlacementAllowed)")
+            for line in ScanAlignmentDirectionLines.lines(of: document.result, judgedBy: .ofToday) {
+                emit("scanAlignment direction \(line)")
+            }
         } else {
             emit("scanAlignment appVerdict=notSaved placementLocked=\(completion.placementBlockMessage != nil) "
                 + "placementAllowed=\(manager.isPlacementAllowed)")

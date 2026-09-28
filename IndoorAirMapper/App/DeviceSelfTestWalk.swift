@@ -70,6 +70,11 @@ extension DeviceSelfTest {
             + "wallDirections=\(SelfTestText.describe(result?.wallDirectionCount)) "
             + "floorSamples=\(SelfTestText.describe(result?.floorSampleCount)) "
             + "floorOffsetMeters=\(result?.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none")")
+        if let result {
+            for line in ScanAlignmentDirectionLines.lines(of: result, judgedBy: .ofToday) {
+                emit("afterScan direction \(line)")
+            }
+        }
         reportFrame("afterScan", roomID: roomID)
         if completion.placementBlockMessage != nil {
             // The alignment of the scan is not what this mode is about. The choice is recorded
@@ -149,6 +154,11 @@ extension DeviceSelfTest {
                 + "wallDirections=\(SelfTestText.describe(check?.wallDirectionCount)) "
                 + "floorSamples=\(SelfTestText.describe(check?.floorSampleCount)) "
                 + "floorOffsetMeters=\(check?.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none")")
+            if let check, let rule = manager.lastFrameVerificationRule {
+                for line in ScanAlignmentDirectionLines.lines(of: check, judgedBy: rule) {
+                    emit("point\(point) reVerification direction \(line)")
+                }
+            }
             if manager.frameCorrections.isEmpty {
                 emit("point\(point) framePutBack none putsFrameBack=\(manager.putsFrameBack)")
             }

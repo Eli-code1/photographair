@@ -145,13 +145,15 @@ struct ScanAlignmentGate {
             }
             takeBackIfNeeded(attempt, endingWith: outcome)
             Self.log(result, outcome: outcome, seconds: now - attempt.firstStartedAt, framesWithDepth: attempt.framesWithDepth)
-            sessionManager.frameVerificationEnded(outcome: outcome, result: result, measuredUnder: sessionManager.frameStamp)
+            sessionManager.frameVerificationEnded(
+                outcome: outcome, result: result, measuredUnder: sessionManager.frameStamp, judgedBy: attempt.rule(basedOn: rule)
+            )
             return sessionManager.isFrameVerified(for: roomID)
         }
         // The session moved on, the app was interrupted again, or the screen of the check was
         // closed. The attempt does not count. A correction that was not confirmed does not stay.
         takeBackIfNeeded(attempt, endingWith: .brokenOff)
-        sessionManager.frameVerificationEnded(outcome: .brokenOff, result: result)
+        sessionManager.frameVerificationEnded(outcome: .brokenOff, result: result, judgedBy: attempt.rule(basedOn: rule))
         return false
     }
 
