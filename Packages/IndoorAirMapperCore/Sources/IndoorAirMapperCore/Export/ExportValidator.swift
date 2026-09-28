@@ -65,6 +65,8 @@ private struct ArchiveChecks {
     private var manifestRooms: [ExportManifestRoom] = []
     private var roomsWithoutAlignment: [String] = []
     private var roomsWithOverride: [String] = []
+    private var roomsThatFailTodaysCheck: [String] = []
+    private var roomsCheckedByOlderRule: [String] = []
 
     init(reader: ZipArchiveReader, root: String) {
         self.reader = reader
@@ -153,6 +155,16 @@ private struct ArchiveChecks {
         if let document, document.result.verdict == .suspect, document.userOverride {
             roomsWithOverride.append(roomName)
         }
+        if let document, document.result.verdict == .aligned {
+            switch ScanAlignmentCheck.verdictToday(of: document.result) {
+            case .suspect:
+                roomsThatFailTodaysCheck.append(roomName)
+            case .insufficientData:
+                roomsCheckedByOlderRule.append(roomName)
+            case .aligned:
+                break
+            }
+        }
     }
 
     /// Informational and passing, one check for all rooms of a kind, each room on its own line.
@@ -168,6 +180,18 @@ private struct ArchiveChecks {
                 "Room \($0): the room model may not line up with the positions, and the user continued anyway."
             }
             results.append(ExportCheck(name: ExportCheckNames.alignmentOverridden, passed: true, detail: lines.joined(separator: "\n")))
+        }
+        if !roomsThatFailTodaysCheck.isEmpty {
+            let lines = roomsThatFailTodaysCheck.map {
+                "Room \($0): the scan was called fine when it was made. By the check of today the room model may not line up with the positions."
+            }
+            results.append(ExportCheck(name: ExportCheckNames.alignmentFailsTodaysCheck, passed: true, detail: lines.joined(separator: "\n")))
+        }
+        if !roomsCheckedByOlderRule.isEmpty {
+            let lines = roomsCheckedByOlderRule.map {
+                "Room \($0): the scan was checked with an older version of the app. The check of today cannot say whether its positions line up with the room model."
+            }
+            results.append(ExportCheck(name: ExportCheckNames.alignmentCheckedByOlderRule, passed: true, detail: lines.joined(separator: "\n")))
         }
     }
 

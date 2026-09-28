@@ -15,6 +15,15 @@ public enum ExportCheckNames {
     /// with the positions, and the user continued anyway.
     public static let alignmentOverridden = "Scan alignment overridden"
 
+    /// Informational and still passing: the scan was called aligned when it was made, and
+    /// its own numbers speak against that by the rule of today.
+    public static let alignmentFailsTodaysCheck = "Scan alignment fails today's check"
+    /// Informational and still passing: the scan was called aligned by an older rule, and
+    /// its numbers cannot be judged by the rule of today.
+    public static let alignmentCheckedByOlderRule = "Scan alignment checked by an older rule"
+
     /// The checks that are shown as a warning when they passed.
-    public static let warnings: Set<String> = [roomsSkipped, alignmentNotRecorded, alignmentOverridden]
+    public static let warnings: Set<String> = [
+        roomsSkipped, alignmentNotRecorded, alignmentOverridden, alignmentFailsTodaysCheck, alignmentCheckedByOlderRule,
+    ]
 }

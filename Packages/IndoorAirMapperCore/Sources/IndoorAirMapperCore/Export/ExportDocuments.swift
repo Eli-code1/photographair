@@ -139,10 +139,18 @@ public struct ExportManifestRoom: Codable, Equatable, Sendable {
     public var alignmentUserOverride = false
     /// True when the check could not be made and the user continued.
     public var alignmentAcknowledgedUnchecked = false
+    /// What the numbers of the scan are worth by the rule of the app that made the export.
+    /// Never better than `alignmentVerdict`. Null when the room has no scan-alignment.json.
+    public var alignmentVerdictByCurrentRule: ScanAlignmentVerdict?
+    /// The version of the rule that gave `alignmentVerdict`. Null without the file.
+    public var alignmentRuleVersion: Int?
+    /// The version of the rule that gave `alignmentVerdictByCurrentRule`.
+    public var alignmentCurrentRuleVersion = ScanAlignmentConstants.ruleVersion
 
     private enum CodingKeys: String, CodingKey {
         case roomID, roomName, folder, files, hasUSDZ, geometrySource, samplerCount, hvacCount, photoCount
         case alignmentVerdict, alignmentUserOverride, alignmentAcknowledgedUnchecked
+        case alignmentVerdictByCurrentRule, alignmentRuleVersion, alignmentCurrentRuleVersion
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -160,6 +168,9 @@ public struct ExportManifestRoom: Codable, Equatable, Sendable {
         try container.encode(alignmentVerdict, forKey: .alignmentVerdict)
         try container.encode(alignmentUserOverride, forKey: .alignmentUserOverride)
         try container.encode(alignmentAcknowledgedUnchecked, forKey: .alignmentAcknowledgedUnchecked)
+        try container.encode(alignmentVerdictByCurrentRule, forKey: .alignmentVerdictByCurrentRule)
+        try container.encode(alignmentRuleVersion, forKey: .alignmentRuleVersion)
+        try container.encode(alignmentCurrentRuleVersion, forKey: .alignmentCurrentRuleVersion)
     }
 }
 

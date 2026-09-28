@@ -202,7 +202,17 @@ What the check compares: the room model comes from RoomPlan, the positions of sa
 
 In `manifest.json` every room has `alignmentVerdict` (`aligned`, `suspect`, `insufficientData`, or `null` when the room has no `scan-alignment.json`), `alignmentUserOverride`, and `alignmentAcknowledgedUnchecked`.
 
+The rule for "aligned" has become stricter over time, so `manifest.json` also has, for every room:
+
+| Field | Meaning |
+|---|---|
+| `alignmentRuleVersion` | The version of the rule that gave `alignmentVerdict`. 1 for scans that do not say. `null` without the file |
+| `alignmentVerdictByCurrentRule` | What the numbers of the scan are worth by the rule of the app that made the export. Never better than `alignmentVerdict`. `suspect` where the scan said `aligned`: its own numbers speak against it. `insufficientData` where the scan said `aligned`: it was judged by an older rule and cannot be judged by this one |
+| `alignmentCurrentRuleVersion` | The version of the rule that gave that verdict (2 at the time of writing) |
+
+**Trust `alignmentVerdictByCurrentRule`.** `scan-alignment.json` itself is exported as the scan wrote it. `result` in it has more fields since version 2: `ruleVersion`, `floorSampleCount`, `floorOffsetMeters`, `wallDirectionCount`, `reason`, `depthSampleCount`, `anchorSampleCount`, `furnitureSampleCount`, `facingNoWallCount`. Counts of wall samples are counts of what was seen, not of what was kept: samples are thinned during a long scan, and each kept one stands for several.
+
 **A `suspect` verdict with `userOverride` `true` means positions in that room may not line up with the room model.** The positions are still correct relative to each other, so distances between samplers and vents can be used. Distances to walls and doors, and everything shown on top of the room model, should not be trusted for that room.
 
-The export screen shows a warning (not a failure) for a scanned room without the file ("Scan alignment not recorded", rooms scanned before the check existed) and for a room whose suspect verdict was overridden ("Scan alignment overridden").
+The export screen shows a warning (not a failure) for a scanned room without the file ("Scan alignment not recorded", rooms scanned before the check existed), for a room whose suspect verdict was overridden ("Scan alignment overridden"), for a room that was called aligned and whose numbers speak against it today ("Scan alignment fails today's check"), and for a room that was called aligned by an older rule ("Scan alignment checked by an older rule").
 

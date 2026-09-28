@@ -159,6 +159,135 @@ final class ExportAlignmentTests: ExportServiceTestCase {
         XCTAssertTrue(details.contains { $0.contains("scan-alignment.json") }, "\(details)")
     }
 
+    // MARK: - The verdict by the rule of today
+
+    private func save(_ result: ScanAlignmentResult, store: ProjectStore, project: Project, room: RoomRecord) async throws {
+        let document = ScanAlignmentDocument(roomID: room.id, checkedAt: checkedAt, result: result)
+        try await store.saveArtifact(try JSONCoding.encoder().encode(document), kind: .scanAlignment, projectID: project.id, roomID: room.id)
+    }
+
+    func testTheExportWritesTheVerdictWhenScannedAndTheVerdictOfToday() async throws {
+        // The numbers of "Porch (rescan)": called aligned by the rule of its time.
+        let store = makeStore()
+        let (project, room) = try await makeScannedProject(store)
+        let porch = ScanAlignmentResult(sampleCount: 34, agreeingCount: 9, ignoredSampleCount: 0, medianDistanceMeters: 0.997, verdict: .aligned)
+        try await save(porch, store: store, project: project, room: room)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        let manifest = try manifestRoom(result)
+        XCTAssertEqual(manifest["alignmentVerdict"] as? String, "aligned", "what the scan said stays on record")
+        XCTAssertEqual(manifest["alignmentVerdictByCurrentRule"] as? String, "suspect")
+        XCTAssertEqual(manifest["alignmentRuleVersion"] as? Int, 1)
+        XCTAssertEqual(manifest["alignmentCurrentRuleVersion"] as? Int, ScanAlignmentConstants.ruleVersion)
+        // The file of the scan is exported as it is.
+        let exported = try JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: try entry(result, "rooms/room-214/scan-alignment.json"))
+        XCTAssertEqual(exported.result.verdict, .aligned)
+    }
+
+    func testAScanThatIsSuspectTodayGivesAWarningThatNamesTheRoom() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeScannedProject(store)
+        let porch = ScanAlignmentResult(sampleCount: 34, agreeingCount: 9, ignoredSampleCount: 0, medianDistanceMeters: 0.997, verdict: .aligned)
+        try await save(porch, store: store, project: project, room: room)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        XCTAssertTrue(result.report.passed)
+        let warning = try XCTUnwrap(check(ExportCheckNames.alignmentFailsTodaysCheck, in: result))
+        XCTAssertTrue(warning.passed)
+        XCTAssertTrue(warning.detail?.contains("Room 214") == true, warning.detail ?? "no detail")
+        XCTAssertEqual(ExportChecklistRowStyle.style(for: warning), .warning)
+        XCTAssertEqual(ExportCheckNames.alignmentFailsTodaysCheck, "Scan alignment fails today's check")
+    }
+
+    func testAScanOfAnOlderRuleWithGoodNumbersIsCouldNotBeCheckedToday() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeScannedProject(store)
+        let older = ScanAlignmentResult(sampleCount: 167, agreeingCount: 121, ignoredSampleCount: 0, medianDistanceMeters: 0.042, verdict: .aligned)
+        try await save(older, store: store, project: project, room: room)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        let manifest = try manifestRoom(result)
+        XCTAssertEqual(manifest["alignmentVerdict"] as? String, "aligned")
+        XCTAssertEqual(manifest["alignmentVerdictByCurrentRule"] as? String, "insufficientData")
+        XCTAssertNil(check(ExportCheckNames.alignmentFailsTodaysCheck, in: result))
+        let note = try XCTUnwrap(check(ExportCheckNames.alignmentCheckedByOlderRule, in: result))
+        XCTAssertTrue(note.passed)
+        XCTAssertTrue(note.detail?.contains("Room 214") == true)
+    }
+
+    func testAScanThatPassesTodayHasTheSameVerdictTwice() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeScannedProject(store)
+        let today = ScanAlignmentResult(
+            sampleCount: 160, agreeingCount: 120, ignoredSampleCount: 0, medianDistanceMeters: 0.03, verdict: .aligned,
+            floorSampleCount: 40, floorOffsetMeters: 0.01, reason: nil, wallDirectionCount: 2, depthSampleCount: 200,
+            ruleVersion: ScanAlignmentConstants.ruleVersion
+        )
+        try await save(today, store: store, project: project, room: room)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        let manifest = try manifestRoom(result)
+        XCTAssertEqual(manifest["alignmentVerdict"] as? String, "aligned")
+        XCTAssertEqual(manifest["alignmentVerdictByCurrentRule"] as? String, "aligned")
+        XCTAssertEqual(manifest["alignmentRuleVersion"] as? Int, ScanAlignmentConstants.ruleVersion)
+        XCTAssertNil(check(ExportCheckNames.alignmentFailsTodaysCheck, in: result))
+        XCTAssertNil(check(ExportCheckNames.alignmentCheckedByOlderRule, in: result))
+    }
+
+    func testARoomWithoutTheFileHasNoVerdictOfTodayEither() async throws {
+        let store = makeStore()
+        let (project, _) = try await makeScannedProject(store)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        let manifest = try manifestRoom(result)
+        XCTAssertTrue(manifest["alignmentVerdictByCurrentRule"] is NSNull)
+        XCTAssertTrue(manifest["alignmentRuleVersion"] is NSNull)
+        XCTAssertEqual(manifest["alignmentCurrentRuleVersion"] as? Int, ScanAlignmentConstants.ruleVersion)
+    }
+
+    func testTheReadmeExplainsTheTwoVerdicts() async throws {
+        let store = makeStore()
+        let (project, _) = try await makeSyntheticProject(store)
+        let readme = try text(try await makeService(store).exportProject(id: project.id), "README.txt")
+        for term in ["alignmentVerdictByCurrentRule", "alignmentRuleVersion", "alignmentCurrentRuleVersion"] {
+            XCTAssertTrue(readme.contains(term), "README does not mention \(term)")
+        }
+    }
+
+    // MARK: - The room screen
+
+    func testTheRoomScreenSaysPlainlyWhatAnOlderScanIsWorth() {
+        let roomID = UUID()
+        func document(_ result: ScanAlignmentResult) -> ScanAlignmentDocument {
+            ScanAlignmentDocument(roomID: roomID, checkedAt: checkedAt, result: result)
+        }
+        let porch = ScanAlignmentResult(sampleCount: 34, agreeingCount: 9, ignoredSampleCount: 0, medianDistanceMeters: 0.997, verdict: .aligned)
+        XCTAssertEqual(
+            ScanRules.olderScanNote(for: document(porch), positionWasConfirmedInThisSession: false),
+            "When this room was scanned, the scan was called fine. By the check of today the room model "
+                + "may not line up with the positions. Look at the positions in Review in 3D before you rely on them."
+        )
+        let older = ScanAlignmentResult(sampleCount: 167, agreeingCount: 121, ignoredSampleCount: 0, medianDistanceMeters: 0.042, verdict: .aligned)
+        XCTAssertEqual(ScanRules.olderScanNote(for: document(older), positionWasConfirmedInThisSession: false), ScanRules.olderCheckNote)
+        let today = ScanAlignmentResult(
+            sampleCount: 160, agreeingCount: 120, ignoredSampleCount: 0, medianDistanceMeters: 0.03, verdict: .aligned,
+            floorSampleCount: 40, floorOffsetMeters: 0.01, reason: nil, wallDirectionCount: 2, depthSampleCount: 200,
+            ruleVersion: ScanAlignmentConstants.ruleVersion
+        )
+        XCTAssertNil(ScanRules.olderScanNote(for: document(today), positionWasConfirmedInThisSession: false))
+        XCTAssertNil(ScanRules.olderScanNote(for: nil, positionWasConfirmedInThisSession: false))
+        XCTAssertNil(ScanRules.olderScanNote(for: document(porch), positionWasConfirmedInThisSession: true))
+        // A scan that was suspect already said so on its own screen.
+        var suspect = porch
+        suspect.verdict = .suspect
+        XCTAssertNil(ScanRules.olderScanNote(for: document(suspect), positionWasConfirmedInThisSession: false))
+    }
+
     // MARK: - Row styles
 
     func testWarningNames() {

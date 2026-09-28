@@ -135,7 +135,11 @@ struct ProjectPackager: Sendable {
             photoCount: annotations.photos.count,
             alignmentVerdict: alignment?.result.verdict,
             alignmentUserOverride: alignment?.userOverride ?? false,
-            alignmentAcknowledgedUnchecked: alignment?.acknowledgedUnchecked ?? false
+            alignmentAcknowledgedUnchecked: alignment?.acknowledgedUnchecked ?? false,
+            // What leaves the app says both: what the scan was called, and what its numbers
+            // are worth by the rule of today.
+            alignmentVerdictByCurrentRule: alignment.map { ScanAlignmentCheck.verdictToday(of: $0.result) },
+            alignmentRuleVersion: alignment?.result.ruleVersion
         )
         let expectation = ExportExpectedRoom(
             folderName: folderName,
