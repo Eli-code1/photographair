@@ -44,10 +44,7 @@ extension AnnotateModel {
         }
         if saved {
             pendingHVAC = nil
-            // Task 33: a vent placed by hand is a vent the detection missed or did not offer.
-            if let vent = await editor.current.hvac.last(where: { $0.transform == pending.savedTransform }) {
-                await answerRecorder.recordAddedByHand(vent, projectID: projectID, roomID: roomID)
-            }
+            await answerRecorder.recordAddedByHand(.transform(pending.savedTransform), projectID: projectID, roomID: roomID)
         }
         return saved
     }

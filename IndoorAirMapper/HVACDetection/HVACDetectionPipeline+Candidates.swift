@@ -22,7 +22,7 @@ extension HVACDetectionPipeline {
     func allKnownCandidates(projectID: UUID, roomID: UUID) async -> [HVACCandidate] {
         var result: [HVACCandidate] = []
         if let roomMemory = memory[roomID] {
-            result = roomMemory.carried + roomMemory.tracker.candidates
+            result = roomMemory.carried + roomMemory.tracker.candidates + roomMemory.carriedUnshown
         }
         let saved = (try? await loadSavedCandidates(of: RoomKey(projectID: projectID, roomID: roomID))) ?? nil
         for candidate in saved ?? [] where !result.contains(where: { $0.id == candidate.id }) {
@@ -47,7 +47,7 @@ extension HVACDetectionPipeline {
                 let saved = try await loadSavedDocument(of: room)
                 var candidates = saved?.candidates ?? []
                 if !candidates.contains(where: { $0.id == candidate.id }) { candidates.append(candidate) }
-                enqueueSave(candidates, thumbnails: saved?.thumbnails ?? [], of: room)
+                enqueueSave(candidates, thumbnails: saved?.thumbnails ?? [], unshown: saved?.unshownCandidates ?? [], of: room)
             } catch {
                 AppLog.hvac.error("hvac-candidates.json could not be read to bring a candidate back: \(String(describing: error), privacy: .public)")
             }
@@ -106,7 +106,7 @@ extension HVACDetectionPipeline {
                 let saved = try await loadSavedDocument(of: room)
                 let remaining = (saved?.candidates ?? []).filter { $0.id != candidateID }
                 let infos = (saved?.thumbnails ?? []).filter { $0.candidateID != candidateID }
-                enqueueSave(remaining, thumbnails: infos, of: room)
+                enqueueSave(remaining, thumbnails: infos, unshown: saved?.unshownCandidates ?? [], of: room)
                 enqueueThumbnailCleanup(of: room, keeping: Set(remaining.map(\.id)))
             } catch {
                 AppLog.hvac.error("hvac-candidates.json could not be read to remove a candidate: \(String(describing: error), privacy: .public)")
@@ -163,7 +163,10 @@ extension HVACDetectionPipeline {
             if thumbnailLedger.isWritten(candidate.id), let info = writtenThumbnailInfos[candidate.id] { return info }
             return current.carriedThumbnails.first { $0.candidateID == candidate.id }
         }
-        await writeDocument(current.published, thumbnails: infos, of: room)
+        // Candidates the tracker lets go (stale, capped) stay known as seen but not shown.
+        let unshown = current.unshown
+        memory[room.roomID]?.carriedUnshown = unshown
+        await writeDocument(current.published, thumbnails: infos, unshown: unshown, of: room)
     }
 
     func enqueueThumbnailCleanup(of room: RoomKey, keeping: Set<UUID>) {
@@ -194,18 +197,18 @@ extension HVACDetectionPipeline {
     }
 
     /// Saves run one after another, so an older list can never overwrite a newer one.
-    func enqueueSave(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], of room: RoomKey) {
+    func enqueueSave(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], unshown: [HVACCandidate] = [], of room: RoomKey) {
         let previous = saveTask
         saveTask = Task { [weak self] in
             await previous?.value
-            await self?.writeDocument(candidates, thumbnails: thumbnails, of: room)
+            await self?.writeDocument(candidates, thumbnails: thumbnails, unshown: unshown, of: room)
         }
     }
 
-    private func writeDocument(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], of room: RoomKey) async {
+    private func writeDocument(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], unshown: [HVACCandidate] = [], of room: RoomKey) async {
         let data: Data
         do {
-            data = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: room.roomID, candidates: candidates, thumbnails: thumbnails))
+            data = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: room.roomID, candidates: candidates, thumbnails: thumbnails, unshownCandidates: unshown))
         } catch {
             AppLog.hvac.error("hvac-candidates.json could not be encoded: \(String(describing: error), privacy: .public)")
             return

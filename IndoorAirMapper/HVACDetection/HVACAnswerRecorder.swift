@@ -19,45 +19,25 @@ struct HVACAnswerRecorder {
     /// What was learned so far, nil when the store keeps no answers or they cannot be read.
     /// Without it the scores are the fixed table's, as before.
     func loadModel() async -> HVACAnswerModel? {
-        guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return nil }
-        do {
-            return HVACAnswerModel(log: try await logStore.loadHVACAnswerLog())
-        } catch {
-            AppLog.hvac.error("hvac-answers.json could not be read, scores use the fixed table: \(String(describing: error), privacy: .public)")
-            return nil
-        }
+        await HVACAnswerRecording.model(store: store)
     }
 
     func record(_ entry: HVACAnswerEntry) async {
-        guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return }
-        do {
-            try await logStore.appendHVACAnswer(entry)
-            diagnostics.recordAnswer(succeeded: true, outcome: entry.outcome)
-        } catch {
-            AppLog.hvac.error("An answer about a vent could not be kept: \(String(describing: error), privacy: .public)")
-            diagnostics.recordAnswer(succeeded: false, outcome: entry.outcome)
-        }
+        show(await HVACAnswerRecording.record(entry, projectStore: store), outcome: entry.outcome)
     }
 
-    /// For a vent the user placed by hand, in AR or in the 3D review. Every candidate the app
-    /// knows for the room is compared: those of this session of any status, and the saved ones.
-    func recordAddedByHand(_ vent: HVACAnnotation, projectID: UUID, roomID: UUID) async {
-        let annotations = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID)) ?? RoomAnnotations(roomID: roomID)
-        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
-        let room = try? await store.loadRoom(projectID: projectID, roomID: roomID)
-        let candidates = await pipeline.allKnownCandidates(projectID: projectID, roomID: roomID)
-        let model = await loadModel()
-        let entry = HVACAnswerEntryBuilder.addedByHand(
-            vent,
-            candidates: candidates,
-            annotations: annotations,
-            context: geometry?.spatialContext ?? RoomSpatialContext(),
-            roomScanCompletedAt: room?.scanCompletedAt,
-            scorer: HVACCandidateScorer(answers: model),
-            projectID: projectID,
-            roomID: roomID,
-            date: Date()
-        )
-        await record(entry)
+    /// For a vent the user placed by hand, in AR (by the transform it saved) or in the 3D review
+    /// (by its id). What is decided and built is in the package (`HVACAnswerRecording`).
+    func recordAddedByHand(_ vent: HVACAnswerRecording.VentReference, projectID: UUID, roomID: UUID) async {
+        let known = await pipeline.allKnownCandidates(projectID: projectID, roomID: roomID)
+        show(await HVACAnswerRecording.recordAddedByHand(vent, knownCandidates: known, store: store, projectID: projectID, roomID: roomID, date: Date()), outcome: .addedByHand)
+    }
+
+    private func show(_ result: HVACAnswerRecording.Outcome, outcome: HVACAnswerOutcome) {
+        switch result {
+        case .recorded: diagnostics.recordAnswer(succeeded: true, outcome: outcome)
+        case .failed, .ventNotFound: diagnostics.recordAnswer(succeeded: false, outcome: outcome)
+        case .noAnswerStore: break
+        }
     }
 }

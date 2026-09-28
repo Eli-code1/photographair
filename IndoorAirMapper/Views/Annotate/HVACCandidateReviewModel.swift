@@ -235,6 +235,11 @@ final class HVACCandidateReviewModel {
             return false
         }
         await pipeline.bringBack(candidate, projectID: projectID, roomID: roomID)
+        // Task 33b: the rejection stays in the answers file, and this entry takes it back.
+        await answers.record(HVACAnswerEntryBuilder.rejectionTakenBack(
+            rejected: HVACAnswerEntryBuilder.facts(of: candidate, surface: row.score.surfaceContext, context: spatialContext),
+            candidateID: candidate.id, projectID: projectID, roomID: roomID, date: Date()
+        ))
         annotations = await editor.current
         let others = rows.map(\.candidate).filter { $0.id != row.id }
         list = buildList(others + [candidate])

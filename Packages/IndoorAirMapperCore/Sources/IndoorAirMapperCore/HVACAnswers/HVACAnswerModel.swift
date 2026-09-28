@@ -27,6 +27,9 @@ public enum HVACAnswerLearningConstants {
     public static let roomMemoryRadiusMeters: Float = 0.3
     /// ... when it also faces within this angle of the rejected one.
     public static let roomMemoryFacingDegrees: Float = 30
+    /// Task 33b: at most this many seen-but-not-shown candidates are kept per room, the most
+    /// recently seen first, so a long noisy scan cannot grow the room's candidates file without limit.
+    public static let maximumUnshownCandidatesKept = 200
 }
 
 /// The things about a candidate the answers are grouped by.
