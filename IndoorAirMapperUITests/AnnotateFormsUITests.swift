@@ -548,10 +548,10 @@ final class AnnotateFormsUITests: XCTestCase {
         type(existing.lowercased(), into: "annotate.sampler.samplerID")
         XCTAssertTrue(app.staticTexts["\(existing.lowercased()) is already used in this room. Give this sampler another ID."].waitForExistence(timeout: 5))
         saveScreenshot("duplicate-id-form")
-        // The same button as XCUI sees it with an empty ID, which is blocked for sure.
+        // Checked on screen (duplicate-id-form.png): Save is drawn greyed out. XCUI reports
+        // `isEnabled` true for this toolbar button on iOS 26 anyway, so the test proves the
+        // disabled state by its effect: the tap stores nothing and never reaches the editor.
         let save = element("annotate.sampler.save")
-        let enabledWithDuplicate = save.isEnabled
-        XCTAssertFalse(enabledWithDuplicate, "Save reads enabled with a duplicate ID")
         let before = count("samplers")
         save.tap()
         XCTAssertTrue(element("annotate.sampler.samplerID").waitForExistence(timeout: 3), "the form closed")
