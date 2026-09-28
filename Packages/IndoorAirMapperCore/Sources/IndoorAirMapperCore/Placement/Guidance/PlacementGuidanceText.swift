@@ -4,6 +4,8 @@ import Foundation
 enum PlacementGuidanceText {
     static let scanFirst = "Scan the room first to get suggested placements."
     static let noSpotFits = "No level surface or open floor in the scan fits the sampler."
+    static let noFurnitureWithoutStand = "No table or shelf at a usable height was found. Without a tripod the sampler would stand on the floor, below breathing height."
+    static let noTripodNeeded = "No tripod needed"
     static let noSpotAfterRelaxing = "No spot in this room meets the rules that are never relaxed: breathing height, free air, a stable reachable spot, and distance from other samplers."
 
     /// One decimal with "." whatever the device locale.
@@ -28,9 +30,16 @@ enum PlacementGuidanceText {
 
     /// The one sentence under a suggestion: the measured facts of its strongest principles (highest weight first),
     /// and for a "Best available spot" its weaknesses first.
-    static func sentence(checks: [PlacementPrincipleCheck], bestAvailable: Bool, _ g: PlacementGuidance) -> String {
+    /// RoomPlan's "storage" reads oddly in a sentence ("On the storage").
+    static func furnitureName(_ category: String) -> String {
+        let lowered = category.lowercased()
+        return lowered == "storage" ? "storage unit" : lowered
+    }
+
+    static func sentence(checks: [PlacementPrincipleCheck], bestAvailable: Bool, furniture: String? = nil, intakeMeters: Double = 0, _ g: PlacementGuidance) -> String {
+        // On furniture the sentence starts with the furniture and the height it gives, so the height phrase is not repeated.
         let strongest = checks.enumerated()
-            .filter { $0.element.mark == .fits && $0.element.phrase != nil }
+            .filter { $0.element.mark == .fits && $0.element.phrase != nil && !(furniture != nil && $0.element.principle == .breathingHeight) }
             .sorted { lhs, rhs in
                 let a = g.weights.weight(of: lhs.element.principle)
                 let b = g.weights.weight(of: rhs.element.principle)
@@ -43,10 +52,12 @@ enum PlacementGuidanceText {
             let weak = checks.filter { $0.mark == .weak }.map { shortName($0.principle) }
             parts.append("Weak on \(list(weak)).")
         }
-        if strongest.isEmpty {
+        let lead = furniture.map { ["On the \($0)", "intake \(meters(intakeMeters)) m above the floor"] } ?? []
+        let phrases = lead + strongest
+        if phrases.isEmpty {
             parts.append(bestAvailable ? "No principle fits fully here." : "The spot that meets the guidance best in this room.")
         } else {
-            let joined = strongest.joined(separator: ", ")
+            let joined = phrases.joined(separator: ", ")
             parts.append(joined.prefix(1).uppercased() + joined.dropFirst() + ".")
         }
         return parts.joined(separator: " ")

@@ -255,13 +255,20 @@ enum PlacementPrinciples {
     }
 
     // 9
-    static func stableAndReachable(intakeMeters h: Double, onFurniture: Bool, _ g: PlacementGuidance, text: Bool = true) -> PlacementPrincipleCheck {
+    static func stableAndReachable(intakeMeters h: Double, onFurniture: Bool, onStand: Bool = true, _ g: PlacementGuidance, text: Bool = true) -> PlacementPrincipleCheck {
         if h > g.maximumReachableIntakeHeightMeters {
             return .init(text, .stableAndReachable, .notSuggested, meters: h, sentence: "The intake would be at \(format(h)) m, above \(format(g.maximumReachableIntakeHeightMeters)) m, out of reach.", credit: 0)
         }
-        let stand = !text ? "" : onFurniture
-            ? "It stands on a level top where the device fits."
-            : "It stands on the floor with room for a stand's feet, a circle of \(format(g.standFootprintDiameterMeters)) m."
+        let stand: String
+        if !text {
+            stand = ""
+        } else if onFurniture {
+            stand = "It stands on a level top where the device fits."
+        } else if onStand {
+            stand = "It stands on the floor with room for a stand's feet, a circle of \(format(g.standFootprintDiameterMeters)) m."
+        } else {
+            stand = "It stands directly on the floor, without a tripod."
+        }
         return .init(text, .stableAndReachable, .fits, meters: nil, sentence: stand + " Check that a power outlet is within reach, because outlets are not in the scan.", credit: 1)
     }
 
