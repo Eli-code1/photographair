@@ -23,7 +23,10 @@ extension DemoClassroom {
             id: try fixedUUID(FixedID.sampler104),
             samplerID: "AE-104",
             samplerType: "AerosolSense",
-            transform: try transform(translation: SIMD3(1.0, 0.95, 0.5)),
+            // On the table top (0.75 m, 1.6 by 0.8 m, centered on the origin): an AerosolSense cannot go on
+            // a tripod, so it stands on the top, its intake 0.368 m above it, inside the top's outline with
+            // the placement margin at any turn of the device.
+            transform: try transform(translation: SIMD3(0.5, 0.75 + 0.368, 0.1)),
             createdAt: now,
             updatedAt: now,
             provenance: samplerProvenance

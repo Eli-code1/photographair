@@ -360,7 +360,8 @@ final class ReviewUITests: XCTestCase {
         segment("Samplers", in: app).tap()
         let row = element("review.samplerRow.AE-104", in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertTrue(row.label.contains("X 1.00 m") && row.label.contains("Y 0.95 m"), "AE-104 stayed where it was: \(row.label)")
+        // AE-104 stands on the demo table top (task 35b).
+        XCTAssertTrue(row.label.contains("X 0.50 m") && row.label.contains("Y 1.12 m"), "AE-104 stayed where it was: \(row.label)")
     }
 
     // MARK: Markers, inspector, editing
@@ -413,7 +414,7 @@ final class ReviewUITests: XCTestCase {
         element("review.edit.save", in: app).tap()
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
         // Position is near the top of the list and Placement further down, so check them in that order.
-        revealInInspector("X -3.00 m, Y 0.95 m, Z 0.50 m", in: app)
+        revealInInspector("X -3.00 m, Y 1.12 m, Z 0.10 m", in: app)
         revealInInspector("Typed by hand", in: app)
         settle()
         XCTAssertGreaterThan(abs(marker.frame.midX - before.midX) + abs(marker.frame.midY - before.midY), 30, "The marker moved on screen.")

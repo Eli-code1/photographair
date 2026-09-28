@@ -59,7 +59,8 @@ final class DemoClassroomTests: XCTestCase {
         let ae104 = try XCTUnwrap(bundle.annotations.samplers.first { $0.samplerID == "AE-104" })
         let ae105 = try XCTUnwrap(bundle.annotations.samplers.first { $0.samplerID == "AE-105" })
 
-        XCTAssertEqual(ae104.transform.position, SIMD3<Float>(1.0, 0.95, 0.5))
+        // On the table top: 0.75 m plus the AerosolSense's intake height of 0.368 m.
+        XCTAssertEqual(ae104.transform.position, SIMD3<Float>(0.5, 0.75 + 0.368, 0.1))
         XCTAssertEqual(ae105.transform.position, SIMD3<Float>(-2.0, 1.2, -1.0))
     }
 
