@@ -88,12 +88,25 @@ enum PlacementAnswerSanitizer {
         }
         var result = kept.joined(separator: " ")
         if result.count > maximumReasonLength {
-            let prefix = String(result.prefix(maximumReasonLength))
-            result = prefix.lastIndex(of: " ").map { String(prefix[..<$0]) } ?? prefix
-            removals.append("Shortened \(owner) to \(maximumReasonLength) characters.")
+            result = shortened(kept)
+            removals.append("Shortened \(owner) to fit \(maximumReasonLength) characters.")
         }
         result = result.trimmingCharacters(in: .whitespacesAndNewlines)
         return result.isEmpty ? nil : result
+    }
+
+    /// The full sentences that fit the cap. When not even the first fits, it is cut at the last word that fits,
+    /// and nothing is added.
+    private static func shortened(_ sentences: [String]) -> String {
+        var fitting: [String] = []
+        for sentence in sentences {
+            let candidate = (fitting + [sentence]).joined(separator: " ")
+            guard candidate.count <= maximumReasonLength else { break }
+            fitting.append(sentence)
+        }
+        if !fitting.isEmpty { return fitting.joined(separator: " ") }
+        let prefix = String((sentences.first ?? "").prefix(maximumReasonLength))
+        return prefix.lastIndex(of: " ").map { String(prefix[..<$0]) } ?? prefix
     }
 
     /// A claim matches a fact when it is the fact's value, or the fact rounded to one decimal or to a whole number,
