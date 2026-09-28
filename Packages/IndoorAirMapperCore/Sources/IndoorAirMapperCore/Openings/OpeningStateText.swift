@@ -14,6 +14,12 @@ public struct OpeningChangeRow: Identifiable, Equatable, Sendable {
 
 /// Plain words for states and changes. No domain logic lives in the views.
 public enum OpeningStateText {
+    /// Explains the marks of the drawing, under the list of doors and windows.
+    public static let legend = "In the drawing, an open door is swung wide and a partly open door a little. "
+        + "A closed door sits flat in its frame. An open window has its pane tilted in at the top, a partly open one a little. "
+        + "A closed window, or one that does not open, has its pane in the frame. "
+        + "A question mark means nobody has said yet. The hinge side and the swing are a guess."
+
     public static func title(_ state: SurfaceOpeningState) -> String {
         switch state {
         case .open: return "Open"

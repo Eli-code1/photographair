@@ -22,6 +22,7 @@ struct ReviewRoomPanel: View {
             } header: {
                 Text("Room")
             }
+            ReviewOpeningsSection(model: model)
             Section("Annotations") {
                 LabeledContent("Samplers", value: "\(model.annotations.samplers.count)")
                     .accessibilityIdentifier("review.samplerCount")

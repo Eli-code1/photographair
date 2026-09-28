@@ -135,7 +135,9 @@ private struct ReviewContent: View {
 
     @ViewBuilder
     private var sidePanel: some View {
-        if model.selection != nil {
+        if let opening = model.selectedOpening {
+            OpeningInspectorView(model: model, item: opening)
+        } else if model.selection != nil {
             ReviewInspectorView(model: model)
         } else {
             switch segment {

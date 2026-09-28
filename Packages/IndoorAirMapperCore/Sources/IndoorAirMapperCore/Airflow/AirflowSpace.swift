@@ -138,11 +138,11 @@ struct AirflowSpace: Sendable {
             switch surface.kind {
             case .opening:
                 passages.append(surface.worldCorners)
-            case .door where surface.doorIsOpen == true:
+            case .door where surface.letsAirThrough, .window where surface.letsAirThrough:
+                // Task 30: the current state of each door and window comes from RoomOpenings.currentGeometry.
                 passages.append(surface.worldCorners)
             case .wall, .floor, .window, .door:
-                // Window open state is not known per surface, and a closed or unknown door is treated as closed,
-                // so the picture never invents a path out of the room.
+                // A closed or not known door or window is treated as closed, so the picture never invents a path out of the room.
                 barriers.append(surface.worldCorners)
             }
         }

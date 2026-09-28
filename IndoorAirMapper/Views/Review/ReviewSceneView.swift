@@ -78,7 +78,7 @@ struct ReviewSceneView: View {
             guard let holder = content.entities.first(where: { $0.name == Self.holderName }) else { return }
             if cache.builtRevision != model.sceneRevision {
                 holder.children.removeAll()
-                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate)
+                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate, openings: model.openings)
                 holder.addChild(scene)
                 cache.collect(from: scene)
                 cache.builtRevision = model.sceneRevision
@@ -149,6 +149,11 @@ struct ReviewSceneView: View {
         let ray = model.ray(throughNormalized: normalized)
         let hits = scene.raycast(origin: ray.origin, direction: ray.direction, length: 200, query: .nearest, mask: .all, relativeTo: nil)
         var current: Entity? = hits.first?.entity
+        // Task 30: a door or window is named "surface-<uuid>" and opens its own inspector.
+        if let hit = current, let surfaceID = OpeningRenderer.surfaceID(of: hit) {
+            model.selectOpening(surfaceID)
+            return
+        }
         while let candidate = current {
             if let id = UUID(uuidString: candidate.name) {
                 model.select(annotationID: id)

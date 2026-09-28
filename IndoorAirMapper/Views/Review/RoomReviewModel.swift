@@ -45,6 +45,8 @@ enum ReviewAirflowStatus: Equatable {
     /// Placing or moving an annotation by tapping the room model. See RoomReviewModel+Placement.swift.
     var placementSession: ReviewPlacementSession?
     var placementForm: ReviewPlacementForm?
+    /// Task 30: door and window states. See RoomReviewModel+Openings.swift.
+    let openingsState: ReviewOpeningsState
 
     init(projectID: UUID, roomID: UUID, store: any ProjectStoring, estimator: any AirflowEstimating, flags: FeatureFlags) {
         self.projectID = projectID
@@ -55,6 +57,7 @@ enum ReviewAirflowStatus: Equatable {
         self.editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
         self.annotations = RoomAnnotations(roomID: roomID)
         self.airflowDocument = AirflowDocument(roomID: roomID)
+        self.openingsState = ReviewOpeningsState(store: store, projectID: projectID, roomID: roomID)
     }
 
     // MARK: Derived
@@ -112,6 +115,7 @@ enum ReviewAirflowStatus: Equatable {
             AppLog.airflow.error("airflow.json could not be read, airflow stays off: \(error.localizedDescription, privacy: .public)")
             airflowDocument = AirflowDocument(roomID: roomID)
         }
+        await loadOpeningStates()
         isLoaded = true
         frame(viewMode)
         sceneRevision += 1
@@ -343,7 +347,7 @@ enum ReviewAirflowStatus: Equatable {
     private func recomputeAirflow() async {
         airflowStatus = .computing
         let input = AirflowInput(
-            geometry: geometry,
+            geometry: openings.currentGeometry(geometry),
             hvac: annotations.hvac,
             settings: airflowDocument.settings,
             includeStreamlines: ReviewAirflowPolicy.includesStreamlines(flags: flags, settings: airflowDocument.settings)
@@ -368,6 +372,14 @@ enum ReviewAirflowStatus: Equatable {
             try await store.saveAirflow(airflowDocument, projectID: projectID)
         } catch {
             AppLog.airflow.error("airflow.json could not be saved: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Task 30: a door or window changed state, so the drawing and the air movement estimate follow.
+    func openingStatesChanged() async {
+        sceneRevision += 1
+        if airflowStatus == .shown || airflowStatus == .failed {
+            await recomputeAirflow()
         }
     }
 

@@ -1,0 +1,73 @@
+import Foundation
+import IndoorAirMapperCore
+
+/// Task 30: doors and windows in the review. The state is set here and recorded in the room's
+/// change log; the name and the hinge flips are annotations, saved through the annotation editor.
+extension RoomReviewModel {
+    /// Names and current states of every door and window, built fresh from what is loaded.
+    var openings: RoomOpenings {
+        RoomOpenings(room: room, geometry: geometry, annotations: annotations, log: openingsState.log)
+    }
+
+    var selectedOpening: RoomOpeningItem? {
+        openingsState.selectedSurfaceID.flatMap { openings.item(for: $0) }
+    }
+
+    var canChangeOpeningStates: Bool { openingsState.editor != nil }
+
+    /// Selecting a door or window closes a sampler's or vent's inspector, and the other way round.
+    func selectOpening(_ surfaceID: UUID) {
+        guard openings.item(for: surfaceID) != nil else { return }
+        selection = nil
+        openingsState.selectedSurfaceID = surfaceID
+    }
+
+    func clearOpeningSelection() {
+        openingsState.selectedSurfaceID = nil
+    }
+
+    func loadOpeningStates() async {
+        guard let editor = openingsState.editor else { return }
+        do {
+            openingsState.log = try await editor.load()
+        } catch {
+            // The drawing then follows the room answer and the scan; the room itself still opens.
+            AppLog.persistence.error("opening-states.json could not be read: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// A tap on one of the state choices. Tapping the current state records nothing.
+    func setOpeningState(_ state: SurfaceOpeningState, for item: RoomOpeningItem) async {
+        guard state != item.resolved.state, let editor = openingsState.editor else { return }
+        let now = Date()
+        let entry = OpeningStateLogEntry.change(
+            target: .surface(item.id), targetName: item.name, surfaceKind: item.kind,
+            from: item.resolved.state.rawValue, to: state.rawValue, occurredAt: now, recordedAt: now, source: .user
+        )
+        do {
+            try await editor.record(entry)
+        } catch {
+            AppLog.persistence.error("Door or window state not saved: \(error.localizedDescription, privacy: .public)")
+            errorMessage = "The change could not be saved: \(error.localizedDescription) The room is still saved as it was. Try again."
+        }
+        openingsState.log = await editor.current
+        await openingStatesChanged()
+    }
+
+    func flipSelectedOpening(hinge: Bool) async {
+        guard let item = selectedOpening else { return }
+        _ = await performEdit { try await editor.flipOpening(surfaceID: item.id, hinge: hinge) }
+    }
+
+    func renameSelectedOpening(to name: String) async {
+        guard let item = selectedOpening else { return }
+        _ = await performEdit { try await editor.renameOpening(surfaceID: item.id, to: name) }
+    }
+
+    #if DEBUG
+    /// What is drawn for a door or window, for UI tests only. Never shown on screen.
+    func openingDrawnDescription(_ item: RoomOpeningItem) -> String {
+        openings.drawingPlan(for: item.surface, depth: RoomSceneBuilder.insetThickness)?.drawnDescription ?? ""
+    }
+    #endif
+}
