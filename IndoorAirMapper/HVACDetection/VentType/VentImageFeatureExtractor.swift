@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import IndoorAirMapperCore
 import os
 import Vision
@@ -10,6 +12,9 @@ enum VentImageFeatureConstants {
     static let strongLabelConfidence: Float = 0.60
     static let moderateLabelConfidence: Float = 0.30
     static let weakLabelConfidence: Float = 0.10
+    /// The crop around a candidate is widened by this fraction of its size on each side, so a
+    /// grille's frame and a window's sash stay in view.
+    static let cropMarginFraction: CGFloat = 0.10
 }
 
 /// What Vision saw in one candidate thumbnail, as text only.
@@ -30,8 +35,52 @@ enum VentImageFeatureExtractor {
         await Task.detached(priority: .utility) { extract(data) }.value
     }
 
+    /// For a candidate thumbnail, which is a whole camera frame: Vision reads only the detected
+    /// rectangle (plus a margin), turned upright. Labels of the whole frame would describe the
+    /// room, not the candidate. `normalizedCorners` are top left, top right, bottom right, bottom
+    /// left, 0...1 with the origin at the top left of the stored image.
+    static func features(fromJPEG data: Data, normalizedCorners: [CGPoint], displayRotationDegrees: Double) async -> VentImageFeatures {
+        await Task.detached(priority: .utility) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+                  let crop = cropped(image, to: normalizedCorners) else { return extract(data) }
+            let handler = VNImageRequestHandler(cgImage: crop, orientation: orientation(forDisplayRotation: displayRotationDegrees), options: [:])
+            return extract(with: handler)
+        }.value
+    }
+
+    private static func cropped(_ image: CGImage, to corners: [CGPoint]) -> CGImage? {
+        guard corners.count == 4, corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+        let width = CGFloat(image.width)
+        let height = CGFloat(image.height)
+        let xs = corners.map { $0.x * width }
+        let ys = corners.map { $0.y * height }
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max(), maxX > minX, maxY > minY else { return nil }
+        let marginX = (maxX - minX) * VentImageFeatureConstants.cropMarginFraction
+        let marginY = (maxY - minY) * VentImageFeatureConstants.cropMarginFraction
+        let rect = CGRect(x: minX - marginX, y: minY - marginY, width: maxX - minX + 2 * marginX, height: maxY - minY + 2 * marginY)
+            .intersection(CGRect(x: 0, y: 0, width: width, height: height))
+            .integral
+        guard !rect.isNull, rect.width >= 8, rect.height >= 8 else { return nil }
+        return image.cropping(to: rect)
+    }
+
+    /// The thumbnail is shown turned clockwise by `displayRotationDegrees`; Vision is told the
+    /// same, so text such as "EXIT" is read upright.
+    private static func orientation(forDisplayRotation degrees: Double) -> CGImagePropertyOrientation {
+        switch Int((degrees.truncatingRemainder(dividingBy: 360) + 360).rounded()) % 360 {
+        case 90: return .right
+        case 180: return .down
+        case 270: return .left
+        default: return .up
+        }
+    }
+
     private static func extract(_ data: Data) -> VentImageFeatures {
-        let handler = VNImageRequestHandler(data: data, options: [:])
+        extract(with: VNImageRequestHandler(data: data, options: [:]))
+    }
+
+    private static func extract(with handler: VNImageRequestHandler) -> VentImageFeatures {
         let classify = VNClassifyImageRequest()
         let text = VNRecognizeTextRequest()
         text.recognitionLevel = .accurate
