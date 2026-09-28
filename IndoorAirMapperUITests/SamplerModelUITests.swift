@@ -127,3 +127,23 @@ final class ObjectIconUITests: XCTestCase {
         XCTAssertFalse(text.contains("Missing"), text)
     }
 }
+
+/// The live AR view shares the marker entity with the review but cannot run in the simulator, so
+/// this reads the DEBUG check of that entity tree: one true-scale model, no stem, no head.
+@MainActor
+final class SamplerMarkerTreeUITests: XCTestCase {
+    func testKnownTypesAreOneTrueScaleModel() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"]
+        app.launch()
+        app.descendants(matching: .any).matching(identifier: "projects.settingsButton").firstMatch.tap()
+        app.descendants(matching: .any).matching(identifier: "settings.diagnosticsLink").firstMatch.tap()
+        let check = app.descendants(matching: .any).matching(identifier: "diagnostics.samplerMarkerCheck").firstMatch
+        for _ in 0..<4 where !check.exists {
+            app.descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.swipeUp()
+        }
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        let text = ([check.label, (check.value as? String) ?? ""] + check.staticTexts.allElementsBoundByIndex.map(\.label)).joined(separator: " ")
+        XCTAssertTrue(text.contains("One true-scale model per known type"), text)
+    }
+}

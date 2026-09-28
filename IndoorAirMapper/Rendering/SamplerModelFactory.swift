@@ -300,6 +300,23 @@ enum SamplerModelFactory {
         return mesh(positions: positions, normals: normals, indices: indices, name: "roundedPrism")
     }
 
+    /// A flat annulus lying in the XZ plane, facing up.
+    static func flatRing(innerRadius: Float, outerRadius: Float) -> MeshResource? {
+        let segments = 48
+        var positions: [SIMD3<Float>] = []
+        var normals: [SIMD3<Float>] = []
+        var indices: [UInt32] = []
+        for (outer, inner) in zip(circle(radius: outerRadius, segments: segments), circle(radius: innerRadius, segments: segments)) {
+            positions += [SIMD3(outer.x, 0, outer.y), SIMD3(inner.x, 0, inner.y)]
+            normals += [SIMD3(0, 1, 0), SIMD3(0, 1, 0)]
+        }
+        for index in 0..<UInt32(segments) {
+            let next = (index + 1) % UInt32(segments)
+            indices += [index * 2, next * 2, next * 2 + 1, index * 2, next * 2 + 1, index * 2 + 1]
+        }
+        return mesh(positions: positions, normals: normals, indices: indices, name: "flatRing")
+    }
+
     /// A cone band from the outer edge at the front to the inner edge `depth` behind it.
     private static func bevelRing(innerRadius: Float, outerRadius: Float, depth: Float, segments: Int) -> MeshResource? {
         let outer = circle(radius: outerRadius, segments: segments)
