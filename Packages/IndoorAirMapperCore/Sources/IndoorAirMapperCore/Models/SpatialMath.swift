@@ -5,6 +5,9 @@ public enum SpatialMath {
     /// Below this, a quad's area vector or a segment's approach to the plane is treated as zero.
     /// RoomPlan and ARKit report positions to roughly millimeter precision, so 1e-6 is far below real data.
     private static let epsilon: Float = 1e-6
+    /// How far the corners of a rectangle may be out of one plane. Corners computed from a pose
+    /// differ by rounding only, far less than this. More than this is not a rectangle.
+    static let coplanarToleranceMeters: Float = 0.001
 
     public static func distance(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
         simd_distance(a, b)
@@ -23,6 +26,10 @@ public enum SpatialMath {
         let areaVector = simd_cross(corners[2] - corners[0], corners[3] - corners[1])
         guard simd_length(areaVector) > epsilon else { return nil }
         let normal = simd_normalize(areaVector)
+        // Both diagonals lie in the plane of this normal. The four corners are in one plane when the two
+        // diagonals also meet, which is when a corner of one diagonal is as far along the normal as a
+        // corner of the other.
+        guard abs(simd_dot(normal, corners[1] - corners[0])) <= coplanarToleranceMeters else { return nil }
 
         let direction = b - a
         let approach = simd_dot(normal, direction)

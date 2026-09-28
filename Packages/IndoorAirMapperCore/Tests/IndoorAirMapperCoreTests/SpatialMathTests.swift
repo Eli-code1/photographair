@@ -51,4 +51,17 @@ final class SpatialMathTests: XCTestCase {
     func testNonFiniteInputReturnsNil() {
         XCTAssertNil(SpatialMath.segmentIntersection(from: SIMD3<Float>(.nan, 1, -1), to: SIMD3(0, 1, 1), rectangleCorners: rectangle))
     }
+
+    func testCornersThatAreNotInOnePlaneGiveNoCrossingPoint() {
+        var bent = rectangle
+        bent[2].z = 0.2
+        XCTAssertNil(SpatialMath.segmentIntersection(from: SIMD3(0, 1, -1), to: SIMD3(0, 1, 1), rectangleCorners: bent))
+    }
+
+    func testCornersOffTheirPlaneByRoundingStillGiveTheCrossingPoint() throws {
+        var almostFlat = rectangle
+        almostFlat[2].z = 0.0002
+        let hit = try XCTUnwrap(SpatialMath.segmentIntersection(from: SIMD3(0, 1, -1), to: SIMD3(0, 1, 1), rectangleCorners: almostFlat))
+        XCTAssertEqual(hit.z, 0, accuracy: 1e-3)
+    }
 }
