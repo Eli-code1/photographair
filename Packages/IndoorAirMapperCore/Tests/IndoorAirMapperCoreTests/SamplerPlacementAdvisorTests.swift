@@ -112,9 +112,12 @@ final class SamplerPlacementAdvisorTests: XCTestCase {
             try AirflowTestRooms.vent(.supply, at: SIMD3(5, 3, 5), pattern: .downward, direction: SIMD3(0, -1, 0)),
             try AirflowTestRooms.vent(.returnAir, at: SIMD3(9.9, 2.5, 0), surfaceNormal: SIMD3(-1, 0, 0)),
         ])
-        let start = Date()
+        // The time this thread was computing, not the time on the clock, which also counts the
+        // wait for a free core on a busy machine and says nothing about the work.
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         let facts = PlacementTestRooms.facts(geometry, annotations, kind: "AerosolSense")
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0)
+        let computingSeconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1_000_000_000
+        XCTAssertLessThan(computingSeconds, 1.0)
         XCTAssertEqual(facts.candidates.count, PlacementCandidateGenerator.maximumCandidateCount)
     }
 }

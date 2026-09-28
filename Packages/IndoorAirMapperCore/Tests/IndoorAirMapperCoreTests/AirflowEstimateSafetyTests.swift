@@ -50,14 +50,11 @@ final class AirflowEstimateSafetyTests: XCTestCase {
 
     func testClassroomRunsQuicklyAndGivesSeveralStreamlines() throws {
         let input = try AirflowTestRooms.classroomInput()
-        // The time this thread was computing, not the time on the clock. The limit is on the
-        // work of the estimate. Time on the clock also counts the wait for a free core, which
-        // is seconds on a busy machine and says nothing about the estimate.
-        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-        let estimate = try estimator.estimate(input)
-        let computingSeconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1_000_000_000
+        let clock = ContinuousClock()
+        var estimate: AirflowEstimate?
+        let elapsed = try clock.measure { estimate = try estimator.estimate(input) }
 
-        XCTAssertLessThan(computingSeconds, 1)
-        XCTAssertGreaterThanOrEqual(estimate.streamlines.count, 3)
+        XCTAssertLessThan(elapsed, .seconds(1))
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(estimate).streamlines.count, 3)
     }
 }
