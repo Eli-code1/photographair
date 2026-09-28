@@ -6,6 +6,8 @@ import IndoorAirMapperCore
 /// `PlacementGuidanceAdvisor`; this only holds what is on screen.
 struct ReviewSuggestionState: Equatable {
     var samplerType: String?
+    /// "I have a tripod". Off: only furniture tops, no spot that needs a stand.
+    var standAvailable = true
     /// Nil until the first answer arrives.
     var result: PlacementGuidanceResult?
     var isComputing = false
@@ -28,6 +30,7 @@ struct ReviewSuggestionState: Equatable {
 /// Everything the suggestions depend on. When it changes they are worked out again.
 struct ReviewSuggestionInput: Equatable {
     var samplerType: String?
+    var standAvailable: Bool
     var hvac: [HVACAnnotation]
     var samplers: [SamplerAnnotation]
     var hasGeometry: Bool
@@ -55,11 +58,24 @@ extension RoomReviewModel {
         if placementSession == nil, hasGeometry {
             beginPlacement(.sampler(type: samplerType))
         }
-        if case .sampler(let type) = placementSession?.goal {
-            suggestionState = ReviewSuggestionState(samplerType: type)
-        } else {
-            suggestionState = ReviewSuggestionState(samplerType: samplerType)
-        }
+        var state = ReviewSuggestionState(samplerType: samplerType, standAvailable: standAvailableForProject)
+        if case .sampler(let type) = placementSession?.goal { state.samplerType = type }
+        suggestionState = state
+    }
+
+    /// Remembered per project on this iPad: whether the team has a tripod is a matter of the
+    /// project's kit, not of one room. Only a convenience, so it is kept in the app's defaults and
+    /// not in the project file or the export.
+    private var standAvailableDefaultsKey: String { "suggestion.standAvailable.\(projectID.uuidString)" }
+
+    private var standAvailableForProject: Bool {
+        UserDefaults.standard.object(forKey: standAvailableDefaultsKey) as? Bool ?? true
+    }
+
+    func setStandAvailable(_ available: Bool) {
+        UserDefaults.standard.set(available, forKey: standAvailableDefaultsKey)
+        suggestionState?.standAvailable = available
+        suggestionState?.selectedID = nil
     }
 
     /// "Place by Hand" or "Close": the panel goes, placing (if any) goes on as usual.
@@ -69,7 +85,7 @@ extension RoomReviewModel {
 
     var suggestionInput: ReviewSuggestionInput? {
         guard let state = suggestionState else { return nil }
-        return ReviewSuggestionInput(samplerType: state.samplerType, hvac: annotations.hvac, samplers: annotations.samplers, hasGeometry: hasGeometry)
+        return ReviewSuggestionInput(samplerType: state.samplerType, standAvailable: state.standAvailable, hvac: annotations.hvac, samplers: annotations.samplers, hasGeometry: hasGeometry)
     }
 
     /// Works the suggestions out off the main thread. Called by the panel whenever
@@ -80,6 +96,7 @@ extension RoomReviewModel {
         let geometry = geometry
         let annotations = annotations
         let samplerType = state.samplerType
+        let standAvailable = state.standAvailable
         suggestionState?.isComputing = true
         let progress = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.suggestionProgressDelaySeconds))
@@ -87,7 +104,7 @@ extension RoomReviewModel {
             self.suggestionState?.showsProgress = true
         }
         let result = await Task.detached(priority: .userInitiated) {
-            PlacementGuidanceAdvisor.advise(roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerType, now: Date())
+            PlacementSuggestionRequest.advise(roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerType, standAvailable: standAvailable, now: Date())
         }.value
         progress.cancel()
         guard !Task.isCancelled, suggestionState != nil else { return }
