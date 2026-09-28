@@ -13,6 +13,7 @@ struct ReviewSceneView: View {
 
     private static let cameraName = "reviewCamera"
     private static let holderName = "sceneHolder"
+    private static let standsName = "standsHolder"
     /// Radians of orbit per point of finger travel.
     private static let orbitSensitivity: Float = 0.008
     /// Fraction of the camera distance moved per point of two-finger travel, so panning feels the
@@ -36,7 +37,7 @@ struct ReviewSceneView: View {
                         guard scale > 0 else { return }
                         model.zoom(scale: Float(1 / scale))
                     },
-                    onTap: { point, size in selectMarker(at: point, in: size) }
+                    onTap: { point, size in handleTap(at: point, in: size) }
                 )
                 ReviewMarkerAccessibilityLayer(model: model, size: geometry.size)
             }
@@ -63,6 +64,10 @@ struct ReviewSceneView: View {
             holder.name = Self.holderName
             content.add(holder)
             cache.holder = holder
+            content.add(ReviewPlacementGhost.make())
+            let stands = Entity()
+            stands.name = Self.standsName
+            content.add(stands)
         } update: { content in
             let cameraTransform = Transform(matrix: model.camera.transformMatrix)
             if let camera = content.entities.first(where: { $0.name == Self.cameraName }) {
@@ -75,13 +80,20 @@ struct ReviewSceneView: View {
                 holder.addChild(scene)
                 cache.collect(from: scene)
                 cache.builtRevision = model.sceneRevision
+                if let stands = content.entities.first(where: { $0.name == Self.standsName }) {
+                    rebuildStands(in: stands)
+                }
             }
+            content.entities.first { $0.name == Self.standsName }?.isEnabled = model.isCategoryVisible("samplers")
             for scene in holder.children {
                 for category in scene.children {
                     category.isEnabled = model.isCategoryVisible(category.name)
                 }
             }
             applyScreenSizing(cameraTransform: cameraTransform)
+            if let ghost = content.entities.first(where: { $0.name == ReviewPlacementGhost.name }) {
+                ReviewPlacementGhost.update(ghost, placement: model.placementSession?.placement, pole: model.placementStandPole, cameraPosition: cameraTransform.translation, viewportHeight: Float(model.viewportSize.height))
+            }
         }
         .background(Color(white: 0.93))
     }
@@ -102,11 +114,32 @@ struct ReviewSceneView: View {
         }
     }
 
+    /// Stand poles under saved samplers with a gap below them. Kept out of the room scene, which
+    /// another part of the app builds; they are drawn only and never stored.
+    private func rebuildStands(in holder: Entity) {
+        holder.children.removeAll()
+        for (_, pole) in model.savedStandPoles {
+            let entity = ReviewStandPole.make()
+            ReviewStandPole.update(entity, pole: pole, relativeTo: .zero)
+            holder.addChild(entity)
+        }
+    }
+
+    /// While placing, a tap goes to the room model (markers are ignored); otherwise it selects a marker.
+    private func handleTap(at point: CGPoint, in size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let normalized = SIMD2<Float>(Float(point.x / size.width) * 2 - 1, 1 - Float(point.y / size.height) * 2)
+        if model.placementSession != nil {
+            model.placementTap(normalized: normalized)
+        } else {
+            selectMarker(atNormalized: normalized)
+        }
+    }
+
     /// A tap is hit tested against the markers' RealityKit collision shapes along the camera ray
     /// through the tapped point, then walks up to the entity named with an annotation UUID.
-    private func selectMarker(at point: CGPoint, in size: CGSize) {
-        guard size.width > 0, size.height > 0, let scene = cache.holder?.scene else { return }
-        let normalized = SIMD2<Float>(Float(point.x / size.width) * 2 - 1, 1 - Float(point.y / size.height) * 2)
+    private func selectMarker(atNormalized normalized: SIMD2<Float>) {
+        guard let scene = cache.holder?.scene else { return }
         let ray = model.ray(throughNormalized: normalized)
         let hits = scene.raycast(origin: ray.origin, direction: ray.direction, length: 200, query: .nearest, mask: .all, relativeTo: nil)
         var current: Entity? = hits.first?.entity

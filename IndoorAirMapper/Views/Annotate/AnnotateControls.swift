@@ -44,11 +44,9 @@ struct AnnotateToolbar: View {
 
 /// The four HVAC choices of spec §36, used by the toolbar menu and by manual placement from the
 /// candidate review.
-@ViewBuilder
+@MainActor
 func hvacTypeButtons(model: AnnotateModel) -> some View {
-    ForEach(HVACType.allCases, id: \.self) { type in
-        Button(type == .unknown ? "Unknown HVAC" : ReviewInspectorFormatter.title(for: type)) { model.chooseHVACType(type) }
-    }
+    hvacTypeButtons { model.chooseHVACType($0) }
 }
 
 /// The hint, the Place button, and Cancel for the tool in use.

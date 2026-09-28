@@ -64,23 +64,13 @@ struct HVACPlacementForm: View {
                 if let current = model.pendingHVAC {
                     let binding = Binding.pending($model.pendingHVAC, current: current)
                     let pending = binding.wrappedValue
-                    Section {
-                        LabeledContent("Type", value: ReviewInspectorFormatter.title(for: pending.type))
-                        if pending.type == .supply {
-                            Picker("Approximate discharge pattern", selection: binding.dischargePattern) {
-                                ForEach(DischargePattern.allCases, id: \.self) { Text(ReviewInspectorFormatter.title(for: $0)).tag($0) }
-                            }
-                        }
-                        TextField("Notes", text: binding.notes, axis: .vertical)
-                            .lineLimit(2...6)
-                            .accessibilityIdentifier("annotate.hvac.notes")
-                    } header: {
-                        Text("HVAC feature")
-                    } footer: {
-                        if pending.placement.surfaceNormal == nil {
-                            Text(ManualHVACPlacement.normalNotMeasuredNote)
-                        }
-                    }
+                    HVACPlacementFieldsSection(
+                        type: pending.type,
+                        dischargePattern: binding.dischargePattern,
+                        notes: binding.notes,
+                        identifierPrefix: "annotate.hvac",
+                        footerNote: pending.placement.surfaceNormal == nil ? ManualHVACPlacement.normalNotMeasuredNote : nil
+                    )
                     Section {
                         if let rectangle = pending.rectangle {
                             LabeledContent("Width", value: LocalizedNumberParser.formatMeters(rectangle.widthMeters))
@@ -135,12 +125,7 @@ struct ReferencePointForm: View {
             Form {
                 if let current = model.pendingReferencePoint {
                     let binding = Binding.pending($model.pendingReferencePoint, current: current)
-                    Section {
-                        TextField("Label", text: binding.label, prompt: Text("Door frame, left corner"))
-                            .accessibilityIdentifier("annotate.referencePoint.label")
-                    } footer: {
-                        Text("A fixed landmark that helps line the saved room up with the real room later.")
-                    }
+                    ReferencePointFieldsSection(label: binding.label, identifierPrefix: "annotate.referencePoint")
                     PlacementQualitySection(trackingQuality: binding.wrappedValue.hit.trackingQuality)
                 }
             }
