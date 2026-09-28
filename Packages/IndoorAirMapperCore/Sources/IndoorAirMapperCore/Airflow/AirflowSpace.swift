@@ -11,11 +11,14 @@ struct AirflowBox: Sendable {
             && all(point .<= maximum + tolerance)
     }
 
-    /// Fraction along a->b where the segment first enters the box, or nil if it never does (slab method).
-    func entryParameter(from a: SIMD3<Float>, to b: SIMD3<Float>) -> Float? {
+    /// Where a->b first enters the box, or nil if it never does (slab method): the fraction along the segment and
+    /// the outward normal of the face it enters through. A segment that starts inside has fraction 0 and no single
+    /// face, so its normal points back along the segment.
+    func entry(from a: SIMD3<Float>, to b: SIMD3<Float>) -> (parameter: Float, normal: SIMD3<Float>)? {
         let direction = b - a
         var near: Float = 0
         var far: Float = 1
+        var nearAxis: Int?
         for axis in 0..<3 {
             if abs(direction[axis]) < AirflowConstants.degenerateLength {
                 if a[axis] < minimum[axis] || a[axis] > maximum[axis] { return nil }
@@ -23,27 +26,46 @@ struct AirflowBox: Sendable {
             }
             let first = (minimum[axis] - a[axis]) / direction[axis]
             let second = (maximum[axis] - a[axis]) / direction[axis]
-            near = max(near, min(first, second))
+            if min(first, second) > near {
+                near = min(first, second)
+                nearAxis = axis
+            }
             far = min(far, max(first, second))
             if near > far { return nil }
         }
-        return near
+        guard let nearAxis else { return (near, -direction) }
+        return (near, Self.axisNormal(nearAxis, against: direction))
     }
 
-    /// Fraction along a->b where a segment starting inside the box leaves it. 1 when it stays inside.
-    func exitParameter(from a: SIMD3<Float>, to b: SIMD3<Float>) -> Float {
+    /// Where a segment starting inside the box leaves it: the fraction along a->b (1 when it stays inside) and
+    /// the normal of the face it would leave through, pointing back into the box.
+    func exit(from a: SIMD3<Float>, to b: SIMD3<Float>) -> (parameter: Float, normal: SIMD3<Float>) {
         let direction = b - a
-        var exit: Float = 1
+        var exit = Float.infinity
+        var exitAxis: Int?
         for axis in 0..<3 where abs(direction[axis]) >= AirflowConstants.degenerateLength {
             let wall = direction[axis] > 0 ? maximum[axis] : minimum[axis]
-            exit = min(exit, (wall - a[axis]) / direction[axis])
+            let parameter = (wall - a[axis]) / direction[axis]
+            if parameter < exit {
+                exit = parameter
+                exitAxis = axis
+            }
         }
-        return max(0, exit)
+        guard let exitAxis else { return (1, -direction) }
+        return (min(1, max(0, exit)), Self.axisNormal(exitAxis, against: direction))
+    }
+
+    /// The unit vector along `axis` that faces against `direction`, which is the side a segment arrives from.
+    private static func axisNormal(_ axis: Int, against direction: SIMD3<Float>) -> SIMD3<Float> {
+        var normal = SIMD3<Float>(repeating: 0)
+        normal[axis] = direction[axis] > 0 ? -1 : 1
+        return normal
     }
 }
 
 /// A large piece of furniture that air goes around rather than through (spec §65).
 struct AirflowObstacle: Sendable {
+    private let localToWorld: simd_float4x4
     private let worldToLocal: simd_float4x4
     private let localBox: AirflowBox
 
@@ -53,6 +75,7 @@ struct AirflowObstacle: Sendable {
         let matrix = object.transform.simdMatrix
         // A singular transform has no inside to test. RoomPlan poses are rigid, so this only rejects corrupt data.
         guard abs(matrix.determinant) > AirflowConstants.degenerateLength else { return nil }
+        localToWorld = matrix
         worldToLocal = matrix.inverse
         localBox = AirflowBox(minimum: -size / 2, maximum: size / 2)
     }
@@ -61,8 +84,12 @@ struct AirflowObstacle: Sendable {
         localBox.contains(local(point))
     }
 
-    func entryParameter(from a: SIMD3<Float>, to b: SIMD3<Float>) -> Float? {
-        localBox.entryParameter(from: local(a), to: local(b))
+    /// Fraction along a->b where the segment enters the obstacle, and the world normal of the face it enters through.
+    func entry(from a: SIMD3<Float>, to b: SIMD3<Float>) -> (parameter: Float, normal: SIMD3<Float>)? {
+        guard let entry = localBox.entry(from: local(a), to: local(b)) else { return nil }
+        // RoomPlan poses are rigid, so turning the local face normal by the pose gives the world face normal.
+        let world = localToWorld * SIMD4<Float>(entry.normal, 0)
+        return (entry.parameter, SIMD3<Float>(world.x, world.y, world.z))
     }
 
     private func local(_ point: SIMD3<Float>) -> SIMD3<Float> {
@@ -74,8 +101,9 @@ struct AirflowObstacle: Sendable {
 /// What happens to air moving along one straight segment.
 enum AirflowSegmentOutcome: Equatable {
     case clear
-    /// Stopped by a wall, floor, closed door, window, obstacle, or the top of the room. The point is just in front of it.
-    case blocked(at: SIMD3<Float>)
+    /// Stopped by a wall, floor, closed door, window, obstacle, or the top of the room. The point is just in front
+    /// of it, and the unit normal points from the surface toward the side the segment came from.
+    case blocked(at: SIMD3<Float>, normal: SIMD3<Float>)
     /// Went out through an opening or an open door.
     case leftRoom(at: SIMD3<Float>)
 }
@@ -139,26 +167,53 @@ struct AirflowSpace: Sendable {
             return distance >= ignoringFirstMeters ? distance : nil
         }
 
-        var blocking: [Float] = barriers.compactMap { corners in
-            SpatialMath.segmentIntersection(from: a, to: b, rectangleCorners: corners).flatMap(distanceAlong)
+        var blocking: [(distance: Float, normal: SIMD3<Float>)] = barriers.compactMap { corners in
+            guard let distance = SpatialMath.segmentIntersection(from: a, to: b, rectangleCorners: corners).flatMap(distanceAlong),
+                  let normal = Self.normal(of: corners)
+            else { return nil }
+            return (distance, normal)
         }
         blocking += obstacles.compactMap { obstacle in
-            obstacle.entryParameter(from: a, to: b).flatMap { distanceAlong(a + $0 * (b - a)) }
+            guard let entry = obstacle.entry(from: a, to: b),
+                  let distance = distanceAlong(a + entry.parameter * (b - a))
+            else { return nil }
+            return (distance, entry.normal)
         }
         if !bounds.contains(b, tolerance: AirflowConstants.boundsToleranceMeters) {
-            blocking.append(bounds.exitParameter(from: a, to: b) * length)
+            let exit = bounds.exit(from: a, to: b)
+            blocking.append((exit.parameter * length, exit.normal))
         }
         let passage = passages.compactMap { corners in
             SpatialMath.segmentIntersection(from: a, to: b, rectangleCorners: corners).flatMap(distanceAlong)
         }.min()
 
-        let nearestBlock = blocking.min()
-        if let passage, passage <= (nearestBlock ?? .infinity) + AirflowConstants.passageCoplanarToleranceMeters {
+        let nearestBlock = blocking.min { $0.distance < $1.distance }
+        if let passage, passage <= (nearestBlock?.distance ?? .infinity) + AirflowConstants.passageCoplanarToleranceMeters {
             return .leftRoom(at: a + unit * passage)
         }
         if let nearestBlock {
-            return .blocked(at: a + unit * max(0, nearestBlock - AirflowConstants.wallStandoffMeters))
+            let normal = Self.facing(nearestBlock.normal, against: unit)
+            // Backing up along the segment by the standoff over the approach cosine leaves the stop exactly the
+            // standoff away from the surface at any angle. Backing up by the standoff alone would leave a grazing
+            // segment almost on the surface, where rounding could put the next point behind it.
+            let approach = max(abs(simd_dot(unit, normal)), AirflowConstants.minimumApproachCosine)
+            let stop = a + unit * max(0, nearestBlock.distance - AirflowConstants.wallStandoffMeters / approach)
+            return .blocked(at: stop, normal: normal)
         }
         return .clear
+    }
+
+    /// Unit normal of a surface rectangle, or nil when its corners enclose no area.
+    private static func normal(of corners: [SIMD3<Float>]) -> SIMD3<Float>? {
+        guard corners.count == 4 else { return nil }
+        // Same diagonal cross product as the intersection test, so both agree on which plane the surface lies in.
+        return AirflowVents.unit(simd_cross(corners[2] - corners[0], corners[3] - corners[1]))
+    }
+
+    /// `normal` as a unit vector on the side that `travel` arrives from. Falls back to straight back along the
+    /// travel direction when the normal is unusable, which treats the surface as met head on.
+    private static func facing(_ normal: SIMD3<Float>, against travel: SIMD3<Float>) -> SIMD3<Float> {
+        guard let unit = AirflowVents.unit(normal) else { return -travel }
+        return simd_dot(unit, travel) > 0 ? -unit : unit
     }
 }

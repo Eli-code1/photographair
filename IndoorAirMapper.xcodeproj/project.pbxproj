@@ -105,6 +105,7 @@
 			buildPhases = (
 				E8556FAAA9C9907D48271A54 /* Sources */,
 				510E14CAE8FFF3C1CA4227B1 /* Frameworks */,
+				A1B2C3D4E5F60718293A4B5C /* Resources */,
 			);
 			buildRules = (
 			);
@@ -184,6 +185,16 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A1B2C3D4E5F60718293A4B5C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		70E60D342F3932415C1CD5AC /* Sources */ = {

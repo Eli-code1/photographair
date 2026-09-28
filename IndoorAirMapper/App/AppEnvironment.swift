@@ -111,8 +111,18 @@ enum LaunchArgument {
         let raycastService = RaycastService(sessionManager: sessionManager)
         raycaster = raycastService
         candidateRaycaster = raycastService
-        hvacPipeline = HVACDetectionPipeline()
         // MARK: - End of Task 10 additions (initializer)
+
+        // MARK: - Task 13 additions
+        // The pipeline reads the same session and store as every screen, so its candidates are in
+        // the frame of the scan and its file lands next to the room's other files. It raycasts only
+        // through `candidateRaycaster` (docs/AR-SESSION-RULES.md rule 7).
+        hvacPipeline = HVACDetectionPipeline(sessionManager: sessionManager, raycaster: candidateRaycaster, store: projectStore)
+        hvacPipeline.diagnostics = diagnostics
+        // Observed: switching detection off stops a running pipeline, switching training data off drops crops.
+        hvacPipeline.featureFlags = { [weak self] in self?.featureFlags ?? .defaults }
+        hvacPipeline.observeFeatureFlags()
+        // MARK: - End Task 13 additions
     }
 
     static func live() -> AppEnvironment {

@@ -32,6 +32,14 @@ extension AirflowConstants {
     static let boundsToleranceMeters: Float = 1e-4
     /// A streamline that hits a wall stops this far in front of it, so its last point never lands on the far side through rounding.
     static let wallStandoffMeters: Float = 0.001
+    /// Keeps the standoff finite for a segment that runs almost parallel to the surface it touches.
+    static let minimumApproachCosine: Float = 0.01
+    /// A pathway that meets a surface turns along it only when at least this share of its direction already runs
+    /// along the surface (about 3 degrees off head on). Below that no direction along the surface is better than
+    /// another, and picking one would invent a path.
+    static let surfaceRedirectMinimumTangent: Float = 0.05
+    /// A redirected pathway that comes back this close to a point it already passed is shuttling on the surface.
+    static let surfaceRevisitDistanceMeters: Float = 0.05
     /// RoomPlan places openings and doors a few centimeters off their parent wall's plane (wall thickness),
     /// so a passage this close behind a wall crossing still counts as the way through.
     static let passageCoplanarToleranceMeters: Float = 0.05

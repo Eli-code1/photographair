@@ -46,15 +46,27 @@ extension AnnotationEditor {
     /// The position is the candidate's own running-mean center, and the orientation is built from
     /// the candidate's observed plane normal via `SpatialTransform.planeAligned`, matching the
     /// Room geometry convention that a rectangle lies in the local XY plane of its transform with
-    /// the normal as local Z (see that helper's doc comment: the in-plane rotation is a rendering
-    /// convention, not something the detector observed).
+    /// the normal as local Z. The turn in the plane comes from the candidate's measured width
+    /// direction. A candidate without one (an older file) is posed by that helper's convention.
     @discardableResult
-    public func confirmCandidate(_ candidate: HVACCandidate, score: HVACCandidateScore, type: HVACType, now: Date) async throws -> HVACAnnotation {
+    /// `dischargePattern` is set before the one save, so a confirm is never half stored (a second
+    /// save that failed would leave an annotation behind that a retry would duplicate).
+    public func confirmCandidate(
+        _ candidate: HVACCandidate,
+        score: HVACCandidateScore,
+        type: HVACType,
+        dischargePattern: DischargePattern = .unknown,
+        now: Date
+    ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
             let transform: SpatialTransform
             do {
-                transform = try SpatialTransform.planeAligned(center: candidate.center.simd, normal: candidate.normal.simd)
+                transform = try SpatialTransform.planeAligned(
+                    center: candidate.center.simd,
+                    normal: candidate.normal.simd,
+                    widthDirection: candidate.widthDirection?.simd
+                )
             } catch {
                 // Review Focus 3 (degenerate geometry): a candidate with a non-finite or
                 // zero-length center/normal is rejected with a handled error instead of ever
@@ -73,6 +85,7 @@ extension AnnotationEditor {
                 widthMeters: Double(candidate.widthMeters),
                 heightMeters: Double(candidate.heightMeters),
                 surfaceNormal: candidate.normal,
+                dischargePattern: dischargePattern,
                 detectionMethod: .visionAutomatic,
                 detectionScore: Double(score.total),
                 userConfirmed: true,

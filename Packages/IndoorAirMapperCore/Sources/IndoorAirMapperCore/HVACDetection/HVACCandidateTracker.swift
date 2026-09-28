@@ -22,6 +22,13 @@ public struct HVACCandidateTracker: Sendable {
         var planeFitErrorSum: Float
         var grilleScoreSum: Double
         var grilleScoreCount: Int
+        /// Sum of the width directions, each brought in line with the sum before it was added.
+        /// Zero while no observation had a usable direction.
+        ///
+        /// An observation without a direction says nothing about how it is turned. Its sizes are
+        /// added as they came, also to a candidate that has a direction. The estimator gives
+        /// every observation a direction, so this only happens to observations built by hand.
+        var widthDirectionSum: SIMD3<Float>
         /// Only the most recent `spreadWindowSize` centers, used solely for `positionSpread`.
         /// This bounds memory and per-ingest cost for a candidate seen thousands of times; it
         /// answers "has this candidate settled down recently", not "what was the largest spread
@@ -55,12 +62,41 @@ public struct HVACCandidateTracker: Sendable {
             return centerWindow.map { simd_distance($0, mean) }.max() ?? 0
         }
 
+        /// Laid into the plane of the mean normal, because the single directions lie in the
+        /// planes of their own observations, which differ a little.
+        var meanWidthDirection: SIMD3<Float>? {
+            InPlaneDirection.unit(widthDirectionSum, inPlaneWithNormal: meanNormal)
+        }
+
+        /// The observation as this candidate sees it: its direction brought in line with the
+        /// candidate's, and its sizes along the candidate's width and height.
+        ///
+        /// An observation that called the other edge of the vent its width has its two sizes
+        /// exchanged too. Taken as they came, a 0.6 x 0.4 m vent seen from two sides would
+        /// average to 0.5 x 0.5 m, and a 0.6 x 0.3 m vent would not even be taken for the same
+        /// vent. Both the comparison and the averaging therefore go through here.
+        func inOwnOrientation(_ observation: HVACWorldObservation) -> (width: Float, height: Float, direction: SIMD3<Float>?) {
+            guard let direction = Tracked.usableWidthDirection(of: observation) else {
+                return (observation.widthMeters, observation.heightMeters, nil)
+            }
+            let aligned = InPlaneDirection.align(direction, normal: observation.normal, to: widthDirectionSum)
+            if aligned.sidesAreExchanged {
+                return (observation.heightMeters, observation.widthMeters, aligned.direction)
+            }
+            return (observation.widthMeters, observation.heightMeters, aligned.direction)
+        }
+
         mutating func absorb(_ observation: HVACWorldObservation) {
+            let own = inOwnOrientation(observation)
+            if let direction = own.direction {
+                widthDirectionSum += direction
+            }
+
             observationCount += 1
             centerSum += observation.center
             normalSum += observation.normal
-            widthSum += observation.widthMeters
-            heightSum += observation.heightMeters
+            widthSum += own.width
+            heightSum += own.height
             planeFitErrorSum += observation.planeFitErrorMeters
             if let grilleScore = observation.grilleScore {
                 grilleScoreSum += grilleScore
@@ -98,16 +134,38 @@ public struct HVACCandidateTracker: Sendable {
                 meanGrilleScore: meanGrilleScore,
                 firstSeen: firstSeen,
                 lastSeen: lastSeen,
-                status: status
+                status: status,
+                widthDirection: meanWidthDirection.map(CodableVector3.init)
             )
+        }
+
+        /// Nil for a direction that is missing, not finite, or has no part in the plane. Such a
+        /// direction is left out, and the rest of the observation still counts.
+        static func usableWidthDirection(of observation: HVACWorldObservation) -> SIMD3<Float>? {
+            guard let direction = observation.widthDirection else { return nil }
+            return InPlaneDirection.unit(direction, inPlaneWithNormal: observation.normal)
         }
     }
 
     private var tracked: [Tracked] = []
-    private var rejected: [RejectedHVACCandidate]
+    /// Resolved spots: rejected candidates and HVAC features that already exist (confirmed or
+    /// placed by hand). An observation near one is dropped, so a resolved vent never comes back
+    /// as a new candidate (spec §33, §166).
+    private var suppressedCenters: [SIMD3<Float>] = []
 
-    public init(rejected: [RejectedHVACCandidate] = []) {
-        self.rejected = rejected
+    /// `suppressedCenters`: positions of the room's saved HVAC annotations, so a vent that is
+    /// already recorded is not suggested again.
+    public init(rejected: [RejectedHVACCandidate] = [], suppressedCenters: [SIMD3<Float>] = []) {
+        for center in rejected.map(\.center.simd) + suppressedCenters {
+            suppress(center: center)
+        }
+    }
+
+    /// Ignores future observations within `rejectedSuppressionRadiusMeters` of `center`, also for
+    /// a spot this tracker never tracked (for example a candidate carried over from the file).
+    public mutating func suppress(center: SIMD3<Float>) {
+        guard center.x.isFinite, center.y.isFinite, center.z.isFinite else { return }
+        suppressedCenters.append(center)
     }
 
     public mutating func ingest(_ observation: HVACWorldObservation) {
@@ -115,10 +173,10 @@ public struct HVACCandidateTracker: Sendable {
         // that is not finite cannot usefully be clustered or averaged, so it is dropped.
         guard isFinite(observation) else { return }
 
-        let isNearRejectedSpot = rejected.contains {
-            simd_distance(observation.center, $0.center.simd) <= HVACDetectionConstants.rejectedSuppressionRadiusMeters
+        let isNearResolvedSpot = suppressedCenters.contains {
+            simd_distance(observation.center, $0) <= HVACDetectionConstants.rejectedSuppressionRadiusMeters
         }
-        if isNearRejectedSpot { return }
+        if isNearResolvedSpot { return }
 
         for index in tracked.indices where matches(observation, tracked[index]) {
             tracked[index].absorb(observation)
@@ -135,6 +193,7 @@ public struct HVACCandidateTracker: Sendable {
             planeFitErrorSum: observation.planeFitErrorMeters,
             grilleScoreSum: observation.grilleScore ?? 0,
             grilleScoreCount: observation.grilleScore == nil ? 0 : 1,
+            widthDirectionSum: Tracked.usableWidthDirection(of: observation) ?? .zero,
             centerWindow: [observation.center],
             firstSeen: observation.timestamp,
             lastSeen: observation.timestamp,
@@ -155,14 +214,15 @@ public struct HVACCandidateTracker: Sendable {
             heightMeters: Double(candidate.meanHeight),
             rejectedAt: date
         )
-        rejected.append(rejectedCandidate)
+        suppress(center: candidate.meanCenter)
         return rejectedCandidate
     }
 
-    /// Drops a candidate without recording a rejection, for the case where it was just confirmed
-    /// as a real HVAC annotation and no longer needs to be tracked as a candidate.
+    /// Drops a candidate that was just confirmed as a real HVAC annotation. Its spot is
+    /// suppressed, so the same vent is not tracked again and offered a second time.
     public mutating func remove(candidateID: UUID) {
-        tracked.removeAll { $0.id == candidateID }
+        guard let index = tracked.firstIndex(where: { $0.id == candidateID }) else { return }
+        suppress(center: tracked.remove(at: index).meanCenter)
     }
 
     /// Removes candidates still only `.tracking` that have not been seen recently. Stable
@@ -190,7 +250,8 @@ public struct HVACCandidateTracker: Sendable {
 
     /// An observation merges into an existing candidate when its center is close, its normal
     /// points nearly the same way, and neither side has grown or shrunk by more than the
-    /// allowed ratio; otherwise it is a different vent (spec §33).
+    /// allowed ratio; otherwise it is a different vent (spec §33). The sides are compared in the
+    /// candidate's own orientation, so the same vent seen a quarter turn apart is one vent.
     private func matches(_ observation: HVACWorldObservation, _ candidate: Tracked) -> Bool {
         guard simd_distance(observation.center, candidate.meanCenter) <= HVACDetectionConstants.mergeDistanceMeters else {
             return false
@@ -201,8 +262,9 @@ public struct HVACCandidateTracker: Sendable {
         let cosine = simd_dot(observation.normal, candidate.meanNormal) / lengthProduct
         guard cosine >= Self.mergeNormalCosineThreshold else { return false }
 
-        guard withinSizeRatio(observation.widthMeters, candidate.meanWidth),
-              withinSizeRatio(observation.heightMeters, candidate.meanHeight) else {
+        let own = candidate.inOwnOrientation(observation)
+        guard withinSizeRatio(own.width, candidate.meanWidth),
+              withinSizeRatio(own.height, candidate.meanHeight) else {
             return false
         }
 
