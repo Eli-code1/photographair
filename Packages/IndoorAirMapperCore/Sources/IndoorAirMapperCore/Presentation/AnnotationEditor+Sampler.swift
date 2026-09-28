@@ -17,7 +17,7 @@ extension AnnotationEditor {
 
             let sampler = SamplerAnnotation(
                 samplerID: values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines),
-                samplerType: Self.nilIfBlank(values.samplerType),
+                samplerType: SamplerTypeChoice.storedValue(forTyped: values.samplerType),
                 transform: transform,
                 surfaceNormal: surfaceNormal.map(CodableVector3.init),
                 cartridgeID: Self.nilIfBlank(values.cartridgeID),
@@ -45,7 +45,7 @@ extension AnnotationEditor {
 
             var sampler = annotations.samplers[index]
             sampler.samplerID = values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines)
-            sampler.samplerType = Self.nilIfBlank(values.samplerType)
+            sampler.samplerType = SamplerTypeChoice.storedValue(forTyped: values.samplerType)
             sampler.cartridgeID = Self.nilIfBlank(values.cartridgeID)
             sampler.notes = Self.nilIfBlank(values.notes)
             sampler.updatedAt = now

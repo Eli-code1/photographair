@@ -51,6 +51,13 @@ final class AnnotateToolbarPolicyTests: XCTestCase {
         XCTAssertFalse(AnnotateToolbarPolicy.isEnabled(.photo, state: state))
     }
 
+    /// Confirming a candidate stores a vent position, so the tool follows the placing tools.
+    func testHVACCandidatesAreOffWhileTheFrameIsNotVerified() {
+        var state = ready
+        state.isFrameVerified = false
+        XCTAssertFalse(AnnotateToolbarPolicy.isEnabled(.hvacCandidates, state: state))
+    }
+
     func testHVACCandidatesFollowsTheFeatureFlag() {
         var state = ready
         state.automaticHVACDetectionEnabled = false

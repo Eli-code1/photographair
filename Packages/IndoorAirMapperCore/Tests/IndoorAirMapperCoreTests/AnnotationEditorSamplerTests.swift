@@ -24,6 +24,20 @@ final class AnnotationEditorSamplerTests: XCTestCase {
         XCTAssertEqual(sampler.samplerType, "AerosolSense")
     }
 
+    func testTypedSamplerTypeIsStoredCleanedWithItsInnerSpaces() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        var values = samplerValues(id: "S-1")
+        values.samplerType = " SASS 3100 "
+        let first = try await editor.addSampler(values: values, transform: .identity, surfaceNormal: nil, provenance: Support.manualProvenance, now: Support.date)
+        XCTAssertEqual(first.samplerType, "SASS 3100")
+        values.samplerID = "S-2"
+        values.samplerType = "apollo "
+        let second = try await editor.addSampler(values: values, transform: .identity, surfaceNormal: nil, provenance: Support.manualProvenance, now: Support.date)
+        XCTAssertEqual(second.samplerType, "Apollo")
+    }
+
     func testAddSamplerStoresBlankOptionalFieldsAsNil() async throws {
         let store = InMemoryProjectStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
