@@ -241,6 +241,31 @@ enum ReviewAirflowStatus: Equatable {
         }
     }
 
+    // MARK: Task 27 airflow detail
+
+    /// Less, Normal, or More pathways. Stored in airflow.json and recomputed off the main actor.
+    func setAirflowDetail(_ detail: AirflowDetail) {
+        guard detail != airflowDocument.settings.detail else { return }
+        airflowDocument.settings.detail = detail
+        Task {
+            if airflowDocument.settings.isEnabled {
+                await recomputeAirflow()
+            } else {
+                await saveAirflowDocument()
+            }
+        }
+    }
+
+    #if DEBUG
+    /// What the scene draws for the estimate, for UI tests only. Never shown on screen.
+    var airflowDrawnDescription: String {
+        guard let estimate = airflowEstimate else { return "" }
+        return "pathways=\(AirflowRenderer.drawnPathwayCount(estimate))"
+    }
+    #endif
+
+    // MARK: End of task 27 airflow detail
+
     private func applyAirflowEnabled(_ enabled: Bool, settings: AirflowSettings) async {
         var updated = settings
         updated.isEnabled = enabled

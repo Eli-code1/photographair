@@ -110,6 +110,19 @@ struct ReviewAirflowPanel: View {
                     ))
                     .disabled(!model.isAirflowEnabled)
                 }
+                // MARK: Task 27 detail control
+                Picker(ReviewAirflowText.detailLabel, selection: Binding(
+                    get: { model.airflowDocument.settings.detail },
+                    set: { model.setAirflowDetail($0) }
+                )) {
+                    ForEach(AirflowDetail.allCases, id: \.self) { detail in
+                        Text(ReviewAirflowText.detailTitle(detail)).tag(detail)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .disabled(!model.isAirflowEnabled)
+                .accessibilityIdentifier("review.airflowDetail")
+                // MARK: End of task 27 detail control
             } footer: {
                 Text(ReviewAirflowText.legend)
             }
