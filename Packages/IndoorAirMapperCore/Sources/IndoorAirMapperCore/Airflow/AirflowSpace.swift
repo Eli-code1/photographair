@@ -121,6 +121,12 @@ struct AirflowSpace: Sendable {
         outline = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
     }
 
+    /// How much free floor `point` has around it, seen from above: the distance to the nearest wall or closed body.
+    func clearanceFromAbove(at point: SIMD3<Float>) -> Float {
+        let bodies = obstacles.filter(\.isClosedBody).map { $0.distanceFromAbove(to: point) }
+        return ([outline.distance(from: point)] + bodies).min() ?? .infinity
+    }
+
     /// Inside the room's walls seen from above, which the bounds box alone cannot say for a turned or L shaped room.
     func isInsideWalls(_ point: SIMD3<Float>) -> Bool {
         outline.contains(point)

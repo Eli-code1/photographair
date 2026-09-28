@@ -38,6 +38,16 @@ struct AirflowWallOutline: Sendable {
         return inside * 2 > Self.rayCount
     }
 
+    /// Distance seen from above from `point` to the nearest wall; infinity when there are no walls.
+    func distance(from point: SIMD3<Float>) -> Float {
+        let flat = SIMD2(point.x, point.z)
+        return segments.map { a, b in
+            let along = b - a
+            let share = min(1, max(0, simd_dot(flat - a, along) / simd_length_squared(along)))
+            return simd_distance(flat, a + share * along)
+        }.min() ?? .infinity
+    }
+
     private static func ray(from origin: SIMD2<Float>, along direction: SIMD2<Float>, crosses segment: (SIMD2<Float>, SIMD2<Float>)) -> Bool {
         let edge = segment.1 - segment.0
         let denominator = direction.x * edge.y - direction.y * edge.x

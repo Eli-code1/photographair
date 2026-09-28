@@ -67,6 +67,11 @@ public enum AirflowConstants {
     /// A pathway that stays within the separation of an earlier pathway of its vent for more than this share of
     /// its points is a copy, and is not drawn.
     public static let bundleOverlapShareLimit: Double = 0.8
+    /// A drift line whose drift part lies along another's for more than this share is not drawn (task 34b).
+    public static let driftOverlapShareLimit: Double = 0.2
+    /// Lines branch off where an air stream ended and lines into one outlet meet at it, so this first and last
+    /// piece of a drift part does not count as lying along.
+    public static let driftOverlapIgnoredEndMeters: Float = 0.6
     /// Spacing of the room-wide direction arrows. Much coarser than the field grid, so the layer reads as a
     /// pattern of directions rather than thousands of arrows (spec §66).
     public static let directionGridSpacingMeters: Float = 0.75
@@ -114,6 +119,33 @@ public enum AirflowConstants {
     static let coverUndersideToleranceMeters: Float = 0.02
     /// Cell size of the grid on which general drift finds its way around walls to a return or exhaust.
     public static let driftRouteCellMeters: Float = 0.3
+    /// Drift keeps this far from walls and closed bodies where the room allows it: nearer cells cost more to pass,
+    /// so the way runs over the free floor and meets a wall only at an outlet or in a narrow passage.
+    public static let driftWallClearanceMeters: Float = 0.6
+    /// How much more a cell right at a wall costs than a free one; the extra falls off with the square of the
+    /// room it has, to nothing at `driftWallClearanceMeters`.
+    public static let driftWallClearanceCost: Float = 4
+    /// Past the air stream the drift of a supply fans out through the room: at least this many lines per supply
+    /// at Normal and at More. At Less a supply keeps one line per throw.
+    public static let driftLinesPerSupplyNormal = 4
+    public static let driftLinesPerSupplyMore = 6
+    /// A way point lies on free floor with at least this much room to the nearest wall or closed body. Less than
+    /// the clearance drift keeps where it can, so a room full of furniture still has spots to spread over.
+    public static let driftWayPointClearanceMeters: Float = 0.45
+    /// A way point lies at least this far from the lines already drawn and from the other way points, so the fan
+    /// lines take their own ways instead of lying on top of each other.
+    public static let driftWayPointSpacingMeters: Float = 0.45
+    /// Branches of the drift start side by side at these distances across the way the air stream was going, so
+    /// they leave the end of the stream over a width the way air does.
+    public static let driftBranchSideOffsetsMeters: [Float] = [-0.35, 0.35, -0.7, 0.7]
+    /// Branches may also split off a drift line this far along it.
+    public static let driftBranchAlongMeters: [Float] = [1.0, 2.0]
+    /// A fan line counts as through its way point when it passes this close to it, seen from above.
+    public static let driftWayPointReachMeters: Float = 0.5
+    /// A way point is used only when the way through it is at most this many times the direct way, or at most
+    /// `driftWayPointExtraMeters` longer, so the fan spreads over the room without sending air around it.
+    public static let driftWayPointDetourFactor: Float = 1.8
+    public static let driftWayPointExtraMeters: Float = 3.0
     /// Drift heads for the cell this many cells ahead on its way, so a pathway runs smoothly past corners.
     public static let driftRouteLookaheadCells = 3
     /// Guards memory when geometry is huge or corrupt. 40 000 cells covers a 60 x 60 m hall at 0.3 m.

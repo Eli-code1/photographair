@@ -38,7 +38,9 @@ final class BundleSpreadTests: XCTestCase {
             let lines = StreamlineGenerator.streamlines(input: input, estimator: estimator)
             let fromSupply = lines.filter { $0.sourceHVACID == supply.id }
             XCTAssertFalse(fromSupply.isEmpty, "\(detail)")
-            XCTAssertLessThanOrEqual(fromSupply.count, AirflowPathwaySeeds.pathwayCount(for: supply), "\(detail)")
+            // Since task 34b the drift fans out, so a vent may draw more lines than its bundle, but never copies.
+            let fanLines = detail == .more ? AirflowConstants.driftLinesPerSupplyMore : AirflowConstants.driftLinesPerSupplyNormal
+            XCTAssertLessThanOrEqual(fromSupply.count, max(AirflowPathwaySeeds.pathwayCount(for: supply), fanLines), "\(detail)")
             assertSpread(lines)
         }
     }

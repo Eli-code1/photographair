@@ -76,6 +76,14 @@ struct AirflowObstacle: Sendable {
         )
     }
 
+    /// Distance seen from above from `point` to this object's box; zero inside it.
+    func distanceFromAbove(to point: SIMD3<Float>) -> Float {
+        let local = local(point)
+        let half = parts.reduce(SIMD2<Float>(repeating: 0)) { SIMD2(max($0.x, $1.maximum.x), max($0.y, $1.maximum.z)) }
+        let outside = SIMD2(max(0, abs(local.x) - half.x), max(0, abs(local.z) - half.y))
+        return simd_length(outside)
+    }
+
     /// Fraction along a->b where the segment first enters a solid part, and the world normal of the face it enters through.
     func entry(from a: SIMD3<Float>, to b: SIMD3<Float>) -> (parameter: Float, normal: SIMD3<Float>)? {
         let localA = local(a)

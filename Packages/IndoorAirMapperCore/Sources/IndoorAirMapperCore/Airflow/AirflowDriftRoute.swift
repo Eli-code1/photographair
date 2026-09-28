@@ -1,64 +1,68 @@
 import simd
 
-/// The way general drift takes through the room to one return or exhaust. Air does not go through walls, and
-/// neither does it stop at the first wall between it and the outlet: it goes around, through the room. Seen from
-/// above, the room is a coarse grid of cells inside its walls; each cell knows the next cell on the shortest way
-/// to the outlet around the walls. Where nothing stands between a point and the outlet, drift heads straight for it.
-struct AirflowDriftRoute: Sendable {
-    let target: SIMD3<Float>
-    private let walls: AirflowSpace
-    private let origin: SIMD2<Float>
-    private let columns: Int
-    private let rows: Int
-    /// The next cell on the way to the outlet, per cell; nil where the outlet cannot be reached.
-    private let next: [Int?]
-    /// Way left to the outlet along the grid, in meters, per cell.
-    private let remaining: [Float]
+/// The room seen from above as a coarse grid of cells inside its walls, shared by every drift route of one
+/// estimate: which cells air can pass between (walls and closed bodies block), and how much room each cell has to
+/// the nearest wall or closed body. Built once, so a route to any point is only a quick search over it.
+struct AirflowDriftGrid: Sendable {
+    let walls: AirflowSpace
+    let origin: SIMD2<Float>
+    let columns: Int
+    let rows: Int
+    let height: Float
+    private let inside: [Bool]
+    /// Distance from each cell's center to the nearest wall or closed body, seen from above.
+    let clearance: [Float]
+    /// Per cell, the cells air can pass to and the cost of the step, worked out once for every search.
+    private let links: [[(neighbor: Int, cost: Float)]]
 
-    private static let cell = AirflowConstants.driftRouteCellMeters
+    static let cell = AirflowConstants.driftRouteCellMeters
 
     /// Nil when the room has no walls to lay a grid in, or the grid would be unreasonably large.
-    init?(to target: SIMD3<Float>, in space: AirflowSpace) {
-        let walls = space.withoutObstacles
+    init?(space: AirflowSpace) {
+        // Walls and closed bodies (a cabinet, a sofa) are what drift must go around; tables and chairs it passes
+        // under and over, and the pathway itself meets their solid parts step by step.
+        let walls = space.withClosedBodiesOnly
         let minimum = SIMD2(walls.bounds.minimum.x, walls.bounds.minimum.z)
         let extent = SIMD2(walls.bounds.maximum.x, walls.bounds.maximum.z) - minimum
         let columns = Int((extent.x / Self.cell).rounded(.up))
         let rows = Int((extent.y / Self.cell).rounded(.up))
         guard columns > 0, rows > 0, columns * rows <= AirflowConstants.maximumDriftRouteCells else { return nil }
-        self.target = target
         self.walls = walls
         self.origin = minimum
         self.columns = columns
         self.rows = rows
-
-        let height = (walls.bounds.minimum.y + walls.bounds.maximum.y) / 2
-        func center(_ index: Int) -> SIMD3<Float> {
+        self.height = (walls.bounds.minimum.y + walls.bounds.maximum.y) / 2
+        let count = columns * rows
+        let centers = (0..<count).map { index -> SIMD3<Float> in
             let point = minimum + (SIMD2(Float(index % columns), Float(index / columns)) + 0.5) * Self.cell
-            return SIMD3(point.x, height, point.y)
+            return SIMD3(point.x, (walls.bounds.minimum.y + walls.bounds.maximum.y) / 2, point.y)
         }
-        let inside = (0..<(columns * rows)).map { walls.isInsideWalls(center($0)) }
-        // The outlet's own cell, or the nearest cell inside the walls when the outlet sits right on a wall.
-        let targetFlat = SIMD2(target.x, target.z)
-        guard let start = inside.indices.filter({ inside[$0] }).min(by: {
-            simd_distance(SIMD2(center($0).x, center($0).z), targetFlat) < simd_distance(SIMD2(center($1).x, center($1).z), targetFlat)
-        }) else { return nil }
-
-        // Which neighboring cells air can pass between: each straight link is tested against the walls once. A
-        // diagonal is open only where both straight links around it are, so no way cuts through a wall's end.
-        var eastOpen = Array(repeating: false, count: columns * rows)
-        var southOpen = Array(repeating: false, count: columns * rows)
-        for index in 0..<(columns * rows) where inside[index] {
-            let column = index % columns
-            let row = index / columns
-            if column + 1 < columns, inside[index + 1] {
-                eastOpen[index] = walls.trace(from: center(index), to: center(index + 1)) == .clear
+        // A cell counts when its middle is inside the walls and not inside a closed body at the grid's height.
+        let inside = centers.map { walls.isInsideWalls($0) && walls.isUsable($0) }
+        // Each straight link is tested against the walls once. A diagonal is open only where both straight links
+        // around it are, so no way cuts through the end of a wall.
+        var eastOpen = Array(repeating: false, count: count)
+        var southOpen = Array(repeating: false, count: count)
+        for index in 0..<count where inside[index] {
+            if index % columns + 1 < columns, inside[index + 1] {
+                eastOpen[index] = walls.trace(from: centers[index], to: centers[index + 1]) == .clear
             }
-            if row + 1 < rows, inside[index + columns] {
-                southOpen[index] = walls.trace(from: center(index), to: center(index + columns)) == .clear
+            if index / columns + 1 < rows, inside[index + columns] {
+                southOpen[index] = walls.trace(from: centers[index], to: centers[index + columns]) == .clear
             }
         }
-        /// A straight link to the neighbor `dx` columns or `dz` rows away (one of them zero).
-        func isStraightOpen(from index: Int, _ dx: Int, _ dz: Int) -> Bool {
+        self.inside = inside
+        let clearance = centers.map { space.clearanceFromAbove(at: $0) }
+        self.clearance = clearance
+        // A cell closer than `driftWallClearanceMeters` to a wall or a closed body costs more to pass, so ways run
+        // over the free floor where the room allows it and come to a wall only where they must (at an outlet, or
+        // through a narrow passage, which stays passable).
+        let weight = clearance.map { room -> Float in
+            let lack = max(0, AirflowConstants.driftWallClearanceMeters - room) / AirflowConstants.driftWallClearanceMeters
+            return 1 + AirflowConstants.driftWallClearanceCost * lack * lack
+        }
+        var links = Array(repeating: [(neighbor: Int, cost: Float)](), count: count)
+        func straightOpen(_ index: Int, _ dx: Int, _ dz: Int) -> Bool {
             switch (dx, dz) {
             case (1, 0): return eastOpen[index]
             case (-1, 0): return index % columns > 0 && eastOpen[index - 1]
@@ -67,24 +71,7 @@ struct AirflowDriftRoute: Sendable {
             default: return false
             }
         }
-        func isOpen(from index: Int, _ dx: Int, _ dz: Int) -> Bool {
-            guard dx != 0, dz != 0 else { return isStraightOpen(from: index, dx, dz) }
-            let across = index + dx
-            let down = index + dz * columns
-            return isStraightOpen(from: index, dx, 0) && isStraightOpen(from: across, 0, dz)
-                && isStraightOpen(from: index, 0, dz) && isStraightOpen(from: down, dx, 0)
-        }
-
-        // Shortest ways around the walls from the outlet's cell to every cell (Dijkstra over the 8 neighbors).
-        var remaining = Array(repeating: Float.infinity, count: columns * rows)
-        var next = [Int?](repeating: nil, count: columns * rows)
-        var done = Array(repeating: false, count: columns * rows)
-        remaining[start] = 0
-        var frontier = AirflowMinimumHeap()
-        frontier.push(start, 0)
-        while let (index, distance) = frontier.pop() {
-            guard !done[index] else { continue }
-            done[index] = true
+        for index in 0..<count where inside[index] {
             let column = index % columns
             let row = index / columns
             for dx in -1...1 {
@@ -93,48 +80,149 @@ struct AirflowDriftRoute: Sendable {
                     let r = row + dz
                     guard c >= 0, c < columns, r >= 0, r < rows else { continue }
                     let neighbor = r * columns + c
-                    guard inside[neighbor], !done[neighbor], isOpen(from: index, dx, dz) else { continue }
-                    let step = Self.cell * ((dx != 0 && dz != 0) ? Float(2).squareRoot() : 1)
-                    guard distance + step < remaining[neighbor] else { continue }
-                    remaining[neighbor] = distance + step
-                    next[neighbor] = index
-                    frontier.push(neighbor, distance + step)
+                    guard inside[neighbor] else { continue }
+                    // A diagonal is open only where both straight links around it are, so no way cuts a wall's end.
+                    let open = dx == 0 || dz == 0 ? straightOpen(index, dx, dz)
+                        : straightOpen(index, dx, 0) && straightOpen(index + dx, 0, dz) && straightOpen(index, 0, dz) && straightOpen(index + dz * columns, dx, 0)
+                    guard open else { continue }
+                    let length = Self.cell * ((dx != 0 && dz != 0) ? Float(2).squareRoot() : 1)
+                    links[index].append((neighbor, length * weight[neighbor]))
                 }
             }
         }
-        self.next = next
-        self.remaining = remaining
+        self.links = links
     }
 
-    /// The direction of drift at `point`: straight for the outlet when no wall stands between, otherwise along
-    /// the way around the walls, a few cells ahead so the pathway runs smoothly, rising or falling gradually to
-    /// the outlet's height. Nil where the grid has no way from here.
-    func direction(from point: SIMD3<Float>) -> SIMD3<Float>? {
-        if walls.trace(from: point, to: target) == .clear { return AirflowVents.unit(target - point) }
-        guard let here = cellIndex(of: point), remaining[here].isFinite else { return AirflowVents.unit(target - point) }
-        var ahead = here
-        for _ in 0..<AirflowConstants.driftRouteLookaheadCells {
-            guard let step = next[ahead] else { break }
-            ahead = step
-        }
-        let aheadCenter = origin + (SIMD2(Float(ahead % columns), Float(ahead / columns)) + 0.5) * Self.cell
-        let across = SIMD2(aheadCenter.x - point.x, aheadCenter.y - point.z)
-        let acrossLength = simd_length(across)
-        guard acrossLength > AirflowConstants.degenerateLength else { return AirflowVents.unit(target - point) }
-        let wayLeft = max(remaining[ahead] + acrossLength, AirflowConstants.sinkClampDistanceMeters)
-        let rise = (target.y - point.y) * acrossLength / wayLeft
-        return AirflowVents.unit(SIMD3(across.x, rise, across.y))
+    func center(_ index: Int) -> SIMD3<Float> {
+        let point = origin + (SIMD2(Float(index % columns), Float(index / columns)) + 0.5) * Self.cell
+        return SIMD3(point.x, height, point.y)
     }
 
-    private func cellIndex(of point: SIMD3<Float>) -> Int? {
+    func isInside(_ index: Int) -> Bool { inside[index] }
+
+    func cellIndex(of point: SIMD3<Float>) -> Int? {
         let column = Int(((point.x - origin.x) / Self.cell).rounded(.down))
         let row = Int(((point.z - origin.y) / Self.cell).rounded(.down))
         guard column >= 0, column < columns, row >= 0, row < rows else { return nil }
         return row * columns + column
     }
+
+    /// The cell `point` lies in when that cell is inside the walls, otherwise the nearest one that is: a point close
+    /// to a wall can lie in a cell whose middle is outside it.
+    func insideCell(of point: SIMD3<Float>) -> Int? {
+        if let index = cellIndex(of: point), inside[index] { return index }
+        return nearestInsideCell(to: point)
+    }
+
+    /// The cell inside the walls nearest to `point` seen from above, for a point on a wall such as an outlet.
+    func nearestInsideCell(to point: SIMD3<Float>) -> Int? {
+        let flat = SIMD2(point.x, point.z)
+        return inside.indices.filter { inside[$0] }.min { a, b in
+            simd_distance(SIMD2(center(a).x, center(a).z), flat) < simd_distance(SIMD2(center(b).x, center(b).z), flat)
+        }
+    }
+
+    /// Cost of the cheapest way from every cell to `start`, and the next cell on it (Dijkstra over 8 neighbors).
+    func search(from start: Int) -> (remaining: [Float], next: [Int?]) {
+        let count = columns * rows
+        var remaining = Array(repeating: Float.infinity, count: count)
+        var next = [Int?](repeating: nil, count: count)
+        var done = Array(repeating: false, count: count)
+        remaining[start] = 0
+        var frontier = AirflowMinimumHeap()
+        frontier.push(start, 0)
+        while let (index, distance) = frontier.pop() {
+            guard !done[index] else { continue }
+            done[index] = true
+            for link in links[index] where !done[link.neighbor] {
+                let total = distance + link.cost
+                guard total < remaining[link.neighbor] else { continue }
+                remaining[link.neighbor] = total
+                next[link.neighbor] = index
+                frontier.push(link.neighbor, total)
+            }
+        }
+        return (remaining, next)
+    }
 }
 
-/// A small binary heap of cell indices by distance, for the route search.
+/// The way general drift takes through the room to one point: a return or exhaust, or a way point on the free
+/// floor that spreads the drift of a supply over the room. Air does not go through walls, and it does not stop
+/// at the first wall between it and the outlet: it goes around, through the room. Where nothing stands between a
+/// point and the target and the straight way keeps clear of walls, drift heads straight for it.
+struct AirflowDriftRoute: Sendable {
+    let target: SIMD3<Float>
+    private let grid: AirflowDriftGrid
+    private let next: [Int?]
+    private let remaining: [Float]
+
+    init?(to target: SIMD3<Float>, on grid: AirflowDriftGrid) {
+        guard let start = grid.nearestInsideCell(to: target) else { return nil }
+        self.target = target
+        self.grid = grid
+        (remaining, next) = grid.search(from: start)
+    }
+
+    /// A leg to a way point that `start` sees without a wall between: straight, with no search over the grid.
+    /// Nil when a wall stands between, so the caller builds a full route instead.
+    init?(straightFrom start: SIMD3<Float>, to target: SIMD3<Float>, on grid: AirflowDriftGrid) {
+        guard grid.walls.trace(from: start, to: target) == .clear else { return nil }
+        self.target = target
+        self.grid = grid
+        remaining = []
+        next = []
+    }
+
+    /// The leg from `start` to `target`: straight where nothing stands between, a full route otherwise.
+    static func leg(from start: SIMD3<Float>, to target: SIMD3<Float>, on grid: AirflowDriftGrid) -> AirflowDriftRoute? {
+        AirflowDriftRoute(straightFrom: start, to: target, on: grid) ?? AirflowDriftRoute(to: target, on: grid)
+    }
+
+    /// Cost of the cheapest way from cell `index` to the target; infinity where there is none.
+    func wayCost(from index: Int) -> Float { remaining.indices.contains(index) ? remaining[index] : .infinity }
+
+    /// For one-off use: the grid is built for this route alone.
+    init?(to target: SIMD3<Float>, in space: AirflowSpace) {
+        guard let grid = AirflowDriftGrid(space: space) else { return nil }
+        self.init(to: target, on: grid)
+    }
+
+    /// The direction of drift at `point`: straight for the target where no wall stands between, otherwise along the
+    /// cheapest way around the walls, a few cells ahead so the pathway runs smoothly, rising or falling gradually to
+    /// the target's height.
+    func direction(from point: SIMD3<Float>) -> SIMD3<Float>? {
+        guard isStraight(from: point) else { return aroundWalls(from: point) }
+        return AirflowVents.unit(target - point)
+    }
+
+    /// True where no wall stands between `point` and the target. Drift then goes straight: lines through different
+    /// way points fan in toward the outlet instead of joining one path, and the way points on the free floor keep
+    /// them away from the walls.
+    func isStraight(from point: SIMD3<Float>) -> Bool {
+        grid.walls.trace(from: point, to: target) == .clear
+    }
+
+    /// Along the cheapest way around the walls.
+    func aroundWalls(from point: SIMD3<Float>) -> SIMD3<Float>? {
+        guard let here = grid.insideCell(of: point), remaining.indices.contains(here), remaining[here].isFinite, next[here] != nil else {
+            return AirflowVents.unit(target - point)
+        }
+        var ahead = here
+        for _ in 0..<AirflowConstants.driftRouteLookaheadCells {
+            guard let step = next[ahead] else { break }
+            ahead = step
+        }
+        let aheadCenter = grid.center(ahead)
+        let across = SIMD2(aheadCenter.x - point.x, aheadCenter.z - point.z)
+        let acrossLength = simd_length(across)
+        guard acrossLength > AirflowConstants.degenerateLength else { return AirflowVents.unit(target - point) }
+        let flatLeft = simd_distance(SIMD2(aheadCenter.x, aheadCenter.z), SIMD2(target.x, target.z)) + acrossLength
+        let rise = (target.y - point.y) * acrossLength / max(flatLeft, AirflowConstants.sinkClampDistanceMeters)
+        return AirflowVents.unit(SIMD3(across.x, rise, across.y))
+    }
+}
+
+/// A small binary heap of cell indices by cost, for the route search.
 private struct AirflowMinimumHeap {
     private var items: [(index: Int, distance: Float)] = []
 

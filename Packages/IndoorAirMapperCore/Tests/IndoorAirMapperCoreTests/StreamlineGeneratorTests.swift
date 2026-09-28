@@ -66,11 +66,13 @@ final class StreamlineGeneratorTests: XCTestCase {
         let room = try AirflowTestRooms.standardRoom(objects: [cabinet])
         let result = streamlines(geometry: room, hvac: try AirflowTestRooms.leftSupplyRightReturn())
 
+        // The air stream meets the cabinet and spreads around it; since task 34b the drift carries the air on to
+        // the return. It never passes through the cabinet.
         let streamline = try XCTUnwrap(result.first)
-        XCTAssertEqual(streamline.termination, .hitWall)
-        let last = try XCTUnwrap(streamline.points.last)
-        XCTAssertEqual(last.x, -0.3, accuracy: 0.01)
-        XCTAssertTrue(streamline.points.allSatisfy { $0.x < -0.3 + 1e-4 })
+        let obstacle = try XCTUnwrap(AirflowObstacle(cabinet))
+        XCTAssertFalse(streamline.points.contains { obstacle.contains($0.simd) })
+        XCTAssertTrue(streamline.points.contains { abs($0.x + 0.3) < 0.01 }, "the pathway meets the cabinet's face")
+        XCTAssertEqual(streamline.termination, .reachedSink)
     }
 
     // MARK: Sinks (spec §63)

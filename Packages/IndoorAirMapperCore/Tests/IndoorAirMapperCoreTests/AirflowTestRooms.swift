@@ -106,7 +106,9 @@ enum AirflowTestRooms {
 
     /// The work an estimate does, counted instead of timed so a busy machine cannot fail a test: trace steps
     /// (one per point of every traced pathway, drawn or not) and grid samples (one per grid position). The limit
-    /// for each is what the design allows: every seed traced to the full length, every grid position sampled once.
+    /// for each is what the design allows, every try traced to the full length: each seed once plus once more per
+    /// outlet (a missing outlet's retry), each seed's drift again through a way point, and per supply twice its
+    /// most fan lines as branch tries; every grid position sampled once.
     static func work(of input: AirflowInput) throws -> (steps: Int, stepLimit: Int, samples: Int, sampleLimit: Int) {
         let estimator = QualitativeAirflowEstimator()
         let traced = StreamlineGenerator.pathways(input: input, estimator: estimator).traced
@@ -117,6 +119,9 @@ enum AirflowTestRooms {
             * AirflowDirectionGrid.positions(from: space.bounds.minimum.z, to: space.bounds.maximum.z).count
         let estimate = try estimator.estimate(input)
         let samples = (estimate.gridArrows?.count ?? 0) + (estimate.notEstimatedMarks?.count ?? 0)
-        return (traced.map(\.points.count).reduce(0, +), seeds * maximumPoints, samples, positions)
+        let outlets = input.hvac.filter(AirflowVents.isSink).count
+        let supplies = input.hvac.filter { $0.type == .supply }.count
+        let tries = seeds * (2 + outlets) + supplies * 2 * AirflowConstants.driftLinesPerSupplyMore
+        return (traced.map(\.points.count).reduce(0, +), tries * maximumPoints, samples, positions)
     }
 }
