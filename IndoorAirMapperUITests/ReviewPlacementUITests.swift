@@ -247,6 +247,13 @@ final class ReviewPlacementUITests: XCTestCase {
         while intakeHeight(in: app) < 1.195, taps < 40 { up.tap(); taps += 1 }
         XCTAssertEqual(intakeHeight(in: app), 1.2, accuracy: 0.011)
         XCTAssertTrue(down.isEnabled)
+        // Turning keeps the height: the device only turns about the vertical.
+        let turnLeft = element("review.place.turn.left", in: app)
+        XCTAssertTrue(turnLeft.exists)
+        turnLeft.tap()
+        element("review.place.turn.right", in: app).tap()
+        turnLeft.tap()
+        XCTAssertEqual(intakeHeight(in: app), 1.2, accuracy: 0.011)
         capture("t24-apollo-on-tripod-ghost")
 
         element("review.place.confirm", in: app).tap()

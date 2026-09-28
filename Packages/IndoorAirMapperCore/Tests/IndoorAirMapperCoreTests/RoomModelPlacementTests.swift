@@ -215,4 +215,87 @@ final class RoomModelPlacementTests: XCTestCase {
         }
         XCTAssertLessThan(held, 5)
     }
+    // MARK: Facing
+
+    private func facing(of transform: SpatialTransform) -> SIMD3<Float> {
+        let z = transform.simdMatrix.columns.2
+        return SIMD3<Float>(z.x, z.y, z.z)
+    }
+
+    private func up(of transform: SpatialTransform) -> SIMD3<Float> {
+        let y = transform.simdMatrix.columns.1
+        return SIMD3<Float>(y.x, y.y, y.z)
+    }
+
+    /// The owner's demo: the AerosolSense must stand on the table, never sink into it.
+    func testAnAerosolSenseOnTheDemoTableStandsWithItsBaseAtTheTableHeight() throws {
+        let table = try XCTUnwrap(demoGeometry.objects.first { $0.category == "table" })
+        let tableTop = table.transform.position.y + table.dimensions.y / 2
+        let placement = RoomModelPlacement(hit: hit(.object(category: "table", id: table.id, face: .top), at: SIMD3<Float>(0.2, tableTop, 0.1)), kind: .sampler(type: "AerosolSense"), geometry: demoGeometry)
+        let base = placement.position.y - SamplerMount.body(forSamplerType: "AerosolSense").intakeAboveBaseMeters
+        XCTAssertEqual(base, tableTop, accuracy: 1e-5)
+        XCTAssertEqual(placement.position.y, tableTop + 0.368, accuracy: 1e-5)
+        let stored = try placement.transform()
+        XCTAssertEqual(stored.position.y, placement.position.y, accuracy: 1e-6)
+        assertEqual(up(of: stored), SIMD3<Float>(0, 1, 0))
+    }
+
+    func testAStandingSamplerStartsFacingTheMiddleOfTheRoom() throws {
+        // Demo room middle is (0, 1.5, 0); the sampler stands at (2, 0, 1) on the floor.
+        let placement = RoomModelPlacement(hit: floorHit(), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
+        let expected = simd_normalize(SIMD3<Float>(-2, 0, -1))
+        assertEqual(facing(of: try placement.transform()), expected)
+        assertEqual(up(of: try placement.transform()), SIMD3<Float>(0, 1, 0))
+    }
+
+    func testASamplerOnAWallFacesAwayFromTheWall() throws {
+        let wall = hit(.surface(kind: .wall, id: UUID()), at: SIMD3<Float>(4, 1.5, 0), normal: SIMD3<Float>(-1, 0, 0))
+        let placement = RoomModelPlacement(hit: wall, kind: .sampler(type: "Apollo"), geometry: demoGeometry)
+        assertEqual(facing(of: try placement.transform()), SIMD3<Float>(-1, 0, 0))
+        assertEqual(up(of: try placement.transform()), SIMD3<Float>(0, 1, 0))
+    }
+
+    func testTurningIsFifteenDegreesAboutTheVerticalAndKeepsItUpright() throws {
+        let wall = hit(.surface(kind: .wall, id: UUID()), at: SIMD3<Float>(4, 1.5, 0), normal: SIMD3<Float>(-1, 0, 0))
+        var placement = RoomModelPlacement(hit: wall, kind: .sampler(type: "Apollo"), geometry: demoGeometry)
+        let before = try placement.transform()
+        XCTAssertEqual(RoomModelPlacement.turnStepRadians, .pi / 12, accuracy: 1e-6)
+        placement.turn(.left)
+        let after = try placement.transform()
+        // Left is counterclockwise seen from above.
+        let expected = simd_quatf(angle: .pi / 12, axis: SIMD3<Float>(0, 1, 0)).act(SIMD3<Float>(-1, 0, 0))
+        assertEqual(facing(of: after), expected)
+        assertEqual(up(of: after), SIMD3<Float>(0, 1, 0))
+        XCTAssertEqual(after.position, before.position)
+        placement.turn(.right)
+        assertEqual(facing(of: try placement.transform()), SIMD3<Float>(-1, 0, 0))
+    }
+
+    func testKeepsTheFacingOfAMovedSampler() throws {
+        var placement = RoomModelPlacement(hit: floorHit(), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
+        placement.setFacing(SIMD3<Float>(0, 0, 1))
+        assertEqual(facing(of: try placement.transform()), SIMD3<Float>(0, 0, 1))
+        placement.setFacing(SIMD3<Float>(0, 1, 0))
+        // A vertical direction has no facing and is ignored.
+        assertEqual(facing(of: try placement.transform()), SIMD3<Float>(0, 0, 1))
+    }
+
+    func testFacingInPlainWords() {
+        // The demo window is in the east wall (+X); the door in the south wall (-Z).
+        var placement = RoomModelPlacement(hit: floorHit(at: .zero), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
+        placement.setFacing(SIMD3<Float>(1, 0, 0))
+        XCTAssertEqual(RoomModelPlacementText.facing(of: placement, geometry: demoGeometry), "Facing the window wall")
+        placement.setFacing(SIMD3<Float>(0, 0, -1))
+        XCTAssertEqual(RoomModelPlacementText.facing(of: placement, geometry: demoGeometry), "Facing the door wall")
+        placement.setFacing(SIMD3<Float>(-1, 0, 0))
+        XCTAssertNil(RoomModelPlacementText.facing(of: placement, geometry: demoGeometry), "A plain wall has no easy name")
+        placement.setFacing(simd_normalize(SIMD3<Float>(1, 0, -1)))
+        XCTAssertNil(RoomModelPlacementText.facing(of: placement, geometry: demoGeometry), "Not facing any wall squarely")
+        XCTAssertNil(RoomModelPlacementText.facing(of: RoomModelPlacement(hit: floorHit()), geometry: demoGeometry), "Only samplers face somewhere")
+    }
+
+    func testPointsKeepThePlaneAlignedPose() throws {
+        let ceiling = RoomModelPlacement(hit: hit(.ceiling, at: SIMD3<Float>(1, 3, 1), normal: SIMD3<Float>(0, -1, 0)), geometry: demoGeometry)
+        XCTAssertEqual(try ceiling.transform(), try SpatialTransform.planeAligned(center: SIMD3<Float>(1, 3, 1), normal: SIMD3<Float>(0, -1, 0)))
+    }
 }

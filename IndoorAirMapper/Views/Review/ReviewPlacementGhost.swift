@@ -87,13 +87,8 @@ enum ReviewPlacementGhost {
             body = model
         }
         let offset = SamplerMount.body(forSamplerType: placement.samplerType).centerOffset(for: mounting)
-        // Standing: upright in world axes. On its back: local Z out of the wall, Y up (the stored pose).
-        let rotation: simd_quatf
-        if mounting == .onBack, let transform = try? placement.transform() {
-            rotation = simd_quatf(transform.simdMatrix)
-        } else {
-            rotation = simd_quatf(angle: 0, axis: SIMD3<Float>(0, 1, 0))
-        }
+        // The stored pose: upright, local Z its front (away from the wall when hung on one).
+        let rotation = (try? placement.transform()).map { simd_quatf($0.simdMatrix) } ?? simd_quatf(angle: 0, axis: SIMD3<Float>(0, 1, 0))
         body.orientation = rotation
         body.position = rotation.act(offset)
     }

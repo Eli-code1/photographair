@@ -8,6 +8,11 @@ public enum PlacementNudge: String, CaseIterable, Sendable {
     case up, down, left, right, away, toward
 }
 
+/// The turn buttons, about the vertical axis. Left is counterclockwise seen from above.
+public enum PlacementTurn: String, CaseIterable, Sendable {
+    case left, right
+}
+
 /// What a tap on the room model is placing.
 public enum RoomModelPlacementGoal: Equatable, Sendable {
     case sampler
@@ -48,6 +53,7 @@ public enum NudgeHold {
 public struct RoomModelPlacement: Equatable, Sendable {
     public static let nudgeStepMeters: Float = 0.01
     public static let largeNudgeStepMeters: Float = 0.10
+    public static let turnStepRadians: Float = .pi / 12
     private static let worldUp = SIMD3<Float>(0, 1, 0)
     private static let limitTolerance: Float = 1e-4
 
@@ -55,12 +61,15 @@ public struct RoomModelPlacement: Equatable, Sendable {
     public private(set) var kind: RoomModelPlacedKind
     /// Horizontal nudges in X and Z, the lift in Y.
     public private(set) var offset: SIMD3<Float> = .zero
+    /// For a sampler: which way its front (local +Z) faces, as a turn about world up from +Z.
+    public private(set) var yawRadians: Float = 0
 
     /// `geometry` supplies the floor and ceiling limits; nil means no limits.
     public init(hit: RoomModelHit, kind: RoomModelPlacedKind = .point, geometry: RoomGeometry? = nil) {
         self.hit = hit
         self.kind = kind
         clampLift(geometry: geometry)
+        faceDefaultDirection(geometry: geometry)
     }
 
     /// The ghost at `position`, as if the person had tapped the surface straight below it and
@@ -73,6 +82,7 @@ public struct RoomModelPlacement: Equatable, Sendable {
         self.kind = kind
         offset.y = position.y - restingPosition.y
         clampLift(geometry: geometry)
+        faceDefaultDirection(geometry: geometry)
     }
 
     public var position: SIMD3<Float> { restingPosition + offset }
@@ -123,10 +133,52 @@ public struct RoomModelPlacement: Equatable, Sendable {
         clampLift(geometry: geometry)
     }
 
-    /// Plane aligned to the surface that was hit (rectangle in local XY, normal local Z), the pose
-    /// every annotation on a wall or ceiling uses. A wall-mounted sampler thereby faces into the room.
+    /// Which way a sampler's front faces, horizontal and unit length. Nil for anything else.
+    public var facing: SIMD3<Float>? {
+        guard case .sampler = kind else { return nil }
+        return SIMD3<Float>(sin(yawRadians), 0, cos(yawRadians))
+    }
+
+    public mutating func turn(_ direction: PlacementTurn) {
+        guard case .sampler = kind else { return }
+        yawRadians += direction == .left ? Self.turnStepRadians : -Self.turnStepRadians
+    }
+
+    /// Faces `direction` flattened onto the floor; a vertical or unusable direction is ignored.
+    public mutating func setFacing(_ direction: SIMD3<Float>) {
+        guard let flat = Self.horizontal(direction) else { return }
+        yawRadians = atan2(flat.x, flat.z)
+    }
+
+    /// A sampler stands upright and faces `facing` (local Y up, local Z its front). Anything else
+    /// is plane aligned to the surface that was hit (rectangle in local XY, normal local Z), the
+    /// pose every annotation on a wall or ceiling uses.
     public func transform() throws -> SpatialTransform {
-        try SpatialTransform.planeAligned(center: position, normal: normal)
+        guard case .sampler = kind else {
+            return try SpatialTransform.planeAligned(center: position, normal: normal)
+        }
+        guard let upright = Self.uprightSamplerTransform(at: position, yawRadians: yawRadians) else {
+            return try SpatialTransform(translation: position)
+        }
+        return upright
+    }
+
+    /// MERGE: replace with Task 17's package function that turns a sampler's transform about the
+    /// vertical axis. Upright at `position`, turned `yawRadians` about world up.
+    public static func uprightSamplerTransform(at position: SIMD3<Float>, yawRadians: Float) -> SpatialTransform? {
+        guard yawRadians.isFinite, let placed = try? SpatialTransform(translation: position) else { return nil }
+        return placed.rotatedAboutWorldY(radians: yawRadians)
+    }
+
+    /// Facing the middle of the room when standing, away from the wall when hung on one.
+    private mutating func faceDefaultDirection(geometry: RoomGeometry?) {
+        guard case .sampler = kind else { return }
+        if mounting == .onBack {
+            setFacing(normal)
+        } else if let low = geometry?.boundsMin, let high = geometry?.boundsMax {
+            let toMiddle = (low + high) / 2 - position
+            if simd_length(SIMD2<Float>(toMiddle.x, toMiddle.z)) > 0.1 { setFacing(toMiddle) }
+        }
     }
 
     /// Where the tap put it, before any nudge.
@@ -205,6 +257,23 @@ public enum RoomModelPlacementText {
             }
         }
         return text
+    }
+
+    /// "Facing the window wall" when the sampler faces a wall with a window or a door squarely
+    /// (within 30 degrees), otherwise nil: a direction in degrees would mean nothing to the reader.
+    public static func facing(of placement: RoomModelPlacement, geometry: RoomGeometry?) -> String? {
+        guard let facing = placement.facing, let geometry else { return nil }
+        // Walls only: furniture in the way does not change which wall the device faces.
+        let shell = RoomGeometry(source: geometry.source, surfaces: geometry.surfaces, objects: [], capturedAt: geometry.capturedAt)
+        guard let hit = RoomModelRaycaster.raycast(origin: placement.position, direction: facing, in: shell),
+              abs(simd_dot(hit.normal, facing)) >= cos(Float.pi / 6),
+              case .surface(let kind, let id) = hit.target else { return nil }
+        let wallID = kind == .wall ? id : geometry.surfaces.first { $0.id == id }?.parentID
+        guard let wallID else { return nil }
+        let children = geometry.surfaces.filter { $0.parentID == wallID }.map(\.kind)
+        if children.contains(.window) { return "Facing the window wall" }
+        if children.contains(.door) { return "Facing the door wall" }
+        return nil
     }
 
     public static func name(of target: RoomModelHitTarget) -> String {

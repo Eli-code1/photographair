@@ -78,6 +78,10 @@ private struct ReviewPlacementBanner: View {
                 Text(description)
                     .font(.body.weight(.semibold))
                     .accessibilityIdentifier("review.place.description")
+                if let facing = model.placementFacingText {
+                    Text(facing)
+                        .accessibilityIdentifier("review.place.facing")
+                }
                 Text(RoomModelPlacementText.adjustHint)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -124,11 +128,29 @@ private struct ReviewHeightControls: View {
             Divider().frame(width: 44)
             stepButton(.up, title: "+10 cm", identifier: "up10")
             stepButton(.down, title: "-10 cm", identifier: "down10")
+            if model.placementSession?.placement?.facing != nil {
+                Divider().frame(width: 44)
+                HStack(spacing: 6) {
+                    turnButton(.left, systemImage: "arrow.counterclockwise", label: "Turn left")
+                    turnButton(.right, systemImage: "arrow.clockwise", label: "Turn right")
+                }
+            }
         }
         .padding(8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review.place.height")
+    }
+
+    /// 15 degrees per tap about the vertical axis; holding repeats. The device stays upright.
+    private func turnButton(_ direction: PlacementTurn, systemImage: String, label: String) -> some View {
+        Button { model.turnPlacement(direction) } label: {
+            Image(systemName: systemImage).font(.title3).frame(width: 44, height: 44)
+        }
+        .buttonStyle(.bordered)
+        .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("review.place.turn.\(direction.rawValue)")
     }
 
     private func stepButton(_ direction: PlacementNudge, title: String, identifier: String) -> some View {
@@ -190,7 +212,6 @@ private struct NudgeHoldButton: View {
                     .onChanged { _ in startIfNeeded() }
                     .onEnded { _ in stop() }
             )
-            .disabled(!isEnabled)
             .onChange(of: isEnabled) { _, enabled in if !enabled { stop() } }
             .onDisappear { stop() }
             .accessibilityElement()
@@ -198,6 +219,8 @@ private struct NudgeHoldButton: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.nudgePlacement(direction) }
             .accessibilityIdentifier("review.place.nudge.\(direction.rawValue)")
+            // Outermost, so the accessibility element itself reports it is not enabled at a limit.
+            .disabled(!isEnabled)
     }
 
     private func startIfNeeded() {
