@@ -52,8 +52,9 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         lessLikely.tap()
         let note = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Rejected before")).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 5), "listed under Less likely as Rejected before")
-        let bringBack = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "hvacReview.bringBack.")).firstMatch
-        XCTAssertTrue(bringBack.exists)
+        // Found by its title: inside the "Less likely" group the row's identifiers are not all exposed.
+        let bringBack = app.buttons["Bring Back"]
+        XCTAssertTrue(bringBack.waitForExistence(timeout: 5), "can be brought back")
         attachScreenshot("t33-rejected-before", of: app)
 
         bringBack.tap()
