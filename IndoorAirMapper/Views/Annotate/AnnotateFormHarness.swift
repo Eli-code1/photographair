@@ -80,12 +80,18 @@ final class HarnessFrameSource: AnnotateFrameSource {
     enum State: String { case verified, verifying, unverified, gaveUp }
 
     var state: State = .verified {
-        didSet {
-            if (oldValue == .verified) != (state == .verified) { verifiedChanges += 1 }
-        }
+        didSet { observe() }
+    }
+    /// The harness's demo room, set before the model opens.
+    var roomID: UUID? {
+        didSet { observe() }
     }
     private(set) var prepareCalls = 0
-    private(set) var verifiedChanges = 0
+    private(set) var frameGeneration = FrameGenerationState()
+
+    private func observe() {
+        frameGeneration.observe(roomID: roomID, scanGeneration: 1, isFrameVerified: state == .verified)
+    }
 
     func holdsRoom(_ roomID: UUID) -> Bool { true }
     func isPlacementAllowed(for roomID: UUID) -> Bool { state == .verified }
@@ -138,6 +144,7 @@ private struct AnnotateFormHarnessView: View {
         .environment(environment)
         .task {
             guard model == nil, let bundle = try? await DemoClassroom.install(into: environment.projectStore) else { return }
+            frameSource.roomID = bundle.room.id
             let fakeRaycaster = HarnessRaycaster(frameSource: frameSource)
             raycaster = fakeRaycaster
             seedCandidates(roomID: bundle.room.id)

@@ -23,8 +23,9 @@ protocol AnnotateFrameSource: AnyObject {
     func prepareForPlacing(projectID: UUID, roomID: UUID) async -> String?
     /// The alignment lock and usable tracking (`ARSessionManager.isPlacementAllowed`).
     func isPlacementAllowed(for roomID: UUID) -> Bool
-    /// How often the verified state changed so far. Every read of `isFrameVerified(for:)` updates it.
-    var verifiedChanges: Int { get }
+    /// The session's frame generation (`ARSessionManager.frameGeneration`): the room, the scan,
+    /// and how often the frame was confirmed. Every read of `isFrameVerified(for:)` keeps it current.
+    var frameGeneration: FrameGenerationState { get }
     /// The camera image and its pose from ONE frame; the pose is nil while not verified.
     func captureFrame(for roomID: UUID) -> AnnotateFrameCapture?
 }
@@ -38,32 +39,20 @@ struct AnnotateFrameCapture {
 extension AnnotateFrameSource {
     /// Taken when the user aims: nil when the frame is not verified then, so the position can
     /// never be stored.
-    func positionToken(for roomID: UUID) -> Int? {
-        isFrameVerified(for: roomID) ? verifiedChanges : nil
+    func positionToken(for roomID: UUID) -> FrameGenerationToken? {
+        _ = isFrameVerified(for: roomID)
+        return frameGeneration.token(for: roomID)
     }
 
-    /// The ONE check before a position or a camera pose taken at `token` is stored. Returns the
-    /// text to show, nil when storing is allowed. After the frame generation follow-up is
-    /// merged this becomes a call to `PendingPositionRule.decision(for:now:)`.
-    func mayStore(positionTakenAt token: Int?, roomID: UUID) -> String? {
-        let verified = isFrameVerified(for: roomID)
-        return FrameStoreRule.refusal(takenAt: token, verifiedChanges: verifiedChanges, isVerifiedNow: verified, frameMessage: frameMessage)
-    }
-}
-
-/// Counts changes of the verified state. The count only moves when someone reads the state, so
-/// a flip shorter than the reading interval (250 ms on the annotation screen) can be missed;
-/// the frame generation token that replaces this closes that gap.
-@MainActor
-final class FrameVerificationCounter {
-    private(set) var changes = 0
-    private var last: Bool?
-
-    @discardableResult
-    func observe(_ verified: Bool) -> Bool {
-        if let last, last != verified { changes += 1 }
-        last = verified
-        return verified
+    /// The ONE check before a position or a camera pose taken at `token` is stored
+    /// (`PendingPositionRule`): same room, same scan, verified now and without a break since the
+    /// aim. Returns the text to show, nil when storing is allowed.
+    func mayStore(positionTakenAt token: FrameGenerationToken?, roomID: UUID) -> String? {
+        _ = isFrameVerified(for: roomID)
+        switch PendingPositionRule.decision(for: token, now: frameGeneration) {
+        case .store: return nil
+        case .refuse(let refusal): return PendingPositionRule.message(for: refusal)
+        }
     }
 }
 
@@ -75,16 +64,20 @@ final class FrameVerificationCounter {
 /// - `isVerifyingFrame`: `sessionManager.isVerifyingFrame`
 /// - `hasGivenUpOnFrame`: `sessionManager.hasGivenUpOnFrame`
 /// - `prepareForPlacing`: `await RoomSessionController(environment: environment).prepareForPlacing(projectID: projectID, roomID: roomID)`
-/// - `isFrameVerified(for:)` keeps its `counter.observe(...)` wrapper around the real call.
+/// - `frameGeneration`: `sessionManager.frameGeneration` (then drop `localGeneration`, and
+///   `isFrameVerified(for:)` no longer needs to call `observe`).
 @MainActor
 final class SessionManagerFrameSource: AnnotateFrameSource {
     static let checkingMessage = "Checking the iPad's position in the room. Look around slowly at the walls and the floor."
 
     private let environment: AppEnvironment
     private var sessionManager: ARSessionManager { environment.arSessionManager }
-    private let counter = FrameVerificationCounter()
+    /// Stand-in until the session manager's own generation is forwarded: kept current on every
+    /// read, so a flip shorter than the 250 ms reading interval can be missed. The session
+    /// manager's generation (Task 10) is updated by the session itself and misses nothing.
+    private var localGeneration = FrameGenerationState()
 
-    var verifiedChanges: Int { counter.changes }
+    var frameGeneration: FrameGenerationState { localGeneration }
 
     func isPlacementAllowed(for roomID: UUID) -> Bool {
         holdsRoom(roomID) && sessionManager.isPlacementAllowed
@@ -113,7 +106,9 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
     }
 
     func isFrameVerified(for roomID: UUID) -> Bool {
-        counter.observe(sessionManager.activeRoomID == roomID && sessionManager.worldFrameState == .held && sessionManager.currentFrameWhileRunning != nil)
+        let verified = sessionManager.activeRoomID == roomID && sessionManager.worldFrameState == .held && sessionManager.currentFrameWhileRunning != nil
+        localGeneration.observe(roomID: sessionManager.activeRoomID, scanGeneration: 0, isFrameVerified: verified)
+        return verified
     }
 
     func verifiedCameraTransform(for roomID: UUID) -> simd_float4x4? {

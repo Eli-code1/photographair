@@ -66,7 +66,7 @@ final class AnnotateModel {
         var cameraTransform: SpatialTransform?
         /// `positionToken` when the photo was taken. The pose is stored only if the frame stayed
         /// verified since then (`mayStore`).
-        var token: Int?
+        var token: FrameGenerationToken?
         var category: PhotoCategory = .roomOverview
         var note = ""
     }
@@ -91,10 +91,13 @@ final class AnnotateModel {
     @ObservationIgnored private var hasPrepared = false
     /// `positionToken` taken when the user aimed for the pending placement (for a vent also its
     /// corners, for a measurement its first point). Checked again right before storing.
-    @ObservationIgnored private(set) var aimToken: Int?
+    @ObservationIgnored private(set) var aimToken: FrameGenerationToken?
     /// A save refused while a placement form is open is shown INSIDE the form: an alert of this
     /// screen cannot appear while it presents the sheet. Cleared on the next aim or discard.
     var formRefusal: String?
+    /// The form being aimed again after a refusal: the next hit replaces only the position, so
+    /// "What you typed is kept" is true.
+    @ObservationIgnored private var reaimingSheet: Sheet?
     #if DEBUG
     /// Set by the AR view so the device self test can check markers, projections, and taps
     /// through the real view.
@@ -395,7 +398,31 @@ final class AnnotateModel {
         markerRevision += 1
     }
 
+    /// "Aim Again" in a form whose save was refused: close the form, keep what was typed, and
+    /// take a new position with the same tool.
+    func aimAgain() {
+        let form = sheet
+        switch form {
+        case .samplerForm: mode = .placingSampler
+        case .hvacForm:
+            guard let type = pendingHVAC?.type else { return }
+            mode = .placingHVAC(type)
+        case .referencePointForm: mode = .placingReferencePoint
+        case .photoForm, .editSampler, .editHVAC, .hvacCandidates, nil: return
+        }
+        reaimingSheet = form
+        formRefusal = nil
+        sheet = nil
+    }
+
     func cancelMode() {
+        if let form = reaimingSheet {
+            // Back to the form that was being aimed again; what was typed is still there.
+            reaimingSheet = nil
+            mode = .idle
+            sheet = form
+            return
+        }
         if case .measuringVentSize = mode {
             // Back to the vent form, whose values are kept.
             mode = .idle
@@ -475,7 +502,7 @@ final class AnnotateModel {
         // The sampled flag and the live frame: a hit taken just after the frame became
         // unverified is refused here, not only at Save.
         guard canPlace, frameSource.positionToken(for: roomID) != nil else {
-            message = placementStatusMessage ?? FrameStoreRule.cannotPlaceNowMessage
+            message = placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage
             return
         }
         let result = normalizedImagePoint.map { raycaster.raycast(normalizedImagePoint: $0) }
@@ -483,7 +510,7 @@ final class AnnotateModel {
         switch result {
         case .failure(let error):
             // Spec §138: say so and store nothing.
-            message = error == .trackingTooPoor ? (placementStatusMessage ?? FrameStoreRule.cannotPlaceNowMessage) : error.errorDescription
+            message = error == .trackingTooPoor ? (placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage) : error.errorDescription
         case .success(let hit):
             handle(hit)
         }
@@ -497,7 +524,9 @@ final class AnnotateModel {
         case .placingSampler:
             aimToken = token
             formRefusal = nil
-            pendingSampler = PendingSampler(hit: hit)
+            let kept = reaimingSheet == .samplerForm ? pendingSampler?.values : nil
+            pendingSampler = PendingSampler(hit: hit, values: kept ?? SamplerFormValues.newPlacement())
+            reaimingSheet = nil
             mode = .idle
             sheet = .samplerForm
         case .placingHVAC(let type):
@@ -507,15 +536,24 @@ final class AnnotateModel {
             }
             aimToken = token
             formRefusal = nil
-            pendingHVAC = PendingHVAC(type: type, placement: placement, trackingQuality: hit.trackingQuality, dischargePattern: .unknown)
+            var vent = PendingHVAC(type: type, placement: placement, trackingQuality: hit.trackingQuality, dischargePattern: .unknown)
+            if reaimingSheet == .hvacForm, let kept = pendingHVAC {
+                // A new center means a new plane: the size is measured again, the typed details stay.
+                vent.dischargePattern = kept.dischargePattern
+                vent.notes = kept.notes
+            }
+            reaimingSheet = nil
+            pendingHVAC = vent
             mode = .idle
             sheet = .hvacForm
         case .measuringVentSize(var corners):
             // Every corner must be in the same verified frame as the vent's center.
             if let refusal = frameSource.mayStore(positionTakenAt: aimToken, roomID: roomID) {
-                message = refusal
-                pendingHVAC = nil
+                // Back to the vent form with the reason and Aim Again; the typed details stay.
+                pendingHVAC?.rectangle = nil
                 mode = .idle
+                formRefusal = refusal
+                sheet = .hvacForm
                 break
             }
             addVentCorner(hit.position, to: &corners)
@@ -533,7 +571,9 @@ final class AnnotateModel {
         case .placingReferencePoint:
             aimToken = token
             formRefusal = nil
-            pendingReferencePoint = PendingReferencePoint(hit: hit)
+            let kept = reaimingSheet == .referencePointForm ? pendingReferencePoint?.label : nil
+            pendingReferencePoint = PendingReferencePoint(hit: hit, label: kept ?? "")
+            reaimingSheet = nil
             mode = .idle
             sheet = .referencePointForm
         case .moving(let id):
@@ -583,6 +623,7 @@ final class AnnotateModel {
 
     func discardPending() {
         formRefusal = nil
+        reaimingSheet = nil
         aimToken = nil
         pendingSampler = nil
         pendingHVAC = nil
@@ -618,7 +659,7 @@ final class AnnotateModel {
     }
 
     /// The photo form for an encoded photo. Also used by the form harness with a fake image.
-    func presentPhoto(_ photo: EncodedPhoto, pose: SpatialTransform?, token: Int?) {
+    func presentPhoto(_ photo: EncodedPhoto, pose: SpatialTransform?, token: FrameGenerationToken?) {
         formRefusal = nil
         pendingPhoto = PendingPhoto(photo: photo, cameraTransform: pose, token: token)
         sheet = .photoForm
@@ -668,7 +709,7 @@ final class AnnotateModel {
     /// then and placing is allowed in this room right now (`frameSource.mayStore`). Otherwise
     /// nothing is stored and the reason is shown, inside the form when one is open.
     @discardableResult
-    func performPlacementSave(token: Int?, feedback: AnnotateSaveFeedback.Item? = nil, _ body: @escaping () async throws -> Void) async -> Bool {
+    func performPlacementSave(token: FrameGenerationToken?, feedback: AnnotateSaveFeedback.Item? = nil, _ body: @escaping () async throws -> Void) async -> Bool {
         if let refusal = placementRefusal(token: token) {
             if sheet != nil {
                 formRefusal = refusal
@@ -683,11 +724,11 @@ final class AnnotateModel {
         return await performSave(what: "annotations", feedback: feedback, body)
     }
 
-    private func placementRefusal(token: Int?) -> String? {
-        guard isRoomActive else { return FrameStoreRule.notVerifiedMessage }
+    private func placementRefusal(token: FrameGenerationToken?) -> String? {
+        guard isRoomActive else { return PendingPositionRule.message(for: .otherRoom) }
         if let refusal = frameSource.mayStore(positionTakenAt: token, roomID: roomID) { return refusal }
         guard frameSource.isPlacementAllowed(for: roomID) else {
-            return (placementStatusMessage ?? FrameStoreRule.cannotPlaceNowMessage) + "\n\nNothing was saved."
+            return (placementStatusMessage ?? AnnotateMarkingTexts.cannotPlaceNowMessage) + "\n\nNothing was saved."
         }
         return nil
     }

@@ -385,19 +385,39 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(count("hvacSized"), before + 1)
     }
 
-    /// Verified, lost, verified again between two corners: the corners may be in different frames.
+    /// Verified, lost, verified again between two corners: the corners may be in different
+    /// frames. The vent form comes back with the reason, and what was typed is kept.
     func testVentCornerRefusedAfterTheFrameWasLostInBetween() {
         open("harness.hvacForm", field: "annotate.hvac.notes")
+        type("keep me", into: "annotate.hvac.notes")
         app.buttons["Measure Size"].tap()
         XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
         element("annotate.place").tap()
         element("harness.frameUnverified").tap()
         element("harness.frameVerified").tap()
+        waitFor("markersShown", "true")
         element("annotate.place").tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "no refusal after the frame changed")
-        app.alerts.buttons["OK"].tap()
-        XCTAssertEqual(readout()["mode"], "idle")
-        XCTAssertEqual(readout()["sheet"], "none")
+        XCTAssertTrue(element("annotate.form.refusal").waitForExistence(timeout: 5), "no refusal after the frame changed")
+        XCTAssertTrue(element("annotate.form.refusal").label.contains("What you typed is kept."))
+        XCTAssertTrue(((element("annotate.hvac.notes").value as? String) ?? "").contains("keep me"))
+    }
+
+    /// After a refusal, Aim Again takes a new position and keeps what was typed; Save then writes.
+    func testAimAgainKeepsWhatWasTypedAndSaves() {
+        let before = count("samplers")
+        open("harness.samplerForm", field: "annotate.sampler.samplerID")
+        type("AIM-1", into: "annotate.sampler.samplerID")
+        assertRefusedInForm(field: "annotate.sampler.samplerID", save: "annotate.sampler.save", countKey: "samplers", before: before, typed: "AIM-1")
+        element("harness.frameVerified").tap()
+        waitFor("markersShown", "true")
+        element("annotate.form.aimAgain").tap()
+        XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
+        element("annotate.place").tap()
+        XCTAssertTrue(element("annotate.sampler.samplerID").waitForExistence(timeout: 10))
+        XCTAssertTrue(((element("annotate.sampler.samplerID").value as? String) ?? "").contains("AIM-1"), "typed ID lost")
+        element("annotate.sampler.save").tap()
+        waitForSheetGone("annotate.sampler.samplerID")
+        XCTAssertEqual(count("samplers"), before + 1)
     }
 
     private func measureTwoPoints() {

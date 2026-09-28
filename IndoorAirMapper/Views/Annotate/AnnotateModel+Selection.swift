@@ -99,7 +99,7 @@ extension AnnotateModel {
         }
     }
 
-    func relocate(id: UUID, to hit: RaycastHit, token: Int?) async {
+    func relocate(id: UUID, to hit: RaycastHit, token: FrameGenerationToken?) async {
         if let sampler = annotations.samplers.first(where: { $0.id == id }) {
             await performPlacementSave(token: token, feedback: .changes(name: name(of: .sampler(sampler)))) {
                 try await self.editor.relocateSampler(id: id, to: hit.transform, surfaceNormal: hit.normal, trackingQuality: hit.trackingQuality, now: Date())

@@ -9,7 +9,7 @@ struct SamplerPlacementForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                FormRefusalSection(text: model.formRefusal)
+                FormRefusalSection(text: model.formRefusal, onAimAgain: model.aimAgain)
                 if let current = model.pendingSampler {
                     let binding = Binding.pending($model.pendingSampler, current: current)
                     SamplerFieldsSection(
@@ -62,7 +62,7 @@ struct HVACPlacementForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                FormRefusalSection(text: model.formRefusal)
+                FormRefusalSection(text: model.formRefusal, onAimAgain: model.aimAgain)
                 if let current = model.pendingHVAC {
                     let binding = Binding.pending($model.pendingHVAC, current: current)
                     let pending = binding.wrappedValue
@@ -135,7 +135,7 @@ struct ReferencePointForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                FormRefusalSection(text: model.formRefusal)
+                FormRefusalSection(text: model.formRefusal, onAimAgain: model.aimAgain)
                 if let current = model.pendingReferencePoint {
                     let binding = Binding.pending($model.pendingReferencePoint, current: current)
                     Section {
@@ -179,7 +179,7 @@ struct PhotoForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                FormRefusalSection(text: model.formRefusal)
+                FormRefusalSection(text: model.formRefusal, onAimAgain: model.aimAgain)
                 if let current = model.pendingPhoto {
                     let binding = Binding.pending($model.pendingPhoto, current: current)
                     Section {
@@ -229,7 +229,7 @@ private struct PlacementQualitySection: View {
     var body: some View {
         if trackingQuality != .normal {
             Section {
-                Text(FrameStoreRule.uncertainPositionNote)
+                Text(AnnotateMarkingTexts.uncertainPositionNote)
                     .foregroundStyle(.orange)
             }
         }
@@ -241,6 +241,7 @@ private struct PlacementQualitySection: View {
 /// presents this sheet. What was typed stays, and Save stays available.
 private struct FormRefusalSection: View {
     let text: String?
+    let onAimAgain: () -> Void
 
     var body: some View {
         if let text {
@@ -248,6 +249,8 @@ private struct FormRefusalSection: View {
                 Text(text)
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("annotate.form.refusal")
+                Button(AnnotateMarkingTexts.aimAgainTitle, action: onAimAgain)
+                    .accessibilityIdentifier("annotate.form.aimAgain")
             }
         }
     }
