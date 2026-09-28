@@ -172,6 +172,8 @@ final class OpeningStateLogTests: XCTestCase {
         } catch {}
     }
 
+    /// A write the disk refuses (a read-only folder). A write cut off by the app being killed is covered by
+    /// FileStore's temporary file and rename, which every save of the log goes through.
     func testAFailedWriteKeepsThePreviousLogOnDiskAndInTheEditor() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("opening-log-\(UUID().uuidString)")
         defer {
@@ -198,5 +200,29 @@ final class OpeningStateLogTests: XCTestCase {
         XCTAssertEqual(current.entries, [first])
         let onDisk = try await store.loadOpeningStateLog(projectID: project.id, roomID: room.id)
         XCTAssertEqual(onDisk.entries, [first])
+    }
+}
+
+/// Two screens of the same room each have their own editor. Every write reads the stored log first
+/// and the store refuses a write that would drop entries, so both screens' entries are kept.
+final class OpeningStateTwoEditorsTests: XCTestCase {
+    func testTwoEditorsOfOneRoomKeepEachOthersEntries() async throws {
+        let start = OpeningTestRooms.start
+        let store = InMemoryProjectStore()
+        let project = try await store.createProject(ProjectDraft(name: "P", date: start))
+        let room = try await store.createRoom(projectID: project.id, name: "R")
+        let review = OpeningStateEditor(store: store, projectID: project.id, roomID: room.id)
+        let roomScreen = OpeningStateEditor(store: store, projectID: project.id, roomID: room.id)
+        try await review.load()
+        try await roomScreen.load()
+        func entry(_ value: String, _ minutes: Double) -> OpeningStateLogEntry {
+            .change(target: .surface(OpeningTestRooms.southDoorID), targetName: "Door 1", surfaceKind: .door, from: nil, to: value,
+                    occurredAt: start.addingTimeInterval(minutes * 60), recordedAt: start.addingTimeInterval(minutes * 60), source: .user)
+        }
+        async let first: Void = review.record(entry("open", 1))
+        async let second: Void = roomScreen.record(entry("closed", 2))
+        _ = try await (first, second)
+        let stored = try await store.loadOpeningStateLog(projectID: project.id, roomID: room.id)
+        XCTAssertEqual(Set(stored.entries.compactMap(\.newValue)), ["open", "closed"])
     }
 }

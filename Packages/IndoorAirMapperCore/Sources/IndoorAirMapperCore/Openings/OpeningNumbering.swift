@@ -9,12 +9,6 @@ import simd
 /// do not change when the room turns), counterclockwise seen from above. Rooms that look the same after a
 /// turn (a square room with doors in the same places on each side) are told apart only by the wall ids.
 public enum OpeningNumbering {
-    /// Walls within this many meters of each other count as the same length.
-    static let lengthToleranceMeters: Float = 0.01
-    /// Angles this close below a full turn count as the start, so a door right at the start never
-    /// jumps from first to last by rounding.
-    static let angleToleranceRadians: Float = 1e-3
-
     public static func names(in geometry: RoomGeometry?, annotations: RoomAnnotations) -> [UUID: String] {
         guard let geometry else { return [:] }
         var names: [UUID: String] = [:]
@@ -40,7 +34,7 @@ public enum OpeningNumbering {
             (surface, angle(from: start, to: flat(surface.transform.position) - middle))
         }
         return keyed.sorted { a, b in
-            if abs(a.angle - b.angle) > angleToleranceRadians { return a.angle < b.angle }
+            if abs(a.angle - b.angle) > OpeningConstants.angleToleranceRadians { return a.angle < b.angle }
             return a.surface.id.uuidString < b.surface.id.uuidString
         }.map(\.surface)
     }
@@ -49,7 +43,7 @@ public enum OpeningNumbering {
     /// which is as good as any: a room without walls has nothing to walk along.
     private static func startDirection(walls: [RoomSurface], middle: SIMD2<Float>) -> SIMD2<Float> {
         let longest = walls.max { a, b in
-            if abs(a.dimensions.x - b.dimensions.x) > lengthToleranceMeters { return a.dimensions.x < b.dimensions.x }
+            if abs(a.dimensions.x - b.dimensions.x) > OpeningConstants.lengthToleranceMeters { return a.dimensions.x < b.dimensions.x }
             return a.id.uuidString > b.id.uuidString
         }
         guard let longest, let corner = longest.worldCorners.first else { return SIMD2(1, 0) }
@@ -64,7 +58,7 @@ public enum OpeningNumbering {
         let dot = simd_dot(start, direction)
         var angle = -atan2(cross, dot)
         if angle < 0 { angle += 2 * .pi }
-        if angle > 2 * .pi - angleToleranceRadians { angle = 0 }
+        if angle > 2 * .pi - OpeningConstants.angleToleranceRadians { angle = 0 }
         return angle
     }
 

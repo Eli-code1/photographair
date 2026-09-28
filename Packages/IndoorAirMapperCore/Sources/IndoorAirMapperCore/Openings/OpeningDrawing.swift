@@ -27,14 +27,6 @@ public struct OpeningDrawingPlan: Equatable, Sendable {
 }
 
 public enum OpeningDrawing {
-    public static let openDoorDegrees: Float = 80
-    public static let partlyOpenDoorDegrees: Float = 30
-    /// A tilt-in window: the pane turns about its bottom edge, the top leaning into the room. Easy to
-    /// read from any side and from above, where a sliding pane would look almost closed.
-    public static let openWindowDegrees: Float = 35
-    public static let partlyOpenWindowDegrees: Float = 12
-    /// Two hinge edges closer to their nearest wall corners than this are a tie.
-    static let hingeTieMeters: Float = 0.01
     static let doorParts: Set<String> = ["leaf", "handle"]
     static let paneParts: Set<String> = ["glass", "barVertical", "barHorizontal"]
 
@@ -46,8 +38,8 @@ public enum OpeningDrawing {
         let isWindow = surface.kind == .window
         let degrees: Float = {
             switch state {
-            case .open: return isWindow ? openWindowDegrees : openDoorDegrees
-            case .partiallyOpen: return isWindow ? partlyOpenWindowDegrees : partlyOpenDoorDegrees
+            case .open: return isWindow ? OpeningConstants.openWindowDegrees : OpeningConstants.openDoorDegrees
+            case .partiallyOpen: return isWindow ? OpeningConstants.partlyOpenWindowDegrees : OpeningConstants.partlyOpenDoorDegrees
             case .closed, .doesNotOpen, .unknown: return 0
             }
         }()
@@ -90,7 +82,7 @@ public enum OpeningDrawing {
         }
         let minus = distance(localX: -surface.dimensions.x / 2)
         let plus = distance(localX: surface.dimensions.x / 2)
-        return plus < minus - hingeTieMeters ? 1 : -1
+        return plus < minus - OpeningConstants.hingeTieMeters ? 1 : -1
     }
 
     /// +1 when the surface's local +Z points into the room (toward the middle of the walls).
