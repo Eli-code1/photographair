@@ -11,6 +11,7 @@ struct AnnotateView: View {
     let roomID: UUID
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppRouter.self) private var router
     @State private var model: AnnotateModel?
 
     init(projectID: UUID, roomID: UUID) {
@@ -32,7 +33,7 @@ struct AnnotateView: View {
             if environment.arSessionManager.activeRoomID != roomID {
                 notAvailable
             } else if let model {
-                AnnotateScreen(model: model, session: environment.arSessionManager, onClose: close)
+                AnnotateScreen(model: model, session: environment.arSessionManager, onClose: close, onOpenReview: openReview)
             } else {
                 ProgressView()
             }
@@ -68,12 +69,19 @@ struct AnnotateView: View {
         model?.close()
         dismiss()
     }
+
+    /// Closes annotation and opens the room's 3D review through the app's navigation path.
+    private func openReview() {
+        close()
+        router.path.append(.review(projectID: projectID, roomID: roomID))
+    }
 }
 
 struct AnnotateScreen: View {
     @Bindable var model: AnnotateModel
     let session: ARSessionManager
     let onClose: () -> Void
+    let onOpenReview: () -> Void
     /// False only in the DEBUG form harness: the simulator has no camera for the AR view.
     var showsCamera = true
     @State private var presentedSheet: AnnotateModel.Sheet?
@@ -87,7 +95,8 @@ struct AnnotateScreen: View {
                     markerRevision: model.markerRevision,
                     mode: model.mode,
                     measurement: model.measurement,
-                    sheet: model.sheet
+                    sheet: model.sheet,
+                    showsMarkers: model.framePresentation.showsMarkers
                 )
                 .ignoresSafeArea()
             } else {
@@ -100,11 +109,14 @@ struct AnnotateScreen: View {
 
             VStack(spacing: 12) {
                 HStack(alignment: .top) {
-                    Button("Close", action: onClose)
+                    Button("Done", action: onClose)
                         .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("annotate.close")
+                        .accessibilityIdentifier("annotate.done")
                     Spacer()
-                    AnnotateStatusBanner(model: model)
+                    VStack(spacing: 8) {
+                        AnnotateStatusBanner(model: model, onOpenReview: onOpenReview)
+                        AnnotateSaveStatus(model: model)
+                    }
                     Spacer()
                 }
                 Spacer()

@@ -39,15 +39,55 @@ struct AnnotateFormHarnessGate<Content: View>: View {
     }
 }
 
+/// A frame source the harness controls. It holds the demo room and starts verified.
+@MainActor
+@Observable
+final class HarnessFrameSource: AnnotateFrameSource {
+    enum State: String { case verified, verifying, unverified, gaveUp }
+
+    var state: State = .verified
+    private(set) var prepareCalls = 0
+
+    func holdsRoom(_ roomID: UUID) -> Bool { true }
+    func isFrameVerified(for roomID: UUID) -> Bool { state == .verified }
+    func verifiedCameraTransform(for roomID: UUID) -> simd_float4x4? {
+        state == .verified ? matrix_identity_float4x4 : nil
+    }
+    var frameMessage: String? {
+        state == .verified ? nil : SessionManagerFrameSource.checkingMessage
+    }
+    var offersTryAgainForFrame: Bool { state == .unverified }
+    var isVerifyingFrame: Bool { state == .verifying }
+    var hasGivenUpOnFrame: Bool { state == .gaveUp }
+
+    /// A tap of Try Again verifies the frame, as a successful attempt would.
+    func prepareForPlacing(projectID: UUID, roomID: UUID) async -> String? {
+        prepareCalls += 1
+        if state == .unverified { state = .verified }
+        return frameMessage
+    }
+}
+
 private struct AnnotateFormHarnessView: View {
     @State private var environment = AppEnvironment(projectStore: InMemoryProjectStore(), featureFlags: .defaults, isLiDARSupported: false)
+    @State private var frameSource = HarnessFrameSource()
     @State private var model: AnnotateModel?
+    @State private var events: [String] = []
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let model {
-                AnnotateScreen(model: model, session: environment.arSessionManager, onClose: {}, showsCamera: false)
-                HarnessControls(model: model)
+                AnnotateScreen(
+                    model: model,
+                    session: environment.arSessionManager,
+                    onClose: {
+                        model.close()
+                        events.append("done")
+                    },
+                    onOpenReview: { events.append("openReview") },
+                    showsCamera: false
+                )
+                HarnessControls(model: model, frameSource: frameSource, events: events)
             } else {
                 ProgressView()
             }
@@ -55,7 +95,7 @@ private struct AnnotateFormHarnessView: View {
         .environment(environment)
         .task {
             guard model == nil, let bundle = try? await DemoClassroom.install(into: environment.projectStore) else { return }
-            let created = AnnotateModel(projectID: bundle.project.id, roomID: bundle.room.id, environment: environment)
+            let created = AnnotateModel(projectID: bundle.project.id, roomID: bundle.room.id, environment: environment, frameSource: frameSource)
             created.debugBypassesPlacementCheck = true
             await created.prepare()
             model = created
@@ -65,6 +105,8 @@ private struct AnnotateFormHarnessView: View {
 
 private struct HarnessControls: View {
     let model: AnnotateModel
+    let frameSource: HarnessFrameSource
+    let events: [String]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -84,7 +126,8 @@ private struct HarnessControls: View {
                 model.sheet = .referencePointForm
             }
             button("harness.photoForm", "Photo Form") {
-                model.pendingPhoto = AnnotateModel.PendingPhoto(photo: EncodedPhoto(data: Data("harness photo".utf8), fileExtension: "jpg"), cameraTransform: nil)
+                // The pose goes through the same decision as a real photo.
+                model.pendingPhoto = AnnotateModel.PendingPhoto(photo: EncodedPhoto(data: Data("harness photo".utf8), fileExtension: "jpg"), cameraTransform: model.cameraPoseForPhoto())
                 model.sheet = .photoForm
             }
             button("harness.editSampler", "Edit Sampler") {
@@ -100,7 +143,20 @@ private struct HarnessControls: View {
             }
             button("harness.hvacTypes", "HVAC Types") { model.isChoosingHVACType = true }
             button("harness.candidates", "Candidates") { model.choose(.hvacCandidates) }
-            button("harness.lostFrame", "Lost Frame") { model.debugWorldFrameLost = true }
+            HStack {
+                button("harness.frameVerified", "Verified") { frameSource.state = .verified }
+                button("harness.frameVerifying", "Verifying") { frameSource.state = .verifying }
+                button("harness.frameUnverified", "Unverified") { frameSource.state = .unverified }
+                button("harness.frameGaveUp", "Gave Up") { frameSource.state = .gaveUp }
+            }
+            button("harness.saveSamplerNow", "Save Sampler") {
+                guard let hit = AnnotateFormHarness.fakeHit() else { return }
+                var pending = AnnotateModel.PendingSampler(hit: hit)
+                pending.values.samplerID = "A-01"
+                pending.values.samplerType = "Apollo"
+                model.pendingSampler = pending
+                Task { _ = await model.saveSampler() }
+            }
             button("harness.alert", "Alert") { model.message = "Harness message" }
             Text(readout)
                 .font(.caption.monospaced())
@@ -116,7 +172,11 @@ private struct HarnessControls: View {
         return "samplers=\(annotations.samplers.count) hvac=\(annotations.hvac.count) referencePoints=\(annotations.referencePoints.count) "
             + "photos=\(annotations.photos.count) sheet=\(model.sheet?.rawValue ?? "none") mode=\(model.mode == .idle ? "idle" : "busy") "
             + "samplerIDs=\(annotations.samplers.map(\.samplerID).joined(separator: "|")) "
-            + "notes=\(annotations.samplers.compactMap(\.notes).joined(separator: "|"))|\(annotations.hvac.compactMap(\.notes).joined(separator: "|"))"
+            + "notes=\(annotations.samplers.compactMap(\.notes).joined(separator: "|"))|\(annotations.hvac.compactMap(\.notes).joined(separator: "|")) "
+            + "markersShown=\(model.showsMarkers) samplerTool=\(AnnotateToolbarPolicy.isEnabled(.sampler, state: model.toolbarState)) "
+            + "prepareCalls=\(frameSource.prepareCalls) closeActions=\(model.debugCloseActions?.joined(separator: "|") ?? "notClosed") "
+            + "sessionPaused=\(model.debugCloseActions?.contains { $0.lowercased().contains("pause") } ?? false) "
+            + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.joined(separator: "|"))"
     }
 
     private func button(_ identifier: String, _ title: String, action: @escaping () -> Void) -> some View {

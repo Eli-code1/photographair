@@ -14,6 +14,9 @@ struct AnnotateARView: UIViewRepresentable {
     let mode: AnnotateModel.Mode
     let measurement: MeasurementSession
     let sheet: AnnotateModel.Sheet?
+    /// False while the frame is not verified: no marker is drawn then, because markers in the
+    /// wrong place look right and are not.
+    let showsMarkers: Bool
 
     func makeCoordinator() -> Coordinator {
         Coordinator(model: model)
@@ -36,6 +39,7 @@ struct AnnotateARView: UIViewRepresentable {
 
     func updateUIView(_ arView: ARView, context: Context) {
         context.coordinator.model = model
+        context.coordinator.setMarkersShown(showsMarkers)
         context.coordinator.syncMarkers()
     }
 
@@ -143,6 +147,14 @@ struct AnnotateARView: UIViewRepresentable {
             updateSubscription?.cancel()
             updateSubscription = nil
             arView?.scene.removeAnchor(markerAnchor)
+        }
+
+        /// Hides every marker and preview while the frame is not verified, and rebuilds them from
+        /// the stored transforms when it is verified again.
+        func setMarkersShown(_ shown: Bool) {
+            guard markerAnchor.isEnabled != shown else { return }
+            markerAnchor.isEnabled = shown
+            if shown { renderedRevision = -1 }
         }
 
         func syncMarkers() {

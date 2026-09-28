@@ -31,7 +31,7 @@ extension AnnotateModel {
         let radians = Float(steps) * AnnotateConstants.rotationStepRadians
         switch selected {
         case .sampler(let sampler):
-            await performSave(what: "annotations") {
+            await performSave(what: "annotations", feedback: .changes(name: name(of: .sampler(sampler)))) {
                 try await self.editor.moveSampler(
                     id: sampler.id,
                     to: AnnotationRotation.rotatedSampler(sampler.transform, surfaceNormal: sampler.surfaceNormal?.simd, radians: radians),
@@ -43,7 +43,7 @@ extension AnnotateModel {
         case .hvac(let hvac):
             // A vent without a measured normal has no measured orientation to turn.
             guard let rotated = AnnotationRotation.rotatedVent(hvac.transform, surfaceNormal: hvac.surfaceNormal?.simd, radians: radians) else { return }
-            await performSave(what: "annotations") {
+            await performSave(what: "annotations", feedback: .changes(name: name(of: .hvac(hvac)))) {
                 try await self.editor.moveHVAC(
                     id: hvac.id,
                     to: rotated,
@@ -75,7 +75,7 @@ extension AnnotateModel {
 
     func deleteSelected() async {
         guard let selected else { return }
-        let deleted = await performSave(what: "annotations") {
+        let deleted = await performSave(what: "annotations", feedback: .deletion(name: name(of: selected))) {
             switch selected {
             case .sampler(let item): try await self.editor.deleteSampler(id: item.id)
             case .hvac(let item): try await self.editor.deleteHVAC(id: item.id)
@@ -87,20 +87,21 @@ extension AnnotateModel {
     }
 
     func saveSamplerEdit(id: UUID, values: SamplerFormValues, originalValues: SamplerFormValues, position: ReviewPositionForm) async -> Bool {
-        await performSave(what: "annotations") {
+        let name = AnnotateSaveFeedback.samplerName(samplerID: values.samplerID.trimmingCharacters(in: .whitespacesAndNewlines), samplerType: values.samplerType)
+        return await performSave(what: "annotations", feedback: .changes(name: name)) {
             try await self.editor.applySamplerEdit(id: id, values: values, originalValues: originalValues, position: position, now: Date())
         }
     }
 
     func saveHVACEdit(id: UUID, form: ReviewHVACForm, position: ReviewPositionForm) async -> Bool {
-        await performSave(what: "annotations") {
+        await performSave(what: "annotations", feedback: .changes(name: AnnotateSaveFeedback.ventName(form.type))) {
             try await self.editor.applyHVACEdit(id: id, form: form, position: position, now: Date())
         }
     }
 
     func relocate(id: UUID, to hit: RaycastHit) async {
-        if annotations.samplers.contains(where: { $0.id == id }) {
-            await performPlacementSave {
+        if let sampler = annotations.samplers.first(where: { $0.id == id }) {
+            await performPlacementSave(feedback: .changes(name: name(of: .sampler(sampler)))) {
                 try await self.editor.relocateSampler(id: id, to: hit.transform, surfaceNormal: hit.normal, trackingQuality: hit.trackingQuality, now: Date())
             }
         } else if let hvac = annotations.hvac.first(where: { $0.id == id }) {
@@ -109,7 +110,7 @@ extension AnnotateModel {
                 message = PlacementError.invalidTransform.errorDescription
                 return
             }
-            let saved = await performPlacementSave {
+            let saved = await performPlacementSave(feedback: .changes(name: name(of: .hvac(hvac)))) {
                 try await self.editor.relocateHVAC(
                     id: id, to: relocation.transform, surfaceNormal: relocation.surfaceNormal,
                     trackingQuality: hit.trackingQuality, clearsSize: relocation.clearsSize, now: Date()

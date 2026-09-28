@@ -149,14 +149,22 @@ struct AnnotateSelectionPanel: View {
 /// Everything that stops or limits placing, with the session manager's own texts.
 struct AnnotateStatusBanner: View {
     let model: AnnotateModel
+    /// "Open 3D Review" once the session has given up on the frame: placing on the room model in
+    /// the review is the way to continue.
+    let onOpenReview: () -> Void
 
     var body: some View {
-        if let text = model.placementStatusMessage {
+        let presentation = model.framePresentation
+        if let text = model.placementStatusMessage ?? (presentation.showsOpenReview ? AnnotateFramePresentation.useReviewNote : nil) {
             VStack(spacing: 10) {
+                if presentation.showsProgress {
+                    ProgressView()
+                        .accessibilityIdentifier("annotate.frameProgress")
+                }
                 Text(text)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("annotate.status")
-                if model.sessionManager.placementBlockMessage != nil, let title = model.continueChoiceTitle {
+                if model.frameVerifiedNow, model.sessionManager.placementBlockMessage != nil, let title = model.continueChoiceTitle {
                     Button(title) { Task { await model.continueDespiteAlignment() } }
                         .buttonStyle(.borderedProminent)
                 }
@@ -164,6 +172,11 @@ struct AnnotateStatusBanner: View {
                     Button("Try Again") { Task { await model.retryWorldFrame() } }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("annotate.retryWorldFrame")
+                }
+                if presentation.showsOpenReview {
+                    Button(AnnotateFramePresentation.openReviewTitle, action: onOpenReview)
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("annotate.openReview")
                 }
             }
             .padding(14)
@@ -181,5 +194,35 @@ struct AnnotateReticle: View {
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.8), radius: 2)
             .accessibilityHidden(true)
+    }
+}
+
+/// Makes saving obvious: the confirmation after each save, the autosave note, and what the room has.
+struct AnnotateSaveStatus: View {
+    let model: AnnotateModel
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if let confirmation = model.savedConfirmation {
+                Label(confirmation, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.green.opacity(0.85), in: Capsule())
+                    .foregroundStyle(.white)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .accessibilityIdentifier("annotate.savedConfirmation")
+            }
+            Text(AnnotateSaveFeedback.autosaveNote)
+                .font(.footnote)
+                .accessibilityIdentifier("annotate.autosaveNote")
+            Text(model.countsText)
+                .font(.footnote.monospacedDigit())
+                .accessibilityIdentifier("annotate.counts")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .animation(.easeInOut(duration: 0.2), value: model.savedConfirmation)
     }
 }
