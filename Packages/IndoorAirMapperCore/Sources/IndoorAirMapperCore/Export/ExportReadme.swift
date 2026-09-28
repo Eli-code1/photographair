@@ -85,6 +85,9 @@ enum ExportReadme {
                                   that the app kept when the vent was confirmed. The path is
                                   relative to the room folder, for example photos/001.heic. It is
                                   null when no picture was kept.
+                                  areaSquareMeters is the width times the height of the vent as
+                                  recorded, computed by the app. It is absent when a side is not
+                                  known.
                                   openings lists the doors and windows the user named or drew
                                   another way (see DOOR AND WINDOW STATES).
               samplers.csv        One row per sampler: room_id, sampler_id, sampler_type, x_m, y_m,

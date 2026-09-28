@@ -174,7 +174,9 @@ The app asks the user to mark the sampler at its air intake. The export names th
 
 Always present: `id`, `type`, `position`, `transform`, `dischargePattern`, `detectionMethod`, `detectionConfidence`, `userConfirmed`, `referencePhotoPath`, `typeSuggestion`, `createdAt`, `updatedAt`, `provenance`.
 
-Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters` (width times height, when both are there), `surfaceNormal`, `direction`, `notes`.
+Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfaceNormal`, `direction`, `notes`.
+
+`areaSquareMeters` is the width times the height of the vent as recorded, computed by the app. It is absent when a side is not known.
 
 | Key | Values and meaning |
 |---|---|

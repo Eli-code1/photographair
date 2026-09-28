@@ -99,4 +99,10 @@ final class ExportReadmeTextTests: XCTestCase {
         XCTAssertTrue(flowed.contains("the user's choice for the drawing. They are not a measurement."))
         XCTAssertTrue(flowed.contains("annotations.json lists under openings"))
     }
+
+    func testSaysWhereTheAreaOfAVentComesFrom() {
+        let flowed = readme.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(flowed.contains("areaSquareMeters is the width times the height of the vent as recorded, computed by the app"), flowed)
+        XCTAssertTrue(flowed.contains("absent when a side is not known"))
+    }
 }
