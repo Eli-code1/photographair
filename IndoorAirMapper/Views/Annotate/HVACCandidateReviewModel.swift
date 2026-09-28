@@ -32,6 +32,18 @@ final class HVACCandidateReviewModel {
     /// Bumped whenever the list changes, so a 3D view rebuilds its candidate markers.
     private(set) var revision = 0
 
+    // MARK: - Task 19 additions (vent type suggestion)
+    /// What the confirm sheet shows for one candidate. Kept here, outside the sheet's content, so
+    /// the sheet only reads plain values it is handed.
+    struct SuggestionState: Equatable {
+        var features: VentFeatureSummary?
+        var suggestion: VentTypeSuggestion?
+        var isLoading: Bool
+    }
+    private(set) var suggestionStates: [UUID: SuggestionState] = [:]
+    @ObservationIgnored private let suggestions: VentTypeSuggestionService
+    // MARK: - End Task 19 additions
+
     @ObservationIgnored private var spatialContext = RoomSpatialContext()
     /// Numbers stay with their candidate while the screen is open (Task 18).
     @ObservationIgnored private var numbering = HVACCandidateNumbering()
@@ -57,6 +69,7 @@ final class HVACCandidateReviewModel {
         pipeline = environment.hvacPipeline
         diagnostics = environment.diagnostics
         annotations = RoomAnnotations(roomID: roomID)
+        suggestions = environment.ventTypeSuggestions
         self.editor = editor ?? AnnotationEditor(store: environment.projectStore, projectID: projectID, roomID: roomID)
         gate = ScanAlignmentGate(
             store: environment.projectStore,
@@ -94,8 +107,34 @@ final class HVACCandidateReviewModel {
         }
     }
 
-    /// Returns true when the HVAC feature was saved.
-    func confirm(_ row: HVACCandidateRow, type: HVACType, dischargePattern: DischargePattern) async -> Bool {
+    func suggestionState(for candidateID: UUID) -> SuggestionState {
+        suggestionStates[candidateID] ?? SuggestionState(features: nil, suggestion: nil, isLoading: false)
+    }
+
+    /// Called when the confirm sheet opens. Measured features come from the candidate and the
+    /// room; image features from the candidate's saved picture, cropped to the rectangle. The
+    /// service caches per candidate, so reopening the sheet does not ask again. Never blocks
+    /// choosing or saving: the sheet works the same while this runs.
+    func loadSuggestion(for row: HVACCandidateRow) async {
+        if let existing = suggestionStates[row.id], existing.isLoading || existing.suggestion != nil { return }
+        suggestionStates[row.id] = SuggestionState(features: nil, suggestion: nil, isLoading: true)
+        let image: VentImageFeatures
+        if let picture = pictures[row.id] {
+            image = await VentImageFeatureExtractor.features(fromJPEG: picture.jpegData, normalizedCorners: picture.corners, displayRotationDegrees: picture.rotationDegrees)
+        } else {
+            image = .empty
+        }
+        let features = VentFeatureSummary(
+            candidate: row.candidate, score: row.score, context: spatialContext,
+            savedVents: annotations.hvac, imageLabels: image.labels, recognizedText: image.recognizedText
+        )
+        let suggestion = await suggestions.suggestion(for: row.id, features: features)
+        suggestionStates[row.id] = SuggestionState(features: features, suggestion: suggestion, isLoading: false)
+    }
+
+    /// Returns true when the HVAC feature was saved. `shownSuggestion` is the suggestion that was
+    /// on screen when Save was tapped; it is recorded with the type the person saved.
+    func confirm(_ row: HVACCandidateRow, type: HVACType, dischargePattern: DischargePattern, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
         guard !confirmIsBlocked, savingCandidateID == nil else { return false }
         if let refusal = confirmGate?() {
             errorMessage = refusal
@@ -118,6 +157,7 @@ final class HVACCandidateReviewModel {
                 dischargePattern: HVACCandidateText.dischargePattern(for: type, chosen: dischargePattern),
                 // The picture stays with the vent as its reference picture (a room photo, category hvac).
                 referencePhoto: pictures[row.id].map { HVACReferencePhoto(data: $0.jpegData, fileExtension: "jpg") },
+                typeSuggestion: shownSuggestion.map { VentTypeSuggestionRecord(suggestion: $0, chosenType: type, suggestedAt: now) },
                 now: now
             )
             diagnostics.recordSave(succeeded: true, what: "HVAC feature")
@@ -132,8 +172,10 @@ final class HVACCandidateReviewModel {
         return true
     }
 
-    func reject(_ row: HVACCandidateRow) async {
-        guard savingCandidateID == nil else { return }
+    /// Returns true when the rejection was saved.
+    @discardableResult
+    func reject(_ row: HVACCandidateRow) async -> Bool {
+        guard savingCandidateID == nil else { return false }
         savingCandidateID = row.id
         defer { savingCandidateID = nil }
         let now = Date()
@@ -144,10 +186,11 @@ final class HVACCandidateReviewModel {
             AppLog.hvac.error("Rejecting an HVAC candidate failed: \(String(describing: error), privacy: .public)")
             diagnostics.recordSave(succeeded: false, what: "rejected HVAC candidate")
             errorMessage = HVACCandidateText.saveFailedMessage
-            return
+            return false
         }
         await pipeline.resolve(row, as: .rejected, projectID: projectID, roomID: roomID, at: now)
         await removeFromList(row.id)
+        return true
     }
 
     /// Only the resolved candidate changes, so the list is rebuilt without it instead of read again.
@@ -156,6 +199,7 @@ final class HVACCandidateReviewModel {
         annotations = await editor.current
         list = HVACCandidateListBuilder.build(candidates: remaining, context: spatialContext, annotations: annotations, numbering: &numbering)
         pictures[candidateID] = nil
+        suggestionStates[candidateID] = nil
         revision += 1
     }
 

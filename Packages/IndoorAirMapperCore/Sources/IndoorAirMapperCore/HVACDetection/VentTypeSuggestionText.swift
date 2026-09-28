@@ -8,6 +8,8 @@ public enum VentSuggestionText {
     public static let settingsFooter = "Suggestions are made on this iPad. Photos of the room never leave the device."
     public static let statusRowTitle = "Vent type suggestions"
     public static let mayNotBeVent = "This may not be a vent."
+    /// Offered inside the confirm sheet next to Save when the suggestion says it may not be a vent.
+    public static let rejectCandidate = "Reject, this is not a vent"
     public static let loading = "Working out a suggestion..."
     public static let noReasonGiven = "No reason was given."
     public static let diagnosticsTitle = "Vent suggestion test"

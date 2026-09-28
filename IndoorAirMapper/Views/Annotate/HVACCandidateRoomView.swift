@@ -65,15 +65,31 @@ struct HVACCandidateRoomView: View {
                 HVACCandidatePictureSheet(picture: picture)
             }
             .sheet(item: $confirmTarget) { target in
-                HVACCandidateConfirmSheet(row: target.row, isSaving: target.review.savingCandidateID != nil, errorMessage: target.review.errorMessage) { type, pattern in
-                    target.review.errorMessage = nil
-                    Task {
-                        if await target.review.confirm(target.row, type: type, dischargePattern: pattern) {
-                            confirmTarget = nil
-                            model.didResolveHighlighted()
+                HVACCandidateConfirmSheet(
+                    row: target.row,
+                    isSaving: target.review.savingCandidateID != nil,
+                    errorMessage: target.review.errorMessage,
+                    suggestionState: target.review.suggestionState(for: target.row.id),
+                    onSave: { type, pattern, shown in
+                        target.review.errorMessage = nil
+                        Task {
+                            if await target.review.confirm(target.row, type: type, dischargePattern: pattern, shownSuggestion: shown) {
+                                confirmTarget = nil
+                                model.didResolveHighlighted()
+                            }
+                        }
+                    },
+                    onReject: {
+                        target.review.errorMessage = nil
+                        Task {
+                            if await target.review.reject(target.row) {
+                                confirmTarget = nil
+                                model.didResolveHighlighted()
+                            }
                         }
                     }
-                }
+                )
+                .task(id: target.row.id) { await target.review.loadSuggestion(for: target.row) }
             }
         }
     }

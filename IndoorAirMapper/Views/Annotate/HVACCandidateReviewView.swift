@@ -57,14 +57,29 @@ struct HVACCandidateReviewView: View {
             // Every sheet reads only the item it was given, never optional state of this view,
             // which can be cleared while the sheet is still on screen (lesson of 2026-09-27).
             .sheet(item: $confirmTarget, onDismiss: { model?.errorMessage = nil }) { target in
-                HVACCandidateConfirmSheet(row: target.row, isSaving: target.review.savingCandidateID != nil, errorMessage: target.review.errorMessage) { type, pattern in
-                    target.review.errorMessage = nil
-                    Task {
-                        if await target.review.confirm(target.row, type: type, dischargePattern: pattern) {
-                            confirmTarget = nil
+                HVACCandidateConfirmSheet(
+                    row: target.row,
+                    isSaving: target.review.savingCandidateID != nil,
+                    errorMessage: target.review.errorMessage,
+                    suggestionState: target.review.suggestionState(for: target.row.id),
+                    onSave: { type, pattern, shown in
+                        target.review.errorMessage = nil
+                        Task {
+                            if await target.review.confirm(target.row, type: type, dischargePattern: pattern, shownSuggestion: shown) {
+                                confirmTarget = nil
+                            }
+                        }
+                    },
+                    onReject: {
+                        target.review.errorMessage = nil
+                        Task {
+                            if await target.review.reject(target.row) {
+                                confirmTarget = nil
+                            }
                         }
                     }
-                }
+                )
+                .task(id: target.row.id) { await target.review.loadSuggestion(for: target.row) }
             }
             .sheet(item: $enlargedPicture) { picture in
                 HVACCandidatePictureSheet(picture: picture)
