@@ -6,7 +6,8 @@ enum PlacementAnswerSanitizer {
     struct Sanitized: Equatable, Sendable {
         struct Choice: Equatable, Sendable {
             let candidateID: String
-            let reason: String
+            /// Nil when nothing usable was left: the spot is still the model's choice, shown with its measured facts.
+            let reason: String?
         }
 
         let choices: [Choice]
@@ -23,7 +24,8 @@ enum PlacementAnswerSanitizer {
 
     /// The sanitized answer and a plain sentence for everything that was removed, for the diagnostics screen.
     /// Rules: an id must name a listed candidate (case and spaces ignored), a repeated id counts once, at most three
-    /// are kept in the model's order, and a choice left with no reason is dropped. A sentence is dropped when it has
+    /// are kept in the model's order. A choice whose reason is removed keeps its spot without a reason, and a reason
+    /// that repeats an earlier choice's reason word for word is removed. The content of a reason is never judged. A sentence is dropped when it has
     /// a number that is not a fact of that choice: its own candidate's facts or a room-level fact. Another
     /// candidate's number does not count, so a real number cannot be moved onto the wrong spot. The overall sentence
     /// may use room-level numbers and the numbers of the chosen candidates.
@@ -53,9 +55,10 @@ enum PlacementAnswerSanitizer {
                 continue
             }
             let allowed = roomNumbers + (candidateNumbers[id] ?? [])
-            guard let reason = clean(choice.reason, factNumbers: allowed, owner: "the reason for \(id)", removals: &removals) else {
-                removals.append("\(id) was dropped because no reason was left.")
-                continue
+            var reason = clean(choice.reason, factNumbers: allowed, owner: "the reason for \(id)", removals: &removals)
+            if let text = reason, let earlier = choices.first(where: { $0.reason == text }) {
+                removals.append("The reason for \(id) was the same as for \(earlier.candidateID) and was removed.")
+                reason = nil
             }
             choices.append(Sanitized.Choice(candidateID: id, reason: reason))
         }

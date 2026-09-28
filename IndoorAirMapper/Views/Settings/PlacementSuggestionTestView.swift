@@ -109,7 +109,7 @@ struct PlacementSuggestionTestView: View {
             ForEach(result.suggestions) { suggestion in
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(suggestion.rankLabel): \(suggestion.candidateID), \(suggestion.surface), \(PlacementTestView.meters(suggestion.surfaceHeightAboveFloorMeters)) m above the floor").font(.headline)
-                    Text(suggestion.reason)
+                    Text(suggestion.reason ?? suggestion.reasonNote ?? "")
                 }
             }
         }

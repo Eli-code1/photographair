@@ -34,7 +34,26 @@ final class PlacementAnswerSanitizerTests: XCTestCase {
         let facts = try facts()
         XCTAssertNil(PlacementAnswerSanitizer.sanitize(answer([("C99", "Made up.")]), facts: facts))
         XCTAssertNil(PlacementAnswerSanitizer.sanitize(answer([]), facts: facts))
-        XCTAssertNil(PlacementAnswerSanitizer.sanitize(answer([(facts.candidates[0].id, "   ")]), facts: facts))
+    }
+
+    func testAChoiceWithNoUsableReasonKeepsItsSpot() throws {
+        let facts = try facts()
+        let id = facts.candidates[0].id
+        let result = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([(id, "   ")]), facts: facts))
+        XCTAssertEqual(result.choices.map(\.candidateID), [id])
+        XCTAssertNil(result.choices[0].reason)
+    }
+
+    func testAReasonRepeatedWordForWordIsRemovedButTheSpotStays() throws {
+        let facts = try facts()
+        let ids = facts.candidates.map(\.id)
+        let same = "This spot is near the door and window."
+        let review = PlacementAnswerSanitizer.review(answer([(ids[0], "Open floor."), (ids[1], same), (ids[2], "  " + same)]), facts: facts)
+        let result = try XCTUnwrap(review.result)
+        XCTAssertEqual(result.choices.map(\.candidateID), [ids[0], ids[1], ids[2]])
+        XCTAssertEqual(result.choices[1].reason, same)
+        XCTAssertNil(result.choices[2].reason)
+        XCTAssertTrue(review.removals.contains("The reason for \(ids[2]) was the same as for \(ids[1]) and was removed."), "\(review.removals)")
     }
 
     func testNumbersThatAreNotInTheFactsAreDropped() throws {
@@ -60,19 +79,21 @@ final class PlacementAnswerSanitizerTests: XCTestCase {
         XCTAssertEqual(result.choices[0].reason, "About \(rounded) m from a wall, and away from D1 and V1.")
     }
 
-    func testReasonWithOnlyUnmatchedNumbersDropsThatChoice() throws {
+    func testReasonWithOnlyUnmatchedNumbersKeepsTheSpotWithoutAReason() throws {
         let facts = try facts()
         let ids = facts.candidates.map(\.id)
         let result = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([(ids[0], "It is 9.99 m from everything."), (ids[1], "Open space.")]), facts: facts))
-        XCTAssertEqual(result.choices.map(\.candidateID), [ids[1]])
+        XCTAssertEqual(result.choices.map(\.candidateID), [ids[0], ids[1]])
+        XCTAssertNil(result.choices[0].reason)
     }
 
     func testLongReasonsAreCappedAtAWordBoundary() throws {
         let facts = try facts()
         let long = Array(repeating: "word", count: 100).joined(separator: " ")
         let result = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([(facts.candidates[0].id, long)], overall: long), facts: facts))
-        XCTAssertLessThanOrEqual(result.choices[0].reason.count, PlacementAnswerSanitizer.maximumReasonLength)
-        XCTAssertTrue(result.choices[0].reason.hasSuffix("word"))
+        let reason = try XCTUnwrap(result.choices[0].reason)
+        XCTAssertLessThanOrEqual(reason.count, PlacementAnswerSanitizer.maximumReasonLength)
+        XCTAssertTrue(reason.hasSuffix("word"))
         XCTAssertLessThanOrEqual(result.overall?.count ?? 0, PlacementAnswerSanitizer.maximumReasonLength)
     }
 

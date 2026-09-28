@@ -22,7 +22,7 @@ final class PlacementPublicInitializerTests: XCTestCase {
         )
         let suggestion = SamplerPlacementSuggestion(
             id: UUID(), candidateID: "C1", rankLabel: "Best spot", position: candidate.position, supportingObjectID: nil,
-            surface: "floor", surfaceHeightAboveFloorMeters: 0, reason: "Open floor.", details: candidate.lines,
+            surface: "floor", surfaceHeightAboveFloorMeters: 0, reason: "Open floor.", reasonNote: nil, details: candidate.lines,
             provenance: SuggestionProvenance()
         )
         let result = SamplerPlacementResult(

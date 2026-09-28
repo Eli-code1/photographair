@@ -46,7 +46,7 @@ extension DeviceSelfTest {
             + (result.failureReason.map { " failure=\"\($0)\"" } ?? ""))
         for suggestion in result.suggestions {
             placementLine("\(prefix) choice \(suggestion.rankLabel) \(suggestion.candidateID) surface=\"\(suggestion.surface)\" "
-                + "height=\(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), suggestion.surfaceHeightAboveFloorMeters)) reason=\"\(SelfTestText.oneLine(suggestion.reason))\"")
+                + "height=\(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), suggestion.surfaceHeightAboveFloorMeters)) reason=\"\(SelfTestText.oneLine(suggestion.reason ?? suggestion.reasonNote ?? ""))\"")
         }
         placementLine("\(prefix) overall=\"\(SelfTestText.oneLine(result.summary))\"")
         if let raw = result.rawAnswer {

@@ -52,7 +52,7 @@ struct PlacementTestRun: Sendable {
 
     /// The chosen ids and reasons, used to compare repeated runs.
     var answerSignature: String {
-        let choices = result.suggestions.map { "\($0.candidateID): \($0.reason)" }.joined(separator: " | ")
+        let choices = result.suggestions.map { "\($0.candidateID): \($0.reason ?? "no usable reason")" }.joined(separator: " | ")
         return "\(result.status.rawValue) [\(choices)] \(result.summary)"
     }
 

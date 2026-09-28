@@ -87,6 +87,19 @@ final class SamplerPlacementAdvisorTests: XCTestCase {
         XCTAssertTrue(SamplerPlacementPrompt.instructions.contains("air that the people in this room breathe"))
     }
 
+    func testEveryReasonRemovedStillShowsTheModelsChoiceWithANote() async throws {
+        let facts = try smallRoomFacts()
+        let reasoner = ScriptedReasoner { facts in
+            PlacementReasonerAnswer(choices: [.init(candidateID: facts.candidates[0].id, reason: "It is 9.99 m from everything.")], overall: "")
+        }
+        let result = await SamplerPlacementAdvisor.advise(facts: facts, reasoner: reasoner, now: date)
+        XCTAssertEqual(result.status, .suggested)
+        XCTAssertEqual(result.suggestions.count, 1)
+        XCTAssertNil(result.suggestions[0].reason)
+        XCTAssertEqual(result.suggestions[0].reasonNote, "The model gave no usable reason.")
+        XCTAssertEqual(result.suggestions[0].details, facts.candidates[0].lines)
+    }
+
     func testLargeRoomIsFast() throws {
         var objects: [RoomObject] = []
         for index in 0..<30 {
