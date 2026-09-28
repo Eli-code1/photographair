@@ -155,6 +155,8 @@ Present when recorded: `roomNumber`, `building`, `floor`, `approximateOccupancy`
 
 Always present: `schemaVersion`, `coordinateUnits`, `coordinateSystem`, `roomID`, `roomName`, and the five lists `samplers`, `hvac`, `photos`, `measurements`, `referencePoints`. A list without entries is written as an empty list.
 
+Present when recorded: the list `openings`. It is left out when no door or window has a name or a changed drawing. Exports made before the list existed do not have it.
+
 **A sampler** (`samplers`)
 
 Always present: `id`, `samplerID` (the label a person reads, for example "AE-104"), `position` (`{x, y, z}`), `transform`, `createdAt`, `updatedAt`, `provenance`, `derivedMetrics`.
@@ -179,7 +181,7 @@ Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters` (width 
 | `detectionConfidence` | `"low"`, `"medium"`, `"high"`, or `null`. A level from a heuristic, not a probability and not a percentage. Only for vents that were found automatically. |
 | `surfaceNormal` | The normal of the surface the vent is on, pointing into the room. It is not the direction of the air. |
 | `direction` | The direction of discharge that a person chose. |
-| `referencePhotoPath` | The vent's reference picture, relative to the room folder, or `null`. |
+| `referencePhotoPath` | The picture of the vent that the app kept when the vent was confirmed. The path is relative to the room folder, for example `photos/001.heic`, and the picture is also in the list `photos`. `null` when no picture was kept. |
 | `typeSuggestion` | What the software suggested when the vent was confirmed, or `null`. |
 
 `typeSuggestion` has `suggestedType`, `likelihood` (`"likelyVent"`, `"unsure"`, `"unlikelyVent"`), `confidence` (`"low"`, `"medium"`, `"high"`), `source` (`"rules"` or `"appleIntelligence"`, the model on the iPad), `acceptedByUser`, and `suggestedAt`. It is not a measurement. The saved `type` is always what the person chose. Every vent that was found automatically was confirmed by a person before it was saved.
@@ -201,6 +203,22 @@ Always present: `id`, `pointA`, `pointB` (each `{x, y, z}`), `distanceMeters`, `
 **A reference point** (`referencePoints`)
 
 Always present: `id`, `label`, `position`, `transform`, `createdAt`, `provenance`. Present when recorded: `notes`.
+
+**A door or window** (`openings`)
+
+What the user set for a door or window of the room model. A door or window without any of it has no entry.
+
+Always present: `surfaceID`, the `id` of the door or window in `room-geometry.json`.
+
+Present when set: `name` (the name the user gave, in place of the app's own such as "Door 1"), `hingeFlipped`, `swingFlipped`. The two flips are only ever `true`. They are left out when the user did not flip.
+
+The room scan does not record where the hinge of a door is or which way the door swings. The app draws a guess. `hingeFlipped` and `swingFlipped` say that the user turned the guess around. They are the user's choice for the drawing. They are not a measurement.
+
+```json
+"openings": [
+  { "hingeFlipped": true, "name": "Hall door", "surfaceID": "0A300000-0000-4000-8000-000000000001" }
+]
+```
 
 ### `samplers.csv`
 
@@ -311,7 +329,7 @@ An entry has `id`, `kind`, `target` (`{kind, surfaceID}`, where `surfaceID` is p
 
 `currentStates` has one entry per door and window of the room model, doors first: `surfaceID`, `name`, `surfaceKind`, `state`, and `basis`. `basis` says where the state comes from: `"own"` (set for this door or window), `"roomWide"` (the answer for the whole room), `"scan"` (from the room scan), or `"none"` (not known).
 
-Not exported: which edge of a door the app draws as the hinge and which way it draws the door swinging. The scan does not record them, the app guesses, and the user can flip the guess for the drawing.
+The name a user gave a door or window, and whether the user flipped the hinge or the swing of the drawing, are in the list `openings` of `annotations.json`.
 
 ### `room-geometry.json`
 

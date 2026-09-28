@@ -157,11 +157,13 @@ final class VentTypeSuggestionRecordTests: XCTestCase {
     }
 
     func testReadmeExplainsTheSuggestion() {
+        // The README breaks its lines at 90 characters, so a sentence can span two lines.
         let text = ExportReadme.text(projectName: "P", appVersion: "1", exportedAt: Support.date)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         XCTAssertTrue(text.contains("typeSuggestion"))
         XCTAssertTrue(text.contains("aiSuggestedUserConfirmed"))
         XCTAssertTrue(text.contains("suggested by software and confirmed or changed by a person"))
-        XCTAssertTrue(text.contains("not a measurement"))
+        XCTAssertTrue(text.contains("The suggestion is not a measurement"))
         XCTAssertFalse(text.contains("—"))
     }
 
