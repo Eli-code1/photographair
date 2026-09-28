@@ -182,6 +182,25 @@ final class ProjectStoreRecoveryTests: ProjectStoreTestCase {
         XCTAssertEqual(annotations.samplers.count, 3)
     }
 
+    func testRoomFolderThatCannotBeMovedStillLeavesTheProject() async throws {
+        // The other half of the test above: project.json can be replaced, the room folder cannot
+        // be moved. The project is written first, so the room is out of the project and the
+        // delete succeeds. If the folder were moved first, the delete would fail here.
+        let store = makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        let rooms = projectFolder(project.id).appendingPathComponent("rooms")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: rooms.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: rooms.path) }
+
+        try await store.deleteRoom(projectID: project.id, roomID: room.id)
+
+        let loaded = try await store.loadProject(id: project.id)
+        XCTAssertEqual(loaded.roomIDs, [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: roomFolder(project.id, room.id).path), "the folder stays until it can be removed")
+        let listed = try await makeStore().roomSummaries(projectID: project.id)
+        XCTAssertEqual(listed.map(\.room.id), [])
+    }
+
     func testDanglingRoomIDIsToleratedAndDroppedByTheNextRoomChange() async throws {
         // The state a kill leaves when a room folder is gone but project.json still lists the room.
         func makeDangling(_ name: String) async throws -> (project: Project, kept: RoomRecord, gone: RoomRecord) {
