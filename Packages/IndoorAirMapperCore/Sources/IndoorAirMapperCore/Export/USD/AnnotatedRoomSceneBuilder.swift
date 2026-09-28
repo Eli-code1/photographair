@@ -12,7 +12,8 @@ import simd
 /// - Sizes and orientations of vents are as recorded. A vent without a recorded size is drawn
 ///   with a stand-in size and says so.
 /// - Walls, floor, doors, windows, and furniture are the rectangles and boxes of the room scan.
-/// - The shapes of samplers and furniture are illustrations: boxes of their size, not their shape.
+/// - The shapes of samplers and furniture are illustrations. Samplers are drawn at true scale
+///   from the part lists of the app, furniture as boxes of its size.
 ///
 /// The room is drawn from the stored geometry and not taken from RoomPlan's own model file,
 /// because a usdz cannot hold another usdz, and because a room whose model file is missing can
@@ -23,20 +24,24 @@ enum AnnotatedRoomSceneBuilder {
         + "The origin is where the iPad was when the scan of this room started. "
         + "Positions and vent sizes are measured; the shapes of samplers and furniture are illustrations, "
         + "and the poles under raised samplers are illustrations too: they are not recorded. "
-        + "The red ball of a sampler is its recorded position. Its body is drawn under that position, "
+        + "The red ball of a sampler is its recorded position. Its model is drawn with its air intake there, "
         + "or standing on the table or floor when it would otherwise be inside it. "
+        + "Doors and windows are drawn open or closed as recorded; which edge is the hinge and which way a door swings are guesses. "
         + "Walls, floor, doors, and windows are the flat rectangles of the room scan. "
         + "This file holds no airflow information."
 
     /// A scene without groups has nothing to draw: the room has no usable scan and nothing was
     /// placed in it.
-    static func scene(room: RoomRecord, geometry: RoomGeometry?, annotations: RoomAnnotations, appVersion: String, exportedAt: Date) -> USDScene {
+    /// `openings` are the states of the doors and windows at this moment. Without them the
+    /// states of the room scan and the answers given for the whole room are drawn.
+    static func scene(room: RoomRecord, geometry: RoomGeometry?, annotations: RoomAnnotations, openings: RoomOpenings? = nil, appVersion: String, exportedAt: Date) -> USDScene {
+        let openings = openings ?? RoomOpenings(room: room, geometry: geometry, annotations: annotations, log: OpeningStateLog(roomID: room.id))
         var groups: [USDNode] = []
         func add(_ name: String, _ children: [USDNode]) {
             guard !children.isEmpty else { return }
             groups.append(USDNode(name: name, children: children))
         }
-        add("Structure", structure(geometry))
+        add("Structure", structure(geometry, openings: openings))
         add("Furniture", furniture(geometry))
         add("Samplers", annotations.samplers.enumerated().map { sampler($1, number: $0 + 1, geometry: geometry) })
         add("Vents", annotations.hvac.enumerated().map { vent($1, number: $0 + 1) })
@@ -64,7 +69,7 @@ enum AnnotatedRoomSceneBuilder {
 
     // MARK: The room
 
-    private static func structure(_ geometry: RoomGeometry?) -> [USDNode] {
+    private static func structure(_ geometry: RoomGeometry?, openings: RoomOpenings) -> [USDNode] {
         guard let geometry else { return [] }
         var counts: [SurfaceKind: Int] = [:]
         return geometry.surfaces.compactMap { surface in
@@ -73,18 +78,16 @@ enum AnnotatedRoomSceneBuilder {
             guard width.isFinite, height.isFinite, width > Drawing.smallestSize, height > Drawing.smallestSize else { return nil }
             counts[surface.kind, default: 0] += 1
             let number = counts[surface.kind, default: 1]
+            if let opening = opening(surface, number: number, openings: openings) { return opening }
             let look = look(of: surface.kind)
             let shape: USDShape = look.isPanel
                 ? .box(size: SIMD3(width, height, Drawing.panelThickness), center: .zero)
                 : .rectangle(width: width, height: height)
-            var attributes = [
+            let attributes = [
                 USDAttribute(name: "kind", value: surface.kind.rawValue),
                 USDAttribute(name: "widthMeters", value: USDAWriter.number(width)),
                 USDAttribute(name: "heightMeters", value: USDAWriter.number(height)),
             ]
-            if let doorIsOpen = surface.doorIsOpen {
-                attributes.append(USDAttribute(name: "doorIsOpen", value: doorIsOpen ? "true" : "false"))
-            }
             return USDNode(
                 name: "\(look.name)_\(number)",
                 displayName: "\(look.name) \(number)",
@@ -125,44 +128,6 @@ enum AnnotatedRoomSceneBuilder {
     }
 
     // MARK: What was placed
-
-    /// Upright at the recorded position. Only the position is taken from the record, because
-    /// how the device was turned is not something the app measures. The body is drawn under the
-    /// position or, when that would put it into a table or the floor, standing on that surface.
-    private static func sampler(_ sampler: SamplerAnnotation, number: Int, geometry: RoomGeometry?) -> USDNode {
-        var attributes = [USDAttribute(name: "samplerID", value: sampler.samplerID)]
-        if let type = sampler.samplerType {
-            attributes.append(USDAttribute(name: "samplerType", value: type))
-        }
-        let position = sampler.transform.position
-        let bodyHeight = SamplerBody.size(forType: sampler.samplerType).y
-        let underside = bodyUnderside(ofHeight: bodyHeight, at: position, geometry: geometry)
-        attributes.append(USDAttribute(name: "positionIs", value: "recorded"))
-        attributes.append(USDAttribute(
-            name: "bodyIs",
-            value: underside.standsOnSurface ? "illustration, drawn standing on the surface under the recorded position" : "illustration"
-        ))
-        var children = [
-            USDNode(name: "Position", displayName: "\(sampler.samplerID) position", shape: .sphere(radius: Drawing.samplerPositionRadius), material: Materials.samplerPosition),
-            USDNode(
-                name: "Body",
-                displayName: "\(sampler.samplerID) body",
-                shape: SamplerBody.shape(forType: sampler.samplerType, undersideBelowPosition: underside.belowPosition),
-                material: Materials.samplerBody
-            ),
-        ]
-        // A body that stands on a surface needs nothing under it.
-        if !underside.standsOnSurface, let pole = pole(underBodyOfHeight: bodyHeight, at: position, geometry: geometry) {
-            children.append(pole)
-        }
-        return USDNode(
-            name: "Sampler_\(number)",
-            displayName: sampler.samplerID,
-            transform: translation(position),
-            attributes: attributes,
-            children: children
-        )
-    }
 
     private static func vent(_ vent: HVACAnnotation, number: Int) -> USDNode {
         let recordedWidth = vent.widthMeters.map { Float($0) }.flatMap(usableSize)
