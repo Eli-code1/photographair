@@ -275,7 +275,12 @@ final class ARSessionManager {
             AppLog.ar.notice("World tracking is not supported here. The annotation configuration was not started.")
             return
         }
-        let mustRun = SessionLifetimeRules.mustRunConfiguration(
+        // After a capture the configuration is ALWAYS run. Measured on an iPad Pro (M4) with
+        // iPadOS 26.5: after a second scan in the same launch the session's configuration
+        // already looked like the annotation configuration, the run was skipped, and the camera
+        // view of the annotation screen stayed black (brightness 0.000) although fresh frames
+        // with normal tracking arrived.
+        let mustRun = isCapturing || SessionLifetimeRules.mustRunConfiguration(
             isSessionRunning: isRunning,
             runsAnnotationConfiguration: Self.isAnnotationConfiguration(session.configuration),
             frameState: worldFrameState
@@ -284,16 +289,19 @@ final class ARSessionManager {
             // Every run moves the world origin, so a session that already runs this
             // configuration is left alone.
             AppLog.ar.info("The annotation configuration already runs. The session was not run again.")
+            AppLog.record("ar", "runAnnotationConfiguration skipped, already running \(sessionDescription)")
             startMonitoring()
             return
         }
         let configuration = Self.annotationConfiguration(continuing: session.configuration)
-        // A pose from before the camera was switched off says nothing about where the iPad is now.
+        // The run below moves the world origin to where the camera is (measured with a carried
+        // iPad: 0.3 to 2.3 m). That break in the camera pose is the app's own doing and says
+        // nothing about the frame, so no pose from before the run may be compared with a pose
+        // after it. Measured: with the reference kept, every scan made while walking ended as
+        // "camera jumped", the frame became unverified, and the owner had to scan again.
+        cameraReference = nil
         if isRunning, let frame = session.currentFrame {
-            cameraReference = (frame.timestamp, frame.camera.transform)
             lastFrameTime = frame.timestamp
-        } else {
-            cameraReference = nil
         }
 
         // RoomPlan and annotations must share the same ARSession, and this call must not pass
@@ -309,7 +317,7 @@ final class ARSessionManager {
         // that was set with setWorldOrigin is discarded by this call too. Tracking continues and
         // anchors stay in their real place. The monitor puts the origin back onto the marker.
         // Not yet measured: the same with an iPad that was carried during the scan.
-        AppLog.record("ar", "runAnnotationConfiguration before: wasRunning=\(isRunning) \(sessionDescription)")
+        AppLog.record("ar", "runAnnotationConfiguration before: wasRunning=\(isRunning) afterCapture=\(isCapturing) \(sessionDescription)")
         session.run(configuration)
         isRunning = true
         isCapturing = false
@@ -551,6 +559,8 @@ final class ARSessionManager {
         #endif
         if action == .correctOrigin {
             session.setWorldOrigin(relativeTransform: marker.transform)
+            // The camera pose changes by the correction. That is the app's own doing too.
+            cameraReference = nil
             AppLog.record("ar", "world origin put back: was \(deviation.positionMeters) m and \(deviation.yawDegrees) degrees off")
             AppLog.ar.info("World origin was \(deviation.positionMeters, privacy: .public) m and \(deviation.yawDegrees, privacy: .public) degrees off the scan frame, put back")
         }
