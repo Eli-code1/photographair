@@ -3,53 +3,94 @@ import UIKit
 import simd
 
 /// A flat arrow on the surface in front of a sampler, pointing the way its front faces, with the
-/// word "Front" at its tip. Shape and word carry the meaning, so it never depends on color alone,
-/// and lying flat it reads in the top view and in the 3D view.
+/// word "Front" lying at its tip. Shape and word carry the meaning, so it never depends on color
+/// alone, and lying flat it reads in the top view and in the 3D view.
 ///
 /// Built along local +Z from `start`, in the local XZ plane at `surfaceY`: put it in a rig that is
-/// world upright and turned to the sampler's facing.
+/// world upright and turned to the sampler's facing. A dark outline around it keeps it visible on
+/// the grey floor and on a light table top. A filled arrow (the best spot, a selected or saved
+/// sampler) has the color inside the outline; an outlined one (the other spots) is light inside.
 @MainActor
 enum SamplerFacingArrow {
     static let name = "facingArrow"
     static let frontWord = "Front"
     static let frontLabelName = "facingFrontLabel"
+    static let outlineColor = UIColor(white: 0.08, alpha: 1)
+    private static let hollowColor = UIColor(white: 0.97, alpha: 1)
 
     struct Style {
         var color: UIColor
-        var opacity: Float
+        var filled: Bool
         var shaftWidth: Float
         var length: Float
 
-        /// The best suggested spot and every saved sampler: drawn strong.
-        /// Big enough to read across a whole room from the review's framed view.
-        static func strong(_ color: UIColor) -> Style { Style(color: color, opacity: 1, shaftWidth: 0.09, length: 0.8) }
-        static func light(_ color: UIColor) -> Style { Style(color: color, opacity: 0.7, shaftWidth: 0.05, length: 0.6) }
+        /// Wide enough to read as an arrow in the framed view of an 8 by 6 m room: at least
+        /// 0.05 of a stand's height (about 1.2 m), so at least 6 cm.
+        static func filled(_ color: UIColor) -> Style { Style(color: color, filled: true, shaftWidth: 0.10, length: 0.8) }
+        static func outlined(_ color: UIColor) -> Style { Style(color: color, filled: false, shaftWidth: 0.07, length: 0.65) }
+        /// The second arrow at the device on a stand.
+        static func small(_ color: UIColor) -> Style { Style(color: color, filled: true, shaftWidth: 0.06, length: 0.3) }
     }
 
     private static let headLengthShare: Float = 0.35
-    private static let headWidthFactor: Float = 3
+    private static let headWidthFactor: Float = 2.6
     private static let thickness: Float = 0.004
+    private static let outlineWidth: Float = 0.018
     private static let lift = RenderStyle.aboveSurfaceMeters
+    private static let wordHeight: Float = 0.12
 
-    static func make(start: Float, surfaceY: Float, style: Style) -> Entity {
+    /// The point in the middle of the arrow, in the rig's coordinates, for tests that read its pixels.
+    static func middle(start: Float, surfaceY: Float, style: Style) -> SIMD3<Float> {
+        SIMD3(0, surfaceY + lift, start + style.length / 2)
+    }
+
+    static func make(start: Float, surfaceY: Float, style: Style, showsWord: Bool = true) -> Entity {
         let root = Entity()
         root.name = name
-        let material = RenderStyle.unlit(style.color, opacity: style.opacity)
-        let headLength = style.length * headLengthShare
-        let shaftLength = style.length - headLength
-        let shaft = ModelEntity(mesh: .generateBox(width: style.shaftWidth, height: thickness, depth: shaftLength), materials: [material])
-        shaft.position = SIMD3(0, surfaceY + lift, start + shaftLength / 2)
-        root.addChild(shaft)
-        if let mesh = SamplerModelFactory.flatWedge(length: headLength, width: style.shaftWidth * headWidthFactor) {
-            let head = ModelEntity(mesh: mesh, materials: [material])
-            head.position = SIMD3(0, surfaceY + lift + thickness / 2, start + shaftLength)
-            root.addChild(head)
+        // The outline is the same arrow grown by the outline width, just below the fill.
+        root.addChild(shape(start: start - outlineWidth, y: surfaceY + lift, width: style.shaftWidth + 2 * outlineWidth,
+                            headWidth: style.shaftWidth * headWidthFactor + 3 * outlineWidth,
+                            length: style.length + 2 * outlineWidth, color: outlineColor, headLengthOf: style.length))
+        root.addChild(shape(start: start, y: surfaceY + lift + 0.002, width: style.shaftWidth, headWidth: style.shaftWidth * headWidthFactor,
+                            length: style.length, color: style.filled ? style.color : hollowColor, headLengthOf: style.length))
+        if showsWord {
+            let label = RenderStyle.label(frontWord, textHeight: wordHeight, drawsOnTop: true)
+            // At the tip, just above the floor, so it reads as part of the arrow.
+            label.position = SIMD3(0, surfaceY + lift + wordHeight * 0.6, start + style.length + wordHeight * 1.2)
+            label.name = frontLabelName
+            root.addChild(label)
         }
-        let label = RenderStyle.label(frontWord, textHeight: 0.12, drawsOnTop: true)
-        label.position = SIMD3(0, surfaceY + 0.1, start + style.length + 0.12)
-        // Its own name, so the review does not move it apart from other labels: it belongs at the tip.
-        label.name = frontLabelName
-        root.addChild(label)
         return root
+    }
+
+    /// Shaft and head of one arrow. The head keeps the length share of the drawn arrow, so the
+    /// outline's head lines up with the fill's.
+    private static func shape(start: Float, y: Float, width: Float, headWidth: Float, length: Float, color: UIColor, headLengthOf drawnLength: Float) -> Entity {
+        let entity = Entity()
+        let material = RenderStyle.unlit(color)
+        let headLength = drawnLength * headLengthShare + (length - drawnLength)
+        let shaftLength = max(length - headLength, 0.01)
+        let shaft = ModelEntity(mesh: .generateBox(width: width, height: thickness, depth: shaftLength), materials: [material])
+        shaft.position = SIMD3(0, y, start + shaftLength / 2)
+        entity.addChild(shaft)
+        if let mesh = SamplerModelFactory.flatWedge(length: headLength, width: headWidth) {
+            let head = ModelEntity(mesh: mesh, materials: [material])
+            head.position = SIMD3(0, y + thickness / 2, start + shaftLength)
+            entity.addChild(head)
+        }
+        return entity
+    }
+
+    /// Turns every "Front" word under `root` to face the screen squarely, upright on screen, as
+    /// the review's other labels do (a billboard spins in the top view).
+    static func orientWords(in root: Entity, cameraRotation: simd_quatf) {
+        var stack = [root]
+        while let entity = stack.popLast() {
+            if entity.name == frontLabelName {
+                entity.components.remove(BillboardComponent.self)
+                entity.setOrientation(cameraRotation, relativeTo: nil)
+            }
+            stack.append(contentsOf: entity.children)
+        }
     }
 }

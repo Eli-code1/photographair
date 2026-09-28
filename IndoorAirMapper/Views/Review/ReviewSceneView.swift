@@ -128,7 +128,7 @@ struct ReviewSceneView: View {
             let scale = ReviewMarkerScale.scale(distanceMeters: distance, viewportHeightPoints: viewportHeight, verticalFOVRadians: RoomReviewModel.verticalFOVRadians)
             group.scale = SIMD3<Float>(repeating: scale)
         }
-        for label in cache.labels {
+        for label in cache.labels + cache.frontWords {
             label.setOrientation(cameraTransform.rotation, relativeTo: nil)
         }
         spreadLabels(cameraTransform: cameraTransform)
@@ -218,6 +218,9 @@ struct ReviewSceneView: View {
     var holder: Entity?
     var scaledGroups: [Entity] = []
     var labels: [Entity] = []
+    /// The "Front" words at the tips of facing arrows: turned to the screen, but never moved apart
+    /// from the other labels, because they belong at their arrow.
+    var frontWords: [Entity] = []
     /// Each label's own place in its parent, before any spreading.
     var labelPositions: [ObjectIdentifier: SIMD3<Float>] = [:]
     /// A sampler model's selection ring and dot, by sampler ID.
@@ -227,6 +230,7 @@ struct ReviewSceneView: View {
     func collect(from root: Entity) {
         scaledGroups = []
         labels = []
+        frontWords = []
         labelPositions = [:]
         selectionHighlights = [:]
         var stack = [root]
@@ -234,6 +238,10 @@ struct ReviewSceneView: View {
             if entity.name == AnnotationMarkerFactory.screenScaledName { scaledGroups.append(entity) }
             if entity.name == AnnotationMarkerFactory.selectionHighlightName, let id = Self.annotationID(above: entity) {
                 selectionHighlights[id] = entity
+            }
+            if entity.name == SamplerFacingArrow.frontLabelName {
+                entity.components.remove(BillboardComponent.self)
+                frontWords.append(entity)
             }
             if entity.name == AnnotationMarkerFactory.labelName {
                 entity.components.remove(BillboardComponent.self)

@@ -40,4 +40,33 @@ struct ReviewRoomFramingProbe: View {
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 }
+
+/// UI tests only: an invisible element at the middle of each suggestion's floor arrow, so a test
+/// can read the arrow's pixels from the screenshot.
+struct ReviewSuggestionArrowProbes: View {
+    let model: RoomReviewModel
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let state = model.suggestionState, let suggestions = state.result?.suggestions {
+                ZStack {
+                    ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
+                        if suggestion.id != state.acceptedID,
+                           let middle = ReviewSuggestionGhosts.arrowMiddle(for: suggestion, isBest: index == 0, selected: suggestion.id == state.selectedID, samplerType: state.samplerType, geometry: model.geometry),
+                           let point = model.project(middle) {
+                            Color.clear
+                                .frame(width: 2, height: 2)
+                                .position(x: CGFloat(point.x + 1) / 2 * geometry.size.width, y: CGFloat(1 - point.y) / 2 * geometry.size.height)
+                                .accessibilityElement()
+                                .accessibilityLabel("Arrow \(index)")
+                                .accessibilityIdentifier("review.debug.arrow.\(index)")
+                        }
+                    }
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
 #endif

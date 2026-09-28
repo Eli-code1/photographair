@@ -74,7 +74,15 @@ enum AnnotationMarkerFactory {
         let footprint = max(description.boundingSize.x, description.boundingSize.z)
         // The arrow lies on the surface the device stands on: the floor under a tripod.
         let surfaceY = (plan.support?.topY ?? plan.drawnBaseY) - plan.storedPosition.y
-        let arrow: Entity? = plan.facingIsSet ? SamplerFacingArrow.make(start: footprint * 0.75 + 0.05, surfaceY: surfaceY, style: .strong(RenderStyle.sampler)) : nil
+        var arrow: Entity?
+        if plan.facingIsSet {
+            let group = SamplerFacingArrow.make(start: footprint * 0.75 + 0.05, surfaceY: surfaceY, style: .filled(RenderStyle.sampler))
+            // Raised on a stand: a second, small arrow at the device, so the facing reads where it is.
+            if plan.stance == .onStand {
+                group.addChild(SamplerFacingArrow.make(start: footprint / 2 + 0.03, surfaceY: plan.drawnIntake.y - plan.storedPosition.y - 0.02, style: .small(RenderStyle.sampler), showsWord: false))
+            }
+            arrow = group
+        }
         modelRig.addChild(selectionHighlight(footprint: footprint, baseY: base, facingArrow: showsFacingArrow ? nil : arrow))
         if showsFacingArrow, let arrow { modelRig.addChild(arrow) }
 
