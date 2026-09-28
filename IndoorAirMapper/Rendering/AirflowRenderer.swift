@@ -24,6 +24,16 @@ enum AirflowRenderer {
     private static let pathwayHeadSpacingMeters: Float = 0.6
     /// A pathway fades toward its end in these steps, one material each.
     private static let fadeOpacities: [Float] = [1, 0.75, 0.5, 0.3]
+    /// Pathways into returns and exhausts take a light tint of their vent's color family, so the kind of
+    /// pathway reads at a glance while it is still never mistaken for the vent marker itself (spec §57).
+    private static let returnPathway = UIColor(red: 1.00, green: 0.55, blue: 0.45, alpha: 1)
+    private static let exhaustPathway = UIColor(red: 0.80, green: 0.62, blue: 1.00, alpha: 1)
+    /// The room-wide direction arrows: all one muted color, so they sit behind the pathways in the picture.
+    private static let gridArrow = UIColor(red: 0.55, green: 0.78, blue: 0.80, alpha: 1)
+    private static let gridArrowOpacity: Float = 0.8
+    private static let gridArrowShaftRadius: Float = 0.006
+    private static let gridArrowHeadHeight: Float = 0.07
+    private static let gridArrowHeadRadius: Float = 0.022
 
     static func entities(for estimate: AirflowEstimate) -> [Entity] {
         var entities: [Entity] = []
@@ -41,14 +51,41 @@ enum AirflowRenderer {
             entities.append(entity)
         }
 
-        let pathwayMaterials = fadingMaterials(RenderStyle.airflow)
+        let materials: [AirflowArrowKind: [any RealityKit.Material]] = [
+            .supplyDischarge: fadingMaterials(RenderStyle.airflow),
+            .returnIntake: fadingMaterials(returnPathway),
+            .exhaustIntake: fadingMaterials(exhaustPathway),
+        ]
         for streamline in estimate.streamlines {
             let points = sampled(streamline.points.map(\.simd))
-            guard points.count >= 2, let entity = pathwayEntity(points, materials: pathwayMaterials) else { continue }
+            // Files written before pathways had a kind hold only supply pathways.
+            let kind = streamline.kind ?? .supplyDischarge
+            guard points.count >= 2, let entity = pathwayEntity(points, materials: materials[kind] ?? []) else { continue }
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)
         }
+        if let gridArrows = estimate.gridArrows, let entity = gridArrowEntity(gridArrows) {
+            entity.name = "gridArrows"
+            entities.append(entity)
+        }
         return entities
+    }
+
+    /// Every direction arrow in one mesh: the layer can hold a hundred or more, and each has the same
+    /// length from the package, so only its direction differs.
+    private static func gridArrowEntity(_ arrows: [AirflowGridArrow]) -> ModelEntity? {
+        var builder = AirflowMeshBuilder()
+        let length = AirflowConstants.directionArrowLengthMeters
+        for arrow in arrows {
+            let origin = arrow.origin.simd
+            let direction = arrow.direction.simd
+            guard isFinite(origin), simd_length(direction) > 1e-4 else { continue }
+            let unit = simd_normalize(direction)
+            let tip = origin + unit * length
+            builder.addTube(through: [origin, tip - unit * gridArrowHeadHeight], radius: gridArrowShaftRadius) { _ in 0 }
+            builder.addCone(tip: tip, direction: unit, height: gridArrowHeadHeight, radius: gridArrowHeadRadius, material: 0)
+        }
+        return builder.modelEntity(materials: [RenderStyle.unlit(gridArrow, opacity: gridArrowOpacity)])
     }
 
     /// The pathways the scene actually draws: those with at least two distinct finite points.
