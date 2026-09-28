@@ -78,12 +78,12 @@ struct AirflowDriftFan {
         }
         // Best first: farthest from what is drawn, then the most open spot. The first whose straight way on to the
         // outlet keeps off the walls is taken, and only when there is none the best of the others: a room full of
-        // furniture may leave no way that keeps off every wall. The test is made for the best few only.
+        // furniture may leave no way that keeps off every wall.
         candidates.sort { a, b in
             fromDrawn[a] == fromDrawn[b] ? (grid.clearance[a] == grid.clearance[b] ? a < b : grid.clearance[a] > grid.clearance[b]) : fromDrawn[a] > fromDrawn[b]
         }
         let height = (start.y + outlet.target.y) / 2
-        let offWalls = candidates.prefix(AirflowConstants.driftWayPointsTestedForWalls).first { index in
+        let offWalls = candidates.first { index in
             let center = grid.center(index)
             return grid.keepsOffWalls(from: SIMD3(center.x, height, center.z), to: outlet.target)
         }
