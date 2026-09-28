@@ -17,27 +17,61 @@ public struct FrameGenerationToken: Equatable, Hashable, Sendable {
     /// Goes up every time the frame is confirmed against the real room.
     public let verificationEpoch: Int
 
-    public init(roomID: UUID, scanGeneration: Int, verificationEpoch: Int) {
+    /// Not public: `FrameGenerationState.token(for:)` is the only way to get a token, so none
+    /// exists for a position that was found while the frame was not verified.
+    init(roomID: UUID, scanGeneration: Int, verificationEpoch: Int) {
         self.roomID = roomID
         self.scanGeneration = scanGeneration
         self.verificationEpoch = verificationEpoch
     }
 }
 
-/// What the AR session says about its coordinate frame at one moment.
+/// What the AR session says about its coordinate frame, kept up to date by `observe`.
+///
+/// The values can only change through `observe`, which sets the verified state and counts the
+/// verification in one step. Set apart, the count could be forgotten, and then a position from
+/// before an interruption would pass as if nothing had happened.
 public struct FrameGenerationState: Equatable, Sendable {
     /// The room whose frame the session holds, nil when it holds none.
-    public var roomID: UUID?
-    public var scanGeneration: Int
-    public var verificationEpoch: Int
+    public private(set) var roomID: UUID?
+    /// Goes up with every capture that begins, also of the same room. The session counts it.
+    public private(set) var scanGeneration: Int
+    /// Goes up every time the frame becomes verified. Only equality of two values means something.
+    public private(set) var verificationEpoch: Int
     /// True only while the session runs, holds the frame of `roomID`, and that frame is verified.
-    public var isFrameVerified: Bool
+    public private(set) var isFrameVerified: Bool
 
-    public init(roomID: UUID?, scanGeneration: Int, verificationEpoch: Int, isFrameVerified: Bool) {
+    /// A session that holds no room.
+    public init() {
+        self.init(roomID: nil, scanGeneration: 0, verificationEpoch: 0, isFrameVerified: false)
+    }
+
+    /// For tests. A session without a room is never verified, whatever is passed.
+    init(roomID: UUID?, scanGeneration: Int, verificationEpoch: Int, isFrameVerified: Bool) {
         self.roomID = roomID
         self.scanGeneration = scanGeneration
         self.verificationEpoch = verificationEpoch
-        self.isFrameVerified = isFrameVerified
+        self.isFrameVerified = isFrameVerified && roomID != nil
+    }
+
+    /// Takes over what the session says now. Call it whenever one of the three values may have
+    /// changed. Calling it again with the same values changes nothing.
+    ///
+    /// The verification is counted when the frame becomes verified, which is the one moment that
+    /// ends every kind of interruption. Counting the interruptions themselves would need every
+    /// one of their causes to report in. A verified frame of another room or another scan counts
+    /// as a new verification too, also when the moment in between was never reported.
+    public mutating func observe(roomID: UUID?, scanGeneration: Int, isFrameVerified: Bool) {
+        let isVerifiedNow = isFrameVerified && roomID != nil
+        let isAnotherFrame = roomID != self.roomID || scanGeneration != self.scanGeneration
+        if isVerifiedNow, !self.isFrameVerified || isAnotherFrame {
+            // Wrapping, because a counter that stopped at its largest value would from then on
+            // give every position the same number.
+            verificationEpoch &+= 1
+        }
+        self.roomID = roomID
+        self.scanGeneration = scanGeneration
+        self.isFrameVerified = isVerifiedNow
     }
 
     /// The token for a position found right now on the screen of `roomID`. Nil while the frame is
@@ -46,17 +80,5 @@ public struct FrameGenerationState: Equatable, Sendable {
     public func token(for roomID: UUID) -> FrameGenerationToken? {
         guard isFrameVerified, self.roomID == roomID else { return nil }
         return FrameGenerationToken(roomID: roomID, scanGeneration: scanGeneration, verificationEpoch: verificationEpoch)
-    }
-}
-
-/// Counts the verifications of the frame, so that "verified now" can be told apart from
-/// "verified the whole time".
-public enum FrameVerificationEpoch {
-    /// The epoch after the verified state went from `wasVerified` to `isVerified`. It goes up when
-    /// the frame becomes verified, which is the one moment that ends every kind of interruption.
-    /// Counting the interruptions themselves would need every one of their causes to report in.
-    public static func next(after epoch: Int, wasVerified: Bool, isVerified: Bool) -> Int {
-        guard !wasVerified, isVerified, epoch < .max else { return epoch }
-        return epoch + 1
     }
 }
