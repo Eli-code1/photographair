@@ -23,6 +23,11 @@ struct ScanCompleteView: View {
     var offersTryAgain = true
     /// True while the app compares what the camera sees with the room model.
     var isCheckingPosition = false
+    /// "This scan looks different from Porch. Is it the same room?", nil for no question.
+    var otherRoomQuestion: String?
+    var renameError: String?
+    var onSameRoom: () -> Void = {}
+    var onAnotherRoom: (String) -> Void = { _ in }
     /// True while the AR session of this room is active.
     var sessionIsActive = true
     /// The search line is shown only while automatic HVAC detection is switched on, so the screen never claims a search that is not happening.
@@ -33,6 +38,9 @@ struct ScanCompleteView: View {
     let onScanAgain: () -> Void
     var onTryAgain: () -> Void = {}
     let onClose: () -> Void
+
+    @State private var isAskingForName = false
+    @State private var typedName = ""
 
     var body: some View {
         VStack(spacing: 24) {
@@ -51,6 +59,9 @@ struct ScanCompleteView: View {
             ForEach(warnings, id: \.self) { warning in
                 warningBox(warning)
                     .accessibilityIdentifier("scan.completeWarning")
+            }
+            if let otherRoomQuestion {
+                otherRoomBox(otherRoomQuestion)
             }
             if frameIsLost {
                 positionNotice
@@ -74,6 +85,40 @@ struct ScanCompleteView: View {
         .multilineTextAlignment(.center)
         .padding(32)
         .frame(maxWidth: 520)
+        .alert(RoomResemblance.anotherRoomTitle, isPresented: $isAskingForName) {
+            TextField("Room name", text: $typedName)
+                .accessibilityIdentifier("scan.otherRoomNameField")
+            Button("Save") { onAnotherRoom(typedName) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    /// Asked after "Scan as New Room" when the scan does not look like the room it was
+    /// started from. Both answers keep the scan.
+    private func otherRoomBox(_ question: String) -> some View {
+        VStack(spacing: 12) {
+            Text(question)
+                .font(.callout.weight(.medium))
+                .accessibilityIdentifier("scan.otherRoomQuestion")
+            if let renameError {
+                Text(renameError)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("scan.renameError")
+            }
+            HStack(spacing: 12) {
+                Button(RoomResemblance.sameRoomTitle, action: onSameRoom)
+                    .accessibilityIdentifier("scan.sameRoomButton")
+                Button(RoomResemblance.anotherRoomTitle) {
+                    typedName = ""
+                    isAskingForName = true
+                }
+                .accessibilityIdentifier("scan.anotherRoomButton")
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding()
+        .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var alignmentMessage: String? {

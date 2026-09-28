@@ -48,7 +48,7 @@ public enum ScanRules {
         return number
     }
 
-    private static func baseName(of name: String) -> String {
+    static func baseName(of name: String) -> String {
         guard rescanNumber(of: name) != nil, let open = name.range(of: " (rescan", options: .backwards) else { return name }
         return String(name[..<open.lowerBound])
     }
