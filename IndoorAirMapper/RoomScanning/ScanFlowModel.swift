@@ -101,7 +101,7 @@ final class ScanFlowModel {
     /// session still holds its frame. See `ScanRules.releasesSessionWhenLeaving`.
     @ObservationIgnored private var producedScanThatWasNotAccepted = false
     /// How the samples after the switch were found, for diagnostics.
-    private(set) var lastSamplesAfterSwitch: ScanAlignmentGate.PostSwitchSamples?
+    private(set) var lastSamplesAfterSwitch: DepthSampleBatch?
 
     #if DEBUG
     /// For the device self test only: the next scan is treated as if the coordinate frame had
@@ -146,7 +146,7 @@ final class ScanFlowModel {
             roomID: roomID,
             store: environment.projectStore,
             sessionManager: sessionManager,
-            sampler: RaycastService(sessionManager: sessionManager),
+            sampler: DepthSampler(sessionManager: sessionManager),
             hvacPipeline: environment.hvacPipeline,
             searchesForHVAC: environment.featureFlags.automaticHVACDetection,
             makeCaptureService: {
@@ -320,7 +320,7 @@ final class ScanFlowModel {
         while phase == .capturing, !Task.isCancelled {
             let now = ProcessInfo.processInfo.systemUptime
             if collector.isDue(at: now) {
-                collector.add(gate.samples(gridSide: ScanAlignmentGate.captureGridSide), at: now)
+                collector.add(gate.liveSamples().samples, at: now)
                 samplesDuringCapture = collector.samples
                 let coverage = ScanCoverage.of(collector.samples)
                 if coverage != captureCoverage {
@@ -548,15 +548,20 @@ final class ScanFlowModel {
         guard frameKept else {
             return .notChecked(roomID: roomID, at: now, reason: .frameNotHeld)
         }
-        let afterSwitch = gate.samplesAfterSwitch()
+        let afterSwitch = gate.liveSamples()
         lastSamplesAfterSwitch = afterSwitch
-        var result = ScanAlignmentCheck.evaluate(samples: collector.samples + afterSwitch.all, geometry: summary.geometry)
+        var result = ScanAlignmentCheck.evaluate(samples: collector.samples + afterSwitch.samples, geometry: summary.geometry)
+        if result.depthSampleCount == 0, !afterSwitch.hadDepth {
+            result.reason = .noDepthData
+        }
         #if DEBUG
         if let debugForcedVerdict {
             result.verdict = debugForcedVerdict
         }
         #endif
         let floor = result.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
+        AppLog.record("scan", "scan alignment \(result.verdict.rawValue): \(result.sourceDescription), walls=\(result.agreeingCount)/\(result.sampleCount) "
+            + "directions=\(result.wallDirectionCount) floorSamples=\(result.floorSampleCount) floorOffset=\(floor) reason=\(result.reason?.rawValue ?? "none")")
         AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree in \(result.wallDirectionCount, privacy: .public) directions, floor offset \(floor, privacy: .public) m from \(result.floorSampleCount, privacy: .public) samples, \(result.ignoredSampleCount, privacy: .public) samples not used, reason \(result.reason?.rawValue ?? "none", privacy: .public)")
         return ScanAlignmentDocument(roomID: roomID, checkedAt: now, result: result)
     }

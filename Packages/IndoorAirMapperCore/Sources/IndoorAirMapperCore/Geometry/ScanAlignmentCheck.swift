@@ -74,18 +74,27 @@ public enum ScanAlignmentReason: String, Codable, Sendable {
     /// Walls of one direction only were seen. A shift along them cannot be seen on them.
     case tooFewWallDirections
     case tooFewFloorSamples
+    /// The camera frames had no depth, so nothing could be measured.
+    case noDepthData
     /// The room model has no floor and no wall to take the floor height from.
     case noFloorInModel
 }
 
-/// One position found by raycasting, with the normal of the surface that was hit.
+/// One position on a surface of the real room, with the normal of that surface.
 public struct ScanAlignmentSample: Equatable, Sendable {
     public var position: SIMD3<Float>
+    /// Points to the side of the surface that the camera saw.
     public var normal: SIMD3<Float>?
+    /// The check uses samples from the depth of a camera frame only (`DepthSampling`).
+    public var source: ScanSampleSource
+    /// Where the camera was when it saw the position, nil when that is not known.
+    public var viewpoint: SIMD3<Float>?
 
-    public init(position: SIMD3<Float>, normal: SIMD3<Float>?) {
+    public init(position: SIMD3<Float>, normal: SIMD3<Float>?, source: ScanSampleSource = .depth, viewpoint: SIMD3<Float>? = nil) {
         self.position = position
         self.normal = normal
+        self.source = source
+        self.viewpoint = viewpoint
     }
 
     /// Nil when the sample has no usable normal or position.
@@ -129,6 +138,16 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     public var reason: ScanAlignmentReason?
     /// Directions of walls that had enough samples to be judged.
     public var wallDirectionCount: Int
+    /// Samples that were measured by the depth sensor in a camera frame. Only these are used.
+    public var depthSampleCount: Int
+    /// Samples that came from ARKit's own map. They are refused, and counted here so that it
+    /// shows when some part of the app hands them in.
+    public var anchorSampleCount: Int
+
+    /// For the recording and the self test: "84 depth samples, 0 anchor samples".
+    public var sourceDescription: String {
+        "\(depthSampleCount) depth samples, \(anchorSampleCount) anchor samples"
+    }
 
     public init(
         sampleCount: Int,
@@ -139,7 +158,9 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         floorSampleCount: Int = 0,
         floorOffsetMeters: Double? = nil,
         reason: ScanAlignmentReason? = nil,
-        wallDirectionCount: Int = 0
+        wallDirectionCount: Int = 0,
+        depthSampleCount: Int = 0,
+        anchorSampleCount: Int = 0
     ) {
         self.sampleCount = sampleCount
         self.agreeingCount = agreeingCount
@@ -150,11 +171,14 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         self.floorOffsetMeters = floorOffsetMeters
         self.reason = reason
         self.wallDirectionCount = wallDirectionCount
+        self.depthSampleCount = depthSampleCount
+        self.anchorSampleCount = anchorSampleCount
     }
 
     private enum CodingKeys: String, CodingKey {
         case sampleCount, agreeingCount, ignoredSampleCount, medianDistanceMeters, verdict
         case floorSampleCount, floorOffsetMeters, reason, wallDirectionCount
+        case depthSampleCount, anchorSampleCount
     }
 
     public init(from decoder: Decoder) throws {
@@ -169,6 +193,8 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         floorOffsetMeters = try container.decodeIfPresent(Double.self, forKey: .floorOffsetMeters)
         reason = try container.decodeIfPresent(ScanAlignmentReason.self, forKey: .reason)
         wallDirectionCount = try container.decodeIfPresent(Int.self, forKey: .wallDirectionCount) ?? 0
+        depthSampleCount = try container.decodeIfPresent(Int.self, forKey: .depthSampleCount) ?? 0
+        anchorSampleCount = try container.decodeIfPresent(Int.self, forKey: .anchorSampleCount) ?? 0
     }
 }
 
@@ -312,7 +338,8 @@ public struct ScanCoverage: Equatable, Sendable {
         hasEnoughWalls && hasEnoughDirections && hasEnoughFloor
     }
 
-    public static func of(_ samples: [ScanAlignmentSample]) -> ScanCoverage {
+    public static func of(_ all: [ScanAlignmentSample]) -> ScanCoverage {
+        let samples = all.filter { $0.source == .depth }
         let vertical = samples.filter { $0.isOnVerticalSurface == true }
         let sameDirection = ScanAlignmentConstants.parallelNormalLimitDegrees / 2 * .pi / 180
         var directions: [(angle: Float, count: Int)] = []
@@ -391,7 +418,10 @@ public enum ScanAlignmentCheck {
         }
     }
 
-    public static func evaluate(samples: [ScanAlignmentSample], geometry: RoomGeometry) -> ScanAlignmentResult {
+    public static func evaluate(samples all: [ScanAlignmentSample], geometry: RoomGeometry) -> ScanAlignmentResult {
+        // Only what the depth sensor measured in a camera frame is evidence about the real
+        // room. A sample from ARKit's own map agrees with the room model by construction.
+        let samples = all.filter { $0.source == .depth }
         let vertical = samples.filter { $0.isOnVerticalSurface == true }
         let upFacing = samples.filter { $0.isOnUpFacingSurface == true }
         let walls = wallTest(vertical, geometry: geometry)
@@ -407,7 +437,9 @@ public enum ScanAlignmentCheck {
             floorSampleCount: floor.used,
             floorOffsetMeters: floor.offset,
             reason: reason,
-            wallDirectionCount: walls.judgedDirections
+            wallDirectionCount: walls.judgedDirections,
+            depthSampleCount: samples.count,
+            anchorSampleCount: all.count - samples.count
         )
     }
 

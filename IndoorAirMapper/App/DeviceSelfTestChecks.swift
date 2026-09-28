@@ -73,17 +73,17 @@ extension DeviceSelfTest {
 
         if let used = scan.model.lastSamplesAfterSwitch {
             emit("scanAlignment appSamples duringCapture=\(scan.endState.samplesDuringCapture.count) "
-                + "afterSwitchFromDepth=\(used.estimated.count) afterSwitchOnVerticalPlanes=\(used.onVerticalPlanes.count)")
+                + "afterSwitchFromDepth=\(used.samples.count) afterSwitchStatus=\(used.status.rawValue) "
+                + "sources=\"\(completion.alignment?.result.sourceDescription ?? "none")\"")
         }
 
         let loaded = try? await store.loadGeometry(projectID: scan.projectID, roomID: scan.model.roomID)
         if let geometry = loaded {
             reportCaptureBatches(of: scan, geometry: geometry)
-            let fresh = gate.samplesAfterSwitch()
+            let fresh = gate.liveSamples()
             let samples = [
                 ("duringCapture", scan.endState.samplesDuringCapture),
-                ("afterSwitchFromDepth", fresh.estimated),
-                ("afterSwitchOnVerticalPlanes", fresh.onVerticalPlanes),
+                ("afterSwitchFromDepth", fresh.samples),
             ]
             for (name, taken) in samples {
                 emit("sampleNormals when=\(name) \(Self.normalHistogram(of: taken))")

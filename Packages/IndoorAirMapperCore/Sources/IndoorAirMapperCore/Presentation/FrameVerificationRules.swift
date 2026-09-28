@@ -32,6 +32,17 @@ public enum FrameVerificationRules {
         return elapsedSeconds >= timeLimitSeconds ? .failed : .keepSampling
     }
 
+    /// How an attempt ended. An attempt in which no camera frame had depth could not run: the
+    /// check never falls back to anything else, and the user could not have done better.
+    public static func outcome(ofAttemptThatEndedWith step: Step, framesWithDepth: Int) -> FrameVerificationOutcome {
+        switch step {
+        case .passed:
+            return .passed
+        case .failed, .keepSampling:
+            return framesWithDepth > 0 ? .failed : .couldNotRun
+        }
+    }
+
     public static func limited(_ samples: [ScanAlignmentSample]) -> [ScanAlignmentSample] {
         Array(samples.suffix(maximumSampleCount))
     }
@@ -44,5 +55,24 @@ public enum FrameVerificationRules {
         }
         guard let distanceMeters, distanceMeters.isFinite else { return false }
         return distanceMeters < walkTestToleranceMeters
+    }
+}
+
+public enum FrameVerificationOutcome: String, Equatable, Sendable {
+    case passed
+    case failed
+    /// No camera frame had depth during the attempt.
+    case couldNotRun
+    /// The session moved on, or the app was interrupted. Nothing can be said.
+    case brokenOff
+
+    /// Only what the user could influence counts toward the limit of attempts.
+    public var countsAsAttempt: Bool {
+        switch self {
+        case .passed, .failed:
+            return true
+        case .couldNotRun, .brokenOff:
+            return false
+        }
     }
 }

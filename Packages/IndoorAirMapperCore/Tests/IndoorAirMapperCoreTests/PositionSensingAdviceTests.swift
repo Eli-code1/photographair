@@ -159,7 +159,7 @@ final class PositionSensingAdviceTests: XCTestCase {
     func testNoTextOfTheScanFlowUsesTechnicalWords() {
         let reasons: [ScanAlignmentReason?] = [
             nil, .wallsDoNotMatch, .floorHeightDoesNotMatch, .tooFewWallSamples, .tooFewWallDirections,
-            .tooFewFloorSamples, .noFloorInModel,
+            .tooFewFloorSamples, .noFloorInModel, .noDepthData,
         ]
         for verdict in [ScanAlignmentVerdict.aligned, .suspect, .insufficientData] {
             for reason in reasons {

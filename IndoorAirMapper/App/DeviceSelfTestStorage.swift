@@ -313,9 +313,10 @@ extension DeviceSelfTest {
 
         // The scanned walls must still be where raycasts find them.
         if let geometry = try await store.loadGeometry(projectID: project.id, roomID: roomID) {
-            let samples = gate.samplesAfterSwitch()
-            let result = ScanAlignmentCheck.evaluate(samples: samples.all, geometry: geometry)
-            emit("alignmentAfterWaiting verdict=\(result.verdict.rawValue) agreeing=\(result.agreeingCount)/\(result.sampleCount)")
+            let batch = gate.liveSamples()
+            let result = ScanAlignmentCheck.evaluate(samples: batch.samples, geometry: geometry)
+            emit("alignmentAfterWaiting verdict=\(result.verdict.rawValue) agreeing=\(result.agreeingCount)/\(result.sampleCount) "
+                + "depthStatus=\(batch.status.rawValue) sources=\"\(result.sourceDescription)\"")
         }
 
         // Closing the annotation screen keeps the session, leaving the room ends it.

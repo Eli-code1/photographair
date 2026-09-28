@@ -25,7 +25,7 @@ struct RoomSessionController {
         gate = ScanAlignmentGate(
             store: environment.projectStore,
             sessionManager: environment.arSessionManager,
-            sampler: RaycastService(sessionManager: environment.arSessionManager)
+            sampler: DepthSampler(sessionManager: environment.arSessionManager)
         )
     }
 

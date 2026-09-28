@@ -175,6 +175,9 @@ public enum ScanRules {
                 return "The app could not check the position of the room model, because walls of one direction only "
                     + "were seen. Scan again and point the iPad at walls on different sides of the room, "
                     + "or continue and check positions in Review in 3D."
+            case .noDepthData:
+                return "The app could not check the scan, because the depth sensor of the iPad gave no data. "
+                    + "Scan again, or continue and check positions in Review in 3D."
             case .tooFewWallSamples, .wallsDoNotMatch, .floorHeightDoesNotMatch, nil:
                 return alignmentUncheckedMessage(reason: nil)
             }
