@@ -76,6 +76,27 @@ final class PlacementAnswerSanitizerTests: XCTestCase {
         XCTAssertLessThanOrEqual(result.overall?.count ?? 0, PlacementAnswerSanitizer.maximumReasonLength)
     }
 
+    func testLongTextEndsAtTheLastFullSentenceThatFits() throws {
+        let facts = try facts()
+        let first = "The first sentence is short."
+        let second = "The second sentence is long enough that the two together no longer fit inside the cap, "
+            + "which is one hundred and sixty characters, so the whole of it has to go."
+        XCTAssertGreaterThan((first + " " + second).count, PlacementAnswerSanitizer.maximumReasonLength)
+        let result = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([(facts.candidates[0].id, first + " " + second)], overall: first + " " + second), facts: facts))
+        XCTAssertEqual(result.choices[0].reason, first)
+        XCTAssertEqual(result.overall, first)
+    }
+
+    func testOneSentenceLongerThanTheCapIsCutAtAWordAndNothingIsAdded() throws {
+        let facts = try facts()
+        let long = Array(repeating: "word", count: 100).joined(separator: " ") + "."
+        let result = try XCTUnwrap(PlacementAnswerSanitizer.sanitize(answer([(facts.candidates[0].id, long)]), facts: facts))
+        let reason = try XCTUnwrap(result.choices[0].reason)
+        XCTAssertLessThanOrEqual(reason.count, PlacementAnswerSanitizer.maximumReasonLength)
+        XCTAssertTrue(reason.hasSuffix("word"), reason)
+        XCTAssertTrue(long.hasPrefix(reason))
+    }
+
     // MARK: - Numbers are checked against the chosen candidate's own facts
 
     /// A wall distance of `other` that `candidate` does not share, as the text shows it.
