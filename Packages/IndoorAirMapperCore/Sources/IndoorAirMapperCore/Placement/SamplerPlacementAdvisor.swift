@@ -41,8 +41,10 @@ public struct SamplerPlacementSuggestion: Codable, Equatable, Sendable, Identifi
     /// "floor" or "top of F3 table".
     public var surface: String
     public var surfaceHeightAboveFloorMeters: Double
-    /// The model's short reason, sanitized. The headline in the list.
-    public var reason: String
+    /// The model's short reason, sanitized. Nil when nothing usable was left; then `reasonNote` says so and the UI
+    /// shows only the measured facts in `details`.
+    public var reason: String?
+    public var reasonNote: String?
     /// The candidate's measured facts as sentences, for "Why here?".
     public var details: [String]
     public var provenance: SuggestionProvenance
@@ -55,7 +57,8 @@ public struct SamplerPlacementSuggestion: Codable, Equatable, Sendable, Identifi
         supportingObjectID: UUID?,
         surface: String,
         surfaceHeightAboveFloorMeters: Double,
-        reason: String,
+        reason: String?,
+        reasonNote: String?,
         details: [String],
         provenance: SuggestionProvenance
     ) {
@@ -67,6 +70,7 @@ public struct SamplerPlacementSuggestion: Codable, Equatable, Sendable, Identifi
         self.surface = surface
         self.surfaceHeightAboveFloorMeters = surfaceHeightAboveFloorMeters
         self.reason = reason
+        self.reasonNote = reasonNote
         self.details = details
         self.provenance = provenance
     }
@@ -135,6 +139,7 @@ public struct SamplerPlacementResult: Codable, Equatable, Sendable {
 /// Collects objective room facts and, when a language model is available, lets it choose among physically possible
 /// spots. The package itself never chooses, ranks, or scores a spot.
 public enum SamplerPlacementAdvisor {
+    public static let noUsableReasonNote = "The model gave no usable reason."
     public static let disclaimer = "Suggested placements come from the on-device model reading the measured room facts. They are estimates, not a sampling protocol. Check them against your lab's guidelines."
 
     /// The candidate counts tried in turn when the facts are too long for the model's context.
@@ -228,6 +233,7 @@ public enum SamplerPlacementAdvisor {
                 surface: candidate.surface,
                 surfaceHeightAboveFloorMeters: candidate.surfaceHeightAboveFloorMeters,
                 reason: choice.reason,
+                reasonNote: choice.reason == nil ? noUsableReasonNote : nil,
                 details: candidate.lines,
                 provenance: SuggestionProvenance()
             )

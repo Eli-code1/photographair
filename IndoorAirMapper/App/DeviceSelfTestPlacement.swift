@@ -46,7 +46,7 @@ extension DeviceSelfTest {
             + (result.failureReason.map { " failure=\"\($0)\"" } ?? ""))
         for suggestion in result.suggestions {
             placementLine("\(prefix) choice \(suggestion.rankLabel) \(suggestion.candidateID) surface=\"\(suggestion.surface)\" "
-                + "height=\(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), suggestion.surfaceHeightAboveFloorMeters)) reason=\"\(SelfTestText.oneLine(suggestion.reason))\"")
+                + "height=\(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), suggestion.surfaceHeightAboveFloorMeters)) reason=\"\(SelfTestText.oneLine(suggestion.reason ?? suggestion.reasonNote ?? ""))\"")
         }
         placementLine("\(prefix) overall=\"\(SelfTestText.oneLine(result.summary))\"")
         if let raw = result.rawAnswer {
@@ -55,6 +55,17 @@ extension DeviceSelfTest {
         }
         for removal in result.removed {
             placementLine("\(prefix) removed \"\(SelfTestText.oneLine(removal))\"")
+        }
+        let guidance = first.guidance
+        placementLine("\(prefix) guidance \(guidance.guidanceName) v\(guidance.guidanceVersion) summary=\"\(SelfTestText.oneLine(guidance.summary))\" "
+            + "relaxed=\(guidance.relaxedPrinciples.map { String($0.rawValue) }.joined(separator: ","))")
+        for suggestion in guidance.suggestions {
+            placementLine("\(prefix) guidance \(suggestion.label) surface=\"\(suggestion.surface)\" "
+                + "intake=\(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), suggestion.intakeHeightAboveFloorMeters)) "
+                + "weak=\(suggestion.weaknesses.map { String($0.rawValue) }.joined(separator: ",")) sentence=\"\(SelfTestText.oneLine(suggestion.sentence))\"")
+        }
+        for missing in guidance.notKnown {
+            placementLine("\(prefix) guidance notKnown \"\(SelfTestText.oneLine(missing))\"")
         }
         placementLine("\(prefix) secondRun status=\(second.result.status.rawValue) seconds=\(second.secondsText) "
             + "sameAsFirst=\(second.answerSignature == first.answerSignature) answer=\"\(SelfTestText.oneLine(second.answerSignature))\"")
