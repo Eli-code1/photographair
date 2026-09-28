@@ -41,6 +41,8 @@ public struct SamplerPart: Equatable, Sendable {
     /// 1 is opaque. Below 1 the part is see-through.
     public var opacity: Float
     public var isIntake: Bool
+    /// False only when the part's main size comes from a source. Corner and edge radii and cut-outs
+    /// are always estimates, even on a part flagged false.
     public var dimensionsAreEstimated: Bool
 
     public init(

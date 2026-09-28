@@ -78,7 +78,16 @@ struct ReviewSceneView: View {
             guard let holder = content.entities.first(where: { $0.name == Self.holderName }) else { return }
             if cache.builtRevision != model.sceneRevision {
                 holder.children.removeAll()
-                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate)
+                #if DEBUG
+                let start = Date()
+                #endif
+                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate, furniture: model.furnitureModels)
+                #if DEBUG
+                // Read from the owner's iPad to decide whether scene building must move further off the main actor.
+                let milliseconds = Int(Date().timeIntervalSince(start) * 1000)
+                let objectCount = model.geometry?.objects.count ?? 0
+                AppLog.app.info("Review scene built in \(milliseconds, privacy: .public) ms with \(objectCount, privacy: .public) objects")
+                #endif
                 holder.addChild(scene)
                 cache.collect(from: scene)
                 cache.builtRevision = model.sceneRevision

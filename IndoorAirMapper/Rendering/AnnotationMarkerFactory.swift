@@ -66,8 +66,9 @@ enum AnnotationMarkerFactory {
         upright.addChild(selectionHighlight(footprint: max(description.boundingSize.x, description.boundingSize.z), baseY: base))
 
         let bounds = model.visualBounds(relativeTo: modelRig)
-        let extents = bounds.extents.x.isFinite ? simd_max(bounds.extents, SIMD3<Float>(repeating: minimumTapSide)) : SIMD3<Float>(repeating: minimumTapSide)
-        makeTappable(root, rig: modelRig, size: extents, center: bounds.extents.x.isFinite ? bounds.center : .zero)
+        let isFinite = [bounds.extents, bounds.center].allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }
+        let extents = isFinite ? simd_max(bounds.extents, SIMD3<Float>(repeating: minimumTapSide)) : SIMD3<Float>(repeating: minimumTapSide)
+        makeTappable(root, rig: modelRig, size: extents, center: isFinite ? bounds.center : .zero)
         return root
     }
 

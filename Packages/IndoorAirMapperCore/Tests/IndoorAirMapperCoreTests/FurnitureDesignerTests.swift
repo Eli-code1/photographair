@@ -61,6 +61,20 @@ final class FurnitureDesignerTests: XCTestCase {
         XCTAssertEqual(FurnitureDesigner.model(category: "piano", size: size, attributes: []).variant, "generic")
     }
 
+    /// The review computes every object's design once, off the main actor, keyed by object ID.
+    func testModelsForObjectsMatchTheSingleObjectDesign() throws {
+        let objects = [
+            RoomObject(category: "table", transform: .identity, dimensions: CodableVector3(x: 1.6, y: 0.75, z: 0.9)),
+            RoomObject(category: "chair", transform: .identity, dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5), attributes: ["ChairLegType.star"]),
+        ]
+        let models = FurnitureDesigner.models(for: objects)
+        XCTAssertEqual(models.count, 2)
+        for object in objects {
+            XCTAssertEqual(models[object.id], FurnitureDesigner.model(category: object.category, size: object.dimensions.simd, attributes: object.attributes ?? []))
+        }
+        XCTAssertEqual(models[objects[1].id]?.variant, "swivelChair")
+    }
+
     func testZeroSizeGivesTheGenericBox() {
         for size in [SIMD3<Float>(1, 0, 1), SIMD3(0, 0, 0), SIMD3(1, .nan, 1), SIMD3(-1, 1, 1)] {
             let model = FurnitureDesigner.model(category: "table", size: size, attributes: [])
