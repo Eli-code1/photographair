@@ -26,12 +26,16 @@ public struct HVACAnswerSummary: Equatable, Sendable {
     public var neverSeenCount: Int
     /// Every entry in the file, also those from before "Forget".
     public var totalInFile: Int
+    /// Rejections the user took back with "Bring Back". They count as no answer.
+    public var takenBackCount: Int
+    /// Task 33b: answers taken over from before the answers file existed.
+    public var takenOverCount: Int
     public var countsFrom: Date?
 
     public init(log: HVACAnswerLog) {
-        let counted = log.countedEntries
+        let counted = log.effectiveEntries
         let model = HVACAnswerModel(log: log)
-        counts = HVACAnswerOutcome.allCases.map { outcome in
+        counts = [HVACAnswerOutcome.confirmed, .rejected, .addedByHand].map { outcome in
             Count(title: HVACAnswerText.count(outcome), count: counted.filter { $0.outcome == outcome }.count)
         }
         rows = model.table.map { summary in
@@ -48,6 +52,8 @@ public struct HVACAnswerSummary: Equatable, Sendable {
         }
         neverSeenCount = handAdded.filter { $0.hiddenReason == .neverSeen }.count
         totalInFile = log.entries.count
+        takenBackCount = log.takenBackCount
+        takenOverCount = log.takenOverCount ?? 0
         countsFrom = log.countsFrom
     }
 }

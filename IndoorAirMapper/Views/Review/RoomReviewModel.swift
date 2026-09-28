@@ -54,7 +54,7 @@ enum ReviewAirflowStatus: Equatable {
 
     /// Task 33: called with a vent the user placed by hand, to keep it as an answer the detection
     /// learns from. Set by the screen; nil in tests.
-    @ObservationIgnored var onVentAddedByHand: (@MainActor (HVACAnnotation) async -> Void)?
+    @ObservationIgnored var onVentAddedByHand: (@MainActor (UUID) async -> Void)?
 
     init(projectID: UUID, roomID: UUID, store: any ProjectStoring, estimator: any AirflowEstimating, flags: FeatureFlags) {
         self.projectID = projectID

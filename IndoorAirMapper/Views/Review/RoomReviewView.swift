@@ -53,9 +53,7 @@ struct RoomReviewView: View {
             )
             let recorder = HVACAnswerRecorder(environment: environment)
             let projectID = projectID, roomID = roomID
-            reviewModel.onVentAddedByHand = { vent in
-                await recorder.recordAddedByHand(vent, projectID: projectID, roomID: roomID)
-            }
+            reviewModel.onVentAddedByHand = { await recorder.recordAddedByHand(.id($0), projectID: projectID, roomID: roomID) }
             model = reviewModel
             await reviewModel.load()
         }

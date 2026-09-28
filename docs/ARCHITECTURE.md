@@ -95,6 +95,16 @@ For an automatically found HVAC feature, its heuristic confidence is exported se
 
 Automatic HVAC detection and qualitative airflow are treated as **experimental**, while project creation, scanning, sampler placement, manual HVAC placement, saving, and exporting are treated as **core** (spec §135). If an experimental system throws an error or its flag is off, the app hides that feature and the core workflow keeps working: automatic HVAC failing still allows manual HVAC placement, airflow failing just hides the airflow view, and so on (spec §134).
 
+## Rules of the HVAC candidate detection
+
+The numbers are in `HVACDetectionConstants` and `HVACAnswerLearningConstants` in the package.
+
+- **Fixed score table.** `HVACCandidateScorer` scores each candidate. An up-facing rectangle at the floor gets minus 40, except a floor register: a grille score of at least 0.5, a longer side of 0.15 to 0.60 m, and a shorter side of 0.05 to 0.35 m. Tiles, mats, and rugs keep minus 40. A surface at furniture height gets minus 30.
+- **What is learned from answers.** Confirmed candidates, rejected ones, and vents placed by hand are kept in `hvac-answers.json`, one file for the whole app. After 8 answers, `HVACAnswerModel` moves a candidate's score up or down by its surface, size, and grille pattern, at most 30 points. The fixed table itself does not change. A rejection the user took back with "Bring Back" counts as no answer. Answers given before the file existed are taken over once, on the first launch.
+- **What the room remembers.** A candidate within 0.3 m of a saved vent is not offered. A candidate within 0.3 m of a rejected one, facing within 30 degrees, is not offered as new; it is listed as "Rejected before" and can be brought back. Rejections are compared only with positions of the same scan (the room's `scanCompletedAt`), because a rescan has a new coordinate frame.
+- **Known limit.** Rejections written before task 33 have no scan date. They are still compared with every scan of the room, so after a rescan such an old record can hide a thing at the same numbers.
+- **Candidates seen but not shown.** Candidates that were seen but never offered are kept in the room's `hvac-candidates.json` (status `seenNotShown`, at most 200), so a vent placed by hand later can still be matched to them. The review list never shows them.
+
 ## Adding a new HVAC detector later
 
 The current automatic HVAC detector (spec §42) looks for rectangles in the ordinary camera image with Apple's Vision framework, then filters and scores them using room geometry (height above the floor, whether they are near the ceiling, and so on). A future, smarter detector (for example one built on a trained Core ML model, spec §43) can be added by writing a new type that conforms to the `HVACDetecting` protocol in `IndoorAirMapper/HVACDetection/`, whose only job is to turn one camera image into a list of candidate rectangles. Everything downstream of that (tracking candidates over time, scoring them, deduplicating them, and letting a person confirm or reject them) already lives in the package and does not need to change. Swapping detectors is then a matter of handing the app environment a different `HVACDetecting` implementation.

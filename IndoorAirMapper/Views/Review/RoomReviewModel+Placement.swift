@@ -228,9 +228,7 @@ extension RoomReviewModel {
             )
             return .hvac(hvac.id)
         }
-        if saved, case .hvac(let id)? = selection, let vent = annotations.hvac.first(where: { $0.id == id }) {
-            await onVentAddedByHand?(vent)
-        }
+        if saved, case .hvac(let id)? = selection { await onVentAddedByHand?(id) }
         return saved
     }
 

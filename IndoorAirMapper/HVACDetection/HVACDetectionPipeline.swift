@@ -56,8 +56,27 @@ final class HVACDetectionPipeline {
         var carried: [HVACCandidate]
         /// Thumbnail info of carried candidates, from the same file. Their images stay on disk.
         var carriedThumbnails: [HVACCandidateThumbnailInfo] = []
+        /// Task 33b: candidates of the file that were seen but never offered.
+        var carriedUnshown: [HVACCandidate] = []
 
         var published: [HVACCandidate] { carried + tracker.stableCandidates }
+
+        /// Task 33b: what the file keeps as seen but not shown: this session's candidates that
+        /// never became stable, and those of the file, each once, with the status `seenNotShown`.
+        var unshown: [HVACCandidate] {
+            var result = tracker.candidates.filter { $0.status != .stable }
+            for candidate in carriedUnshown where !result.contains(where: { $0.id == candidate.id }) {
+                result.append(candidate)
+            }
+            return result
+                .sorted { $0.lastSeen > $1.lastSeen }
+                .prefix(HVACAnswerLearningConstants.maximumUnshownCandidatesKept)
+                .map { candidate in
+                    var copy = candidate
+                    copy.status = .seenNotShown
+                    return copy
+                }
+        }
     }
 
     @ObservationIgnored let sessionManager: ARSessionManager
@@ -204,7 +223,7 @@ final class HVACDetectionPipeline {
             rejected: annotations.rejectedHVACCandidates.filter { $0.isComparable(withScanCompletedAt: scanCompletedAt) },
             suppressedCenters: annotations.hvac.map(\.transform.position)
         )
-        memory[room.roomID] = RoomMemory(tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [])
+        memory[room.roomID] = RoomMemory(tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [], carriedUnshown: saved?.unshownCandidates ?? [])
         stableCandidates = memory[room.roomID]?.published ?? []
         return true
     }

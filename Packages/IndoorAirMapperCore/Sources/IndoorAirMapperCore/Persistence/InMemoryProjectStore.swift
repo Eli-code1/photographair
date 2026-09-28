@@ -307,4 +307,12 @@ extension InMemoryProjectStore: HVACAnswerLogStoring {
     public func setHVACAnswersCountFrom(_ date: Date) async throws {
         hvacAnswerLog.countsFrom = date
     }
+
+    public func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool {
+        guard hvacAnswerLog.takenOverAt == nil else { return false }
+        hvacAnswerLog.entries.append(contentsOf: entries)
+        hvacAnswerLog.takenOverAt = date
+        hvacAnswerLog.takenOverCount = entries.count
+        return true
+    }
 }

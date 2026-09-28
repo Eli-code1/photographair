@@ -21,6 +21,12 @@ public enum HVACDetectionConstants {
     public static let highWallMinimumHeightFraction: Float = 0.60
     public static let floorProximityMeters: Float = 0.15
     public static let furnitureHeightRangeMeters: ClosedRange<Float> = 0.30...1.20
+    /// Task 33b ruling, from the owner's own vents (4 of his 7 at the floor): a rectangle on the
+    /// floor with a grille and the size of a floor register is not penalized for being on the
+    /// floor. Floor tiles, mats, and rugs (no grille, or another size) still are.
+    public static let floorRegisterLongerSideMeters: ClosedRange<Float> = 0.15...0.60
+    public static let floorRegisterShorterSideMeters: ClosedRange<Float> = 0.05...0.35
+    public static let floorRegisterMinimumGrilleScore: Double = 0.5
     public static let staleCandidateSeconds: TimeInterval = 10
     public static let rejectedSuppressionRadiusMeters: Float = 0.35
     public static let frameIntervalSeconds: TimeInterval = 0.5

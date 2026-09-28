@@ -10,16 +10,27 @@ public struct HVACCandidatesDocument: Codable, Equatable, Sendable {
     /// have none. The images themselves are camera pictures of the room: they stay on the iPad
     /// in candidate-thumbnails/ and are never exported.
     public var thumbnails: [HVACCandidateThumbnailInfo]
+    /// Task 33b: candidates the detection saw but never offered (too few or too unsteady
+    /// sightings), with the status `seenNotShown`, so a vent added by hand in a later launch can
+    /// still be matched to them. Never listed on the review screen. Files written before have none.
+    public var unshownCandidates: [HVACCandidate]
 
-    public init(schemaVersion: Int = SchemaVersion.current, roomID: UUID, candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo] = []) {
+    public init(
+        schemaVersion: Int = SchemaVersion.current,
+        roomID: UUID,
+        candidates: [HVACCandidate],
+        thumbnails: [HVACCandidateThumbnailInfo] = [],
+        unshownCandidates: [HVACCandidate] = []
+    ) {
         self.schemaVersion = schemaVersion
         self.roomID = roomID
         self.candidates = candidates
         self.thumbnails = thumbnails
+        self.unshownCandidates = unshownCandidates
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, roomID, candidates, thumbnails
+        case schemaVersion, roomID, candidates, thumbnails, unshownCandidates
     }
 
     public init(from decoder: Decoder) throws {
@@ -28,6 +39,7 @@ public struct HVACCandidatesDocument: Codable, Equatable, Sendable {
         roomID = try container.decode(UUID.self, forKey: .roomID)
         candidates = try container.decode([HVACCandidate].self, forKey: .candidates)
         thumbnails = try container.decodeIfPresent([HVACCandidateThumbnailInfo].self, forKey: .thumbnails) ?? []
+        unshownCandidates = try container.decodeIfPresent([HVACCandidate].self, forKey: .unshownCandidates) ?? []
     }
 
     public func thumbnail(for candidateID: UUID) -> HVACCandidateThumbnailInfo? {

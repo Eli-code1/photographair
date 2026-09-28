@@ -12,7 +12,7 @@ final class HVACCandidatesDocumentTests: XCTestCase {
         let document = HVACCandidatesDocument(roomID: roomID, candidates: HVACCandidatesDocument.demo(roomID: roomID).candidates)
         let data = try JSONCoding.encoder().encode(document)
         let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(Set(object.keys), ["schemaVersion", "roomID", "candidates", "thumbnails"])
+        XCTAssertEqual(Set(object.keys), ["schemaVersion", "roomID", "candidates", "thumbnails", "unshownCandidates"])
         XCTAssertEqual(object["schemaVersion"] as? Int, 1)
         XCTAssertEqual(try HVACCandidatesDocument.decode(from: data), document)
     }
@@ -44,5 +44,25 @@ final class HVACCandidatesDocumentTests: XCTestCase {
         XCTAssertThrowsError(try HVACCandidatesDocument.decode(from: Data("{not json".utf8))) { error in
             XCTAssertEqual(error as? PersistenceError, .corruptFile(file: "hvac-candidates.json"))
         }
+    }
+
+    // MARK: Task 33b
+
+    func testUnshownCandidatesRoundTripAndOldFilesHaveNone() throws {
+        let roomID = UUID()
+        var unshown = HVACCandidatesDocument.demo(roomID: roomID).candidates[0]
+        unshown.status = .seenNotShown
+        unshown.observationCount = 2
+        let document = HVACCandidatesDocument(roomID: roomID, candidates: [], unshownCandidates: [unshown])
+        let decoded = try HVACCandidatesDocument.decode(from: try JSONCoding.encoder().encode(document))
+        XCTAssertEqual(decoded.unshownCandidates, [unshown])
+        XCTAssertEqual(decoded.unshownCandidates.first?.status, .seenNotShown)
+        XCTAssertEqual(try HVACCandidatesDocument.decode(from: try fixtureData()).unshownCandidates, [])
+    }
+
+    func testTheListNeverShowsACandidateThatWasSeenButNotShown() {
+        var unshown = HVACCandidatesDocument.demo(roomID: UUID()).candidates[0]
+        unshown.status = .seenNotShown
+        XCTAssertTrue(HVACCandidateListBuilder.build(candidates: [unshown], context: RoomSpatialContext(floorY: 0, ceilingY: 3), annotations: RoomAnnotations(roomID: UUID())).isEmpty)
     }
 }

@@ -17,6 +17,11 @@ public enum HVACAnswerEntryBuilder {
         )
     }
 
+    /// "Bring Back": the user took back the rejection of `candidateID`.
+    public static func rejectionTakenBack(rejected facts: HVACAnswerFacts, candidateID: UUID, projectID: UUID, roomID: UUID, date: Date) -> HVACAnswerEntry {
+        HVACAnswerEntry(date: date, projectID: projectID, roomID: roomID, outcome: .rejectionTakenBack, assignedType: nil, facts: facts, candidateID: candidateID)
+    }
+
     /// `candidates`: every candidate of the room the app knows, of any status, also those never
     /// shown. The nearest within `handAddedMatchRadiusMeters` gives the values and says why it had
     /// not been offered; without one, the vent's own place and size are kept and the detection
@@ -83,7 +88,7 @@ public enum HVACAnswerEntryBuilder {
     }
 
     /// A vent placed by hand, seen as a candidate, only to find its surface.
-    private static func ventAsCandidate(_ vent: HVACAnnotation) -> HVACCandidate {
+    static func ventAsCandidate(_ vent: HVACAnnotation) -> HVACCandidate {
         let matrix = vent.transform.simdMatrix
         let zAxis = SIMD3<Float>(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z)
         let normal = vent.surfaceNormal?.simd ?? zAxis
