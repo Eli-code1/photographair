@@ -433,7 +433,8 @@ final class AnnotateFormsUITests: XCTestCase {
         let before = count("measurements")
         measureTwoPoints()
         element("harness.frameUnverified").tap()
-        XCTAssertFalse(element("annotate.measure.save").isEnabled, "Save must be off while unverified")
+        let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == false"), object: element("annotate.measure.save"))
+        XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 5), .completed, "Save must be off while unverified")
         element("harness.frameVerified").tap()
         waitFor("markersShown", "true")
         element("annotate.measure.save").tap()
@@ -446,12 +447,12 @@ final class AnnotateFormsUITests: XCTestCase {
         let before = count("measurements")
         measureTwoPoints()
         element("annotate.measure.save").tap()
-        waitFor("measurements", String(before + 1))
         assertSavedConfirmation("Saved: measurement")
+        waitFor("measurements", String(before + 1))
     }
 
     func testMoveRefusedWhenTheFrameIsLostWhileAiming() {
-        let x = readout()["firstSamplerX"]
+        let x = readout()["firstSamplerPosition"]
         element("harness.selectSampler").tap()
         XCTAssertTrue(element("annotate.selection.move").waitForExistence(timeout: 5))
         element("annotate.selection.move").tap()
@@ -459,19 +460,19 @@ final class AnnotateFormsUITests: XCTestCase {
         element("annotate.place").tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "no refusal")
         app.alerts.buttons["OK"].tap()
-        XCTAssertEqual(readout()["firstSamplerX"], x, "the sampler moved")
+        XCTAssertEqual(readout()["firstSamplerPosition"], x, "the sampler moved")
     }
 
     func testMoveWritesWhileVerified() {
-        let x = readout()["firstSamplerX"]
+        let x = readout()["firstSamplerPosition"]
         element("harness.selectSampler").tap()
         XCTAssertTrue(element("annotate.selection.move").waitForExistence(timeout: 5))
         element("annotate.selection.move").tap()
         element("annotate.place").tap()
-        let deadline = Date().addingTimeInterval(5)
-        while readout()["firstSamplerX"] == x, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
-        XCTAssertNotEqual(readout()["firstSamplerX"], x)
         assertSavedConfirmation("Saved: changes to")
+        let deadline = Date().addingTimeInterval(5)
+        while readout()["firstSamplerPosition"] == x, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+        XCTAssertNotEqual(readout()["firstSamplerPosition"], x)
     }
 
     func testPhotoSavedWithoutPoseWhenTheFrameIsLostBeforeSave() {

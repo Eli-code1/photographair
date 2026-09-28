@@ -10,6 +10,7 @@
 
 import IndoorAirMapperCore
 import SwiftUI
+import UIKit
 import simd
 
 enum AnnotateFormHarness {
@@ -121,7 +122,8 @@ private struct AnnotateFormHarnessView: View {
     @State private var frameSource = HarnessFrameSource()
     @State private var raycaster: HarnessRaycaster?
     @State private var model: AnnotateModel?
-    @State private var events: [String] = []
+    @State private var events = HarnessEvents()
+    @State private var overlay = HarnessOverlay()
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -131,12 +133,12 @@ private struct AnnotateFormHarnessView: View {
                     session: environment.arSessionManager,
                     onClose: {
                         model.close()
-                        events.append("done")
+                        events.items.append("done")
                     },
-                    onOpenReview: { events.append("openReview") },
+                    onOpenReview: { events.items.append("openReview") },
                     showsCamera: false
                 )
-                HarnessControls(model: model, frameSource: frameSource, raycaster: raycaster, events: events)
+                HarnessControls(model: model, frameSource: frameSource, raycaster: raycaster)
             } else {
                 ProgressView()
             }
@@ -151,6 +153,7 @@ private struct AnnotateFormHarnessView: View {
             let created = AnnotateModel(projectID: bundle.project.id, roomID: bundle.room.id, environment: environment, frameSource: frameSource, raycaster: fakeRaycaster)
             await created.prepare()
             model = created
+            overlay.show(HarnessFrameControls(model: created, frameSource: frameSource, raycaster: fakeRaycaster, events: events))
         }
     }
 }
@@ -177,7 +180,6 @@ private struct HarnessControls: View {
     let model: AnnotateModel
     let frameSource: HarnessFrameSource
     let raycaster: HarnessRaycaster?
-    let events: [String]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -198,7 +200,6 @@ private struct HarnessControls: View {
                 // The pose and its token go through the same decisions as a real photo.
                 model.presentPhoto(EncodedPhoto(data: Data("harness photo".utf8), fileExtension: "jpg"), pose: model.cameraPoseForPhoto(), token: frameSource.positionToken(for: model.roomID))
             }
-            button("harness.losesFrameOnNextHit", "Lose Frame On Next Hit") { raycaster?.losesFrameOnNextHit = true }
             button("harness.editSampler", "Edit Sampler") {
                 model.selectedID = model.annotations.samplers.first?.id
                 model.beginEdit()
@@ -212,12 +213,6 @@ private struct HarnessControls: View {
             }
             button("harness.hvacTypes", "HVAC Types") { model.isChoosingHVACType = true }
             button("harness.candidates", "Candidates") { model.choose(.hvacCandidates) }
-            HStack {
-                button("harness.frameVerified", "Verified") { frameSource.state = .verified }
-                button("harness.frameVerifying", "Verifying") { frameSource.state = .verifying }
-                button("harness.frameUnverified", "Unverified") { frameSource.state = .unverified }
-                button("harness.frameGaveUp", "Gave Up") { frameSource.state = .gaveUp }
-            }
             button("harness.saveSamplerNow", "Save Sampler") {
                 model.choose(.sampler)
                 model.place()
@@ -228,13 +223,41 @@ private struct HarnessControls: View {
                 }
             }
             button("harness.alert", "Alert") { model.message = "Harness message" }
-            Text(readout)
-                .font(.caption.monospaced())
-                .accessibilityIdentifier("harness.readout")
         }
         .buttonStyle(.bordered)
         .padding(.top, 60)
         .padding(.leading, 12)
+    }
+
+    private func button(_ identifier: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).accessibilityIdentifier(identifier)
+    }
+}
+
+/// The frame switches and the readout, in a window of its own above every sheet, so a test can
+/// lose the frame while a placement form is open and read what was stored behind it. Placed in
+/// the strip right of the centered iPad form sheet and below the status panel, where it covers
+/// nothing the tests tap.
+private struct HarnessFrameControls: View {
+    let model: AnnotateModel
+    let frameSource: HarnessFrameSource
+    let raycaster: HarnessRaycaster?
+    let events: HarnessEvents
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            button("harness.frameVerified", "Verified") { frameSource.state = .verified }
+            button("harness.frameVerifying", "Verifying") { frameSource.state = .verifying }
+            button("harness.frameUnverified", "Unverified") { frameSource.state = .unverified }
+            button("harness.frameGaveUp", "Gave Up") { frameSource.state = .gaveUp }
+            button("harness.losesFrameOnNextHit", "Lose Next") { raycaster?.losesFrameOnNextHit = true }
+            Text(readout)
+                .font(.system(size: 4).monospaced())
+                .accessibilityIdentifier("harness.readout")
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.mini)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var readout: String {
@@ -245,17 +268,44 @@ private struct HarnessControls: View {
             + "notes=\(annotations.samplers.compactMap(\.notes).joined(separator: "|"))|\(annotations.hvac.compactMap(\.notes).joined(separator: "|")) "
             + "markersShown=\(model.showsMarkers) samplerTool=\(AnnotateToolbarPolicy.isEnabled(.sampler, state: model.toolbarState)) "
             + "measurements=\(annotations.measurements.count) hvacSized=\(annotations.hvac.filter { $0.widthMeters != nil }.count) "
-            + "firstSamplerX=\(annotations.samplers.first.map { String(format: "%.2f", $0.transform.position.x) } ?? "none") "
+            + "firstSamplerPosition=\(annotations.samplers.first.map { String(format: "%.2f,%.2f,%.2f", $0.transform.position.x, $0.transform.position.y, $0.transform.position.z) } ?? "none") "
             + "firstHVACX=\(annotations.hvac.first.map { String(format: "%.2f", $0.transform.position.x) } ?? "none") "
             + "storedPhotoPose=\(annotations.photos.last.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") "
             + "formRefusal=\(model.formRefusal == nil ? "none" : "shown") alert=\(model.message == nil ? "none" : "shown") "
             + "prepareCalls=\(frameSource.prepareCalls) closeActions=\(model.debugCloseActions?.joined(separator: "|") ?? "notClosed") "
             + "sessionPaused=\(model.debugCloseActions?.contains { $0.lowercased().contains("pause") } ?? false) "
-            + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.joined(separator: "|"))"
+            + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.items.joined(separator: "|"))"
     }
 
     private func button(_ identifier: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).accessibilityIdentifier(identifier)
+        Button(title, action: action).accessibilityIdentifier(identifier).font(.caption2)
+    }
+}
+
+/// What Done and Open 3D Review did, for the readout.
+@MainActor
+@Observable
+final class HarnessEvents {
+    var items: [String] = []
+}
+
+/// Holds the overlay window for the harness's lifetime.
+@MainActor
+final class HarnessOverlay {
+    private var window: UIWindow?
+
+    func show(_ root: some View) {
+        guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let bounds = scene.coordinateSpace.bounds
+        let width: CGFloat = 112
+        let overlay = UIWindow(windowScene: scene)
+        overlay.frame = CGRect(x: bounds.width - width - 4, y: 270, width: width, height: 330)
+        overlay.windowLevel = .alert + 1
+        let host = UIHostingController(rootView: root)
+        host.view.backgroundColor = .clear
+        overlay.rootViewController = host
+        overlay.isHidden = false
+        window = overlay
     }
 }
 #endif
