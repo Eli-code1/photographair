@@ -36,6 +36,8 @@ struct DiagnosticsView: View {
             Section("Development") {
                 NavigationLink("Sampler model preview") { SamplerModelPreviewView() }
                     .accessibilityIdentifier("diagnostics.samplerPreviewLink")
+                NavigationLink("Furniture preview") { FurniturePreviewView() }
+                    .accessibilityIdentifier("diagnostics.furniturePreviewLink")
                 LabeledContent("Object symbols", value: Self.symbolCheck)
                     .accessibilityIdentifier("diagnostics.symbolCheck")
             }

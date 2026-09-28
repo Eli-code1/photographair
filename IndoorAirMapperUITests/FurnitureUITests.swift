@@ -1,0 +1,86 @@
+import XCTest
+
+/// Drawn furniture (Task 17): the DEBUG furniture preview for every category, the build timing,
+/// and the demo room review. Screenshots go to FURNITURE_SCREENSHOT_DIR when it is set.
+@MainActor
+final class FurnitureUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private var directory: String? { ProcessInfo.processInfo.environment["FURNITURE_SCREENSHOT_DIR"] }
+
+    private func capture(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    private func launch(seedDemo: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"] + (seedDemo ? ["-seedDemoProject"] : [])
+        app.launch()
+        return app
+    }
+
+    func testFurniturePreviewEveryCategoryAndTiming() {
+        let app = launch()
+        element("projects.settingsButton", in: app).tap()
+        element("settings.diagnosticsLink", in: app).tap()
+        let link = element("diagnostics.furniturePreviewLink", in: app)
+        for _ in 0..<4 where !(link.exists && link.isHittable) {
+            element("diagnostics.list", in: app).swipeUp()
+        }
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        link.tap()
+        XCTAssertTrue(element("furniturePreview.stage", in: app).waitForExistence(timeout: 10))
+        sleep(2)
+        capture("furniture-all")
+
+        element("furniturePreview.measure", in: app).tap()
+        let timing = element("furniturePreview.timing", in: app)
+        XCTAssertTrue(timing.label.contains("60 objects"), timing.label)
+        if let directory {
+            try? timing.label.write(toFile: directory + "/furniture-timing.txt", atomically: true, encoding: .utf8)
+        }
+
+        let categories = ["storage", "refrigerator", "stove", "bed", "sink", "washerDryer", "toilet", "bathtub",
+                          "oven", "dishwasher", "table", "sofa", "chair", "fireplace", "television", "stairs", "object"]
+        for category in categories {
+            element("furniturePreview.category", in: app).tap()
+            let option = app.buttons[category].firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout: 5), category)
+            option.tap()
+            sleep(1)
+            capture("furniture-\(category)")
+        }
+    }
+
+    func testDemoRoomShowsDrawnFurniture() {
+        let app = launch(seedDemo: true)
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.Classroom 101", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        element("room.reviewButton", in: app).tap()
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.objectLegend.Table", in: app).waitForExistence(timeout: 5))
+        sleep(2)
+        capture("demo-room-perspective")
+        element("review.topViewButton", in: app).tap()
+        sleep(2)
+        capture("demo-room-top")
+    }
+}
