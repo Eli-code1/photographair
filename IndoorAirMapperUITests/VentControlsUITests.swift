@@ -81,18 +81,16 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertTrue(rightSide.isSelected)
         capture("t29-02-one-side-dial")
 
-        // The demo vent has no size yet: switch it on, then slide and step the width.
+        // The demo supply is 61 x 61 cm: the size is known, so the sliders are shown.
         let notKnown = reveal("review.edit.sizeNotKnown", in: app)
-        XCTAssertEqual(notKnown.value as? String, "1")
-        // A tap on the middle of a list row does not flip a switch, so tap the switch at the trailing edge.
-        notKnown.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         XCTAssertEqual(notKnown.value as? String, "0")
+        XCTAssertEqual(label("review.edit.width.value", in: app), "61 cm")
         let slider = reveal("review.edit.width.slider", in: app)
         slider.adjust(toNormalizedSliderPosition: 0.3)
         let slid = label("review.edit.width.value", in: app)
         XCTAssertTrue(slid.hasSuffix(" cm"), slid)
         let slidCentimeters = Int(slid.dropLast(3)) ?? -1
-        XCTAssertNotEqual(slidCentimeters, 30, "The slider moved the width off its starting value.")
+        XCTAssertNotEqual(slidCentimeters, 61, "The slider moved the width off its starting value.")
         reveal("review.edit.width.plus", in: app).tap()
         let widthText = "\(slidCentimeters + 1) cm"
         XCTAssertEqual(label("review.edit.width.value", in: app), widthText)
@@ -109,7 +107,7 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertEqual(label("review.edit.direction.current", in: app), "To one side")
         XCTAssertTrue(reveal("review.edit.dial.Right", in: app).isSelected)
         XCTAssertEqual(reveal("review.edit.width.value", in: app).label, widthText)
-        XCTAssertEqual(label("review.edit.height.value", in: app), "30 cm")
+        XCTAssertEqual(label("review.edit.height.value", in: app), "61 cm", "The untouched height is kept.")
         capture("t29-04-reopened")
     }
 }
