@@ -121,7 +121,8 @@ private struct ReviewPlacementFormShell<Fields: View>: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { model.cancelPlacement() }
-                        .disabled(model.isSavingPlacement)
+                        // The form's own flag as well: it is set in the same tap as Save.
+                        .disabled(isSaving || model.isSavingPlacement)
                         .accessibilityIdentifier("review.place.form.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {

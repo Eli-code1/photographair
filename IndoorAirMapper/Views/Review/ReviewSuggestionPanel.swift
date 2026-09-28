@@ -160,7 +160,10 @@ struct ReviewSuggestSpotMenu: View {
         Menu {
             samplerTypeButtons(identifierPrefix: "review.suggest") { model.suggestSpot(samplerType: $0) }
         } label: {
+            // The whole row opens the menu, not only its words.
             Label("Suggest a Spot", systemImage: ReviewSuggestionSymbols.suggest)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
         .disabled(!model.canSuggestSpot)
         .accessibilityIdentifier("review.suggest")

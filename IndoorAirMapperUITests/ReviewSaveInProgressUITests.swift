@@ -62,10 +62,11 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         let cancel = element("review.place.cancel", in: app)
         XCTAssertTrue(cancel.exists)
         XCTAssertFalse(cancel.isEnabled, "Cancel is off while the move is saved")
-        let roomTab = element("review.segment.Room", in: app)
-        XCTAssertFalse(roomTab.isEnabled, "The tabs are off while the move is saved")
+        // The review opens on the Room tab, so another tab is tried.
+        let hvacTab = element("review.segment.HVAC", in: app)
         cancel.tap()
-        roomTab.tap()
+        hvacTab.tap()
+        XCTAssertFalse(hvacTab.isSelected, "The tabs are off while the move is saved")
         XCTAssertTrue(element("review.place.banner", in: app).exists, "Nothing stopped the save")
 
         XCTAssertTrue(element("review.place.banner", in: app).waitForNonExistence(timeout: 8), "The save ended")

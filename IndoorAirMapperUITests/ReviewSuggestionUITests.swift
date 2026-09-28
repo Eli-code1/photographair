@@ -16,9 +16,9 @@ final class ReviewSuggestionUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func openDemoReview() -> XCUIApplication {
+    private func openDemoReview(extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + extraArguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitForExistence(timeout: 10))
@@ -145,27 +145,25 @@ final class ReviewSuggestionUITests: XCTestCase {
     // MARK: Tests
 
     func testUseThisSpotHasEnoughContrastInLightAndDark() {
-        XCUIDevice.shared.appearance = .light
-        addTeardownBlock { XCUIDevice.shared.appearance = .light }
-        let app = openDemoReview()
-        element("review.add", in: app).tap()
-        let sampler = element("review.add.sampler", in: app)
-        XCTAssertTrue(sampler.waitForExistence(timeout: 5))
-        sampler.tap()
-        let type = app.buttons["AerosolSense"]
-        XCTAssertTrue(type.waitForExistence(timeout: 5))
-        type.tap()
-        element("review.place.suggest", in: app).tap()
-        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
-        let use = element("review.suggestion.use", in: app)
-        let enabled = NSPredicate(format: "isEnabled == true")
-        expectation(for: enabled, evaluatedWith: use)
-        waitForExpectations(timeout: 10)
-        sleep(1)
-        assertUseButtonContrast(use, name: "t28-use-contrast-light")
-        XCUIDevice.shared.appearance = .dark
-        sleep(2)
-        assertUseButtonContrast(use, name: "t28-use-contrast-dark")
+        // The app is opened once in each mode: dark mode is set at launch, so it is certain.
+        for (name, arguments) in [("t28-use-contrast-light", [String]()), ("t28-use-contrast-dark", ["-uiTestingDarkMode"])] {
+            let app = openDemoReview(extraArguments: arguments)
+            element("review.add", in: app).tap()
+            let sampler = element("review.add.sampler", in: app)
+            XCTAssertTrue(sampler.waitForExistence(timeout: 5))
+            sampler.tap()
+            let type = app.buttons["AerosolSense"]
+            XCTAssertTrue(type.waitForExistence(timeout: 5))
+            type.tap()
+            element("review.place.suggest", in: app).tap()
+            XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
+            let use = element("review.suggestion.use", in: app)
+            expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: use)
+            waitForExpectations(timeout: 10)
+            sleep(1)
+            assertUseButtonContrast(use, name: name)
+            app.terminate()
+        }
     }
 
     func testSuggestASpotListsSpotsExplainsThemAndShowsTheGuidance() {

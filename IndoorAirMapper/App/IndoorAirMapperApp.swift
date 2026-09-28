@@ -13,6 +13,7 @@ struct IndoorAirMapperApp: App {
                 .environment(environment)
                 .environment(router)
                 .onAppear { keepScreenAwake() }
+                .preferredColorScheme(Self.uiTestColorScheme)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { keepScreenAwake() }
@@ -38,5 +39,13 @@ struct IndoorAirMapperApp: App {
         #else
         root
         #endif
+    }
+
+    /// UI tests only: `-uiTestingDarkMode` opens the app in dark mode, for the contrast test.
+    private static var uiTestColorScheme: ColorScheme? {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-uiTestingDarkMode") { return .dark }
+        #endif
+        return nil
     }
 }

@@ -154,9 +154,11 @@ private struct ReviewHeightControls: View {
     }
 
     private func stepButton(_ direction: PlacementNudge, title: String, identifier: String) -> some View {
-        Button(title) { model.nudgePlacement(direction, stepMeters: RoomModelPlacement.largeNudgeStepMeters) }
+        // The size is on the label, inside the bordered shape, so the whole 44 point button is drawn and takes taps.
+        Button { model.nudgePlacement(direction, stepMeters: RoomModelPlacement.largeNudgeStepMeters) } label: {
+            Text(title).frame(minWidth: 44, minHeight: 44)
+        }
             .font(.callout.monospacedDigit())
-            .frame(minWidth: 56, minHeight: 44)
             .buttonStyle(.bordered)
             .disabled(!model.canNudgePlacement(direction))
             .accessibilityLabel(direction == .up ? "Raise 10 centimeters" : "Lower 10 centimeters")
