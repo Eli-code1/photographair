@@ -12,104 +12,22 @@ import simd
 /// - Sizes and orientations of vents are as recorded. A vent without a recorded size is drawn
 ///   with a stand-in size and says so.
 /// - Walls, floor, doors, windows, and furniture are the rectangles and boxes of the room scan.
-/// - The body of a sampler is an illustration: a box of the size of the device, not its shape.
+/// - The shapes of samplers and furniture are illustrations: boxes of their size, not their shape.
 ///
 /// The room is drawn from the stored geometry and not taken from RoomPlan's own model file,
 /// because a usdz cannot hold another usdz, and because a room whose model file is missing can
 /// be drawn this way too.
 enum AnnotatedRoomSceneBuilder {
-    /// Sizes that are choices for the drawing, not measurements. All in meters.
-    enum Drawing {
-        /// Doors, windows, and openings lie in the plane of their wall. Drawn this thick, they
-        /// stand out on both sides of it instead of flickering in it.
-        static let panelThickness: Float = 0.04
-        static let ventThickness: Float = 0.02
-        /// A vent whose size was never recorded.
-        static let standInVentSide: Float = 0.30
-        static let samplerPositionRadius: Float = 0.025
-        static let samplerPoleRadius: Float = 0.01
-        /// A sampler whose body ends less than this above what is under it stands on it.
-        static let smallestSamplerPoleMeters: Float = 0.05
-        static let referencePointRadius: Float = 0.03
-        static let measurementRadius: Float = 0.005
-        static let measurementEndRadius: Float = 0.012
-        static let wallOpacity: Float = 0.35
-        static let windowOpacity: Float = 0.45
-        static let openingOpacity: Float = 0.15
-        static let furnitureOpacity: Float = 0.9
-        /// Below this a size or a distance is treated as none.
-        static let smallestSize: Float = 1e-4
-    }
-
-    /// The body of a sampler as a box, from the outer size of the device.
-    enum SamplerBody {
-        static let apollo = SIMD3<Float>(0.1105, 0.119, 0.0635)
-        static let aerosolSense = SIMD3<Float>(0.356, 0.368, 0.330)
-        static let other = SIMD3<Float>(0.12, 0.12, 0.12)
-
-        /// By the name of the type, whatever its case. Any type that is not known gets the
-        /// stand-in size.
-        static func size(forType type: String?) -> SIMD3<Float> {
-            let name = (type ?? "").lowercased()
-            if name.contains("apollo") { return apollo }
-            if name.contains("aerosolsense") || name.contains("aerosol sense") { return aerosolSense }
-            return other
-        }
-
-        /// The recorded position is where the sampler takes in air, which is at the top of the
-        /// device. So the box hangs below the position, with its top face centered on it.
-        static func shape(forType type: String?) -> USDShape {
-            let size = size(forType: type)
-            return .box(size: size, center: SIMD3(0, -size.y / 2, 0))
-        }
-    }
-
-    enum Materials {
-        static let wall = USDMaterial(name: "Wall", color: SIMD3(0.80, 0.80, 0.80), opacity: Drawing.wallOpacity)
-        static let floor = USDMaterial(name: "Floor", color: SIMD3(0.62, 0.62, 0.62))
-        static let door = USDMaterial(name: "Door", color: SIMD3(0.55, 0.36, 0.20))
-        static let window = USDMaterial(name: "Window", color: SIMD3(0.55, 0.80, 0.95), opacity: Drawing.windowOpacity)
-        static let opening = USDMaterial(name: "Opening", color: SIMD3(0.35, 0.35, 0.35), opacity: Drawing.openingOpacity)
-        static let furniture = USDMaterial(name: "Furniture", color: SIMD3(0.78, 0.68, 0.50), opacity: Drawing.furnitureOpacity)
-        static let samplerBody = USDMaterial(name: "SamplerBody", color: SIMD3(0.95, 0.55, 0.10))
-        static let samplerPosition = USDMaterial(name: "SamplerPosition", color: SIMD3(0.85, 0.10, 0.10))
-        static let samplerPole = USDMaterial(name: "SamplerPole", color: SIMD3(0.25, 0.25, 0.27))
-        static let supply = USDMaterial(name: "SupplyVent", color: SIMD3(0.15, 0.45, 0.95))
-        static let returnAir = USDMaterial(name: "ReturnVent", color: SIMD3(0.85, 0.20, 0.25))
-        static let exhaust = USDMaterial(name: "ExhaustVent", color: SIMD3(0.55, 0.30, 0.80))
-        static let unknownVent = USDMaterial(name: "UnknownVent", color: SIMD3(0.45, 0.45, 0.45))
-        static let measurement = USDMaterial(name: "Measurement", color: SIMD3(0.95, 0.85, 0.10))
-        static let referencePoint = USDMaterial(name: "ReferencePoint", color: SIMD3(0.10, 0.65, 0.35))
-
-        static func vent(_ type: HVACType) -> USDMaterial {
-            switch type {
-            case .supply: return supply
-            case .returnAir: return returnAir
-            case .exhaust: return exhaust
-            case .unknown: return unknownVent
-            }
-        }
-    }
-
-    static let documentation = "Made by Indoor Air Mapper. "
+    static let documentation = "Made by \(AppIdentity.name). "
         + "Positions are in meters, in the coordinate frame of the room scan: right-handed, +Y up. "
         + "The origin is where the iPad was when the scan of this room started. "
-        + "Walls, floor, doors, windows, and furniture are the rectangles and boxes of the room scan. "
-        + "Positions of samplers and vents, and sizes of vents, are as recorded in the app. "
-        + "The bodies of samplers are illustrations of the size of the device, not of its shape, "
+        + "Positions and vent sizes are measured; the shapes of samplers and furniture are illustrations, "
         + "and the poles under raised samplers are illustrations too: they are not recorded. "
+        + "Walls, floor, doors, and windows are the flat rectangles of the room scan. "
         + "This file holds no airflow information."
 
-    /// True when there is anything to draw: a room from a scan, or something that was placed.
-    static func hasContent(geometry: RoomGeometry?, annotations: RoomAnnotations) -> Bool {
-        let hasRoom = !(geometry?.surfaces.isEmpty ?? true) || !(geometry?.objects.isEmpty ?? true)
-        return hasRoom
-            || !annotations.samplers.isEmpty
-            || !annotations.hvac.isEmpty
-            || !annotations.referencePoints.isEmpty
-            || !annotations.measurements.isEmpty
-    }
-
+    /// A scene without groups has nothing to draw: the room has no usable scan and nothing was
+    /// placed in it.
     static func scene(room: RoomRecord, geometry: RoomGeometry?, annotations: RoomAnnotations, appVersion: String, exportedAt: Date) -> USDScene {
         var groups: [USDNode] = []
         func add(_ name: String, _ children: [USDNode]) {
@@ -128,7 +46,7 @@ enum AnnotatedRoomSceneBuilder {
             displayName: room.name,
             documentation: documentation,
             layerData: [
-                USDAttribute(name: "creator", value: "Indoor Air Mapper"),
+                USDAttribute(name: "creator", value: AppIdentity.name),
                 USDAttribute(name: "appVersion", value: appVersion),
                 USDAttribute(name: "exportedAt", value: ISO8601DateFormatter().string(from: exportedAt)),
                 USDAttribute(name: "roomID", value: room.id.uuidString),
@@ -136,7 +54,7 @@ enum AnnotatedRoomSceneBuilder {
                 USDAttribute(name: "coordinateUnits", value: CoordinateUnits.meters),
                 USDAttribute(name: "coordinateSystem", value: ExportVocabulary.coordinateSystem),
                 USDAttribute(name: "roomSource", value: geometry.map { "room scan (\($0.source.rawValue))" } ?? "none, the room has no scan"),
-                USDAttribute(name: "samplerBodies", value: "illustration of the size of the device"),
+                USDAttribute(name: "samplerAndFurnitureShapes", value: "illustrations"),
             ],
             children: groups
         )
@@ -233,52 +151,6 @@ enum AnnotatedRoomSceneBuilder {
         )
     }
 
-    /// Samplers often stand on tripods, and the app does not record the tripod. A sampler whose
-    /// body ends up in the air gets a thin pole down to what is under it, as in the 3D review of
-    /// the app, so that it does not look as if it floated. The sampler itself is never moved to
-    /// a surface: its position is what was recorded.
-    ///
-    /// Nil when the sampler stands on something, when its body reaches into a piece of
-    /// furniture, and when the room has nothing under it to stand on.
-    private static func pole(underBodyOfHeight bodyHeight: Float, at position: SIMD3<Float>, geometry: RoomGeometry?) -> USDNode? {
-        guard let geometry, SpatialMath.isFinite(position) else { return nil }
-        let underside = SIMD3<Float>(position.x, position.y - bodyHeight, position.z)
-        guard let support = heightOfWhatIsUnder(underside, geometry: geometry) else { return nil }
-        let length = underside.y - support
-        guard length >= Drawing.smallestSamplerPoleMeters else { return nil }
-        return USDNode(
-            name: "Pole",
-            displayName: "Stand (illustration)",
-            // In the frame of the sampler, whose origin is the recorded position.
-            transform: translation(SIMD3(0, -bodyHeight - length / 2, 0)),
-            shape: .cylinder(radius: Drawing.samplerPoleRadius, height: length),
-            material: Materials.samplerPole,
-            attributes: [USDAttribute(name: "poleIs", value: "illustration, not recorded")]
-        )
-    }
-
-    /// The height of the highest thing straight under `point`: the top of a piece of furniture
-    /// or the floor. Nil when there is neither, and when `point` is inside a piece of furniture.
-    private static func heightOfWhatIsUnder(_ point: SIMD3<Float>, geometry: RoomGeometry) -> Float? {
-        var heights: [Float] = []
-        if let floor = geometry.floorY, floor.isFinite, floor <= point.y {
-            heights.append(floor)
-        }
-        for object in geometry.objects {
-            let size = simd_abs(object.dimensions.simd)
-            let pose = object.transform.simdMatrix
-            guard SpatialMath.isFinite(size), size.min() > Drawing.smallestSize, abs(pose.determinant) > Drawing.smallestSize else { continue }
-            let local = pose.inverse * SIMD4<Float>(point, 1)
-            guard abs(local.x) <= size.x / 2, abs(local.z) <= size.z / 2 else { continue }
-            // Furniture from a room scan stands upright, so its top is a level plane.
-            let top = (pose * SIMD4<Float>(local.x, size.y / 2, local.z, 1)).y
-            let bottom = (pose * SIMD4<Float>(local.x, -size.y / 2, local.z, 1)).y
-            if point.y < top, point.y > bottom { return nil }
-            if top <= point.y { heights.append(top) }
-        }
-        return heights.max()
-    }
-
     private static func vent(_ vent: HVACAnnotation, number: Int) -> USDNode {
         let recordedWidth = vent.widthMeters.map { Float($0) }.flatMap(usableSize)
         let recordedHeight = vent.heightMeters.map { Float($0) }.flatMap(usableSize)
@@ -360,7 +232,7 @@ enum AnnotatedRoomSceneBuilder {
         value.isFinite && value > Drawing.smallestSize ? value : nil
     }
 
-    private static func translation(_ position: SIMD3<Float>) -> simd_float4x4 {
+    static func translation(_ position: SIMD3<Float>) -> simd_float4x4 {
         var matrix = matrix_identity_float4x4
         matrix.columns.3 = SIMD4<Float>(position, 1)
         return matrix

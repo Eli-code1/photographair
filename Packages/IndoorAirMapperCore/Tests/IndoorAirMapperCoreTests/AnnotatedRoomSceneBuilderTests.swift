@@ -213,12 +213,16 @@ final class AnnotatedRoomSceneBuilderTests: XCTestCase {
     func testFileSaysWhatItIsAndHowFarToTrustIt() {
         let built = scene(annotations: RoomAnnotations(roomID: UUID()))
         let facts = Dictionary(uniqueKeysWithValues: built.layerData.map { ($0.name, $0.value) })
-        XCTAssertEqual(facts["creator"], "Indoor Air Mapper")
+        XCTAssertEqual(facts["creator"], AppIdentity.name)
+        XCTAssertTrue(built.documentation.hasPrefix("Made by \(AppIdentity.name)."))
+        XCTAssertTrue(built.documentation.contains("Positions and vent sizes are measured"))
+        XCTAssertTrue(built.documentation.contains("the shapes of samplers and furniture are illustrations"))
         XCTAssertEqual(facts["appVersion"], "1.0-test")
         XCTAssertEqual(facts["coordinateUnits"], "meters")
         XCTAssertEqual(facts["roomName"], "Room 214")
         XCTAssertEqual(facts["roomSource"], "none, the room has no scan")
-        for phrase in ["meters", "+Y up", "illustrations", "as recorded", "no airflow information"] {
+        XCTAssertEqual(facts["samplerAndFurnitureShapes"], "illustrations")
+        for phrase in ["meters", "+Y up", "illustrations", "no airflow information"] {
             XCTAssertTrue(built.documentation.contains(phrase), phrase)
         }
         XCTAssertFalse(built.documentation.contains("\u{2014}"))
@@ -238,15 +242,14 @@ final class AnnotatedRoomSceneBuilderTests: XCTestCase {
         }
     }
 
-    func testEmptyGroupsAreLeftOutAndAnEmptyRoomHasNoContent() throws {
+    func testEmptyGroupsAreLeftOutAndAnEmptyRoomHasNoGroups() throws {
         let empty = RoomAnnotations(roomID: UUID())
         XCTAssertTrue(scene(annotations: empty).children.isEmpty)
-        XCTAssertFalse(AnnotatedRoomSceneBuilder.hasContent(geometry: nil, annotations: empty))
-        XCTAssertFalse(AnnotatedRoomSceneBuilder.hasContent(geometry: RoomGeometry(source: .fixture, capturedAt: date), annotations: empty))
+        XCTAssertTrue(scene(geometry: RoomGeometry(source: .fixture, capturedAt: date), annotations: empty).children.isEmpty)
 
         var placed = empty
         placed.samplers = [try sampler("AE-104", type: nil, at: .zero)]
-        XCTAssertTrue(AnnotatedRoomSceneBuilder.hasContent(geometry: nil, annotations: placed))
-        XCTAssertTrue(AnnotatedRoomSceneBuilder.hasContent(geometry: try PersistenceFixtures.geometry(), annotations: empty))
+        XCTAssertEqual(scene(annotations: placed).children.map(\.name), ["Samplers"])
+        XCTAssertEqual(scene(geometry: try PersistenceFixtures.geometry(), annotations: empty).children.map(\.name), ["Structure"])
     }
 }
