@@ -34,9 +34,14 @@ final class PathwaySelectionTests: XCTestCase {
         }
         let drawnFromDiffuser = result.drawn.filter { $0.sourceHVACID == diffuser.id }
         XCTAssertEqual(Set(drawnFromDiffuser.map { "\(side($0))" }).count, 4, "one on each side")
+        // The bundle as first traced comes first in `traced`; the drawn line is its best, with the drift led over
+        // the free floor and rounded since task 34, so it is found again by its air stream, which stays as traced.
+        let bundle = Array(result.traced.prefix(AirflowPathwaySeeds.supplySeeds(for: diffuser).count))
         for kept in drawnFromDiffuser {
-            let rank = AirflowPathwaySelection.rank(kept)
-            let sameThrow = result.traced.filter { side($0) == side(kept) }
+            let stream = kept.points.prefix((kept.driftStartIndex ?? kept.points.count - 1) + 1)
+            let original = try XCTUnwrap(bundle.first { $0.points.starts(with: stream) }, "the drawn line comes from the bundle")
+            let rank = AirflowPathwaySelection.rank(original)
+            let sameThrow = bundle.filter { side($0) == side(kept) }
             XCTAssertFalse(sameThrow.contains { AirflowPathwaySelection.rank($0) < rank })
         }
     }

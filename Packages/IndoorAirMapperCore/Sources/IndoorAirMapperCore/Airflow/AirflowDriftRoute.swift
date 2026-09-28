@@ -13,7 +13,7 @@ struct AirflowDriftGrid: Sendable {
     /// Distance from each cell's center to the nearest wall or closed body, seen from above.
     let clearance: [Float]
     /// Per cell, the cells air can pass to and the cost of the step, worked out once for every search.
-    private let links: [[(neighbor: Int, cost: Float)]]
+    private let links: [[(neighbor: Int, length: Float, cost: Float)]]
 
     static let cell = AirflowConstants.driftRouteCellMeters
 
@@ -61,7 +61,7 @@ struct AirflowDriftGrid: Sendable {
             let lack = max(0, AirflowConstants.driftWallClearanceMeters - room) / AirflowConstants.driftWallClearanceMeters
             return 1 + AirflowConstants.driftWallClearanceCost * lack * lack
         }
-        var links = Array(repeating: [(neighbor: Int, cost: Float)](), count: count)
+        var links = Array(repeating: [(neighbor: Int, length: Float, cost: Float)](), count: count)
         func straightOpen(_ index: Int, _ dx: Int, _ dz: Int) -> Bool {
             switch (dx, dz) {
             case (1, 0): return eastOpen[index]
@@ -86,7 +86,7 @@ struct AirflowDriftGrid: Sendable {
                         : straightOpen(index, dx, 0) && straightOpen(index + dx, 0, dz) && straightOpen(index, 0, dz) && straightOpen(index + dz * columns, dx, 0)
                     guard open else { continue }
                     let length = Self.cell * ((dx != 0 && dz != 0) ? Float(2).squareRoot() : 1)
-                    links[index].append((neighbor, length * weight[neighbor]))
+                    links[index].append((neighbor, length, length * weight[neighbor]))
                 }
             }
         }
@@ -122,8 +122,17 @@ struct AirflowDriftGrid: Sendable {
         }
     }
 
+    /// Length seen from above of the shortest way around the walls and closed bodies from `a` to `b`; nil where
+    /// there is none.
+    func shortestLength(from a: SIMD3<Float>, to b: SIMD3<Float>) -> Float? {
+        guard let start = insideCell(of: a), let end = insideCell(of: b) else { return nil }
+        let length = search(from: end, weighted: false).remaining[start]
+        return length.isFinite ? length : nil
+    }
+
     /// Cost of the cheapest way from every cell to `start`, and the next cell on it (Dijkstra over 8 neighbors).
-    func search(from start: Int) -> (remaining: [Float], next: [Int?]) {
+    /// With `weighted` false the plain length of the way, without the extra cost near walls.
+    func search(from start: Int, weighted: Bool = true) -> (remaining: [Float], next: [Int?]) {
         let count = columns * rows
         var remaining = Array(repeating: Float.infinity, count: count)
         var next = [Int?](repeating: nil, count: count)
@@ -135,7 +144,7 @@ struct AirflowDriftGrid: Sendable {
             guard !done[index] else { continue }
             done[index] = true
             for link in links[index] where !done[link.neighbor] {
-                let total = distance + link.cost
+                let total = distance + (weighted ? link.cost : link.length)
                 guard total < remaining[link.neighbor] else { continue }
                 remaining[link.neighbor] = total
                 next[link.neighbor] = index

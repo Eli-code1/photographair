@@ -7,11 +7,11 @@ struct AirflowDriftFan {
     private let grid: AirflowDriftGrid
     /// Per cell, how far (seen from above, along the grid) the nearest line drawn so far is.
     private var fromDrawn: [Float]
-    /// Routes from drift starts, kept because branches start again and again from the same few points.
-    private var fromStarts: [Int: AirflowDriftRoute] = [:]
+    private let lengths: AirflowDriftLengths
 
-    init(grid: AirflowDriftGrid) {
+    init(grid: AirflowDriftGrid, lengths: AirflowDriftLengths) {
         self.grid = grid
+        self.lengths = lengths
         fromDrawn = Array(repeating: .infinity, count: grid.columns * grid.rows)
     }
 
@@ -48,26 +48,30 @@ struct AirflowDriftFan {
 
     /// The next way point for drift from `start` to `outlet`, or nil when the room has no more. It is the spot of
     /// the free floor farthest from what is drawn (ties going to the most open spot), at least
-    /// `driftWayPointSpacingMeters` from it, on a reasonable way: going through it costs at most
-    /// `driftWayPointDetourFactor` times the direct way, or at most `driftWayPointExtraMeters` more.
-    mutating func wayPoint(from start: SIMD3<Float>, to outlet: AirflowDriftRoute) -> SIMD3<Float>? {
-        guard let startCell = grid.insideCell(of: start) else { return nil }
-        let fromStart: AirflowDriftRoute
-        if let known = fromStarts[startCell] {
-            fromStart = known
-        } else {
-            guard let route = AirflowDriftRoute(to: grid.center(startCell), on: grid) else { return nil }
-            fromStarts[startCell] = route
-            fromStart = route
-        }
-        let direct = outlet.wayCost(from: startCell)
-        guard direct.isFinite else { return nil }
-        let allowed = max(direct * AirflowConstants.driftWayPointDetourFactor, direct + AirflowConstants.driftWayPointExtraMeters)
+    /// `driftWayPointSpacingMeters` from it, where the line does not turn back: the way through it is at most
+    /// `driftMaximumDetourFactor` times the shortest way around the walls, and at it the line turns by at most
+    /// `driftMaximumTurnDegrees`, seen from above.
+    /// `near` is where the lengths of the ways from `start` are taken from: a point close to `start` whose lengths
+    /// are known already (the branches of one line start within a few tenths of a meter of each other).
+    mutating func wayPoint(from start: SIMD3<Float>, near: SIMD3<Float>? = nil, to outlet: AirflowDriftRoute) -> SIMD3<Float>? {
+        guard let startCell = grid.insideCell(of: near ?? start), let outletCell = grid.insideCell(of: outlet.target) else { return nil }
+        let fromStart = lengths.from(startCell)
+        let toOutlet = lengths.from(outletCell)
+        let shortest = toOutlet[startCell]
+        guard shortest.isFinite else { return nil }
+        let allowed = AirflowConstants.driftMaximumDetourFactor * shortest
+        let minimumTurnCosine = cos(AirflowConstants.driftMaximumTurnDegrees * .pi / 180)
+        let startFlat = SIMD2(start.x, start.z)
+        let outletFlat = SIMD2(outlet.target.x, outlet.target.z)
         var best: Int?
         for index in 0..<(grid.columns * grid.rows) where grid.isInside(index) {
             guard grid.clearance[index] >= AirflowConstants.driftWayPointClearanceMeters,
                   fromDrawn[index] >= AirflowConstants.driftWayPointSpacingMeters,
-                  fromStart.wayCost(from: index) + outlet.wayCost(from: index) <= allowed
+                  fromStart[index] + toOutlet[index] <= allowed
+            else { continue }
+            let here = SIMD2(grid.center(index).x, grid.center(index).z)
+            guard let inbound = AirflowDriftFan.unit(here - startFlat), let outbound = AirflowDriftFan.unit(outletFlat - here),
+                  simd_dot(inbound, outbound) >= minimumTurnCosine
             else { continue }
             if let current = best {
                 let better = fromDrawn[index] > fromDrawn[current]
@@ -81,5 +85,28 @@ struct AirflowDriftFan {
         let center = grid.center(chosen)
         // Halfway in height between where the drift starts and the outlet, so the line rises or falls gradually.
         return SIMD3(center.x, (start.y + outlet.target.y) / 2, center.z)
+    }
+
+    private static func unit(_ vector: SIMD2<Float>) -> SIMD2<Float>? {
+        let length = simd_length(vector)
+        return length > AirflowConstants.degenerateLength ? vector / length : nil
+    }
+}
+
+/// Plain lengths of the shortest ways around the walls to a cell, kept for one estimate: branches start again and
+/// again from the same few places and every supply heads for the same few outlets.
+final class AirflowDriftLengths {
+    private let grid: AirflowDriftGrid
+    private var known: [Int: [Float]] = [:]
+
+    init(grid: AirflowDriftGrid) {
+        self.grid = grid
+    }
+
+    func from(_ cell: Int) -> [Float] {
+        if let lengths = known[cell] { return lengths }
+        let lengths = grid.search(from: cell, weighted: false).remaining
+        known[cell] = lengths
+        return lengths
     }
 }

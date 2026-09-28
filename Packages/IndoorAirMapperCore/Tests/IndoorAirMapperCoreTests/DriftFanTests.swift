@@ -22,6 +22,7 @@ final class DriftFanTests: XCTestCase {
         return line.points[start...].map(\.simd)
     }
 
+    /// The rule is "at least 4 at Normal and 6 at More where the free floor allows"; this room allows it.
     func testNormalDrawsAtLeastFourLinesAndMoreAtLeastSix() throws {
         XCTAssertGreaterThanOrEqual(try lines(.normal).count, 4)
         XCTAssertGreaterThanOrEqual(try lines(.more).count, 6)
@@ -79,5 +80,68 @@ final class DriftFanTests: XCTestCase {
         let streams = drawn.filter { ($0.driftStartIndex ?? $0.points.count) > 0 }
         XCTAssertGreaterThanOrEqual(streams.count, 1)
         XCTAssertLessThan(streams.count, drawn.count)
+    }
+
+    // MARK: Task 34c: rounded, without turning back
+
+    /// Points of a line every `step` meters along it.
+    private func resampled(_ points: [SIMD3<Float>], every step: Float) -> [SIMD3<Float>] {
+        guard var last = points.first else { return [] }
+        var result = [last]
+        var carried: Float = 0
+        for next in points.dropFirst() {
+            var from = last
+            var left = simd_distance(from, next)
+            while carried + left >= step {
+                let take = step - carried
+                from += (next - from) * (take / left)
+                left -= take
+                carried = 0
+                result.append(from)
+            }
+            carried += left
+            last = next
+        }
+        return result
+    }
+
+    func testNoDriftLineTurnsSharply() throws {
+        for detail in AirflowDetail.allCases {
+            for line in try lines(detail) {
+                guard let start = line.driftStartIndex else { continue }
+                let pieces = resampled(line.points[start...].map(\.simd), every: 0.3)
+                for (a, (b, c)) in zip(pieces, zip(pieces.dropFirst(), pieces.dropFirst(2))) {
+                    let cosine = simd_dot(simd_normalize(b - a), simd_normalize(c - b))
+                    XCTAssertGreaterThanOrEqual(cosine, cos(Float(75) * .pi / 180) - 1e-4, "\(detail): the drift turns sharply at \(b)")
+                }
+            }
+        }
+    }
+
+    func testRoundedLinesNeverCrossAWallAClosedBodyOrATableTop() throws {
+        let space = try XCTUnwrap(AirflowSpace(geometry: try AlcoveTestRoom.geometry()))
+        for detail in AirflowDetail.allCases {
+            for line in try lines(detail) {
+                for (a, b) in zip(line.points, line.points.dropFirst()) {
+                    if case .blocked = space.trace(from: a.simd, to: b.simd) {
+                        XCTFail("\(detail): \(a) -> \(b) runs into a wall or furniture")
+                    }
+                }
+            }
+        }
+    }
+
+    func testDriftIsNeverMuchLongerThanTheShortestWayAroundTheWalls() throws {
+        let grid = try XCTUnwrap(AirflowDriftGrid(space: try XCTUnwrap(AirflowSpace(geometry: try AlcoveTestRoom.geometry()))))
+        for detail in AirflowDetail.allCases {
+            for line in try lines(detail) {
+                guard let start = line.driftStartIndex, let last = line.points.last?.simd else { continue }
+                let drift = line.points[start...].map { SIMD2($0.x, $0.z) }
+                let length = zip(drift, drift.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }
+                let shortest = try XCTUnwrap(grid.shortestLength(from: line.points[start].simd, to: last))
+                // One grid cell of slack at each end, where the grid only approximates the points.
+                XCTAssertLessThanOrEqual(length, AirflowConstants.driftMaximumDetourFactor * shortest + 2 * AirflowDriftGrid.cell, "\(detail)")
+            }
+        }
     }
 }
