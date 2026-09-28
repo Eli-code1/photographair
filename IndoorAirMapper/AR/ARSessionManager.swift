@@ -37,6 +37,11 @@ final class ARSessionManager {
     /// What the last attempt to confirm the position found, for diagnostics.
     @ObservationIgnored private(set) var lastFrameVerification: ScanAlignmentResult?
     @ObservationIgnored private(set) var lastFrameVerificationOutcome: FrameVerificationOutcome?
+    /// The corrections that put the frame back since the room's scan, newest last, for diagnostics.
+    @ObservationIgnored private(set) var frameCorrections: [FrameCorrection] = []
+    /// After the frame was put back, the marker is set anew on the origin. That waits for a
+    /// camera frame that was captured after the change. This is the time of the change.
+    @ObservationIgnored private var markerIsDueSince: TimeInterval?
     /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
     private(set) var placementBlockMessage: String?
     private(set) var trackingQuality: TrackingQuality = .unknown
@@ -193,6 +198,44 @@ final class ARSessionManager {
         AppLog.record("ar", "position check began \(sessionDescription)")
     }
 
+    // MARK: - Putting the frame back
+
+    /// Moves the world origin so that what the camera sees lies on the saved room model
+    /// (`FrameCorrectionEstimator`). Only `ScanAlignmentGate.verifyFrame` calls this, and only
+    /// while the frame is unverified. The frame stays unverified: a position check with fresh
+    /// samples has to pass afterwards. Returns false when nothing was changed.
+    ///
+    /// This and the monitor are the only places that call `setWorldOrigin`.
+    func putFrameBack(_ correction: FrameCorrection) -> Bool {
+        guard isCameraLive, activeRoomID != nil, worldFrameState == .unverified, frameMarker != nil || markerIsDueSince != nil else {
+            AppLog.record("ar", "frame not put back: the session is not in a state for it \(sessionDescription)")
+            return false
+        }
+        // The marker kept the origin where ARKit's map had it. That is the place that turned
+        // out to be wrong, so the marker goes, and a new one is set on the origin put in place.
+        removeFrameMarker()
+        session.setWorldOrigin(relativeTransform: correction.worldOriginChange)
+        let now = ProcessInfo.processInfo.systemUptime
+        markerIsDueSince = now
+        jumpDetector.appChangedTheFrame(atFrameTime: now)
+        cameraJumpedSinceLastReading = false
+        frameCorrections.append(correction)
+        handle(.framePutBack)
+        AppLog.record("ar", correction.recordLine)
+        AppLog.ar.info("World origin put onto the room model: \(correction.recordLine, privacy: .public)")
+        return true
+    }
+
+    /// Sets the marker on the origin once a camera frame from after the change has arrived.
+    private func setMarkerAnewIfDue() {
+        guard let since = markerIsDueSince, let frame = currentFrameWhileRunning,
+              frame.timestamp > since + FrameVerificationRules.secondsUntilTheMarkerIsSetAnew else {
+            return
+        }
+        markerIsDueSince = nil
+        markScanFrame()
+    }
+
     /// What the frame of the session is right now. Samples for a check carry it, and samples
     /// with different stamps are never judged together (`FrameVerificationAttempt`).
     var frameStamp: FrameStamp {
@@ -293,6 +336,8 @@ final class ARSessionManager {
         sessionWasRun()
         lastFrameVerification = nil
         lastFrameVerificationOutcome = nil
+        frameCorrections = []
+        markerIsDueSince = nil
         isVerifyingFrame = false
         // RoomPlan starts the session itself, right after this call.
         isRunning = true
@@ -605,6 +650,7 @@ final class ARSessionManager {
             let status = ARSessionStatus.read(frame: currentFrameWhileRunning)
             apply(status)
             watchTracking(status.trackingCondition)
+            setMarkerAnewIfDue()
             checkWorldFrame()
             nextFullReadingTime = now + (watchesEveryFrame ? ARSessionStatus.trackingWatchSeconds : ARSessionStatus.pollingSeconds)
         }

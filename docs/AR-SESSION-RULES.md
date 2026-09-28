@@ -218,6 +218,27 @@ check):
 - More than 5 corrections within 10 seconds count as a lost frame. The first correction after a
   configuration change is not counted, and running the configuration again starts a new count.
 
+## Putting the frame back
+
+Refusing is not the end. When a position check finds that the frame is off, and the live samples
+show the floor and walls of at least two directions, the app works out the turn about the
+vertical axis and the shift that bring the samples onto the saved room model
+(`FrameCorrectionEstimator` in the package), moves the world origin by it
+(`ARSessionManager.putFrameBack`, the only place besides the monitor that calls
+`setWorldOrigin`), and starts the check over with fresh samples. **Only a check that passes
+afterwards verifies the frame.** The marker is removed and set anew on the origin that was put
+in place, because the old one marked the place that turned out to be wrong.
+
+Limits (`FrameCorrectionConstants`): nothing is attempted beyond 0.75 m or 20 degrees, with
+fewer than 40 wall samples, with walls of one direction only, or when fewer than 80 percent of
+the samples lie within 5 cm of their walls after the fit (of all together and of every
+direction). Samples on furniture of the room model are left out. At most 2 corrections per
+attempt. An attempt counts toward the limit of 3 only when it could neither pass nor be
+corrected.
+
+What this cannot do: a frame that is off by more than the limits, and the cases that the check
+cannot see either (next section).
+
 ## During a capture
 
 What can be known during a capture is said during the capture (`ScanCaptureAdvice` in the
@@ -236,7 +257,7 @@ Position" first and "Scan Again" last (`ScanRules.completionActions`). The scan 
 |---|---|---|
 | `worldFrameState == .held` and `isPlacementAllowed` | Positions are in the frame of the scan | Allow placing |
 | `worldFrameState == .restoring` | The frame is being verified (after a configuration change or after the app came back to the foreground). Usually under one second | Disable placing, no message needed |
-| `isVerifyingFrame` | An attempt to confirm the position runs | Show `frameMessage` ("Checking the iPad's position in the room. Look around slowly at the walls and the floor."), hide markers, disable placing |
+| `isVerifyingFrame` | The app confirms the position, and puts the frame back when it can | Show `frameMessage` ("Finding the iPad's place in the room. Look around slowly at the walls and the floor."), hide markers, disable placing. When it ends well, `isFrameVerified` becomes true and the markers return by themselves |
 | `worldFrameState == .unverified` | The map of ARKit may have moved against the room | Hide markers, store no camera pose, disable placing. Show `frameMessage` ("The iPad's position in the room could not be confirmed. Look around slowly at the walls and the floor.") with a "Try Again" button that calls `RoomSessionController.prepareForPlacing` |
 | `worldFrameState == .lost` and `hasGivenUpOnFrame` | The position could not be confirmed in 3 attempts | Show `frameMessage` ("Placing in AR is not available for this room anymore. You can still edit annotations and type positions in Review in 3D."). No "Try Again" |
 | `worldFrameState == .lost` otherwise | The marker could not be read or kept jumping | Show `frameMessage` ("The iPad lost its position in the room. Your room scan and everything you placed are saved. Tap Try Again, then look around slowly at the walls and the floor.") with the one button "Try Again", which calls `RoomSessionController.prepareForPlacing` |

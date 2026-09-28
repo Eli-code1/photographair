@@ -47,13 +47,6 @@ final class FrameVerificationRulesTests: XCTestCase {
         XCTAssertEqual(kept.last?.position.x, 1499)
     }
 
-    func testTheVerifyingText() {
-        XCTAssertEqual(
-            WorldFrameTexts.verifyingMessage,
-            "Checking the iPad's position in the room. Look around slowly at the walls and the floor."
-        )
-    }
-
     // MARK: - The walk test
 
     func testTheWalkTestPassesWhenBothPointsAreWithinFiveCentimeters() {

@@ -270,6 +270,10 @@ public enum WorldFrameEvent: Equatable, Sendable {
     /// `disturbance` is the value of `disturbances` that the samples were measured under. A
     /// result for a frame that has changed since is not taken. Nil skips that comparison.
     case physicalVerification(passed: Bool, disturbance: Int? = nil)
+    /// The app moved the frame onto the room model, by what the live samples showed
+    /// (`FrameCorrectionEstimator`). That is a proposal: the frame stays unverified until a
+    /// check with fresh samples passes.
+    case framePutBack
 }
 
 public enum WorldFrameAction: Equatable, Sendable {
@@ -364,6 +368,9 @@ public struct WorldFrameStateMachine: Sendable {
             return handleReading(deviation, cameraJumped: cameraJumped, at: time)
         case .trackingObserved(let condition):
             handleTracking(condition, at: time)
+        case .framePutBack:
+            guard state == .unverified, !isInterrupted else { break }
+            disturbances += 1
         case .physicalVerification(let passed, let disturbance):
             if let disturbance, disturbance != disturbances {
                 // The frame changed after the samples were taken.
@@ -612,8 +619,8 @@ public enum WorldFrameTexts {
 
     public static let tryAgainButtonTitle = "Try Again"
 
-    /// Shown while an attempt to confirm the position runs.
-    public static let verifyingMessage = "Checking the iPad's position in the room. "
+    /// The one text while the app confirms the position or puts the frame back.
+    public static let verifyingMessage = "Finding the iPad's place in the room. "
         + "Look around slowly at the walls and the floor."
 
     /// Nil when there is nothing to tell.

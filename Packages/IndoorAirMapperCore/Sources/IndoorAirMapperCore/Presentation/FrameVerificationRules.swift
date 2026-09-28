@@ -16,6 +16,14 @@ public enum FrameVerificationRules {
     /// An attempt that is started over again and again by changes of the frame ends after this
     /// long. It does not count as a failed attempt.
     public static let longestAttemptSeconds: TimeInterval = 30
+    /// When the samples have said for this long that the frame is off, the app tries to put
+    /// the frame back, instead of waiting for the attempt to fail.
+    public static let correctionAfterSeconds: TimeInterval = 4
+    /// After the frame was put back, the marker is set on the new origin once a camera frame
+    /// has arrived that is this much younger than the change.
+    public static let secondsUntilTheMarkerIsSetAnew: TimeInterval = 0.2
+    /// The frame is put back at most this often in one attempt.
+    public static let maximumCorrectionsPerAttempt = 2
     /// When there are more, the oldest are dropped.
     public static let maximumSampleCount = 1200
     /// The walk test of the device self test: the same physical spot, aimed at before and
@@ -108,6 +116,8 @@ public struct FrameVerificationAttempt: Sendable {
     public private(set) var restarts = 0
     /// Camera frames that had depth since the attempt last started over.
     public private(set) var framesWithDepth = 0
+    /// How often the frame was put back during this attempt.
+    public private(set) var corrections = 0
 
     public init(at time: TimeInterval, stamp: FrameStamp) {
         self.stamp = stamp
@@ -127,6 +137,29 @@ public struct FrameVerificationAttempt: Sendable {
             framesWithDepth += 1
         }
         samples = FrameVerificationRules.limited(samples + batch.samples)
+    }
+
+    /// Whether to try now to put the frame back: the samples say the frame is off and have
+    /// said so for a while, or the time of the attempt is up. While too little was seen,
+    /// looking around more is what helps.
+    public func shouldTryCorrection(for result: ScanAlignmentResult, at time: TimeInterval) -> Bool {
+        guard corrections < FrameVerificationRules.maximumCorrectionsPerAttempt, result.verdict != .aligned else {
+            return false
+        }
+        let elapsed = time - startedAt
+        if elapsed >= FrameVerificationRules.timeLimitSeconds {
+            return true
+        }
+        return result.verdict == .suspect && elapsed >= FrameVerificationRules.correctionAfterSeconds
+    }
+
+    /// The frame was put back. Samples from before say nothing about the frame now, and the
+    /// check that follows has its full time.
+    public mutating func correctionWasApplied(at time: TimeInterval) {
+        corrections += 1
+        samples = []
+        framesWithDepth = 0
+        startedAt = time
     }
 
     /// How the attempt ends at `time` with `result` for its samples, nil while it goes on.
