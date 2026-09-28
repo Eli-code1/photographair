@@ -52,6 +52,16 @@ final class ErrorMessageTests: XCTestCase {
         XCTAssertTrue(message.contains("214"))
     }
 
+    func testFailedToExportRoomNamesTheRoomFirstAndKeepsTheTwoParagraphsTogether() throws {
+        let message = try XCTUnwrap(ExportError.failedToExportRoom(roomName: "Room 214").errorDescription)
+        XCTAssertEqual(message.components(separatedBy: "\n\n"), [
+            "Room: Room 214",
+            "The room model could not be added to the export package.",
+            "Your project is still saved.",
+            "Try exporting again.",
+        ])
+    }
+
     func testUnsupportedDeviceUsesSpecText() throws {
         let message = try XCTUnwrap(ScanError.unsupportedDevice.errorDescription)
         XCTAssertTrue(message.contains("requires a LiDAR-equipped"))

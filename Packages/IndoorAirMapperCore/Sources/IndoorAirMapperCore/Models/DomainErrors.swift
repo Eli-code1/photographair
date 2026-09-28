@@ -89,7 +89,8 @@ public enum ExportError: Error, Equatable, LocalizedError {
         case .failedToEncodeMetadata(let file):
             return "\(file) could not be written to the export package.\n\n\(Self.stillSavedAndRetry)"
         case .failedToExportRoom(let roomName):
-            return "The room model could not be added to the export package.\n\nRoom: \(roomName)\n\n\(Self.stillSavedAndRetry)"
+            // The room comes first, on a line of its own, so the two paragraphs of the spec stay together.
+            return "Room: \(roomName)\n\nThe room model could not be added to the export package.\n\n\(Self.stillSavedAndRetry)"
         case .failedToCreateArchive(let reason):
             return "The export package could not be created (\(reason)).\n\n\(Self.stillSavedAndRetry)"
         case .validationFailed(let details):
