@@ -68,7 +68,21 @@ struct PlacementSuggestionTestView: View {
     @ViewBuilder
     private func resultSections(_ run: PlacementTestRun) -> some View {
         let result = run.result
-        Section("Result") {
+        Section("Guidance suggestion (\(run.guidance.guidanceName) \(run.guidance.guidanceVersion))") {
+            Text(run.guidance.summary).accessibilityIdentifier("placementTest.guidanceSummary")
+            ForEach(run.guidance.notKnown, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+            ForEach(run.guidance.suggestions) { suggestion in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(suggestion.label): \(suggestion.surface), intake \(PlacementTestView.meters(suggestion.intakeHeightAboveFloorMeters)) m above the floor").font(.headline)
+                    Text(suggestion.sentence)
+                    ForEach(Array(suggestion.whyHere.enumerated()), id: \.offset) { _, check in
+                        Text("\(check.mark.rawValue): \(check.sentence)").font(.caption)
+                    }
+                }
+            }
+            Text(run.guidance.note).font(.caption).foregroundStyle(.secondary)
+        }
+        Section("On-device model result") {
             LabeledContent("Status", value: result.status.rawValue)
                 .accessibilityIdentifier("placementTest.status")
             Text(result.summary)

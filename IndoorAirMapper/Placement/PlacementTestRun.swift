@@ -7,6 +7,8 @@ import IndoorAirMapperCore
 struct PlacementTestRun: Sendable {
     var result: SamplerPlacementResult
     var elapsedSeconds: Double
+    /// The written guidance's suggestion for the same room and sampler type, for comparison.
+    var guidance: PlacementGuidanceResult
 
     /// The two sampler types the lab uses, from the one dimensions table.
     static let samplerTypes = SamplerDimensions.all.map(\.samplerType)
@@ -38,7 +40,10 @@ struct PlacementTestRun: Sendable {
         )
         let elapsed = start.duration(to: .now)
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-        return PlacementTestRun(result: result, elapsedSeconds: seconds)
+        let guidance = PlacementGuidanceAdvisor.advise(
+            roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerType, now: Date()
+        )
+        return PlacementTestRun(result: result, elapsedSeconds: seconds, guidance: guidance)
     }
 
     var secondsText: String {
