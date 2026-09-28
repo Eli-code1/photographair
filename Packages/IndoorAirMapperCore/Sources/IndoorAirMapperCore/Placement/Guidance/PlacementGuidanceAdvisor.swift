@@ -26,6 +26,8 @@ public struct PlacementGuidanceSuggestion: Codable, Equatable, Sendable, Identif
     public var weaknesses: [PlacementPrinciple]
     /// Rules that were relaxed to find any spot, in the order they were relaxed.
     public var relaxedPrinciples: [PlacementPrinciple]
+    /// "No tripod needed" on the furniture top kept as the alternative when a tripod is available. Nil otherwise.
+    public var note: String?
 }
 
 public struct PlacementGuidanceResult: Codable, Equatable, Sendable {
@@ -33,6 +35,8 @@ public struct PlacementGuidanceResult: Codable, Equatable, Sendable {
     public var roomID: UUID
     public var guidanceName: String
     public var guidanceVersion: Int
+    /// Whether the suggestions were computed for a sampler on a tripod (true) or without one (false).
+    public var standAvailable: Bool
     /// Best first, at most `maximumSuggestions`.
     public var suggestions: [PlacementGuidanceSuggestion]
     /// Rules relaxed for this room, in the order they were relaxed. Empty when none was.
@@ -74,13 +78,14 @@ public enum PlacementGuidanceAdvisor {
         annotations: RoomAnnotations,
         samplerKind: String?,
         standHeightRange: PlacementHeightRange? = nil,
+        standAvailable: Bool = true,
         guidance g: PlacementGuidance = .generalGuidance,
         now: Date
     ) -> PlacementGuidanceResult {
         var work = PlacementGuidanceMeasure.Work()
         return evaluate(
             roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerKind,
-            standHeightRange: standHeightRange, guidance: g, now: now, work: &work
+            standHeightRange: standHeightRange, standAvailable: standAvailable, guidance: g, now: now, work: &work
         )
     }
 
@@ -91,6 +96,7 @@ public enum PlacementGuidanceAdvisor {
         annotations: RoomAnnotations,
         samplerKind: String?,
         standHeightRange: PlacementHeightRange?,
+        standAvailable: Bool = true,
         guidance g: PlacementGuidance,
         now: Date,
         work: inout PlacementGuidanceMeasure.Work
@@ -98,7 +104,7 @@ public enum PlacementGuidanceAdvisor {
         func result(_ suggestions: [PlacementGuidanceSuggestion], relaxed: [PlacementPrinciple], notKnown: [String], summary: String) -> PlacementGuidanceResult {
             PlacementGuidanceResult(
                 schemaVersion: SchemaVersion.current, roomID: roomID, guidanceName: g.name, guidanceVersion: g.version,
-                suggestions: suggestions, relaxedPrinciples: relaxed, notKnown: notKnown, summary: summary, note: note, generatedAt: now
+                standAvailable: standAvailable, suggestions: suggestions, relaxedPrinciples: relaxed, notKnown: notKnown, summary: summary, note: note, generatedAt: now
             )
         }
         guard let room = PlacementGeometry(geometry: geometry, annotations: annotations) else {
@@ -107,8 +113,11 @@ public enum PlacementGuidanceAdvisor {
         let sampler = SamplerDimensions.entry(for: samplerKind)
         let footprint = PlacementSamplerFootprint.forKind(samplerKind)
         let spots = PlacementCandidateGenerator
-            .allCandidates(in: room, footprint: footprint, floorClearanceRadius: Float(g.standFootprintDiameterMeters / 2))
-            .compactMap { PlacementGuidanceMeasure.spot(for: $0, in: room, sampler: sampler, standHeightRange: standHeightRange, guidance: g) }
+            // Without a tripod a floor spot only needs room for the device itself.
+            .allCandidates(in: room, footprint: footprint, floorClearanceRadius: standAvailable ? Float(g.standFootprintDiameterMeters / 2) : 0)
+            .compactMap {
+                PlacementGuidanceMeasure.spot(for: $0, in: room, sampler: sampler, standHeightRange: standHeightRange, standAvailable: standAvailable, guidance: g)
+            }
         // Marks only: the sentences are built for the picked spots below.
         let context = PlacementGuidanceMeasure.Context(room: room, guidance: g)
         var evaluated: [(spot: PlacementGuidanceSpot, checks: [PlacementPrincipleCheck])] = []
@@ -121,8 +130,11 @@ public enum PlacementGuidanceAdvisor {
         let relaxation = relax(evaluated.map(\.checks), order: g.relaxationOrder)
         let relaxed = relaxation.relaxed
         let kept = relaxation.kept.map { evaluated[$0] }
+        let noUsableFurniture = !standAvailable && !kept.contains { $0.spot.candidate.supportingObject != nil }
         guard !kept.isEmpty else {
-            return result([], relaxed: [], notKnown: notKnown, summary: spots.isEmpty ? PlacementGuidanceText.noSpotFits : PlacementGuidanceText.noSpotAfterRelaxing)
+            let summary = noUsableFurniture ? PlacementGuidanceText.noFurnitureWithoutStand
+                : (spots.isEmpty ? PlacementGuidanceText.noSpotFits : PlacementGuidanceText.noSpotAfterRelaxing)
+            return result([], relaxed: [], notKnown: notKnown, summary: summary)
         }
         let ranked = kept
             .map { entry in (entry.spot, entry.checks.map { relax($0, relaxed: relaxed, g) }) }
@@ -130,19 +142,37 @@ public enum PlacementGuidanceAdvisor {
             .sorted { lhs, rhs in
                 lhs.rank != rhs.rank ? lhs.rank > rhs.rank : PlacementCandidateGenerator.isBefore(lhs.spot.basePosition, rhs.spot.basePosition)
             }
-        var picked: [(spot: PlacementGuidanceSpot, checks: [PlacementPrincipleCheck])] = []
         let spacing = Float(g.minimumSpacingBetweenSuggestionsMeters)
-        for entry in ranked where picked.count < g.maximumSuggestions {
-            if picked.allSatisfy({ simd_distance($0.spot.basePosition, entry.spot.basePosition) >= spacing }) {
-                picked.append((entry.spot, entry.checks))
+        func pick(_ forced: PlacementGuidanceSpot?) -> [PlacementGuidanceSpot] {
+            var picked: [PlacementGuidanceSpot] = []
+            for entry in ranked where picked.count < g.maximumSuggestions - (forced == nil ? 0 : 1) {
+                let apart = (picked + [forced].compactMap { $0 }).allSatisfy { simd_distance($0.basePosition, entry.spot.basePosition) >= spacing }
+                if apart, entry.spot.basePosition != forced?.basePosition { picked.append(entry.spot) }
             }
+            return picked + [forced].compactMap { $0 }
         }
-        let suggestions = picked.enumerated().map { index, entry in
-            let described = PlacementGuidanceMeasure.checks(for: entry.spot, context: context, sampler: sampler, guidance: g, text: true, work: &work)
+        var picked = pick(nil)
+        var alternative: PlacementGuidanceSpot?
+        // With a tripod the best spots are usually on a stand. One furniture top that breaks no "not suggested" rule is
+        // kept among the picks, so the user sees the choice that needs no tripod.
+        if standAvailable, picked.count > 1, !picked.contains(where: { $0.candidate.supportingObject != nil }), let best = picked.first {
+            let unrelaxed = Set(evaluated.indices.filter { !evaluated[$0].checks.contains { $0.mark == .notSuggested } }.map { evaluated[$0].spot.basePosition })
+            alternative = ranked.first { entry in
+                entry.spot.candidate.supportingObject != nil
+                    && unrelaxed.contains(entry.spot.basePosition)
+                    && simd_distance(entry.spot.basePosition, best.basePosition) >= spacing
+            }?.spot
+            if let alternative { picked = pick(alternative) }
+        }
+        let suggestions = picked.enumerated().map { index, spot in
+            let described = PlacementGuidanceMeasure.checks(for: spot, context: context, sampler: sampler, guidance: g, text: true, work: &work)
                 .map { relax($0, relaxed: relaxed, g) }
-            return suggestion(entry.spot, described, index: index, roomID: roomID, relaxed: relaxed, g)
+            var made = suggestion(spot, described, index: index, roomID: roomID, relaxed: relaxed, g)
+            if let alternative, spot.basePosition == alternative.basePosition { made.note = PlacementGuidanceText.noTripodNeeded }
+            return made
         }
-        return result(suggestions, relaxed: relaxed, notKnown: notKnown, summary: PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed))
+        let summary = noUsableFurniture ? PlacementGuidanceText.noFurnitureWithoutStand : PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed)
+        return result(suggestions, relaxed: relaxed, notKnown: notKnown, summary: summary)
     }
 
     /// The provenance of a sampler the user placed by accepting `suggestion`.
@@ -228,10 +258,15 @@ public enum PlacementGuidanceAdvisor {
             baseHeightAboveFloorMeters: PlacementFactsBuilder.rounded(spot.baseHeightAboveFloorMeters),
             intakeHeightAboveFloorMeters: PlacementFactsBuilder.rounded(spot.intakeHeightAboveFloorMeters),
             needsStand: spot.onStand,
-            sentence: PlacementGuidanceText.sentence(checks: checks, bestAvailable: label == "Best available spot", g),
+            sentence: PlacementGuidanceText.sentence(
+                checks: checks, bestAvailable: label == "Best available spot",
+                furniture: spot.candidate.supportingObject.map { PlacementGuidanceText.furnitureName($0.object.category) },
+                intakeMeters: spot.intakeHeightAboveFloorMeters, g
+            ),
             whyHere: checks,
             weaknesses: weaknesses,
-            relaxedPrinciples: relaxed
+            relaxedPrinciples: relaxed,
+            note: nil
         )
     }
 

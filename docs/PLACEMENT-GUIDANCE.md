@@ -145,6 +145,25 @@ to the nearest person.
    are returned: "Best spot", "Also good", "Also good".
 6. If the best spot has more than two weaknesses, the headline is "Best available spot" and
    the weaknesses are named first.
+7. With or without a tripod. The owner's answer: "Pick tripod generally if we can but if we
+   dont have tripods table is a suitable alternative". So the user says whether a tripod is at
+   hand ("I have a tripod").
+   - With a tripod: as above. When none of the three picks is on furniture, one furniture top
+     that breaks no "not suggested" rule is kept among them as "Also good", with the note
+     "No tripod needed", so the user sees the choice without a tripod without switching.
+   - Without a tripod: no spot needs a stand. The candidates are furniture tops and the floor
+     itself, and the height is what the surface gives (the top, or the floor, plus the device's
+     own intake height). Principle 1 judges that height as it is, so a sampler on the floor is
+     below breathing height and is not suggested, and a table top at about 0.75 m with the
+     Apollo (intake about 0.81 m) is within the acceptable range. The order of relaxing stays
+     the same. If no furniture top is left, the result says: "No table or shelf at a usable
+     height was found. Without a tripod the sampler would stand on the floor, below breathing
+     height."
+   - The sentence of a spot on furniture names it: "On the table, intake 0.8 m above the
+     floor, ...".
+8. Ranking detail: a principle marked "weak" earns half of its weight (0.5, a choice of the
+   ranking, sure: low), "fits" earns all of it, "not known" is left out, and a relaxed rule
+   counts as weak.
 
 ## What the user sees
 

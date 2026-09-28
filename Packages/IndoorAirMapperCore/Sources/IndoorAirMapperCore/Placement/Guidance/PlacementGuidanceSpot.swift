@@ -33,6 +33,7 @@ enum PlacementGuidanceMeasure {
         in room: PlacementGeometry,
         sampler: SamplerDimensions.Entry?,
         standHeightRange: PlacementHeightRange?,
+        standAvailable: Bool = true,
         guidance g: PlacementGuidance
     ) -> PlacementGuidanceSpot? {
         let surface = candidate.surfaceHeightAboveFloorMeters
@@ -43,6 +44,10 @@ enum PlacementGuidanceMeasure {
             guard let known = sampler?.intakeHeightAboveBaseMeters else { return nil }
             intakeAbove = known
             base = surface
+        } else if !standAvailable {
+            // Without a tripod the device stands on the floor, and its intake is where the device puts it.
+            intakeAbove = sampler?.intakeHeightAboveBaseMeters ?? 0
+            base = 0
         } else {
             // Unknown device: the proposed height is where its intake should be, with the base taken at the intake.
             intakeAbove = sampler?.intakeHeightAboveBaseMeters ?? 0
@@ -63,7 +68,7 @@ enum PlacementGuidanceMeasure {
             candidate: candidate,
             baseHeightAboveFloorMeters: base,
             intakeHeightAboveFloorMeters: intake,
-            onStand: candidate.supportingObject == nil,
+            onStand: candidate.supportingObject == nil && standAvailable,
             basePosition: SIMD3(point.x, Float(floorY + base), point.z),
             intakePosition: SIMD3(point.x, Float(floorY + intake), point.z)
         )
@@ -194,7 +199,7 @@ enum PlacementGuidanceMeasure {
             PlacementPrinciples.wallsAndCorners(nearestWallMeters: nearestWall, wallsWithinCornerDistance: wallsInCorner, g, text: text),
             PlacementPrinciples.freeAir(nearestObjectMeters: nearestObject, overheadGapMeters: overheadGap, g, text: text),
             PlacementPrinciples.otherSources(nearestSource: nearestSource, nearestSamplerMeters: nearestSampler, g, text: text),
-            PlacementPrinciples.stableAndReachable(intakeMeters: spot.intakeHeightAboveFloorMeters, onFurniture: !spot.onStand, g, text: text),
+            PlacementPrinciples.stableAndReachable(intakeMeters: spot.intakeHeightAboveFloorMeters, onFurniture: spot.candidate.supportingObject != nil, onStand: spot.onStand, g, text: text),
             PlacementPrinciples.central(distanceFromMiddleMeters: center, roomRadiusMeters: radius, text: text),
         ]
     }

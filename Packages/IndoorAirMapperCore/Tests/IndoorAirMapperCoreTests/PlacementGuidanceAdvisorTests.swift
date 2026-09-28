@@ -203,6 +203,60 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         XCTAssertNil(try JSONCoding.decoder().decode(AnnotationProvenance.self, from: Data(old.utf8)).suggestion)
     }
 
+    // MARK: - Without a tripod
+
+    private func adviseWithoutStand(_ geometry: RoomGeometry, kind: String = "Apollo", hvac: [HVACAnnotation] = []) -> PlacementGuidanceResult {
+        let roomID = PlacementTestRooms.roomID
+        return PlacementGuidanceAdvisor.advise(
+            roomID: roomID, geometry: geometry, annotations: RoomAnnotations(roomID: roomID, hvac: hvac),
+            samplerKind: kind, standAvailable: false, now: date
+        )
+    }
+
+    func testWithoutAStandATableTopIsSuggestedAtTheHeightItGives() throws {
+        let table = try AirflowTestRooms.object("table", center: SIMD3(0, 0.375, 0), size: SIMD3(1.6, 0.75, 0.8))
+        let result = adviseWithoutStand(try AirflowTestRooms.standardRoom(objects: [table]))
+        XCTAssertFalse(result.standAvailable)
+        XCTAssertFalse(result.suggestions.isEmpty)
+        for suggestion in result.suggestions {
+            XCTAssertFalse(suggestion.needsStand)
+            XCTAssertEqual(suggestion.supportingObjectID, table.id)
+            XCTAssertEqual(suggestion.intakeHeightAboveFloorMeters, 0.81, accuracy: 0.005)
+            XCTAssertTrue(suggestion.sentence.hasPrefix("On the table, intake 0.8 m above the floor"), suggestion.sentence)
+        }
+    }
+
+    func testWithoutAStandAndWithoutFurnitureNothingIsSuggestedAndTheResultSaysWhy() throws {
+        let result = adviseWithoutStand(try AirflowTestRooms.standardRoom())
+        XCTAssertTrue(result.suggestions.isEmpty)
+        XCTAssertEqual(result.summary, "No table or shelf at a usable height was found. Without a tripod the sampler would stand on the floor, below breathing height.")
+    }
+
+    func testWithAStandOneFurnitureTopIsKeptAsTheNoTripodAlternative() throws {
+        let table = try AirflowTestRooms.object("table", center: SIMD3(-2, 0.375, 1.5), size: SIMD3(1.6, 0.75, 0.8))
+        let result = advise(try AirflowTestRooms.standardRoom(objects: [table]), kind: "AerosolSense")
+        XCTAssertTrue(result.standAvailable)
+        XCTAssertEqual(result.suggestions.count, 3)
+        XCTAssertTrue(result.suggestions[0].needsStand)
+        let onTable = result.suggestions.filter { $0.supportingObjectID == table.id }
+        XCTAssertEqual(onTable.count, 1)
+        XCTAssertEqual(onTable.first?.label, "Also good")
+        XCTAssertEqual(onTable.first?.note, "No tripod needed")
+        XCTAssertTrue(result.suggestions.filter { $0.supportingObjectID == nil }.allSatisfy { $0.note == nil })
+        for (index, first) in result.suggestions.enumerated() {
+            for second in result.suggestions.dropFirst(index + 1) {
+                XCTAssertGreaterThanOrEqual(simd_distance(first.basePosition.simd, second.basePosition.simd), Float(g.minimumSpacingBetweenSuggestionsMeters))
+            }
+        }
+    }
+
+    func testAFurnitureTopThatBreaksARuleIsNotForcedIn() throws {
+        // A table with its top above the reachable limit for the AerosolSense intake (1.5 + 0.368 > 1.8).
+        let high = try AirflowTestRooms.object("storage", center: SIMD3(-2, 0.75, 1.5), size: SIMD3(1.0, 1.5, 0.5))
+        let result = advise(try AirflowTestRooms.standardRoom(objects: [high]), kind: "AerosolSense")
+        XCTAssertTrue(result.suggestions.allSatisfy { $0.supportingObjectID == nil })
+    }
+
     func testLargeRoomIsFast() throws {
         var objects: [RoomObject] = []
         for index in 0..<30 {
