@@ -127,6 +127,11 @@ public struct ScanAlignmentRule: Equatable, Sendable {
     /// share in its scan, and has the same low share in every position check. A frame that is
     /// off has next to none.
     ///
+    /// It never asks more than the fixed rule: the share is the smaller of one half and 0.8
+    /// times the share of the scan, the median limit the larger of the fixed limit and the
+    /// median of the scan plus 5 cm. A position check looks from one place, the scan walked
+    /// the room, so a clean room must not be held to the numbers of its own scan.
+    ///
     /// The fixed rule applies when the scan has no numbers to compare with: no result, too
     /// few wall samples, nothing on its walls, or samples that were not measured by depth.
     public static func forThePositionCheck(after scan: ScanAlignmentResult?) -> ScanAlignmentRule {
@@ -139,8 +144,8 @@ public struct ScanAlignmentRule: Equatable, Sendable {
         let share = Double(scan.agreeingCount) / Double(scan.sampleCount)
         return ScanAlignmentRule(
             toleranceMeters: ScanAlignmentConstants.toleranceMeters,
-            minimumShare: ScanAlignmentConstants.positionCheckShareOfTheScan * share,
-            largestMedianMeters: median + ScanAlignmentConstants.positionCheckMedianSlackMeters
+            minimumShare: min(ofToday.minimumShare, ScanAlignmentConstants.positionCheckShareOfTheScan * share),
+            largestMedianMeters: max(ofToday.largestMedianMeters, median + ScanAlignmentConstants.positionCheckMedianSlackMeters)
         )
     }
 }

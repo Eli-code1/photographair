@@ -269,8 +269,7 @@ final class ExportAlignmentTests: ExportServiceTestCase {
         let porch = ScanAlignmentResult(sampleCount: 34, agreeingCount: 9, ignoredSampleCount: 0, medianDistanceMeters: 0.997, verdict: .aligned)
         XCTAssertEqual(
             ScanRules.olderScanNote(for: document(porch), positionWasConfirmedInThisSession: false),
-            "When this room was scanned, the scan was called fine. By the check of today the room model "
-                + "may not line up with the positions. Look at the positions in Review in 3D before you rely on them."
+            "The room model of this scan may not line up with the positions. Look at them in Review in 3D."
         )
         let older = ScanAlignmentResult(sampleCount: 167, agreeingCount: 121, ignoredSampleCount: 0, medianDistanceMeters: 0.042, verdict: .aligned)
         XCTAssertEqual(ScanRules.olderScanNote(for: document(older), positionWasConfirmedInThisSession: false), ScanRules.olderCheckNote)

@@ -257,7 +257,8 @@ file stays as it is.
 The position check does not use the fixed rule when the scan has numbers of its own. Its
 question is "is the frame still the one of the scan", so it passes with 0.8 times the share
 that the scan's own check found and with the median of the scan plus 5 cm
-(`ScanAlignmentRule.forThePositionCheck`). A room with many things that are not in the room
+(`ScanAlignmentRule.forThePositionCheck`). It never asks more than the fixed rule: the share
+is at most one half, the median limit at least 15 cm. A room with many things that are not in the room
 model has a low share in its scan and the same low share in every position check. A frame
 that is off has next to none.
 

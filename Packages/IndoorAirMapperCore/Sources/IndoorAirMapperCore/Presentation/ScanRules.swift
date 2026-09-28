@@ -190,9 +190,8 @@ public enum ScanRules {
 
     /// Shown on the room screen for a scan that was called aligned and whose own numbers speak
     /// against that by the rule of today.
-    public static let failsTodaysCheckNote = "When this room was scanned, the scan was called fine. "
-        + "By the check of today the room model may not line up with the positions. "
-        + "Look at the positions in Review in 3D before you rely on them."
+    public static let failsTodaysCheckNote = "The room model of this scan may not line up with the positions. "
+        + "Look at them in Review in 3D."
 
     /// What the room screen says about a scan that was called aligned by a rule that is no
     /// longer trusted, nil when there is nothing to say. Shown whether or not the AR session
