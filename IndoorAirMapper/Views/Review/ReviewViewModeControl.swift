@@ -33,6 +33,9 @@ struct ReviewViewModeControl: View {
                     }
                 }
                 .foregroundStyle(isActive ? Color.accentColor : Color.primary)
+                // A plain button only takes taps on what it draws. The inactive part draws no
+                // background, so without this a tap between the symbol and "3D" did nothing.
+                .contentShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
         .animation(.easeInOut(duration: 0.2), value: isActive)

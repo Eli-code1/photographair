@@ -8,8 +8,8 @@ import simd
 /// Normalized viewport coordinates: x to the right, y up, -1 and 1 at the edges (a pinhole camera
 /// looking down its local -Z, as `OrbitCamera.transformMatrix` defines it).
 public enum ReviewCameraFraming {
-    /// The bounds fill this fraction of the limiting axis, leaving a margin for labels.
-    public static let fillFraction: Float = 0.85
+    /// The room fills this fraction of the smaller side of the view, leaving a margin for labels.
+    public static let fillFraction: Float = 0.8
     /// A single sampler has zero-size bounds; this keeps a small room-sized view around it.
     public static let minimumHalfExtentMeters: Float = 0.5
     public static let defaultCamera = OrbitCamera(target: SIMD3<Float>(0, 1, 0), distance: 8, azimuthRadians: .pi / 4, elevationRadians: .pi / 6)
@@ -18,7 +18,10 @@ public enum ReviewCameraFraming {
     private static let fallbackAspect: Float = 1
     private static let fallbackVerticalFOV: Float = 50 * .pi / 180
 
-    public static func camera(boundsMin: SIMD3<Float>, boundsMax: SIMD3<Float>, viewportAspect: Float, verticalFOVRadians: Float, topView: Bool) -> OrbitCamera {
+    /// `fitting` are the points that must fill the view, for example the corners of the walls
+    /// (`ReviewSceneBounds.framingPoints`). A room turned against the world axes then fills the
+    /// view itself, instead of the larger box around it. Empty: the corners of the bounds.
+    public static func camera(boundsMin: SIMD3<Float>, boundsMax: SIMD3<Float>, fitting points: [SIMD3<Float>] = [], viewportAspect: Float, verticalFOVRadians: Float, topView: Bool) -> OrbitCamera {
         let values = [boundsMin.x, boundsMin.y, boundsMin.z, boundsMax.x, boundsMax.y, boundsMax.z]
         guard values.allSatisfy(\.isFinite), boundsMin.x <= boundsMax.x, boundsMin.y <= boundsMax.y, boundsMin.z <= boundsMax.z else {
             return defaultCamera
@@ -27,7 +30,8 @@ public enum ReviewCameraFraming {
         let fov = validFOV(verticalFOVRadians)
         let center = (boundsMin + boundsMax) / 2
         let half = simd_max((boundsMax - boundsMin) / 2, SIMD3<Float>(repeating: minimumHalfExtentMeters))
-        let corners = boxCorners(min: center - half, max: center + half)
+        let finitePoints = points.filter(SpatialMath.isFinite)
+        let corners = finitePoints.isEmpty ? boxCorners(min: center - half, max: center + half) : finitePoints
 
         var camera = topView ? OrbitCamera.topView(boundsMin: boundsMin, boundsMax: boundsMax) : OrbitCamera.framing(boundsMin: boundsMin, boundsMax: boundsMax)
         // Moving the camera back along its fixed view direction only shrinks every projected

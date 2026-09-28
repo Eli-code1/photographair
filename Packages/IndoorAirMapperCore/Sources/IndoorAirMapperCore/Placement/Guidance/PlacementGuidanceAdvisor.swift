@@ -302,7 +302,7 @@ public enum PlacementGuidanceAdvisor {
         } else {
             label = "Also good"
         }
-        let surface = spot.candidate.supportingObject.map { "top of \($0.label) \($0.object.category.lowercased())" } ?? "floor"
+        let surface = spot.candidate.supportingObject.map { "top of the \(PlacementGuidanceText.objectName($0.object.category))" } ?? "floor"
         return PlacementGuidanceSuggestion(
             id: SamplerPlacementAdvisor.deterministicID(roomID: roomID, position: spot.basePosition),
             label: label,
@@ -337,7 +337,7 @@ public enum PlacementGuidanceAdvisor {
                 sentences.append("No return or exhaust is marked, so the way air leaves the room was not considered.")
             }
             for vent in room.vents where vent.type == .supply && vent.knownDischargeDirections.isEmpty {
-                sentences.append("The discharge direction of supply vent \(vent.label) is not set, so its air stream was judged by distance only.")
+                sentences.append("The discharge direction of \(vent.name) is not set, so its air stream was judged by distance only.")
             }
         }
         if room.seats.isEmpty {

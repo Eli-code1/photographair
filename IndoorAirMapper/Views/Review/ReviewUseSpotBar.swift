@@ -76,7 +76,10 @@ struct ReviewUseSpotBar: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            .background(.bar)
+            // Opaque, not a see-through bar: the button's contrast against it is measured in the
+            // UI test (at least 3 to 1, light and dark), and a blurred background could lower it.
+            .background(Color(uiColor: .systemBackground))
+            .overlay(alignment: .top) { Divider() }
         }
     }
 
