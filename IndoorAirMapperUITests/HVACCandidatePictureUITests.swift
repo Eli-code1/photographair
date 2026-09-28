@@ -94,6 +94,10 @@ final class HVACCandidatePictureUITests: XCTestCase {
             let highlighted = element("hvacRoom.highlighted", in: app)
             XCTAssertTrue(highlighted.waitForExistence(timeout: 10), "round \(round)")
             XCTAssertEqual(highlighted.label, "Candidate \(number)")
+            if round <= 3 {
+                sleep(1)
+                attachScreenshot("task18-show-in-room-candidate-\(number)", of: app)
+            }
             element("hvacRoom.closeButton", in: app).tap()
             XCTAssertTrue(element("hvacReview.showInRoom.\(number)", in: app).waitForExistence(timeout: 5), "round \(round)")
         }

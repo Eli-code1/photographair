@@ -9,6 +9,7 @@ actor FailingProjectStore: ProjectStoring {
     var failSavePhoto = false
     var failDeletePhoto = false
     var failSaveArtifact = false
+    var failSaveCandidateThumbnail = false
     /// How many times `saveAnnotations` was called, successful or not.
     var saveAnnotationsCalls: Int { saveAnnotationsCallCount }
 
@@ -34,6 +35,7 @@ actor FailingProjectStore: ProjectStoring {
     func setFailSavePhoto(_ value: Bool) { failSavePhoto = value }
     func setFailDeletePhoto(_ value: Bool) { failDeletePhoto = value }
     func setFailSaveArtifact(_ value: Bool) { failSaveArtifact = value }
+    func setFailSaveCandidateThumbnail(_ value: Bool) { failSaveCandidateThumbnail = value }
     func setSaveAnnotationsYieldCount(_ value: Int) { saveAnnotationsYieldCount = value }
     func setFailOnSaveAnnotationsCallNumber(_ value: Int?) { failOnSaveAnnotationsCallNumber = value }
 
@@ -120,6 +122,7 @@ actor FailingProjectStore: ProjectStoring {
     }
 
     func saveCandidateThumbnail(_ data: Data, candidateID: UUID, projectID: UUID, roomID: UUID) async throws {
+        if failSaveCandidateThumbnail { throw Self.failure }
         try await wrapped.saveCandidateThumbnail(data, candidateID: candidateID, projectID: projectID, roomID: roomID)
     }
     func candidateThumbnailURL(candidateID: UUID, projectID: UUID, roomID: UUID) async -> URL? {

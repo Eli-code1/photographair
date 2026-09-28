@@ -76,6 +76,8 @@ extension DeviceSelfTest {
     }
 
     private func reportSavedCandidates(projectID: UUID, roomID: UUID, expected: [HVACCandidate]) async {
+        // Where to copy the thumbnails from, relative to the app's data container.
+        emit("hvac thumbnailFolder Library/Application Support/Projects/\(projectID.uuidString)/rooms/\(roomID.uuidString)/candidate-thumbnails/")
         guard let url = await store.artifactURL(.hvacCandidates, projectID: projectID, roomID: roomID) else {
             emit("hvac savedFile present=false")
             return

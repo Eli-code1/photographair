@@ -20,6 +20,10 @@ import RealityKit
 final class HVACCandidateAROverlayModel {
     static let rootName = "hvacCandidateOverlay"
 
+    /// Owns its own review model and therefore its own numbering. The numbers agree with the list
+    /// screen because both number the same candidate list in the same order (list order, from
+    /// `HVACCandidateListBuilder`). They can differ only if the candidates changed between the
+    /// moment the list was opened and the moment this model loaded; `load()` then renumbers.
     let review: HVACCandidateReviewModel
     let roomID: UUID
     private(set) var highlightedID: UUID?

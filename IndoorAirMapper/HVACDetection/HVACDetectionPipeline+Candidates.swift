@@ -43,7 +43,8 @@ extension HVACDetectionPipeline {
         await saveTrainingSample(for: row, resolution: resolution, room: room, at: date)
         if currentRoom == room {
             thumbnails.removeCrop(for: candidateID)
-            writtenThumbnailQuality[candidateID] = nil
+            thumbnailLedger.forget(candidateID)
+            writtenThumbnailInfos[candidateID] = nil
         }
 
         if var roomMemory = memory[roomID] {
@@ -76,46 +77,54 @@ extension HVACDetectionPipeline {
     }
 
     /// Saves the stable candidates the room has in memory, with their thumbnails: the images that
-    /// are new or better since the last save are written first, then the list that describes them.
+    /// are new or better since the last successful write go first, then the list that describes
+    /// them. The list names only pictures whose write succeeded. Runs in the save chain, so an
+    /// older list can never overwrite a newer one.
+    ///
+    /// If the app is killed between the picture write and the list write, a picture can be left
+    /// on disk that no list names. It is removed with the next scan of the room or with the room;
+    /// it never leaves the iPad (the export does not copy candidate-thumbnails/).
     func saveCandidates(of room: RoomKey) {
-        guard let roomMemory = memory[room.roomID] else {
-            enqueueSave([], thumbnails: [], of: room)
-            return
+        let previous = saveTask
+        saveTask = Task { [weak self] in
+            await previous?.value
+            await self?.performCandidateSave(of: room)
         }
-        let published = roomMemory.published
-        var infos: [HVACCandidateThumbnailInfo] = []
-        var images: [(UUID, Data)] = []
-        for candidate in published {
-            if currentRoom == room, let thumbnail = thumbnails.crop(for: candidate.id) {
-                infos.append(thumbnail.info(candidateID: candidate.id))
-                if writtenThumbnailQuality[candidate.id] != thumbnail.visionConfidence {
-                    images.append((candidate.id, thumbnail.jpeg))
-                    writtenThumbnailQuality[candidate.id] = thumbnail.visionConfidence
-                }
-            } else if let carried = roomMemory.carriedThumbnails.first(where: { $0.candidateID == candidate.id }) {
-                infos.append(carried)
-            }
-        }
-        enqueueThumbnailWrites(images, of: room)
-        enqueueSave(published, thumbnails: infos, of: room)
     }
 
-    /// Thumbnails are camera images of the room. They are written only into the room's own
-    /// candidate-thumbnails/ folder and never logged.
-    private func enqueueThumbnailWrites(_ images: [(UUID, Data)], of room: RoomKey) {
-        guard !images.isEmpty else { return }
-        let previous = saveTask
-        let store = store
-        saveTask = Task {
-            await previous?.value
-            for (candidateID, data) in images {
-                do {
-                    try await store.saveCandidateThumbnail(data, candidateID: candidateID, projectID: room.projectID, roomID: room.roomID)
-                } catch {
-                    AppLog.hvac.error("A candidate thumbnail could not be saved: \(String(describing: error), privacy: .public)")
-                }
+    private func performCandidateSave(of room: RoomKey) async {
+        guard let roomMemory = memory[room.roomID] else {
+            await writeDocument([], thumbnails: [], of: room)
+            return
+        }
+        var images: [(candidateID: UUID, data: Data)] = []
+        var pending: [UUID: HVACCandidateThumbnailInfo] = [:]
+        var qualities: [UUID: Float] = [:]
+        if currentRoom == room {
+            for candidate in roomMemory.published {
+                guard let thumbnail = thumbnails.crop(for: candidate.id),
+                      thumbnailLedger.needsWrite(candidate.id, quality: thumbnail.visionConfidence) else { continue }
+                images.append((candidate.id, thumbnail.jpeg))
+                pending[candidate.id] = thumbnail.info(candidateID: candidate.id)
+                qualities[candidate.id] = thumbnail.visionConfidence
             }
         }
+        let written = await HVACThumbnailWriter.write(images, store: store, projectID: room.projectID, roomID: room.roomID)
+        if written.count < images.count {
+            // Counts only: a thumbnail is a camera image of the room and is never logged.
+            AppLog.hvac.error("\(images.count - written.count, privacy: .public) candidate thumbnails could not be saved, they are tried again with the next save")
+        }
+        for id in written {
+            if let quality = qualities[id] { thumbnailLedger.recordWritten(id, quality: quality) }
+            writtenThumbnailInfos[id] = pending[id]
+        }
+        // Read again after the writes: the list may have changed meanwhile.
+        let current = memory[room.roomID] ?? roomMemory
+        let infos = current.published.compactMap { candidate -> HVACCandidateThumbnailInfo? in
+            if thumbnailLedger.isWritten(candidate.id), let info = writtenThumbnailInfos[candidate.id] { return info }
+            return current.carriedThumbnails.first { $0.candidateID == candidate.id }
+        }
+        await writeDocument(current.published, thumbnails: infos, of: room)
     }
 
     func enqueueThumbnailCleanup(of room: RoomKey, keeping: Set<UUID>) {
@@ -147,6 +156,14 @@ extension HVACDetectionPipeline {
 
     /// Saves run one after another, so an older list can never overwrite a newer one.
     private func enqueueSave(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], of room: RoomKey) {
+        let previous = saveTask
+        saveTask = Task { [weak self] in
+            await previous?.value
+            await self?.writeDocument(candidates, thumbnails: thumbnails, of: room)
+        }
+    }
+
+    private func writeDocument(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], of room: RoomKey) async {
         let data: Data
         do {
             data = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: room.roomID, candidates: candidates, thumbnails: thumbnails))
@@ -154,17 +171,12 @@ extension HVACDetectionPipeline {
             AppLog.hvac.error("hvac-candidates.json could not be encoded: \(String(describing: error), privacy: .public)")
             return
         }
-        let previous = saveTask
-        let store = store
-        saveTask = Task { [weak self] in
-            await previous?.value
-            do {
-                try await store.saveArtifact(data, kind: .hvacCandidates, projectID: room.projectID, roomID: room.roomID)
-                self?.recordSave(succeeded: true)
-            } catch {
-                AppLog.hvac.error("hvac-candidates.json could not be saved: \(String(describing: error), privacy: .public)")
-                self?.recordSave(succeeded: false)
-            }
+        do {
+            try await store.saveArtifact(data, kind: .hvacCandidates, projectID: room.projectID, roomID: room.roomID)
+            recordSave(succeeded: true)
+        } catch {
+            AppLog.hvac.error("hvac-candidates.json could not be saved: \(String(describing: error), privacy: .public)")
+            recordSave(succeeded: false)
         }
     }
 
