@@ -6,6 +6,7 @@ import IndoorAirMapperCore
 struct ReviewSuggestionPanel: View {
     let model: RoomReviewModel
     @State private var whyHere: ReviewWhyHereItem?
+    @State private var isShowingAbout = false
 
     var body: some View {
         List {
@@ -14,15 +15,24 @@ struct ReviewSuggestionPanel: View {
             }
         }
         .accessibilityIdentifier("review.suggestion.panel")
+        // Pinned under the list, so the main action never scrolls away or is squeezed by the rows.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ReviewUseSpotBar(model: model)
+        }
         .task(id: model.suggestionInput) { await model.computeSuggestions() }
         .sheet(item: $whyHere) { item in
             ReviewWhyHereSheet(item: item)
+        }
+        .sheet(isPresented: $isShowingAbout) {
+            ReviewAboutGuidanceSheet(guidance: .generalGuidance, note: PlacementGuidanceAdvisor.note)
         }
     }
 
     @ViewBuilder
     private func content(_ state: ReviewSuggestionState) -> some View {
         Section {
+            Toggle("I have a tripod", isOn: Binding(get: { state.standAvailable }, set: { model.setStandAvailable($0) }))
+                .accessibilityIdentifier("review.suggestion.tripod")
             if state.showsProgress || (state.result == nil && state.isComputing) {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -47,28 +57,10 @@ struct ReviewSuggestionPanel: View {
         }
         if let result = state.result {
             suggestionRows(result, selectedID: state.selectedID)
-            if model.placementSession != nil, !result.suggestions.isEmpty {
-                Section {
-                    Button("Use This Spot", systemImage: "checkmark") { model.useSelectedSuggestion() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!model.canUseSelectedSuggestion)
-                        .accessibilityIdentifier("review.suggestion.use")
-                } footer: {
-                    if state.useFailed {
-                        Text("Nothing on the room model is below this spot, so it cannot be placed there. Tap a surface instead.")
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("review.suggestion.useFailed")
-                    } else if state.acceptedID != nil {
-                        Text("Adjust it with the arrows if needed, then press Place Here.")
-                    } else {
-                        Text("Pick a spot on the model or in the list first.")
-                    }
-                }
-            }
             notKnownSection(result)
             if result.suggestions.isEmpty, model.placementSession != nil {
                 Section {
-                    Button("Place by Hand", systemImage: "hand.tap") { model.closeSuggestions() }
+                    Button("Place by Hand", systemImage: ReviewSuggestionSymbols.placeByHand) { model.closeSuggestions() }
                         .accessibilityIdentifier("review.suggestion.placeByHand")
                 }
             }
@@ -77,6 +69,8 @@ struct ReviewSuggestionPanel: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("review.suggestion.note")
+                Button("About This Guidance", systemImage: ReviewSuggestionSymbols.about) { isShowingAbout = true }
+                    .accessibilityIdentifier("review.suggestion.about")
             }
         }
     }
@@ -99,14 +93,14 @@ struct ReviewSuggestionPanel: View {
         if !result.notKnown.isEmpty {
             Section("Not known") {
                 ForEach(Array(result.notKnown.enumerated()), id: \.offset) { index, sentence in
-                    Label(sentence, systemImage: "questionmark.circle")
+                    Label(sentence, systemImage: ReviewSuggestionSymbols.notKnown)
                         .accessibilityIdentifier("review.suggestion.notKnown.\(index)")
                 }
                 if result.noVentsMarked {
                     Menu {
                         hvacTypeButtons { model.beginPlacement(.hvac($0)) }
                     } label: {
-                        Label("Mark a Vent", systemImage: "fan")
+                        Label("Mark a Vent", systemImage: ReviewSuggestionSymbols.markVent)
                     }
                     .disabled(!model.hasGeometry)
                     .accessibilityIdentifier("review.suggestion.markVent")
@@ -130,12 +124,16 @@ private struct ReviewSuggestionRow: View {
                 model.selectSuggestion(suggestion.id)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label(suggestion.label, systemImage: isSelected ? "checkmark.circle.fill" : "circle.dashed")
+                    Label(suggestion.label, systemImage: isSelected ? ReviewSuggestionSymbols.selectedRow : ReviewSuggestionSymbols.row)
                         .font(.headline)
                     Text(suggestion.sentence)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let standLine = suggestion.standLine {
+                        Text(standLine)
+                            .font(.callout.weight(.medium))
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -144,7 +142,7 @@ private struct ReviewSuggestionRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityIdentifier("review.suggestion.row.\(index)")
-            Button("Why here?", systemImage: "info.circle", action: showWhyHere)
+            Button("Why here?", systemImage: ReviewSuggestionSymbols.whyHere, action: showWhyHere)
                 .buttonStyle(.borderless)
                 .font(.callout)
                 .accessibilityIdentifier("review.suggestion.why.\(index)")
@@ -165,7 +163,7 @@ struct ReviewSuggestSpotMenu: View {
                     .accessibilityIdentifier("review.suggest.\(choice.rawValue)")
             }
         } label: {
-            Label("Suggest a Spot", systemImage: "sparkle.magnifyingglass")
+            Label("Suggest a Spot", systemImage: ReviewSuggestionSymbols.suggest)
         }
         .disabled(!model.canSuggestSpot)
         .accessibilityIdentifier("review.suggest")
@@ -178,7 +176,7 @@ struct ReviewSuggestSpotButton: View {
 
     var body: some View {
         if model.suggestionState == nil, case .sampler(let type) = model.placementSession?.goal {
-            Button("Suggest a Spot", systemImage: "sparkle.magnifyingglass") { model.suggestSpot(samplerType: type) }
+            Button("Suggest a Spot", systemImage: ReviewSuggestionSymbols.suggest) { model.suggestSpot(samplerType: type) }
                 .buttonStyle(.bordered)
                 .disabled(!model.canSuggestSpot)
                 .accessibilityIdentifier("review.place.suggest")
