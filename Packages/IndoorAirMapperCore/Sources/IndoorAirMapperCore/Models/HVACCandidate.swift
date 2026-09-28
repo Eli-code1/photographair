@@ -23,6 +23,11 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     public var firstSeen: TimeInterval
     public var lastSeen: TimeInterval
     public var status: HVACCandidateStatus
+    /// Unit length, in the plane of `normal`, along the edge that `widthMeters` was measured on.
+    /// Only the line counts, not which way along it. Nil in files written before this value
+    /// existed and when no observation gave a usable direction. The vent is then posed by
+    /// convention (`SpatialTransform.planeAligned(center:normal:)`).
+    public var widthDirection: CodableVector3?
 
     public init(
         id: UUID = UUID(),
@@ -36,7 +41,8 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
         meanGrilleScore: Double? = nil,
         firstSeen: TimeInterval,
         lastSeen: TimeInterval,
-        status: HVACCandidateStatus
+        status: HVACCandidateStatus,
+        widthDirection: CodableVector3? = nil
     ) {
         self.id = id
         self.center = center
@@ -50,6 +56,7 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
         self.firstSeen = firstSeen
         self.lastSeen = lastSeen
         self.status = status
+        self.widthDirection = widthDirection
     }
 }
 

@@ -51,12 +51,12 @@ enum ExportReadme {
                                   doors, height above the floor). A null metric means it could not be
                                   computed from the data available, never zero.
               samplers.csv        One row per sampler: room_id, sampler_id, sampler_type, x_m, y_m,
-                                  z_m, intake_height_m, notes.
-                                  intake_height_m is the height above the floor of the placed
-                                  sampler point, derived from the 3D reconstruction. It is not typed
-                                  in, and it is empty when the room model has no floor. In
-                                  annotations.json the same value is intakeHeightMeters, with
-                                  intakeHeightProvenance "derived".
+                                  z_m, height_above_floor_m, notes.
+                                  height_above_floor_m is the height of the sampler's marked
+                                  position above the floor, derived from the room model. It is
+                                  not typed in and not measured on the device itself, and it is
+                                  empty when the room model has no floor. In annotations.json
+                                  the same value is derivedMetrics.heightAboveFloorMeters.
               hvac.csv            One row per HVAC feature: room_id, hvac_id, type, x_m, y_m, z_m,
                                   width_m, height_m, detection_method, user_confirmed.
               airflow.json        Airflow settings and, when one was generated, the Estimated Air
@@ -75,7 +75,8 @@ enum ExportReadme {
 
             In the CSV files room_id is the room folder name. The room's permanent ID is in
             room.json and manifest.json. CSV files follow RFC 4180 and are UTF-8. A text field that
-            starts with =, +, -, or @ is prefixed with ' so spreadsheet apps do not run it as a formula.
+            starts with =, +, -, @, a tab, or a carriage return is prefixed with ' so spreadsheet
+            apps do not run it as a formula.
 
             AIRFLOW
 
@@ -101,6 +102,10 @@ enum ExportReadme {
               visionRectangle      Suggested by automatic rectangle detection in the camera image.
               manual               Added by the user.
               notApplicable        Detection does not apply.
+                                   An HVAC feature also has a detectionMethod of its own. It is
+                                   the detection_method column of hvac.csv, with other values:
+                                   visionAutomatic (found by the app in the camera image) or
+                                   manual (added by the user).
             detectionConfidence    For HVAC features found automatically: low, medium, or high. This
                                    is a heuristic level from rectangle detection in the camera image
                                    plus room context (height, surface, size, stability).

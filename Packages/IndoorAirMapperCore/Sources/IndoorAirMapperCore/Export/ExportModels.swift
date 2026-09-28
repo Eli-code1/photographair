@@ -65,6 +65,9 @@ public struct ExportSamplerMetrics: Codable, Equatable, Sendable {
     }
 }
 
+/// A typed intake height and a cartridge ID are not exported, also when a room saved by an
+/// older version of the app still holds them. The height of the sampler has one place,
+/// `derivedMetrics.heightAboveFloorMeters`, where it is marked as derived.
 public struct ExportSampler: Codable, Equatable, Sendable {
     public var id: UUID
     public var samplerID: String
@@ -73,11 +76,6 @@ public struct ExportSampler: Codable, Equatable, Sendable {
     /// 16 numbers, column-major, as in simd_float4x4.
     public var transform: [Float]
     public var surfaceNormal: ExportPosition?
-    /// The height of the sampler above the floor, derived from the 3D reconstruction. Never typed.
-    public var intakeHeightMeters: Double?
-    /// "derived" when `intakeHeightMeters` has a value, null otherwise.
-    public var intakeHeightProvenance: String?
-    public var cartridgeID: String?
     public var notes: String?
     public var createdAt: Date
     public var updatedAt: Date
@@ -91,9 +89,6 @@ public struct ExportSampler: Codable, Equatable, Sendable {
         position = ExportPosition(sampler.transform.position)
         transform = sampler.transform.matrix
         surfaceNormal = sampler.surfaceNormal.map(ExportPosition.init)
-        intakeHeightMeters = metrics.heightAboveFloorMeters
-        intakeHeightProvenance = metrics.heightAboveFloorMeters == nil ? nil : "derived"
-        cartridgeID = sampler.cartridgeID
         notes = sampler.notes
         createdAt = sampler.createdAt
         updatedAt = sampler.updatedAt

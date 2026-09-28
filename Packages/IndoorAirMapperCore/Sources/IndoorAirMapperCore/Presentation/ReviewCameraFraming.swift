@@ -14,9 +14,6 @@ public enum ReviewCameraFraming {
     public static let minimumHalfExtentMeters: Float = 0.5
     public static let defaultCamera = OrbitCamera(target: SIMD3<Float>(0, 1, 0), distance: 8, azimuthRadians: .pi / 4, elevationRadians: .pi / 6)
 
-    // Same limits OrbitCamera.zoom clamps to.
-    private static let minDistance: Float = 0.3
-    private static let maxDistance: Float = 60
     private static let nearDepth: Float = 0.01
     private static let fallbackAspect: Float = 1
     private static let fallbackVerticalFOV: Float = 50 * .pi / 180
@@ -35,8 +32,9 @@ public enum ReviewCameraFraming {
         var camera = topView ? OrbitCamera.topView(boundsMin: boundsMin, boundsMax: boundsMax) : OrbitCamera.framing(boundsMin: boundsMin, boundsMax: boundsMax)
         // Moving the camera back along its fixed view direction only shrinks every projected
         // coordinate, so the extent is monotonic in distance and a bisection finds the fit.
-        var low = minDistance
-        var high = maxDistance
+        // Searching the range `OrbitCamera.zoom` allows means the framed view is one the user can also zoom back to.
+        var low = OrbitCamera.distanceRangeMeters.lowerBound
+        var high = OrbitCamera.distanceRangeMeters.upperBound
         for _ in 0..<40 {
             let mid = (low + high) / 2
             camera.distance = mid

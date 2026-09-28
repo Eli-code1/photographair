@@ -209,8 +209,14 @@ final class ExportServiceTests: ExportServiceTestCase {
         for file in ["manifest.json", "project.json", "room.json", "annotations.json", "samplers.csv", "hvac.csv", "airflow.json", "room.usdz", "room-geometry.json", "captured-room.json", "photos/"] {
             XCTAssertTrue(readme.contains(file), "README lacks \(file)")
         }
-        XCTAssertTrue(readme.contains("intake_height_m is the height above the floor"))
-        XCTAssertTrue(readme.contains("derived from the 3D reconstruction"))
+        // The README breaks its lines, so the sentences are compared without the line breaks.
+        let flowed = readme.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(flowed.contains("height_above_floor_m is the height of the sampler's marked position above the floor"))
+        XCTAssertTrue(flowed.contains("derived from the room model"))
+        XCTAssertTrue(flowed.contains("not typed in and not measured on the device"))
+        XCTAssertTrue(flowed.contains("derivedMetrics.heightAboveFloorMeters"))
+        XCTAssertFalse(readme.localizedCaseInsensitiveContains("intake"))
+        XCTAssertFalse(readme.localizedCaseInsensitiveContains("cartridge"))
         XCTAssertFalse(readme.contains("\u{2014}"))
     }
 
@@ -243,13 +249,23 @@ final class ExportServiceTests: ExportServiceTestCase {
         XCTAssertTrue(metrics["nearestDoorMeters"] is NSNull, "fixture geometry has no door, so the distance is null, never zero")
         XCTAssertNotNil(metrics["nearestVentMeters"] as? Double)
 
-        // Intake height is not typed by the user: it is the height above the floor derived from
-        // the 3D reconstruction, and it says so.
+        // The height above the floor has one place, among the derived values. The stored
+        // sampler of this test has a typed intake height and a cartridge ID from an older
+        // version of the app. Neither is exported.
         let heightAboveFloor = try XCTUnwrap(metrics["heightAboveFloorMeters"] as? Double)
-        XCTAssertEqual(sampler["intakeHeightMeters"] as? Double ?? .nan, heightAboveFloor, accuracy: 1e-9)
-        XCTAssertEqual(sampler["intakeHeightProvenance"] as? String, "derived")
-        let csvRow = try XCTUnwrap(csvRecords(try text(result, "rooms/room-214/samplers.csv")).first { $0[1] == "TEST-001" })
+        for key in ["intakeHeightMeters", "intakeHeightProvenance", "cartridgeID"] {
+            XCTAssertNil(sampler[key], "\(key) must not be exported")
+        }
+        let csv = try text(result, "rooms/room-214/samplers.csv")
+        let records = csvRecords(csv)
+        XCTAssertEqual(records.first?[6], "height_above_floor_m")
+        let csvRow = try XCTUnwrap(records.first { $0[1] == "TEST-001" })
         XCTAssertEqual(Double(csvRow[6]) ?? .nan, heightAboveFloor, accuracy: 1e-4)
+        let annotationsText = try text(result, "rooms/room-214/annotations.json")
+        for word in ["intake", "cartridge", "CART-TEST-001"] {
+            XCTAssertFalse(annotationsText.localizedCaseInsensitiveContains(word), "annotations.json contains \(word)")
+            XCTAssertFalse(csv.localizedCaseInsensitiveContains(word), "samplers.csv contains \(word)")
+        }
 
         let hvac = try XCTUnwrap((annotations["hvac"] as? [[String: Any]])?.first)
         for key in ["id", "type", "position", "transform", "provenance", "detectionMethod", "userConfirmed"] { XCTAssertNotNil(hvac[key], key) }
