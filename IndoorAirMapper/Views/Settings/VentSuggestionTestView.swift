@@ -41,6 +41,19 @@ struct VentSuggestionTestView: View {
                 }
             }
             Section {
+                // How the confirm sheet shows a suggestion, with the rules result of each sample.
+                ForEach(Array(VentTypeSamples.builtIn.enumerated()), id: \.offset) { index, sample in
+                    VentTypeSuggestionRow(
+                        suggestion: sampleAttempts[index]?.final ?? RuleBasedVentTypeSuggester().suggestion(for: sample.features),
+                        features: sample.features,
+                        isLoading: false
+                    )
+                }
+                VentTypeSuggestionRow(suggestion: nil, features: nil, isLoading: false)
+            } header: {
+                Text("Confirm sheet preview")
+            }
+            Section {
                 Picker("Test image", selection: $imageChoice) {
                     ForEach(VentTestImage.allCases) { image in Text(image.title).tag(image) }
                 }

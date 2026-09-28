@@ -151,6 +151,7 @@ struct HVACEditSheet: View {
                         ForEach(HVACType.allCases, id: \.self) { Text(ReviewInspectorFormatter.title(for: $0)).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    VentTypeHelpButton()
                     if form.asksDischargePattern {
                         Picker("Approximate discharge pattern", selection: $form.dischargePattern) {
                             ForEach(DischargePattern.allCases, id: \.self) { Text(ReviewInspectorFormatter.title(for: $0)).tag($0) }

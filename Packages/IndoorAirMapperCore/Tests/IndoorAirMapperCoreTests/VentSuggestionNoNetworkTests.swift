@@ -15,6 +15,7 @@ final class VentSuggestionNoNetworkTests: XCTestCase {
         "IndoorAirMapper/HVACDetection/VentType/AppleIntelligenceVentTypeSuggester.swift",
         "IndoorAirMapper/HVACDetection/VentType/VentTypeSuggestionService.swift",
         "IndoorAirMapper/Views/Shared/VentTypeSuggestionRow.swift",
+        "IndoorAirMapper/Views/Shared/VentTypeHelpSheet.swift",
         "IndoorAirMapper/Views/Settings/VentSuggestionTestView.swift",
         "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/HVACDetection/VentTypeSuggestion.swift",
         "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/HVACDetection/VentTypeFeatureSummary.swift",
@@ -23,6 +24,7 @@ final class VentSuggestionNoNetworkTests: XCTestCase {
         "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/HVACDetection/VentTypeSuggestionText.swift",
         "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/HVACDetection/VentTypeModelPrompt.swift",
         "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/HVACDetection/VentTypeSamples.swift",
+        "Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/HVACDetection/VentTypeHelp.swift",
     ]
 
     private static let forbidden = ["URLSession", "http", "URLRequest", "NWConnection", "import Network", "CFNetwork"]
