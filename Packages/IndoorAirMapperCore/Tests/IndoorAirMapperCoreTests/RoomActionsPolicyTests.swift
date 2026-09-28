@@ -9,6 +9,7 @@ final class RoomActionsPolicyTests: XCTestCase {
         XCTAssertTrue(RoomActionsPolicy.showsAnnotateInAR(activeRoomID: room, roomID: room))
         XCTAssertFalse(RoomActionsPolicy.showsAnnotateInAR(activeRoomID: nil, roomID: room))
         XCTAssertFalse(RoomActionsPolicy.showsAnnotateInAR(activeRoomID: UUID(), roomID: room))
-        XCTAssertEqual(RoomActionsPolicy.useReviewNote, "To add or move things, use Review in 3D.")
+        // The note for a room whose session ended is `SessionLifetimeRules.sessionEndedNote`;
+        // RoomActionsPolicy has no second one.
     }
 }

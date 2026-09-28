@@ -127,6 +127,8 @@ final class AnnotateModel {
         var screenPointForImagePoint: (CGPoint) -> CGPoint? = { _ in nil }
         /// The same handler the tap gesture calls.
         var tap: (CGPoint) -> Void = { _ in }
+        /// Form harness: runs inside a candidate confirm, between its first check and the write.
+        var duringCandidateConfirm: (@MainActor () async -> Void)?
     }
     @ObservationIgnored var debugHooks = DebugHooks()
     /// What `close()` did, for the harness readout.
@@ -473,8 +475,15 @@ final class AnnotateModel {
 
     /// For the candidate review opened from this screen: confirming stores a vent position, so
     /// it needs the verified frame at the moment of confirming. Nil when confirming is allowed.
-    func candidateConfirmRefusal() -> String? {
-        frameSource.mayStore(positionTakenAt: frameSource.positionToken(for: roomID), roomID: roomID)
+    var candidateConfirmGate: CandidateConfirmGate {
+        var gate = CandidateConfirmGate(
+            token: { [frameSource, roomID] in frameSource.positionToken(for: roomID) },
+            refusal: { [frameSource, roomID] token in frameSource.mayStore(positionTakenAt: token, roomID: roomID) }
+        )
+        #if DEBUG
+        gate.debugBeforeWrite = { [weak self] in await self?.debugHooks.duringCandidateConfirm?() }
+        #endif
+        return gate
     }
 
     // MARK: - Placing

@@ -515,6 +515,17 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(count("hvac"), before)
     }
 
+    /// The frame is lost after Confirm was tapped and checked, before the vent is written:
+    /// the second check refuses, and nothing is stored.
+    func testCandidateConfirmRefusedWhenTheFrameIsLostDuringTheSave() {
+        let before = count("hvac")
+        openFirstCandidateConfirm()
+        element("harness.losesFrameDuringConfirm").tap()
+        element("hvacConfirm.saveButton").tap()
+        XCTAssertTrue(element("hvacConfirm.error").waitForExistence(timeout: 5), "no refusal in the confirm sheet")
+        XCTAssertEqual(count("hvac"), before)
+    }
+
     func testCandidateConfirmWritesWhileVerified() {
         let before = count("hvac")
         openFirstCandidateConfirm()
@@ -536,10 +547,17 @@ final class AnnotateFormsUITests: XCTestCase {
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type(existing.lowercased(), into: "annotate.sampler.samplerID")
         XCTAssertTrue(app.staticTexts["\(existing.lowercased()) is already used in this room. Give this sampler another ID."].waitForExistence(timeout: 5))
+        saveScreenshot("duplicate-id-form")
+        // Checked on screen (duplicate-id-form.png): Save is drawn greyed out. XCUI reports
+        // `isEnabled` true for this toolbar button on iOS 26 anyway, so the test proves the
+        // disabled state by its effect: the tap stores nothing and never reaches the editor.
+        let save = element("annotate.sampler.save")
         let before = count("samplers")
-        element("annotate.sampler.save").tap()
+        save.tap()
         XCTAssertTrue(element("annotate.sampler.samplerID").waitForExistence(timeout: 3), "the form closed")
         XCTAssertEqual(count("samplers"), before, "a second sampler with the same ID was saved")
+        // A tap on a really disabled button never reaches the editor, so no save error exists.
+        XCTAssertEqual(readout()["alert"], "none", "the tap reached the save")
     }
 
     // MARK: Opening and markers

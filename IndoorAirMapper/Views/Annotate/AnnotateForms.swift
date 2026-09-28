@@ -164,7 +164,6 @@ struct PhotoForm: View {
     var body: some View {
         NavigationStack {
             Form {
-                FormRefusalSection(text: model.formRefusal, onAimAgain: model.aimAgain)
                 if let current = model.pendingPhoto {
                     let binding = Binding.pending($model.pendingPhoto, current: current)
                     Section {
