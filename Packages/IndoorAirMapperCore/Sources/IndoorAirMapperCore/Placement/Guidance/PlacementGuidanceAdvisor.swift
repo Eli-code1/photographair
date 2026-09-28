@@ -203,7 +203,8 @@ public enum PlacementGuidanceAdvisor {
             return made
         }
         let noUsableFurniture = !standAvailable && !kept.contains { $0.spot.candidate.supportingObject != nil }
-        let summary = noUsableFurniture ? PlacementGuidanceText.noFurnitureWithoutStand : PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed)
+        // On the floor as a last resort, each row says so; the summary counts the spots as usual.
+        let summary = noUsableFurniture && !floorFallback ? PlacementGuidanceText.noFurnitureWithoutStand : PlacementGuidanceText.summary(count: suggestions.count, relaxed: relaxed)
         return result(suggestions, relaxed: relaxed, notKnown: notKnown, summary: summary)
     }
 

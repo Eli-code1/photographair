@@ -54,6 +54,7 @@ final class AerosolSenseNoStandTests: XCTestCase {
         let note = try XCTUnwrap(first.note)
         XCTAssertTrue(note.contains("below breathing height"), note)
         XCTAssertTrue(note.contains("floor"), note)
+        XCTAssertFalse(result.summary.contains("No table or shelf"), "Spots were found: \(result.summary)")
     }
 
     /// The Apollo's suggestions as they were before version 5, taken from the build before this change.
