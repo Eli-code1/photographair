@@ -246,6 +246,32 @@ public struct ExportReferencePoint: Codable, Equatable, Sendable {
     }
 }
 
+/// What the user set for one door or window: a name, and how it is drawn. The two flips are the
+/// user's choice for the drawing, not a measurement, because the scan records neither the hinge
+/// nor the swing. Each value is left out when it was not set.
+public struct ExportOpening: Codable, Equatable, Sendable {
+    /// The `id` of the door or window in room-geometry.json.
+    public var surfaceID: UUID
+    public var name: String?
+    /// Only ever `true`. A guess that was not flipped has no key.
+    public var hingeFlipped: Bool?
+    public var swingFlipped: Bool?
+
+    init(_ details: OpeningAnnotation) {
+        surfaceID = details.surfaceID
+        name = details.name
+        hingeFlipped = details.hingeFlipped ? true : nil
+        swingFlipped = details.swingFlipped ? true : nil
+    }
+
+    /// The list for annotations.json, nil when no door or window has details, so the key is
+    /// left out.
+    static func list(from annotations: RoomAnnotations) -> [ExportOpening]? {
+        let details = (annotations.openings ?? []).filter { !$0.isDefault }
+        return details.isEmpty ? nil : details.map(ExportOpening.init)
+    }
+}
+
 /// Root of an exported room's annotations.json.
 public struct ExportAnnotationsDocument: Codable, Equatable, Sendable {
     public var schemaVersion: Int
@@ -258,6 +284,9 @@ public struct ExportAnnotationsDocument: Codable, Equatable, Sendable {
     public var photos: [ExportPhoto]
     public var measurements: [ExportMeasurement]
     public var referencePoints: [ExportReferencePoint]
+    /// Doors and windows the user named or drew another way. Left out when there are none, and
+    /// not in exports made before the list existed.
+    public var openings: [ExportOpening]?
 
     init(room: RoomRecord, annotations: RoomAnnotations, geometry: RoomGeometry?) {
         schemaVersion = SchemaVersion.current
@@ -272,5 +301,6 @@ public struct ExportAnnotationsDocument: Codable, Equatable, Sendable {
         photos = annotations.photos.map(ExportPhoto.init)
         measurements = annotations.measurements.map(ExportMeasurement.init)
         referencePoints = annotations.referencePoints.map(ExportReferencePoint.init)
+        openings = ExportOpening.list(from: annotations)
     }
 }

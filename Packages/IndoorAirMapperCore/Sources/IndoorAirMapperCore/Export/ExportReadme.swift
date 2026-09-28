@@ -85,6 +85,8 @@ enum ExportReadme {
                                   that the app kept when the vent was confirmed. The path is
                                   relative to the room folder, for example photos/001.heic. It is
                                   null when no picture was kept.
+                                  openings lists the doors and windows the user named or drew
+                                  another way (see DOOR AND WINDOW STATES).
               samplers.csv        One row per sampler: room_id, sampler_id, sampler_type, x_m, y_m,
                                   z_m, height_above_floor_m, notes.
                                   height_above_floor_m is the height of the sampler's marked

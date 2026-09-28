@@ -91,4 +91,12 @@ final class ExportReadmeTextTests: XCTestCase {
         XCTAssertTrue(flowed.contains("relative to the room folder"))
         XCTAssertTrue(flowed.contains("null when no picture was kept"))
     }
+
+    func testSaysThatHingeAndSwingAreAChoiceForTheDrawing() {
+        let flowed = readme.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(flowed.contains("hingeFlipped"))
+        XCTAssertTrue(flowed.contains("swingFlipped"))
+        XCTAssertTrue(flowed.contains("the user's choice for the drawing. They are not a measurement."))
+        XCTAssertTrue(flowed.contains("annotations.json lists under openings"))
+    }
 }
