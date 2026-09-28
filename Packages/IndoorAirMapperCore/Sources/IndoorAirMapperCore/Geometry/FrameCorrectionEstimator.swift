@@ -54,10 +54,9 @@ public struct FrameCorrection: Equatable, Sendable {
         simd_length(shift)
     }
 
-    /// What `ARSession.setWorldOrigin(relativeTransform:)` needs: the frame wanted, seen from
-    /// the frame of now.
+    /// What `ARSession.setWorldOrigin(relativeTransform:)` needs (`WorldOriginChange`).
     public var worldOriginChange: simd_float4x4 {
-        transform.inverse
+        WorldOriginChange.applying(self)
     }
 
     /// For the recording: "frame put back: shifted 0.231 m, turned 0.2 degrees, 412 wall
@@ -496,5 +495,39 @@ public enum FrameCorrectionEstimator {
             residualMeters: distances[distances.count / 2],
             shareWithinResidualLimit: share
         ))
+    }
+}
+
+/// What is handed to `ARSession.setWorldOrigin(relativeTransform:)`. The one place where that
+/// is worked out.
+///
+/// `setWorldOrigin(relativeTransform: M)` puts the new origin at the pose M, given in the
+/// frame of now. A point with the coordinates p in the frame of now has the coordinates
+/// inverse(M) * p afterwards.
+public enum WorldOriginChange {
+    /// For a correction. Its `transform` T takes the frame of now to the frame of the scan,
+    /// so inverse(M) must be T, and M is inverse(T).
+    public static func applying(_ correction: FrameCorrection) -> simd_float4x4 {
+        correction.transform.inverse
+    }
+
+    /// For taking a correction back. It undoes `applying`: afterwards every point has the
+    /// coordinates it had before the correction.
+    public static func takingBack(_ correction: FrameCorrection) -> simd_float4x4 {
+        correction.transform
+    }
+
+    /// For the monitor: the new origin is where the marker is.
+    public static func ontoTheMarker(at markerTransform: simd_float4x4) -> simd_float4x4 {
+        markerTransform
+    }
+
+    /// Nil when the change has a value that is not a number, or cannot be turned round.
+    /// Such a change is never handed to the session.
+    public static func checked(_ change: simd_float4x4) -> simd_float4x4? {
+        guard WorldFrameDeviation.isFinite(change) else { return nil }
+        let determinant = change.determinant
+        guard determinant.isFinite, abs(determinant) > 1e-6 else { return nil }
+        return change
     }
 }
