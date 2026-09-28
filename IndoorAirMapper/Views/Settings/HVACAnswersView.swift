@@ -14,6 +14,10 @@ struct HVACAnswersView: View {
         Form {
             Section {
                 Text(HVACAnswerText.settingsIntro)
+                if let takenOver = summary?.takenOverCount, takenOver > 0 {
+                    Text(HVACAnswerText.takenOver(takenOver))
+                        .accessibilityIdentifier("hvacAnswers.takenOver")
+                }
                 if let countsFrom = summary?.countsFrom {
                     Text(HVACAnswerText.forgottenSince(countsFrom)).foregroundStyle(.secondary)
                 }

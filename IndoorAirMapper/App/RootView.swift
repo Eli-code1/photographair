@@ -33,6 +33,9 @@ struct RootView: View {
             // Task 13: demo HVAC candidates for UI tests of the review screen.
             await HVACCandidateSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, environment: environment)
             #endif
+            // Task 33b: answers given before the answers file existed count. Runs once, in the background.
+            let store = environment.projectStore
+            Task { _ = await HVACAnswerTakeOver.runIfNeeded(store: store, now: Date()) }
             isReady = true
         }
     }

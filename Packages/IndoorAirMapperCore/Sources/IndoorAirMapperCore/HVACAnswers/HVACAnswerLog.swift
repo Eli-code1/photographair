@@ -85,6 +85,9 @@ public struct HVACAnswerEntry: Codable, Identifiable, Equatable, Sendable {
     public var candidateID: UUID?
     /// For a vent added by hand only: why it had not been offered.
     public var hiddenReason: HVACAnswerHiddenReason?
+    /// Task 33b: true for an answer the user gave before the answers file existed, taken over
+    /// from the rooms on the iPad once. Nil for answers kept when they were given.
+    public var takenOverFromBefore: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -95,7 +98,8 @@ public struct HVACAnswerEntry: Codable, Identifiable, Equatable, Sendable {
         assignedType: HVACType?,
         facts: HVACAnswerFacts,
         candidateID: UUID? = nil,
-        hiddenReason: HVACAnswerHiddenReason? = nil
+        hiddenReason: HVACAnswerHiddenReason? = nil,
+        takenOverFromBefore: Bool? = nil
     ) {
         self.id = id
         self.date = date
@@ -106,6 +110,7 @@ public struct HVACAnswerEntry: Codable, Identifiable, Equatable, Sendable {
         self.facts = facts
         self.candidateID = candidateID
         self.hiddenReason = hiddenReason
+        self.takenOverFromBefore = takenOverFromBefore
     }
 }
 
@@ -119,11 +124,18 @@ public struct HVACAnswerLog: Codable, Equatable, Sendable {
     public var entries: [HVACAnswerEntry]
     /// Answers from this date on count. Nil: all count.
     public var countsFrom: Date?
+    /// Task 33b: when the answers given before the file existed were taken over from the rooms.
+    /// Set once; while it is set the take-over never runs again.
+    public var takenOverAt: Date?
+    /// How many answers were taken over then.
+    public var takenOverCount: Int?
 
-    public init(schemaVersion: Int = SchemaVersion.current, entries: [HVACAnswerEntry] = [], countsFrom: Date? = nil) {
+    public init(schemaVersion: Int = SchemaVersion.current, entries: [HVACAnswerEntry] = [], countsFrom: Date? = nil, takenOverAt: Date? = nil, takenOverCount: Int? = nil) {
         self.schemaVersion = schemaVersion
         self.entries = entries
         self.countsFrom = countsFrom
+        self.takenOverAt = takenOverAt
+        self.takenOverCount = takenOverCount
     }
 
     /// The entries from the date on which answers count ("Forget" sets it).
@@ -169,6 +181,9 @@ public protocol HVACAnswerLogStoring: Sendable {
     func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws
     /// "Forget what was learned": answers from `date` on count. The entries stay.
     func setHVACAnswersCountFrom(_ date: Date) async throws
+    /// Task 33b: adds the answers taken over from before and sets the marker, in one write.
+    /// Returns false, and adds nothing, when the marker is already set.
+    func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool
 }
 
 public enum HVACAnswerLogStorage {
@@ -199,5 +214,15 @@ extension ProjectStore: HVACAnswerLogStoring {
         var log = try await loadHVACAnswerLog()
         log.countsFrom = date
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
+    }
+
+    public func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool {
+        var log = try await loadHVACAnswerLog()
+        guard log.takenOverAt == nil else { return false }
+        log.entries.append(contentsOf: entries)
+        log.takenOverAt = date
+        log.takenOverCount = entries.count
+        try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
+        return true
     }
 }

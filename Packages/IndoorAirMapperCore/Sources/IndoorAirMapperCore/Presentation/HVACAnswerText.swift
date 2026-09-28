@@ -27,6 +27,13 @@ public enum HVACAnswerText {
         }
     }
 
+    /// Task 33b, Settings.
+    public static func takenOver(_ count: Int) -> String {
+        count == 1
+            ? "1 answer was taken over from before this version of the app."
+            : "\(count) answers were taken over from before this version of the app."
+    }
+
     public static func forgottenSince(_ date: Date) -> String {
         "Answers before \(date.formatted(date: .abbreviated, time: .shortened)) are not used."
     }

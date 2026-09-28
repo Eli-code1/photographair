@@ -88,7 +88,7 @@ public enum HVACAnswerEntryBuilder {
     }
 
     /// A vent placed by hand, seen as a candidate, only to find its surface.
-    private static func ventAsCandidate(_ vent: HVACAnnotation) -> HVACCandidate {
+    static func ventAsCandidate(_ vent: HVACAnnotation) -> HVACCandidate {
         let matrix = vent.transform.simdMatrix
         let zAxis = SIMD3<Float>(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z)
         let normal = vent.surfaceNormal?.simd ?? zAxis

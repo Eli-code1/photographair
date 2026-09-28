@@ -95,4 +95,5 @@ private actor FailingAnswerStore: HVACAnswerLogStoring {
     func loadHVACAnswerLog() async throws -> HVACAnswerLog { throw PersistenceError.corruptFile(file: HVACAnswerLog.fileName) }
     func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws { throw PersistenceError.corruptFile(file: HVACAnswerLog.fileName) }
     func setHVACAnswersCountFrom(_ date: Date) async throws {}
+    func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool { false }
 }
