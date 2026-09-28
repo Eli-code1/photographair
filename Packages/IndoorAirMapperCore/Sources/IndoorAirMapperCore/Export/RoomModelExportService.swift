@@ -11,6 +11,14 @@ public struct RoomModelFile: Equatable, Identifiable, Sendable {
     public var bytes: Int
 
     public var id: UUID { roomID }
+
+    public init(roomID: UUID, roomName: String, fileName: String, url: URL, bytes: Int) {
+        self.roomID = roomID
+        self.roomName = roomName
+        self.fileName = fileName
+        self.url = url
+        self.bytes = bytes
+    }
 }
 
 public struct RoomModelExportResult: Equatable, Sendable {
@@ -21,6 +29,12 @@ public struct RoomModelExportResult: Equatable, Sendable {
     /// Names of the rooms that have no model: never scanned, scanned with the simulated capture,
     /// or the model file could not be written after the scan.
     public var roomsWithoutModel: [String]
+
+    public init(folderURL: URL, files: [RoomModelFile], roomsWithoutModel: [String]) {
+        self.folderURL = folderURL
+        self.files = files
+        self.roomsWithoutModel = roomsWithoutModel
+    }
 }
 
 public enum RoomModelExportError: Error, Equatable, LocalizedError {
