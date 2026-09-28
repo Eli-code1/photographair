@@ -35,6 +35,9 @@ public enum ScanAlignmentConstants {
     public static let positionCheckShareOfTheScan: Double = 0.8
     /// And with a median distance of at most the median of the scan plus this.
     public static let positionCheckMedianSlackMeters: Double = 0.05
+    /// And it never asks for less than this share, of all together and of every direction. A
+    /// scan that was continued with next to nothing on its walls must not make every frame pass.
+    public static let positionCheckSmallestShare: Double = 0.25
     /// Goes up when the rule for "aligned" gets stricter. A result that was judged by an
     /// older rule is not trusted for placing without a position check.
     public static let ruleVersion = 2
@@ -54,6 +57,10 @@ public enum ScanAlignmentConstants {
     /// A direction with fewer samples than this is not judged: a few samples on a cabinet in
     /// front of a wall must not make a good scan suspect.
     public static let minimumSamplesPerDirection = 4
+    /// And with less than this share of all wall samples. Walls that face each other are
+    /// judged apart, so a few chair backs that face like a wall nobody looked at would
+    /// otherwise stand for that wall.
+    public static let minimumShareOfSamplesPerDirection: Double = 0.05
     /// So many samples of a judged direction must lie on its walls, and the share above too.
     public static let minimumAgreeingPerDirection = 2
     /// A position on the floor plan has two directions to be wrong in, so walls of at least two
@@ -74,7 +81,11 @@ public enum ScanAlignmentConstants {
     public static let ignoredLowestSamples = 2
     /// Samples are taken all through a capture, so walls seen during the walk are represented.
     public static let secondsBetweenSamplesDuringCapture: TimeInterval = 2
-    public static let maximumSamplesDuringCapture = 200
+    /// So many samples of a capture are kept at most: the samples of four minutes, all of
+    /// them. It was 200 while every sample cost a raycast. A sample from depth costs a few
+    /// numbers, and 200 are too few: every wall direction is judged by itself, a direction
+    /// then had about 40 samples, and a share of 59 percent read anything from 45 to 73.
+    public static let maximumSamplesDuringCapture = 12_000
     /// Samples are never taken less often than this, however long the capture runs, so what
     /// the capture screen says about walls and floor keeps up with what the user does.
     public static let longestSecondsBetweenSamples: TimeInterval = 2
@@ -85,6 +96,10 @@ public enum ScanAlignmentConstants {
     /// Of what stands upright and is not furniture of the room model, at most this share may
     /// face no wall of the room model. More means the room is seen at an angle to its model.
     public static let largestShareFacingNoWall: Double = 0.5
+    /// Thinning waits until there are this many more than the maximum, so that it does not
+    /// run with every batch. So up to the maximum plus this are kept, plus the least that is
+    /// kept of every kind.
+    public static let thinningSlack = 3_000
     /// Walls are kept apart by the way they face, in steps of this many degrees.
     public static let bucketStepDegrees: Float = 30
 }
@@ -100,10 +115,45 @@ public struct ScanAlignmentRule: Equatable, Sendable {
     /// The median distance of the wall samples from their walls may be at most this.
     public var largestMedianMeters: Double
 
-    public init(toleranceMeters: Double, minimumShare: Double, largestMedianMeters: Double) {
+    /// The share that is asked of a wall direction where it differs from `minimumShare`.
+    public var directionShares: [DirectionShare]
+
+    public struct DirectionShare: Equatable, Sendable {
+        /// The way the walls of the direction face, as `ScanAlignmentDirection.facingDegrees`.
+        public var facingDegrees: Double
+        public var minimumShare: Double
+
+        public init(facingDegrees: Double, minimumShare: Double) {
+            self.facingDegrees = facingDegrees
+            self.minimumShare = minimumShare
+        }
+    }
+
+    public init(toleranceMeters: Double, minimumShare: Double, largestMedianMeters: Double, directionShares: [DirectionShare] = []) {
         self.toleranceMeters = toleranceMeters
         self.minimumShare = minimumShare
         self.largestMedianMeters = largestMedianMeters
+        self.directionShares = directionShares
+    }
+
+    /// The share that is asked of the walls that face this way: the share of the nearest
+    /// direction that has one of its own, else the share for all together.
+    public func minimumShare(facingDegrees: Double) -> Double {
+        let sameDirection = Double(ScanAlignmentConstants.parallelNormalLimitDegrees) / 2
+        let nearest = directionShares
+            .map { (share: $0.minimumShare, apart: RoomModelPlanes.degreesBetween($0.facingDegrees, facingDegrees)) }
+            .filter { $0.apart <= sameDirection }
+            .min { $0.apart < $1.apart }
+        return nearest?.share ?? minimumShare
+    }
+
+    /// What a position check asks for where the scan reached `share`: 0.8 times that, never
+    /// more than the fixed rule, never less than a quarter.
+    static func positionCheckShare(whereTheScanHad share: Double) -> Double {
+        max(
+            ScanAlignmentConstants.positionCheckSmallestShare,
+            min(ScanAlignmentConstants.minimumAgreeingFractionPerDirection, ScanAlignmentConstants.positionCheckShareOfTheScan * share)
+        )
     }
 
     /// The rule for the check of a scan.
@@ -132,6 +182,10 @@ public struct ScanAlignmentRule: Equatable, Sendable {
     /// median of the scan plus 5 cm. A position check looks from one place, the scan walked
     /// the room, so a clean room must not be held to the numbers of its own scan.
     ///
+    /// It never asks for less than a quarter. And every wall direction is compared with what
+    /// the scan found for that direction, where the scan has it: one wall of bookcases must
+    /// not fail a good frame, and a clean wall must not be excused by a cluttered one.
+    ///
     /// The fixed rule applies when the scan has no numbers to compare with: no result, too
     /// few wall samples, nothing on its walls, or samples that were not measured by depth.
     public static func forThePositionCheck(after scan: ScanAlignmentResult?) -> ScanAlignmentRule {
@@ -144,8 +198,13 @@ public struct ScanAlignmentRule: Equatable, Sendable {
         let share = Double(scan.agreeingCount) / Double(scan.sampleCount)
         return ScanAlignmentRule(
             toleranceMeters: ScanAlignmentConstants.toleranceMeters,
-            minimumShare: min(ofToday.minimumShare, ScanAlignmentConstants.positionCheckShareOfTheScan * share),
-            largestMedianMeters: max(ofToday.largestMedianMeters, median + ScanAlignmentConstants.positionCheckMedianSlackMeters)
+            minimumShare: positionCheckShare(whereTheScanHad: share),
+            largestMedianMeters: max(ofToday.largestMedianMeters, median + ScanAlignmentConstants.positionCheckMedianSlackMeters),
+            directionShares: scan.directions.compactMap { direction in
+                direction.share.map {
+                    DirectionShare(facingDegrees: direction.facingDegrees, minimumShare: positionCheckShare(whereTheScanHad: $0))
+                }
+            }
         )
     }
 }
@@ -224,6 +283,28 @@ public struct ScanAlignmentSample: Equatable, Sendable {
     }
 }
 
+/// What the check found for the walls that face one way. Walls that face each other are two
+/// directions: what lies in front of one says nothing about the other.
+public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
+    /// The way the walls face on the floor plan, into the room, from 0 up to 360 degrees.
+    public var facingDegrees: Double
+    /// Wall samples of this direction that were compared, counted as what was seen.
+    public var sampleCount: Int
+    /// How many of them lie on their walls.
+    public var agreeingCount: Int
+
+    public init(facingDegrees: Double, sampleCount: Int, agreeingCount: Int) {
+        self.facingDegrees = facingDegrees
+        self.sampleCount = sampleCount
+        self.agreeingCount = agreeingCount
+    }
+
+    /// Nil when the direction has no samples.
+    public var share: Double? {
+        sampleCount > 0 ? Double(agreeingCount) / Double(sampleCount) : nil
+    }
+}
+
 public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     /// Samples on vertical surfaces that were compared.
     public var sampleCount: Int
@@ -257,6 +338,8 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     /// The version of the rule that gave the verdict (`ScanAlignmentConstants.ruleVersion`).
     /// 1 for results of files that do not say.
     public var ruleVersion: Int
+    /// What was found for every wall direction that was judged. Empty in older files.
+    public var directions: [ScanAlignmentDirection]
 
     /// For the recording and the self test: "84 depth samples, 0 anchor samples".
     public var sourceDescription: String {
@@ -277,7 +360,8 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         anchorSampleCount: Int = 0,
         furnitureSampleCount: Int = 0,
         facingNoWallCount: Int = 0,
-        ruleVersion: Int = 1
+        ruleVersion: Int = 1,
+        directions: [ScanAlignmentDirection] = []
     ) {
         self.sampleCount = sampleCount
         self.agreeingCount = agreeingCount
@@ -293,12 +377,14 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         self.furnitureSampleCount = furnitureSampleCount
         self.facingNoWallCount = facingNoWallCount
         self.ruleVersion = ruleVersion
+        self.directions = directions
     }
 
     private enum CodingKeys: String, CodingKey {
         case sampleCount, agreeingCount, ignoredSampleCount, medianDistanceMeters, verdict
         case floorSampleCount, floorOffsetMeters, reason, wallDirectionCount
         case depthSampleCount, anchorSampleCount, furnitureSampleCount, facingNoWallCount, ruleVersion
+        case directions
     }
 
     public init(from decoder: Decoder) throws {
@@ -318,6 +404,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         furnitureSampleCount = try container.decodeIfPresent(Int.self, forKey: .furnitureSampleCount) ?? 0
         facingNoWallCount = try container.decodeIfPresent(Int.self, forKey: .facingNoWallCount) ?? 0
         ruleVersion = try container.decodeIfPresent(Int.self, forKey: .ruleVersion) ?? 1
+        directions = try container.decodeIfPresent([ScanAlignmentDirection].self, forKey: .directions) ?? []
     }
 }
 
@@ -439,7 +526,13 @@ public struct ScanAlignmentSampleCollector: Sendable {
         var sample: ScanAlignmentSample
         /// The how-manieth sample of its bucket it was, counted over the whole capture.
         var number: Int
+        /// Its lot in the thinning. Fixed by its number.
+        var lot: UInt64
     }
+
+    /// The largest lot that is still taken into a bucket. It goes down with every thinning,
+    /// so a new sample has the same chance to be kept as every sample before it had.
+    private var limits: [ScanSampleBucket: UInt64] = [:]
 
     private var buckets: [ScanSampleBucket: [Kept]] = [:]
     /// How many samples of each bucket came in over the whole capture.
@@ -480,17 +573,27 @@ public struct ScanAlignmentSampleCollector: Sendable {
             }
             let number = received[bucket, default: 0]
             received[bucket] = number + 1
-            buckets[bucket, default: []].append(Kept(sample: sample, number: number))
+            let lot = Self.lot(of: number)
+            // After a thinning only lots under the limit of the bucket are taken.
+            if lot <= limits[bucket, default: .max] {
+                buckets[bucket, default: []].append(Kept(sample: sample, number: number, lot: lot))
+            }
         }
         let held = buckets.values.reduce(0) { $0 + $1.count }
-        guard held > ScanAlignmentConstants.maximumSamplesDuringCapture else { return }
+        guard held > ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.thinningSlack else { return }
         let all = received.values.reduce(0, +)
         for bucket in order {
             guard let kept = buckets[bucket], let came = received[bucket], all > 0 else { continue }
             let share = Double(ScanAlignmentConstants.maximumSamplesDuringCapture) * Double(came) / Double(all)
             let target = min(kept.count, max(Int(share.rounded()), Self.minimum(of: bucket)))
-            if target < kept.count {
-                buckets[bucket] = Self.spread(kept, over: came, keeping: target)
+            if target < kept.count, target > 0 {
+                let lots = kept.map(\.lot).sorted()
+                let limit = lots[target - 1]
+                limits[bucket] = limit
+                buckets[bucket] = kept.filter { $0.lot <= limit }
+            } else if target == 0 {
+                limits[bucket] = 0
+                buckets[bucket] = []
             }
         }
     }
@@ -503,23 +606,18 @@ public struct ScanAlignmentSampleCollector: Sendable {
         }
     }
 
-    /// `target` of the kept samples, as evenly spread over the `came` samples of the capture
-    /// as the kept ones allow.
-    private static func spread(_ kept: [Kept], over came: Int, keeping target: Int) -> [Kept] {
-        guard target > 0 else { return [] }
-        var chosen: [Kept] = []
-        var next = 0
-        for slot in 0..<target {
-            let wanted = (Double(slot) + 0.5) * Double(came) / Double(target)
-            // The first kept sample that is not taken yet and lies nearest to the wanted place.
-            while next + 1 < kept.count - (target - slot - 1),
-                  abs(Double(kept[next + 1].number) - wanted) <= abs(Double(kept[next].number) - wanted) {
-                next += 1
-            }
-            chosen.append(kept[next])
-            next += 1
-        }
-        return chosen
+    // The samples that stay are chosen by lot. The lot of a sample is fixed by its number, so
+    // the same samples stay from one thinning to the next, and the kept ones are spread over
+    // the whole capture. Not every n-th sample: the samples of a frame come in the same order
+    // every time (the wall first, then what stands in front of it), and picking in step with
+    // that order keeps the one and drops the other.
+
+    /// A number that looks random and is the same every time (SplitMix64).
+    private static func lot(of number: Int) -> UInt64 {
+        var value = UInt64(truncatingIfNeeded: number) &+ 0x9E3779B97F4A7C15
+        value = (value ^ (value >> 30)) &* 0xBF58476D1CE4E5B9
+        value = (value ^ (value >> 27)) &* 0x94D049BB133111EB
+        return value ^ (value >> 31)
     }
 }
 
@@ -606,6 +704,9 @@ public enum ScanAlignmentCheck {
     static let verticalKinds: Set<SurfaceKind> = [.wall, .door, .window, .opening]
 
     private struct WallTest {
+        var directions: [ScanAlignmentDirection] = []
+        /// Samples that were compared, counted as samples, not by weight.
+        var keptCompared = 0
         var compared: Int
         var agreeing: Int
         var onFurniture: Int
@@ -627,20 +728,24 @@ public enum ScanAlignmentCheck {
     /// Shares go by weight, the least numbers go by samples: one sample that stands for a
     /// hundred is still one look at the room.
     private struct WallDirection {
-        /// Between 0 and pi. A wall and the wall opposite are the same direction.
+        /// The way the walls face, from 0 up to 360 degrees. A wall and the wall opposite
+        /// are two directions.
+        var facingDegrees: Double
+        /// On the floor plan, between 0 and pi. The same for a wall and the wall opposite.
         var angle: Float
         var sampleCount = 0
         var agreeingCount = 0
         var weight = 0.0
         var agreeingWeight = 0.0
 
-        var isJudged: Bool {
+        func isJudged(amongWallSamplesOfWeight all: Double) -> Bool {
             sampleCount >= ScanAlignmentConstants.minimumSamplesPerDirection
+                && all > 0 && weight / all >= ScanAlignmentConstants.minimumShareOfSamplesPerDirection
         }
 
         func passes(_ rule: ScanAlignmentRule) -> Bool {
             guard agreeingCount >= ScanAlignmentConstants.minimumAgreeingPerDirection, weight > 0 else { return false }
-            return agreeingWeight / weight >= rule.minimumShare
+            return agreeingWeight / weight >= rule.minimumShare(facingDegrees: facingDegrees)
         }
     }
 
@@ -661,7 +766,8 @@ public enum ScanAlignmentCheck {
         return ScanAlignmentResult(
             sampleCount: walls.compared,
             agreeingCount: walls.agreeing,
-            ignoredSampleCount: samples.count - walls.compared - floor.used,
+            // Counted as samples that were handed in, not by weight.
+            ignoredSampleCount: max(samples.count - walls.keptCompared - floor.used, 0),
             medianDistanceMeters: walls.median,
             verdict: verdict,
             floorSampleCount: floor.used,
@@ -672,7 +778,8 @@ public enum ScanAlignmentCheck {
             anchorSampleCount: all.count - samples.count,
             furnitureSampleCount: walls.onFurniture,
             facingNoWallCount: walls.facingNoWall,
-            ruleVersion: ScanAlignmentConstants.ruleVersion
+            ruleVersion: ScanAlignmentConstants.ruleVersion,
+            directions: walls.directions
         )
     }
 
@@ -748,7 +855,7 @@ public enum ScanAlignmentCheck {
         // What lies on furniture of the room model is judged by the tolerance of a scan.
         let furnitureTolerance = Float(ScanAlignmentConstants.toleranceMeters)
         let normalLimit = ScanAlignmentConstants.parallelNormalLimitDegrees
-        let sameDirection = normalLimit / 2 * .pi / 180
+        let sameDirection = Double(normalLimit) / 2
 
         var compared: [(distance: Double, weight: Double)] = []
         var directions: [WallDirection] = []
@@ -770,10 +877,13 @@ public enum ScanAlignmentCheck {
                 continue
             }
             compared.append((Double(wall.distance), weight))
-            let angle = walls[wall.index].axisAngle
-            let index = directions.firstIndex { difference($0.angle, angle) <= sameDirection } ?? directions.count
+            // Walls that face each other are judged apart. Counted together, shelves in
+            // front of one wall that land on it after a shift make up for the wall opposite,
+            // where nothing agrees any more.
+            let facing = RoomModelPlanes.facingDegrees(of: wall.facing)
+            let index = directions.firstIndex { RoomModelPlanes.degreesBetween($0.facingDegrees, facing) <= sameDirection } ?? directions.count
             if index == directions.count {
-                directions.append(WallDirection(angle: angle))
+                directions.append(WallDirection(facingDegrees: facing, angle: RoomModelPlanes.axisAngle(of: wall.facing)))
             }
             directions[index].sampleCount += 1
             directions[index].weight += weight
@@ -786,7 +896,7 @@ public enum ScanAlignmentCheck {
         let agreeing = compared.filter { $0.distance <= Double(tolerance) }
         let comparedWeight = compared.reduce(0) { $0 + $1.weight }
         let agreeingWeight = agreeing.reduce(0) { $0 + $1.weight }
-        let judged = directions.filter(\.isJudged)
+        let judged = directions.filter { $0.isJudged(amongWallSamplesOfWeight: comparedWeight) }
 
         var test = WallTest(
             compared: Int(comparedWeight.rounded()),
@@ -794,10 +904,18 @@ public enum ScanAlignmentCheck {
             onFurniture: Int(onFurniture.rounded()),
             facingNoWall: Int(facingNoWall.rounded()),
             median: weightedMedian(of: compared),
-            judgedDirections: judged.count,
+            judgedDirections: directionsOnTheFloorPlan(judged),
             verdict: .aligned,
             reason: nil
         )
+        test.keptCompared = compared.count
+        test.directions = judged.map {
+            ScanAlignmentDirection(
+                facingDegrees: $0.facingDegrees,
+                sampleCount: Int($0.weight.rounded()),
+                agreeingCount: Int($0.agreeingWeight.rounded())
+            )
+        }
         let upright = comparedWeight + facingNoWall
         let mostFaceNoWall = compared.count + facingNoWallCount >= ScanAlignmentConstants.minimumSampleCount
             && upright > 0 && facingNoWall / upright > ScanAlignmentConstants.largestShareFacingNoWall
@@ -846,9 +964,20 @@ public enum ScanAlignmentCheck {
         return agreeingWeight / comparedWeight >= rule.minimumShare
     }
 
+    /// How many directions the judged walls have on the floor plan, where a wall and the wall
+    /// opposite are one.
+    private static func directionsOnTheFloorPlan(_ judged: [WallDirection]) -> Int {
+        let same = ScanAlignmentConstants.parallelNormalLimitDegrees / 2 * .pi / 180
+        var angles: [Float] = []
+        for direction in judged where !angles.contains(where: { difference($0, direction.angle) <= same }) {
+            angles.append(direction.angle)
+        }
+        return angles.count
+    }
+
     /// At least two directions, and two of them far enough from parallel.
     private static func holdThePosition(_ judged: [WallDirection]) -> Bool {
-        guard judged.count >= ScanAlignmentConstants.minimumWallDirections else { return false }
+        guard directionsOnTheFloorPlan(judged) >= ScanAlignmentConstants.minimumWallDirections else { return false }
         let least = ScanAlignmentConstants.minimumAngleBetweenDirectionsDegrees * .pi / 180
         return judged.contains { first in
             judged.contains { difference(first.angle, $0.angle) >= least }

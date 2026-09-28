@@ -194,7 +194,7 @@ final class ScanCaptureAdviceTests: XCTestCase {
             }
             time += 0.25
         }
-        XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.keptMinimumFloorSamples)
+        XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.thinningSlack)
         XCTAssertGreaterThanOrEqual(ScanCoverage.of(collector.samples).floorSampleCount, ScanAlignmentConstants.minimumFloorSampleCount)
         XCTAssertGreaterThan(ScanCoverage.of(collector.samples).wallSampleCount, 50)
     }

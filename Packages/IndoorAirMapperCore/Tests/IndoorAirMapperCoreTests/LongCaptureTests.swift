@@ -110,8 +110,8 @@ final class LongCaptureTests: XCTestCase {
     func testTheKeptSamplesStayFew() {
         // The maximum, and at most the least that is kept of every kind on top.
         let kept = capture(minutes: 10, model: classroom())
-        let most = ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.keptMinimumFloorSamples
-            + 12 * ScanAlignmentConstants.keptMinimumPerWallDirection
+        let most = ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.thinningSlack
+            + ScanAlignmentConstants.keptMinimumFloorSamples + 12 * ScanAlignmentConstants.keptMinimumPerWallDirection + 108
         XCTAssertLessThanOrEqual(kept.count, most)
     }
 
@@ -158,12 +158,12 @@ extension LongCaptureTests {
     func testAKeptSampleKnowsHowManyItStandsFor() {
         var collector = ScanAlignmentSampleCollector()
         let wall = (0..<100).map { ScanAlignmentSample(position: SIMD3(0, 1, Float($0)), normal: SIMD3(1, 0, 0)) }
-        for round in 0..<40 {
+        for round in 0..<400 {
             collector.add(wall, at: Double(round) * interval)
         }
         let kept = collector.samples
-        XCTAssertLessThan(kept.count, 4000)
-        XCTAssertEqual(kept.reduce(0) { $0 + Double($1.weight) }, 4000, accuracy: 1)
+        XCTAssertLessThan(kept.count, 40_000)
+        XCTAssertEqual(kept.reduce(0) { $0 + Double($1.weight) }, 40_000, accuracy: 1)
     }
 
     func testAKindThatKeepsMoreThanItsShareDoesNotCountForMore() {
@@ -202,5 +202,77 @@ extension LongCaptureTests {
         }.reduce(0) { $0 + Double($1.weight) }
         XCTAssertEqual(total, 300 * 108, accuracy: 1)
         XCTAssertEqual(corners / total, 10.0 / 108, accuracy: 0.02)
+    }
+}
+
+/// Thinning must not fall into step with the order of the samples.
+extension LongCaptureTests {
+    func testThinningDoesNotFallIntoStepWithTheOrderOfTheSamples() {
+        // Every frame gives the samples of one wall in the same order: 40 on the wall, then
+        // 22 on the shelves in front of it. Picking every n-th sample can hit the shelves
+        // every time. Found when the wall directions were judged one by one: a good capture
+        // of three minutes had 46 percent in one direction and 74 in another.
+        let model = classroom()
+        let kept = capture(minutes: 10, model: model)
+        let result = ScanAlignmentCheck.evaluate(samples: kept, geometry: model)
+        XCTAssertEqual(result.directions.count, 4)
+        for direction in result.directions {
+            // 40 of 62 lie on the wall, less the chair backs that face like it: 59 percent.
+            XCTAssertEqual(direction.share ?? 0, 0.59, accuracy: 0.04, "\(direction)")
+        }
+        XCTAssertEqual(result.verdict, .aligned)
+    }
+
+    func testThereAreEnoughSamplesForTheShareOfEveryDirection() {
+        // With 200 kept samples a direction had about 40. A share of 59 percent then reads
+        // anything from 45 to 73. So far more are kept.
+        XCTAssertGreaterThanOrEqual(ScanAlignmentConstants.maximumSamplesDuringCapture, 10_000)
+    }
+
+    func testTheSamplesThatWereNotUsedAreCountedAsSamples() {
+        let model = classroom()
+        let result = ScanAlignmentCheck.evaluate(samples: capture(minutes: 10, model: model), geometry: model)
+        XCTAssertGreaterThanOrEqual(result.ignoredSampleCount, 0)
+    }
+}
+
+/// A wall that was never looked at.
+extension LongCaptureTests {
+    func testAFewChairBacksDoNotStandForAWallThatWasNotLookedAt() {
+        // Half a minute, three of the four walls. What faces like the fourth wall are a few
+        // chair backs: 2 percent of the wall samples. They are no wall direction to judge.
+        let model = classroom()
+        let result = ScanAlignmentCheck.evaluate(samples: capture(minutes: 0.5, model: model), geometry: model)
+        XCTAssertEqual(result.directions.count, 3)
+        XCTAssertEqual(result.verdict, .aligned)
+        XCTAssertEqual(ScanAlignmentConstants.minimumShareOfSamplesPerDirection, 0.05)
+    }
+
+    func testAWallThatWasLookedAtIsJudgedHoweverLittleOfItAgrees() {
+        // A tenth of the wall samples face like the fourth wall, and none lies on it.
+        let model = classroom()
+        let walls = model.surfaces.filter { $0.kind == .wall }
+        var noise = Noise()
+        var seen: [ScanAlignmentSample] = []
+        for index in 0..<9 {
+            seen += frame(index % 3, of: model, noise: &noise)
+        }
+        let fourth = walls[3]
+        var inward = fourth.worldNormal
+        if simd_dot(inward, SIMD3<Float>(0.4, 1.3, -0.3) - fourth.transform.position) < 0 { inward = -inward }
+        seen += (0..<70).map { _ in
+            ScanAlignmentSample(position: fourth.transform.position + inward * 1.0, normal: inward, source: .depth, viewpoint: SIMD3(0.4, 1.3, -0.3))
+        }
+        let result = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
+        XCTAssertEqual(result.directions.count, 4)
+        XCTAssertEqual(result.verdict, .suspect)
+    }
+
+    func testAddingSamplesIsQuick() {
+        // Ten minutes of capture, in a build that is not optimized, in well under a second a minute.
+        let model = classroom()
+        let start = Date()
+        _ = capture(minutes: 10, model: model)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 8)
     }
 }

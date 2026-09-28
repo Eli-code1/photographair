@@ -257,25 +257,54 @@ file stays as it is.
 The position check does not use the fixed rule when the scan has numbers of its own. Its
 question is "is the frame still the one of the scan", so it passes with 0.8 times the share
 that the scan's own check found and with the median of the scan plus 5 cm
-(`ScanAlignmentRule.forThePositionCheck`). It never asks more than the fixed rule: the share
-is at most one half, the median limit at least 15 cm. A room with many things that are not in the room
+(`ScanAlignmentRule.forThePositionCheck`). It never asks more than the fixed rule and never
+less than a quarter: the share is max(0.25, min(0.5, 0.8 times the share of the scan)), the
+median limit at least 15 cm. Every wall direction is compared with what the scan found for
+that direction (`ScanAlignmentResult.directions`), where the scan has it: one wall of
+bookcases does not fail a good frame, and a clean wall is not excused by a cluttered one.
+
+Walls that face each other are two directions and are judged apart, in the check of a scan
+too. Counted together, shelves in front of one wall that land on it after a shift make up for
+the wall opposite, where nothing agrees any more. A direction is judged when it has at least 4
+samples and at least 5 percent of all wall samples: a few chair backs that face like a wall
+nobody looked at are no wall. A room with many things that are not in the room
 model has a low share in its scan and the same low share in every position check. A frame
 that is off has next to none.
 
-Shares are counted by weight. During a long scan samples are thinned, and each kept sample
-stands for the number that were taken (`ScanAlignmentSample.weight`). Samples on upright
+Shares are counted by weight. Up to 12000 samples of a scan are kept (about four minutes,
+all of them). After that samples are thinned by lot, every kind of surface alike, and each
+kept sample stands for the number that were taken (`ScanAlignmentSample.weight`). Samples on upright
 surfaces that face no wall of the room model (corners, chair backs, people) are not wall
 samples. Only when they are more than half of what stands upright is the scan suspect: then
 the room is seen at an angle to its model.
 
-## Putting the frame back
+## Putting the frame back (not in use, switched off)
 
-**This is switched off** (`FrameCorrectionFeature`, launch argument `-putFrameBack` switches it
-on). It stays off until the walk test has shown on the device that a correction with a turn
-lands where it should. While it is off, a position check that finds the frame off says what
-it found, the user is told, and nothing moves the frame but the marker.
+**This is not in use. It is switched off** (`FrameCorrectionFeature`, launch argument
+`-putFrameBack` switches it on for a self test). It is not to be switched on by the result of
+a self test alone: it becomes a task of its own. While it is off, a position check that finds
+the frame off says what it found, the user is told, and nothing moves the frame but the
+marker. No code of this section runs then.
 
-When it is on: a position check that finds the frame off works out the turn about the vertical
+Known faults of the code as it is, found by review 5. They are why it stays off:
+
+1. **A correction is NOT always taken back.** Taking back goes through the same guard as the
+   correction itself: the camera delivers frames and the state is `unverified`. When the
+   check ends because the screen was locked, the app went to the background, the camera
+   stopped, or a configuration was run, the state is `restoring` or the camera is off, and
+   `takeFrameCorrectionBack` does nothing and returns false. The correction stays, the marker
+   is set on the corrected origin, and the next position check judges that frame by the
+   ordinary rule and with every view. So a correction that was never confirmed can end up
+   confirmed.
+2. When the take-back is refused at the time limit (for example the camera stalls for a
+   moment), the outcome is still called `correctionTakenBack`.
+3. The views that do not count after a correction are all views since the attempt began, not
+   only the views of the samples the estimate used. A user who looked all around the room
+   before the correction has no view left that counts, and the check cannot pass.
+4. The strict rule after a correction counts everything upright that faces a wall. In a room
+   where the scan itself had far less than 80 percent on its walls, that check cannot pass.
+
+What the code does when it is on: a position check that finds the frame off works out the turn about the vertical
 axis and the shift that bring the live samples onto the saved room model
 (`FrameCorrectionEstimator` in the package) and moves the world origin by it
 (`ARSessionManager.putFrameBack`). That is a proposal. It is checked with evidence that the
@@ -287,9 +316,10 @@ estimate did not have:
   estimate used. Until there are such samples the screen asks to turn and look at the walls on
   another side of the room.
 
-When that check does not pass within 10 seconds, or the attempt ends in any other way, **the
-correction is taken back** (`ARSessionManager.takeFrameCorrectionBack`) and that is recorded.
-One correction per attempt. What goes into `setWorldOrigin` comes from `WorldOriginChange` in
+When that check does not pass within 10 seconds, or the attempt is cancelled while the camera
+runs and the state is still `unverified`, the correction is taken back
+(`ARSessionManager.takeFrameCorrectionBack`) and that is recorded. In the cases of fault 1
+above it is not. One correction per attempt. What goes into `setWorldOrigin` comes from `WorldOriginChange` in
 the package, for the correction, for taking it back, and for the monitor.
 
 The height is corrected only from the floor itself: the lowest group of level samples in view,
