@@ -69,4 +69,16 @@ final class ErrorMessageTests: XCTestCase {
             XCTAssertFalse((error.errorDescription ?? "").contains("\u{2014}"), "\(error)")
         }
     }
+
+    func testInvalidDataReadsAsSentencesWithAndWithoutAPeriodInTheReason() throws {
+        let expected = "The change could not be saved: The width is not a number. Nothing was changed."
+        for reason in ["The width is not a number.", "The width is not a number", "  The width is not a number \n"] {
+            let message = try XCTUnwrap(PersistenceError.invalidData(reason: reason).errorDescription)
+            XCTAssertTrue(message.hasPrefix(expected), message)
+        }
+        for reason in ["Is the width a number?", "The width is not a number!"] {
+            let message = try XCTUnwrap(PersistenceError.invalidData(reason: reason).errorDescription)
+            XCTAssertTrue(message.hasPrefix("The change could not be saved: \(reason) Nothing was changed."), message)
+        }
+    }
 }

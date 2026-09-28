@@ -63,8 +63,16 @@ public enum PersistenceError: Error, Equatable, LocalizedError {
         case .writeFailed(let file, let reason):
             return "\(file) could not be saved (\(reason)). The last saved version was kept.\n\nCheck that the iPad has free storage space, then try again."
         case .invalidData(let reason):
-            return "The change could not be saved: \(reason) Nothing was changed.\n\nCorrect the value and try again."
+            return "The change could not be saved: \(Self.sentence(reason)) Nothing was changed.\n\nCorrect the value and try again."
         }
+    }
+
+    /// `text` with a period at its end when it has no closing mark of its own, so the sentence
+    /// after it does not run into it.
+    private static func sentence(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = trimmed.last, !".!?".contains(last) else { return trimmed }
+        return trimmed + "."
     }
 }
 
