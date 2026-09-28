@@ -735,7 +735,13 @@ final class ARSessionManager {
     /// Assigns only what changed, because every assignment to an observed property redraws the views that read it.
     private func apply(_ status: ARSessionStatus) {
         if trackingQuality != status.trackingQuality { trackingQuality = status.trackingQuality }
-        let message = positionSensingWatch.observe(status.trackingCondition, at: ProcessInfo.processInfo.systemUptime)
+        // Said only when it stands in the way of what the user is doing: during a scan, or
+        // when placing is refused for it.
+        let message = positionSensingWatch.observe(
+            status.trackingCondition,
+            at: ProcessInfo.processInfo.systemUptime,
+            blocksTheUser: PositionSensingAdvice.blocksTheUser(status.trackingCondition, isScanning: isCapturing)
+        )
         if trackingMessage != message {
             trackingMessage = message
             AppLog.record("ar", "message on screen: \(message ?? "none") [condition=\(status.trackingCondition)]")

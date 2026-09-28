@@ -259,7 +259,8 @@ and the diagnostics screen are not affected.
 |---|---|
 | everything fine | none |
 | moving too fast for more than 1.5 s | "Move the iPad more slowly." |
-| too little detail in view for more than 1.5 s | "Point the iPad at something with more detail, like furniture or a doorway." |
+| too little detail in view for more than 1.5 s, during a scan | "Point the iPad at something with more detail, like furniture or a doorway." |
+| too little detail in view while placing (a vent on a plain ceiling) | none: placing is allowed, and the user cannot look elsewhere while aiming |
 | the iPad lost its place for more than 1.5 s | "The iPad lost its place in the room. Point it at a part of the room you already scanned." |
 | getting ready for more than 3 s | "Getting ready. Move the iPad slowly from side to side." |
 

@@ -29,9 +29,26 @@ public enum PositionSensingAdvice {
     /// line, what to do. Shown when a position could not be determined.
     public static let placementRefused = lostPlace + "\n\n" + pointAtScannedPart
 
+    /// Whether a position may be placed in this condition, as far as the condition goes.
+    public static func allowsPlacing(_ condition: TrackingCondition) -> Bool {
+        PlacementPolicy.isAllowed(tracking: condition, frameState: .held, isSessionRunning: true, isBlocked: false)
+    }
+
+    /// Whether the condition stands in the way of what the user is doing. During a scan every
+    /// condition does: looking elsewhere or moving slower is what the user should do then.
+    /// While placing, only a condition in which placing is refused does. Example: a vent on a
+    /// plain ceiling shows little detail. Placing is allowed there, and the user cannot point
+    /// the iPad elsewhere while aiming at the vent, so nothing is said.
+    public static func blocksTheUser(_ condition: TrackingCondition, isScanning: Bool) -> Bool {
+        isScanning || !allowsPlacing(condition)
+    }
+
     /// What to tell the user, nil for nothing. `lastingSeconds` is for how long the iPad has
-    /// been in this kind of trouble without a break.
-    public static func message(for condition: TrackingCondition, lastingSeconds: TimeInterval) -> String? {
+    /// been in this kind of trouble without a break. `blocksTheUser` says whether the
+    /// condition stands in the way of what the screen is for (`blocksTheUser(_:isScanning:)`).
+    /// A condition that blocks nothing is never mentioned.
+    public static func message(for condition: TrackingCondition, lastingSeconds: TimeInterval, blocksTheUser: Bool = true) -> String? {
+        guard blocksTheUser else { return nil }
         switch condition {
         case .normal, .noFrame:
             return nil
@@ -67,7 +84,7 @@ public struct PositionSensingWatch: Sendable {
     }
 
     /// Takes the condition of this moment and returns what to tell the user, nil for nothing.
-    public mutating func observe(_ condition: TrackingCondition, at time: TimeInterval) -> String? {
+    public mutating func observe(_ condition: TrackingCondition, at time: TimeInterval, blocksTheUser: Bool = true) -> String? {
         switch condition {
         case .normal, .noFrame:
             reset()
@@ -84,6 +101,8 @@ public struct PositionSensingWatch: Sendable {
             }
             wasStartingUp = false
         }
-        return PositionSensingAdvice.message(for: condition, lastingSeconds: secondsNotNormal(at: time))
+        return PositionSensingAdvice.message(
+            for: condition, lastingSeconds: secondsNotNormal(at: time), blocksTheUser: blocksTheUser
+        )
     }
 }
