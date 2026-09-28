@@ -93,6 +93,11 @@ final class ScanFlowModel {
     /// Removes the previous scan once the capture runs, then takes samples until it ends.
     @ObservationIgnored private var captureTask: Task<Bool, Never>?
     @ObservationIgnored private var collector = ScanAlignmentSampleCollector()
+    /// What the samples of the running capture cover so far.
+    private(set) var captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
+    /// Since when tracking has not been normal during the running capture, in system uptime.
+    @ObservationIgnored private var trackingNotNormalSince: TimeInterval?
+    @ObservationIgnored private var lastRecordedWarning: String?
     /// True after "Scan Again": this flow made a scan that the user did not accept, and the
     /// session still holds its frame. See `ScanRules.releasesSessionWhenLeaving`.
     @ObservationIgnored private var producedScanThatWasNotAccepted = false
@@ -252,6 +257,9 @@ final class ScanFlowModel {
         producedScanThatWasNotAccepted = false
         captureService.startCapture()
         collector = ScanAlignmentSampleCollector()
+        captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
+        trackingNotNormalSince = nil
+        lastRecordedWarning = nil
         samplesDuringCapture = []
         captureStartedAt = Date()
         phase = .capturing
@@ -315,22 +323,62 @@ final class ScanFlowModel {
             if collector.isDue(at: now) {
                 collector.add(gate.samples(gridSide: ScanAlignmentGate.captureGridSide), at: now)
                 samplesDuringCapture = collector.samples
+                let coverage = ScanCoverage.of(collector.samples)
+                if coverage != captureCoverage {
+                    captureCoverage = coverage
+                }
             }
+            watchTrackingDuringCapture(at: now)
             try? await Task.sleep(for: .milliseconds(250))
         }
         return true
     }
 
-    /// True once the capture has run for the minimum time (`ScanRules.minimumCaptureSeconds`).
-    func isFinishAllowed(at date: Date) -> Bool {
-        guard phase == .capturing, let captureStartedAt else { return false }
-        return ScanRules.isFinishAllowed(elapsedSeconds: date.timeIntervalSince(captureStartedAt))
+    private func watchTrackingDuringCapture(at now: TimeInterval) {
+        let tracking = sessionManager.trackingCondition
+        if tracking == .normal || tracking == .noFrame {
+            trackingNotNormalSince = nil
+        } else if trackingNotNormalSince == nil {
+            trackingNotNormalSince = now
+        }
+        // What the user was told goes into the recording, once per text.
+        let warning = captureWarning(at: Date())
+        if warning != lastRecordedWarning {
+            lastRecordedWarning = warning
+            let coverage = captureCoverage
+            AppLog.record("scan", "capture warning: \(warning ?? "none") [tracking=\(tracking) walls=\(coverage.wallSampleCount) "
+                + "directions=\(coverage.wallDirectionCount) floor=\(coverage.floorSampleCount)]")
+        }
     }
 
-    /// "Keep scanning: 8 s" while "Finish Room" is still disabled.
+    /// What is known about the running capture right now (`ScanCaptureAdvice`).
+    func captureProblems(at date: Date) -> [ScanCaptureProblem] {
+        guard phase == .capturing, let captureStartedAt else { return [] }
+        let notNormalFor = trackingNotNormalSince.map { ProcessInfo.processInfo.systemUptime - $0 } ?? 0
+        return ScanCaptureAdvice.problems(
+            tracking: sessionManager.trackingCondition,
+            secondsTrackingNotNormal: notNormalFor,
+            coverage: captureCoverage,
+            elapsedSeconds: date.timeIntervalSince(captureStartedAt)
+        )
+    }
+
+    /// What to tell the user during the capture, with what to do. Nil for nothing.
+    func captureWarning(at date: Date) -> String? {
+        ScanCaptureAdvice.warning(for: captureProblems(at: date))
+    }
+
+    /// True once the capture has run for the minimum time (`ScanRules.minimumCaptureSeconds`)
+    /// and while tracking is not lost.
+    func isFinishAllowed(at date: Date) -> Bool {
+        guard phase == .capturing, captureStartedAt != nil else { return false }
+        return ScanCaptureAdvice.isFinishAllowed(with: captureProblems(at: date))
+    }
+
+    /// What "Finish Room" still needs: "Keep scanning: 8 s", and what has not been seen yet.
     func finishHint(at date: Date) -> String? {
-        guard phase == .capturing, let captureStartedAt else { return nil }
-        return ScanRules.finishHint(elapsedSeconds: date.timeIntervalSince(captureStartedAt))
+        guard phase == .capturing, captureStartedAt != nil else { return nil }
+        return ScanCaptureAdvice.finishHint(for: captureProblems(at: date))
     }
 
     /// `ignoringMinimumDuration` exists for the device self test, which measures short scans on purpose.
@@ -422,8 +470,9 @@ final class ScanFlowModel {
         completion.frameIsLost = !held
         completion.offersTryAgain = sessionManager.offersTryAgainForFrame
         completion.warnings.removeAll { Self.frameMessages.contains($0) }
-        if !held {
-            completion.warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.lostMessage)
+        if !held, !completion.offersTryAgain {
+            // While "Check Position" is offered, the screen has its own text for it.
+            completion.warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.givenUpMessage)
         }
         if held {
             completion.alignment = await gate.storedDocument(projectID: projectID, roomID: roomID) ?? completion.alignment
@@ -475,17 +524,18 @@ final class ScanFlowModel {
             var warnings = Self.warnings(for: summary)
             let alignment = await gate.record(alignmentDocument(for: summary, frameKept: frameKept), projectID: projectID)
             guard phase == .processing else { return }
-            if !frameKept {
-                // The scan itself is saved. The camera stays on, so "Try Again" can verify the
-                // frame once tracking is good again. Placing is locked until then.
-                warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.lostMessage)
+            let canCheckPosition = frameKept || sessionManager.offersTryAgainForFrame
+            if !frameKept, !canCheckPosition {
+                // The scan itself is saved. While "Check Position" is offered, the screen has
+                // its own text for it.
+                warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.givenUpMessage)
             }
             phase = .complete(ScanCompletion(
                 warnings: warnings,
                 alignment: alignment,
                 placementBlockMessage: ScanRules.placementBlockMessage(for: alignment),
                 frameIsLost: !frameKept,
-                offersTryAgain: frameKept || sessionManager.offersTryAgainForFrame
+                offersTryAgain: canCheckPosition
             ))
             AppLog.scan.info("Room scan saved with \(summary.geometry.surfaces.count, privacy: .public) surfaces and \(summary.geometry.objects.count, privacy: .public) objects")
         } catch {

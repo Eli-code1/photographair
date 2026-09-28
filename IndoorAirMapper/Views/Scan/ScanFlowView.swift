@@ -73,6 +73,7 @@ struct ScanFlowView: View {
                 isProcessing: model.phase == .processing,
                 isFinishAllowed: { model.isFinishAllowed(at: $0) },
                 trackingMessage: environment.arSessionManager.trackingMessage,
+                warning: { model.captureWarning(at: $0) },
                 finishHint: { model.finishHint(at: $0) },
                 onCancel: { leave(model) },
                 onFinish: { model.finish() }
@@ -86,6 +87,7 @@ struct ScanFlowView: View {
                 choiceError: completion.choiceError,
                 frameIsLost: completion.frameIsLost,
                 offersTryAgain: completion.offersTryAgain,
+                isCheckingPosition: environment.arSessionManager.isVerifyingFrame,
                 sessionIsActive: environment.arSessionManager.activeRoomID == model.roomID,
                 searchesForHVAC: model.searchesForHVAC,
                 onContinue: { isShowingAnnotation = true },
