@@ -1,7 +1,7 @@
 import Foundation
 
 /// Every number of the sampler placement guidance, in one replaceable table. The source is the controller's written
-/// guidance ("generalGuidance", version 4, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
+/// guidance ("generalGuidance", version 5, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
 /// value from here, so a later version of the guidance changes this table, not the code.
 ///
 /// Distances are in meters from the sampler's air intake. Heights are the intake's height above the floor.
@@ -93,9 +93,20 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
     /// Not a number of the written rule: its reading of "faces the part of the room people use".
     public var facingPeopleHalfAngleDegrees: Double
 
+    // 9b. Which sampler types can go on a stand (version 5)
+    /// Types with no mount for a tripod, matched without case. An AerosolSense is a box with its
+    /// sampling head on top: it stands on a surface. Every other type (an Apollo, "Other") can.
+    public var samplerTypesWithoutStand: [String]
+
+    /// Whether a sampler of this stored type can stand on a tripod.
+    public func canStandOnAStand(_ samplerType: String?) -> Bool {
+        guard let samplerType else { return true }
+        return !samplerTypesWithoutStand.contains { $0.lowercased() == samplerType.lowercased() }
+    }
+
     public static let generalGuidance = PlacementGuidance(
         name: "generalGuidance",
-        version: 4,
+        version: 5,
         preferredIntakeHeightMeters: 1.0...1.5,
         bestIntakeHeightMeters: 1.2,
         acceptableIntakeHeightMeters: 0.7...1.8,
@@ -139,7 +150,8 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
         facingSupplyReachMeters: 3.0,
         facingSupplyHalfAngleDegrees: 30,
         facingBackClearanceMeters: 0.3,
-        facingPeopleHalfAngleDegrees: 90
+        facingPeopleHalfAngleDegrees: 90,
+        samplerTypesWithoutStand: ["AerosolSense"]
     )
 }
 

@@ -49,12 +49,12 @@ final class SamplerDrawingPlannerTests: XCTestCase {
     }
 
     func testSamplerHighAboveTheFloorIsOnAStand() throws {
-        let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: try sampler("AerosolSense", at: SIMD3(2.5, 1.2, 1.5)), geometry: geometry))
+        let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: try sampler("Apollo", at: SIMD3(2.5, 1.2, 1.5)), geometry: geometry))
         XCTAssertEqual(plan.stance, .onStand)
         XCTAssertTrue(plan.drawsStand)
         XCTAssertEqual(plan.support?.name, "floor")
         XCTAssertEqual(plan.drawnIntake.y, 1.2, accuracy: 1e-6)
-        XCTAssertEqual(plan.drawnBaseY, 1.2 - senseIntake, accuracy: 1e-5)
+        XCTAssertEqual(plan.drawnBaseY, 1.2 - apolloIntake, accuracy: 1e-5)
     }
 
     func testMarkedJustUnderATableTopStillStandsOnTheTable() throws {

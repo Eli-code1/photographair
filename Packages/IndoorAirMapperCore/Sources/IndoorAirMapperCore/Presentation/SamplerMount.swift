@@ -85,6 +85,8 @@ public enum SamplerStand {
 
     /// Nil when the sampler hangs on a wall, rests on a surface, or has nothing under it.
     public static func pole(intake: SIMD3<Float>, samplerType: String?, surfaceNormal: SIMD3<Float>?, geometry: RoomGeometry?) -> SamplerStandPole? {
+        // A type with no mount for a tripod never gets a pole, wherever it is stored.
+        guard PlacementGuidance.generalGuidance.canStandOnAStand(samplerType) else { return nil }
         guard let geometry, SpatialMath.isFinite(intake) else { return nil }
         if let surfaceNormal, SamplerMount.mounting(forSurfaceNormal: surfaceNormal) == .onBack { return nil }
         let base = intake - SIMD3<Float>(0, SamplerMount.body(forSamplerType: samplerType).intakeAboveBaseMeters, 0)

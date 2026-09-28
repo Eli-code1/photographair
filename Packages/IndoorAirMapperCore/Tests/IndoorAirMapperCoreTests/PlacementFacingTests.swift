@@ -27,8 +27,8 @@ final class PlacementFacingTests: XCTestCase {
         XCTAssertEqual(difference, 0, accuracy: 1e-4, "yaw \(yaw / degree) degrees, expected \(expected / degree): \(advice.sentence)", file: file, line: line)
     }
 
-    func testTheVersionIsFourWithTheFacingNumbers() {
-        XCTAssertEqual(g.version, 4)
+    func testTheTableHasTheFacingNumbers() {
+        XCTAssertEqual(g.version, 5)
         XCTAssertEqual(g.facingFrontClearanceMeters, 0.5)
         XCTAssertEqual(g.facingTurnStepDegrees, 15)
         XCTAssertEqual(g.facingSupplyReachMeters, 3.0)

@@ -6,7 +6,7 @@ import simd
 final class PlacementSuggestionRequestTests: XCTestCase {
     private let date = PlacementTestRooms.date
 
-    private func demo(standAvailable: Bool, kind: String? = "AerosolSense") -> PlacementGuidanceResult {
+    private func demo(standAvailable: Bool, kind: String? = "Apollo") -> PlacementGuidanceResult {
         let bundle = DemoClassroom.make(now: date)
         return PlacementSuggestionRequest.advise(
             roomID: bundle.room.id, geometry: bundle.geometry, annotations: bundle.annotations,
@@ -16,7 +16,7 @@ final class PlacementSuggestionRequestTests: XCTestCase {
 
     func testWithATripodTheAnswerIsTheAdvisorsOwn() {
         let bundle = DemoClassroom.make(now: date)
-        let plain = PlacementGuidanceAdvisor.advise(roomID: bundle.room.id, geometry: bundle.geometry, annotations: bundle.annotations, samplerKind: "AerosolSense", now: date)
+        let plain = PlacementGuidanceAdvisor.advise(roomID: bundle.room.id, geometry: bundle.geometry, annotations: bundle.annotations, samplerKind: "Apollo", now: date)
         XCTAssertEqual(demo(standAvailable: true), plain)
     }
 
@@ -26,7 +26,7 @@ final class PlacementSuggestionRequestTests: XCTestCase {
         let geometry = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 5, length: 6, height: 2.7), objects: [table], capturedAt: date)
         return PlacementSuggestionRequest.advise(
             roomID: PlacementTestRooms.roomID, geometry: geometry, annotations: RoomAnnotations(roomID: PlacementTestRooms.roomID),
-            samplerKind: "AerosolSense", standAvailable: standAvailable, now: date
+            samplerKind: "Apollo", standAvailable: standAvailable, now: date
         )
     }
 

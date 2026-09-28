@@ -28,6 +28,11 @@ enum PlacementGuidanceText {
         return words.map { $0.lowercased() }.joined(separator: " ")
     }
 
+    /// A sampler that cannot go on a tripod, on the floor because no furniture top fits.
+    static func onTheFloorBelowBreathingHeight(intakeMeters: Double) -> String {
+        "No furniture top fits, so it stands on the floor. Its intake is then at \(meters(intakeMeters)) m, below breathing height."
+    }
+
     static func shortName(_ principle: PlacementPrinciple) -> String {
         switch principle {
         case .breathingHeight: return "breathing height"

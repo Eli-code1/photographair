@@ -185,7 +185,8 @@ final class AnnotatedRoomSamplerDrawingTests: XCTestCase {
         var annotations = RoomAnnotations(roomID: UUID())
         annotations.samplers = [
             try sampler("Apollo", at: SIMD3(1, 0.72, 1), yaw: 0.7),
-            try sampler("AerosolSense", at: SIMD3(-2, 1.5, -1)),
+            // On a tripod: an Apollo (an AerosolSense cannot go on one, guidance version 5).
+            try sampler("Apollo", at: SIMD3(-2, 1.5, -1)),
             try sampler("Other", at: SIMD3(2, 1, 2)),
         ]
         let record = RoomRecord(projectID: UUID(), name: "Room 214", createdAt: date, updatedAt: date)
