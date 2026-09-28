@@ -137,7 +137,8 @@ enum PlacementCandidateGenerator {
             for z in zs {
                 let top = matrix * SIMD4<Float>(x, size.y / 2, z, 1)
                 let point = SIMD3<Float>(top.x, top.y, top.z)
-                guard SpatialMath.isFinite(point),
+                // Furniture that the scan saw through a door or behind a wall is not in this room.
+                guard SpatialMath.isFinite(point), room.isInsideWalls(point),
                       !room.isInsideObject(point + SIMD3(0, coveredCheckHeightMeters, 0), excluding: object.id) else { continue }
                 spots.append(PlacementCandidate(position: point, surfaceHeightAboveFloorMeters: Double(point.y - room.floorY), supportingObject: labeled))
             }
@@ -145,12 +146,13 @@ enum PlacementCandidateGenerator {
         return spots
     }
 
-    /// Floor spots where the whole unit stays on the scanned floor, clear of every wall and furniture footprint.
+    /// Floor spots where the whole unit stays on the scanned floor and inside the walls, clear of every wall
+    /// and furniture footprint.
     private static func floorCandidates(in room: PlacementGeometry, radius: Float) -> [PlacementCandidate] {
         guard let outline = room.footprint else { return [] }
         return outline.gridPoints(spacing: floorGridSpacingMeters).compactMap { flat in
             let point = SIMD3<Float>(flat.x, room.floorY, flat.y)
-            guard let edge = outline.edgeDistance(flat), edge >= radius,
+            guard let edge = outline.edgeDistance(flat), edge >= radius, room.isInsideWalls(point),
                   (room.nearestWallDistance(point) ?? .greatestFiniteMagnitude) >= radius,
                   !room.isOverObjectFootprint(point, margin: radius) else { return nil }
             return PlacementCandidate(position: point, surfaceHeightAboveFloorMeters: 0, supportingObject: nil)

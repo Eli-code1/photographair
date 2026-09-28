@@ -65,6 +65,9 @@ struct PlacementGeometry: Sendable {
     let floorY: Float
     let ceilingY: Float?
     let footprint: PlacementFootprint?
+    /// The walls seen from above. The floor of a scan is one rectangle, and in a room that is no rectangle it
+    /// reaches behind the walls, so the floor alone does not say what is inside the room.
+    let wallOutline: AirflowWallOutline
     let floorAreaSquareMeters: Double?
     let wallCorners: [[SIMD3<Float>]]
     let openings: [PlacementLabeledOpening]
@@ -84,6 +87,7 @@ struct PlacementGeometry: Sendable {
         self.floorY = floorY
         ceilingY = geometry.ceilingY
         footprint = PlacementFootprint(geometry: geometry)
+        wallOutline = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
         // Not `geometry.dimensions?.floorAreaSquareMeters`: that falls back to the bounding box when no floor was
         // scanned, and the facts must say "not measured" then instead of an approximation.
         let floors = geometry.surfaces.filter { $0.kind == .floor }
@@ -150,6 +154,12 @@ struct PlacementGeometry: Sendable {
                 && simd_distance(point, labeled.center) <= labeled.boundingRadius
                 && (labeled.local(point).map { all(simd_abs($0) .<= labeled.halfSize) } ?? false)
         }
+    }
+
+    /// True when the point lies inside the walls of the room, seen from above. A room with fewer than three
+    /// walls has no outline, and every point counts as inside.
+    func isInsideWalls(_ point: SIMD3<Float>) -> Bool {
+        wallOutline.contains(point)
     }
 
     /// True when the point is within `margin` (horizontally) of any object's footprint.
