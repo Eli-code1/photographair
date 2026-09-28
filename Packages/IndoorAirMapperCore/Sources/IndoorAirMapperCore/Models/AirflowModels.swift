@@ -102,6 +102,8 @@ public enum AirflowVentNoteKind: String, Codable, Sendable, CaseIterable {
     /// A vent inside the closed body of a piece of furniture in the room model. Its pathways start at the
     /// furniture's edge, and the furniture still blocks them once they have left it.
     case insideFurniture
+    /// A supply under furniture whose every pathway ends still under it: its air is drawn only a short way.
+    case coveredByFurniture
 }
 
 public struct AirflowVentNote: Codable, Hashable, Sendable {

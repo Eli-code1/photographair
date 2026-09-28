@@ -37,6 +37,8 @@ public enum ReviewAirflowText {
             return "This vent is just outside the room model, so the estimate treats it as on the nearest wall or floor. Its saved position is unchanged."
         case .insideFurniture:
             return "This vent is drawn inside furniture in the room model. Its path starts at the furniture's edge."
+        case .coveredByFurniture:
+            return "The air from this supply is drawn only a short way, because furniture covers the vent."
         }
     }
 
