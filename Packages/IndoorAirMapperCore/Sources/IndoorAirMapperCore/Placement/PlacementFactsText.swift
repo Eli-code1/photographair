@@ -6,11 +6,11 @@ enum PlacementFactsText {
 
     /// Two decimals with "." whatever the device locale.
     static func meters(_ value: Double) -> String {
-        String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value + 0)
+        String(format: "%.2f", locale: PlacementNumberFormat.posix, value + 0)
     }
 
     static func preciseMeters(_ value: Double) -> String {
-        String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), value + 0)
+        String(format: "%.4f", locale: PlacementNumberFormat.posix, value + 0)
     }
 
     static func metersOrUnknown(_ value: Double?) -> String {

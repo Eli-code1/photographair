@@ -1,0 +1,151 @@
+import Foundation
+
+/// Every number of the sampler placement guidance, in one replaceable table. The source is the controller's written
+/// guidance ("generalGuidance", version 1, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
+/// value from here, so a later version of the guidance changes this table, not the code.
+///
+/// Distances are in meters from the sampler's air intake. Heights are the intake's height above the floor.
+public struct PlacementGuidance: Codable, Equatable, Sendable {
+    public var name: String
+    public var version: Int
+
+    // 1. Breathing height
+    public var preferredIntakeHeightMeters: ClosedRange<Double>
+    /// Proposed when the height can be chosen freely (a stand).
+    public var bestIntakeHeightMeters: Double
+    public var acceptableIntakeHeightMeters: ClosedRange<Double>
+
+    // 2. Out of the supply air stream
+    public var supplyNotSuggestedWithinMeters: Double
+    public var supplyPreferredFromMeters: Double
+    public var supplyStreamHalfAngleDegrees: Double
+    public var supplyStreamReachMeters: Double
+
+    // 3. Toward the return
+    public var returnPreferredFromMeters: Double
+    public var returnWeakWithinMeters: Double
+
+    // 4. Near people
+    public var seatNotSuggestedWithinMeters: Double
+    public var seatPreferredMeters: ClosedRange<Double>
+    public var seatWeakBeyondMeters: Double
+
+    // 5. Doors and windows
+    public var doorNotSuggestedWithinMeters: Double
+    public var doorPreferredFromMeters: Double
+    public var windowPreferredFromMeters: Double
+
+    // 6. Walls and corners
+    public var wallNotSuggestedWithinMeters: Double
+    public var wallPreferredFromMeters: Double
+    /// A spot within this distance of two walls at once is in a corner.
+    public var cornerWithinMeters: Double
+
+    // 7. Free air around the intake
+    public var intakeClearanceMeters: Double
+    public var overheadClearanceMeters: Double
+
+    // 8. Other sources and samplers
+    public var sourcePreferredFromMeters: Double
+    /// RoomPlan categories that make particles, heat, or their own air stream.
+    public var sourceCategories: [String]
+    public var otherSamplerMinimumMeters: Double
+
+    // 9. Stable and reachable
+    /// A floor spot needs a clear circle of this diameter for the stand's feet.
+    public var standFootprintDiameterMeters: Double
+    public var maximumReachableIntakeHeightMeters: Double
+
+    // Making the suggestion
+    /// Principle numbers relaxed in this order when every spot is removed. Cumulative: the second step relaxes the
+    /// first two.
+    public var relaxationOrder: [Int]
+    public var weights: PlacementGuidanceWeights
+    public var minimumSpacingBetweenSuggestionsMeters: Double
+    public var maximumSuggestions: Int
+    /// More weaknesses than this on the best spot make its label "Best available spot".
+    public var bestAvailableAboveWeaknessCount: Int
+    /// Share of a principle's weight that a weak mark earns in the ranking. Not in the guidance document: it is the
+    /// ranking's own choice between "fits" (all of the weight) and "not suggested" (none), kept here so it is not a
+    /// number hidden in the logic.
+    public var weakCredit: Double
+
+    public static let generalGuidance = PlacementGuidance(
+        name: "generalGuidance",
+        version: 1,
+        preferredIntakeHeightMeters: 1.0...1.5,
+        bestIntakeHeightMeters: 1.2,
+        acceptableIntakeHeightMeters: 0.7...1.8,
+        supplyNotSuggestedWithinMeters: 1.0,
+        supplyPreferredFromMeters: 2.0,
+        supplyStreamHalfAngleDegrees: 30,
+        supplyStreamReachMeters: 3.0,
+        returnPreferredFromMeters: 1.0,
+        returnWeakWithinMeters: 0.5,
+        seatNotSuggestedWithinMeters: 0.6,
+        seatPreferredMeters: 1.0...3.0,
+        seatWeakBeyondMeters: 4.0,
+        doorNotSuggestedWithinMeters: 1.0,
+        doorPreferredFromMeters: 2.0,
+        windowPreferredFromMeters: 1.0,
+        wallNotSuggestedWithinMeters: 0.3,
+        wallPreferredFromMeters: 0.5,
+        cornerWithinMeters: 1.0,
+        intakeClearanceMeters: 0.3,
+        overheadClearanceMeters: 0.3,
+        sourcePreferredFromMeters: 1.0,
+        sourceCategories: ["stove", "oven", "refrigerator", "dishwasher", "washerDryer", "fireplace"],
+        otherSamplerMinimumMeters: 2.0,
+        standFootprintDiameterMeters: 0.6,
+        maximumReachableIntakeHeightMeters: 1.8,
+        relaxationOrder: [6, 4, 5, 2],
+        weights: PlacementGuidanceWeights(
+            breathingHeight: 20, supplyStream: 20, nearPeople: 20, towardReturn: 10,
+            doorsAndWindows: 10, wallsAndCorners: 10, otherSources: 5, central: 5
+        ),
+        minimumSpacingBetweenSuggestionsMeters: 1.5,
+        maximumSuggestions: 3,
+        bestAvailableAboveWeaknessCount: 2,
+        weakCredit: 0.5
+    )
+}
+
+/// Ranking weights out of 100. Principles 7 and 9 only remove spots, so they have no weight.
+public struct PlacementGuidanceWeights: Codable, Equatable, Sendable {
+    public var breathingHeight: Double
+    public var supplyStream: Double
+    public var nearPeople: Double
+    public var towardReturn: Double
+    public var doorsAndWindows: Double
+    public var wallsAndCorners: Double
+    public var otherSources: Double
+    public var central: Double
+
+    public init(
+        breathingHeight: Double, supplyStream: Double, nearPeople: Double, towardReturn: Double,
+        doorsAndWindows: Double, wallsAndCorners: Double, otherSources: Double, central: Double
+    ) {
+        self.breathingHeight = breathingHeight
+        self.supplyStream = supplyStream
+        self.nearPeople = nearPeople
+        self.towardReturn = towardReturn
+        self.doorsAndWindows = doorsAndWindows
+        self.wallsAndCorners = wallsAndCorners
+        self.otherSources = otherSources
+        self.central = central
+    }
+
+    func weight(of principle: PlacementPrinciple) -> Double {
+        switch principle {
+        case .breathingHeight: return breathingHeight
+        case .supplyStream: return supplyStream
+        case .towardReturn: return towardReturn
+        case .nearPeople: return nearPeople
+        case .doorsAndWindows: return doorsAndWindows
+        case .wallsAndCorners: return wallsAndCorners
+        case .otherSources: return otherSources
+        case .central: return central
+        case .freeAir, .stableAndReachable: return 0
+        }
+    }
+}

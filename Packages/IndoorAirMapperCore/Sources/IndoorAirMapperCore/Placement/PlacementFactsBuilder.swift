@@ -77,7 +77,7 @@ enum PlacementFactsBuilder {
             nearestWallMeters: room.nearestWallDistance(point).map { rounded(Double($0)) },
             openings: room.openings.map { PlacementDistanceFact(label: $0.label, kind: $0.kind.rawValue, meters: room.openingDistance(point, $0).map { rounded(Double($0)) }) },
             vents: vents,
-            seats: room.seats.map { PlacementDistanceFact(label: $0.label, kind: $0.object.category.lowercased(), meters: room.distance(point, to: $0.object).map { rounded(Double($0)) }) },
+            seats: room.seats.map { PlacementDistanceFact(label: $0.label, kind: $0.object.category.lowercased(), meters: room.distance(point, to: $0).map { rounded(Double($0)) }) },
             placedSamplers: room.samplers.enumerated().map { PlacementDistanceFact(label: "P\($0.offset + 1)", kind: "sampler", meters: rounded(Double(simd_distance(point, $0.element)))) },
             lines: []
         )

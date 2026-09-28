@@ -63,8 +63,10 @@ enum PlacementCandidateGenerator {
     /// A point this far above a top that lies inside another object means something already sits there.
     static let coveredCheckHeightMeters: Float = 0.05
 
-    static func allCandidates(in room: PlacementGeometry, footprint: PlacementSamplerFootprint) -> [PlacementCandidate] {
-        let spots = room.objects.flatMap { surfaceCandidates(on: $0, in: room, footprint: footprint) } + floorCandidates(in: room, footprint: footprint)
+    /// `floorClearanceRadius` widens the clear circle a floor spot needs, for example for a stand's feet.
+    static func allCandidates(in room: PlacementGeometry, footprint: PlacementSamplerFootprint, floorClearanceRadius: Float = 0) -> [PlacementCandidate] {
+        let spots = room.objects.flatMap { surfaceCandidates(on: $0, in: room, footprint: footprint) }
+            + floorCandidates(in: room, radius: max(footprint.clearanceRadiusMeters, floorClearanceRadius))
         // A placed sampler already occupies its spot. Its size is not stored, so it is taken to be the same size as
         // the unit being placed: two units closer than two clearance radii would overlap.
         let occupied = 2 * footprint.clearanceRadiusMeters
@@ -144,9 +146,8 @@ enum PlacementCandidateGenerator {
     }
 
     /// Floor spots where the whole unit stays on the scanned floor, clear of every wall and furniture footprint.
-    private static func floorCandidates(in room: PlacementGeometry, footprint: PlacementSamplerFootprint) -> [PlacementCandidate] {
+    private static func floorCandidates(in room: PlacementGeometry, radius: Float) -> [PlacementCandidate] {
         guard let outline = room.footprint else { return [] }
-        let radius = footprint.clearanceRadiusMeters
         return outline.gridPoints(spacing: floorGridSpacingMeters).compactMap { flat in
             let point = SIMD3<Float>(flat.x, room.floorY, flat.y)
             guard let edge = outline.edgeDistance(flat), edge >= radius,

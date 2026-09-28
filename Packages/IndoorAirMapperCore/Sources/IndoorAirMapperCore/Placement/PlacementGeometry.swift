@@ -5,6 +5,26 @@ import simd
 struct PlacementLabeledObject: Sendable {
     let label: String
     let object: RoomObject
+    /// Computed once: the placement code asks about thousands of points per room.
+    let worldToLocal: simd_float4x4?
+    let halfSize: SIMD3<Float>
+    let center: SIMD3<Float>
+
+    init(label: String, object: RoomObject) {
+        self.label = label
+        self.object = object
+        let matrix = object.transform.simdMatrix
+        // A singular (corrupt) transform has no inside to test.
+        worldToLocal = abs(matrix.determinant) > 1e-6 ? matrix.inverse : nil
+        halfSize = simd_abs(object.dimensions.simd) / 2
+        center = SIMD3(matrix.columns.3.x, matrix.columns.3.y, matrix.columns.3.z)
+    }
+
+    func local(_ point: SIMD3<Float>) -> SIMD3<Float>? {
+        guard let worldToLocal else { return nil }
+        let result = worldToLocal * SIMD4<Float>(point, 1)
+        return SIMD3<Float>(result.x, result.y, result.z)
+    }
 }
 
 /// A door, window, or opening with its label ("D1", "W1", "O1").
@@ -22,6 +42,9 @@ struct PlacementLabeledVent: Sendable {
     let position: SIMD3<Float>
     /// Only the direction the user chose. A direction inferred from the discharge pattern is not a measurement.
     let measuredDirection: SIMD3<Float>?
+    /// Directions the user gave, either as a direction or as a downward or four-way discharge pattern. Empty when
+    /// neither was given, so the air stream is not known.
+    let knownDischargeDirections: [SIMD3<Float>]
 }
 
 /// The scanned room reduced to what the placement facts measure. Built once per request.
@@ -63,14 +86,24 @@ struct PlacementGeometry: Sendable {
             .filter { $0.userConfirmed && SpatialMath.isFinite($0.transform.position) }
             .enumerated()
             .map { index, vent in
-                PlacementLabeledVent(label: "V\(index + 1)", type: vent.type, position: vent.transform.position, measuredDirection: AirflowVents.unit(vent.direction?.simd))
+                let chosen = AirflowVents.unit(vent.direction?.simd)
+                let fromPattern = vent.dischargePattern == .downward || vent.dischargePattern == .fourWay
+                let known = chosen.map { [$0] } ?? (fromPattern ? AirflowVents.dischargeDirections(for: vent) : [])
+                return PlacementLabeledVent(
+                    label: "V\(index + 1)", type: vent.type, position: vent.transform.position,
+                    measuredDirection: chosen, knownDischargeDirections: vent.type == .supply ? known : []
+                )
             }
         samplers = annotations.samplers.map { $0.transform.position }.filter(SpatialMath.isFinite)
+        seats = objects.filter { Self.seatCategories.contains($0.object.category.lowercased()) }
+        outlineCenter = footprint?.centroid
+        outlineRadius = footprint?.radius
     }
 
-    var seats: [PlacementLabeledObject] {
-        objects.filter { Self.seatCategories.contains($0.object.category.lowercased()) }
-    }
+    let seats: [PlacementLabeledObject]
+    /// The middle of the floor outline and its half diagonal, computed once.
+    let outlineCenter: SIMD2<Float>?
+    let outlineRadius: Float?
 
     // MARK: - Distances in meters
 
@@ -83,27 +116,23 @@ struct PlacementGeometry: Sendable {
     }
 
     /// Distance to the closest point of the object's box (0 inside it).
-    func distance(_ point: SIMD3<Float>, to object: RoomObject) -> Float? {
-        guard let local = PlacementObjectGeometry.localPoint(point, in: object) else { return nil }
-        let half = simd_abs(object.dimensions.simd) / 2
-        return simd_length(simd_max(simd_abs(local) - half, SIMD3<Float>(repeating: 0)))
+    func distance(_ point: SIMD3<Float>, to labeled: PlacementLabeledObject) -> Float? {
+        guard let local = labeled.local(point) else { return nil }
+        return simd_length(simd_max(simd_abs(local) - labeled.halfSize, SIMD3<Float>(repeating: 0)))
     }
 
     /// True when the point lies inside any object's box other than `excluded`.
     func isInsideObject(_ point: SIMD3<Float>, excluding excluded: UUID?) -> Bool {
         objects.contains { labeled in
-            labeled.object.id != excluded && PlacementObjectGeometry.localPoint(point, in: labeled.object).map { local in
-                all(simd_abs(local) .<= simd_abs(labeled.object.dimensions.simd) / 2)
-            } ?? false
+            labeled.object.id != excluded && labeled.local(point).map { all(simd_abs($0) .<= labeled.halfSize) } ?? false
         }
     }
 
     /// True when the point is within `margin` (horizontally) of any object's footprint.
     func isOverObjectFootprint(_ point: SIMD3<Float>, margin: Float) -> Bool {
         objects.contains { labeled in
-            guard let local = PlacementObjectGeometry.localPoint(point, in: labeled.object) else { return false }
-            let half = simd_abs(labeled.object.dimensions.simd) / 2
-            return abs(local.x) <= half.x + margin && abs(local.z) <= half.z + margin
+            guard let local = labeled.local(point) else { return false }
+            return abs(local.x) <= labeled.halfSize.x + margin && abs(local.z) <= labeled.halfSize.z + margin
         }
     }
 
@@ -123,7 +152,7 @@ struct PlacementGeometry: Sendable {
             return .blocked(by: opening.label)
         }
         for labeled in objects where labeled.object.id != supportingObjectID {
-            if PlacementObjectGeometry.segmentEntersBox(from: start, to: end, object: labeled.object) {
+            if PlacementObjectGeometry.segmentEntersBox(from: start, to: end, object: labeled) {
                 return .blocked(by: labeled.label)
             }
         }
@@ -136,14 +165,6 @@ struct PlacementGeometry: Sendable {
 /// Object boxes in their own frame. RoomPlan objects stand upright (rotated about world Y only), so their top face
 /// is the local +Y face.
 enum PlacementObjectGeometry {
-    /// A point in the object's local frame, or nil for a singular (corrupt) transform.
-    static func localPoint(_ point: SIMD3<Float>, in object: RoomObject) -> SIMD3<Float>? {
-        let matrix = object.transform.simdMatrix
-        guard abs(matrix.determinant) > 1e-6 else { return nil }
-        let local = matrix.inverse * SIMD4<Float>(point, 1)
-        return SIMD3<Float>(local.x, local.y, local.z)
-    }
-
     /// The object's local Y axis must point within 8 degrees of world up, or its top is not level.
     static func isUpright(_ object: RoomObject) -> Bool {
         let column = object.transform.simdMatrix.columns.1
@@ -157,9 +178,9 @@ enum PlacementObjectGeometry {
     private static let uprightMinimumCosine: Float = 0.99
 
     /// Slab test in the object's local frame.
-    static func segmentEntersBox(from a: SIMD3<Float>, to b: SIMD3<Float>, object: RoomObject) -> Bool {
-        guard let localA = localPoint(a, in: object), let localB = localPoint(b, in: object) else { return false }
-        let half = simd_abs(object.dimensions.simd) / 2
+    static func segmentEntersBox(from a: SIMD3<Float>, to b: SIMD3<Float>, object: PlacementLabeledObject) -> Bool {
+        guard let localA = object.local(a), let localB = object.local(b) else { return false }
+        let half = object.halfSize
         let direction = localB - localA
         var near: Float = 0
         var far: Float = 1

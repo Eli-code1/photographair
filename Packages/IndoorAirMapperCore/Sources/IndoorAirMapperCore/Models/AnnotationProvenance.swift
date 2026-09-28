@@ -25,18 +25,23 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
     public var detectionMethod: ProvenanceDetectionMethod
     public var estimated: Bool
     public var trackingQualityAtPlacement: TrackingQuality
+    /// Set only when the position was suggested by the app's placement guidance and confirmed by the user. Optional,
+    /// so files written before it existed still decode.
+    public var suggestion: PlacementSuggestionRecord?
 
     public init(
         placementMethod: PlacementMethod,
         classificationMethod: ClassificationMethod,
         detectionMethod: ProvenanceDetectionMethod,
         estimated: Bool,
-        trackingQualityAtPlacement: TrackingQuality = .unknown
+        trackingQualityAtPlacement: TrackingQuality = .unknown,
+        suggestion: PlacementSuggestionRecord? = nil
     ) {
         self.placementMethod = placementMethod
         self.classificationMethod = classificationMethod
         self.detectionMethod = detectionMethod
         self.estimated = estimated
         self.trackingQualityAtPlacement = trackingQualityAtPlacement
+        self.suggestion = suggestion
     }
 }
