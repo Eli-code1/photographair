@@ -21,6 +21,37 @@ public enum VentSuggestionSanitizer {
         return result
     }
 
+    /// Applied after `sanitize`. The model sees the same text features as the rules and no image,
+    /// so it has no evidence the rules lack; on the evaluation runs it called an ambiguous ceiling
+    /// rectangle a supply and a floor grille "likely a vent". It may therefore only move toward
+    /// caution: the same type or `unknown`, the same or a lower likelihood, and never more
+    /// confidence than the rules. A bolder answer is replaced by the rules result itself, with
+    /// source `rules`, so the label under the suggestion stays truthful.
+    public static func guarded(_ model: VentTypeSuggestion, rules: VentTypeSuggestion) -> VentTypeSuggestion {
+        let typeIsAllowed = model.suggestedType == rules.suggestedType || model.suggestedType == .unknown
+        guard typeIsAllowed, rank(model.likelihood) <= rank(rules.likelihood) else { return rules }
+        var result = model
+        result.confidence = rank(model.confidence) <= rank(rules.confidence) ? model.confidence : rules.confidence
+        if result.suggestedType == .unknown { result.confidence = .low }
+        return result
+    }
+
+    private static func rank(_ likelihood: VentLikelihood) -> Int {
+        switch likelihood {
+        case .unlikelyVent: return 0
+        case .unsure: return 1
+        case .likelyVent: return 2
+        }
+    }
+
+    private static func rank(_ confidence: HVACConfidenceLevel) -> Int {
+        switch confidence {
+        case .low: return 0
+        case .medium: return 1
+        case .high: return 2
+        }
+    }
+
     /// For raw names from a model. A name outside `HVACType`, `VentLikelihood`, or
     /// `HVACConfidenceLevel` rejects the whole answer, and the fallback (the rules result) is used.
     public static func sanitize(
