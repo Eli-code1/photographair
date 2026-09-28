@@ -125,7 +125,7 @@ struct SamplerFieldsSection: View {
     }
 }
 
-/// Edit a vent: type, size, discharge pattern for supplies (spec §41), notes, and position.
+/// Edit a vent: type, size, the way the air blows for supplies (spec §41), notes, and position.
 /// Shared by the 3D review and the live AR screen.
 struct HVACEditSheet: View {
     typealias Save = (_ form: ReviewHVACForm, _ position: ReviewPositionForm) async -> Bool
@@ -137,11 +137,15 @@ struct HVACEditSheet: View {
     @State private var form: ReviewHVACForm
     @State private var position: ReviewPositionForm
     @State private var isSaving = false
+    private let landmarks: [VentDialLandmark]
 
-    init(hvac: HVACAnnotation, onSave: @escaping Save) {
+    /// `roomGeometry` draws the nearest walls on the direction dial. Nil where no room model is at hand.
+    init(hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil, onSave: @escaping Save) {
         self.hvac = hvac
         self.onSave = onSave
-        _form = State(initialValue: ReviewHVACForm(hvac: hvac))
+        let form = ReviewHVACForm(hvac: hvac, geometry: roomGeometry)
+        landmarks = VentDialLandmarks.landmarks(ventPosition: hvac.transform.position, frame: form.direction.frame, geometry: roomGeometry)
+        _form = State(initialValue: form)
         _position = State(initialValue: ReviewPositionForm(position: hvac.transform.position))
     }
 
@@ -158,10 +162,8 @@ struct HVACEditSheet: View {
                     }
                     .pickerStyle(.segmented)
                     VentTypeHelpButton()
-                    if form.asksDischargePattern {
-                        Picker("Approximate discharge pattern", selection: $form.dischargePattern) {
-                            ForEach(DischargePattern.allCases, id: \.self) { Text(ReviewInspectorFormatter.title(for: $0)).tag($0) }
-                        }
+                    if form.asksDirection {
+                        VentDirectionControl(form: $form.direction, landmarks: landmarks, identifierPrefix: "review.edit")
                     }
                     VentSizeFields(size: $form.size, identifierPrefix: "review.edit")
                     TextField("Notes", text: $form.notes, axis: .vertical)

@@ -36,6 +36,11 @@ struct ReviewInspectorView: View {
                 ForEach(rows) { row in
                     LabeledContent(row.label, value: row.value)
                 }
+                if let hvac = model.selectedHVAC, let note = VentSurfaceSnap.note(for: hvac, geometry: model.geometry) {
+                    Text(note)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("review.inspector.shownFlat")
+                }
             } footer: {
                 if let note = drawingNote {
                     Text(note).accessibilityIdentifier("review.inspector.drawingNote")
@@ -58,7 +63,7 @@ struct ReviewInspectorView: View {
                     await model.saveSampler(id: sampler.id, values: values, originalValues: originalValues, position: position)
                 }
             } else if let hvac = model.selectedHVAC {
-                HVACEditSheet(hvac: hvac) { form, position in
+                HVACEditSheet(hvac: hvac, roomGeometry: model.geometry) { form, position in
                     await model.saveHVAC(id: hvac.id, form: form, position: position)
                 }
             }

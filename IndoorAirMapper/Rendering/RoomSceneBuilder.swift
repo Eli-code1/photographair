@@ -44,7 +44,7 @@ enum RoomSceneBuilder {
             categories["samplers"]?.addChild(AnnotationMarkerFactory.samplerMarker(for: sampler, geometry: geometry))
         }
         for hvac in annotations.hvac {
-            categories["hvac"]?.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac))
+            categories["hvac"]?.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, roomGeometry: geometry))
         }
         for measurement in annotations.measurements {
             categories["measurements"]?.addChild(AnnotationMarkerFactory.measurementMarker(for: measurement))
