@@ -56,12 +56,17 @@ struct AppleIntelligenceVentTypeSuggester: VentTypeSuggesting {
             let prompt = VentTypeModelPrompt.prompt(for: features, rulesResult: rulesResult)
             switch await ModelCall.run(prompt: prompt, timeoutSeconds: timeoutSeconds) {
             case .answer(let answer):
-                let final = VentSuggestionSanitizer.sanitize(
+                let sanitized = VentSuggestionSanitizer.sanitize(
                     typeName: answer.type, likelihoodName: answer.likelihood, confidenceName: answer.confidence,
                     reason: answer.reason, source: .appleIntelligence, fallback: rulesResult
                 )
                 let raw = "type \(answer.type), \(answer.likelihood), confidence \(answer.confidence). Reason: \(answer.reason)"
-                return finished(final, raw: raw, fallback: final.source == .rules ? "The answer used a name outside the allowed list." : nil)
+                guard sanitized.source == .appleIntelligence else {
+                    return finished(rulesResult, raw: raw, fallback: "The answer used a name outside the allowed list.")
+                }
+                let final = VentSuggestionSanitizer.guarded(sanitized, rules: rulesResult)
+                let bolder = final.source == .rules ? "The answer was bolder than the built-in rules allow, so the rules result is shown." : nil
+                return finished(final, raw: raw, fallback: bolder)
             case .failed(let reason):
                 AppLog.hvac.info("Apple Intelligence vent suggestion fell back to rules: \(reason, privacy: .public)")
                 return finished(rulesResult, raw: nil, fallback: reason)

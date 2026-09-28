@@ -18,7 +18,8 @@ public enum VentTypeModelPrompt {
         such as a square or slot diffuser shape on the ceiling.
         unknown is the right answer when the evidence is thin, mixed, or missing. \
         A wrong confident answer is worse than unknown.
-        You may disagree with the starting guess.
+        You may disagree with the starting guess. If the starting guess is unknown, keep unknown \
+        unless the image labels or text give clear new evidence. Vents on the floor or on furniture are rare in these buildings.
         Write the reason as one or two short plain sentences. Never give a percentage, a probability, or a score.
         """
 
