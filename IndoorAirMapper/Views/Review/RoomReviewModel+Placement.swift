@@ -175,7 +175,7 @@ extension RoomReviewModel {
             trackingQualityAtPlacement: Self.roomModelTrackingQuality
         )
         return await saveNew { placement, transform in
-            let sampler = try await self.editor.addSampler(values: values, transform: transform, surfaceNormal: placement.normal, provenance: provenance, now: Date())
+            let sampler = try await self.editor.addSampler(values: values, transform: transform, surfaceNormal: placement.normal, provenance: self.samplerProvenance(placedAt: placement.position, otherwise: provenance), now: Date())
             return .sampler(sampler.id)
         }
     }
