@@ -102,6 +102,9 @@ struct ProjectPackager: Sendable {
         try write(Data(CSVExporter.samplersCSV(roomID: folderName, samplers: annotations.samplers, floorY: geometry?.floorY).utf8), to: directory.appendingPathComponent("samplers.csv"))
         try write(Data(CSVExporter.hvacCSV(roomID: folderName, hvac: annotations.hvac).utf8), to: directory.appendingPathComponent("hvac.csv"))
         try write(try encode(ExportAirflowDocument(airflow), file: "airflow.json"), to: directory.appendingPathComponent("airflow.json"))
+        for file in try await OpeningStateExport.files(store: store, room: room, projectID: projectID, folderName: folderName, geometry: geometry, annotations: annotations) {
+            try write(file.data, to: directory.appendingPathComponent(file.name))
+        }
         if let geometry {
             try write(try encode(geometry, file: "room-geometry.json"), to: directory.appendingPathComponent("room-geometry.json"))
         }
