@@ -126,11 +126,11 @@ final class ReviewPlacementUITests: XCTestCase {
         XCTAssertEqual(description(in: app), "Intake 1.12 m above the floor, 0.37 m above the Table")
         capture("t24-ghost-on-table")
 
-        let up = element("review.place.nudge.up", in: app)
-        XCTAssertTrue(up.exists)
-        up.tap()
-        up.tap()
-        XCTAssertEqual(description(in: app), "Intake 1.14 m above the floor, 0.39 m above the Table")
+        // An AerosolSense stands on its surface and cannot go on a tripod: no raise arrows, and the
+        // banner says why (guidance version 5).
+        XCTAssertFalse(element("review.place.nudge.up", in: app).exists)
+        XCTAssertEqual(element("review.place.noRaise", in: app).label, "An AerosolSense stands on a surface. It cannot go on a tripod.")
+        XCTAssertTrue(element("review.place.nudge.left", in: app).exists, "Sideways nudges stay")
         capture("t24-nudge-controls")
 
         element("review.place.confirm", in: app).tap()
@@ -144,7 +144,7 @@ final class ReviewPlacementUITests: XCTestCase {
 
         XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2), "The ghost is gone after saving")
         revealInInspector("Sampler AS-201", in: app)
-        revealInInspector("1.14 m", in: app)
+        revealInInspector("1.12 m", in: app)
         revealInInspector("Placed on the room model", in: app)
         capture("t24-saved-sampler-inspector")
     }
