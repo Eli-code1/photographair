@@ -120,15 +120,15 @@ enum PlacementPrinciples {
         }
         if let inStream = supplies.first(where: { isInStream($0, g) }), let angle = inStream.angleDegrees {
             return .init(text, .supplyStream, .notSuggested, meters: inStream.meters,
-                         sentence: "It is in the air stream of supply vent \(inStream.label): \(format(inStream.meters)) m away, \(Int(angle.rounded())) degrees from its discharge direction, with nothing in between.",
+                         sentence: "It is in the air stream of \(inStream.label): \(format(inStream.meters)) m away, \(Int(angle.rounded())) degrees from its discharge direction, with nothing in between.",
                          credit: 0)
         }
         let d = nearest.meters
         if d < g.supplyNotSuggestedWithinMeters {
-            return .init(text, .supplyStream, .notSuggested, meters: d, sentence: "It is \(format(d)) m from supply vent \(nearest.label), closer than \(format(g.supplyNotSuggestedWithinMeters)) m.", credit: 0)
+            return .init(text, .supplyStream, .notSuggested, meters: d, sentence: "It is \(format(d)) m from \(nearest.label), closer than \(format(g.supplyNotSuggestedWithinMeters)) m.", credit: 0)
         }
         if d < g.supplyPreferredFromMeters {
-            return .init(text, .supplyStream, .weak, meters: d, sentence: "It is \(format(d)) m from supply vent \(nearest.label), less than the preferred \(format(g.supplyPreferredFromMeters)) m.", credit: g.weakCredit)
+            return .init(text, .supplyStream, .weak, meters: d, sentence: "It is \(format(d)) m from \(nearest.label), less than the preferred \(format(g.supplyPreferredFromMeters)) m.", credit: g.weakCredit)
         }
         let outOfStream = nearest.angleDegrees != nil
         return .init(text, .supplyStream, .fits, meters: d,

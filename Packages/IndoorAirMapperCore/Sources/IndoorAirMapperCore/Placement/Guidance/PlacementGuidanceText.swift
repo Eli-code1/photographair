@@ -13,6 +13,21 @@ enum PlacementGuidanceText {
         String(format: "%.1f", locale: PlacementNumberFormat.posix, value + 0)
     }
 
+    /// "washer dryer" for the RoomPlan category "washerDryer": what the thing is, in plain words.
+    static func objectName(_ category: String) -> String {
+        var words: [String] = []
+        var current = ""
+        for character in category {
+            if character.isUppercase, !current.isEmpty {
+                words.append(current)
+                current = ""
+            }
+            current.append(character)
+        }
+        if !current.isEmpty { words.append(current) }
+        return words.map { $0.lowercased() }.joined(separator: " ")
+    }
+
     static func shortName(_ principle: PlacementPrinciple) -> String {
         switch principle {
         case .breathingHeight: return "breathing height"
