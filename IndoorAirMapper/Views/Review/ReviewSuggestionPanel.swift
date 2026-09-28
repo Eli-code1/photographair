@@ -5,6 +5,7 @@ import IndoorAirMapperCore
 /// the room lacked, and the fixed note. Every word comes from `PlacementGuidanceResult`.
 struct ReviewSuggestionPanel: View {
     let model: RoomReviewModel
+    @State private var whyHere: ReviewWhyHereItem?
 
     var body: some View {
         List {
@@ -14,6 +15,9 @@ struct ReviewSuggestionPanel: View {
         }
         .accessibilityIdentifier("review.suggestion.panel")
         .task(id: model.suggestionInput) { await model.computeSuggestions() }
+        .sheet(item: $whyHere) { item in
+            ReviewWhyHereSheet(item: item)
+        }
     }
 
     @ViewBuilder
@@ -64,7 +68,9 @@ struct ReviewSuggestionPanel: View {
         if !result.suggestions.isEmpty {
             Section {
                 ForEach(Array(result.suggestions.enumerated()), id: \.element.id) { index, suggestion in
-                    ReviewSuggestionRow(model: model, suggestion: suggestion, index: index, isSelected: suggestion.id == selectedID)
+                    ReviewSuggestionRow(model: model, suggestion: suggestion, index: index, isSelected: suggestion.id == selectedID) {
+                        whyHere = ReviewWhyHereItem(suggestion: suggestion, note: result.note)
+                    }
                 }
             }
         }
@@ -97,26 +103,34 @@ private struct ReviewSuggestionRow: View {
     let suggestion: PlacementGuidanceSuggestion
     let index: Int
     let isSelected: Bool
+    let showWhyHere: () -> Void
 
     var body: some View {
-        Button {
-            model.selectSuggestion(suggestion.id)
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Label(suggestion.label, systemImage: isSelected ? "checkmark.circle.fill" : "circle.dashed")
-                    .font(.headline)
-                Text(suggestion.sentence)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 8) {
+            // Two buttons in one list row: each needs its own style, or the whole row becomes one button.
+            Button {
+                model.selectSuggestion(suggestion.id)
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(suggestion.label, systemImage: isSelected ? "checkmark.circle.fill" : "circle.dashed")
+                        .font(.headline)
+                    Text(suggestion.sentence)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityIdentifier("review.suggestion.row.\(index)")
+            Button("Why here?", systemImage: "info.circle", action: showWhyHere)
+                .buttonStyle(.borderless)
+                .font(.callout)
+                .accessibilityIdentifier("review.suggestion.why.\(index)")
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier("review.suggestion.row.\(index)")
         .listRowBackground(isSelected ? Color.accentColor.opacity(0.12) : nil)
     }
 }
