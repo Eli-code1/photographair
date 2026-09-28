@@ -96,7 +96,7 @@ enum AnnotationMarkerFactory {
         let radius = footprint * 0.75 + 0.02
         if let mesh = SamplerModelFactory.flatRing(innerRadius: radius - 0.012, outerRadius: radius) {
             let ring = ModelEntity(mesh: mesh, materials: [RenderStyle.unlit(RenderStyle.sampler, opacity: 0.85)])
-            ring.position = SIMD3<Float>(0, baseY + 0.002, 0)
+            ring.position = SIMD3<Float>(0, baseY + RenderStyle.aboveSurfaceMeters, 0)
             highlight.addChild(ring)
         }
         if let facingArrow {
@@ -104,7 +104,7 @@ enum AnnotationMarkerFactory {
         } else if let mesh = SamplerModelFactory.flatWedge(length: 0.12, width: 0.10) {
             let wedge = ModelEntity(mesh: mesh, materials: [RenderStyle.unlit(RenderStyle.sampler, opacity: 0.9)])
             wedge.name = "facingWedge"
-            wedge.position = SIMD3<Float>(0, baseY + 0.003, radius + 0.01)
+            wedge.position = SIMD3<Float>(0, baseY + RenderStyle.aboveSurfaceMeters, radius + 0.01)
             highlight.addChild(wedge)
         }
         let dot = ModelEntity(mesh: .generateSphere(radius: 0.005), materials: [RenderStyle.unlit(RenderStyle.samplerAnchor)])

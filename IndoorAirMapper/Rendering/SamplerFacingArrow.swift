@@ -20,15 +20,15 @@ enum SamplerFacingArrow {
         var length: Float
 
         /// The best suggested spot and every saved sampler: drawn strong.
-        static func strong(_ color: UIColor) -> Style { Style(color: color, opacity: 1, shaftWidth: 0.05, length: 0.5) }
-        static func light(_ color: UIColor) -> Style { Style(color: color, opacity: 0.65, shaftWidth: 0.03, length: 0.4) }
+        /// Big enough to read across a whole room from the review's framed view.
+        static func strong(_ color: UIColor) -> Style { Style(color: color, opacity: 1, shaftWidth: 0.09, length: 0.8) }
+        static func light(_ color: UIColor) -> Style { Style(color: color, opacity: 0.7, shaftWidth: 0.05, length: 0.6) }
     }
 
     private static let headLengthShare: Float = 0.35
     private static let headWidthFactor: Float = 3
     private static let thickness: Float = 0.004
-    /// A little above the surface, so it never flickers into it.
-    private static let lift: Float = 0.006
+    private static let lift = RenderStyle.aboveSurfaceMeters
 
     static func make(start: Float, surfaceY: Float, style: Style) -> Entity {
         let root = Entity()
@@ -44,8 +44,8 @@ enum SamplerFacingArrow {
             head.position = SIMD3(0, surfaceY + lift + thickness / 2, start + shaftLength)
             root.addChild(head)
         }
-        let label = RenderStyle.label(frontWord, textHeight: 0.07, drawsOnTop: true)
-        label.position = SIMD3(0, surfaceY + 0.08, start + style.length + 0.08)
+        let label = RenderStyle.label(frontWord, textHeight: 0.12, drawsOnTop: true)
+        label.position = SIMD3(0, surfaceY + 0.1, start + style.length + 0.12)
         root.addChild(label)
         return root
     }

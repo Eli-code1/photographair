@@ -89,7 +89,7 @@ enum ReviewSuggestionGhosts {
         let size = isBest ? bestRing : otherRing
         if let ring = SamplerModelFactory.flatRing(innerRadius: size.inner, outerRadius: size.outer) {
             let ringEntity = ModelEntity(mesh: ring, materials: [RenderStyle.unlit(color, opacity: isBest || selected ? 0.95 : 0.6)])
-            ringEntity.position = groundPoint - intake + SIMD3<Float>(0, 0.004, 0)
+            ringEntity.position = groundPoint - intake + SIMD3<Float>(0, RenderStyle.aboveSurfaceMeters, 0)
             entity.addChild(ringEntity)
         }
         if suggestion.facingYawRadians != nil {
