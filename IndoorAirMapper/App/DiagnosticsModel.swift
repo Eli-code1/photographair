@@ -1,4 +1,5 @@
 import Foundation
+import IndoorAirMapperCore
 import Observation
 
 /// Live app state for the development diagnostics panel (spec §91). Every field starts at a plain
@@ -14,6 +15,9 @@ final class DiagnosticsModel {
     var meshAnchorCount = 0
     var roomPlanState = DiagnosticsModel.notStarted
     var hvacCandidateCount = 0
+    /// Task 33: the last answer about a vent kept for learning, or why it could not be kept.
+    var lastAnswerStatus = DiagnosticsModel.notStarted
+    var failedAnswerCount = 0
     var currentProjectID: UUID?
     var currentRoomID: UUID?
     var lastSaveStatus = DiagnosticsModel.notStarted
@@ -25,6 +29,12 @@ final class DiagnosticsModel {
 
     /// `what` is a fixed category such as "annotations" or "room", never user-entered text
     /// (spec §90): this panel and its backing state are shown on screen and must never leak a note.
+    /// No user text: only the kind of answer.
+    func recordAnswer(succeeded: Bool, outcome: HVACAnswerOutcome) {
+        lastAnswerStatus = succeeded ? "Kept answer (\(outcome.rawValue))" : "Failed to keep answer (\(outcome.rawValue))"
+        if !succeeded { failedAnswerCount += 1 }
+    }
+
     func recordSave(succeeded: Bool, what: String) {
         lastSaveStatus = succeeded ? "Saved \(what)" : "Failed to save \(what)"
         lastSaveAt = Date()

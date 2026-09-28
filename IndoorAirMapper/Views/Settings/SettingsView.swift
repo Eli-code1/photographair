@@ -58,6 +58,13 @@ struct SettingsView: View {
             Section {
                 Toggle(VentSuggestionText.settingsToggle, isOn: $environment.featureFlags.ventTypeSuggestion)
                     .accessibilityIdentifier("settings.ventTypeSuggestionToggle")
+                // Task 33.
+                NavigationLink {
+                    HVACAnswersView()
+                } label: {
+                    Label(HVACAnswerText.settingsTitle, systemImage: "person.fill.checkmark")
+                }
+                .accessibilityIdentifier("settings.hvacAnswersLink")
             } header: {
                 Text("Vent types")
             } footer: {

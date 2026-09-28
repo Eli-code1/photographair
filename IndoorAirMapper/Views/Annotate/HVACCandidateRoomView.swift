@@ -200,8 +200,19 @@ struct HVACCandidateRoomView: View {
                     Text(row.note.map { "\(row.confidenceText) · \($0)" } ?? row.confidenceText)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    ForEach(row.reasons, id: \.self) { reason in
+                        Text(reason).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
+                if row.rejectedBefore != nil {
+                    Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
+                        Task { await review.bringBack(row) }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(review.savingCandidateID != nil)
+                    .accessibilityIdentifier("hvacRoom.bringBackButton")
+                } else {
                 Button("Confirm") { confirmTarget = HVACCandidateConfirmTarget(row: row, review: review) }
                     .buttonStyle(.borderedProminent)
                     .disabled(review.confirmIsBlocked || review.savingCandidateID != nil)
@@ -215,6 +226,7 @@ struct HVACCandidateRoomView: View {
                 .buttonStyle(.bordered)
                 .disabled(review.savingCandidateID != nil)
                 .accessibilityIdentifier("hvacRoom.rejectButton")
+                }
             } else {
                 Text("Tap a numbered outline to choose a candidate.")
                     .foregroundStyle(.secondary)

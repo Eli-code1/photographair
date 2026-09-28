@@ -196,9 +196,12 @@ final class HVACDetectionPipeline {
             let existing = await HVACThumbnailWriter.existingThumbnails(among: document.thumbnails.map(\.candidateID), store: store, projectID: room.projectID, roomID: room.roomID)
             saved = document.keepingThumbnails(withFiles: existing)
         }
+        // Task 33: only rejections of this scan are compared. After a rescan with a new
+        // coordinate frame the old positions mean other places in the room.
+        let scanCompletedAt = (try? await store.loadRoom(projectID: room.projectID, roomID: room.roomID))?.scanCompletedAt
         guard generation == runGeneration else { return false }
         let tracker = HVACCandidateTracker(
-            rejected: annotations.rejectedHVACCandidates,
+            rejected: annotations.rejectedHVACCandidates.filter { $0.isComparable(withScanCompletedAt: scanCompletedAt) },
             suppressedCenters: annotations.hvac.map(\.transform.position)
         )
         memory[room.roomID] = RoomMemory(tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [])

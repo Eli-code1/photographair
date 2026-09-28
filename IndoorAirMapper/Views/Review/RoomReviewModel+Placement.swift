@@ -206,7 +206,7 @@ extension RoomReviewModel {
 
     func saveNewHVAC(direction: VentDirectionStoredValues, notes: String) async -> Bool {
         guard case .hvac(let type) = placementSession?.goal else { return false }
-        return await saveNew(affectsAirflow: true) { placement, transform in
+        let saved = await saveNew(affectsAirflow: true) { placement, transform in
             let hvac = try await self.editor.addManualHVAC(
                 type: type,
                 transform: transform,
@@ -223,6 +223,10 @@ extension RoomReviewModel {
             )
             return .hvac(hvac.id)
         }
+        if saved, case .hvac(let id)? = selection, let vent = annotations.hvac.first(where: { $0.id == id }) {
+            await onVentAddedByHand?(vent)
+        }
+        return saved
     }
 
     func saveNewReferencePoint(label: String) async -> Bool {

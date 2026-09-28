@@ -52,6 +52,10 @@ enum ReviewAirflowStatus: Equatable {
     /// Task 30: door and window states. See RoomReviewModel+Openings.swift.
     let openingsState: ReviewOpeningsState
 
+    /// Task 33: called with a vent the user placed by hand, to keep it as an answer the detection
+    /// learns from. Set by the screen; nil in tests.
+    @ObservationIgnored var onVentAddedByHand: (@MainActor (HVACAnnotation) async -> Void)?
+
     init(projectID: UUID, roomID: UUID, store: any ProjectStoring, estimator: any AirflowEstimating, flags: FeatureFlags) {
         self.projectID = projectID
         self.roomID = roomID
