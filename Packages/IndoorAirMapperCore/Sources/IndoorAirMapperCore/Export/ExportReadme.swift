@@ -71,6 +71,15 @@ enum ExportReadme {
                                   skippedRooms with the reason.
             project.json          Project name, site, investigator, date, notes, and the list of
                                   rooms.
+            hvac-answers.json     The user's answers about vents in the rooms of this project: each
+                                  candidate confirmed or rejected, and each vent added by hand, with
+                                  the date, the room, the type given, and what the app knew about the
+                                  thing (surface, height above the floor, size, grille pattern,
+                                  number of sightings, position spread, plane fit). For a vent added
+                                  by hand it says why the app had not offered it, or that the app
+                                  never saw it. The app learns from these answers on the iPad only.
+                                  countsFrom is the date from which it does ("Forget what was
+                                  learned" sets it). Scores themselves are never exported.
             rooms/<room>/         One folder per room, named from the room name (for example
                                   room-214).
               room.json           Room details entered by the user: number, building, floor,

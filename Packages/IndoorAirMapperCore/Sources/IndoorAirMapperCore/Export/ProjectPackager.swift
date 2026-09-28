@@ -57,6 +57,8 @@ struct ProjectPackager: Sendable {
         }
 
         try write(try encode(ExportProjectDocument(project, rooms: references), file: "project.json"), to: directory.appendingPathComponent("project.json"))
+        let answers = await ExportHVACAnswersDocument.make(store: store, projectID: project.id)
+        try write(try encode(answers, file: ExportHVACAnswersDocument.fileName), to: directory.appendingPathComponent(ExportHVACAnswersDocument.fileName))
         try write(Data(ExportReadme.text(projectName: project.name, appVersion: appVersion, exportedAt: exportedAt).utf8), to: directory.appendingPathComponent("README.txt"))
         let manifest = ExportManifest(
             schemaVersion: SchemaVersion.current,

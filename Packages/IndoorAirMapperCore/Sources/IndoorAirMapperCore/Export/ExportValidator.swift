@@ -86,6 +86,8 @@ struct ArchiveChecks {
         let project = data("project.json").flatMap { try? JSONCoding.decoder().decode(ExportProjectDocument.self, from: $0) }
         record("project.json parses", project != nil, "project.json failed validation.")
         record("README.txt exists", data("README.txt") != nil, "README.txt is missing.")
+        let answers = data(ExportHVACAnswersDocument.fileName).flatMap { try? JSONCoding.decoder().decode(ExportHVACAnswersDocument.self, from: $0) }
+        record("hvac-answers.json parses", answers != nil, "hvac-answers.json failed validation.")
 
         let expected = expectation.rooms.map(\.folderName).sorted()
         let manifestFolders = manifest?.rooms.map { $0.folder.split(separator: "/").last.map(String.init) ?? "" }.sorted()
