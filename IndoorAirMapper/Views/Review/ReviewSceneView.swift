@@ -82,7 +82,7 @@ struct ReviewSceneView: View {
                 #if DEBUG
                 let start = Date()
                 #endif
-                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate, furniture: model.furnitureModels)
+                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate, furniture: model.furnitureModels, openings: model.openings)
                 #if DEBUG
                 // Read from the owner's iPad to decide whether scene building must move further off the main actor.
                 let milliseconds = Int(Date().timeIntervalSince(start) * 1000)
@@ -162,6 +162,11 @@ struct ReviewSceneView: View {
         let ray = model.ray(throughNormalized: normalized)
         let hits = scene.raycast(origin: ray.origin, direction: ray.direction, length: 200, query: .nearest, mask: .all, relativeTo: nil)
         var current: Entity? = hits.first?.entity
+        // Task 30: a door or window is named "surface-<uuid>" and opens its own inspector.
+        if let hit = current, let surfaceID = OpeningRenderer.surfaceID(of: hit) {
+            model.selectOpening(surfaceID)
+            return
+        }
         while let candidate = current {
             if let id = UUID(uuidString: candidate.name) {
                 model.select(annotationID: id)

@@ -157,7 +157,7 @@ struct HVACCandidateRoomView: View {
     private func rebuild(into holder: Entity) {
         holder.children.removeAll()
         // Airflow is left out: this view is about where the candidates are.
-        let room = RoomSceneBuilder.build(geometry: model.review.geometry, annotations: model.review.annotations, airflow: nil)
+        let room = RoomSceneBuilder.build(geometry: model.review.geometry, annotations: model.review.annotations, airflow: nil, openings: model.review.openings)
         holder.addChild(room)
         let candidates = Entity()
         candidates.name = "hvacCandidates"

@@ -120,6 +120,8 @@ enum ExportReadme {
             between samplers and vents can be used. Distances to walls and doors, and everything
             shown on top of the room model, should not be trusted for that room.
 
+            \(OpeningStateExport.readmeSection)
+
             AIRFLOW
 
             Airflow content is a qualitative estimate from a simple software model

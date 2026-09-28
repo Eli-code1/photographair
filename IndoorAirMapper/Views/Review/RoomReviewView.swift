@@ -138,6 +138,8 @@ private struct ReviewContent: View {
     private var sidePanel: some View {
         if model.suggestionState != nil {
             ReviewSuggestionPanel(model: model)
+        } else if let opening = model.selectedOpening {
+            OpeningInspectorView(model: model, item: opening)
         } else if model.selection != nil {
             ReviewInspectorView(model: model)
         } else {

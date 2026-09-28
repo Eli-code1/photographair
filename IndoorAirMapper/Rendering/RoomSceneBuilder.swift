@@ -14,11 +14,18 @@ enum RoomSceneBuilder {
 
     private static let surfaceThickness: Float = 0.02
     /// Doors and windows are drawn a little thicker than walls so they show through the wall they sit in.
-    private static let insetThickness: Float = 0.05
+    static let insetThickness: Float = 0.05
 
     /// `furniture` holds designs computed ahead of time (off the main actor) by object ID; an object
-    /// missing from it is designed here.
-    static func build(geometry: RoomGeometry?, annotations: RoomAnnotations, airflow: AirflowEstimate?, furniture: [UUID: FurnitureModel] = [:]) -> Entity {
+    /// missing from it is designed here. `openings` (Task 30) gives each door and window its
+    /// current state. Without it they are drawn as the scan left them.
+    static func build(
+        geometry: RoomGeometry?,
+        annotations: RoomAnnotations,
+        airflow: AirflowEstimate?,
+        furniture: [UUID: FurnitureModel] = [:],
+        openings: RoomOpenings = .empty
+    ) -> Entity {
         let root = Entity()
         root.name = rootName
         var categories: [String: Entity] = [:]
@@ -31,7 +38,7 @@ enum RoomSceneBuilder {
 
         if let geometry {
             for surface in geometry.surfaces {
-                guard let entity = surfaceEntity(surface) else { continue }
+                guard let entity = surfaceEntity(surface, openings: openings) else { continue }
                 categories[categoryName(for: surface.kind)]?.addChild(entity)
             }
             for object in geometry.objects {
@@ -74,7 +81,7 @@ enum RoomSceneBuilder {
 
     /// A thin box in the surface's local XY plane, placed with its full stored transform. Nil for a
     /// zero-size or non-finite rectangle, which has nothing to draw.
-    private static func surfaceEntity(_ surface: RoomSurface) -> Entity? {
+    private static func surfaceEntity(_ surface: RoomSurface, openings: RoomOpenings) -> Entity? {
         let width = surface.dimensions.x
         let height = surface.dimensions.y
         guard width.isFinite, height.isFinite, width > 0.001, height > 0.001 else { return nil }
@@ -88,13 +95,7 @@ enum RoomSceneBuilder {
             }
         }()
         if surface.kind == .door || surface.kind == .window {
-            let entity = Entity()
-            entity.name = "surface-\(surface.id.uuidString)"
-            entity.transform = Transform(matrix: surface.transform.simdMatrix)
-            for part in FurnitureDesigner.openingParts(kind: surface.kind, width: width, height: height, depth: depth) {
-                if let child = FurnitureRenderer.entity(for: part) { entity.addChild(child) }
-            }
-            return entity
+            return OpeningRenderer.entity(for: surface, openings: openings, depth: depth)
         }
         let entity = ModelEntity(mesh: .generateBox(width: width, height: height, depth: depth), materials: [RenderStyle.lit(color, opacity: opacity)])
         entity.name = "surface-\(surface.id.uuidString)"

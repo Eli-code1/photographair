@@ -29,6 +29,8 @@ struct RoomDetailView: View {
     @State private var scanState: (status: ScanStatus, source: GeometrySource?) = (.notScanned, nil)
     /// IDs that more than one sampler of this room shares (older rooms may have them).
     @State private var duplicateSamplerLines: [String] = []
+    /// Task 30: bumped after a changed answer was logged, so the Changes list reloads.
+    @State private var changesRevision = 0
 
     var body: some View {
         Form {
@@ -36,6 +38,9 @@ struct RoomDetailView: View {
             // `Binding($values)` force unwraps on every read; `Binding.pending` never traps.
             if let current = values {
                 RoomMetadataFields(values: Binding.pending($values, current: current))
+            }
+            RoomChangesSection(projectID: projectID, roomID: roomID, revision: changesRevision) { target, value in
+                values?.apply(roomWideValue: value, for: target)
             }
         }
         .navigationTitle(values?.name ?? "")
@@ -206,6 +211,9 @@ struct RoomDetailView: View {
             guard let updated = RoomMetadataForm.updatedRoom(latest, with: values, now: Date()), updated != latest else { return }
             try await store.saveRoom(updated)
             environment.diagnostics.recordSave(succeeded: true, what: "room")
+            if await RoomChangesRecorder.recordRoomWideChanges(store: store, projectID: projectID, previous: latest, updated: updated) {
+                changesRevision += 1
+            }
         } catch {
             AppLog.persistence.error("Room metadata save failed: \(error.localizedDescription, privacy: .public)")
             errorMessage = error.localizedDescription

@@ -31,6 +31,8 @@ final class HVACCandidateReviewModel {
     private(set) var annotations: RoomAnnotations
     /// Bumped whenever the list changes, so a 3D view rebuilds its candidate markers.
     private(set) var revision = 0
+    /// Task 30: doors and windows drawn in their current state.
+    private(set) var openings = RoomOpenings.empty
 
     // MARK: - Task 19 additions (vent type suggestion)
     /// What the confirm sheet shows for one candidate. Kept here, outside the sheet's content, so
@@ -92,6 +94,7 @@ final class HVACCandidateReviewModel {
             geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
             let alignment = await loadAlignment()
             spatialContext = geometry?.spatialContext ?? RoomSpatialContext()
+            openings = await RoomOpeningsLoader.load(store: store, projectID: projectID, roomID: roomID, geometry: geometry, annotations: annotations)
             list = HVACCandidateListBuilder.build(candidates: candidates, context: spatialContext, annotations: annotations, numbering: &numbering)
             revision += 1
             await loadPictures()
