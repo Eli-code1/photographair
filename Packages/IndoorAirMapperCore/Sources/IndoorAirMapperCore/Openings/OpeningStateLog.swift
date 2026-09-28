@@ -205,27 +205,6 @@ public struct OpeningStateLog: Codable, Equatable, Sendable {
         effectiveEntries(for: target).last
     }
 
-    /// The last effective entry of any of `targets`, for a door whose earlier scan had another id.
-    public func currentEntry(forAny targets: [OpeningLogTarget]) -> OpeningStateLogEntry? {
-        targets.compactMap { target in effectiveEntries(for: target).last.map { (target, $0) } }
-            .max { a, b in
-                (a.1.occurredAt, entries.firstIndex(of: a.1) ?? 0) < (b.1.occurredAt, entries.firstIndex(of: b.1) ?? 0)
-            }?.1
-    }
-
-    /// Surface ids with entries that are not in `geometry`: doors and windows of an earlier scan.
-    /// Each with the kind and the last name it was recorded under.
-    public func goneSurfaces(notIn surfaceIDs: Set<UUID>) -> [(id: UUID, kind: SurfaceKind?, name: String)] {
-        var seen: [UUID: (kind: SurfaceKind?, name: String)] = [:]
-        var order: [UUID] = []
-        for entry in entries {
-            guard let id = entry.target.surfaceID, !surfaceIDs.contains(id) else { continue }
-            if seen[id] == nil { order.append(id) }
-            seen[id] = (entry.surfaceKind, entry.targetName)
-        }
-        return order.compactMap { id in seen[id].map { (id, $0.kind, $0.name) } }
-    }
-
     /// The last effective entry for `target` that happened at or before `date`, for the old value of a change added afterwards.
     public func entry(for target: OpeningLogTarget, before date: Date) -> OpeningStateLogEntry? {
         effectiveEntries(for: target).last { $0.occurredAt <= date }
