@@ -70,7 +70,8 @@ enum ExportReadme {
 
             In the CSV files room_id is the room folder name. The room's permanent ID is in
             room.json and manifest.json. CSV files follow RFC 4180 and are UTF-8. A text field that
-            starts with =, +, -, or @ is prefixed with ' so spreadsheet apps do not run it as a formula.
+            starts with =, +, -, @, a tab, or a carriage return is prefixed with ' so spreadsheet
+            apps do not run it as a formula.
 
             AIRFLOW
 
@@ -96,6 +97,10 @@ enum ExportReadme {
               visionRectangle      Suggested by automatic rectangle detection in the camera image.
               manual               Added by the user.
               notApplicable        Detection does not apply.
+                                   An HVAC feature also has a detectionMethod of its own. It is
+                                   the detection_method column of hvac.csv, with other values:
+                                   visionAutomatic (found by the app in the camera image) or
+                                   manual (added by the user).
             detectionConfidence    For HVAC features found automatically: low, medium, or high. This
                                    is a heuristic level from rectangle detection in the camera image
                                    plus room context (height, surface, size, stability).
