@@ -52,6 +52,16 @@ public enum OpeningDrawing {
             }
         }()
         let radians = degrees * .pi / 180
+        if !isWindow, hinge > 0 {
+            // `openingParts` puts the handle near local +X, the free edge of a door hinged at -X.
+            // A door hinged at +X has its handle mirrored to the -X edge.
+            parts = parts.map { part in
+                guard part.name == "handle" else { return part }
+                var mirrored = part
+                mirrored.position.x = -part.position.x
+                return mirrored
+            }
+        }
         if degrees > 0 {
             if isWindow {
                 parts = tiltPane(parts, bottomY: -height / 2 + frameWidth(width: width, height: height), radians: swing * radians)
