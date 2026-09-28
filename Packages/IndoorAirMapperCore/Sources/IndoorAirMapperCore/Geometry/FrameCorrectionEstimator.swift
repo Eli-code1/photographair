@@ -11,6 +11,14 @@ public enum FrameCorrectionConstants {
     /// The normals of a sample and of its wall may differ by the largest turn and this much.
     public static let normalSlackDegrees: Float = 5
     public static let minimumMatchedWallSamples = 40
+    /// The height is corrected only from the floor itself: the lowest group of level samples
+    /// in view, and at least this many of them. Level samples above a lower group are tops of
+    /// furniture.
+    public static let minimumFloorSamples = 20
+    /// A larger change of the height is not made. ARKit keeps gravity and the height well, so
+    /// a floor that seems to lie a table's height off is far more likely a table. A wrong
+    /// height that gets confirmed is worse than no correction.
+    public static let largestHeightShiftMeters: Float = 0.2
     /// After the correction a sample must lie this close to its wall.
     public static let residualLimitMeters: Float = 0.05
     /// So many of the matched samples must, of all together and of every direction of walls.
@@ -67,6 +75,18 @@ public enum FrameCorrectionEstimate: Equatable, Sendable {
     /// What the camera sees lies on the room model already.
     case notNeeded
     case cannotTell(Reason)
+
+    /// What the user can do about it, nil when looking around is all.
+    public var request: WorldFrameTexts.Request? {
+        switch self {
+        case .cannotTell(.floorNotSeen), .cannotTell(.noFloorInModel):
+            return .forTheFloor
+        case .cannotTell(.wallsOfOneDirectionOnly), .cannotTell(.tooLittleOfTheRoomSeen), .cannotTell(.tooFewWallSamples):
+            return .toLookAround
+        case .correction, .notNeeded, .cannotTell:
+            return nil
+        }
+    }
 
     public enum Reason: String, Equatable, Sendable, Error {
         case tooFewWallSamples
@@ -309,12 +329,17 @@ public enum FrameCorrectionEstimator {
         let planes = RoomModelPlanes.planes(of: geometry)
         guard planes.contains(where: { !$0.isFurniture }) else { return .cannotTell(.noWallsInModel) }
         guard let modelFloor = RoomModelPlanes.floorHeight(of: geometry) else { return .cannotTell(.noFloorInModel) }
+        // The height comes from the floor itself, or it is not corrected at all.
         let floorHeights = ScanAlignmentCheck.floorHeights(of: samples.filter { $0.isOnUpFacingSurface == true })
-        guard floorHeights.count >= ScanAlignmentConstants.minimumFloorSampleCount else {
+        guard floorHeights.count >= FrameCorrectionConstants.minimumFloorSamples else {
             return .cannotTell(.floorNotSeen)
         }
         let lift = modelFloor - floorHeights[floorHeights.count / 2]
-        guard abs(lift) <= FrameCorrectionConstants.searchDistanceMeters else { return .cannotTell(.tooFarOff) }
+        guard abs(lift) <= FrameCorrectionConstants.largestHeightShiftMeters else {
+            // What was taken for the floor is a table or a seat, or the frame is off by more
+            // than is plausible. Either way the floor has to be looked at.
+            return .cannotTell(.floorNotSeen)
+        }
 
         var pose = Pose()
         for _ in 0..<FrameCorrectionConstants.iterations {
