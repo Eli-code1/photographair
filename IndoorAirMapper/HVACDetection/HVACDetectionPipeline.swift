@@ -72,9 +72,12 @@ final class HVACDetectionPipeline {
     /// Thumbnails of the current room's tracked candidates, one each, always kept (Task 18). Small
     /// encoded JPEGs only: the frame and its pixel buffer are released as before (spec §150).
     @ObservationIgnored var thumbnails = HVACCandidateCropCache<HVACCandidateThumbnail>()
-    /// Vision confidence of the thumbnail last written to disk per candidate, so an unchanged
-    /// thumbnail is not written again with every list save.
-    @ObservationIgnored var writtenThumbnailQuality: [UUID: Float] = [:]
+    /// Which thumbnails are really on disk. A thumbnail counts as written only after its write
+    /// succeeded, so a failed write is tried again with the next save.
+    @ObservationIgnored var thumbnailLedger = HVACThumbnailLedger()
+    /// The info of the thumbnail that is on disk per candidate: it can differ from the cached
+    /// thumbnail when a better one arrived and is not written yet.
+    @ObservationIgnored var writtenThumbnailInfos: [UUID: HVACCandidateThumbnailInfo] = [:]
     @ObservationIgnored var saveSchedule = HVACCandidateSaveSchedule()
     @ObservationIgnored var saveTask: Task<Void, Never>?
     @ObservationIgnored private var timerTask: Task<Void, Never>?
@@ -136,7 +139,8 @@ final class HVACDetectionPipeline {
         if currentRoom?.roomID != room.roomID || isNewScan {
             crops.removeAll()
             thumbnails.removeAll()
-            writtenThumbnailQuality = [:]
+            thumbnailLedger.removeAll()
+            writtenThumbnailInfos = [:]
         }
         currentRoom = room
         lastError = nil
@@ -186,7 +190,12 @@ final class HVACDetectionPipeline {
             lastError = HVACCandidateText.detectionPausedMessage
             return false
         }
-        let saved = carryFileCandidates ? (try? await loadSavedDocument(of: room)) ?? nil : nil
+        var saved = carryFileCandidates ? (try? await loadSavedDocument(of: room)) ?? nil : nil
+        if let document = saved {
+            // A list may name pictures whose files are gone; those are left out.
+            let existing = await HVACThumbnailWriter.existingThumbnails(among: document.thumbnails.map(\.candidateID), store: store, projectID: room.projectID, roomID: room.roomID)
+            saved = document.keepingThumbnails(withFiles: existing)
+        }
         guard generation == runGeneration else { return false }
         let tracker = HVACCandidateTracker(
             rejected: annotations.rejectedHVACCandidates,
