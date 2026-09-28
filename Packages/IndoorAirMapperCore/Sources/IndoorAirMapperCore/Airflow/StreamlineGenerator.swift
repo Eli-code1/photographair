@@ -1,7 +1,8 @@
+import Foundation
 import simd
 
 /// Readable estimated pathways (spec §66): one per supply throw at the Less detail level, a bundle per supply
-/// at Normal and More.
+/// at Normal, and at More also pathways traced into each return and exhaust.
 ///
 /// Each streamline follows the unit field direction in fixed steps, so point spacing says nothing about how fast
 /// air moves. It is a path, never a speed.
@@ -10,7 +11,7 @@ public enum StreamlineGenerator {
     public static func streamlines(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> [AirflowStreamline] {
         let field = estimator.field(for: input)
         guard let space = field.space else { return [] }
-        let lines: [AirflowStreamline]
+        var lines: [AirflowStreamline]
         switch input.settings.detail {
         case .less:
             let seedArrows = input.hvac.flatMap(AirflowVents.arrows).filter { $0.kind == .supplyDischarge }
@@ -22,6 +23,9 @@ public enum StreamlineGenerator {
             lines = input.hvac.flatMap(AirflowPathwaySeeds.supplySeeds).compactMap {
                 trace(from: $0, followsSeedDirection: true, field: field, space: space)
             }
+        }
+        if input.settings.detail == .more {
+            lines += input.hvac.flatMap { intakeLines(into: $0, field: field, space: space) }
         }
         return AirflowPathwaySeeds.thinnedEvenly(lines, toAtMost: AirflowConstants.maximumPathwaysPerRoom)
     }
@@ -41,21 +45,47 @@ public enum StreamlineGenerator {
             AppLog.airflow.debug("Skipped a streamline whose seed is not in usable room space")
             return nil
         }
+        return follow(from: seed, hvacID: seedValue.hvacID, kind: .supplyDischarge, throwDirection: followsSeedDirection ? seedValue.direction : nil, field: field, space: space)
+    }
 
+    /// Pathways from a ring around a return or exhaust, forward through the field. Only those the field actually
+    /// delivers to this vent are kept: a pathway that ends anywhere else is dropped, never bent to reach it.
+    private static func intakeLines(into vent: HVACAnnotation, field: AirflowField, space: AirflowSpace) -> [AirflowStreamline] {
+        let kind: AirflowArrowKind = vent.type == .exhaust ? .exhaustIntake : .returnIntake
+        let position = vent.transform.position
+        return AirflowPathwaySeeds.intakeSeeds(for: vent).compactMap { seed in
+            guard space.isUsable(seed) else { return nil }
+            let line = follow(from: seed, hvacID: vent.id, kind: kind, throwDirection: nil, field: field, space: space)
+            guard line.termination == .reachedSink,
+                  let last = line.points.last,
+                  simd_distance(last.simd, position) <= AirflowConstants.sinkClampDistanceMeters
+            else { return nil }
+            return line
+        }
+    }
+
+    private static func follow(
+        from seed: SIMD3<Float>,
+        hvacID: UUID,
+        kind: AirflowArrowKind,
+        throwDirection: SIMD3<Float>?,
+        field: AirflowField,
+        space: AirflowSpace
+    ) -> AirflowStreamline {
         var points = [seed]
         var current = seed
         var travelled: Float = 0
         func finish(_ termination: StreamlineTermination) -> AirflowStreamline {
-            AirflowStreamline(sourceHVACID: seedValue.hvacID, points: points.map(CodableVector3.init), termination: termination)
+            AirflowStreamline(sourceHVACID: hvacID, points: points.map(CodableVector3.init), termination: termination, kind: kind)
         }
 
         while true {
             if field.isNearSink(current) { return finish(.reachedSink) }
             if points.count >= maximumPointCount { return finish(.maximumLength) }
             guard var direction = field.direction(at: current) else { return finish(.stagnated) }
-            if followsSeedDirection, travelled < AirflowConstants.throwBlendLengthMeters {
+            if let throwDirection, travelled < AirflowConstants.throwBlendLengthMeters {
                 let own = 1 - travelled / AirflowConstants.throwBlendLengthMeters
-                direction = AirflowVents.unit(own * seedValue.direction + (1 - own) * direction) ?? direction
+                direction = AirflowVents.unit(own * throwDirection + (1 - own) * direction) ?? direction
             }
             travelled += AirflowConstants.streamlineStepMeters
             let next = current + direction * AirflowConstants.streamlineStepMeters

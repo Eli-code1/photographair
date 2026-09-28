@@ -45,6 +45,20 @@ enum AirflowPathwaySeeds {
         }
     }
 
+    /// Start points of the pathways traced into one return or exhaust: a ring around it on the room side,
+    /// as many as its size gives. Empty for anything that is not a return or exhaust.
+    static func intakeSeeds(for vent: HVACAnnotation) -> [SIMD3<Float>] {
+        guard AirflowVents.isSink(vent) else { return [] }
+        let face = Face(vent)
+        let count = pathwayCount(for: vent)
+        let polar = AirflowConstants.intakeSeedPolarAngleDegrees * .pi / 180
+        return (0..<count).map { index in
+            let azimuth = 2 * Float.pi * Float(index) / Float(count)
+            let sideways = cos(azimuth) * face.axes.0 + sin(azimuth) * face.axes.1
+            return face.center + AirflowConstants.intakeSeedRadiusMeters * (cos(polar) * face.normal + sin(polar) * sideways)
+        }
+    }
+
     /// At most `limit` items, picked at even spacing through the list. The list is grouped by vent, so every
     /// bundle keeps about the same share of its pathways.
     static func thinnedEvenly<Item>(_ items: [Item], toAtMost limit: Int) -> [Item] {

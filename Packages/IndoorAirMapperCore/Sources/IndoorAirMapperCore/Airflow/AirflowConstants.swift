@@ -48,6 +48,10 @@ public enum AirflowConstants {
     /// Over this distance a bundle pathway turns from its own seed direction to the field direction. Without it
     /// every pathway of a bundle would follow the same field and draw as parallel copies.
     public static let throwBlendLengthMeters: Float = 1.0
+    /// Pathways into a return or exhaust start on a ring this far from it, on the room side.
+    public static let intakeSeedRadiusMeters: Float = 1.5
+    /// The ring lies this far off the vent's into-room direction, so it surrounds the vent instead of lying flat on its surface.
+    public static let intakeSeedPolarAngleDegrees: Float = 60
 }
 
 extension AirflowConstants {

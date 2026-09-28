@@ -77,14 +77,19 @@ public enum StreamlineTermination: String, Codable, Sendable {
 }
 
 public struct AirflowStreamline: Codable, Hashable, Sendable {
+    /// The vent the pathway belongs to: the supply it leaves, or the return or exhaust it is traced into.
     public var sourceHVACID: UUID
     public var points: [CodableVector3]
     public var termination: StreamlineTermination
+    /// Whether the pathway leaves a supply or runs into a return or exhaust. Optional in airflow.json:
+    /// files written before it existed have only supply pathways.
+    public var kind: AirflowArrowKind?
 
-    public init(sourceHVACID: UUID, points: [CodableVector3], termination: StreamlineTermination) {
+    public init(sourceHVACID: UUID, points: [CodableVector3], termination: StreamlineTermination, kind: AirflowArrowKind? = nil) {
         self.sourceHVACID = sourceHVACID
         self.points = points
         self.termination = termination
+        self.kind = kind
     }
 }
 

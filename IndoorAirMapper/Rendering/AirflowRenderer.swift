@@ -24,6 +24,10 @@ enum AirflowRenderer {
     private static let pathwayHeadSpacingMeters: Float = 0.6
     /// A pathway fades toward its end in these steps, one material each.
     private static let fadeOpacities: [Float] = [1, 0.75, 0.5, 0.3]
+    /// Pathways into returns and exhausts take a light tint of their vent's color family, so the kind of
+    /// pathway reads at a glance while it is still never mistaken for the vent marker itself (spec §57).
+    private static let returnPathway = UIColor(red: 1.00, green: 0.55, blue: 0.45, alpha: 1)
+    private static let exhaustPathway = UIColor(red: 0.80, green: 0.62, blue: 1.00, alpha: 1)
 
     static func entities(for estimate: AirflowEstimate) -> [Entity] {
         var entities: [Entity] = []
@@ -41,10 +45,16 @@ enum AirflowRenderer {
             entities.append(entity)
         }
 
-        let pathwayMaterials = fadingMaterials(RenderStyle.airflow)
+        let materials: [AirflowArrowKind: [any RealityKit.Material]] = [
+            .supplyDischarge: fadingMaterials(RenderStyle.airflow),
+            .returnIntake: fadingMaterials(returnPathway),
+            .exhaustIntake: fadingMaterials(exhaustPathway),
+        ]
         for streamline in estimate.streamlines {
             let points = sampled(streamline.points.map(\.simd))
-            guard points.count >= 2, let entity = pathwayEntity(points, materials: pathwayMaterials) else { continue }
+            // Files written before pathways had a kind hold only supply pathways.
+            let kind = streamline.kind ?? .supplyDischarge
+            guard points.count >= 2, let entity = pathwayEntity(points, materials: materials[kind] ?? []) else { continue }
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)
         }
