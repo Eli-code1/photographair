@@ -55,8 +55,16 @@ enum RoomGeometryConverter {
             category: category,
             transform: placement.transform,
             dimensions: placement.dimensions,
-            confidence: confidence(of: captured.confidence)
+            confidence: confidence(of: captured.confidence),
+            attributes: attributes(of: captured)
         )
+    }
+
+    /// "TypeName.caseName", for example "ChairLegType.star", so the review can pick a design
+    /// variant. Nil when RoomPlan reports none.
+    private static func attributes(of captured: CapturedRoom.Object) -> [String]? {
+        let names = captured.attributes.map { "\(String(describing: type(of: $0))).\(String(describing: $0))" }
+        return names.isEmpty ? nil : names
     }
 
     private static func placement(
