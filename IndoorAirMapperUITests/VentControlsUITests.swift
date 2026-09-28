@@ -52,6 +52,22 @@ final class VentControlsUITests: XCTestCase {
         element(identifier, in: app).label
     }
 
+    /// Every wall label of the dial is clear of every position of the dial.
+    private func assertDialLabelsClearOfPositions(prefix: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let dots = ["Top", "Top right", "Right", "Bottom right", "Bottom", "Bottom left", "Left", "Top left"]
+            .map { element("\(prefix).dial.\($0)", in: app).frame }
+        var labels = 0
+        for index in 0..<4 {
+            let label = element("\(prefix).dial.label.\(index)", in: app)
+            guard label.exists else { continue }
+            labels += 1
+            for dot in dots {
+                XCTAssertFalse(label.frame.intersects(dot), "label \(label.label) \(label.frame) covers a position \(dot)", file: file, line: line)
+            }
+        }
+        XCTAssertGreaterThan(labels, 0, "the dial shows the room's walls", file: file, line: line)
+    }
+
     private func capture(_ name: String) {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
@@ -139,6 +155,7 @@ final class VentControlsUITests: XCTestCase {
         let left = reveal("review.place.hvac.dial.Left", in: app)
         left.tap()
         XCTAssertTrue(left.isSelected)
+        assertDialLabelsClearOfPositions(prefix: "review.place.hvac", in: app)
         capture("t29b-02-place-here-one-side")
         save.tap()
         XCTAssertFalse(save.waitForExistence(timeout: 3), "the form closes after saving")
@@ -151,5 +168,34 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertEqual(label("review.edit.direction.current", in: app), "To one side")
         XCTAssertTrue(reveal("review.edit.dial.Left", in: app).isSelected)
         capture("t29b-03-placed-vent-reopened")
+    }
+
+    /// Round 2: at the largest text size the labels still sit outside the walls, clear of the positions.
+    func testDialLabelsStayClearAtTheLargestTextSize() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        openReview(in: app)
+        element("review.add", in: app).tap()
+        let hvac = element("review.add.hvac", in: app)
+        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        hvac.tap()
+        let supply = app.buttons["Supply"]
+        XCTAssertTrue(supply.waitForExistence(timeout: 5))
+        supply.tap()
+        element("review.debug.lookUpFromInside", in: app).tap()
+        let probe = element("review.probe.ceiling", in: app)
+        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let confirm = element("review.place.confirm", in: app)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(element("review.place.hvac.save", in: app).waitForExistence(timeout: 5))
+        reveal("review.place.hvac.direction.toTwoSides", in: app).tap()
+        _ = reveal("review.place.hvac.dial.Top", in: app)
+        _ = reveal("review.place.hvac.dial.Bottom", in: app)
+        assertDialLabelsClearOfPositions(prefix: "review.place.hvac", in: app)
+        capture("t29c-01-dial-largest-text")
     }
 }

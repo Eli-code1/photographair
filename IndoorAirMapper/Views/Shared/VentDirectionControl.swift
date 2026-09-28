@@ -42,7 +42,6 @@ struct VentDirectionControl: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 VentSideDial(selected: form.side, landmarks: landmarks, identifierPrefix: identifierPrefix) { form.pickSide($0) }
-                    .frame(width: 240, height: 240)
             }
             .frame(maxWidth: .infinity)
         }
@@ -64,105 +63,6 @@ struct VentDirectionControl: View {
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("\(identifierPrefix).direction.\(choice.rawValue)")
-    }
-}
-
-/// A round dial with eight positions, drawn from above (ceiling and floor) or facing the wall.
-/// The nearest walls are drawn as lines at the rim with their labels. Drag the pointer or tap a
-/// position.
-private struct VentSideDial: View {
-    let selected: VentDialPosition?
-    let landmarks: [VentDialLandmark]
-    let identifierPrefix: String
-    let pick: (VentDialPosition) -> Void
-
-    var body: some View {
-        GeometryReader { proxy in
-            let size = min(proxy.size.width, proxy.size.height)
-            let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
-            let radius = size / 2 * 0.62
-            ZStack {
-                Circle()
-                    .stroke(Color.secondary.opacity(0.5), lineWidth: 1.5)
-                    .frame(width: radius * 2, height: radius * 2)
-                    .position(center)
-                ForEach(Array(landmarks.enumerated()), id: \.offset) { _, landmark in
-                    wall(landmark, center: center, radius: radius)
-                }
-                if let selected {
-                    pointer(to: selected, center: center, radius: radius)
-                }
-                RoundedRectangle(cornerRadius: 2)
-                    .stroke(Color.primary, lineWidth: 2)
-                    .frame(width: 18, height: 18)
-                    .position(center)
-                ForEach(VentDialPosition.allCases, id: \.self) { position in
-                    positionButton(position, center: center, radius: radius)
-                }
-            }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 8).onChanged { value in
-                    // Screen y grows downward; the dial's y grows toward the top.
-                    let point = SIMD2<Float>(Float(value.location.x - center.x), Float(center.y - value.location.y))
-                    if let position = VentDialPosition.nearest(to: point), position != selected { pick(position) }
-                }
-            )
-        }
-    }
-
-    private func screenPoint(_ dial: SIMD2<Float>, center: CGPoint, distance: CGFloat) -> CGPoint {
-        CGPoint(x: center.x + CGFloat(dial.x) * distance, y: center.y - CGFloat(dial.y) * distance)
-    }
-
-    private func positionButton(_ position: VentDialPosition, center: CGPoint, radius: CGFloat) -> some View {
-        let isSelected = position == selected
-        return Button {
-            pick(position)
-        } label: {
-            Circle()
-                .fill(isSelected ? Color.accentColor : Color(.systemBackground))
-                .overlay(Circle().stroke(Color.accentColor, lineWidth: 2))
-                .frame(width: 22, height: 22)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .position(screenPoint(position.dialPoint, center: center, distance: radius))
-        .accessibilityLabel(VentDialLandmarks.name(of: position, landmarks: landmarks))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier("\(identifierPrefix).dial.\(position.title)")
-    }
-
-    private func pointer(to position: VentDialPosition, center: CGPoint, radius: CGFloat) -> some View {
-        let end = screenPoint(position.dialPoint, center: center, distance: radius - 14)
-        return Path { path in
-            path.move(to: center)
-            path.addLine(to: end)
-        }
-        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-    }
-
-    /// A wall at the rim: a short line across the direction it lies in, and its label outside.
-    private func wall(_ landmark: VentDialLandmark, center: CGPoint, radius: CGFloat) -> some View {
-        let middle = screenPoint(landmark.dialPoint, center: center, distance: radius + 16)
-        let along = SIMD2<Float>(landmark.dialPoint.y, -landmark.dialPoint.x)
-        let halfLength: CGFloat = 34
-        let start = CGPoint(x: middle.x + CGFloat(along.x) * halfLength, y: middle.y - CGFloat(along.y) * halfLength)
-        let end = CGPoint(x: middle.x - CGFloat(along.x) * halfLength, y: middle.y + CGFloat(along.y) * halfLength)
-        return ZStack {
-            Path { path in
-                path.move(to: start)
-                path.addLine(to: end)
-            }
-            .stroke(Color.primary, lineWidth: 3)
-            Text(landmark.label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-                .position(screenPoint(landmark.dialPoint, center: center, distance: radius + 32))
-        }
-        .accessibilityHidden(true)
     }
 }
 

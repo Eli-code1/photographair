@@ -214,6 +214,7 @@ extension RoomReviewModel {
                 now: Date(),
                 dischargePattern: direction.forType(type).dischargePattern,
                 direction: direction.forType(type).direction,
+                blowsBothWays: direction.forType(type).blowsBothWays,
                 notes: notes,
                 placementMethod: .roomModelTap
             )

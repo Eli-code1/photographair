@@ -114,9 +114,7 @@ public struct VentDirectionForm: Equatable, Sendable {
 
     public func applied(to vent: HVACAnnotation) -> HVACAnnotation {
         var updated = vent
-        let values = storedValues
-        updated.dischargePattern = values.dischargePattern
-        updated.direction = values.direction
+        storedValues.apply(to: &updated)
         return updated
     }
 }

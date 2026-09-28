@@ -160,6 +160,7 @@ final class HVACCandidateReviewModel {
                 type: type,
                 dischargePattern: blowing.dischargePattern,
                 direction: blowing.direction,
+                blowsBothWays: blowing.blowsBothWays,
                 // The picture stays with the vent as its reference picture (a room photo, category hvac).
                 referencePhoto: pictures[row.id].map { HVACReferencePhoto(data: $0.jpegData, fileExtension: "jpg") },
                 typeSuggestion: shownSuggestion.map { VentTypeSuggestionRecord(suggestion: $0, chosenType: type, suggestedAt: now) },

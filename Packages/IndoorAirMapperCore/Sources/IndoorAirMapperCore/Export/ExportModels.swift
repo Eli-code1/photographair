@@ -114,6 +114,8 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     /// Discharge direction chosen by the user (spec §41).
     public var direction: ExportPosition?
     public var dischargePattern: DischargePattern
+    /// True for a supply that blows to two opposite sides; left out otherwise.
+    public var blowsBothWays: Bool?
     public var detectionMethod: DetectionMethod
     /// Null for manual entries and whenever no score was recorded. Written as an explicit null.
     public var detectionConfidence: HVACConfidenceLevel?
@@ -141,6 +143,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         surfaceNormal = hvac.surfaceNormal.map(ExportPosition.init)
         direction = hvac.direction.map(ExportPosition.init)
         dischargePattern = hvac.dischargePattern
+        blowsBothWays = hvac.blowsBothWays == true ? true : nil
         detectionMethod = hvac.detectionMethod
         detectionConfidence = Self.confidence(for: hvac)
         userConfirmed = hvac.userConfirmed
@@ -159,7 +162,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, type, position, transform, widthMeters, heightMeters, areaSquareMeters, surfaceNormal, direction
-        case dischargePattern, detectionMethod, detectionConfidence, userConfirmed, notes, createdAt, updatedAt, provenance
+        case dischargePattern, blowsBothWays, detectionMethod, detectionConfidence, userConfirmed, notes, createdAt, updatedAt, provenance
         case referencePhotoPath, typeSuggestion
     }
 
@@ -175,6 +178,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         try container.encodeIfPresent(surfaceNormal, forKey: .surfaceNormal)
         try container.encodeIfPresent(direction, forKey: .direction)
         try container.encode(dischargePattern, forKey: .dischargePattern)
+        try container.encodeIfPresent(blowsBothWays, forKey: .blowsBothWays)
         try container.encode(detectionMethod, forKey: .detectionMethod)
         try container.encode(detectionConfidence, forKey: .detectionConfidence)
         try container.encode(userConfirmed, forKey: .userConfirmed)
