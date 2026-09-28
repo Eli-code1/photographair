@@ -59,28 +59,33 @@ public enum ReviewSamplerForm {
     }
 }
 
-/// The HVAC edit form in the 3D review: type, size, discharge pattern (supplies only, spec §41), and notes.
+/// The HVAC edit form in the 3D review: type, size, the way the air blows (supplies only, spec §41), and notes.
 public struct ReviewHVACForm: Equatable, Sendable {
     public var type: HVACType
     /// Set with sliders, so it is always a valid size or "not known".
     public var size: VentSizeForm
-    public var dischargePattern: DischargePattern
+    /// Pattern and direction, picked from plain choices (`VentDirectionMapping`).
+    public var direction: VentDirectionForm
     public var notes: String
 
     public init(hvac: HVACAnnotation) {
         type = hvac.type
         size = VentSizeForm(hvac: hvac)
-        dischargePattern = hvac.dischargePattern
+        direction = VentDirectionForm(vent: hvac)
         notes = hvac.notes ?? ""
     }
 
-    public var asksDischargePattern: Bool { type == .supply }
+    public var asksDirection: Bool { type == .supply }
 
     /// The annotation with the form applied. A size that was not touched keeps its stored value exactly.
     public func applied(to hvac: HVACAnnotation) -> HVACAnnotation {
         var updated = size.applied(to: hvac)
         updated.type = type
-        updated.dischargePattern = asksDischargePattern ? dischargePattern : .unknown
+        if asksDirection {
+            updated = direction.applied(to: updated)
+        } else {
+            updated.dischargePattern = .unknown
+        }
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
         return updated

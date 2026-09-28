@@ -86,23 +86,23 @@ final class ReviewEditFormsTests: XCTestCase {
         form.size.isKnown = true
         form.size.set(.width, centimeters: 50)
         form.size.set(.height, centimeters: 40)
-        form.dischargePattern = .linear
+        form.direction.choose(.toAllSides)
         form.notes = "  Grille bent  "
         let updated = form.applied(to: hvac)
         XCTAssertEqual(updated.type, .supply)
         XCTAssertEqual(updated.widthMeters, 0.5)
         XCTAssertEqual(updated.heightMeters, 0.4)
-        XCTAssertEqual(updated.dischargePattern, .linear)
+        XCTAssertEqual(updated.dischargePattern, .fourWay)
         XCTAssertEqual(updated.notes, "Grille bent")
     }
 
-    func testDischargePatternIsOnlyAskedForSupplies() throws {
+    func testDirectionIsOnlyAskedForSupplies() throws {
         var form = ReviewHVACForm(hvac: try makeHVAC(width: 0.5, height: 0.5))
         form.type = .supply
-        XCTAssertTrue(form.asksDischargePattern)
-        form.dischargePattern = .fourWay
+        XCTAssertTrue(form.asksDirection)
+        form.direction.choose(.toAllSides)
         form.type = .returnAir
-        XCTAssertFalse(form.asksDischargePattern)
+        XCTAssertFalse(form.asksDirection)
         let updated = form.applied(to: try makeHVAC(width: 0.5, height: 0.5))
         XCTAssertEqual(updated.dischargePattern, .unknown, "A pattern chosen for a supply is not kept on a return.")
     }
