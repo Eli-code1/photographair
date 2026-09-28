@@ -8,6 +8,8 @@ struct HVACCandidatePicture: Identifiable {
     let candidateID: UUID
     let number: Int
     let image: UIImage
+    /// The stored JPEG, kept so a confirmed candidate can hand it to its vent unchanged.
+    let jpegData: Data
     /// Top left, top right, bottom right, bottom left, normalized in the stored image.
     let corners: [CGPoint]
     let rotationDegrees: Double
@@ -18,6 +20,7 @@ struct HVACCandidatePicture: Identifiable {
         self.candidateID = candidateID
         self.number = number
         self.image = image
+        jpegData = data
         corners = info.corners.map { CGPoint(x: $0.x, y: $0.y) }
         rotationDegrees = info.orientation.displayRotationDegrees
     }

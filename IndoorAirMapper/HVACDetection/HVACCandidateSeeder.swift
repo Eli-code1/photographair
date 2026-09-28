@@ -25,8 +25,9 @@ enum HVACCandidateSeeder {
         HVACThumbnailPoint(x: 0.7, y: 0.7), HVACThumbnailPoint(x: 0.3, y: 0.7),
     ]
 
-    /// A grey "ceiling" with a slatted square in the middle and a big digit, 360 x 270 pixels.
-    private static func testImage(label: String) -> (data: Data, width: Int, height: Int)? {
+    /// A grey "ceiling" with a slatted square in the middle, 360 x 270 pixels. No digits: the
+    /// review screen draws the candidate's number itself.
+    private static func testImage() -> (data: Data, width: Int, height: Int)? {
         let size = CGSize(width: 360, height: 270)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -40,8 +41,6 @@ enum HVACCandidateSeeder {
             for slat in 0..<6 {
                 context.fill(CGRect(x: vent.minX + 6, y: vent.minY + 8 + CGFloat(slat) * vent.height / 6.5, width: vent.width - 12, height: 4))
             }
-            let text = NSAttributedString(string: label, attributes: [.font: UIFont.boldSystemFont(ofSize: 40), .foregroundColor: UIColor.darkGray])
-            text.draw(at: CGPoint(x: 12, y: 8))
         }
         guard let data = image.jpegData(compressionQuality: 0.8) else { return nil }
         return (data, Int(size.width), Int(size.height))
@@ -68,7 +67,7 @@ enum HVACCandidateSeeder {
             // like a candidate from before thumbnails existed.
             for (index, candidate) in document.candidates.prefix(2).enumerated() {
                 let orientation: HVACThumbnailOrientation = index == 0 ? .up : .rightEdgeUp
-                guard let image = testImage(label: "\(index + 1)") else { continue }
+                guard let image = testImage() else { continue }
                 try await store.saveCandidateThumbnail(image.data, candidateID: candidate.id, projectID: project.id, roomID: room.id)
                 document.thumbnails.append(HVACCandidateThumbnailInfo(
                     candidateID: candidate.id,

@@ -20,12 +20,27 @@ public struct OrbitCamera: Equatable, Sendable {
     public var distance: Float
     public var azimuthRadians: Float
     public var elevationRadians: Float
+    /// Where `orbit` keeps the elevation. The 3D review keeps the default, which never goes more
+    /// than 5 degrees below the target. The HVAC candidate room view widens it, so the camera can
+    /// look up at a ceiling vent from inside the room (Task 18).
+    public var elevationRangeRadians: ClosedRange<Float>
 
-    public init(target: SIMD3<Float>, distance: Float, azimuthRadians: Float, elevationRadians: Float) {
+    public static let defaultElevationRangeRadians: ClosedRange<Float> = minElevationRadians...maxElevationRadians
+    /// Still short of straight up and down, for the reason given at `maxElevationRadians`.
+    public static let fullElevationRangeRadians: ClosedRange<Float> = -maxElevationRadians...maxElevationRadians
+
+    public init(
+        target: SIMD3<Float>,
+        distance: Float,
+        azimuthRadians: Float,
+        elevationRadians: Float,
+        elevationRangeRadians: ClosedRange<Float> = OrbitCamera.defaultElevationRangeRadians
+    ) {
         self.target = target
         self.distance = distance
         self.azimuthRadians = azimuthRadians
         self.elevationRadians = elevationRadians
+        self.elevationRangeRadians = elevationRangeRadians
     }
 
     /// A three-quarter perspective view that frames the whole bounding box.
@@ -57,7 +72,7 @@ public struct OrbitCamera: Equatable, Sendable {
 
     public mutating func orbit(deltaAzimuth: Float, deltaElevation: Float) {
         azimuthRadians += deltaAzimuth
-        elevationRadians = min(max(elevationRadians + deltaElevation, Self.minElevationRadians), Self.maxElevationRadians)
+        elevationRadians = min(max(elevationRadians + deltaElevation, elevationRangeRadians.lowerBound), elevationRangeRadians.upperBound)
     }
 
     public mutating func zoom(scale: Float) {

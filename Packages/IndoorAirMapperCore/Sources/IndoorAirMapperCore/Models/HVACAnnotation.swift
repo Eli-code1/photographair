@@ -38,6 +38,9 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
     public var measuredFlowCFM: Double?
     public var temperatureCelsius: Double?
     public var pressurePascals: Double?
+    /// The picture the detector took of a confirmed candidate, kept as one of the room's photos
+    /// (category hvac). Nil for manual vents and for everything saved before Task 18.
+    public var referencePhotoID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -58,7 +61,8 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         measuredVelocityMetersPerSecond: Double? = nil,
         measuredFlowCFM: Double? = nil,
         temperatureCelsius: Double? = nil,
-        pressurePascals: Double? = nil
+        pressurePascals: Double? = nil,
+        referencePhotoID: UUID? = nil
     ) {
         self.id = id
         self.type = type
@@ -79,6 +83,7 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         self.measuredFlowCFM = measuredFlowCFM
         self.temperatureCelsius = temperatureCelsius
         self.pressurePascals = pressurePascals
+        self.referencePhotoID = referencePhotoID
     }
 
     /// Width times height when both exist.

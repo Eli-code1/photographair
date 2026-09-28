@@ -80,6 +80,12 @@ enum ReviewAirflowStatus: Equatable {
         return annotations.hvac.first { $0.id == id }
     }
 
+    /// The file of a vent's reference picture (a confirmed HVAC candidate's picture, Task 18).
+    func referencePhotoURL(for hvac: HVACAnnotation) async -> URL? {
+        guard let photo = annotations.referencePhoto(for: hvac) else { return nil }
+        return await store.fileURL(relativePath: photo.relativePath, projectID: projectID, roomID: roomID)
+    }
+
     func metrics(for sampler: SamplerAnnotation) -> SamplerMetrics {
         DerivedMetrics.samplerMetrics(for: sampler, annotations: annotations, geometry: geometry)
     }
