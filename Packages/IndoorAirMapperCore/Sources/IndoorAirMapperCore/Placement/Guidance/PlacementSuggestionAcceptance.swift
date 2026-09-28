@@ -10,14 +10,26 @@ public enum PlacementSuggestionAcceptance {
     public static let maximumAdjustmentMeters: Float = 0.10
 
     /// `otherwise` is the provenance the placement would have without a suggestion.
+    /// A placed facing this close to the suggested one counts as kept (half a degree).
+    public static let facingToleranceRadians: Float = 0.5 * .pi / 180
+
+    /// `placedYawRadians` is the facing the sampler is saved with, nil when it has none. The
+    /// facing of an accepted suggestion is recorded as suggested, or as turned by the user.
     public static func provenance(
         placedIntakeAt position: SIMD3<Float>,
+        placedYawRadians: Float? = nil,
         accepted suggestion: PlacementGuidanceSuggestion?,
         from result: PlacementGuidanceResult?,
         otherwise: AnnotationProvenance
     ) -> AnnotationProvenance {
         guard let suggestion, let result, SpatialMath.isFinite(position),
               simd_distance(position, suggestion.intakePosition.simd) <= maximumAdjustmentMeters else { return otherwise }
-        return PlacementGuidanceAdvisor.provenance(accepting: suggestion, from: result)
+        var accepted = PlacementGuidanceAdvisor.provenance(accepting: suggestion, from: result)
+        if let suggested = suggestion.facingYawRadians, let placed = placedYawRadians, placed.isFinite {
+            accepted.facing = abs(PlacementFacing.normalized(placed - suggested)) <= facingToleranceRadians ? .suggested : .suggestedThenTurnedByUser
+        } else {
+            accepted.facing = otherwise.facing
+        }
+        return accepted
     }
 }
