@@ -81,6 +81,12 @@ enum LaunchArgument {
     let hvacPipeline: HVACDetectionPipeline
     // MARK: - End of Task 10 additions (properties)
 
+    // MARK: - Task 22 additions
+    /// Apple's on-device model for sampler placement suggestions. Nil where it can never run (iPadOS older than 26,
+    /// or an iPad without Apple Intelligence); then placement shows the measured facts and no suggestion.
+    @ObservationIgnored var placementReasoner: (any PlacementReasoner)? = AppleIntelligencePlacementReasoner.makeIfSupported()
+    // MARK: - End Task 22 additions
+
     init(
         projectStore: any ProjectStoring,
         featureFlags: FeatureFlags,

@@ -14,6 +14,8 @@
 //   delayedCheck    a scan whose check could not run gets checked when the room is opened for placing
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //   hvac            one short scan, then 60 seconds of automatic HVAC detection (DeviceSelfTestHVAC.swift)
+//   placement       no scanning: runs the placement advisor with the on-device model on every saved room, twice
+//                   per sampler type (DeviceSelfTestPlacement.swift)
 //
 // Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls
 //
@@ -46,7 +48,7 @@ final class DeviceSelfTest {
     static let projectNamePrefix = "Self Test "
 
     enum Mode: String {
-        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, verifyLastScan, hvac
+        case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, verifyLastScan, hvac, placement
     }
 
     static let captureSeconds = 15.0
@@ -137,6 +139,7 @@ final class DeviceSelfTest {
             case .delayedCheck: try await runDelayedCheck()
             case .verifyLastScan: try await runVerifyLastScan()
             case .hvac: try await runHVAC()
+            case .placement: try await runPlacement()
             }
             failure = nil
         } catch let error as SelfTestFailure {
