@@ -59,14 +59,16 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         let app = openSuggestions()
         let row = element("review.suggestion.row.0", in: app)
         XCTAssertTrue(row.label.contains("Front"), row.label)
-        capture("t32-ghosts-facing-portrait")
+        capture("t32-ghosts-facing-portrait-b")
+        assertArrowsStandOutFromTheFloor(in: app, name: "portrait")
         element("review.view.top", in: app).tap()
         sleep(2)
-        capture("t32-ghosts-facing-top")
+        capture("t32-ghosts-facing-top-b")
+        assertArrowsStandOutFromTheFloor(in: app, name: "top")
         element("review.view.3d", in: app).tap()
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
-        capture("t32-ghosts-facing-landscape")
+        capture("t32-ghosts-facing-landscape-b")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
 
@@ -79,14 +81,14 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         }
         XCTAssertTrue(facing.exists)
         XCTAssertTrue(facing.label.contains("degrees off the front") || facing.label.contains("free in front"), facing.label)
-        capture("t32-why-here-facing")
+        capture("t32-why-here-facing-b")
     }
 
     func testUseThisSpotKeepsTheFacingAndATurnIsRecorded() {
         let app = openSuggestions()
         element("review.suggestion.use", in: app).tap()
         XCTAssertTrue(element("review.place.description", in: app).waitForExistence(timeout: 5))
-        capture("t32-use-this-spot-facing")
+        capture("t32-use-this-spot-facing-b")
         element("review.place.confirm", in: app).tap()
         let facing = element("review.place.form.facing", in: app)
         XCTAssertTrue(facing.waitForExistence(timeout: 5))
@@ -119,6 +121,41 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         }
         XCTAssertTrue(row.exists, "The inspector says the facing was turned by the user")
         sleep(1)
-        capture("t32-saved-sampler-facing-arrow")
+        capture("t32-saved-sampler-facing-arrow-b")
+    }
+
+    /// Each floor arrow against the floor around it, from the screenshot's pixels: the arrow's
+    /// darkest part (its outline) at least 3 to 1 against the most common color around it.
+    private func assertArrowsStandOutFromTheFloor(in app: XCUIApplication, name: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let pixels = ScreenPixels(XCUIScreen.main.screenshot()) else { return XCTFail("no pixels", file: file, line: line) }
+        let view = element("review.scene", in: app).frame
+        let covers = ["review.place.banner", "review.suggestion.plate.0", "review.suggestion.plate.1", "review.suggestion.plate.2", "review.viewMode"]
+            .map { element($0, in: app) }.filter(\.exists).map { $0.frame.insetBy(dx: -24, dy: -24) }
+        var measured = 0
+        for index in 0..<3 {
+            let probe = element("review.debug.arrow.\(index)", in: app)
+            guard probe.exists else { continue }
+            let middle = CGPoint(x: probe.frame.midX, y: probe.frame.midY)
+            guard view.insetBy(dx: 30, dy: 30).contains(middle), !covers.contains(where: { $0.contains(middle) }) else { continue }
+            let around = pixels.luminances(in: CGRect(x: middle.x - 30, y: middle.y - 30, width: 60, height: 60))
+            let inner = pixels.luminances(in: CGRect(x: middle.x - 8, y: middle.y - 8, width: 16, height: 16))
+            var counts: [Int: Int] = [:]
+            for value in around { counts[Int((value * 100).rounded()), default: 0] += 1 }
+            let floor = Double(counts.max { $0.value < $1.value }?.key ?? 0) / 100
+            guard let darkest = inner.min() else { continue }
+            let ratio = (max(floor, darkest) + 0.05) / (min(floor, darkest) + 0.05)
+            let summary = String(format: "%@ arrow %d: %.2f to 1 against the floor", name, index, ratio)
+            let attachment = XCTAttachment(string: summary)
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            if let directory = ProcessInfo.processInfo.environment["SUGGESTION_SCREENSHOT_DIR"] {
+                let url = URL(fileURLWithPath: directory).appendingPathComponent("t32-arrow-contrast-b.txt")
+                let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                try? (old + summary + "\n").write(to: url, atomically: true, encoding: .utf8)
+            }
+            XCTAssertGreaterThanOrEqual(ratio, 3, summary, file: file, line: line)
+            measured += 1
+        }
+        XCTAssertGreaterThan(measured, 0, "\(name): no arrow could be measured", file: file, line: line)
     }
 }

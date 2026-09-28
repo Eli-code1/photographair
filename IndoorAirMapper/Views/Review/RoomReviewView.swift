@@ -78,6 +78,7 @@ private struct ReviewContent: View {
             ReviewPlacementOverlay(model: model)
             #if DEBUG
             ReviewRoomFramingProbe(model: model)
+            ReviewSuggestionArrowProbes(model: model)
             if ReviewPlacementProbeLayer.isEnabled {
                 ReviewPlacementProbeLayer(model: model)
             }

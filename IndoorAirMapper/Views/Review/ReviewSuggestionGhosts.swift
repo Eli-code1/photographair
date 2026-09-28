@@ -29,6 +29,10 @@ enum ReviewSuggestionGhosts {
     }
 
     static func update(_ root: Entity, model: RoomReviewModel) {
+        defer {
+            let camera = model.camera.transformMatrix
+            SamplerFacingArrow.orientWords(in: root, cameraRotation: simd_quatf(camera))
+        }
         let state = model.suggestionState
         update(root, suggestions: state?.result?.suggestions ?? [], samplerType: state?.samplerType, selectedID: state?.selectedID, hiddenID: model.suggestionHiddenGhostID, geometry: model.geometry)
     }
@@ -93,14 +97,41 @@ enum ReviewSuggestionGhosts {
             entity.addChild(ringEntity)
         }
         if suggestion.facingYawRadians != nil {
-            let arrowColor = UIColor(red: 0.35, green: 0.15, blue: 0.65, alpha: 1)
-            let style: SamplerFacingArrow.Style = isBest ? .strong(arrowColor) : .light(arrowColor)
-            // In front of the ring, so the ring and the arrow never cover each other.
-            let start = max(halfFootprint + 0.05, (isBest ? bestRing.outer : otherRing.outer) + 0.02)
+            let style = arrowStyle(isBest: isBest, selected: selected)
+            let start = arrowStart(halfFootprint: halfFootprint, isBest: isBest)
             facingRig.addChild(SamplerFacingArrow.make(start: start, surfaceY: groundPoint.y - intake.y, style: style))
+            if suggestion.needsStand {
+                facingRig.addChild(SamplerFacingArrow.make(start: halfFootprint + 0.03, surfaceY: -0.02, style: .small(Self.arrowColor), showsWord: false))
+            }
         }
         return entity
     }
+
+    private static let arrowColor = UIColor(red: 0.35, green: 0.15, blue: 0.65, alpha: 1)
+
+    private static func arrowStyle(isBest: Bool, selected: Bool) -> SamplerFacingArrow.Style {
+        isBest || selected ? .filled(arrowColor) : .outlined(arrowColor)
+    }
+
+    /// In front of the ring, so the ring and the arrow never cover each other.
+    private static func arrowStart(halfFootprint: Float, isBest: Bool) -> Float {
+        max(halfFootprint + 0.05, (isBest ? bestRing.outer : otherRing.outer) + 0.02)
+    }
+
+    #if DEBUG
+    /// UI tests only: the world point in the middle of a suggestion's floor arrow, as drawn above.
+    static func arrowMiddle(for suggestion: PlacementGuidanceSuggestion, isBest: Bool, selected: Bool, samplerType: String?, geometry: RoomGeometry?) -> SIMD3<Float>? {
+        guard let yaw = suggestion.facingYawRadians, yaw.isFinite else { return nil }
+        let intake = suggestion.intakePosition.simd
+        let halfFootprint = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerType)).map { max($0.boundingSize.x, $0.boundingSize.z) / 2 } ?? 0.1
+        var groundY = intake.y - Float(suggestion.intakeHeightAboveFloorMeters - suggestion.baseHeightAboveFloorMeters)
+        if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry), pole.lengthMeters > 0 {
+            groundY = pole.bottom.y
+        }
+        let local = SamplerFacingArrow.middle(start: arrowStart(halfFootprint: halfFootprint, isBest: isBest), surfaceY: groundY - intake.y, style: arrowStyle(isBest: isBest, selected: selected))
+        return intake + simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0)).act(local)
+    }
+    #endif
 
     private static func signature(_ suggestions: [PlacementGuidanceSuggestion], samplerType: String?, selectedID: UUID?, hiddenID: UUID?) -> String {
         ([samplerType ?? "-", selectedID?.uuidString ?? "-", hiddenID?.uuidString ?? "-"] + suggestions.map {
