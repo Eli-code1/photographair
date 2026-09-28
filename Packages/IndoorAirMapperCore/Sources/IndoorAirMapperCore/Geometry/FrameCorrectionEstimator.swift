@@ -222,19 +222,32 @@ enum RoomModelPlanes {
         facing normal: SIMD3<Float>,
         among planes: [ModelPlane],
         normalLimitDegrees: Float
-    ) -> (index: Int, distance: Float)? {
+    ) -> (index: Int, distance: Float, facing: SIMD3<Float>)? {
         guard let flat = horizontal(normal) else { return nil }
         let limit = cos(normalLimitDegrees * .pi / 180)
-        var best: (index: Int, distance: Float)?
+        var best: (index: Int, distance: Float, facing: SIMD3<Float>)?
         for (index, plane) in planes.enumerated() {
             let agreement = simd_dot(flat, plane.normal)
             guard agreement >= limit || (!plane.facesOneWay && -agreement >= limit) else { continue }
             let found = distance(from: position, to: plane)
             if found.isFinite, found < (best?.distance ?? .infinity) {
-                best = (index, found)
+                // A wall with the room on both sides is seen from the side the sample faces.
+                best = (index, found, agreement >= 0 ? plane.normal : -plane.normal)
             }
         }
         return best
+    }
+
+    /// The way a wall faces on the floor plan, from 0 up to 360 degrees.
+    static func facingDegrees(of facing: SIMD3<Float>) -> Double {
+        let degrees = Double(atan2(facing.z, facing.x)) * 180 / .pi
+        return degrees < 0 ? degrees + 360 : degrees
+    }
+
+    /// The smaller angle between two ways of facing, from 0 to 180 degrees.
+    static func degreesBetween(_ first: Double, _ second: Double) -> Double {
+        let apart = abs(first - second).truncatingRemainder(dividingBy: 360)
+        return min(apart, 360 - apart)
     }
 
     /// The plane that a sample with this position and normal belongs to: the nearest plane

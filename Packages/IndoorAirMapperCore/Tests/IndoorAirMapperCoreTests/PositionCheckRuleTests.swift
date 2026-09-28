@@ -175,3 +175,180 @@ final class PositionCheckRuleTests: XCTestCase {
         XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: low, geometry: model, rule: rule).reason, .floorHeightDoesNotMatch)
     }
 }
+
+/// The position check, wall direction by wall direction, and its lower limit.
+///
+/// Found by review. One: the share of the whole scan was asked of every direction, so a room
+/// with one wall of bookcases was still locked out after "Continue Anyway". Two: there was no
+/// lower limit, and walls that face each other were counted together, so a frame that had
+/// shifted by the depth of the shelves passed: the shelves of one wall landed on the wall,
+/// and that made up for the wall opposite, where nothing agreed any more.
+extension PositionCheckRuleTests {
+    /// Every wall with its own share of samples that lie on it. The others lie 0.35 m in front.
+    private func room(_ model: RoomGeometry, onWall share: (RoomSurface) -> Int) -> [ScanAlignmentSample] {
+        var samples: [ScanAlignmentSample] = []
+        for wall in model.surfaces.filter({ $0.kind == .wall }) {
+            var inward = wall.worldNormal
+            if simd_dot(inward, viewpoint - wall.transform.position) < 0 { inward = -inward }
+            let onWall = share(wall)
+            for index in 0..<100 {
+                let along = (Float(index % 25) + 0.5) / 25 - 0.5
+                let world = wall.transform.simdMatrix * SIMD4<Float>(along * wall.dimensions.x * 0.9, Float(index / 25) * 0.2 - 0.3, 0, 1)
+                let isOnWall = (index * 37) % 100 < onWall
+                let position = SIMD3<Float>(world.x, world.y, world.z) + inward * (isOnWall ? 0 : 0.35)
+                samples.append(ScanAlignmentSample(position: position, normal: inward, source: .depth, viewpoint: viewpoint))
+            }
+        }
+        for index in 0..<30 {
+            let angle = Float(index) / 30 * 2 * .pi
+            samples.append(ScanAlignmentSample(position: SIMD3(cos(angle), model.floorY ?? 0, sin(angle)), normal: up, source: .depth, viewpoint: viewpoint))
+        }
+        return samples
+    }
+
+    private func isEast(_ wall: RoomSurface) -> Bool { wall.transform.position.x > 1 }
+    private func isWest(_ wall: RoomSurface) -> Bool { wall.transform.position.x < -1 }
+
+    private func share(_ direction: ScanAlignmentDirection) -> Double {
+        Double(direction.agreeingCount) / Double(max(direction.sampleCount, 1))
+    }
+
+    // MARK: - The test from the review
+
+    func testTheClutteredRoomWithTheFrameShiftedByTheDepthOfTheShelvesFails() {
+        // Shelves 0.35 m in front of every wall, 35 of 100 samples on the walls. The frame
+        // shifts by 0.35 m along x. On the east wall the shelves land on the wall: 65 of 100
+        // agree. On the west wall nothing agrees.
+        let model = classroom()
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scanResult(of: model, onWall: 35))
+        let shifted = cluttered(model, onWall: 35).map {
+            ScanAlignmentSample(position: $0.position + SIMD3(0.35, 0, 0), normal: $0.normal, source: .depth, viewpoint: $0.viewpoint)
+        }
+        let result = ScanAlignmentCheck.evaluate(samples: shifted, geometry: model, rule: rule)
+        XCTAssertEqual(result.verdict, .suspect)
+        XCTAssertEqual(result.reason, .wallsDoNotMatch)
+        // The other way, and along the other walls.
+        for shift in [SIMD3<Float>(-0.35, 0, 0), SIMD3(0, 0, 0.35), SIMD3(0, 0, -0.35)] {
+            let moved = cluttered(model, onWall: 35).map {
+                ScanAlignmentSample(position: $0.position + shift, normal: $0.normal, source: .depth, viewpoint: $0.viewpoint)
+            }
+            XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: moved, geometry: model, rule: rule).verdict, .suspect, "\(shift)")
+        }
+    }
+
+    // MARK: - Every wall direction by itself
+
+    func testTheResultKeepsTheShareOfEveryWallDirection() {
+        let model = classroom()
+        let result = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 45 : 85 }, geometry: model)
+        XCTAssertEqual(result.directions.count, 4)
+        let shares = result.directions.map { self.share($0) }.sorted()
+        XCTAssertEqual(shares[0], 0.45, accuracy: 0.001)
+        XCTAssertEqual(shares[1], 0.85, accuracy: 0.001)
+        XCTAssertEqual(shares[3], 0.85, accuracy: 0.001)
+        // Walls that face each other are two directions, 180 degrees apart.
+        let facings = result.directions.map(\.facingDegrees).sorted()
+        XCTAssertEqual(facings[2] - facings[0], 180, accuracy: 1)
+        // On the floor plan they are two: across and along.
+        XCTAssertEqual(result.wallDirectionCount, 2)
+    }
+
+    func testOneWallOfBookcasesDoesNotFailAGoodFrame() {
+        // The wall with the bookcases has 45 percent on it, the others 85. The scan is
+        // suspect, the owner looks at the model and continues.
+        let model = classroom()
+        let scan = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 45 : 85 }, geometry: model)
+        XCTAssertEqual(scan.verdict, .suspect)
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
+
+        // Later the frame is as it was. The check sees the same room.
+        let later = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 44 : 83 }, geometry: model, rule: rule)
+
+        XCTAssertEqual(later.verdict, .aligned)
+    }
+
+    func testACleanWallIsNotExcusedByAClutteredOne() {
+        // The scan: bookcases on the east wall (35 percent), the others clean (90).
+        let model = classroom()
+        let scan = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 35 : 90 }, geometry: model)
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
+        // Later the west wall, which was clean, has 35 percent. For the east wall that would
+        // be enough. For the west wall it is not.
+        let later = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) || self.isWest($0) ? 35 : 90 }, geometry: model, rule: rule)
+        XCTAssertEqual(later.verdict, .suspect)
+    }
+
+    func testEveryDirectionIsAskedForItsOwnShareOfTheScan() {
+        let model = classroom()
+        let scan = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 45 : 85 }, geometry: model)
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
+        let east = scan.directions.first { abs(self.share($0) - 0.45) < 0.001 }
+        let other = scan.directions.first { abs(self.share($0) - 0.85) < 0.001 }
+        XCTAssertEqual(rule.minimumShare(facingDegrees: east?.facingDegrees ?? -1), 0.36, accuracy: 0.0001)
+        XCTAssertEqual(rule.minimumShare(facingDegrees: other?.facingDegrees ?? -1), 0.5, accuracy: 0.0001)
+        // A direction that the scan did not see is asked for the share of all together.
+        let between = ((east?.facingDegrees ?? 0) + 45).truncatingRemainder(dividingBy: 360)
+        XCTAssertEqual(rule.minimumShare(facingDegrees: between), rule.minimumShare, accuracy: 0.0001)
+    }
+
+    // MARK: - The lower limit
+
+    private func scan(share: Double) -> ScanAlignmentResult {
+        ScanAlignmentResult(
+            sampleCount: 400, agreeingCount: Int((400 * share).rounded()), ignoredSampleCount: 0, medianDistanceMeters: 0.3, verdict: .suspect,
+            floorSampleCount: 30, floorOffsetMeters: 0.01, reason: .wallsDoNotMatch, wallDirectionCount: 2, depthSampleCount: 500,
+            ruleVersion: ScanAlignmentConstants.ruleVersion
+        )
+    }
+
+    func testThePositionCheckNeverAsksForLessThanAQuarter() {
+        XCTAssertEqual(ScanAlignmentConstants.positionCheckSmallestShare, 0.25)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: scan(share: 0.35)).minimumShare, 0.28, accuracy: 0.0001)
+        // The edge: 0.8 times 25 percent is 20 percent. A quarter is asked.
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: scan(share: 0.25)).minimumShare, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: scan(share: 0.3125)).minimumShare, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: scan(share: 0.05)).minimumShare, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: scan(share: 0.9)).minimumShare, 0.5, accuracy: 0.0001)
+    }
+
+    func testTheLowerLimitHoldsForEveryDirectionToo() {
+        let model = classroom()
+        let scan = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 10 : 85 }, geometry: model)
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
+        let east = scan.directions.first { self.share($0) < 0.2 }
+        XCTAssertEqual(rule.minimumShare(facingDegrees: east?.facingDegrees ?? -1), 0.25, accuracy: 0.0001)
+        // The same room later: 10 percent on the east wall is not enough any more.
+        let later = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 10 : 85 }, geometry: model, rule: rule)
+        XCTAssertEqual(later.verdict, .suspect)
+    }
+
+    func testAScanOf25PercentPassesAt25AndFailsAt24() {
+        let model = classroom()
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scanResult(of: model, onWall: 25))
+        XCTAssertEqual(rule.minimumShare, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: cluttered(model, onWall: 25), geometry: model, rule: rule).verdict, .aligned)
+        XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: cluttered(model, onWall: 24), geometry: model, rule: rule).verdict, .suspect)
+    }
+
+    // MARK: - The check of a scan
+
+    func testTheCheckOfAScanJudgesEveryWallDirectionByItselfToo() {
+        // One wall at 40 percent, the wall opposite at 90. Together they are over one half.
+        let model = classroom()
+        let result = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 40 : 90 }, geometry: model)
+        XCTAssertEqual(result.verdict, .suspect)
+    }
+
+    func testOlderResultsDecodeWithoutDirections() throws {
+        let json = Data(#"{"sampleCount":60,"agreeingCount":30,"verdict":"aligned"}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(ScanAlignmentResult.self, from: json).directions, [])
+    }
+
+    func testTheDirectionsAreWrittenToTheFile() throws {
+        let model = classroom()
+        let result = scanResult(of: model, onWall: 35)
+        let read = try JSONDecoder().decode(ScanAlignmentResult.self, from: try JSONEncoder().encode(result))
+        XCTAssertEqual(read.directions, result.directions)
+        XCTAssertEqual(read.directions.count, 4)
+    }
+}

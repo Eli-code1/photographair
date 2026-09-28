@@ -274,7 +274,8 @@ final class ScanAlignmentCheckTests: XCTestCase {
         XCTAssertEqual(ScanAlignmentConstants.minimumAgreeingFractionPerDirection, 0.5)
         XCTAssertEqual(ScanAlignmentConstants.minimumAgreeingCount, 5)
         XCTAssertEqual(ScanAlignmentConstants.verticalNormalLimitDegrees, 30)
-        XCTAssertEqual(ScanAlignmentConstants.maximumSamplesDuringCapture, 200)
+        // 200 while samples came from raycasts. See the constant for why it is more now.
+        XCTAssertEqual(ScanAlignmentConstants.maximumSamplesDuringCapture, 12_000)
         XCTAssertEqual(ScanAlignmentConstants.secondsBetweenSamplesDuringCapture, 2)
     }
 
@@ -282,12 +283,12 @@ final class ScanAlignmentCheckTests: XCTestCase {
 
     func testTheCollectorKeepsAtMostTheMaximum() {
         var collector = ScanAlignmentSampleCollector()
-        let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 16)
-        for round in 0..<200 {
+        let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 400)
+        for round in 0..<90 {
             collector.add(batch, at: Double(round) * ScanAlignmentConstants.secondsBetweenSamplesDuringCapture)
-            XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture)
+            XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.thinningSlack + batch.count)
         }
-        XCTAssertGreaterThan(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture / 2 - 16)
+        XCTAssertGreaterThan(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture / 2)
     }
 
     func testTheCollectorSaysWhenTheNextSamplesAreDue() {
@@ -300,11 +301,11 @@ final class ScanAlignmentCheckTests: XCTestCase {
 
     func testAFullCollectorMakesRoomAndKeepsTakingSamplesEveryTwoSeconds() {
         var collector = ScanAlignmentSampleCollector()
-        let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 208)
+        let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 1000)
         let interval = ScanAlignmentConstants.secondsBetweenSamplesDuringCapture
         for round in 0..<50 {
             collector.add(batch, at: Double(round) * interval)
-            XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture)
+            XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.thinningSlack + batch.count)
         }
         // However long the capture runs, the next samples are due after two seconds, so the
         // warnings of the capture screen keep reacting.

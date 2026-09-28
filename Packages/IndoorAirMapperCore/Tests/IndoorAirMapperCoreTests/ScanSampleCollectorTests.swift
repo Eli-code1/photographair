@@ -27,7 +27,7 @@ final class ScanSampleCollectorTests: XCTestCase {
         }
         let coverage = ScanCoverage.of(collector.samples)
         XCTAssertGreaterThanOrEqual(coverage.floorSampleCount, 28, "the floor was seen once and must not thin away")
-        XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.keptMinimumFloorSamples)
+        XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture + ScanAlignmentConstants.thinningSlack + 108)
     }
 
     func testABriefLookAtASecondSideIsKept() {
@@ -51,30 +51,47 @@ final class ScanSampleCollectorTests: XCTestCase {
     }
 
     func testAllKindsAreThinnedAlike() {
-        // 60, 40, and 8 of 108 in every batch. The kept samples have the same shares, except
-        // that the floor keeps its minimum.
+        // 60, 40, and 8 of 108 in every batch. The kept samples have the same shares.
         var collector = ScanAlignmentSampleCollector()
-        for round in 0..<100 {
+        for round in 0..<300 {
             collector.add(wall(facingDegrees: 0, count: 60) + wall(facingDegrees: 90, count: 40) + floor(count: 8), at: Double(round) * interval)
         }
-        let maximum = ScanAlignmentConstants.maximumSamplesDuringCapture
-        let first = collector.samples.filter { ($0.normal ?? .zero).x > 0.9 }.count
-        let second = collector.samples.filter { ($0.normal ?? .zero).z > 0.9 }.count
+        let all = Double(collector.samples.count)
+        XCTAssertLessThan(collector.samples.count, 300 * 108)
+        let first = Double(collector.samples.filter { ($0.normal ?? .zero).x > 0.9 }.count)
+        let second = Double(collector.samples.filter { ($0.normal ?? .zero).z > 0.9 }.count)
+        let onFloor = Double(collector.samples.filter { ($0.normal ?? .zero).y > 0.9 }.count)
+        XCTAssertEqual(first / all, 60.0 / 108, accuracy: 0.02)
+        XCTAssertEqual(second / all, 40.0 / 108, accuracy: 0.02)
+        XCTAssertEqual(onFloor / all, 8.0 / 108, accuracy: 0.01)
+    }
+
+    func testAKindThatWasSeenLittleKeepsItsMinimum() {
+        var collector = ScanAlignmentSampleCollector()
+        collector.add(floor(count: 40), at: 0)
+        for round in 1...300 {
+            collector.add(wall(facingDegrees: 0, count: 108), at: Double(round) * interval)
+        }
         let onFloor = collector.samples.filter { ($0.normal ?? .zero).y > 0.9 }.count
-        XCTAssertEqual(first, maximum * 60 / 108, accuracy: 2)
-        XCTAssertEqual(second, maximum * 40 / 108, accuracy: 2)
-        XCTAssertEqual(onFloor, ScanAlignmentConstants.keptMinimumFloorSamples)
+        XCTAssertGreaterThanOrEqual(onFloor, ScanAlignmentConstants.keptMinimumFloorSamples)
+        XCTAssertLessThanOrEqual(onFloor, 40)
     }
 
     func testTheSamplesOfABucketStaySpreadOverTheCapture() {
         // Every round has its own tag. After thinning, early and late rounds are both there.
         var collector = ScanAlignmentSampleCollector()
-        for round in 0..<100 {
+        for round in 0..<500 {
             collector.add(wall(facingDegrees: 0, count: 50, tag: Float(round)), at: Double(round) * interval)
         }
+        XCTAssertLessThan(collector.samples.count, 500 * 50)
         let tags = Set(collector.samples.map(\.position.x))
         XCTAssertTrue(tags.contains { $0 < 10 })
-        XCTAssertTrue(tags.contains { $0 > 90 })
+        XCTAssertTrue(tags.contains { $0 > 490 })
+        // Every tenth of the capture is there with about a tenth of the kept samples.
+        for tenth in 0..<10 {
+            let inIt = collector.samples.filter { Int($0.position.x) / 50 == tenth }.count
+            XCTAssertEqual(Double(inIt) / Double(collector.samples.count), 0.1, accuracy: 0.02, "tenth \(tenth)")
+        }
     }
 
     func testTheIntervalNeverGrows() {
