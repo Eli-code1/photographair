@@ -9,6 +9,8 @@ struct PlacementTestRun: Sendable {
     var elapsedSeconds: Double
     /// The written guidance's suggestion for the same room and sampler type, for comparison.
     var guidance: PlacementGuidanceResult
+    /// The same, computed as if no tripod were at hand.
+    var guidanceWithoutTripod: PlacementGuidanceResult
 
     /// The two sampler types the lab uses, from the one dimensions table.
     static let samplerTypes = SamplerDimensions.all.map(\.samplerType)
@@ -43,7 +45,10 @@ struct PlacementTestRun: Sendable {
         let guidance = PlacementGuidanceAdvisor.advise(
             roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerType, now: Date()
         )
-        return PlacementTestRun(result: result, elapsedSeconds: seconds, guidance: guidance)
+        let withoutTripod = PlacementGuidanceAdvisor.advise(
+            roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerType, standAvailable: false, now: Date()
+        )
+        return PlacementTestRun(result: result, elapsedSeconds: seconds, guidance: guidance, guidanceWithoutTripod: withoutTripod)
     }
 
     var secondsText: String {
