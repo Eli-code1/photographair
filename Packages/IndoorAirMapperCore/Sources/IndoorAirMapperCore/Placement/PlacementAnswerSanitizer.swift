@@ -17,35 +17,72 @@ enum PlacementAnswerSanitizer {
     static let maximumReasonLength = 160
 
     /// Nil when no choice survives, which the advisor reports as "no suggestion", never a made-up one.
+    static func sanitize(_ answer: PlacementReasonerAnswer, facts: PlacementRoomFacts) -> Sanitized? {
+        review(answer, facts: facts).result
+    }
+
+    /// The sanitized answer and a plain sentence for everything that was removed, for the diagnostics screen.
     /// Rules: an id must name a listed candidate (case and spaces ignored), a repeated id counts once, at most three
     /// are kept in the model's order, and a sentence whose number does not appear in the facts is dropped. A choice
     /// left with no reason is dropped.
-    static func sanitize(_ answer: PlacementReasonerAnswer, facts: PlacementRoomFacts) -> Sanitized? {
+    static func review(_ answer: PlacementReasonerAnswer, facts: PlacementRoomFacts) -> (result: Sanitized?, removals: [String]) {
         let known = Dictionary(facts.candidates.map { ($0.id.uppercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
         let factNumbers = numbers(in: facts.text)
+        var removals: [String] = []
         var seen = Set<String>()
         var choices: [Sanitized.Choice] = []
-        for choice in answer.choices where choices.count < maximumChoices {
-            let key = choice.candidateID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            guard let id = known[key], !seen.contains(id) else { continue }
+        for choice in answer.choices {
+            let trimmed = choice.candidateID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let id = known[trimmed.uppercased()] else {
+                removals.append("\(quotedID(trimmed)) is not one of the listed candidates.")
+                continue
+            }
+            guard !seen.contains(id) else {
+                removals.append("\(id) was chosen more than once.")
+                continue
+            }
             seen.insert(id)
-            guard let reason = clean(choice.reason, factNumbers: factNumbers) else { continue }
+            guard choices.count < maximumChoices else {
+                removals.append("\(id) is beyond the first \(maximumChoices) choices.")
+                continue
+            }
+            guard let reason = clean(choice.reason, factNumbers: factNumbers, owner: "the reason for \(id)", removals: &removals) else {
+                removals.append("\(id) was dropped because no reason was left.")
+                continue
+            }
             choices.append(Sanitized.Choice(candidateID: id, reason: reason))
         }
-        guard !choices.isEmpty else { return nil }
-        return Sanitized(choices: choices, overall: clean(answer.overall, factNumbers: factNumbers))
+        let overall = clean(answer.overall, factNumbers: factNumbers, owner: "the overall sentence", removals: &removals)
+        guard !choices.isEmpty else { return (nil, removals) }
+        return (Sanitized(choices: choices, overall: overall), removals)
+    }
+
+    /// An id the model made up may be empty or very long; it is shown quoted and shortened.
+    private static func quotedID(_ id: String) -> String {
+        id.isEmpty ? "An empty id" : String(id.prefix(20))
+    }
+
+    static func clean(_ text: String, factNumbers: [Double]) -> String? {
+        var ignored: [String] = []
+        return clean(text, factNumbers: factNumbers, owner: "", removals: &ignored)
     }
 
     /// Whitespace collapsed, sentences with unmatched numbers removed, capped at a word boundary. Nil when empty.
-    static func clean(_ text: String, factNumbers: [Double]) -> String? {
+    private static func clean(_ text: String, factNumbers: [Double], owner: String, removals: inout [String]) -> String? {
         let collapsed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let kept = sentences(collapsed).filter { sentence in
-            numbers(in: sentence).allSatisfy { claim in factNumbers.contains { matches(claim, $0) } }
+        var kept: [String] = []
+        for sentence in sentences(collapsed) {
+            if numbers(in: sentence).allSatisfy({ claim in factNumbers.contains { matches(claim, $0) } }) {
+                kept.append(sentence)
+            } else {
+                removals.append("Removed from \(owner) (a number not in the facts): \"\(sentence)\"")
+            }
         }
         var result = kept.joined(separator: " ")
         if result.count > maximumReasonLength {
             let prefix = String(result.prefix(maximumReasonLength))
             result = prefix.lastIndex(of: " ").map { String(prefix[..<$0]) } ?? prefix
+            removals.append("Shortened \(owner) to \(maximumReasonLength) characters.")
         }
         result = result.trimmingCharacters(in: .whitespacesAndNewlines)
         return result.isEmpty ? nil : result

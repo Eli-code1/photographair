@@ -9,6 +9,48 @@ public protocol PlacementReasoner: Sendable {
     func choosePlacement(for facts: PlacementRoomFacts) async throws -> PlacementReasonerAnswer
 }
 
+/// Why a reasoner gave no answer. The app maps the language model framework's errors to these, so the package can
+/// react (a too-long request is retried with fewer candidates) and show a plain reason.
+public enum PlacementReasonerError: Error, Equatable, Sendable, CaseIterable {
+    case systemTooOld
+    case deviceNotEligible
+    case appleIntelligenceNotEnabled
+    case modelNotReady
+    case contextTooLong
+    case guardrailViolation
+    case refusal
+    case cancelled
+    case timedOut
+    case busy
+    case unreadableAnswer
+    case failed
+
+    /// True when the model cannot be used at all right now, as opposed to failing on this request.
+    public var meansUnavailable: Bool {
+        switch self {
+        case .systemTooOld, .deviceNotEligible, .appleIntelligenceNotEnabled, .modelNotReady: return true
+        case .contextTooLong, .guardrailViolation, .refusal, .cancelled, .timedOut, .busy, .unreadableAnswer, .failed: return false
+        }
+    }
+
+    public var plainReason: String {
+        switch self {
+        case .systemTooOld: return "This iPad's system is older than iPadOS 26, which the on-device model needs."
+        case .deviceNotEligible: return "This iPad does not support Apple Intelligence."
+        case .appleIntelligenceNotEnabled: return "Apple Intelligence is turned off in Settings."
+        case .modelNotReady: return "The on-device model is not ready yet. It may still be downloading."
+        case .contextTooLong: return "The room facts were too long for the on-device model, even with fewer candidate spots."
+        case .guardrailViolation: return "The on-device model declined the request because of its safety rules."
+        case .refusal: return "The on-device model refused to answer."
+        case .cancelled: return "The request was cancelled."
+        case .timedOut: return "The on-device model took too long to answer."
+        case .busy: return "The on-device model is busy. Try again in a moment."
+        case .unreadableAnswer: return "The on-device model gave an answer that could not be read."
+        case .failed: return "The on-device model returned an error."
+        }
+    }
+}
+
 /// The model's raw answer: up to three candidate ids in order, a short reason for each, and one overall sentence.
 public struct PlacementReasonerAnswer: Codable, Equatable, Sendable {
     public struct Choice: Codable, Equatable, Sendable {

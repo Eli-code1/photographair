@@ -56,9 +56,28 @@ public struct SamplerPlacementResult: Codable, Equatable, Sendable {
     public var summary: String
     /// Best first, at most three.
     public var suggestions: [SamplerPlacementSuggestion]
-    /// Always kept, so the user can read the measurements even when there is no suggestion.
+    /// Always kept, so the user can read the measurements even when there is no suggestion. When the request was
+    /// retried with fewer candidates, these are the facts of the last try.
     public var facts: PlacementRoomFacts
     public var generatedAt: Date
+    /// Candidate counts sent to the model, in order (8, then 6, then 4 when the facts were too long). Empty when the
+    /// model was not asked.
+    public var candidateCountsTried: [Int]
+    /// The count of the try that the model answered. Nil when it did not answer.
+    public var candidateCountUsed: Int?
+    /// Why there is no suggestion, in plain language, when the model could not be used or failed.
+    public var failureReason: String?
+    /// What the model returned before sanitizing, for the diagnostics screen.
+    public var rawAnswer: PlacementReasonerAnswer?
+    /// One plain sentence for each thing the sanitizer removed from the answer.
+    public var removed: [String]
+    /// The reasoner's error, kept in memory for the retry decision. Not encoded: `failureReason` carries it.
+    var failure: PlacementReasonerError?
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, roomID, status, summary, suggestions, facts, generatedAt
+        case candidateCountsTried, candidateCountUsed, failureReason, rawAnswer, removed
+    }
 }
 
 /// Collects objective room facts and, when a language model is available, lets it choose among physically possible
@@ -66,18 +85,70 @@ public struct SamplerPlacementResult: Codable, Equatable, Sendable {
 public enum SamplerPlacementAdvisor {
     public static let disclaimer = "Suggested placements come from the on-device model reading the measured room facts. They are estimates, not a sampling protocol. Check them against your lab's guidelines."
 
-    /// Measured facts for the room and up to `PlacementCandidateGenerator.maximumCandidateCount` spread-out spots.
-    public static func facts(roomID: UUID, geometry: RoomGeometry?, annotations: RoomAnnotations, samplerKind: String?) -> PlacementRoomFacts {
-        PlacementFactsBuilder.facts(roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerKind)
+    /// The candidate counts tried in turn when the facts are too long for the model's context.
+    public static let candidateCountSteps = [8, 6, 4]
+
+    /// Measured facts for the room and up to `maximumCandidates` spread-out spots (8 is the largest step).
+    public static func facts(
+        roomID: UUID,
+        geometry: RoomGeometry?,
+        annotations: RoomAnnotations,
+        samplerKind: String?,
+        maximumCandidates: Int = 8
+    ) -> PlacementRoomFacts {
+        PlacementFactsBuilder.facts(roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerKind, maximumCandidates: maximumCandidates)
     }
 
-    /// Asks the reasoner (nil when the device has no on-device model) and sanitizes its answer.
+    /// Builds the facts, asks the reasoner (nil when the device has no on-device model), and sanitizes the answer.
+    /// When the reasoner reports that the facts were too long, it is asked again with 6 and then 4 candidates.
+    public static func advise(
+        roomID: UUID,
+        geometry: RoomGeometry?,
+        annotations: RoomAnnotations,
+        samplerKind: String?,
+        reasoner: (any PlacementReasoner)?,
+        now: Date
+    ) async -> SamplerPlacementResult {
+        var tried: [Int] = []
+        var steps = candidateCountSteps[...]
+        let firstCount = steps.popFirst() ?? PlacementCandidateGenerator.maximumCandidateCount
+        var facts = self.facts(roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerKind, maximumCandidates: firstCount)
+        while true {
+            var result = await advise(facts: facts, reasoner: reasoner, now: now)
+            tried += result.candidateCountsTried
+            result.candidateCountsTried = tried
+            guard result.failure == .contextTooLong else { return result }
+            // A smaller cap that yields no fewer candidates cannot shorten the request.
+            var smaller: PlacementRoomFacts?
+            while smaller == nil, let count = steps.popFirst() {
+                let next = self.facts(roomID: roomID, geometry: geometry, annotations: annotations, samplerKind: samplerKind, maximumCandidates: count)
+                if next.candidates.count < facts.candidates.count { smaller = next }
+            }
+            guard let smaller else { return result }
+            facts = smaller
+        }
+    }
+
+    /// Asks the reasoner once with these facts and sanitizes its answer.
     public static func advise(facts: PlacementRoomFacts, reasoner: (any PlacementReasoner)?, now: Date) async -> SamplerPlacementResult {
-        func result(_ status: SamplerPlacementStatus, _ suggestions: [SamplerPlacementSuggestion] = [], summary: String? = nil) -> SamplerPlacementResult {
-            SamplerPlacementResult(
+        func result(
+            _ status: SamplerPlacementStatus,
+            _ suggestions: [SamplerPlacementSuggestion] = [],
+            summary: String? = nil,
+            failure: PlacementReasonerError? = nil,
+            asked: Bool = false,
+            raw: PlacementReasonerAnswer? = nil,
+            removed: [String] = []
+        ) -> SamplerPlacementResult {
+            var built = SamplerPlacementResult(
                 schemaVersion: SchemaVersion.current, roomID: facts.roomID, status: status,
-                summary: summary ?? self.summary(for: status), suggestions: suggestions, facts: facts, generatedAt: now
+                summary: summary ?? self.summary(for: status), suggestions: suggestions, facts: facts, generatedAt: now,
+                candidateCountsTried: asked ? [facts.candidates.count] : [],
+                candidateCountUsed: raw == nil ? nil : facts.candidates.count,
+                failureReason: failure?.plainReason, rawAnswer: raw, removed: removed
             )
+            built.failure = failure
+            return built
         }
         guard facts.isScanned else { return result(.notScanned) }
         guard !facts.candidates.isEmpty else { return result(.noCandidates) }
@@ -86,10 +157,14 @@ public enum SamplerPlacementAdvisor {
         do {
             answer = try await reasoner.choosePlacement(for: facts)
         } catch {
-            AppLog.app.error("Placement reasoner failed: \(String(describing: type(of: error)), privacy: .public)")
-            return result(.reasonerFailed)
+            let failure = (error as? PlacementReasonerError) ?? (error is CancellationError ? .cancelled : .failed)
+            AppLog.app.info("Placement reasoner gave no answer: \(String(describing: failure), privacy: .public)")
+            return result(failure.meansUnavailable ? .reasonerUnavailable : .reasonerFailed, failure: failure, asked: true)
         }
-        guard let sanitized = PlacementAnswerSanitizer.sanitize(answer, facts: facts) else { return result(.answerRejected) }
+        let review = PlacementAnswerSanitizer.review(answer, facts: facts)
+        guard let sanitized = review.result else {
+            return result(.answerRejected, asked: true, raw: answer, removed: review.removals)
+        }
         let suggestions = sanitized.choices.enumerated().compactMap { index, choice -> SamplerPlacementSuggestion? in
             guard let candidate = facts.candidates.first(where: { $0.id == choice.candidateID }) else { return nil }
             return SamplerPlacementSuggestion(
@@ -105,7 +180,7 @@ public enum SamplerPlacementAdvisor {
                 provenance: SuggestionProvenance()
             )
         }
-        return result(.suggested, suggestions, summary: sanitized.overall)
+        return result(.suggested, suggestions, summary: sanitized.overall, asked: true, raw: answer, removed: review.removals)
     }
 
     static func summary(for status: SamplerPlacementStatus) -> String {

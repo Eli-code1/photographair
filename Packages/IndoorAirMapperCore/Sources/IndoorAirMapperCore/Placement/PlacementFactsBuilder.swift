@@ -4,7 +4,7 @@ import simd
 /// Measures the facts for a room and its candidate spots. Every number is rounded to centimeters once, here, so the
 /// structured facts and the text carry exactly the same values.
 enum PlacementFactsBuilder {
-    static func facts(roomID: UUID, geometry: RoomGeometry?, annotations: RoomAnnotations, samplerKind: String?) -> PlacementRoomFacts {
+    static func facts(roomID: UUID, geometry: RoomGeometry?, annotations: RoomAnnotations, samplerKind: String?, maximumCandidates: Int) -> PlacementRoomFacts {
         let footprint = PlacementSamplerFootprint.forKind(samplerKind)
         guard let room = PlacementGeometry(geometry: geometry, annotations: annotations) else {
             var facts = PlacementRoomFacts(
@@ -21,7 +21,7 @@ enum PlacementFactsBuilder {
         case .some(true): outline = .estimatedFromWalls
         case .none: outline = .notMeasured
         }
-        let candidates = PlacementCandidateGenerator.select(in: room, footprint: footprint)
+        let candidates = PlacementCandidateGenerator.select(in: room, footprint: footprint, maximumCount: maximumCandidates)
             .enumerated()
             .map { candidateFacts(id: "C\($0.offset + 1)", $0.element, in: room) }
         var facts = PlacementRoomFacts(
