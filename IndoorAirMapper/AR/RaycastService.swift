@@ -29,19 +29,6 @@ struct CandidateHit {
     }
 }
 
-/// Positions for the scan alignment check. Separate from `Raycasting`, because the check must
-/// be able to determine positions while placing is still locked.
-protocol ScanSampling {
-    /// A hit on whatever surface is there, from depth data. Nil when nothing was hit or when no
-    /// position can be trusted right now.
-    @MainActor func alignmentSample(normalizedImagePoint: CGPoint) -> ScanAlignmentSample?
-    /// A hit on a vertical plane that plane detection has already outlined. Its normal is the
-    /// normal of the detected plane, which is more reliable than the one estimated from depth.
-    /// Nil when there is no such plane at this point. Only useful after the configuration
-    /// switch, because RoomPlan captures without plane detection.
-    @MainActor func verticalPlaneSample(normalizedImagePoint: CGPoint) -> ScanAlignmentSample?
-}
-
 /// The entry point of the HVAC detection pipeline (Task 13), and of nothing else.
 ///
 /// It works during a capture and while placing is locked, because what the pipeline gathers are
@@ -62,7 +49,7 @@ protocol Raycasting {
 }
 
 @MainActor
-final class RaycastService: Raycasting, ScanSampling, CandidateRaycasting {
+final class RaycastService: Raycasting, CandidateRaycasting {
     private let sessionManager: ARSessionManager
 
     init(sessionManager: ARSessionManager) {
@@ -78,33 +65,11 @@ final class RaycastService: Raycasting, ScanSampling, CandidateRaycasting {
             .map(CandidateHit.init)
     }
 
-    /// Samples are also taken while the frame is unverified: they are what the frame is
-    /// verified with. They are compared with the room model and never stored.
-    func alignmentSample(normalizedImagePoint: CGPoint) -> ScanAlignmentSample? {
-        let result = raycast(normalizedImagePoint: normalizedImagePoint) {
-            sessionManager.isVerificationSamplingAllowed(tracking: $0)
-        }
-        guard case .success(let hit) = result else { return nil }
-        return ScanAlignmentSample(position: hit.position, normal: hit.normal)
-    }
-
-    func verticalPlaneSample(normalizedImagePoint: CGPoint) -> ScanAlignmentSample? {
-        let result = raycast(
-            normalizedImagePoint: normalizedImagePoint,
-            target: .existingPlaneGeometry,
-            alignment: .vertical
-        ) { sessionManager.isVerificationSamplingAllowed(tracking: $0) }
-        guard case .success(let hit) = result else { return nil }
-        return ScanAlignmentSample(position: hit.position, normal: hit.normal)
-    }
-
     /// The frame is read once. The tracking condition of that frame decides whether a position
     /// may be determined, the raycast starts from that frame, and the quality recorded in the
     /// hit is the one of that frame. The frame is released on return (spec §150).
     private func raycast(
         normalizedImagePoint: CGPoint,
-        target: ARRaycastQuery.Target = .estimatedPlane,
-        alignment: ARRaycastQuery.TargetAlignment = .any,
         isAllowed: (TrackingCondition) -> Bool
     ) -> Result<RaycastHit, PlacementError> {
         guard let frame = sessionManager.currentFrameWhileRunning else {
@@ -116,7 +81,7 @@ final class RaycastService: Raycasting, ScanSampling, CandidateRaycasting {
         }
         // On a LiDAR iPad `.estimatedPlane` is answered from the depth data, so it also hits
         // surfaces that plane detection has not outlined yet, such as a ceiling vent or a shelf.
-        let query = frame.raycastQuery(from: normalizedImagePoint, allowing: target, alignment: alignment)
+        let query = frame.raycastQuery(from: normalizedImagePoint, allowing: .estimatedPlane, alignment: .any)
         guard let nearest = sessionManager.session.raycast(query).first else {
             return .failure(.raycastMissed)
         }
@@ -151,5 +116,14 @@ final class RaycastService: Raycasting, ScanSampling, CandidateRaycasting {
         let length = simd_length(axis)
         guard length.isFinite, length > 0 else { return nil }
         return axis / length
+    }
+}
+
+/// Screens written before the checks measured with depth hand a `RaycastService` to
+/// `ScanAlignmentGate` as its sampler. They keep compiling, and they get depth samples: no
+/// raycast feeds a check any more (see `DepthSampler`).
+extension RaycastService: ScanSampling {
+    func depthSamples() -> DepthSampleBatch {
+        DepthSampler(sessionManager: sessionManager).depthSamples()
     }
 }

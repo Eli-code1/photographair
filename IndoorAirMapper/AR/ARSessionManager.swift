@@ -36,6 +36,7 @@ final class ARSessionManager {
     private(set) var isVerifyingFrame = false
     /// What the last attempt to confirm the position found, for diagnostics.
     @ObservationIgnored private(set) var lastFrameVerification: ScanAlignmentResult?
+    @ObservationIgnored private(set) var lastFrameVerificationOutcome: FrameVerificationOutcome?
     /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
     private(set) var placementBlockMessage: String?
     private(set) var trackingQuality: TrackingQuality = .unknown
@@ -192,17 +193,19 @@ final class ARSessionManager {
         AppLog.record("ar", "position check began \(sessionDescription)")
     }
 
-    /// `passed` is nil when the attempt was broken off and does not count.
-    func frameVerificationEnded(passed: Bool?, result: ScanAlignmentResult?) {
+    /// Only an attempt that passed or failed counts toward the limit of attempts. One that
+    /// could not run (no depth, no room model) or was broken off does not.
+    func frameVerificationEnded(outcome: FrameVerificationOutcome, result: ScanAlignmentResult?) {
         isVerifyingFrame = false
         lastFrameVerification = result
-        let outcome = passed.map { $0 ? "passed" : "failed" } ?? "broken off"
+        lastFrameVerificationOutcome = outcome
         let floor = result?.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
-        AppLog.record("ar", "position check \(outcome): verdict=\(result?.verdict.rawValue ?? "none") "
+        AppLog.record("ar", "position check \(outcome.rawValue): \(result?.sourceDescription ?? "no samples"), "
+            + "verdict=\(result?.verdict.rawValue ?? "none") "
             + "reason=\(result?.reason?.rawValue ?? "none") walls=\(result?.agreeingCount ?? 0)/\(result?.sampleCount ?? 0) "
             + "directions=\(result?.wallDirectionCount ?? 0) floorSamples=\(result?.floorSampleCount ?? 0) floorOffset=\(floor)")
-        if let passed {
-            handle(.physicalVerification(passed: passed))
+        if outcome.countsAsAttempt {
+            handle(.physicalVerification(passed: outcome == .passed))
         }
     }
 
@@ -278,6 +281,7 @@ final class ARSessionManager {
         placementBlockMessage = ScanRules.placingOpensAfterScanMessage
         sessionWasRun()
         lastFrameVerification = nil
+        lastFrameVerificationOutcome = nil
         isVerifyingFrame = false
         // RoomPlan starts the session itself, right after this call.
         isRunning = true
@@ -419,13 +423,23 @@ final class ARSessionManager {
             configuration.sceneReconstruction = .meshWithClassification
         }
         configuration.planeDetection = [.horizontal, .vertical]
+        // The checks of the scan and of the position measure with the depth of the camera
+        // frames, so the session must deliver it. RoomPlan's configuration has it already.
+        if isDepthSupported {
+            configuration.frameSemantics.insert(.sceneDepth)
+        }
         return configuration
+    }
+
+    static var isDepthSupported: Bool {
+        ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
     }
 
     static func isAnnotationConfiguration(_ configuration: ARConfiguration?) -> Bool {
         guard let configuration = configuration as? ARWorldTrackingConfiguration else { return false }
         let hasMesh = !isLiDARSupported || configuration.sceneReconstruction == .meshWithClassification
-        return hasMesh && configuration.planeDetection == [.horizontal, .vertical]
+        let hasDepth = !isDepthSupported || configuration.frameSemantics.contains(.sceneDepth)
+        return hasMesh && hasDepth && configuration.planeDetection == [.horizontal, .vertical]
     }
 
     /// Blocks or allows placing for a reason that has nothing to do with tracking, for example a

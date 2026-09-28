@@ -52,6 +52,7 @@ extension DeviceSelfTest {
         let roomID = scan.model.roomID
         let result = completion.alignment?.result
         emit("afterScan verdict=\(completion.verdict?.rawValue ?? "notSaved") reason=\(result?.reason?.rawValue ?? "none") "
+            + "sources=\"\(result?.sourceDescription ?? "no samples")\" "
             + "walls=\(SelfTestText.describe(result?.agreeingCount))/\(SelfTestText.describe(result?.sampleCount)) "
             + "wallDirections=\(SelfTestText.describe(result?.wallDirectionCount)) "
             + "floorSamples=\(SelfTestText.describe(result?.floorSampleCount)) "
@@ -121,7 +122,9 @@ extension DeviceSelfTest {
         let message = await controller.prepareForPlacing(projectID: projectID, roomID: roomID)
         if needsConfirmation {
             let check = manager.lastFrameVerification
-            emit("point\(point) reVerification verdict=\(check?.verdict.rawValue ?? "notRun") reason=\(check?.reason?.rawValue ?? "none") "
+            emit("point\(point) reVerification outcome=\(manager.lastFrameVerificationOutcome?.rawValue ?? "notRun") "
+                + "sources=\"\(check?.sourceDescription ?? "no samples")\" "
+                + "verdict=\(check?.verdict.rawValue ?? "notRun") reason=\(check?.reason?.rawValue ?? "none") "
                 + "walls=\(SelfTestText.describe(check?.agreeingCount))/\(SelfTestText.describe(check?.sampleCount)) "
                 + "wallDirections=\(SelfTestText.describe(check?.wallDirectionCount)) "
                 + "floorSamples=\(SelfTestText.describe(check?.floorSampleCount)) "

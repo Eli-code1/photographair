@@ -111,7 +111,7 @@ final class DeviceSelfTest {
         ScanAlignmentGate(
             store: store,
             sessionManager: environment.arSessionManager,
-            sampler: RaycastService(sessionManager: environment.arSessionManager)
+            sampler: DepthSampler(sessionManager: environment.arSessionManager)
         )
     }
 

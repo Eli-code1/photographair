@@ -7,50 +7,14 @@ import IndoorAirMapperCore
 /// the user place something in a room that was scanned earlier in this session.
 @MainActor
 struct ScanAlignmentGate {
-    /// Points per side of the grid across the camera image after a scan.
-    static let fullGridSide = 7
-    /// A smaller grid is used while RoomPlan is capturing, every two seconds.
-    static let captureGridSide = 4
-
     let store: any ProjectStoring
     let sessionManager: ARSessionManager
     let sampler: any ScanSampling
 
-    /// Samples taken after the configuration switch, by how they were found.
-    struct PostSwitchSamples {
-        /// From depth data, on whatever surface is there.
-        var estimated: [ScanAlignmentSample]
-        /// On vertical planes that plane detection has outlined.
-        var onVerticalPlanes: [ScanAlignmentSample]
-
-        var all: [ScanAlignmentSample] {
-            estimated + onVerticalPlanes
-        }
-    }
-
-    /// Samples from a grid of points across the camera image. The outer part of the image is
-    /// left out, because raycasts miss most often there. The samples come from ARKit (LiDAR
-    /// depth, planes, mesh), never from RoomPlan, so both sides of the comparison are independent.
-    func samples(gridSide: Int) -> [ScanAlignmentSample] {
-        gridPoints(side: gridSide).compactMap { sampler.alignmentSample(normalizedImagePoint: $0) }
-    }
-
-    /// After the switch vertical plane detection is on, so walls can also be hit as planes,
-    /// with the normal of the plane. Both kinds of samples go into the check.
-    func samplesAfterSwitch() -> PostSwitchSamples {
-        let points = gridPoints(side: Self.fullGridSide)
-        return PostSwitchSamples(
-            estimated: points.compactMap { sampler.alignmentSample(normalizedImagePoint: $0) },
-            onVerticalPlanes: points.compactMap { sampler.verticalPlaneSample(normalizedImagePoint: $0) }
-        )
-    }
-
-    private func gridPoints(side: Int) -> [CGPoint] {
-        (1...side).flatMap { row in
-            (1...side).map { column in
-                CGPoint(x: Double(column) / Double(side + 1), y: Double(row) / Double(side + 1))
-            }
-        }
+    /// What the depth sensor measures in the current camera frame: positions on the surfaces
+    /// that the camera sees right now. The only source of samples for the checks.
+    func liveSamples() -> DepthSampleBatch {
+        sampler.depthSamples()
     }
 
     /// The document as it is stored, nil when there is none or it cannot be read.
@@ -138,36 +102,46 @@ struct ScanAlignmentGate {
 
         sessionManager.frameVerificationBegan()
         guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID) else {
+            // Not the user's failure, so it does not count as an attempt.
             AppLog.scan.error("The position could not be confirmed: the room model could not be read")
-            sessionManager.frameVerificationEnded(passed: canGoOn() ? false : nil, result: nil)
+            sessionManager.frameVerificationEnded(outcome: .couldNotRun, result: nil)
             return false
         }
 
         let start = ProcessInfo.processInfo.systemUptime
         var samples: [ScanAlignmentSample] = []
+        var framesWithDepth = 0
         var result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
         while canGoOn() {
-            samples = FrameVerificationRules.limited(samples + samplesAfterSwitch().all)
+            let batch = liveSamples()
+            if batch.hadDepth {
+                framesWithDepth += 1
+            }
+            samples = FrameVerificationRules.limited(samples + batch.samples)
             result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
             let elapsed = ProcessInfo.processInfo.systemUptime - start
-            switch FrameVerificationRules.step(result: result, elapsedSeconds: elapsed) {
+            let step = FrameVerificationRules.step(result: result, elapsedSeconds: elapsed)
+            switch step {
             case .keepSampling:
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
             case .passed, .failed:
-                let passed = result.verdict == .aligned
-                Self.log(result, passed: passed, seconds: elapsed)
-                sessionManager.frameVerificationEnded(passed: passed, result: result)
+                let outcome = FrameVerificationRules.outcome(ofAttemptThatEndedWith: step, framesWithDepth: framesWithDepth)
+                if outcome == .couldNotRun {
+                    result.reason = .noDepthData
+                }
+                Self.log(result, outcome: outcome, seconds: elapsed, framesWithDepth: framesWithDepth)
+                sessionManager.frameVerificationEnded(outcome: outcome, result: result)
                 return sessionManager.isFrameVerified(for: roomID)
             }
         }
         // The session moved on, or the app was interrupted again. The attempt does not count.
-        sessionManager.frameVerificationEnded(passed: nil, result: result)
+        sessionManager.frameVerificationEnded(outcome: .brokenOff, result: result)
         return false
     }
 
-    private static func log(_ result: ScanAlignmentResult, passed: Bool, seconds: TimeInterval) {
+    private static func log(_ result: ScanAlignmentResult, outcome: FrameVerificationOutcome, seconds: TimeInterval, framesWithDepth: Int) {
         let floor = result.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
-        AppLog.scan.info("Position in the room \(passed ? "confirmed" : "not confirmed", privacy: .public) after \(seconds, privacy: .public) s: \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree in \(result.wallDirectionCount, privacy: .public) directions, floor offset \(floor, privacy: .public) m from \(result.floorSampleCount, privacy: .public) samples, reason \(result.reason?.rawValue ?? "none", privacy: .public)")
+        AppLog.scan.info("Position check \(outcome.rawValue, privacy: .public) after \(seconds, privacy: .public) s, \(result.sourceDescription, privacy: .public) from \(framesWithDepth, privacy: .public) frames with depth: \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree in \(result.wallDirectionCount, privacy: .public) directions, floor offset \(floor, privacy: .public) m from \(result.floorSampleCount, privacy: .public) samples, reason \(result.reason?.rawValue ?? "none", privacy: .public)")
     }
 
     // MARK: - The alignment lock of the scan
@@ -205,7 +179,7 @@ struct ScanAlignmentGate {
 
         if preparation == .runCheck, stillValid(), let pending = document,
            let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID), stillValid() {
-            let result = ScanAlignmentCheck.evaluate(samples: samplesAfterSwitch().all, geometry: geometry)
+            let result = ScanAlignmentCheck.evaluate(samples: liveSamples().samples, geometry: geometry)
             let checked = ScanRules.documentAfterDelayedCheck(previous: pending, result: result, at: Date())
             AppLog.scan.info("Scan alignment checked later: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree")
             if checked != pending {
