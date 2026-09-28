@@ -56,7 +56,7 @@ enum ReviewSuggestionGhosts {
             entity.addChild(box)
         }
         // A spot on the floor needs a stand: drawn as a thin see-through pole down to the floor.
-        if let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry), pole.lengthMeters > 0 {
+        if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry), pole.lengthMeters > 0 {
             let shaft = ModelEntity(mesh: .generateCylinder(height: pole.lengthMeters, radius: poleRadiusMeters), materials: [bodyMaterial])
             shaft.position = (pole.top + pole.bottom) / 2 - intake
             entity.addChild(shaft)

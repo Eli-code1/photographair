@@ -17,6 +17,8 @@ struct ReviewSuggestionState: Equatable {
     /// The spot turned into the placement ghost by "Use This Spot". Its pale ghost is hidden,
     /// because the placement ghost now stands there.
     var acceptedID: UUID?
+    /// Set when "Use This Spot" found nothing below the spot to stand on.
+    var useFailed = false
 
     var selectedSuggestion: PlacementGuidanceSuggestion? {
         result?.suggestions.first { $0.id == selectedID }
@@ -103,6 +105,33 @@ extension RoomReviewModel {
 
     func selectSuggestion(_ id: UUID) {
         suggestionState?.selectedID = id
+        suggestionState?.useFailed = false
+    }
+
+    /// "Use This Spot" needs a spot picked and a new sampler being placed.
+    var canUseSelectedSuggestion: Bool {
+        guard suggestionState?.selectedSuggestion != nil, let session = placementSession, !session.isSaving else { return false }
+        if case .sampler = session.goal { return true }
+        return false
+    }
+
+    /// The picked spot becomes the normal placement ghost at the suggested intake height, with the
+    /// arrows, the banner, and the stand as for a tapped spot. The person adjusts it and places it.
+    func useSelectedSuggestion() {
+        guard canUseSelectedSuggestion, let suggestion = suggestionState?.selectedSuggestion else { return }
+        if setGhost(position: suggestion.intakePosition.simd) {
+            suggestionState?.acceptedID = suggestion.id
+            suggestionState?.useFailed = false
+        } else {
+            suggestionState?.useFailed = true
+        }
+    }
+
+    /// The provenance of a sampler saved at `position` (its intake): the suggestion's while the
+    /// ghost stayed near the accepted spot, otherwise `otherwise` (`PlacementSuggestionAcceptance`).
+    func samplerProvenance(placedAt position: SIMD3<Float>, otherwise: AnnotationProvenance) -> AnnotationProvenance {
+        let accepted = suggestionState.flatMap { state in state.result?.suggestions.first { $0.id == state.acceptedID } }
+        return PlacementSuggestionAcceptance.provenance(placedIntakeAt: position, accepted: accepted, from: suggestionState?.result, otherwise: otherwise)
     }
 
     /// The camera moves so that every suggested spot, from the floor to its intake, is in view.

@@ -47,6 +47,24 @@ struct ReviewSuggestionPanel: View {
         }
         if let result = state.result {
             suggestionRows(result, selectedID: state.selectedID)
+            if model.placementSession != nil, !result.suggestions.isEmpty {
+                Section {
+                    Button("Use This Spot", systemImage: "checkmark") { model.useSelectedSuggestion() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!model.canUseSelectedSuggestion)
+                        .accessibilityIdentifier("review.suggestion.use")
+                } footer: {
+                    if state.useFailed {
+                        Text("Nothing on the room model is below this spot, so it cannot be placed there. Tap a surface instead.")
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("review.suggestion.useFailed")
+                    } else if state.acceptedID != nil {
+                        Text("Adjust it with the arrows if needed, then press Place Here.")
+                    } else {
+                        Text("Pick a spot on the model or in the list first.")
+                    }
+                }
+            }
             notKnownSection(result)
             if result.suggestions.isEmpty, model.placementSession != nil {
                 Section {

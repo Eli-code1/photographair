@@ -94,9 +94,15 @@ public enum ReviewInspectorFormatter {
             ReviewInspectorRow(label: "Nearest return", value: distance(metrics.nearestReturnMeters, locale: locale)),
             ReviewInspectorRow(label: "Nearest wall", value: distance(metrics.nearestWallMeters, locale: locale)),
             ReviewInspectorRow(label: "Nearest door", value: distance(metrics.nearestDoorMeters, locale: locale)),
-            ReviewInspectorRow(label: "Placement", value: title(for: sampler.provenance.placementMethod)),
+            ReviewInspectorRow(label: "Placement", value: placement(sampler.provenance)),
             ReviewInspectorRow(label: "Notes", value: recorded(sampler.notes)),
         ]
+    }
+
+    /// A spot from the placement guidance says so, so it is never read as the person's own choice.
+    private static func placement(_ provenance: AnnotationProvenance) -> String {
+        if provenance.suggestion?.suggestedByAppConfirmedByUser == true { return "Suggested by the app, confirmed by the user" }
+        return title(for: provenance.placementMethod)
     }
 
     public static func hvacRows(_ hvac: HVACAnnotation, locale: Locale = .current) -> [ReviewInspectorRow] {
