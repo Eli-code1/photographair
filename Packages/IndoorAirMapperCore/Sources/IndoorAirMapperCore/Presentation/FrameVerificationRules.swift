@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// How one attempt to confirm the position of the iPad in the room is run.
 ///
@@ -22,8 +23,12 @@ public enum FrameVerificationRules {
     /// After the frame was put back, the marker is set on the new origin once a camera frame
     /// has arrived that is this much younger than the change.
     public static let secondsUntilTheMarkerIsSetAnew: TimeInterval = 0.2
-    /// The frame is put back at most this often in one attempt.
-    public static let maximumCorrectionsPerAttempt = 2
+    /// The frame is put back at most this often in one attempt. A correction that is not
+    /// confirmed is taken back, and the attempt ends.
+    public static let maximumCorrectionsPerAttempt = 1
+    /// After a correction only views count that are turned at least this far from every view
+    /// that the estimate used. The same walls again would confirm whatever was fitted to them.
+    public static let turnBeforeCheckingACorrectionDegrees: Float = 30
     /// When there are more, the oldest are dropped.
     public static let maximumSampleCount = 1200
     /// The walk test of the device self test: the same physical spot, aimed at before and
@@ -76,11 +81,19 @@ public enum FrameVerificationOutcome: String, Equatable, Sendable {
     case couldNotRun
     /// The session moved on, or the app was interrupted. Nothing can be said.
     case brokenOff
+    /// The frame was put back, and the check that followed did not confirm it in its time.
+    /// The frame is where it was before the correction.
+    case correctionTakenBack
+
+    /// True when the frame has to go back to where it was before the correction.
+    public var undoesTheCorrection: Bool {
+        self == .correctionTakenBack
+    }
 
     /// Only what the user could influence counts toward the limit of attempts.
     public var countsAsAttempt: Bool {
         switch self {
-        case .passed, .failed:
+        case .passed, .failed, .correctionTakenBack:
             return true
         case .couldNotRun, .brokenOff:
             return false
@@ -107,6 +120,11 @@ public struct FrameStamp: Equatable, Sendable {
 ///
 /// When the frame changes during the attempt (the stamp differs), the samples taken so far are
 /// thrown away and the attempt starts over with its full time. That is not a failure.
+///
+/// When the frame was put back during the attempt, the correction is a proposal until a check
+/// confirms it that has evidence the estimate did not have: the strict rule of the estimate,
+/// and only samples from views that are turned away from the views the estimate used. When
+/// that check does not pass in its time, the correction is taken back.
 public struct FrameVerificationAttempt: Sendable {
     public private(set) var samples: [ScanAlignmentSample] = []
     public private(set) var stamp: FrameStamp
@@ -118,6 +136,12 @@ public struct FrameVerificationAttempt: Sendable {
     public private(set) var framesWithDepth = 0
     /// How often the frame was put back during this attempt.
     public private(set) var corrections = 0
+    /// The correction that was applied and is not confirmed yet.
+    public private(set) var pendingCorrection: FrameCorrection?
+    /// The ways the camera looked for the samples kept now.
+    private var views: [SIMD3<Float>] = []
+    /// The ways the camera looked for the samples of the estimate, in the frame of now.
+    private var viewsOfTheEstimate: [SIMD3<Float>] = []
 
     public init(at time: TimeInterval, stamp: FrameStamp) {
         self.stamp = stamp
@@ -128,22 +152,60 @@ public struct FrameVerificationAttempt: Sendable {
     public mutating func add(_ batch: DepthSampleBatch, at time: TimeInterval, stamp current: FrameStamp) {
         if current != stamp {
             samples = []
+            views = []
             framesWithDepth = 0
             stamp = current
-            startedAt = time
+            // The check of a correction has its time from the correction, whatever follows.
+            if pendingCorrection == nil {
+                startedAt = time
+            }
             restarts += 1
         }
         if batch.hadDepth {
             framesWithDepth += 1
         }
+        guard isNewEvidence(batch) else { return }
+        if let heading = batch.heading {
+            views.append(heading)
+        }
         samples = FrameVerificationRules.limited(samples + batch.samples)
+    }
+
+    /// Before a correction every view counts. After it, only a view that is turned away from
+    /// every view of the estimate.
+    private func isNewEvidence(_ batch: DepthSampleBatch) -> Bool {
+        guard pendingCorrection != nil else { return true }
+        guard let heading = batch.heading else { return false }
+        let limit = cos(FrameVerificationRules.turnBeforeCheckingACorrectionDegrees * .pi / 180)
+        // At the limit itself the view counts, give or take the rounding of the numbers.
+        return viewsOfTheEstimate.allSatisfy { simd_dot($0, heading) <= limit + 1e-4 }
+    }
+
+    /// The rule for the samples kept now.
+    public func rule(basedOn rule: ScanAlignmentRule) -> ScanAlignmentRule {
+        pendingCorrection == nil ? rule : .afterACorrection
+    }
+
+    /// What the app needs to see next, for the text on screen.
+    public func request(for result: ScanAlignmentResult) -> WorldFrameTexts.Request? {
+        if pendingCorrection != nil, samples.isEmpty {
+            return .toLookAround
+        }
+        switch result.reason {
+        case .tooFewFloorSamples, .floorHeightDoesNotMatch, .noFloorInModel:
+            return .forTheFloor
+        case .tooFewWallDirections, .tooFewWallSamples:
+            return .toLookAround
+        case .wallsDoNotMatch, .noDepthData, nil:
+            return nil
+        }
     }
 
     /// Whether to try now to put the frame back: the samples say the frame is off and have
     /// said so for a while, or the time of the attempt is up. While too little was seen,
-    /// looking around more is what helps.
-    public func shouldTryCorrection(for result: ScanAlignmentResult, at time: TimeInterval) -> Bool {
-        guard corrections < FrameVerificationRules.maximumCorrectionsPerAttempt, result.verdict != .aligned else {
+    /// looking around more is what helps. Never while the feature is switched off.
+    public func shouldTryCorrection(for result: ScanAlignmentResult, at time: TimeInterval, isEnabled: Bool) -> Bool {
+        guard isEnabled, corrections < FrameVerificationRules.maximumCorrectionsPerAttempt, result.verdict != .aligned else {
             return false
         }
         let elapsed = time - startedAt
@@ -154,17 +216,38 @@ public struct FrameVerificationAttempt: Sendable {
     }
 
     /// The frame was put back. Samples from before say nothing about the frame now, and the
-    /// check that follows has its full time.
-    public mutating func correctionWasApplied(at time: TimeInterval) {
+    /// views they were taken from are the ones that do not count as new evidence.
+    public mutating func correctionWasApplied(_ correction: FrameCorrection, at time: TimeInterval) {
         corrections += 1
+        pendingCorrection = correction
+        viewsOfTheEstimate = views.map { view in
+            let turned = correction.transform * SIMD4<Float>(view, 0)
+            let flat = SIMD3<Float>(turned.x, 0, turned.z)
+            let length = simd_length(flat)
+            return length > 0 ? flat / length : view
+        }
+        views = []
         samples = []
         framesWithDepth = 0
         startedAt = time
     }
 
+    /// Whether the correction of this attempt has to be taken back when the attempt ends
+    /// this way. Only a check that passed keeps it.
+    public func mustUndoCorrection(whenEndingWith outcome: FrameVerificationOutcome) -> Bool {
+        pendingCorrection != nil && outcome != .passed
+    }
+
     /// How the attempt ends at `time` with `result` for its samples, nil while it goes on.
     public func outcome(of result: ScanAlignmentResult, at time: TimeInterval) -> FrameVerificationOutcome? {
-        let step = FrameVerificationRules.step(result: result, elapsedSeconds: time - startedAt)
+        let elapsed = time - startedAt
+        if pendingCorrection != nil {
+            if result.verdict == .aligned, !samples.isEmpty, elapsed >= FrameVerificationRules.minimumSeconds {
+                return .passed
+            }
+            return elapsed >= FrameVerificationRules.timeLimitSeconds ? .correctionTakenBack : nil
+        }
+        let step = FrameVerificationRules.step(result: result, elapsedSeconds: elapsed)
         switch step {
         case .passed, .failed:
             return FrameVerificationRules.outcome(ofAttemptThatEndedWith: step, framesWithDepth: framesWithDepth)

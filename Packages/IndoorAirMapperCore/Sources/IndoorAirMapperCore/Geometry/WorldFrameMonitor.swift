@@ -629,9 +629,29 @@ public enum WorldFrameTexts {
 
     public static let tryAgainButtonTitle = "Try Again"
 
+    private static let finding = "Finding the iPad's place in the room. "
+
     /// The one text while the app confirms the position or puts the frame back.
-    public static let verifyingMessage = "Finding the iPad's place in the room. "
-        + "Look around slowly at the walls and the floor."
+    public static let verifyingMessage = finding + "Look around slowly at the walls and the floor."
+
+    /// What the app needs to see next.
+    public enum Request: String, Equatable, Sendable {
+        case forTheFloor
+        /// Walls on another side of the room.
+        case toLookAround
+    }
+
+    /// The text while the app looks for its place, with what it needs to see next.
+    public static func verifyingMessage(asking request: Request?) -> String {
+        switch request {
+        case .forTheFloor:
+            return finding + "Point the iPad at the floor."
+        case .toLookAround:
+            return finding + "Turn and look at the walls on another side of the room."
+        case nil:
+            return verifyingMessage
+        }
+    }
 
     /// Nil when there is nothing to tell.
     public static func message(for state: WorldFrameState, hasGivenUp: Bool) -> String? {

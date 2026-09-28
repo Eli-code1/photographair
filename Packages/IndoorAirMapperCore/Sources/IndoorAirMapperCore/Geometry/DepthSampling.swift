@@ -68,10 +68,27 @@ public struct DepthSampleBatch: Sendable {
 
     public var status: Status
     public var samples: [ScanAlignmentSample]
+    /// The way the camera looked in this frame, in the world. Nil when it is not known.
+    public var cameraForward: SIMD3<Float>?
+    /// When the frame was captured, on the clock of the camera frames. Nil when not known.
+    public var frameTime: TimeInterval?
 
-    public init(status: Status, samples: [ScanAlignmentSample]) {
+    public init(status: Status, samples: [ScanAlignmentSample], cameraForward: SIMD3<Float>? = nil, frameTime: TimeInterval? = nil) {
         self.status = status
         self.samples = samples
+        self.cameraForward = cameraForward
+        self.frameTime = frameTime
+    }
+
+    /// The way the camera looked on the floor plan, as a unit vector. Nil when the camera
+    /// looked nearly straight up or down, where that says nothing.
+    public var heading: SIMD3<Float>? {
+        guard let cameraForward else { return nil }
+        let flat = SIMD3<Float>(cameraForward.x, 0, cameraForward.z)
+        let length = simd_length(flat)
+        let whole = simd_length(cameraForward)
+        guard length.isFinite, whole.isFinite, whole > 0, length / whole >= 0.2 else { return nil }
+        return flat / length
     }
 
     public var hadDepth: Bool {

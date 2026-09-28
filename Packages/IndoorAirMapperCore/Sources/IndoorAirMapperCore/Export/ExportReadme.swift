@@ -115,6 +115,16 @@ enum ExportReadme {
                                               the check existed, and demonstration data).
               alignmentUserOverride           as userOverride above.
               alignmentAcknowledgedUnchecked  as acknowledgedUnchecked above.
+              alignmentRuleVersion            the version of the rule that gave alignmentVerdict.
+                                              1 for scans that do not say. null without the file.
+              alignmentVerdictByCurrentRule   what the numbers of the scan are worth by the rule
+                                              of the app that made this export. Never better than
+                                              alignmentVerdict. "suspect" where the scan said
+                                              "aligned" means its own numbers speak against it.
+                                              "insufficientData" where the scan said "aligned"
+                                              means it was judged by an older rule and cannot be
+                                              judged by this one. Trust this field, not the first.
+              alignmentCurrentRuleVersion     the version of the rule that gave that verdict.
 
             A suspect verdict with user override means positions in that room may not line up with
             the room model. The positions are still correct relative to each other. Distances

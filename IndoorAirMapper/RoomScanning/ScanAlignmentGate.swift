@@ -108,8 +108,13 @@ struct ScanAlignmentGate {
             return false
         }
 
+        // The question is whether the frame is still the one of the scan, so the check
+        // compares with what the scan's own check found. The verdict of the scan is not used.
+        let scan = await storedDocument(projectID: projectID, roomID: roomID)?.result
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
+        AppLog.record("ar", "position check rule: share at least \(String(format: "%.2f", rule.minimumShare)), median at most \(String(format: "%.2f", rule.largestMedianMeters)) m")
         var attempt = FrameVerificationAttempt(at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp)
-        var result = ScanAlignmentCheck.evaluate(samples: [], geometry: geometry)
+        var result = ScanAlignmentCheck.evaluate(samples: [], geometry: geometry, rule: rule)
         while canGoOn() {
             let now = ProcessInfo.processInfo.systemUptime
             let restartsBefore = attempt.restarts
@@ -118,13 +123,16 @@ struct ScanAlignmentGate {
             if attempt.restarts != restartsBefore {
                 AppLog.record("ar", "position check starts over, the frame changed during it \(sessionManager.sessionDescription)")
             }
-            result = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: geometry)
+            // After a correction the strict rule of the estimate applies, and only samples
+            // from views that the estimate did not have are in `attempt.samples`.
+            result = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: geometry, rule: attempt.rule(basedOn: rule))
+            sessionManager.frameVerificationAsks(for: attempt.request(for: result))
             // When the samples show the room clearly, only in the wrong place, the frame is
-            // put back onto the room model. The check then starts over with fresh samples,
-            // and only that check can verify the frame.
-            if attempt.shouldTryCorrection(for: result, at: now), putFrameBack(by: attempt.samples, geometry: geometry) {
-                attempt.correctionWasApplied(at: ProcessInfo.processInfo.systemUptime)
-                // The change of the origin takes effect with the frames that follow.
+            // put back onto the room model. That is a proposal until the check confirms it.
+            if attempt.shouldTryCorrection(for: result, at: now, isEnabled: sessionManager.putsFrameBack),
+               let correction = putFrameBack(by: attempt.samples, geometry: geometry) {
+                attempt.correctionWasApplied(correction, at: ProcessInfo.processInfo.systemUptime)
+                sessionManager.frameVerificationAsks(for: attempt.request(for: result))
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue
             }
@@ -135,26 +143,39 @@ struct ScanAlignmentGate {
             if outcome == .couldNotRun {
                 result.reason = .noDepthData
             }
+            takeBackIfNeeded(attempt, endingWith: outcome)
             Self.log(result, outcome: outcome, seconds: now - attempt.firstStartedAt, framesWithDepth: attempt.framesWithDepth)
-            sessionManager.frameVerificationEnded(outcome: outcome, result: result, measuredUnder: attempt.stamp)
+            sessionManager.frameVerificationEnded(outcome: outcome, result: result, measuredUnder: sessionManager.frameStamp)
             return sessionManager.isFrameVerified(for: roomID)
         }
-        // The session moved on, or the app was interrupted again. The attempt does not count.
+        // The session moved on, the app was interrupted again, or the screen of the check was
+        // closed. The attempt does not count. A correction that was not confirmed does not stay.
+        takeBackIfNeeded(attempt, endingWith: .brokenOff)
         sessionManager.frameVerificationEnded(outcome: .brokenOff, result: result)
         return false
     }
 
-    /// Returns true when the frame was put back.
-    private func putFrameBack(by samples: [ScanAlignmentSample], geometry: RoomGeometry) -> Bool {
-        switch FrameCorrectionEstimator.estimate(samples: samples, geometry: geometry) {
+    /// Only a check that passed keeps a correction.
+    private func takeBackIfNeeded(_ attempt: FrameVerificationAttempt, endingWith outcome: FrameVerificationOutcome) {
+        guard attempt.mustUndoCorrection(whenEndingWith: outcome), let correction = attempt.pendingCorrection else { return }
+        sessionManager.takeFrameCorrectionBack(correction)
+    }
+
+    /// The correction that was applied, nil when the frame was not put back.
+    private func putFrameBack(by samples: [ScanAlignmentSample], geometry: RoomGeometry) -> FrameCorrection? {
+        let estimate = FrameCorrectionEstimator.estimate(samples: samples, geometry: geometry)
+        switch estimate {
         case .correction(let correction):
-            return sessionManager.putFrameBack(correction)
+            return sessionManager.putFrameBack(correction) ? correction : nil
         case .notNeeded:
             AppLog.record("ar", "frame not put back: what the camera sees lies on the room model already")
-            return false
+            return nil
         case .cannotTell(let reason):
             AppLog.record("ar", "frame not put back: cannot tell (\(reason.rawValue))")
-            return false
+            if let request = estimate.request {
+                sessionManager.frameVerificationAsks(for: request)
+            }
+            return nil
         }
     }
 

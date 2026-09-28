@@ -97,6 +97,7 @@ final class ScanFlowModel {
     /// Removes the previous scan once the capture runs, then takes samples until it ends.
     @ObservationIgnored private var captureTask: Task<Bool, Never>?
     @ObservationIgnored private var collector = ScanAlignmentSampleCollector()
+    @ObservationIgnored private var positionCheckTask: Task<Void, Never>?
     /// The room that "Scan as New Room" was started from, nil for an ordinary scan.
     @ObservationIgnored private var rescanOrigin: (roomID: UUID, name: String)?
     /// What the samples of the running capture cover so far.
@@ -407,6 +408,7 @@ final class ScanFlowModel {
     /// so the room is left without a scan. Once "Finish Room" was tapped the files of the scan
     /// are being saved, and the flow cannot be left until that is done.
     func cancel() {
+        cancelPositionCheck()
         switch phase {
         case .capturing:
             captureService?.cancelCapture()
@@ -448,6 +450,7 @@ final class ScanFlowModel {
     /// by the lock of a running capture, and the check of the new scan decides after that.
     func scanAgain() {
         guard case .complete = phase else { return }
+        cancelPositionCheck()
         hvacPipeline.stop()
         captureService = makeCaptureService()
         lastSummary = nil
@@ -467,10 +470,29 @@ final class ScanFlowModel {
     /// switched off does not find the coordinate frame of the scan again.
     func closeAfterCompletion() {
         guard case .complete = phase else { return }
+        cancelPositionCheck()
         roomSession.handle(.scanCompletionClosed, roomID: roomID)
     }
 
-    /// "Try Again" on the completion screen, when the coordinate frame could not be verified.
+    /// "Check Position" on the completion screen. The check belongs to this screen: it is
+    /// cancelled when the screen closes, and a cancelled check is no attempt.
+    func startPositionCheck() {
+        guard positionCheckTask == nil else { return }
+        positionCheckTask = Task { [weak self] in
+            await self?.tryAgainToVerifyFrame()
+            self?.positionCheckTask = nil
+        }
+    }
+
+    /// Every way out of the completion screen ends a check that is still running.
+    private func cancelPositionCheck() {
+        guard let task = positionCheckTask else { return }
+        task.cancel()
+        positionCheckTask = nil
+        AppLog.record("scan", "position check cancelled, its screen was closed")
+    }
+
+    /// What "Check Position" does. Call `startPositionCheck()` from a screen.
     func tryAgainToVerifyFrame() async {
         guard case .complete(var completion) = phase, completion.frameIsLost else { return }
         let message = await roomSession.prepareForPlacing(projectID: projectID, roomID: roomID)

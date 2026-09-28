@@ -11,6 +11,14 @@ public enum FrameCorrectionConstants {
     /// The normals of a sample and of its wall may differ by the largest turn and this much.
     public static let normalSlackDegrees: Float = 5
     public static let minimumMatchedWallSamples = 40
+    /// The height is corrected only from the floor itself: the lowest group of level samples
+    /// in view, and at least this many of them. Level samples above a lower group are tops of
+    /// furniture.
+    public static let minimumFloorSamples = 20
+    /// A larger change of the height is not made. ARKit keeps gravity and the height well, so
+    /// a floor that seems to lie a table's height off is far more likely a table. A wrong
+    /// height that gets confirmed is worse than no correction.
+    public static let largestHeightShiftMeters: Float = 0.2
     /// After the correction a sample must lie this close to its wall.
     public static let residualLimitMeters: Float = 0.05
     /// So many of the matched samples must, of all together and of every direction of walls.
@@ -46,10 +54,9 @@ public struct FrameCorrection: Equatable, Sendable {
         simd_length(shift)
     }
 
-    /// What `ARSession.setWorldOrigin(relativeTransform:)` needs: the frame wanted, seen from
-    /// the frame of now.
+    /// What `ARSession.setWorldOrigin(relativeTransform:)` needs (`WorldOriginChange`).
     public var worldOriginChange: simd_float4x4 {
-        transform.inverse
+        WorldOriginChange.applying(self)
     }
 
     /// For the recording: "frame put back: shifted 0.231 m, turned 0.2 degrees, 412 wall
@@ -67,6 +74,18 @@ public enum FrameCorrectionEstimate: Equatable, Sendable {
     /// What the camera sees lies on the room model already.
     case notNeeded
     case cannotTell(Reason)
+
+    /// What the user can do about it, nil when looking around is all.
+    public var request: WorldFrameTexts.Request? {
+        switch self {
+        case .cannotTell(.floorNotSeen), .cannotTell(.noFloorInModel):
+            return .forTheFloor
+        case .cannotTell(.wallsOfOneDirectionOnly), .cannotTell(.tooLittleOfTheRoomSeen), .cannotTell(.tooFewWallSamples):
+            return .toLookAround
+        case .correction, .notNeeded, .cannotTell:
+            return nil
+        }
+    }
 
     public enum Reason: String, Equatable, Sendable, Error {
         case tooFewWallSamples
@@ -309,12 +328,17 @@ public enum FrameCorrectionEstimator {
         let planes = RoomModelPlanes.planes(of: geometry)
         guard planes.contains(where: { !$0.isFurniture }) else { return .cannotTell(.noWallsInModel) }
         guard let modelFloor = RoomModelPlanes.floorHeight(of: geometry) else { return .cannotTell(.noFloorInModel) }
+        // The height comes from the floor itself, or it is not corrected at all.
         let floorHeights = ScanAlignmentCheck.floorHeights(of: samples.filter { $0.isOnUpFacingSurface == true })
-        guard floorHeights.count >= ScanAlignmentConstants.minimumFloorSampleCount else {
+        guard floorHeights.count >= FrameCorrectionConstants.minimumFloorSamples else {
             return .cannotTell(.floorNotSeen)
         }
         let lift = modelFloor - floorHeights[floorHeights.count / 2]
-        guard abs(lift) <= FrameCorrectionConstants.searchDistanceMeters else { return .cannotTell(.tooFarOff) }
+        guard abs(lift) <= FrameCorrectionConstants.largestHeightShiftMeters else {
+            // What was taken for the floor is a table or a seat, or the frame is off by more
+            // than is plausible. Either way the floor has to be looked at.
+            return .cannotTell(.floorNotSeen)
+        }
 
         var pose = Pose()
         for _ in 0..<FrameCorrectionConstants.iterations {
@@ -471,5 +495,39 @@ public enum FrameCorrectionEstimator {
             residualMeters: distances[distances.count / 2],
             shareWithinResidualLimit: share
         ))
+    }
+}
+
+/// What is handed to `ARSession.setWorldOrigin(relativeTransform:)`. The one place where that
+/// is worked out.
+///
+/// `setWorldOrigin(relativeTransform: M)` puts the new origin at the pose M, given in the
+/// frame of now. A point with the coordinates p in the frame of now has the coordinates
+/// inverse(M) * p afterwards.
+public enum WorldOriginChange {
+    /// For a correction. Its `transform` T takes the frame of now to the frame of the scan,
+    /// so inverse(M) must be T, and M is inverse(T).
+    public static func applying(_ correction: FrameCorrection) -> simd_float4x4 {
+        correction.transform.inverse
+    }
+
+    /// For taking a correction back. It undoes `applying`: afterwards every point has the
+    /// coordinates it had before the correction.
+    public static func takingBack(_ correction: FrameCorrection) -> simd_float4x4 {
+        correction.transform
+    }
+
+    /// For the monitor: the new origin is where the marker is.
+    public static func ontoTheMarker(at markerTransform: simd_float4x4) -> simd_float4x4 {
+        markerTransform
+    }
+
+    /// Nil when the change has a value that is not a number, or cannot be turned round.
+    /// Such a change is never handed to the session.
+    public static func checked(_ change: simd_float4x4) -> simd_float4x4? {
+        guard WorldFrameDeviation.isFinite(change) else { return nil }
+        let determinant = change.determinant
+        guard determinant.isFinite, abs(determinant) > 1e-6 else { return nil }
+        return change
     }
 }

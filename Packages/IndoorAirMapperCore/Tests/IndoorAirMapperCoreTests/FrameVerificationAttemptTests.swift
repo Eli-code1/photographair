@@ -214,48 +214,6 @@ extension FrameVerificationAttemptTests {
 
     private var stampNow: FrameStamp { FrameStamp(scanGeneration: 1, verificationEpoch: 3, disturbance: 0) }
 
-    func testACorrectionIsTriedOnceTheSamplesSayTheFrameIsOff() {
-        let attempt = FrameVerificationAttempt(at: 100, stamp: stampNow)
-        let after = FrameVerificationRules.correctionAfterSeconds
-        XCTAssertFalse(attempt.shouldTryCorrection(for: suspect(), at: 100 + after - 0.1))
-        XCTAssertTrue(attempt.shouldTryCorrection(for: suspect(), at: 100 + after))
-    }
-
-    func testNoCorrectionIsTriedWhileTheCheckMayStillPassOrHasTooLittle() {
-        let attempt = FrameVerificationAttempt(at: 100, stamp: stampNow)
-        var aligned = suspect()
-        aligned.verdict = .aligned
-        XCTAssertFalse(attempt.shouldTryCorrection(for: aligned, at: 105))
-        var little = suspect()
-        little.verdict = .insufficientData
-        // Too little was seen. Looking around more is what helps, until the time is up.
-        XCTAssertFalse(attempt.shouldTryCorrection(for: little, at: 105))
-        XCTAssertTrue(attempt.shouldTryCorrection(for: little, at: 100 + FrameVerificationRules.timeLimitSeconds))
-    }
-
-    func testAfterTwoCorrectionsNoFurtherOneIsTried() {
-        var attempt = FrameVerificationAttempt(at: 100, stamp: stampNow)
-        attempt.correctionWasApplied(at: 104)
-        XCTAssertEqual(attempt.corrections, 1)
-        XCTAssertFalse(attempt.shouldTryCorrection(for: suspect(), at: 104.5), "fresh samples first")
-        XCTAssertTrue(attempt.shouldTryCorrection(for: suspect(), at: 104 + FrameVerificationRules.correctionAfterSeconds))
-        attempt.correctionWasApplied(at: 108)
-        XCTAssertFalse(attempt.shouldTryCorrection(for: suspect(), at: 120))
-        XCTAssertEqual(FrameVerificationRules.maximumCorrectionsPerAttempt, 2)
-    }
-
-    func testACorrectionThrowsTheSamplesAwayAndStartsTheClock() {
-        var attempt = FrameVerificationAttempt(at: 100, stamp: stampNow)
-        attempt.add(DepthSampleBatch(status: .sampled, samples: [ScanAlignmentSample(position: .zero, normal: SIMD3(1, 0, 0))]), at: 100, stamp: stampNow)
-        attempt.correctionWasApplied(at: 104)
-        XCTAssertEqual(attempt.samples.count, 0)
-        XCTAssertEqual(attempt.framesWithDepth, 0)
-        attempt.add(DepthSampleBatch(status: .sampled, samples: []), at: 104.5, stamp: stampNow)
-        // The check that follows a correction has its full time, and must pass with its own samples.
-        XCTAssertNil(attempt.outcome(of: suspect(), at: 104 + FrameVerificationRules.timeLimitSeconds - 0.1))
-        XCTAssertEqual(attempt.outcome(of: suspect(), at: 104 + FrameVerificationRules.timeLimitSeconds), .failed)
-    }
-
     func testPuttingTheFrameBackDoesNotVerifyIt() {
         var machine = WorldFrameStateMachine()
         _ = machine.handle(.roomBegan, at: 0)

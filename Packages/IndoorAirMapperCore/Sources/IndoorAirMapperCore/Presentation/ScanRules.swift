@@ -188,6 +188,23 @@ public enum ScanRules {
     public static let olderCheckNote = "This scan was checked with an older version. "
         + "Check the position before placing anything."
 
+    /// Shown on the room screen for a scan that was called aligned and whose own numbers speak
+    /// against that by the rule of today.
+    public static let failsTodaysCheckNote = "When this room was scanned, the scan was called fine. "
+        + "By the check of today the room model may not line up with the positions. "
+        + "Look at the positions in Review in 3D before you rely on them."
+
+    /// What the room screen says about a scan that was called aligned by a rule that is no
+    /// longer trusted, nil when there is nothing to say. Shown whether or not the AR session
+    /// holds the room.
+    public static func olderScanNote(for document: ScanAlignmentDocument?, positionWasConfirmedInThisSession: Bool) -> String? {
+        guard needsPositionCheckBeforePlacing(document, positionWasConfirmedInThisSession: positionWasConfirmedInThisSession),
+              let document else {
+            return nil
+        }
+        return ScanAlignmentCheck.verdictToday(of: document.result) == .suspect ? failsTodaysCheckNote : olderCheckNote
+    }
+
     /// Whether placing in AR asks for "Check Position" first, because the scan was called
     /// aligned by a rule that is no longer trusted. Once the position was confirmed against
     /// the real room in this session, nothing more is asked. The stored file is not changed.
