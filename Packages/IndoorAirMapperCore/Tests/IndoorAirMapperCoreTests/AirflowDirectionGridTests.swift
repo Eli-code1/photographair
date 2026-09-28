@@ -62,15 +62,13 @@ final class AirflowDirectionGridTests: XCTestCase {
         XCTAssertNil(decoded.gridArrows)
     }
 
-    func testEightVentRoomAtMoreStaysQuickAndBounded() throws {
+    func testEightVentRoomAtMoreWorkStaysBounded() throws {
         let input = try Self.eightVentInput()
-        let clock = ContinuousClock()
-        var result: AirflowEstimate?
-        let elapsed = try clock.measure { result = try estimator.estimate(input) }
-        // A guard against runaway cost, not a benchmark: this is a debug build on a machine shared with other
-        // builds, where the same estimate has taken from under one second to about three.
-        XCTAssertLessThan(elapsed, .seconds(6))
-        let estimate = try XCTUnwrap(result)
+        let work = try AirflowTestRooms.work(of: input)
+        XCTAssertGreaterThan(work.steps, 0)
+        XCTAssertLessThanOrEqual(work.steps, work.stepLimit)
+        XCTAssertLessThanOrEqual(work.samples, work.sampleLimit)
+        let estimate = try estimator.estimate(input)
         XCTAssertLessThanOrEqual(estimate.streamlines.count, AirflowConstants.maximumPathwaysPerRoom)
         XCTAssertFalse(try XCTUnwrap(estimate.gridArrows).isEmpty)
     }

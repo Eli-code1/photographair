@@ -31,10 +31,10 @@ enum AirflowVents {
         }
     }
 
-    /// The four throws of a four-way diffuser, along the vent's local +X, -X, +Y, -Y, tilted down.
+    /// The four throws of a four-way diffuser, along the vent's local +X, -X, +Y, -Y, just below the ceiling.
     /// The vent's local X axis is flattened onto the horizontal plane first, and the second pair is taken at a right
     /// angle to it about world up. For a ceiling vent posed like a RoomPlan surface (local Z facing down into the room)
-    /// this is exactly local +-X and +-Y. For any other pose it still gives four readable, downward tilted throws.
+    /// this is exactly local +-X and +-Y. For any other pose it still gives four readable throws along the ceiling.
     private static func fourWayDirections(for vent: HVACAnnotation) -> [SIMD3<Float>] {
         let columns = vent.transform.simdMatrix.columns
         let localX = SIMD3<Float>(columns.0.x, columns.0.y, columns.0.z)
@@ -42,7 +42,7 @@ enum AirflowVents {
         func horizontal(_ axis: SIMD3<Float>) -> SIMD3<Float>? { unit(SIMD3(axis.x, 0, axis.z)) }
         let first = horizontal(localX) ?? horizontal(localY) ?? SIMD3<Float>(1, 0, 0)
         let second = simd_normalize(simd_cross(up, first))
-        let tilt = AirflowConstants.fourWayDownwardTiltDegrees * .pi / 180
+        let tilt = AirflowConstants.ceilingThrowTiltDegrees * .pi / 180
         return [first, -first, second, -second].map { cos(tilt) * $0 + sin(tilt) * down }
     }
 
@@ -55,8 +55,14 @@ enum AirflowVents {
         vent.type == .returnAir || vent.type == .exhaust
     }
 
-    /// Level 0 arrows (spec §58): one per supply throw starting at the vent, and one per return or exhaust that
-    /// starts in the room and points back at the grille. Unknown vents get none, since their role is not known.
+    /// How far a return or exhaust pulls: one grille width, the larger measured side, at least the minimum.
+    static func sinkReach(of vent: HVACAnnotation) -> Float {
+        let sides = [vent.widthMeters, vent.heightMeters].compactMap(AirflowVentFace.length)
+        return max(sides.max() ?? 0, AirflowConstants.minimumSinkReachMeters)
+    }
+
+    /// Level 0 arrows (spec §58): one per supply throw starting at the vent, and short arrows into each return or
+    /// exhaust from one grille width out. Unknown vents get none, since their role is not known.
     static func arrows(for vent: HVACAnnotation) -> [AirflowArrow] {
         let position = vent.transform.position
         switch vent.type {
@@ -65,12 +71,33 @@ enum AirflowVents {
                 AirflowArrow(hvacID: vent.id, kind: .supplyDischarge, origin: CodableVector3(position), direction: CodableVector3($0))
             }
         case .returnAir, .exhaust:
-            let intoRoom = intoRoomDirection(for: vent)
-            let origin = position + intoRoom * AirflowConstants.intakeArrowStandoffMeters
-            let kind: AirflowArrowKind = vent.type == .exhaust ? .exhaustIntake : .returnIntake
-            return [AirflowArrow(hvacID: vent.id, kind: kind, origin: CodableVector3(origin), direction: CodableVector3(-intoRoom))]
+            return intakeArrows(for: vent)
         case .unknown:
             return []
+        }
+    }
+
+    /// A small funnel of arrows into a return or exhaust: they start one grille width out on the room side, where
+    /// its pull is still noticeable, and end just short of the grille. Nothing is drawn farther out, because a
+    /// return does not visibly draw air from across the room.
+    private static func intakeArrows(for vent: HVACAnnotation) -> [AirflowArrow] {
+        let face = AirflowVentFace(vent)
+        let reach = sinkReach(of: vent)
+        let kind: AirflowArrowKind = vent.type == .exhaust ? .exhaustIntake : .returnIntake
+        let lean = AirflowConstants.intakeArrowSpreadDegrees * .pi / 180
+        let around = max(AirflowConstants.intakeArrowCount - 1, 0)
+        let offsets: [SIMD3<Float>] = [face.normal] + (0..<around).map { index in
+            let azimuth = 2 * Float.pi * Float(index) / Float(around)
+            return cos(lean) * face.normal + sin(lean) * (cos(azimuth) * face.axes.0 + sin(azimuth) * face.axes.1)
+        }
+        return offsets.prefix(AirflowConstants.intakeArrowCount).map { offset in
+            AirflowArrow(
+                hvacID: vent.id,
+                kind: kind,
+                origin: CodableVector3(face.center + offset * reach),
+                direction: CodableVector3(-offset),
+                lengthMeters: reach * AirflowConstants.intakeArrowLengthShare
+            )
         }
     }
 }

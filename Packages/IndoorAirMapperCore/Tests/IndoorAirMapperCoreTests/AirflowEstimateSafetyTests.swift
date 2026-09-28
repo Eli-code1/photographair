@@ -48,13 +48,12 @@ final class AirflowEstimateSafetyTests: XCTestCase {
         }
     }
 
-    func testClassroomRunsQuicklyAndGivesSeveralStreamlines() throws {
+    func testClassroomWorkStaysBoundedAndGivesSeveralStreamlines() throws {
         let input = try AirflowTestRooms.classroomInput()
-        let clock = ContinuousClock()
-        var estimate: AirflowEstimate?
-        let elapsed = try clock.measure { estimate = try estimator.estimate(input) }
-
-        XCTAssertLessThan(elapsed, .seconds(1))
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(estimate).streamlines.count, 3)
+        let work = try AirflowTestRooms.work(of: input)
+        XCTAssertGreaterThan(work.steps, 0)
+        XCTAssertLessThanOrEqual(work.steps, work.stepLimit)
+        XCTAssertLessThanOrEqual(work.samples, work.sampleLimit)
+        XCTAssertGreaterThanOrEqual(try estimator.estimate(input).streamlines.count, 3)
     }
 }

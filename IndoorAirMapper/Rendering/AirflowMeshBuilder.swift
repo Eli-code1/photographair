@@ -59,6 +59,19 @@ struct AirflowMeshBuilder {
         }
     }
 
+    /// A flat dot lying on a horizontal floor, seen from above and below.
+    mutating func addFloorDot(center: SIMD3<Float>, radius: Float, material: UInt32) {
+        let ring = addRing(center: center, normal: SIMD3<Float>(1, 0, 0), binormal: SIMD3<Float>(0, 0, 1), radius: radius)
+        let centerIndex = UInt32(positions.count)
+        positions.append(center)
+        for side in 0..<Self.sides {
+            let a = ring + UInt32(side)
+            let b = ring + UInt32((side + 1) % Self.sides)
+            addTriangle(centerIndex, b, a, material: material)
+            addTriangle(centerIndex, a, b, material: material)
+        }
+    }
+
     @MainActor func modelEntity(materials: [any RealityKit.Material]) -> ModelEntity? {
         guard !isEmpty else { return nil }
         var descriptor = MeshDescriptor(name: "airflow")

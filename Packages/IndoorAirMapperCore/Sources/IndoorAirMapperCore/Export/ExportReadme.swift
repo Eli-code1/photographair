@@ -98,7 +98,9 @@ enum ExportReadme {
                                   width_m, height_m, detection_method, user_confirmed.
               airflow.json        Airflow settings and, when one was generated, the Estimated Air
                                   Movement (arrow directions and streamline paths). "estimate" is null
-                                  when none was generated.
+                                  when none was generated. A path's driftStartIndex is the point where
+                                  the air stream ends and general drift begins. An arrow's
+                                  lengthMeters is only how long it is drawn, never a speed.
               opening-states.csv  The states of doors and windows and every change of them, one
                                   row per change (see DOOR AND WINDOW STATES).
               opening-states.json The same changes, plus the state of every door and window at

@@ -2,37 +2,53 @@ import Foundation
 import simd
 
 /// Readable estimated pathways (spec §66): one per supply throw at the Less detail level, a bundle per supply
-/// at Normal, and at More also pathways traced into each return and exhaust.
+/// at Normal and More.
 ///
 /// Each streamline follows the unit field direction in fixed steps, so point spacing says nothing about how fast
 /// air moves. It is a path, never a speed.
 public enum StreamlineGenerator {
     /// Empty when there is no usable geometry, because without walls a pathway would run through them (spec §64).
     public static func streamlines(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> [AirflowStreamline] {
+        pathways(input: input, estimator: estimator).drawn
+    }
+
+    /// Everything traced, and what of it is drawn. Notes about a vent are made from `traced`, so leaving a
+    /// pathway out for readability never makes a vent look blocked.
+    struct Pathways {
+        var traced: [AirflowStreamline] = []
+        var drawn: [AirflowStreamline] = []
+    }
+
+    static func pathways(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> Pathways {
         let input = AirflowVentPlacement.placed(input).input
         let field = estimator.field(for: input)
-        guard let space = field.space else { return [] }
+        guard let space = field.space else { return Pathways() }
         let room = Room(field: field, space: space)
-        var lines: [AirflowStreamline]
-        switch input.settings.detail {
-        case .less:
-            lines = input.hvac.flatMap { vent in
-                AirflowVents.arrows(for: vent).filter { $0.kind == .supplyDischarge }.compactMap { arrow in
-                    let seed = AirflowPathwaySeed(hvacID: arrow.hvacID, facePoint: arrow.origin.simd, direction: arrow.direction.simd)
-                    return trace(from: seed, of: vent, followsSeedDirection: false, room: room.around(vent))
+        var result = Pathways()
+        var groups: [[AirflowStreamline]] = []
+        for vent in input.hvac {
+            let around = room.around(vent)
+            let traced = AirflowPathwaySeeds.supplySeeds(for: vent).compactMap { seed in
+                trace(from: seed, of: vent, room: around).map { (throwIndex: seed.throwIndex, line: $0) }
+            }
+            guard !traced.isEmpty else { continue }
+            result.traced += traced.map(\.line)
+            let kept: [AirflowStreamline]
+            switch input.settings.detail {
+            case .less:
+                // One pathway per throw, as ever, but the most telling of the bundle traced for it.
+                let throwIndices = Set(traced.map(\.throwIndex)).sorted()
+                kept = throwIndices.compactMap { index in
+                    AirflowPathwaySelection.ranked(traced.filter { $0.throwIndex == index }.map(\.line)).first
                 }
+            case .normal, .more:
+                kept = traced.map(\.line)
             }
-        case .normal, .more:
-            lines = input.hvac.flatMap { vent in
-                let seeds = AirflowPathwaySeeds.supplySeeds(for: vent)
-                let around = room.around(vent)
-                return seeds.compactMap { trace(from: $0, of: vent, followsSeedDirection: true, room: around) }
-            }
+            // Best first, so dropping copies and thinning keep the most telling pathway of the vent.
+            groups.append(AirflowPathwaySpread.spread(AirflowPathwaySelection.ranked(kept)))
         }
-        if input.settings.detail == .more {
-            lines += input.hvac.flatMap { intakeLines(into: $0, room: room) }
-        }
-        return AirflowPathwaySeeds.thinnedEvenly(AirflowPathwaySpread.spread(lines), toAtMost: AirflowConstants.maximumPathwaysPerRoom)
+        result.drawn = AirflowPathwaySelection.thinned(groups, toAtMost: AirflowConstants.maximumPathwaysPerRoom)
+        return result
     }
 
     /// The field and room a pathway is traced through. A vent inside a piece of furniture's box (a floor register
@@ -42,7 +58,6 @@ public enum StreamlineGenerator {
         let field: AirflowField
         let space: AirflowSpace
         var ignored: Set<Int> = []
-        var releasesOnExit = true
 
         /// Same test as the estimate's "inside furniture" note, so the note and the drawing always agree.
         func around(_ vent: HVACAnnotation) -> Room {
@@ -62,9 +77,9 @@ public enum StreamlineGenerator {
     /// The seed point counts toward the limit, so 15 m in 0.10 m steps gives at most 151 points.
     private static let maximumPointCount = Int((AirflowConstants.streamlineMaximumLengthMeters / AirflowConstants.streamlineStepMeters).rounded()) + 1
 
-    /// With `followsSeedDirection` the pathway starts along its own seed direction and hands over to the field
-    /// over `throwBlendLengthMeters`, so the pathways of one bundle open as a fan instead of lying on top of each other.
-    private static func trace(from seedValue: AirflowPathwaySeed, of vent: HVACAnnotation, followsSeedDirection: Bool, room: Room) -> AirflowStreamline? {
+    /// The pathway starts along its own seed direction and hands over to the field over `throwBlendLengthMeters`,
+    /// so the pathways of one bundle open as a fan instead of lying on top of each other.
+    private static func trace(from seedValue: AirflowPathwaySeed, of vent: HVACAnnotation, room: Room) -> AirflowStreamline? {
         let seed = seedValue.facePoint + seedValue.direction * AirflowConstants.streamlineSeedOffsetMeters
         let space = room.start.space
         // A supply aimed into its own wall, or placed outside the scanned room, has no pathway to show. The way out
@@ -76,48 +91,47 @@ public enum StreamlineGenerator {
             AppLog.airflow.debug("Skipped a streamline whose seed is not in usable room space")
             return nil
         }
-        return follow(from: seed, hvacID: seedValue.hvacID, kind: .supplyDischarge, throwDirection: followsSeedDirection ? seedValue.direction : nil, room: room)
+        return follow(from: seed, hvacID: seedValue.hvacID, throwDirection: seedValue.direction, room: room)
     }
 
-    /// Pathways from a ring around a return or exhaust, forward through the field. Only those the field actually
-    /// delivers to this vent are kept: a pathway that ends anywhere else is dropped, never bent to reach it.
-    private static func intakeLines(into vent: HVACAnnotation, room: Room) -> [AirflowStreamline] {
-        let kind: AirflowArrowKind = vent.type == .exhaust ? .exhaustIntake : .returnIntake
-        let position = vent.transform.position
-        // Air must get into the box of furniture a return sits in to reach it, so that box never blocks it.
-        var around = room.around(vent)
-        around.releasesOnExit = false
-        return AirflowPathwaySeeds.intakeSeeds(for: vent).compactMap { seed in
-            guard around.start.space.isUsable(seed) else { return nil }
-            let line = follow(from: seed, hvacID: vent.id, kind: kind, throwDirection: nil, room: around)
-            guard line.termination == .reachedSink,
-                  let last = line.points.last,
-                  simd_distance(last.simd, position) <= AirflowConstants.sinkClampDistanceMeters
-            else { return nil }
-            return line
-        }
-    }
-
-    private static func follow(from seed: SIMD3<Float>, hvacID: UUID, kind: AirflowArrowKind, throwDirection: SIMD3<Float>?, room: Room) -> AirflowStreamline {
+    private static func follow(from seed: SIMD3<Float>, hvacID: UUID, throwDirection: SIMD3<Float>, room: Room) -> AirflowStreamline {
         var (field, space) = room.start
         var isIgnoringFurniture = !room.ignored.isEmpty
         var points = [seed]
         var current = seed
         var travelled: Float = 0
+        var driftStartIndex: Int?
         func finish(_ termination: StreamlineTermination) -> AirflowStreamline {
-            AirflowStreamline(sourceHVACID: hvacID, points: points.map(CodableVector3.init), termination: termination, kind: kind)
+            AirflowStreamline(sourceHVACID: hvacID, points: points.map(CodableVector3.init), termination: termination, kind: .supplyDischarge, driftStartIndex: driftStartIndex)
+        }
+
+        /// Where the air stream is stopped for good (in a corner, or where its influences cancel) while the room
+        /// has a return or exhaust, the throw is spent there and general drift carries the air on. Without one
+        /// nothing says where the air goes next, and the pathway ends.
+        func carriesOnAsDrift() -> Bool {
+            guard driftStartIndex == nil, !field.sinks.isEmpty else { return false }
+            driftStartIndex = points.count - 1
+            return true
         }
 
         while true {
             // Once out of the furniture box it started in, the pathway meets that furniture like any other.
-            if isIgnoringFurniture, room.releasesOnExit, !room.space.isInside(current, anyOf: room.ignored) {
+            if isIgnoringFurniture, !room.space.isInside(current, anyOf: room.ignored) {
                 (field, space) = (room.field, room.space)
                 isIgnoringFurniture = false
             }
             if field.isNearSink(current) { return finish(.reachedSink) }
             if points.count >= maximumPointCount { return finish(.maximumLength) }
-            guard var direction = field.direction(at: current) else { return finish(.stagnated) }
-            if let throwDirection, travelled < AirflowConstants.throwBlendLengthMeters {
+            // Once past the supply's throw the pathway stays general drift, even if it passes another supply's throw.
+            if driftStartIndex == nil, field.throwShare(at: current) < AirflowConstants.airStreamEndShare {
+                driftStartIndex = points.count - 1
+            }
+            let fieldDirection = driftStartIndex == nil ? field.direction(at: current) : field.driftDirection(at: current)
+            guard var direction = fieldDirection else {
+                if carriesOnAsDrift() { continue }
+                return finish(.stagnated)
+            }
+            if driftStartIndex == nil, travelled < AirflowConstants.throwBlendLengthMeters {
                 let own = 1 - travelled / AirflowConstants.throwBlendLengthMeters
                 direction = AirflowVents.unit(own * throwDirection + (1 - own) * direction) ?? direction
             }
@@ -129,9 +143,15 @@ public enum StreamlineGenerator {
                 current = next
             case .blocked(let stop, let normal):
                 appendIfDistinct(stop, to: &points)
-                switch redirect(from: stop, direction: direction, along: normal, space: space, points: &points) {
-                case .moved(let end): current = end
-                case .ended(let termination): return finish(termination)
+                switch redirect(from: stop, direction: direction, turningHeadOnToward: field.driftDirection(at: stop), along: normal, space: space, points: &points) {
+                case .moved(let end):
+                    current = end
+                case .ended(let termination):
+                    if termination == .hitWall, carriesOnAsDrift() {
+                        current = points[points.count - 1]
+                        continue
+                    }
+                    return finish(termination)
                 }
             case .leftRoom(let exit):
                 appendIfDistinct(exit, to: &points)
@@ -147,25 +167,36 @@ public enum StreamlineGenerator {
 
     /// One step along the surface a pathway has met, so that air arriving at the floor is shown moving across it
     /// instead of ending there (spec §64). Where that step meets a second surface it follows the edge between the
-    /// two. The pathway ends where it meets a surface head on, in a corner it cannot leave, or where it would run
-    /// back over itself.
+    /// two. The pathway ends in a corner it cannot leave, or where it would run back over itself.
+    ///
+    /// Air that meets a surface head on (a jet straight at a cabinet, or straight down at the floor) spreads out
+    /// along it. Its own direction says nothing about which way, so it turns the way the general drift points
+    /// along that surface, toward the returns and exhausts. With no return or exhaust in the room nothing says
+    /// which way, and the pathway ends there.
     private static func redirect(
         from start: SIMD3<Float>,
         direction: SIMD3<Float>,
+        turningHeadOnToward drift: SIMD3<Float>?,
         along normal: SIMD3<Float>,
         space: AirflowSpace,
         points: inout [SIMD3<Float>]
     ) -> Redirect {
-        guard let alongSurface = tangent(of: direction, onSurfaceWith: normal) else { return .ended(.hitWall) }
+        guard let alongSurface = tangent(of: direction, onSurfaceWith: normal) ?? drift.flatMap({ tangent(of: $0, onSurfaceWith: normal) })
+        else { return .ended(.hitWall) }
         switch step(from: start, along: alongSurface, space: space, points: &points) {
         case .finished(let result):
             return result
         case .blocked(let corner, let secondNormal):
-            // In the edge between two surfaces only the direction along the edge is left.
+            // In the edge between two surfaces only the direction along the edge is left. Where the pathway's own
+            // direction runs almost straight across the edge (air under a table top meeting the wall the table
+            // stands against), the general drift says which way along it, as it does for a surface met head on.
             let edge = simd_cross(normal, secondNormal)
-            guard let edgeUnit = AirflowVents.unit(edge),
-                  let alongEdge = tangent(of: edgeUnit * simd_dot(direction, edgeUnit), onSurfaceWith: secondNormal),
-                  case .finished(let result) = step(from: corner, along: alongEdge, space: space, points: &points)
+            guard let edgeUnit = AirflowVents.unit(edge) else { return .ended(.hitWall) }
+            func alongEdge(_ heading: SIMD3<Float>) -> SIMD3<Float>? {
+                tangent(of: edgeUnit * simd_dot(heading, edgeUnit), onSurfaceWith: secondNormal)
+            }
+            guard let along = alongEdge(direction) ?? drift.flatMap(alongEdge),
+                  case .finished(let result) = step(from: corner, along: along, space: space, points: &points)
             else { return .ended(.hitWall) }
             return result
         }

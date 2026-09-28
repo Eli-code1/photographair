@@ -63,12 +63,16 @@ public struct AirflowArrow: Codable, Hashable, Sendable {
     public var origin: CodableVector3
     /// Unit length and dimensionless. It shows a direction only, never a speed.
     public var direction: CodableVector3
+    /// How long the arrow is drawn, when it must stay short (an intake arrow ends just short of its grille).
+    /// A drawing length only, never a speed. Nil draws the usual length, and in files written before it existed.
+    public var lengthMeters: Float?
 
-    public init(hvacID: UUID, kind: AirflowArrowKind, origin: CodableVector3, direction: CodableVector3) {
+    public init(hvacID: UUID, kind: AirflowArrowKind, origin: CodableVector3, direction: CodableVector3, lengthMeters: Float? = nil) {
         self.hvacID = hvacID
         self.kind = kind
         self.origin = origin
         self.direction = direction
+        self.lengthMeters = lengthMeters
     }
 }
 
@@ -122,12 +126,17 @@ public struct AirflowStreamline: Codable, Hashable, Sendable {
     /// Whether the pathway leaves a supply or runs into a return or exhaust. Optional in airflow.json:
     /// files written before it existed have only supply pathways.
     public var kind: AirflowArrowKind?
+    /// Index into `points` where the air stream (inside the supply's throw) ends and general drift begins:
+    /// the likely way that air moves on toward a return or exhaust. Nil when the whole pathway is air stream,
+    /// and in files written before it existed.
+    public var driftStartIndex: Int?
 
-    public init(sourceHVACID: UUID, points: [CodableVector3], termination: StreamlineTermination, kind: AirflowArrowKind? = nil) {
+    public init(sourceHVACID: UUID, points: [CodableVector3], termination: StreamlineTermination, kind: AirflowArrowKind? = nil, driftStartIndex: Int? = nil) {
         self.sourceHVACID = sourceHVACID
         self.points = points
         self.termination = termination
         self.kind = kind
+        self.driftStartIndex = driftStartIndex
     }
 }
 
@@ -141,6 +150,9 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     /// Plain reasons for vents the picture treats specially, so a room with vents and no pathways always says
     /// why. Optional in airflow.json.
     public var ventNotes: [AirflowVentNote]?
+    /// Points on the floor where the estimate has nothing to say: its influences cancel there, or a large closed
+    /// body hides the place from every supply. Air may be still or mixed. Optional in airflow.json.
+    public var notEstimatedMarks: [CodableVector3]?
     public var generatedAt: Date
 
     public init(
@@ -150,9 +162,11 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         streamlines: [AirflowStreamline],
         gridArrows: [AirflowGridArrow]? = nil,
         ventNotes: [AirflowVentNote]? = nil,
+        notEstimatedMarks: [CodableVector3]? = nil,
         generatedAt: Date
     ) {
         self.ventNotes = ventNotes
+        self.notEstimatedMarks = notEstimatedMarks
         self.label = label
         self.provenance = provenance
         self.arrows = arrows

@@ -61,7 +61,9 @@ final class QualitativeAirflowEstimatorTests: XCTestCase {
         let result = try arrows(for: [vent])
 
         XCTAssertEqual(result.count, 4)
-        let tilt = AirflowConstants.fourWayDownwardTiltDegrees * .pi / 180
+        // Along the ceiling: the same small tilt the pathway bundles use, in the field and the arrows alike.
+        let tilt = AirflowConstants.ceilingThrowTiltDegrees * .pi / 180
+        XCTAssertEqual(AirflowConstants.ceilingThrowTiltDegrees, 10)
         for arrow in result {
             assertUnit(arrow.direction.simd)
             XCTAssertLessThan(arrow.direction.y, 0)
@@ -105,20 +107,22 @@ final class QualitativeAirflowEstimatorTests: XCTestCase {
         }
     }
 
-    func testReturnAndExhaustGiveOneArrowPointingAtTheVent() throws {
+    func testReturnAndExhaustGiveShortArrowsPointingAtTheVent() throws {
         let returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(3, 3, 0))
         let exhaust = try AirflowTestRooms.vent(.exhaust, at: SIMD3(-4, 2.5, 1), surfaceNormal: SIMD3(1, 0, 0))
 
         for (vent, kind) in [(returnVent, AirflowArrowKind.returnIntake), (exhaust, .exhaustIntake)] {
             let result = try arrows(for: [vent])
-            XCTAssertEqual(result.count, 1)
-            let arrow = try XCTUnwrap(result.first)
-            XCTAssertEqual(arrow.kind, kind)
-            XCTAssertEqual(arrow.hvacID, vent.id)
-            assertUnit(arrow.direction.simd)
-            let toVent = vent.transform.position - arrow.origin.simd
-            XCTAssertEqual(simd_length(toVent), AirflowConstants.intakeArrowStandoffMeters, accuracy: 1e-5)
-            XCTAssertGreaterThan(simd_dot(arrow.direction.simd, simd_normalize(toVent)), 0.999)
+            XCTAssertEqual(result.count, AirflowConstants.intakeArrowCount)
+            for arrow in result {
+                XCTAssertEqual(arrow.kind, kind)
+                XCTAssertEqual(arrow.hvacID, vent.id)
+                assertUnit(arrow.direction.simd)
+                let toVent = vent.transform.position - arrow.origin.simd
+                // One grille width out: the 0.6 m test vent.
+                XCTAssertEqual(simd_length(toVent), AirflowVents.sinkReach(of: vent), accuracy: 1e-5)
+                XCTAssertGreaterThan(simd_dot(arrow.direction.simd, simd_normalize(toVent)), 0.999)
+            }
         }
     }
 
@@ -142,13 +146,13 @@ final class QualitativeAirflowEstimatorTests: XCTestCase {
 
     func testNilGeometryStillGivesArrowsButNoStreamlines() throws {
         let estimate = try estimator.estimate(AirflowInput(geometry: nil, hvac: try AirflowTestRooms.leftSupplyRightReturn(), includeStreamlines: true))
-        XCTAssertEqual(estimate.arrows.count, 2)
+        XCTAssertEqual(estimate.arrows.count, 1 + AirflowConstants.intakeArrowCount)
         XCTAssertTrue(estimate.streamlines.isEmpty)
     }
 
     func testIncludeStreamlinesFalseGivesArrowsOnly() throws {
         let estimate = try estimator.estimate(AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: try AirflowTestRooms.leftSupplyRightReturn(), includeStreamlines: false))
-        XCTAssertEqual(estimate.arrows.count, 2)
+        XCTAssertEqual(estimate.arrows.count, 1 + AirflowConstants.intakeArrowCount)
         XCTAssertTrue(estimate.streamlines.isEmpty)
     }
 }

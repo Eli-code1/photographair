@@ -5,7 +5,8 @@ import simd
 /// length, so the layer shows where air goes without pretending to know how fast.
 enum AirflowDirectionGrid {
     /// Nil without usable geometry, since then there is no room to lay the grid in. No arrow is placed where the
-    /// field is stagnant, or where the arrow would start or end inside furniture, outside the room, or cross a surface.
+    /// field is stagnant, or where the arrow would start or end inside furniture or outside the room's walls, or
+    /// cross a surface.
     static func arrows(field: AirflowField) -> [AirflowGridArrow]? {
         guard let space = field.space else { return nil }
         let minimum = space.bounds.minimum
@@ -18,7 +19,9 @@ enum AirflowDirectionGrid {
                 let origin = SIMD3<Float>(x, height, z)
                 guard let direction = field.direction(at: origin) else { continue }
                 let tip = origin + direction * length
-                guard space.isUsable(tip), space.trace(from: origin, to: tip) == .clear else { continue }
+                guard space.isUsable(tip), space.isInsideWalls(origin), space.isInsideWalls(tip),
+                      space.trace(from: origin, to: tip) == .clear
+                else { continue }
                 arrows.append(AirflowGridArrow(origin: CodableVector3(origin), direction: CodableVector3(direction)))
             }
         }
@@ -26,7 +29,7 @@ enum AirflowDirectionGrid {
     }
 
     /// Evenly spaced positions across one axis of the room, centered so the margins at both walls are equal.
-    private static func positions(from lower: Float, to upper: Float) -> [Float] {
+    static func positions(from lower: Float, to upper: Float) -> [Float] {
         let spacing = AirflowConstants.directionGridSpacingMeters
         let extent = upper - lower
         guard extent.isFinite, extent > 0 else { return [] }

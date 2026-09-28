@@ -2,8 +2,20 @@
 /// Every value is a length in meters or a dimensionless weight. No speeds, flow rates, or
 /// air change rates exist anywhere in this module, because a scan cannot observe them (spec §57, §67).
 public enum AirflowConstants {
-    /// Distance at which a vent's relative influence has fallen to one half.
+    /// Distance at which a supply's relative influence has fallen to one half.
     public static let decayDistanceMeters: Float = 1.5
+    /// A return or exhaust pulls air only from close by: its relative influence falls to one half at one grille
+    /// width (the larger side of the vent) and then with the fourth power of distance. Air approaches a return
+    /// from all directions, so its pull fades within about one grille size (CIBSE; Int-Hout). A vent whose size is
+    /// not known, or is smaller, reaches this far.
+    public static let minimumSinkReachMeters: Float = 0.3
+    /// Short arrows into each return or exhaust, starting one grille width out: one along its into-room
+    /// direction and the rest around it.
+    public static let intakeArrowCount = 5
+    /// How far the arrows around the center one lean off the vent's into-room direction.
+    public static let intakeArrowSpreadDegrees: Float = 45
+    /// An intake arrow covers this share of the way to the vent, so it ends just short of the grille.
+    public static let intakeArrowLengthShare: Float = 0.8
     /// Sink influence is evaluated no closer than this, so it stays finite at the vent itself (spec §63).
     /// A streamline that comes this close to a sink is considered to have reached it.
     public static let sinkClampDistanceMeters: Float = 0.30
@@ -15,11 +27,6 @@ public enum AirflowConstants {
     public static let stagnationThreshold: Float = 1e-4
     /// Objects at least this large on their longest side block air (spec §65). Chairs and small items are ignored.
     public static let obstacleMinimumSizeMeters: Float = 0.80
-    /// Return and exhaust arrows start this far into the room and point back at the vent.
-    public static let intakeArrowStandoffMeters: Float = 0.60
-    /// Four-way diffusers throw air sideways along the ceiling and somewhat down. 45 degrees is a
-    /// readable compromise for a picture, not a claim about any real diffuser's throw angle.
-    public static let fourWayDownwardTiltDegrees: Float = 45
     /// Added to a supply's angular weight so air just beside or behind a supply still moves away from it
     /// instead of being pulled back through the vent by distant sinks.
     public static let supplyAngularWeightFloor: Float = 0.1
@@ -43,25 +50,30 @@ public enum AirflowConstants {
     public static let fanHalfAngleDegrees: Float = 15
     /// The smaller opening of the bundle for a vent whose discharge pattern is not known.
     public static let unknownPatternHalfAngleDegrees: Float = 5
-    /// A four-way diffuser's pathways leave this far below the ceiling plane, so they run along it.
+    /// A four-way ceiling diffuser sends its air along the ceiling (the Coanda effect, CIBSE), so its throws, its
+    /// arrows, and its pathways all leave this far below the ceiling plane. Real diffusers differ; this is one
+    /// readable average, not a measured angle.
     public static let ceilingThrowTiltDegrees: Float = 10
     /// Over this distance a bundle pathway turns from its own seed direction to the field direction. Without it
     /// every pathway of a bundle would follow the same field and draw as parallel copies.
     public static let throwBlendLengthMeters: Float = 1.0
+    /// A pathway is an "air stream" while the supply's own relative influence there is at least this share of its
+    /// value at the vent, and "general drift" after that. How far a real throw reaches depends on the flow rate,
+    /// which a scan cannot observe, so this is a picture choice: about 3.5 m straight ahead of a vent, enough for
+    /// a ceiling supply's air to reach the floor of an ordinary room before it counts as drift.
+    public static let airStreamEndShare: Float = 0.15
     /// Pathways of one vent closer together than this read as one line.
     public static let bundleMinimumSeparationMeters: Float = 0.15
     /// A pathway that stays within the separation of an earlier pathway of its vent for more than this share of
     /// its points is a copy, and is not drawn.
     public static let bundleOverlapShareLimit: Double = 0.8
-    /// Pathways into a return or exhaust start on a ring this far from it, on the room side.
-    public static let intakeSeedRadiusMeters: Float = 1.5
-    /// The ring lies this far off the vent's into-room direction, so it surrounds the vent instead of lying flat on its surface.
-    public static let intakeSeedPolarAngleDegrees: Float = 60
     /// Spacing of the room-wide direction arrows. Much coarser than the field grid, so the layer reads as a
     /// pattern of directions rather than thousands of arrows (spec §66).
     public static let directionGridSpacingMeters: Float = 0.75
     /// Every direction arrow has this one length. It shows a direction only, never a speed.
     public static let directionArrowLengthMeters: Float = 0.3
+    /// "Not estimated here" marks lie this far above the floor, on the same grid as the direction arrows.
+    public static let notEstimatedMarkHeightMeters: Float = 0.005
 
     // MARK: Furniture and vent placement
 
