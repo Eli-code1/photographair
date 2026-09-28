@@ -7,7 +7,7 @@ Doors, windows, openings: D1 door.
 Furniture: F1 table (top 0.75 m above the floor), F2 chair (top 0.90 m above the floor, seat).
 HVAC features: V1 supply (discharge direction measured), V2 return (discharge direction not measured).
 Placed samplers: none.
-Sampler: Apollo, footprint 0.15 m by 0.15 m.
+Sampler: Apollo, footprint 0.1105 m by 0.0635 m.
 
 Candidate spots: 8. Each is the center of the sampler's base.
 C1: Floor, 0.00 m above the floor.
@@ -29,10 +29,10 @@ C3: Top of F1 table, 0.75 m above the floor.
   Seats: F2 chair 1.19 m.
   Placed samplers: none.
 C4: Floor, 0.00 m above the floor.
-  Nearest wall: 0.50 m.
-  Doors, windows, openings: D1 door 0.74 m.
-  HVAC: V1 supply 2.69 m, discharge direction 22 degrees from the line to this spot, straight line from V1 not blocked; V2 return 3.58 m.
-  Seats: F2 chair 1.64 m.
+  Nearest wall: 1.00 m.
+  Doors, windows, openings: D1 door 1.14 m.
+  HVAC: V1 supply 2.55 m, discharge direction 11 degrees from the line to this spot, straight line from V1 blocked by F1; V2 return 3.32 m.
+  Seats: F2 chair 1.19 m.
   Placed samplers: none.
 C5: Floor, 0.00 m above the floor.
   Nearest wall: 0.50 m.
@@ -41,9 +41,9 @@ C5: Floor, 0.00 m above the floor.
   Seats: F2 chair 0.55 m.
   Placed samplers: none.
 C6: Floor, 0.00 m above the floor.
-  Nearest wall: 1.50 m.
+  Nearest wall: 1.00 m.
   Doors, windows, openings: D1 door 1.50 m.
-  HVAC: V1 supply 2.55 m, discharge direction 11 degrees from the line to this spot, straight line from V1 not blocked; V2 return 2.84 m.
+  HVAC: V1 supply 2.69 m, discharge direction 22 degrees from the line to this spot, straight line from V1 not blocked; V2 return 2.61 m.
   Seats: F2 chair 0.55 m.
   Placed samplers: none.
 C7: Floor, 0.00 m above the floor.

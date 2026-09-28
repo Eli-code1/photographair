@@ -13,21 +13,18 @@ public struct PlacementSamplerFootprint: Codable, Equatable, Sendable {
         self.depthMeters = depthMeters
     }
 
-    /// AerosolSense: about 0.33 x 0.36 m (reseller specification sheet). Apollo: about 0.15 x 0.15 m (the lab's
-    /// own description, six by six inches).
-    public static let known: [PlacementSamplerFootprint] = [
-        PlacementSamplerFootprint(samplerKind: "AerosolSense", widthMeters: 0.33, depthMeters: 0.36),
-        PlacementSamplerFootprint(samplerKind: "Apollo", widthMeters: 0.15, depthMeters: 0.15),
-    ]
+    /// From `SamplerDimensions`, the one place the samplers' sizes live.
+    public static let known: [PlacementSamplerFootprint] = SamplerDimensions.all.map {
+        PlacementSamplerFootprint(samplerKind: $0.samplerType, widthMeters: $0.widthMeters, depthMeters: $0.depthMeters)
+    }
 
-    /// The matching known footprint. An unknown or missing type gets the largest known footprint, so every spot
-    /// offered can physically hold any of the lab's samplers.
+    /// The matching known footprint. An unknown or missing type gets a square of the longest known side, so every
+    /// spot offered can physically hold any of the lab's samplers.
     public static func forKind(_ kind: String?) -> PlacementSamplerFootprint {
-        if let kind, let match = known.first(where: { $0.samplerKind?.lowercased() == kind.lowercased() }) {
-            return match
+        if let entry = SamplerDimensions.entry(for: kind) {
+            return PlacementSamplerFootprint(samplerKind: entry.samplerType, widthMeters: entry.widthMeters, depthMeters: entry.depthMeters)
         }
-        let largest = known.max { max($0.widthMeters, $0.depthMeters) < max($1.widthMeters, $1.depthMeters) }
-        let side = largest.map { max($0.widthMeters, $0.depthMeters) } ?? 0.36
+        let side = known.map { max($0.widthMeters, $0.depthMeters) }.max() ?? SamplerDimensions.aerosolSense.depthMeters
         return PlacementSamplerFootprint(samplerKind: nil, widthMeters: side, depthMeters: side)
     }
 
@@ -77,12 +74,12 @@ enum PlacementCandidateGenerator {
     /// One spot per surface first (the floor first, then furniture in scan order), each the spot closest to the
     /// middle of that surface. Remaining places go to the spot farthest from everything already picked, so the
     /// list covers the room. Ties break by position, so the same room always gives the same list.
-    static func select(in room: PlacementGeometry, footprint: PlacementSamplerFootprint) -> [PlacementCandidate] {
+    static func select(in room: PlacementGeometry, footprint: PlacementSamplerFootprint, maximumCount: Int = maximumCandidateCount) -> [PlacementCandidate] {
         let all = allCandidates(in: room, footprint: footprint)
         let surfaces: [UUID?] = [nil] + room.objects.map { Optional($0.object.id) }
         var chosen: [PlacementCandidate] = []
         var chosenIndices = Set<Int>()
-        for surface in surfaces where chosen.count < maximumCandidateCount {
+        for surface in surfaces where chosen.count < maximumCount {
             let indices = all.indices.filter { all[$0].supportingObject?.object.id == surface }
             guard !indices.isEmpty else { continue }
             let center = indices.reduce(SIMD3<Float>(0, 0, 0)) { $0 + all[$1].position } / Float(indices.count)
@@ -91,7 +88,7 @@ enum PlacementCandidateGenerator {
                 chosenIndices.insert(pick)
             }
         }
-        while chosen.count < maximumCandidateCount {
+        while chosen.count < maximumCount {
             let remaining = all.indices.filter { !chosenIndices.contains($0) }
             let scored = remaining.map { index in
                 (index, chosen.map { simd_distance($0.position, all[index].position) }.min() ?? .greatestFiniteMagnitude)

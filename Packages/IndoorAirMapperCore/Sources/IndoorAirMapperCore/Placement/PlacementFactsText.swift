@@ -9,6 +9,10 @@ enum PlacementFactsText {
         String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value + 0)
     }
 
+    static func preciseMeters(_ value: Double) -> String {
+        String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), value + 0)
+    }
+
     static func metersOrUnknown(_ value: Double?) -> String {
         value.map { "\(meters($0)) m" } ?? notMeasured
     }
@@ -94,7 +98,8 @@ enum PlacementFactsText {
     }
 
     private static func samplerText(_ footprint: PlacementSamplerFootprint) -> String {
-        let size = "\(meters(footprint.widthMeters)) m by \(meters(footprint.depthMeters)) m"
+        // Four decimals here: the Apollo was measured as 0.1105 by 0.0635 m, and two would hide most of that.
+        let size = "\(preciseMeters(footprint.widthMeters)) m by \(preciseMeters(footprint.depthMeters)) m"
         guard let kind = footprint.samplerKind else { return "Sampler: type not given, footprint taken as \(size)." }
         return "Sampler: \(kind), footprint \(size)."
     }
