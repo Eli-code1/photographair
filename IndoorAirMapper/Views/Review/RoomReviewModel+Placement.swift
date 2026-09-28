@@ -199,7 +199,12 @@ extension RoomReviewModel {
             trackingQualityAtPlacement: Self.roomModelTrackingQuality
         )
         return await saveNew { placement, transform in
-            let sampler = try await self.editor.addSampler(values: values, transform: transform, surfaceNormal: placement.normal, provenance: self.samplerProvenance(placedAt: placement.position, otherwise: provenance), now: Date())
+            // A sampler's facing was shown and could be turned while placing, so it is a chosen facing,
+            // also at exactly 0 radians (`SamplerFacingSource`).
+            var own = provenance
+            let yaw: Float? = placement.facing == nil ? nil : placement.yawRadians
+            if yaw != nil { own.facing = .setByUser }
+            let sampler = try await self.editor.addSampler(values: values, transform: transform, surfaceNormal: placement.normal, provenance: self.samplerProvenance(placedAt: placement.position, yaw: yaw, otherwise: own), now: Date())
             return .sampler(sampler.id)
         }
     }

@@ -271,6 +271,9 @@ enum ExportReadme {
             estimated              true when the value is an estimate rather than an observation.
             trackingQualityAtPlacement  AR tracking quality when the position was taken: normal,
                                    limited, notAvailable, or unknown.
+            facing                 For a sampler: who chose the way it faces (suggested,
+                                   suggestedThenTurnedByUser, setByUser), or missing.
+                                   The facing is in the transform: its third column is the front.
             derived                Computed by the app from other stored values (derivedMetrics).
             qualitativePotentialField  The airflow model. Airflow provenance always says
                                    estimated true and measured false.

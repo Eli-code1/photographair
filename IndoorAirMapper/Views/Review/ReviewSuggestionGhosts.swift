@@ -53,11 +53,19 @@ enum ReviewSuggestionGhosts {
         let entity = Entity()
         entity.position = intake
         let opacity = isBest ? bestOpacity : otherOpacity
+        // Turned to the suggested facing (world upright, front along local +Z), with its arrow.
+        let facingRig = Entity()
+        if let yaw = suggestion.facingYawRadians, yaw.isFinite {
+            facingRig.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+        }
+        entity.addChild(facingRig)
         // The sampler's own true-scale model, see-through: clearly the device, clearly not saved.
         let model: Entity
+        var halfFootprint: Float = 0.1
         if let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerType)) {
             model = SamplerModelFactory.makeEntity(for: description)
             model.position = -description.intakePoint
+            halfFootprint = max(description.boundingSize.x, description.boundingSize.z) / 2
         } else {
             let body = SamplerMount.body(forSamplerType: samplerType)
             let size = body.size ?? SIMD3<Float>(repeating: 0.15)
@@ -65,7 +73,7 @@ enum ReviewSuggestionGhosts {
             model.position = body.centerOffset(for: .standing)
         }
         model.components.set(OpacityComponent(opacity: opacity))
-        entity.addChild(model)
+        facingRig.addChild(model)
         entity.addChild(ModelEntity(mesh: .generateSphere(radius: intakeRadiusMeters), materials: [RenderStyle.unlit(color, opacity: 0.9)]))
         // A spot on the floor needs a stand: its pole and foot, drawn as for a saved sampler.
         var groundPoint = intake
@@ -81,15 +89,22 @@ enum ReviewSuggestionGhosts {
         let size = isBest ? bestRing : otherRing
         if let ring = SamplerModelFactory.flatRing(innerRadius: size.inner, outerRadius: size.outer) {
             let ringEntity = ModelEntity(mesh: ring, materials: [RenderStyle.unlit(color, opacity: isBest || selected ? 0.95 : 0.6)])
-            ringEntity.position = groundPoint - intake + SIMD3<Float>(0, 0.004, 0)
+            ringEntity.position = groundPoint - intake + SIMD3<Float>(0, RenderStyle.aboveSurfaceMeters, 0)
             entity.addChild(ringEntity)
+        }
+        if suggestion.facingYawRadians != nil {
+            let arrowColor = UIColor(red: 0.35, green: 0.15, blue: 0.65, alpha: 1)
+            let style: SamplerFacingArrow.Style = isBest ? .strong(arrowColor) : .light(arrowColor)
+            // In front of the ring, so the ring and the arrow never cover each other.
+            let start = max(halfFootprint + 0.05, (isBest ? bestRing.outer : otherRing.outer) + 0.02)
+            facingRig.addChild(SamplerFacingArrow.make(start: start, surfaceY: groundPoint.y - intake.y, style: style))
         }
         return entity
     }
 
     private static func signature(_ suggestions: [PlacementGuidanceSuggestion], samplerType: String?, selectedID: UUID?, hiddenID: UUID?) -> String {
         ([samplerType ?? "-", selectedID?.uuidString ?? "-", hiddenID?.uuidString ?? "-"] + suggestions.map {
-            "\($0.id.uuidString)@\($0.intakePosition.x),\($0.intakePosition.y),\($0.intakePosition.z)"
+            "\($0.id.uuidString)@\($0.intakePosition.x),\($0.intakePosition.y),\($0.intakePosition.z),\($0.facingYawRadians.map { "\($0)" } ?? "-")"
         }).joined(separator: "|")
     }
 }

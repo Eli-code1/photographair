@@ -1,7 +1,7 @@
 import Foundation
 
 /// Every number of the sampler placement guidance, in one replaceable table. The source is the controller's written
-/// guidance ("generalGuidance", version 3, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
+/// guidance ("generalGuidance", version 4, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
 /// value from here, so a later version of the guidance changes this table, not the code.
 ///
 /// Distances are in meters from the sampler's air intake. Heights are the intake's height above the floor.
@@ -78,9 +78,24 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
     /// number hidden in the logic.
     public var weakCredit: Double
 
+    // 11. Which way the sampler faces (version 4)
+    /// Nothing (wall, closed furniture, window) may be closer than this in front of the intake.
+    public var facingFrontClearanceMeters: Double
+    /// The facing is turned in steps of this size, the smaller turn first.
+    public var facingTurnStepDegrees: Double
+    /// A supply within this distance of the intake...
+    public var facingSupplyReachMeters: Double
+    /// ...must be more than this far off the front.
+    public var facingSupplyHalfAngleDegrees: Double
+    /// No wall closer than this behind the intake, where the air leaves the device.
+    public var facingBackClearanceMeters: Double
+    /// "Toward the people" holds while the front is within this angle of the direction to them.
+    /// Not a number of the written rule: its reading of "faces the part of the room people use".
+    public var facingPeopleHalfAngleDegrees: Double
+
     public static let generalGuidance = PlacementGuidance(
         name: "generalGuidance",
-        version: 3,
+        version: 4,
         preferredIntakeHeightMeters: 1.0...1.5,
         bestIntakeHeightMeters: 1.2,
         acceptableIntakeHeightMeters: 0.7...1.8,
@@ -118,7 +133,13 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
         minimumSpacingBetweenSuggestionsMeters: 1.5,
         maximumSuggestions: 3,
         bestAvailableAboveWeaknessCount: 2,
-        weakCredit: 0.5
+        weakCredit: 0.5,
+        facingFrontClearanceMeters: 0.5,
+        facingTurnStepDegrees: 15,
+        facingSupplyReachMeters: 3.0,
+        facingSupplyHalfAngleDegrees: 30,
+        facingBackClearanceMeters: 0.3,
+        facingPeopleHalfAngleDegrees: 90
     )
 }
 

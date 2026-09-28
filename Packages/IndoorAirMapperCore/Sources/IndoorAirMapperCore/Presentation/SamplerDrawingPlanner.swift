@@ -114,7 +114,9 @@ public enum SamplerDrawingPlanner {
             simd_length(SIMD3(matrix[column].x, matrix[column].y, matrix[column].z) - SIMD3(identity[column].x, identity[column].y, identity[column].z)) > 1e-4
         }
         let forward = SIMD3<Float>(matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z)
-        let candidates = (rotationIsSet ? [forward] : []) + [sampler.surfaceNormal?.simd].compactMap { $0 }
+        // The provenance's facing source is the explicit flag: with it, even an untouched rotation
+        // (a facing of exactly 0 radians) is a chosen facing.
+        let candidates = (rotationIsSet || sampler.provenance.facing != nil ? [forward] : []) + [sampler.surfaceNormal?.simd].compactMap { $0 }
         for direction in candidates {
             if let yaw = horizontalYaw(direction) { return (yaw, true) }
         }
@@ -126,7 +128,8 @@ public enum SamplerDrawingPlanner {
     }
 
     /// For a turn control: the stored transform facing `facingYawRadians` about world up, position
-    /// unchanged. A yaw of exactly zero equals the untouched orientation and reads as not set.
+    /// unchanged. A yaw of exactly zero equals the untouched orientation; it reads as set only when
+    /// the provenance has a `facing` source, so set that whenever the facing was chosen.
     public static func transform(for sampler: SamplerAnnotation, facingYawRadians: Float) throws -> SpatialTransform {
         guard facingYawRadians.isFinite else { throw SpatialTransformError.nonFiniteElement(index: 0) }
         var matrix = simd_float4x4(simd_quatf(angle: facingYawRadians, axis: SIMD3(0, 1, 0)))

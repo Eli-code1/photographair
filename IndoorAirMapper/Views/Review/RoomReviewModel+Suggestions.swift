@@ -140,6 +140,10 @@ extension RoomReviewModel {
     func useSelectedSuggestion() {
         guard canUseSelectedSuggestion, let suggestion = suggestionState?.selectedSuggestion else { return }
         if setGhost(position: suggestion.intakePosition.simd) {
+            // The ghost takes the suggested facing; the turn buttons still change it.
+            if let yaw = suggestion.facingYawRadians, yaw.isFinite {
+                placementSession?.placement?.setFacing(SIMD3<Float>(sin(yaw), 0, cos(yaw)))
+            }
             suggestionState?.acceptedID = suggestion.id
             suggestionState?.useFailed = false
         } else {
@@ -149,9 +153,23 @@ extension RoomReviewModel {
 
     /// The provenance of a sampler saved at `position` (its intake): the suggestion's while the
     /// ghost stayed near the accepted spot, otherwise `otherwise` (`PlacementSuggestionAcceptance`).
-    func samplerProvenance(placedAt position: SIMD3<Float>, otherwise: AnnotationProvenance) -> AnnotationProvenance {
-        let accepted = suggestionState.flatMap { state in state.result?.suggestions.first { $0.id == state.acceptedID } }
-        return PlacementSuggestionAcceptance.provenance(placedIntakeAt: position, accepted: accepted, from: suggestionState?.result, otherwise: otherwise)
+    func samplerProvenance(placedAt position: SIMD3<Float>, yaw: Float?, otherwise: AnnotationProvenance) -> AnnotationProvenance {
+        PlacementSuggestionAcceptance.provenance(placedIntakeAt: position, placedYawRadians: yaw, accepted: acceptedSuggestion, from: suggestionState?.result, otherwise: otherwise)
+    }
+
+    private var acceptedSuggestion: PlacementGuidanceSuggestion? {
+        suggestionState.flatMap { state in state.result?.suggestions.first { $0.id == state.acceptedID } }
+    }
+
+    /// "Facing: as suggested" in the placement form, from the same rule the saved provenance uses.
+    var suggestedFacingFormText: String? {
+        guard let placement = placementSession?.placement, placement.facing != nil, acceptedSuggestion?.facingYawRadians != nil else { return nil }
+        let base = AnnotationProvenance(placementMethod: .roomModelTap, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        switch samplerProvenance(placedAt: placement.position, yaw: placement.yawRadians, otherwise: base).facing {
+        case .suggested: return "Facing: as suggested"
+        case .suggestedThenTurnedByUser: return "Facing: turned from the suggested way"
+        case .setByUser, nil: return nil
+        }
     }
 
     /// The camera moves so that every suggested spot, from the floor to its intake, is in view.

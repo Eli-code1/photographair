@@ -33,7 +33,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let result = run()
         XCTAssertEqual(result, run())
         XCTAssertEqual(result.guidanceName, "generalGuidance")
-        XCTAssertEqual(result.guidanceVersion, 3)
+        XCTAssertEqual(result.guidanceVersion, 4)
         XCTAssertEqual(result.suggestions.count, 3)
         XCTAssertTrue(["Best spot", "Best available spot"].contains(result.suggestions[0].label))
         XCTAssertEqual(result.suggestions.dropFirst().map(\.label), ["Also good", "Also good"])
@@ -196,7 +196,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let first = try XCTUnwrap(result.suggestions.first)
         let provenance = PlacementGuidanceAdvisor.provenance(accepting: first, from: result)
         XCTAssertEqual(provenance.placementMethod, .manualEntry)
-        XCTAssertEqual(provenance.suggestion, PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 3, relaxedPrinciples: []))
+        XCTAssertEqual(provenance.suggestion, PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 4, relaxedPrinciples: []))
         let decoded = try JSONCoding.decoder().decode(AnnotationProvenance.self, from: try JSONCoding.encoder().encode(provenance))
         XCTAssertEqual(decoded, provenance)
         let old = #"{"placementMethod":"lidarRaycast","classificationMethod":"userEntered","detectionMethod":"manual","estimated":false,"trackingQualityAtPlacement":"normal"}"#
@@ -262,7 +262,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
     // MARK: - Version 2
 
     func testVersionTwoTableHasTheNewNumbers() {
-        XCTAssertEqual(g.version, 3)
+        XCTAssertEqual(g.version, 4)
         XCTAssertEqual(g.lowestFurnitureIntakeWithoutStandMeters, 0.40)
         XCTAssertEqual(g.relaxationOrderWithoutStand, [6, 4, 5, 2, 1])
         XCTAssertEqual(g.relaxationOrder, [6, 4, 5, 2])

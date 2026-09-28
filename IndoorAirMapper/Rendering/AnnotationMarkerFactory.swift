@@ -41,7 +41,9 @@ enum AnnotationMarkerFactory {
     /// the table or floor under it is drawn standing on that surface instead, and an untouched
     /// orientation faces the middle of the room. Without one (live AR) the intake sits exactly on
     /// the stored position. Either way the stored transform itself never changes.
-    static func samplerMarker(for sampler: SamplerAnnotation, geometry: RoomGeometry? = nil) -> Entity {
+    /// `showsFacingArrow`: the live AR view shows a set facing's arrow at all times, so the person
+    /// setting the real device down can turn it the same way; the review shows it when selected.
+    static func samplerMarker(for sampler: SamplerAnnotation, geometry: RoomGeometry? = nil, showsFacingArrow: Bool = false) -> Entity {
         let root = placedRoot(name: sampler.id.uuidString, matrix: sampler.transform.simdMatrix)
         guard let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType)),
               let plan = SamplerDrawingPlanner.plan(for: sampler, geometry: geometry) else {
@@ -69,7 +71,12 @@ enum AnnotationMarkerFactory {
         label.position = SIMD3<Float>(0, 0.1, 0)
         head.addChild(label)
         makeGroupTappable(head)
-        modelRig.addChild(selectionHighlight(footprint: max(description.boundingSize.x, description.boundingSize.z), baseY: base))
+        let footprint = max(description.boundingSize.x, description.boundingSize.z)
+        // The arrow lies on the surface the device stands on: the floor under a tripod.
+        let surfaceY = (plan.support?.topY ?? plan.drawnBaseY) - plan.storedPosition.y
+        let arrow: Entity? = plan.facingIsSet ? SamplerFacingArrow.make(start: footprint * 0.75 + 0.05, surfaceY: surfaceY, style: .strong(RenderStyle.sampler)) : nil
+        modelRig.addChild(selectionHighlight(footprint: footprint, baseY: base, facingArrow: showsFacingArrow ? nil : arrow))
+        if showsFacingArrow, let arrow { modelRig.addChild(arrow) }
 
         let bounds = model.visualBounds(relativeTo: modelRig)
         let isFinite = [bounds.extents, bounds.center].allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }
@@ -81,20 +88,23 @@ enum AnnotationMarkerFactory {
     /// Hidden until a screen selects the sampler: a soft ring under the model, a wedge on the same
     /// surface pointing the way the front faces (readable in the top view), and a small dot at the
     /// exact stored position, so selecting never recolors the model. Lives in the turned rig.
-    private static func selectionHighlight(footprint: Float, baseY: Float) -> Entity {
+    /// With a set facing, `facingArrow` replaces the small wedge: the arrow with "Front".
+    private static func selectionHighlight(footprint: Float, baseY: Float, facingArrow: Entity?) -> Entity {
         let highlight = Entity()
         highlight.name = selectionHighlightName
         highlight.isEnabled = false
         let radius = footprint * 0.75 + 0.02
         if let mesh = SamplerModelFactory.flatRing(innerRadius: radius - 0.012, outerRadius: radius) {
             let ring = ModelEntity(mesh: mesh, materials: [RenderStyle.unlit(RenderStyle.sampler, opacity: 0.85)])
-            ring.position = SIMD3<Float>(0, baseY + 0.002, 0)
+            ring.position = SIMD3<Float>(0, baseY + RenderStyle.aboveSurfaceMeters, 0)
             highlight.addChild(ring)
         }
-        if let mesh = SamplerModelFactory.flatWedge(length: 0.12, width: 0.10) {
+        if let facingArrow {
+            highlight.addChild(facingArrow)
+        } else if let mesh = SamplerModelFactory.flatWedge(length: 0.12, width: 0.10) {
             let wedge = ModelEntity(mesh: mesh, materials: [RenderStyle.unlit(RenderStyle.sampler, opacity: 0.9)])
             wedge.name = "facingWedge"
-            wedge.position = SIMD3<Float>(0, baseY + 0.003, radius + 0.01)
+            wedge.position = SIMD3<Float>(0, baseY + RenderStyle.aboveSurfaceMeters, radius + 0.01)
             highlight.addChild(wedge)
         }
         let dot = ModelEntity(mesh: .generateSphere(radius: 0.005), materials: [RenderStyle.unlit(RenderStyle.samplerAnchor)])

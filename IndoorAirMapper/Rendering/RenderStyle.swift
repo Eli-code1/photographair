@@ -82,6 +82,10 @@ enum RenderStyle {
 
     /// Icon plates, vent plates, and sampler labels share this group so their draw order is fixed:
     /// sampler labels last, on top of everything (orders 0...9 below them, 10 and 11 for labels).
+    /// How far above a surface a flat mark (ring, arrow) is drawn. The room's floor and walls are
+    /// drawn 2 cm thick, centered on the surface, so a mark closer than 1 cm above it is hidden inside.
+    static let aboveSurfaceMeters: Float = 0.015
+
     static let overlaySortGroup = ModelSortGroup(depthPass: nil)
 
     /// A camera-facing text label on a dark rounded plate, centered on its own origin.

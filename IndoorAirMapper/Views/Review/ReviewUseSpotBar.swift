@@ -15,9 +15,10 @@ enum ReviewSuggestionSymbols {
     static let whyHere = "info.circle"
     static let keepInMind = "exclamationmark.triangle"
     static let about = "book"
+    static let facing = "location.north.line"
 
     static var all: [String] {
-        [suggest, useSpot, placeByHand, notKnown, markVent, row, selectedRow, whyHere, keepInMind, about]
+        [suggest, useSpot, placeByHand, notKnown, markVent, row, selectedRow, whyHere, keepInMind, about, facing]
             + [PlacementPrincipleMark.fits, .weak, .notSuggested, .notKnown].map(\.symbolName)
     }
 

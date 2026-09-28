@@ -23,6 +23,18 @@ public enum TrackingQuality: String, Codable, Sendable, CaseIterable {
     case normal, limited, notAvailable, unknown
 }
 
+/// Who chose which way a sampler faces. Set only on samplers placed where the facing was shown and
+/// could be turned. It is also what says the facing is set at all: a facing of exactly 0 radians
+/// leaves the stored rotation untouched, which alone reads as "not set".
+public enum SamplerFacingSource: String, Codable, Sendable, CaseIterable {
+    /// The facing of an accepted placement suggestion, kept as it was.
+    case suggested
+    /// An accepted suggestion that the user turned before placing it.
+    case suggestedThenTurnedByUser
+    /// Chosen by the user while placing, without a suggested facing.
+    case setByUser
+}
+
 /// Kept on every annotation and in every export so readers can tell observed, user-entered,
 /// and estimated values apart (spec §4, §73).
 public struct AnnotationProvenance: Codable, Hashable, Sendable {
@@ -34,6 +46,8 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
     /// Set only when the position was suggested by the app's placement guidance and confirmed by the user. Optional,
     /// so files written before it existed still decode.
     public var suggestion: PlacementSuggestionRecord?
+    /// For a sampler: who chose its facing. Optional, so files written before it existed still decode.
+    public var facing: SamplerFacingSource?
 
     public init(
         placementMethod: PlacementMethod,
@@ -41,7 +55,8 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         detectionMethod: ProvenanceDetectionMethod,
         estimated: Bool,
         trackingQualityAtPlacement: TrackingQuality = .unknown,
-        suggestion: PlacementSuggestionRecord? = nil
+        suggestion: PlacementSuggestionRecord? = nil,
+        facing: SamplerFacingSource? = nil
     ) {
         self.placementMethod = placementMethod
         self.classificationMethod = classificationMethod
@@ -49,5 +64,6 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         self.estimated = estimated
         self.trackingQualityAtPlacement = trackingQualityAtPlacement
         self.suggestion = suggestion
+        self.facing = facing
     }
 }

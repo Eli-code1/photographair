@@ -30,6 +30,17 @@ struct ReviewAboutGuidanceSheet: View {
                         .accessibilityIdentifier("review.about.principle.\(entry.principle.rawValue)")
                     }
                 }
+                Section("Which way it faces") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("11. Which way the sampler faces").font(.headline)
+                        Text(guidance.facingAboutText)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("review.about.facing")
+                }
                 Section {
                     Text(note)
                         .font(.callout)

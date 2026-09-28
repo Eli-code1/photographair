@@ -95,8 +95,18 @@ public enum ReviewInspectorFormatter {
             ReviewInspectorRow(label: "Nearest wall", value: distance(metrics.nearestWallMeters, locale: locale)),
             ReviewInspectorRow(label: "Nearest door", value: distance(metrics.nearestDoorMeters, locale: locale)),
             ReviewInspectorRow(label: "Placement", value: placement(sampler.provenance)),
+        ] + facingRows(sampler.provenance) + [
             ReviewInspectorRow(label: "Notes", value: recorded(sampler.notes)),
         ]
+    }
+
+    private static func facingRows(_ provenance: AnnotationProvenance) -> [ReviewInspectorRow] {
+        switch provenance.facing {
+        case .suggested: return [ReviewInspectorRow(label: "Facing", value: "As suggested")]
+        case .suggestedThenTurnedByUser: return [ReviewInspectorRow(label: "Facing", value: "Suggested, then turned by the user")]
+        case .setByUser: return [ReviewInspectorRow(label: "Facing", value: "Set by the user")]
+        case nil: return []
+        }
     }
 
     /// A spot from the placement guidance says so, so it is never read as the person's own choice.

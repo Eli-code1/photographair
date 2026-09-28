@@ -134,6 +134,10 @@ private struct ReviewSuggestionRow: View {
                         Text(standLine)
                             .font(.callout.weight(.medium))
                     }
+                    if let facing = suggestion.facing {
+                        Label(facing.sentence, systemImage: ReviewSuggestionSymbols.facing)
+                            .font(.callout)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())

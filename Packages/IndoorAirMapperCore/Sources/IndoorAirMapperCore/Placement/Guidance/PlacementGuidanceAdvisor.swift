@@ -28,6 +28,12 @@ public struct PlacementGuidanceSuggestion: Codable, Equatable, Sendable, Identif
     public var relaxedPrinciples: [PlacementPrinciple]
     /// "No tripod needed" on the furniture top kept as the alternative when a tripod is available. Nil otherwise.
     public var note: String?
+    /// Which way the sampler should face (guidance version 4). Nil in suggestions made before it.
+    public var facing: PlacementFacingAdvice?
+
+    /// The suggested facing as a turn about world up from +Z. Nil when none is suggested. A value of
+    /// exactly 0 is a real facing (straight along +Z), never "not set".
+    public var facingYawRadians: Float? { facing?.yawRadians }
 }
 
 public struct PlacementGuidanceResult: Codable, Equatable, Sendable {
@@ -178,6 +184,7 @@ public enum PlacementGuidanceAdvisor {
             let lowIntake = lowIntakeRelaxed && described.contains { $0.principle == .breathingHeight && $0.mark == .notSuggested }
             var made = suggestion(spot, described.map { relax($0, relaxed: relaxed, g) }, index: index, roomID: roomID, relaxed: relaxed, lowIntake: lowIntake, g)
             if let alternative, spot.basePosition == alternative.basePosition { made.note = PlacementGuidanceText.noTripodNeeded }
+            made.facing = PlacementFacing.advise(intake: spot.intakePosition, supportingObjectID: spot.candidate.supportingObject?.object.id, samplerKind: samplerKind, room: room, guidance: g)
             return made
         }
         let noUsableFurniture = !standAvailable && !kept.contains { $0.spot.candidate.supportingObject != nil }

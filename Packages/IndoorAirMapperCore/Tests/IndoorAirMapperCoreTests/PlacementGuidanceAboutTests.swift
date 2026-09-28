@@ -13,7 +13,7 @@ final class PlacementGuidanceAboutTests: XCTestCase {
     }
 
     func testNameAndVersionComeFromTheTable() {
-        XCTAssertEqual(g.nameAndVersion, "generalGuidance, version 3")
+        XCTAssertEqual(g.nameAndVersion, "generalGuidance, version 4")
         var changed = g
         changed.name = "other"
         changed.version = 7
