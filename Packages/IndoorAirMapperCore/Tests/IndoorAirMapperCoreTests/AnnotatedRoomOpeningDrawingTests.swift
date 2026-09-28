@@ -73,7 +73,7 @@ final class AnnotatedRoomOpeningDrawingTests: XCTestCase {
         XCTAssertEqual(attribute("leafAngleDegrees", of: door), "80")
         let leaf = try XCTUnwrap(door.children.first { $0.name == "leaf" })
         let turned = acos(min(max(leaf.transform.columns.0.x, -1), 1)) * 180 / .pi
-        XCTAssertEqual(turned, OpeningDrawing.openDoorDegrees, accuracy: 0.01)
+        XCTAssertEqual(turned, OpeningConstants.openDoorDegrees, accuracy: 0.01)
         // The frame stays in the wall.
         let frame = try XCTUnwrap(door.children.first { $0.name == "frameTop" })
         XCTAssertEqual(simd_distance(frame.transform.columns.0, SIMD4(1, 0, 0, 0)), 0, accuracy: 1e-6)
