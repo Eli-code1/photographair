@@ -141,6 +141,8 @@ public enum AirflowConstants {
     /// A way point lies on free floor with at least this much room to the nearest wall or closed body. Less than
     /// the clearance drift keeps where it can, so a room full of furniture still has spots to spread over.
     public static let driftWayPointClearanceMeters: Float = 0.45
+    /// Of the way points on offer, this many best ones are tested for a straight way on that keeps off the walls.
+    static let driftWayPointsTestedForWalls = 12
     /// A way point lies at least this far from the lines already drawn and from the other way points, so the fan
     /// lines take their own ways instead of lying on top of each other.
     public static let driftWayPointSpacingMeters: Float = 0.45

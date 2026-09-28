@@ -50,7 +50,8 @@ struct AirflowDriftFan {
     /// the free floor farthest from what is drawn (ties going to the most open spot), at least
     /// `driftWayPointSpacingMeters` from it, where the line does not turn back: the way through it is at most
     /// `driftMaximumDetourFactor` times the shortest way around the walls, and at it the line turns by at most
-    /// `driftMaximumTurnDegrees`, seen from above.
+    /// `driftMaximumTurnDegrees`, seen from above. A spot from which the straight way on to the outlet keeps off the
+    /// walls comes first.
     /// `near` is where the lengths of the ways from `start` are taken from: a point close to `start` whose lengths
     /// are known already (the branches of one line start within a few tenths of a meter of each other).
     mutating func wayPoint(from start: SIMD3<Float>, near: SIMD3<Float>? = nil, to outlet: AirflowDriftRoute) -> SIMD3<Float>? {
@@ -63,7 +64,7 @@ struct AirflowDriftFan {
         let minimumTurnCosine = cos(AirflowConstants.driftMaximumTurnDegrees * .pi / 180)
         let startFlat = SIMD2(start.x, start.z)
         let outletFlat = SIMD2(outlet.target.x, outlet.target.z)
-        var best: Int?
+        var candidates: [Int] = []
         for index in 0..<(grid.columns * grid.rows) where grid.isInside(index) {
             guard grid.clearance[index] >= AirflowConstants.driftWayPointClearanceMeters,
                   fromDrawn[index] >= AirflowConstants.driftWayPointSpacingMeters,
@@ -73,18 +74,23 @@ struct AirflowDriftFan {
             guard let inbound = AirflowDriftFan.unit(here - startFlat), let outbound = AirflowDriftFan.unit(outletFlat - here),
                   simd_dot(inbound, outbound) >= minimumTurnCosine
             else { continue }
-            if let current = best {
-                let better = fromDrawn[index] > fromDrawn[current]
-                    || (fromDrawn[index] == fromDrawn[current] && grid.clearance[index] > grid.clearance[current])
-                if better { best = index }
-            } else {
-                best = index
-            }
+            candidates.append(index)
         }
-        guard let chosen = best else { return nil }
+        // Best first: farthest from what is drawn, then the most open spot. The first whose straight way on to the
+        // outlet keeps off the walls is taken, and only when there is none the best of the others: a room full of
+        // furniture may leave no way that keeps off every wall. The test is made for the best few only.
+        candidates.sort { a, b in
+            fromDrawn[a] == fromDrawn[b] ? (grid.clearance[a] == grid.clearance[b] ? a < b : grid.clearance[a] > grid.clearance[b]) : fromDrawn[a] > fromDrawn[b]
+        }
+        let height = (start.y + outlet.target.y) / 2
+        let offWalls = candidates.prefix(AirflowConstants.driftWayPointsTestedForWalls).first { index in
+            let center = grid.center(index)
+            return grid.keepsOffWalls(from: SIMD3(center.x, height, center.z), to: outlet.target)
+        }
+        guard let chosen = offWalls ?? candidates.first else { return nil }
         let center = grid.center(chosen)
         // Halfway in height between where the drift starts and the outlet, so the line rises or falls gradually.
-        return SIMD3(center.x, (start.y + outlet.target.y) / 2, center.z)
+        return SIMD3(center.x, height, center.z)
     }
 
     private static func unit(_ vector: SIMD2<Float>) -> SIMD2<Float>? {
