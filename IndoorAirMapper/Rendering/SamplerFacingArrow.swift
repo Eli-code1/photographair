@@ -12,6 +12,7 @@ import simd
 enum SamplerFacingArrow {
     static let name = "facingArrow"
     static let frontWord = "Front"
+    static let frontLabelName = "facingFrontLabel"
 
     struct Style {
         var color: UIColor
@@ -46,6 +47,8 @@ enum SamplerFacingArrow {
         }
         let label = RenderStyle.label(frontWord, textHeight: 0.12, drawsOnTop: true)
         label.position = SIMD3(0, surfaceY + 0.1, start + style.length + 0.12)
+        // Its own name, so the review does not move it apart from other labels: it belongs at the tip.
+        label.name = frontLabelName
         root.addChild(label)
         return root
     }
