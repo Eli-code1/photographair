@@ -53,7 +53,7 @@ final class HVACCandidateRoomModel {
     /// Looks at the highlighted candidate from the side it faces, or at the whole room without one.
     func frameHighlighted() {
         if let row = highlightedRow {
-            camera = HVACCandidateSceneFraming.camera(for: row.candidate, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians)
+            camera = HVACCandidateCameraPose.camera(for: row.candidate, room: review.geometry, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians)
         } else if let bounds = ReviewSceneBounds.bounds(geometry: review.geometry, annotations: review.annotations) {
             camera = ReviewCameraFraming.camera(boundsMin: bounds.min, boundsMax: bounds.max, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians, topView: false)
         } else {

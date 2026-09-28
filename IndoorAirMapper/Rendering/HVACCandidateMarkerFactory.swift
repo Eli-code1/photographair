@@ -15,6 +15,10 @@ enum HVACCandidateMarkerFactory {
     /// A child a 3D view may scale to keep the number readable, same convention as the review markers.
     static let screenScaledName = AnnotationMarkerFactory.screenScaledName
     static let labelName = AnnotationMarkerFactory.labelName
+    /// The number plate's parent. A 3D view may move it beside the outline, toward the screen's up.
+    static let numberHeadName = "candidateNumber"
+    /// Gap between the outline and the number plate, before screen scaling.
+    static let numberGapMeters: Float = 0.12
 
     static let normalColor = UIColor(red: 1.0, green: 0.55, blue: 0.0, alpha: 1)
     static let highlightColor = UIColor(red: 1.0, green: 0.92, blue: 0.0, alpha: 1)
@@ -55,10 +59,15 @@ enum HVACCandidateMarkerFactory {
         fill.position = SIMD3(0, 0, lift)
         root.addChild(fill)
 
+        // Beside the outline, never on it, so the plate does not hide the candidate: above its top
+        // edge by default (in AR); the 3D room view moves it toward the screen's up direction.
+        let anchor = Entity()
+        anchor.name = numberHeadName
+        anchor.position = SIMD3(0, height / 2 + numberGapMeters, lift + 0.05)
+        root.addChild(anchor)
         let head = Entity()
         head.name = screenScaledName
-        head.position = SIMD3(0, 0, lift + 0.05)
-        root.addChild(head)
+        anchor.addChild(head)
         let label = RenderStyle.label("\(number)", textHeight: highlighted ? 0.14 : 0.1)
         head.addChild(label)
 
@@ -76,6 +85,20 @@ enum HVACCandidateMarkerFactory {
             current = entity.parent
         }
         return nil
+    }
+
+    /// Where the number plate goes so it sits just outside the outline in the direction `up`
+    /// (in the root's local plane), `gap` beyond the edge. Rectangle centered on the origin.
+    static func numberPosition(halfWidth: Float, halfHeight: Float, up: SIMD2<Float>, gap: Float) -> SIMD2<Float> {
+        let length = simd_length(up)
+        let direction = length > 1e-4 ? up / length : SIMD2<Float>(0, 1)
+        let toEdgeX = abs(direction.x) > 1e-4 ? halfWidth / abs(direction.x) : .infinity
+        let toEdgeY = abs(direction.y) > 1e-4 ? halfHeight / abs(direction.y) : .infinity
+        return direction * (min(toEdgeX, toEdgeY) + gap)
+    }
+
+    static func drawnHalfExtents(of candidate: HVACCandidate) -> SIMD2<Float> {
+        SIMD2(drawnSide(candidate.widthMeters), drawnSide(candidate.heightMeters)) / 2
     }
 
     private static func drawnSide(_ side: Float) -> Float {

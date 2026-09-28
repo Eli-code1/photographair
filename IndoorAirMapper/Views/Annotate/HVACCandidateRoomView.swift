@@ -142,7 +142,7 @@ struct HVACCandidateRoomView: View {
             candidates.addChild(HVACCandidateMarkerFactory.outline(for: row.candidate, number: row.number, highlighted: row.id == model.highlightedID))
         }
         holder.addChild(candidates)
-        cache.collect(from: holder)
+        cache.collect(from: holder, candidates: model.review.rows.map(\.candidate))
     }
 
     private func selectCandidate(at point: CGPoint, in size: CGSize) {
@@ -241,12 +241,19 @@ private struct HVACCandidateRoomAccessibilityLayer: View {
     var holder: Entity?
     private var scaledGroups: [Entity] = []
     private var labels: [Entity] = []
+    /// Number plate anchors of the candidate outlines with the half size of their outline.
+    private var numberAnchors: [(anchor: Entity, halfExtents: SIMD2<Float>)] = []
 
-    func collect(from root: Entity) {
+    func collect(from root: Entity, candidates: [HVACCandidate]) {
         scaledGroups = []
         labels = []
+        numberAnchors = []
+        let sizes = Dictionary(uniqueKeysWithValues: candidates.map { ($0.id.uuidString, HVACCandidateMarkerFactory.drawnHalfExtents(of: $0)) })
         var stack = [root]
         while let entity = stack.popLast() {
+            if entity.name == HVACCandidateMarkerFactory.numberHeadName, let parent = entity.parent, let size = sizes[parent.name] {
+                numberAnchors.append((entity, size))
+            }
             if entity.name == AnnotationMarkerFactory.screenScaledName { scaledGroups.append(entity) }
             if entity.name == AnnotationMarkerFactory.labelName {
                 entity.components.remove(BillboardComponent.self)
@@ -265,6 +272,21 @@ private struct HVACCandidateRoomAccessibilityLayer: View {
         }
         for label in labels {
             label.setOrientation(cameraTransform.rotation, relativeTo: nil)
+        }
+        // The plate goes beside the outline toward the top of the screen: the camera's up
+        // direction, taken into the outline's plane. Its gap grows with the plate's screen scale.
+        let cameraUp = cameraTransform.rotation.act(SIMD3<Float>(0, 1, 0))
+        for (anchor, halfExtents) in numberAnchors {
+            guard let root = anchor.parent else { continue }
+            let localUp = root.convert(direction: cameraUp, from: nil)
+            let scale = anchor.children.first?.scale.x ?? 1
+            let position = HVACCandidateMarkerFactory.numberPosition(
+                halfWidth: halfExtents.x,
+                halfHeight: halfExtents.y,
+                up: SIMD2(localUp.x, localUp.y),
+                gap: HVACCandidateMarkerFactory.numberGapMeters * max(1, scale)
+            )
+            anchor.position = SIMD3(position.x, position.y, anchor.position.z)
         }
     }
 }

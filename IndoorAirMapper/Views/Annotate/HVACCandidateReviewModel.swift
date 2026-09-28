@@ -106,6 +106,8 @@ final class HVACCandidateReviewModel {
                 score: row.score,
                 type: type,
                 dischargePattern: HVACCandidateText.dischargePattern(for: type, chosen: dischargePattern),
+                // The picture stays with the vent as its reference picture (a room photo, category hvac).
+                referencePhoto: pictures[row.id].map { HVACReferencePhoto(data: $0.jpegData, fileExtension: "jpg") },
                 now: now
             )
             diagnostics.recordSave(succeeded: true, what: "HVAC feature")

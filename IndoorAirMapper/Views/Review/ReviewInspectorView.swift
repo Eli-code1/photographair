@@ -34,6 +34,12 @@ struct ReviewInspectorView: View {
                     LabeledContent(row.label, value: row.value)
                 }
             }
+            // Task 18: a vent confirmed from an automatic candidate keeps the candidate's picture.
+            if let hvac = model.selectedHVAC, hvac.referencePhotoID != nil {
+                Section("Reference picture") {
+                    ReviewHVACReferencePicture(model: model, hvac: hvac)
+                }
+            }
         }
         .accessibilityIdentifier("review.inspector")
         .sheet(isPresented: $isEditing) {
