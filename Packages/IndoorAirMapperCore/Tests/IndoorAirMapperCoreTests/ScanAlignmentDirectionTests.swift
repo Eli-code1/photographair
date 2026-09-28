@@ -110,20 +110,30 @@ final class ScanAlignmentDirectionTests: XCTestCase {
         XCTAssertEqual(result.reason, .tooFewWallDirections)
     }
 
-    func testFurnitureInFrontOfAWallDoesNotMakeAGoodScanSuspect() throws {
-        // On the device, a quarter to two thirds of the wall samples of good scans lay on walls.
+    func testThingsInFrontOfAWallDoNotMakeAGoodScanSuspectWhileMostSamplesLieOnTheWalls() throws {
+        // Things that are not in the room model: 4 of 10 samples of every wall.
         let model = geometry()
-        let onWalls = samples(on: walls(model), perWall: 4)
-        var onFurniture: [ScanAlignmentSample] = []
+        let onWalls = samples(on: walls(model), perWall: 6)
+        var inFront: [ScanAlignmentSample] = []
         for wall in walls(model) {
-            for offset: Float in [-0.5, 0.5] {
-                let position: SIMD3<Float> = wall.transform.position + wall.worldNormal * offset
-                onFurniture += Array(repeating: ScanAlignmentSample(position: position, normal: wall.worldNormal), count: 8)
-            }
+            let position: SIMD3<Float> = wall.transform.position + wall.worldNormal * 0.5
+            inFront += Array(repeating: ScanAlignmentSample(position: position, normal: wall.worldNormal), count: 4)
         }
-        let all: [ScanAlignmentSample] = onWalls + onFurniture + floorSamples(model)
+        let all: [ScanAlignmentSample] = onWalls + inFront + floorSamples(model)
         let result = ScanAlignmentCheck.evaluate(samples: all, geometry: model)
         XCTAssertEqual(result.verdict, .aligned)
+    }
+
+    func testWhenMostSamplesOfADirectionLieInFrontOfItsWallsTheScanIsSuspect() throws {
+        let model = geometry()
+        let onWalls = samples(on: walls(model), perWall: 4)
+        var inFront: [ScanAlignmentSample] = []
+        for wall in walls(model) {
+            let position: SIMD3<Float> = wall.transform.position + wall.worldNormal * 0.5
+            inFront += Array(repeating: ScanAlignmentSample(position: position, normal: wall.worldNormal), count: 8)
+        }
+        let all: [ScanAlignmentSample] = onWalls + inFront + floorSamples(model)
+        XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: all, geometry: model).verdict, .suspect)
     }
 
     func testOlderResultsDecodeWithoutTheDirectionCount() throws {

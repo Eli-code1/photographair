@@ -202,3 +202,94 @@ final class FrameVerificationAttemptTests: XCTestCase {
         XCTAssertEqual(machine.state, .held)
     }
 }
+
+/// Putting the frame back during an attempt.
+extension FrameVerificationAttemptTests {
+    private func suspect() -> ScanAlignmentResult {
+        ScanAlignmentResult(
+            sampleCount: 400, agreeingCount: 1, ignoredSampleCount: 0, medianDistanceMeters: 0.23,
+            verdict: .suspect, floorSampleCount: 295, floorOffsetMeters: 0.004, reason: .wallsDoNotMatch
+        )
+    }
+
+    private var stampNow: FrameStamp { FrameStamp(scanGeneration: 1, verificationEpoch: 3, disturbance: 0) }
+
+    func testACorrectionIsTriedOnceTheSamplesSayTheFrameIsOff() {
+        let attempt = FrameVerificationAttempt(at: 100, stamp: stampNow)
+        let after = FrameVerificationRules.correctionAfterSeconds
+        XCTAssertFalse(attempt.shouldTryCorrection(for: suspect(), at: 100 + after - 0.1))
+        XCTAssertTrue(attempt.shouldTryCorrection(for: suspect(), at: 100 + after))
+    }
+
+    func testNoCorrectionIsTriedWhileTheCheckMayStillPassOrHasTooLittle() {
+        let attempt = FrameVerificationAttempt(at: 100, stamp: stampNow)
+        var aligned = suspect()
+        aligned.verdict = .aligned
+        XCTAssertFalse(attempt.shouldTryCorrection(for: aligned, at: 105))
+        var little = suspect()
+        little.verdict = .insufficientData
+        // Too little was seen. Looking around more is what helps, until the time is up.
+        XCTAssertFalse(attempt.shouldTryCorrection(for: little, at: 105))
+        XCTAssertTrue(attempt.shouldTryCorrection(for: little, at: 100 + FrameVerificationRules.timeLimitSeconds))
+    }
+
+    func testAfterTwoCorrectionsNoFurtherOneIsTried() {
+        var attempt = FrameVerificationAttempt(at: 100, stamp: stampNow)
+        attempt.correctionWasApplied(at: 104)
+        XCTAssertEqual(attempt.corrections, 1)
+        XCTAssertFalse(attempt.shouldTryCorrection(for: suspect(), at: 104.5), "fresh samples first")
+        XCTAssertTrue(attempt.shouldTryCorrection(for: suspect(), at: 104 + FrameVerificationRules.correctionAfterSeconds))
+        attempt.correctionWasApplied(at: 108)
+        XCTAssertFalse(attempt.shouldTryCorrection(for: suspect(), at: 120))
+        XCTAssertEqual(FrameVerificationRules.maximumCorrectionsPerAttempt, 2)
+    }
+
+    func testACorrectionThrowsTheSamplesAwayAndStartsTheClock() {
+        var attempt = FrameVerificationAttempt(at: 100, stamp: stampNow)
+        attempt.add(DepthSampleBatch(status: .sampled, samples: [ScanAlignmentSample(position: .zero, normal: SIMD3(1, 0, 0))]), at: 100, stamp: stampNow)
+        attempt.correctionWasApplied(at: 104)
+        XCTAssertEqual(attempt.samples.count, 0)
+        XCTAssertEqual(attempt.framesWithDepth, 0)
+        attempt.add(DepthSampleBatch(status: .sampled, samples: []), at: 104.5, stamp: stampNow)
+        // The check that follows a correction has its full time, and must pass with its own samples.
+        XCTAssertNil(attempt.outcome(of: suspect(), at: 104 + FrameVerificationRules.timeLimitSeconds - 0.1))
+        XCTAssertEqual(attempt.outcome(of: suspect(), at: 104 + FrameVerificationRules.timeLimitSeconds), .failed)
+    }
+
+    func testPuttingTheFrameBackDoesNotVerifyIt() {
+        var machine = WorldFrameStateMachine()
+        _ = machine.handle(.roomBegan, at: 0)
+        _ = machine.handle(.configurationChanged(hasMarker: true), at: 20)
+        _ = machine.handle(.trackingObserved(.relocalizing), at: 21)
+        for index in 0..<WorldFrameConstants.requiredStableReadings {
+            _ = machine.handle(.markerRead(deviation: WorldFrameDeviation(positionMeters: 0, yawDegrees: 0), cameraJumped: false), at: 22 + Double(index) * 0.02)
+        }
+        XCTAssertEqual(machine.state, .unverified)
+        let before = machine.disturbances
+
+        _ = machine.handle(.framePutBack, at: 30)
+
+        XCTAssertEqual(machine.state, .unverified, "only a check that passes afterwards verifies the frame")
+        XCTAssertEqual(machine.disturbances, before + 1, "samples from before the correction are not used")
+        XCTAssertEqual(machine.failedVerifications, 0)
+        // The marker is set anew and is missing for a moment. That is no reason to give up.
+        _ = machine.handle(.markerMissing, at: 30.1)
+        XCTAssertEqual(machine.state, .unverified)
+    }
+
+    func testPuttingTheFrameBackIsOnlyForAnUnverifiedFrame() {
+        var machine = WorldFrameStateMachine()
+        _ = machine.handle(.roomBegan, at: 0)
+        let before = machine.disturbances
+        _ = machine.handle(.framePutBack, at: 5)
+        XCTAssertEqual(machine.state, .held)
+        XCTAssertEqual(machine.disturbances, before)
+    }
+
+    func testTheOneTextWhileTheAppLooksForItsPlace() {
+        XCTAssertEqual(
+            WorldFrameTexts.verifyingMessage,
+            "Finding the iPad's place in the room. Look around slowly at the walls and the floor."
+        )
+    }
+}

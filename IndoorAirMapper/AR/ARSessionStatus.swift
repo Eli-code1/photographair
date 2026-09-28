@@ -28,13 +28,8 @@ struct ARSessionStatus: Equatable {
         trackingCondition.quality
     }
 
-    /// Reads whatever frame the session has, also an old one of a session that stopped. The
-    /// app reads through `ARSessionManager.currentFrameWhileRunning` and `read(frame:)`.
-    @MainActor
-    static func read(from session: ARSession) -> ARSessionStatus {
-        read(frame: session.currentFrame)
-    }
-
+    /// `frame` comes from `ARSessionManager.currentFrameWhileRunning`, never from the session
+    /// directly: the last frame of a session that stopped stays readable and says "normal".
     @MainActor
     static func read(frame: ARFrame?) -> ARSessionStatus {
         guard let frame else { return notRunning }

@@ -16,7 +16,8 @@ final class ScanAlignmentCheckTests: XCTestCase {
         geometry.surfaces.filter { $0.kind == .wall }.flatMap { wall -> [ScanAlignmentSample] in
             let matrix = wall.transform.simdMatrix
             let halfWidth = wall.dimensions.x / 2
-            return [-0.8, -0.3, 0.2, 0.7].flatMap { (along: Float) -> [ScanAlignmentSample] in
+            let places: [Float] = (0..<20).map { (Float($0) + 0.5) / 20 * 1.8 - 0.9 }
+            return places.flatMap { (along: Float) -> [ScanAlignmentSample] in
                 [-0.3, 0.3].map { (upward: Float) -> ScanAlignmentSample in
                     let world = matrix * SIMD4<Float>(along * halfWidth, upward * wall.dimensions.y, 0, 1)
                     return ScanAlignmentSample(position: SIMD3(world.x, world.y, world.z), normal: wall.worldNormal)
@@ -129,8 +130,11 @@ final class ScanAlignmentCheckTests: XCTestCase {
     func testWallSamplesAreComparedWithVerticalSurfacesOnly() {
         // A sample with a wall's normal that lies on the floor of the model is not on a wall of the model.
         let samples = Array(repeating: ScanAlignmentSample(position: SIMD3(0.5, 0.02, 0.5), normal: SIMD3(0, 0, 1)), count: 8)
+        // Without the furniture of the demo room: the table stands at this place.
+        var geometry = demoGeometry()
+        geometry.objects = []
 
-        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: demoGeometry())
+        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: geometry)
 
         XCTAssertEqual(result.sampleCount, 8)
         XCTAssertEqual(result.agreeingCount, 0)
@@ -213,21 +217,36 @@ final class ScanAlignmentCheckTests: XCTestCase {
         return result.verdict
     }
 
-    func testWhatTheDeviceMeasuredIsJudgedCorrectly() {
-        // Scans that lined up, measured on the device: between 20 of 82 and 23 of 57 wall samples agreed.
-        XCTAssertEqual(verdict(agreeing: 20, of: 82), .aligned)
-        XCTAssertEqual(verdict(agreeing: 21, of: 73), .aligned)
-        XCTAssertEqual(verdict(agreeing: 23, of: 57), .aligned)
+    func testTheOwnersScansThatLinedUpAreAligned() {
+        // The owner's walked scans that lined up: 58 to 72 percent of the wall samples agreed.
+        XCTAssertEqual(verdict(agreeing: 58, of: 100), .aligned)
+        XCTAssertEqual(verdict(agreeing: 66, of: 100), .aligned)
+        XCTAssertEqual(verdict(agreeing: 121, of: 167), .aligned)
         // Scans whose model was turned: none of 55 to 57 agreed.
         XCTAssertEqual(verdict(agreeing: 0, of: 56), .suspect)
     }
 
-    func testExactlyTenPercentAgreeingIsAligned() {
-        XCTAssertEqual(verdict(agreeing: 6, of: 60), .aligned)
+    func testWhatTheFirstTestDeviceMeasuredInGoodScansIsSuspectByTheRuleOfToday() {
+        // Known cost of the stricter rule. On the first test device, with an iPad that stood
+        // still and samples from raycasts, 24 to 40 percent agreed in scans that lined up.
+        // With one half required, those would be called suspect. The share with samples from
+        // depth, and with furniture of the room model left out, has to be measured.
+        XCTAssertEqual(verdict(agreeing: 20, of: 82), .suspect)
+        XCTAssertEqual(verdict(agreeing: 21, of: 73), .suspect)
+        XCTAssertEqual(verdict(agreeing: 23, of: 57), .suspect)
     }
 
-    func testLessThanTenPercentAgreeingIsSuspect() {
-        XCTAssertEqual(verdict(agreeing: 5, of: 60), .suspect)
+    func testJustMoreThanHalfAgreeingIsAligned() {
+        XCTAssertEqual(verdict(agreeing: 31, of: 60), .aligned)
+    }
+
+    func testExactlyHalfAgreeingIsSuspectBecauseOfTheMedian() {
+        // The sample in the middle is the first one that is far from its wall.
+        XCTAssertEqual(verdict(agreeing: 30, of: 60), .suspect)
+    }
+
+    func testLessThanHalfAgreeingIsSuspect() {
+        XCTAssertEqual(verdict(agreeing: 28, of: 60), .suspect)
     }
 
     func testAFewAgreeingSamplesAreNotEnoughEvenWhenTheirShareIsLarge() {
@@ -252,6 +271,7 @@ final class ScanAlignmentCheckTests: XCTestCase {
         XCTAssertEqual(ScanAlignmentConstants.toleranceMeters, 0.10)
         XCTAssertEqual(ScanAlignmentConstants.minimumSampleCount, 8)
         XCTAssertEqual(ScanAlignmentConstants.minimumAgreeingFraction, 0.1)
+        XCTAssertEqual(ScanAlignmentConstants.minimumAgreeingFractionPerDirection, 0.5)
         XCTAssertEqual(ScanAlignmentConstants.minimumAgreeingCount, 5)
         XCTAssertEqual(ScanAlignmentConstants.verticalNormalLimitDegrees, 30)
         XCTAssertEqual(ScanAlignmentConstants.maximumSamplesDuringCapture, 200)
@@ -278,16 +298,18 @@ final class ScanAlignmentCheckTests: XCTestCase {
         XCTAssertTrue(collector.isDue(at: 102))
     }
 
-    func testAFullCollectorMakesRoomAndTakesSamplesLessOften() {
-        // A long capture is covered from its start to its end, with every second sample dropped
-        // each time the collector is full.
+    func testAFullCollectorMakesRoomAndKeepsTakingSamplesEveryTwoSeconds() {
         var collector = ScanAlignmentSampleCollector()
         let batch = Array(repeating: ScanAlignmentSample(position: SIMD3(1, 1, 1), normal: SIMD3(1, 0, 0)), count: 208)
-        collector.add(batch, at: 0)
-        XCTAssertEqual(collector.samples.count, 104)
         let interval = ScanAlignmentConstants.secondsBetweenSamplesDuringCapture
-        XCTAssertFalse(collector.isDue(at: interval))
-        XCTAssertTrue(collector.isDue(at: interval * 2))
+        for round in 0..<50 {
+            collector.add(batch, at: Double(round) * interval)
+            XCTAssertLessThanOrEqual(collector.samples.count, ScanAlignmentConstants.maximumSamplesDuringCapture)
+        }
+        // However long the capture runs, the next samples are due after two seconds, so the
+        // warnings of the capture screen keep reacting.
+        XCTAssertFalse(collector.isDue(at: 49 * interval + interval - 0.1))
+        XCTAssertTrue(collector.isDue(at: 49 * interval + interval))
     }
 
     // MARK: - Document

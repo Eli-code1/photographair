@@ -119,6 +119,15 @@ struct ScanAlignmentGate {
                 AppLog.record("ar", "position check starts over, the frame changed during it \(sessionManager.sessionDescription)")
             }
             result = ScanAlignmentCheck.evaluate(samples: attempt.samples, geometry: geometry)
+            // When the samples show the room clearly, only in the wrong place, the frame is
+            // put back onto the room model. The check then starts over with fresh samples,
+            // and only that check can verify the frame.
+            if attempt.shouldTryCorrection(for: result, at: now), putFrameBack(by: attempt.samples, geometry: geometry) {
+                attempt.correctionWasApplied(at: ProcessInfo.processInfo.systemUptime)
+                // The change of the origin takes effect with the frames that follow.
+                try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
+                continue
+            }
             guard let outcome = attempt.outcome(of: result, at: now) else {
                 try? await Task.sleep(for: .seconds(FrameVerificationRules.secondsBetweenSamples))
                 continue
@@ -133,6 +142,20 @@ struct ScanAlignmentGate {
         // The session moved on, or the app was interrupted again. The attempt does not count.
         sessionManager.frameVerificationEnded(outcome: .brokenOff, result: result)
         return false
+    }
+
+    /// Returns true when the frame was put back.
+    private func putFrameBack(by samples: [ScanAlignmentSample], geometry: RoomGeometry) -> Bool {
+        switch FrameCorrectionEstimator.estimate(samples: samples, geometry: geometry) {
+        case .correction(let correction):
+            return sessionManager.putFrameBack(correction)
+        case .notNeeded:
+            AppLog.record("ar", "frame not put back: what the camera sees lies on the room model already")
+            return false
+        case .cannotTell(let reason):
+            AppLog.record("ar", "frame not put back: cannot tell (\(reason.rawValue))")
+            return false
+        }
     }
 
     private static func log(_ result: ScanAlignmentResult, outcome: FrameVerificationOutcome, seconds: TimeInterval, framesWithDepth: Int) {

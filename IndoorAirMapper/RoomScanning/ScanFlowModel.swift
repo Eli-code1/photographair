@@ -40,6 +40,11 @@ final class ScanFlowModel {
         var frameIsLost = false
         /// False when the position could not be confirmed in several attempts.
         var offersTryAgain = true
+        /// After "Scan as New Room": set when the scan differs clearly from the room it was
+        /// started from. "This scan looks different from Porch. Is it the same room?"
+        var otherRoomQuestion: String?
+        /// Why the name that was typed for the room could not be used or saved.
+        var renameError: String?
 
         var verdict: ScanAlignmentVerdict? {
             alignment?.result.verdict
@@ -92,6 +97,8 @@ final class ScanFlowModel {
     /// Removes the previous scan once the capture runs, then takes samples until it ends.
     @ObservationIgnored private var captureTask: Task<Bool, Never>?
     @ObservationIgnored private var collector = ScanAlignmentSampleCollector()
+    /// The room that "Scan as New Room" was started from, nil for an ordinary scan.
+    @ObservationIgnored private var rescanOrigin: (roomID: UUID, name: String)?
     /// What the samples of the running capture cover so far.
     private(set) var captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
     /// For how long the iPad has had trouble knowing its place during the running capture.
@@ -215,6 +222,7 @@ final class ScanFlowModel {
             let name = ScanRules.rescanRoomName(for: original.name, existingNames: existing)
             let room = try await store.createRoom(projectID: projectID, name: name)
             guard phase == .rescanBlocked else { return }
+            rescanOrigin = (original.id, original.name)
             roomID = room.id
             replacesExistingScan = false
             phase = .guidance
@@ -367,13 +375,19 @@ final class ScanFlowModel {
     /// and while tracking is not lost.
     func isFinishAllowed(at date: Date) -> Bool {
         guard phase == .capturing, captureStartedAt != nil else { return false }
-        return ScanCaptureAdvice.isFinishAllowed(with: captureProblems(at: date))
+        return ScanCaptureAdvice.isFinishAllowed(
+            with: captureProblems(at: date),
+            troubleSeconds: captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
+        )
     }
 
     /// What "Finish Room" still needs: "Keep scanning: 8 s", and what has not been seen yet.
     func finishHint(at date: Date) -> String? {
         guard phase == .capturing, captureStartedAt != nil else { return nil }
-        return ScanCaptureAdvice.finishHint(for: captureProblems(at: date))
+        return ScanCaptureAdvice.finishHint(
+            for: captureProblems(at: date),
+            troubleSeconds: captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
+        )
     }
 
     /// `ignoringMinimumDuration` exists for the device self test, which measures short scans on purpose.
@@ -524,18 +538,77 @@ final class ScanFlowModel {
                 // its own text for it.
                 warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.givenUpMessage)
             }
+            let question = await otherRoomQuestion(for: summary.geometry)
+            guard phase == .processing else { return }
             phase = .complete(ScanCompletion(
                 warnings: warnings,
                 alignment: alignment,
                 placementBlockMessage: ScanRules.placementBlockMessage(for: alignment),
                 frameIsLost: !frameKept,
-                offersTryAgain: canCheckPosition
+                offersTryAgain: canCheckPosition,
+                otherRoomQuestion: question
             ))
             AppLog.scan.info("Room scan saved with \(summary.geometry.surfaces.count, privacy: .public) surfaces and \(summary.geometry.objects.count, privacy: .public) objects")
         } catch {
             fail(with: error)
         }
     }
+
+    // MARK: - Is it the same room
+
+    /// After "Scan as New Room" the new room is named after the room the user came from. The
+    /// app cannot know where he stood when he scanned, so it asks when the scan differs
+    /// clearly from that room (`RoomResemblance`).
+    private func otherRoomQuestion(for geometry: RoomGeometry) async -> String? {
+        guard let origin = rescanOrigin,
+              let before = try? await store.loadGeometry(projectID: projectID, roomID: origin.roomID) else {
+            return nil
+        }
+        let differences = RoomResemblance.differences(between: before, and: geometry)
+        guard !differences.isEmpty else { return nil }
+        AppLog.record("scan", "the new scan differs from the room it was started from: \(differences.map(\.rawValue).joined(separator: ", "))")
+        return RoomResemblance.question(originalName: origin.name)
+    }
+
+    /// "Same room".
+    func answerSameRoom() {
+        guard case .complete(var completion) = phase else { return }
+        completion.otherRoomQuestion = nil
+        completion.renameError = nil
+        phase = .complete(completion)
+    }
+
+    /// "Another room: give it a name". Returns true when the room has the new name.
+    @discardableResult
+    func answerAnotherRoom(named typed: String) async -> Bool {
+        guard case .complete(var completion) = phase else { return false }
+        do {
+            var room = try await store.loadRoom(projectID: projectID, roomID: roomID)
+            let existing = try await store.roomSummaries(projectID: projectID).map(\.room.name)
+            guard let name = RoomResemblance.usableName(typed, existingNames: existing, currentName: room.name) else {
+                completion.renameError = RoomResemblance.nameNotUsableMessage
+                phase = .complete(completion)
+                return false
+            }
+            room.name = name
+            room.updatedAt = Date()
+            try await store.saveRoom(room)
+            guard case .complete(var saved) = phase else { return true }
+            saved.otherRoomQuestion = nil
+            saved.renameError = nil
+            phase = .complete(saved)
+            AppLog.record("scan", "the scan was given the name of another room")
+            return true
+        } catch {
+            AppLog.scan.error("The room could not be renamed: \(String(describing: error), privacy: .public)")
+            guard case .complete(var failed) = phase else { return false }
+            failed.renameError = Self.message(for: error)
+            phase = .complete(failed)
+            return false
+        }
+    }
+
+    // MARK: - The check of the scan
 
     /// Every scan gets a document, also when the check could not run. A room without one never
     /// allows placing.

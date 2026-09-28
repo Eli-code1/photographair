@@ -35,7 +35,7 @@ Found in the field on an iPad Pro (11 inch, M4) with iPadOS 26.5:
 - While the owner simply walked, the frame went from held to lost twice in one minute. The
   check for a jump of the camera compared poses half a second apart.
 - With a carried iPad, running a configuration moved the world origin by the distance of the
-  camera from the origin (0.29 to 0.87 m). The marker put it back within 0.4 seconds each time.
+  camera from the origin (0.29 to 2.30 m). The marker put it back within half a second each time.
 
 So the marker is not enough. It can show that the origin moved inside ARKit's map. It cannot
 show that the map moved against the real room, because the marker moves with the map. After
@@ -140,10 +140,11 @@ and the real floor agree with the saved room model (rule 11).
    other while the marker stayed in place (`CameraJumpDetector`, limits in
    `WorldFrameConstants`: 0.05 m plus 5 m/s, 5 degrees plus 720 degrees per second). Movement
    of the person never counts as such a break. The only way back to `held` is
-   `RoomSessionController(environment:).prepareForPlacing(projectID:roomID:)`. It takes samples
+   `RoomSessionController(environment:).prepareForPlacing(projectID:roomID:)` ("Check Position"
+   on the completion screen of a scan is the same call). It takes samples
    of the walls and the floor for up to 10 seconds while the user looks around, and compares
-   them with the SAVED room model (`ScanAlignmentGate.verifyFrame`): walls of at least two
-   directions within 10 cm, the floor within 5 cm of its height. The result that was stored
+   them with the SAVED room model (`ScanAlignmentGate.verifyFrame`, rule in "What the checks
+   cannot see"). The result that was stored
    after the scan is never used for this. After 3 failed attempts placing in AR is over for
    the room (`hasGivenUpOnFrame`), until it is scanned again.
 
@@ -218,6 +219,61 @@ check):
 - More than 5 corrections within 10 seconds count as a lost frame. The first correction after a
   configuration change is not counted, and running the configuration again starts a new count.
 
+## What the checks cannot see
+
+`ScanAlignmentCheck` is used for the check of a scan and for the position check. Rule of
+version 2: more than half of the wall samples lie within 10 cm of a wall that faces the way
+the sample faces, of all together and of every direction of walls, the median distance is at
+most 15 cm, walls of two directions at least 45 degrees apart were seen, and the floor is
+within 5 cm of its height. It cannot see:
+
+| Case | Why |
+|---|---|
+| A half turn about the middle of a rectangular room | The room lies on itself, with every wall facing the right way |
+| A quarter turn about the middle of a square room (sides within about 10 cm) | Same |
+| A shift by the distance between two walls that face the same way (a room with an alcove, a row of pillars) | The samples of one land on the other |
+| A shift under 10 cm sideways or under 5 cm in height | The tolerances |
+| A turn of less than about 3 degrees about the user in a room of 8 by 6 m | More than half of the samples of every wall stay within 10 cm. At 4 m from the user that is an error of 20 cm |
+| Slow drift while the iPad reports that all is well | Nothing starts a check |
+
+Doors, windows, and openings of the room model could break the first two cases: a ray that
+the depth sensor follows through an open door must not pass through a wall of the model.
+That is not built. It would take about a day, it helps only where an open door or an opening
+is in view, and it makes a good frame fail wherever RoomPlan left an opening out of the model.
+
+The jump detector is the second line only. It misses a break that falls into the quiet time
+after the app changed the frame itself (1 s and 5 frames after a run of the configuration,
+0.3 s and 3 frames after the origin was put back), and a break between two camera frames that
+the monitor read more than 0.1 s apart. The position check is the first line.
+
+A result that was judged by an older rule is never made better by a new one, but it can be
+made worse: `ScanAlignmentCheck.verdictToday(of:)`. A scan that was called aligned by an older
+rule asks for the position check once before anything is placed
+(`ScanRules.needsPositionCheckBeforePlacing`), and the room screen says "This scan was checked
+with an older version. Check the position before placing anything." The stored file stays as
+it is.
+
+## Putting the frame back
+
+Refusing is not the end. When a position check finds that the frame is off, and the live samples
+show the floor and walls of at least two directions, the app works out the turn about the
+vertical axis and the shift that bring the samples onto the saved room model
+(`FrameCorrectionEstimator` in the package), moves the world origin by it
+(`ARSessionManager.putFrameBack`, the only place besides the monitor that calls
+`setWorldOrigin`), and starts the check over with fresh samples. **Only a check that passes
+afterwards verifies the frame.** The marker is removed and set anew on the origin that was put
+in place, because the old one marked the place that turned out to be wrong.
+
+Limits (`FrameCorrectionConstants`): nothing is attempted beyond 0.75 m or 20 degrees, with
+fewer than 40 wall samples, with walls of one direction only, or when fewer than 80 percent of
+the samples lie within 5 cm of their walls after the fit (of all together and of every
+direction). Samples on furniture of the room model are left out. At most 2 corrections per
+attempt. An attempt counts toward the limit of 3 only when it could neither pass nor be
+corrected.
+
+What this cannot do: a frame that is off by more than the limits, and the cases that the check
+cannot see either (next section).
+
 ## During a capture
 
 What can be known during a capture is said during the capture (`ScanCaptureAdvice` in the
@@ -236,7 +292,7 @@ Position" first and "Scan Again" last (`ScanRules.completionActions`). The scan 
 |---|---|---|
 | `worldFrameState == .held` and `isPlacementAllowed` | Positions are in the frame of the scan | Allow placing |
 | `worldFrameState == .restoring` | The frame is being verified (after a configuration change or after the app came back to the foreground). Usually under one second | Disable placing, no message needed |
-| `isVerifyingFrame` | An attempt to confirm the position runs | Show `frameMessage` ("Checking the iPad's position in the room. Look around slowly at the walls and the floor."), hide markers, disable placing |
+| `isVerifyingFrame` | The app confirms the position, and puts the frame back when it can | Show `frameMessage` ("Finding the iPad's place in the room. Look around slowly at the walls and the floor."), hide markers, disable placing. When it ends well, `isFrameVerified` becomes true and the markers return by themselves |
 | `worldFrameState == .unverified` | The map of ARKit may have moved against the room | Hide markers, store no camera pose, disable placing. Show `frameMessage` ("The iPad's position in the room could not be confirmed. Look around slowly at the walls and the floor.") with a "Try Again" button that calls `RoomSessionController.prepareForPlacing` |
 | `worldFrameState == .lost` and `hasGivenUpOnFrame` | The position could not be confirmed in 3 attempts | Show `frameMessage` ("Placing in AR is not available for this room anymore. You can still edit annotations and type positions in Review in 3D."). No "Try Again" |
 | `worldFrameState == .lost` otherwise | The marker could not be read or kept jumping | Show `frameMessage` ("The iPad lost its position in the room. Your room scan and everything you placed are saved. Tap Try Again, then look around slowly at the walls and the floor.") with the one button "Try Again", which calls `RoomSessionController.prepareForPlacing` |

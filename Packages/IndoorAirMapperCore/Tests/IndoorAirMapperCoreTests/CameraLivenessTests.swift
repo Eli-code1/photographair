@@ -102,3 +102,14 @@ final class CameraLivenessTests: XCTestCase {
         XCTAssertEqual(machine.state, .held)
     }
 }
+
+extension CameraLivenessTests {
+    func testAFrameFarAheadOfTheClockIsNotLive() {
+        // The age is the difference of two clocks. If they ever ran apart, every frame would
+        // read as young, and a camera that stopped would never be noticed.
+        XCTAssertTrue(CameraLiveness.isLive(newestFrameAgeSeconds: -0.5))
+        XCTAssertFalse(CameraLiveness.isLive(newestFrameAgeSeconds: -0.6))
+        XCTAssertFalse(CameraLiveness.isLive(newestFrameAgeSeconds: -3600))
+        XCTAssertEqual(CameraLiveness.largestSecondsAheadOfTheClock, 0.5)
+    }
+}

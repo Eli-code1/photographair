@@ -129,6 +129,12 @@ extension DeviceSelfTest {
                 + "wallDirections=\(SelfTestText.describe(check?.wallDirectionCount)) "
                 + "floorSamples=\(SelfTestText.describe(check?.floorSampleCount)) "
                 + "floorOffsetMeters=\(check?.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none")")
+            if manager.frameCorrections.isEmpty {
+                emit("point\(point) framePutBack none")
+            }
+            for correction in manager.frameCorrections {
+                emit("point\(point) framePutBack \"\(correction.recordLine)\" shift=\(SelfTestText.describe(correction.shift))")
+            }
             // The person looked around for the check. Time to aim again.
             await count(down: Self.aimSeconds, showing: "Aim the cross at the same spot again and hold still")
         } else {

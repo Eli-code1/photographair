@@ -37,6 +37,14 @@ final class ARSessionManager {
     /// What the last attempt to confirm the position found, for diagnostics.
     @ObservationIgnored private(set) var lastFrameVerification: ScanAlignmentResult?
     @ObservationIgnored private(set) var lastFrameVerificationOutcome: FrameVerificationOutcome?
+    /// True once a position check against the real room has passed for the scan the session
+    /// holds. A scan that was called aligned by an older rule asks for that check once.
+    private(set) var hasPassedPositionCheck = false
+    /// The corrections that put the frame back since the room's scan, newest last, for diagnostics.
+    @ObservationIgnored private(set) var frameCorrections: [FrameCorrection] = []
+    /// After the frame was put back, the marker is set anew on the origin. That waits for a
+    /// camera frame that was captured after the change. This is the time of the change.
+    @ObservationIgnored private var markerIsDueSince: TimeInterval?
     /// Set while placing is not allowed for a reason other than tracking, with the text for the user.
     private(set) var placementBlockMessage: String?
     private(set) var trackingQuality: TrackingQuality = .unknown
@@ -106,8 +114,10 @@ final class ARSessionManager {
         observeAppLifecycle()
     }
 
+    /// The same as `currentFrameWhileRunning`: nil while the camera delivers no frames. The
+    /// name is kept for code that was written before the newest frame had to be checked.
     var currentFrame: ARFrame? {
-        session.currentFrame
+        currentFrameWhileRunning
     }
 
     // MARK: - Is the frame verified
@@ -136,11 +146,14 @@ final class ARSessionManager {
     /// Which frame the session is in: the room, the scan, and the verification of the frame
     /// (`FrameGenerationState`). A position that waits in a form keeps the token of the moment
     /// it was found (`frameGeneration.token(for:)`) and is compared again when it is stored.
-    /// Read-only. It is brought up to date on every change of the state of the frame, on every
-    /// pass of the monitor, and at the moment it is read.
+    /// Read-only, and reading changes nothing. The stored state is brought up to date on every
+    /// change of the state of the frame and on every pass of the monitor. What is returned is
+    /// that state as it would be after one more look at the session, so it is current at the
+    /// moment it is read.
     var frameGeneration: FrameGenerationState {
-        observeFrameGeneration()
-        return frameGenerationState
+        var current = frameGenerationState
+        current.observe(roomID: activeRoomID, scanGeneration: scanGeneration, isFrameVerified: isFrameVerified)
+        return current
     }
 
     private func observeFrameGeneration() {
@@ -193,6 +206,53 @@ final class ARSessionManager {
         AppLog.record("ar", "position check began \(sessionDescription)")
     }
 
+    /// The scan of the room was called aligned by a rule that is no longer trusted
+    /// (`ScanRules.needsPositionCheckBeforePlacing`). The frame becomes unverified, so nothing
+    /// can be placed until the position is confirmed against the real room.
+    func requirePositionCheck() {
+        guard activeRoomID != nil, !hasPassedPositionCheck else { return }
+        AppLog.record("ar", "position check asked for: the scan was checked by an older rule \(sessionDescription)")
+        handle(.positionCheckRequired)
+    }
+
+    // MARK: - Putting the frame back
+
+    /// Moves the world origin so that what the camera sees lies on the saved room model
+    /// (`FrameCorrectionEstimator`). Only `ScanAlignmentGate.verifyFrame` calls this, and only
+    /// while the frame is unverified. The frame stays unverified: a position check with fresh
+    /// samples has to pass afterwards. Returns false when nothing was changed.
+    ///
+    /// This and the monitor are the only places that call `setWorldOrigin`.
+    func putFrameBack(_ correction: FrameCorrection) -> Bool {
+        guard isCameraLive, activeRoomID != nil, worldFrameState == .unverified, frameMarker != nil || markerIsDueSince != nil else {
+            AppLog.record("ar", "frame not put back: the session is not in a state for it \(sessionDescription)")
+            return false
+        }
+        // The marker kept the origin where ARKit's map had it. That is the place that turned
+        // out to be wrong, so the marker goes, and a new one is set on the origin put in place.
+        removeFrameMarker()
+        session.setWorldOrigin(relativeTransform: correction.worldOriginChange)
+        let now = ProcessInfo.processInfo.systemUptime
+        markerIsDueSince = now
+        jumpDetector.appChangedTheFrame(atFrameTime: now, by: .movingTheOrigin)
+        cameraJumpedSinceLastReading = false
+        frameCorrections.append(correction)
+        handle(.framePutBack)
+        AppLog.record("ar", correction.recordLine)
+        AppLog.ar.info("World origin put onto the room model: \(correction.recordLine, privacy: .public)")
+        return true
+    }
+
+    /// Sets the marker on the origin once a camera frame from after the change has arrived.
+    private func setMarkerAnewIfDue() {
+        guard let since = markerIsDueSince, let frame = currentFrameWhileRunning,
+              frame.timestamp > since + FrameVerificationRules.secondsUntilTheMarkerIsSetAnew else {
+            return
+        }
+        markerIsDueSince = nil
+        markScanFrame()
+    }
+
     /// What the frame of the session is right now. Samples for a check carry it, and samples
     /// with different stamps are never judged together (`FrameVerificationAttempt`).
     var frameStamp: FrameStamp {
@@ -217,6 +277,9 @@ final class ARSessionManager {
             + "directions=\(result?.wallDirectionCount ?? 0) floorSamples=\(result?.floorSampleCount ?? 0) floorOffset=\(floor)")
         if outcome.countsAsAttempt {
             handle(.physicalVerification(passed: outcome == .passed, disturbance: measuredUnder?.disturbance))
+        }
+        if outcome == .passed, worldFrameState == .held {
+            hasPassedPositionCheck = true
         }
     }
 
@@ -293,6 +356,9 @@ final class ARSessionManager {
         sessionWasRun()
         lastFrameVerification = nil
         lastFrameVerificationOutcome = nil
+        frameCorrections = []
+        hasPassedPositionCheck = false
+        markerIsDueSince = nil
         isVerifyingFrame = false
         // RoomPlan starts the session itself, right after this call.
         isRunning = true
@@ -404,7 +470,7 @@ final class ARSessionManager {
         freshFramesSeenSinceLastRun = false
         cameraStoppedByItself = false
         cameraJumpedSinceLastReading = false
-        jumpDetector.appChangedTheFrame(atFrameTime: lastRunTime)
+        jumpDetector.appChangedTheFrame(atFrameTime: lastRunTime, by: .runningTheSession)
         nextFullReadingTime = 0
     }
 
@@ -605,6 +671,7 @@ final class ARSessionManager {
             let status = ARSessionStatus.read(frame: currentFrameWhileRunning)
             apply(status)
             watchTracking(status.trackingCondition)
+            setMarkerAnewIfDue()
             checkWorldFrame()
             nextFullReadingTime = now + (watchesEveryFrame ? ARSessionStatus.trackingWatchSeconds : ARSessionStatus.pollingSeconds)
         }
@@ -689,7 +756,7 @@ final class ARSessionManager {
         if action == .correctOrigin {
             session.setWorldOrigin(relativeTransform: marker.transform)
             // The move of the origin shows as a break in the camera pose. It is no jump.
-            jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp)
+            jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .movingTheOrigin)
             cameraJumpedSinceLastReading = false
             AppLog.record("ar", "world origin put back: was \(deviation.positionMeters) m and \(deviation.yawDegrees) degrees off")
             AppLog.ar.info("World origin was \(deviation.positionMeters, privacy: .public) m and \(deviation.yawDegrees, privacy: .public) degrees off the scan frame, put back")
