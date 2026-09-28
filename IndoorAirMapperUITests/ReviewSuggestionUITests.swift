@@ -46,8 +46,7 @@ final class ReviewSuggestionUITests: XCTestCase {
         }
     }
 
-    private func capture(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+    private func capture(_ name: String, screenshot: XCUIScreenshot = XCUIScreen.main.screenshot()) {
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -57,7 +56,117 @@ final class ReviewSuggestionUITests: XCTestCase {
         }
     }
 
+    // MARK: Contrast, measured from the screenshot
+
+    private struct Pixels {
+        let data: [UInt8]
+        let width: Int
+        let height: Int
+        /// Pixels per point.
+        let scale: CGFloat
+
+        @MainActor init?(_ screenshot: XCUIScreenshot) {
+            let image = screenshot.image
+            guard let cgImage = image.cgImage, image.size.width > 0 else { return nil }
+            let width = cgImage.width
+            let height = cgImage.height
+            self.width = width
+            self.height = height
+            scale = CGFloat(width) / image.size.width
+            var buffer = [UInt8](repeating: 0, count: width * height * 4)
+            let drawn: Bool = buffer.withUnsafeMutableBytes { bytes in
+                guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+                return true
+            }
+            guard drawn else { return nil }
+            data = buffer
+        }
+
+        /// Relative luminance (WCAG 2) of the pixel at a point.
+        func luminance(atX x: Int, y: Int) -> Double {
+            let i = (min(max(y, 0), height - 1) * width + min(max(x, 0), width - 1)) * 4
+            func channel(_ value: UInt8) -> Double {
+                let c = Double(value) / 255
+                return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(data[i]) + 0.7152 * channel(data[i + 1]) + 0.0722 * channel(data[i + 2])
+        }
+
+        /// Every pixel's luminance inside a rectangle given in points.
+        func luminances(in rect: CGRect) -> [Double] {
+            var values: [Double] = []
+            for y in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
+                for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
+                    values.append(luminance(atX: x, y: y))
+                }
+            }
+            return values
+        }
+    }
+
+    private static func contrast(_ a: Double, _ b: Double) -> Double {
+        (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    /// The most common value, rounded, so antialiased edges do not count.
+    private static func dominant(_ values: [Double]) -> Double {
+        var counts: [Int: Int] = [:]
+        for value in values { counts[Int((value * 200).rounded()), default: 0] += 1 }
+        return Double(counts.max { $0.value < $1.value }?.key ?? 0) / 200
+    }
+
+    /// Text on the button at least 4.5 to 1, the button on the panel at least 3 to 1.
+    private func assertUseButtonContrast(_ use: XCUIElement, name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let screenshot = XCUIScreen.main.screenshot()
+        capture(name, screenshot: screenshot)
+        guard let pixels = Pixels(screenshot) else { return XCTFail("No pixels in the screenshot", file: file, line: line) }
+        let frame = use.frame
+        let button = Self.dominant(pixels.luminances(in: frame.insetBy(dx: 8, dy: 8)))
+        // The text is the pixel that differs most from the button inside its middle part.
+        let middle = frame.insetBy(dx: frame.width * 0.2, dy: frame.height * 0.25)
+        let text = pixels.luminances(in: middle).max { Self.contrast($0, button) < Self.contrast($1, button) } ?? button
+        let panel = Self.dominant(pixels.luminances(in: CGRect(x: frame.minX, y: frame.maxY + 2, width: frame.width, height: 3)))
+        let textRatio = Self.contrast(text, button)
+        let buttonRatio = Self.contrast(button, panel)
+        let summary = String(format: "%@: text on button %.2f to 1, button on panel %.2f to 1", name, textRatio, buttonRatio)
+        let attachment = XCTAttachment(string: summary)
+        attachment.name = name + "-ratios"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["SUGGESTION_SCREENSHOT_DIR"] {
+            try? (summary + "\n").write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
+        }
+        XCTAssertGreaterThanOrEqual(textRatio, 4.5, summary, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(buttonRatio, 3, summary, file: file, line: line)
+    }
+
     // MARK: Tests
+
+    func testUseThisSpotHasEnoughContrastInLightAndDark() {
+        XCUIDevice.shared.appearance = .light
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        let app = openDemoReview()
+        element("review.add", in: app).tap()
+        let sampler = element("review.add.sampler", in: app)
+        XCTAssertTrue(sampler.waitForExistence(timeout: 5))
+        sampler.tap()
+        let type = app.buttons["AerosolSense"]
+        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        type.tap()
+        element("review.place.suggest", in: app).tap()
+        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
+        let use = element("review.suggestion.use", in: app)
+        let enabled = NSPredicate(format: "isEnabled == true")
+        expectation(for: enabled, evaluatedWith: use)
+        waitForExpectations(timeout: 10)
+        sleep(1)
+        assertUseButtonContrast(use, name: "t28-use-contrast-light")
+        XCUIDevice.shared.appearance = .dark
+        sleep(2)
+        assertUseButtonContrast(use, name: "t28-use-contrast-dark")
+    }
 
     func testSuggestASpotListsSpotsExplainsThemAndShowsTheGuidance() {
         let app = openDemoReview()
@@ -66,6 +175,8 @@ final class ReviewSuggestionUITests: XCTestCase {
         XCTAssertTrue(suggest.waitForExistence(timeout: 5))
         suggest.tap()
         let type = app.buttons["AerosolSense"]
+        // The first tap on a menu in a list row can go to the row; a second one opens the menu.
+        if !type.waitForExistence(timeout: 3) { suggest.tap() }
         XCTAssertTrue(type.waitForExistence(timeout: 5))
         type.tap()
 

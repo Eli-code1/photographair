@@ -113,8 +113,9 @@ extension RoomReviewModel {
         suggestionState?.result = result
         suggestionState?.isComputing = false
         suggestionState?.showsProgress = false
+        // The best spot is picked from the start, so "Use This Spot" is ready at once.
         if !result.suggestions.contains(where: { $0.id == suggestionState?.selectedID }) {
-            suggestionState?.selectedID = nil
+            suggestionState?.selectedID = result.suggestions.first?.id
         }
         if isFirstAnswer { frameSuggestions(result.suggestions) }
     }
