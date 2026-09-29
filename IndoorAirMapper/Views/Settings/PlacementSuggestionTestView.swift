@@ -68,7 +68,10 @@ struct PlacementSuggestionTestView: View {
     @ViewBuilder
     private func resultSections(_ run: PlacementTestRun) -> some View {
         let result = run.result
-        ForEach([run.guidance, run.guidanceWithoutTripod], id: \.standAvailable) { guidance in
+        // A sampler that never stands on a tripod gives the same guidance twice: it is shown once.
+        let guidances = run.guidance.standAvailable == run.guidanceWithoutTripod.standAvailable
+            ? [run.guidance] : [run.guidance, run.guidanceWithoutTripod]
+        ForEach(guidances, id: \.standAvailable) { guidance in
             Section("Guidance \(guidance.standAvailable ? "with a tripod" : "without a tripod") (\(guidance.guidanceName) \(guidance.guidanceVersion))") {
                 Text(guidance.summary).accessibilityIdentifier("placementTest.guidanceSummary.\(guidance.standAvailable)")
                 ForEach(guidance.notKnown, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }

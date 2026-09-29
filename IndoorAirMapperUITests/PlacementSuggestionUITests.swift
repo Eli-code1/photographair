@@ -38,14 +38,27 @@ final class PlacementSuggestionUITests: XCTestCase {
         waitForExpectations(timeout: 10)
         run.tap()
 
+        // The guidance comes first in the results and is on the screen as soon as the run has ended.
+        let guidance = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'placementTest.guidanceSummary.'")).firstMatch
+        XCTAssertTrue(guidance.waitForExistence(timeout: 90), "no result shown")
+        // The guidance is longer than the screen; the model's rows under it exist only once scrolled to.
         let status = element("placementTest.status", in: app)
-        XCTAssertTrue(status.waitForExistence(timeout: 90), "no result shown")
+        for _ in 0..<8 where !status.waitForExistence(timeout: 2) {
+            element("placementTest.list", in: app).swipeUp()
+        }
+        XCTAssertTrue(status.waitForExistence(timeout: 5), "no status of the model shown")
         let statusText = status.label + " " + (status.value as? String ?? "")
         XCTAssertTrue(
             ["suggested", "reasonerUnavailable", "reasonerFailed", "answerRejected"].contains { statusText.contains($0) },
             statusText
         )
-        XCTAssertTrue(element("placementTest.candidateCount", in: app).exists)
+        // The count sits a few rows under the status and can still be under the edge of the screen.
+        let candidateCount = element("placementTest.candidateCount", in: app)
+        for _ in 0..<3 where !candidateCount.waitForExistence(timeout: 2) {
+            element("placementTest.list", in: app).swipeUp()
+        }
+        XCTAssertTrue(candidateCount.exists, "no count of candidates shown")
 
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "placement-test"
