@@ -74,6 +74,10 @@ struct HVACCandidateConfirmSheet: View {
                     LabeledContent("Location", value: row.contextText)
                     Text(row.sizeText)
                     Text(row.confidenceText)
+                    // Task 41: what the picture looks like, information (task 39): a plain line.
+                    ForEach(row.lookTexts, id: \.self) { line in
+                        Text(line).foregroundStyle(.secondary).accessibilityIdentifier("hvacConfirm.look")
+                    }
                 }
                 Section(HVACCandidateText.confirmQuestion) {
                     // Includes the "How to tell" button.

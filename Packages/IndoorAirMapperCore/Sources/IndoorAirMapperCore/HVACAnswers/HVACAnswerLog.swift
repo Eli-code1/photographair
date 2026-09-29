@@ -47,6 +47,11 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     /// Task 40: from the candidate's thumbnail. Nil without one, and in older entries.
     public var colorfulness: Double?
     public var hasFrame: Bool?
+    /// Task 41: the labels and the feature print of the candidate's picture. The print of a
+    /// confirmed or rejected candidate is a reference of `HVACLikeness`. Nil in older entries,
+    /// which count as before and give no reference.
+    public var visionLabels: [HVACVisionLabel]?
+    public var featurePrint: HVACFeaturePrint?
 
     public init(
         surfaceContext: HVACSurfaceContext,
@@ -209,7 +214,7 @@ extension ProjectStore: HVACAnswerLogStoring {
 
     public func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws {
         var log = try await loadHVACAnswerLog()
-        log.entries.append(entry)
+        log.append(entry)
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
     }
 

@@ -155,6 +155,10 @@ extension HVACDetectionPipeline {
                 qualities[candidate.id] = thumbnail.visionConfidence
             }
         }
+        // Task 41: a picture that is saved for the first time, or replaced by a better one, gets its
+        // look now, once, off the main thread.
+        await makeLooks(for: images.compactMap { image in qualities[image.candidateID].map { (image.candidateID, $0, image.data) } })
+        pending = pending.mapValues(withLook)
         let written = await HVACThumbnailWriter.write(images, store: store, projectID: room.projectID, roomID: room.roomID)
         if written.count < images.count {
             // Counts only: a thumbnail is a camera image of the room and is never logged.
@@ -178,8 +182,9 @@ extension HVACDetectionPipeline {
         // can use them.
         let contents = current.fileContents
         let infos = (current.published + contents.unshown).compactMap { candidate -> HVACCandidateThumbnailInfo? in
-            if thumbnailLedger.isWritten(candidate.id), let info = writtenThumbnailInfos[candidate.id] { return info }
-            return current.carriedThumbnails.first { $0.candidateID == candidate.id }
+            if thumbnailLedger.isWritten(candidate.id), let info = writtenThumbnailInfos[candidate.id] { return withLook(info) }
+            // An older picture that got its look when the list was opened keeps it from now on.
+            return current.carriedThumbnails.first { $0.candidateID == candidate.id }.map(withLook)
         }
         memory[room.roomID]?.carriedUnshown = contents.unshown
         // Task 40: each candidate carries the facts of its picture, in the file and in the answers.

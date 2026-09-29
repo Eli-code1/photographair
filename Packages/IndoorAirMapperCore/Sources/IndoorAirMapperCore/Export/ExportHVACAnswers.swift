@@ -19,7 +19,13 @@ public struct ExportHVACAnswersDocument: Codable, Equatable, Sendable {
         self.projectID = projectID
         countsFrom = log?.countsFrom
         answersReadable = log != nil
-        entries = log?.entries(ofProject: projectID) ?? []
+        // Task 41: the feature print of a picture is for the likeness on the iPad only, like the
+        // picture itself it is never exported. The labels are words and go with the answer.
+        entries = (log?.entries(ofProject: projectID) ?? []).map { entry in
+            var exported = entry
+            exported.facts.featurePrint = nil
+            return exported
+        }
     }
 
     private enum CodingKeys: String, CodingKey {

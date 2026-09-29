@@ -22,6 +22,8 @@ public enum HVACCandidateSetAsideReason: String, Codable, Sendable, CaseIterable
     case partOfAnother
     /// Seen, but never often and steadily enough to be offered (Task 33b).
     case notSeenEnough
+    /// Task 41: a tile of the ceiling with a smaller candidate inside it, which is offered instead.
+    case ceilingTileAroundAnother
 }
 
 /// The surface of the room model a kept candidate is in.

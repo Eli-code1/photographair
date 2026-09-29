@@ -210,6 +210,9 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         var plain = Self.variant(of: ceilingVent)
         plain.meanGrilleScore = nil
         plain.meanPlaneFitErrorMeters = 0.1
+        // Task 41: 0.61 m square without a grille is a ceiling tile and would lose 50 points.
+        plain.widthMeters = 0.45
+        plain.heightMeters = 0.45
         var wallWithGrille = Self.variant(of: upperWallGrille)
         wallWithGrille.meanGrilleScore = 0.9
         let lowerWall = HVACCandidateListBuilderTests.candidate(center: SIMD3(-3.99, 1.2, 0), normal: SIMD3(1, 0, 0))

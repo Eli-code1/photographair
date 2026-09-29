@@ -67,6 +67,9 @@ final class AppMessagesTests: XCTestCase {
         .ventsCouldNotBeLoadedOrSaved: .mustAct,
         .ventsDetectionStopped: .information,
         .ventAnswerNotKept: .information,
+        // Task 41: what the picture looks like, one plain line each in the Details.
+        .ventLooksLikeAPicture: .information,
+        .ventLooksLikeAConfirmedVent: .information,
         // The export
         .exportFailed: .mustAct,
         .exportCheckFailed: .mustAct,
@@ -136,6 +139,8 @@ final class AppMessagesTests: XCTestCase {
         XCTAssertEqual(AppMessage.ventsRoomModelMayNotLineUp.texts, [HVACCandidateText.alignmentWarning])
         XCTAssertEqual(AppMessage.reviewVentNote.texts.count, AirflowVentNoteKind.allCases.count)
         XCTAssertEqual(AppMessage.exportUserWentOn.texts.first, ExportCheckNames.alignmentOverridden)
+        XCTAssertEqual(AppMessage.ventLooksLikeAPicture.texts, [HVACCandidateText.looksLikeAPicture])
+        XCTAssertEqual(AppMessage.ventLooksLikeAConfirmedVent.texts, [HVACCandidateText.looksLikeAConfirmedVent])
     }
 
     // MARK: - The capture screen

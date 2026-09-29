@@ -57,6 +57,10 @@ public struct HVACCandidateThumbnailInfo: Codable, Equatable, Sendable {
     /// Task 40: the facts of this picture (`HVACThumbnailFacts`). Nil in files written before.
     public var colorfulness: Double?
     public var hasFrame: Bool?
+    /// Task 41: what the picture looks like to Apple's Vision (`HVACPictureLook`), made once when
+    /// the picture is saved and again when it is replaced. Nil in files written before.
+    public var visionLabels: [HVACVisionLabel]?
+    public var featurePrint: HVACFeaturePrint?
 
     public init(candidateID: UUID, corners: [HVACThumbnailPoint], orientation: HVACThumbnailOrientation, pixelWidth: Int, pixelHeight: Int, visionConfidence: Float) {
         self.candidateID = candidateID

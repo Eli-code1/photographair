@@ -93,6 +93,9 @@ final class HVACDetectionPipeline {
     /// The info of the thumbnail that is on disk per candidate: it can differ from the cached
     /// thumbnail when a better one arrived and is not written yet.
     @ObservationIgnored var writtenThumbnailInfos: [UUID: HVACCandidateThumbnailInfo] = [:]
+    /// Task 41: what each candidate's picture looks like, made once per picture. The quality is
+    /// the picture's `visionConfidence`: a better picture replaces the old one and gets a new look.
+    @ObservationIgnored var looks: [UUID: (quality: Float, look: HVACPictureLook)] = [:]
     @ObservationIgnored var saveSchedule = HVACCandidateSaveSchedule()
     @ObservationIgnored var saveTask: Task<Void, Never>?
     @ObservationIgnored private var timerTask: Task<Void, Never>?
@@ -156,6 +159,7 @@ final class HVACDetectionPipeline {
             thumbnails.removeAll()
             thumbnailLedger.removeAll()
             writtenThumbnailInfos = [:]
+            looks = [:]
         }
         currentRoom = room
         lastError = nil
@@ -396,6 +400,11 @@ final class HVACDetectionPipeline {
         if saveSchedule.shouldSave(now: ProcessInfo.processInfo.systemUptime) {
             saveCandidates(of: room)
         }
+    }
+
+    func recordLookTime(classify: Double, featurePrint: Double) {
+        stats.classifyMilliseconds.add(classify)
+        stats.featurePrintMilliseconds.add(featurePrint)
     }
 
     func recordSave(succeeded: Bool) {

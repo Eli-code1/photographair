@@ -20,10 +20,13 @@ public struct HVACSetAsideCandidate: Equatable, Sendable {
 ///    With or without a room model.
 /// 2. The room model (`HVACCandidateRoomRules`), when the room has one. A kept candidate takes the
 ///    normal of its place: near the floor that is the floor's or the wall's normal.
-/// 3. Parts that belong together (task 40, `HVACPartUnion`): candidates in one line on the same
+/// 3. Task 41: a tile of the ceiling (`HVACCeilingTile`) with a smaller candidate inside it is set
+///    aside as `ceilingTileAroundAnother`: the smaller one is the vent. Before the parts, so the
+///    tile around a slot does not join the tiles beside it.
+/// 4. Parts that belong together (task 40, `HVACPartUnion`): candidates in one line on the same
 ///    surface are one, the one seen most often, with the size of their union and all their
 ///    sightings. The others are set aside as `partOfAnother`.
-/// 4. The same thing seen twice: candidates within `sameThingDistanceMeters` of each other on the
+/// 5. The same thing seen twice: candidates within `sameThingDistanceMeters` of each other on the
 ///    same surface are one, and the one seen more often stays. Without a room model the same
 ///    surface means normals within `roomSurfaceFacingDegrees` of each other.
 public struct HVACCandidateSelection: Equatable, Sendable {
@@ -67,6 +70,7 @@ public struct HVACCandidateSelection: Equatable, Sendable {
             }
         }
 
+        placed = setAsideTilesAroundOthers(placed, setAside: &result.setAside, originals: candidates)
         placed = joinParts(placed, setAside: &result.setAside, originals: candidates)
 
         // The one seen more often first; ties go to the id, so the choice never flips.
@@ -94,6 +98,21 @@ public struct HVACCandidateSelection: Equatable, Sendable {
             }
         }
         return result
+    }
+
+    private static func setAsideTilesAroundOthers(
+        _ placed: [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)],
+        setAside: inout [HVACSetAsideCandidate],
+        originals: [HVACCandidate]
+    ) -> [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)] {
+        placed.filter { entry in
+            let isCeiling = entry.surface.map { $0 == .ceiling } ?? (entry.candidate.normal.y < -facingCosine)
+            guard isCeiling, HVACCeilingTile.hasTileSides(entry.candidate),
+                  placed.contains(where: { isSameSurface($0, entry) && HVACCeilingTile.contains(entry.candidate, $0.candidate) }) else { return true }
+            let original = originals.first { $0.id == entry.candidate.id } ?? entry.candidate
+            setAside.append(HVACSetAsideCandidate(candidate: original, reason: .ceilingTileAroundAnother))
+            return false
+        }
     }
 
     private static func joinParts(

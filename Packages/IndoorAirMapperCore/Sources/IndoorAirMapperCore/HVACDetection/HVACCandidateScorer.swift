@@ -43,11 +43,17 @@ public struct HVACCandidateScorer: Sendable {
 
         // Task 40: a picture is not a vent. Many colors take points away by degree, and a frame
         // around a colorful inside more. One color with a frame (a grille's own frame) loses nothing.
+        // Task 41: Apple's labels say the same thing better on blurred pictures. Both measure
+        // whether it is a picture, so when both speak against it the larger counts, not the sum.
         let colors = Self.colorPoints(candidate.colorfulness)
-        if colors > 0 {
+        let framed = colors > 0 && candidate.hasFrame == true ? HVACDetectionConstants.framedPicturePoints : 0
+        let labels = HVACPictureLook.pointsAgainst(candidate.visionLabels)
+        if labels > 0, labels > colors + framed {
+            components["looksLikePicture"] = -labels
+        } else if colors > 0 {
             components["manyColors"] = -colors
-            if candidate.hasFrame == true {
-                components["framedPicture"] = -HVACDetectionConstants.framedPicturePoints
+            if framed > 0 {
+                components["framedPicture"] = -framed
             }
         }
 
@@ -61,11 +67,23 @@ public struct HVACCandidateScorer: Sendable {
             components["tooSmall"] = -20
         }
 
+        // Task 41, point 6: a tile of a suspended ceiling gets every point a ceiling vent gets.
+        // Without a grille it is the tile around a vent, or no vent at all.
+        let tile = surfaceContext == .ceiling ? HVACCeilingTile.points(candidate) : 0
+        if tile > 0 {
+            components["ceilingTile"] = -tile
+        }
+
         if let answers {
             let longerSide = Double(max(candidate.widthMeters, candidate.heightMeters))
             let learned = answers.adjustment(surface: surfaceContext, longerSide: longerSide, grilleScore: candidate.meanGrilleScore)
             if learned != 0 {
                 components["learnedFromAnswers"] = learned
+            }
+            // Task 41: how like the pictures of the answers this picture is. Silent with few.
+            let likeness = answers.likeness.assess(candidate.featurePrint, candidateID: candidate.id).points
+            if likeness != 0 {
+                components["likenessToAnswers"] = likeness
             }
         }
 
