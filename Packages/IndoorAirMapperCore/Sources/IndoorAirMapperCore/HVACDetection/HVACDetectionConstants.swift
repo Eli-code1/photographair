@@ -70,6 +70,17 @@ public enum HVACDetectionConstants {
     public static let nestingToleranceMeters: Float = 0.03
     /// A part is at least a third of the whole along each side. His register's halves are about half.
     public static let nestingSideRatioLimit: Float = 3
+    /// Task 40, parts that belong together (`HVACPartUnion`): the shorter sides agree within 30
+    /// percent, the gaps are under 0.06 m, the long sides point the same way within 15 degrees,
+    /// and the centers lie in one line (off it by at most a third of the shorter side) in one plane.
+    public static let partShortSideRatioLimit: Float = 1.3
+    public static let partMaximumGapMeters: Float = 0.06
+    public static let partAxisAngleDegrees: Float = 15
+    public static let partAcrossToleranceShare: Float = 1.0 / 3.0
+    public static let partOffPlaneToleranceMeters: Float = 0.02
+    /// Sightings of one size whose centers lie this near each other are at one spot of a candidate.
+    public static let partSpotRadiusMeters: Float = 0.04
+    public static let maximumPartSpots = 6
     public static let staleCandidateSeconds: TimeInterval = 10
     public static let rejectedSuppressionRadiusMeters: Float = 0.35
     public static let frameIntervalSeconds: TimeInterval = 0.5

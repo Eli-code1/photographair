@@ -20,7 +20,10 @@ public struct HVACSetAsideCandidate: Equatable, Sendable {
 ///    With or without a room model.
 /// 2. The room model (`HVACCandidateRoomRules`), when the room has one. A kept candidate takes the
 ///    normal of its place: near the floor that is the floor's or the wall's normal.
-/// 3. The same thing seen twice: candidates within `sameThingDistanceMeters` of each other on the
+/// 3. Parts that belong together (task 40, `HVACPartUnion`): candidates in one line on the same
+///    surface are one, the one seen most often, with the size of their union and all their
+///    sightings. The others are set aside as `partOfAnother`.
+/// 4. The same thing seen twice: candidates within `sameThingDistanceMeters` of each other on the
 ///    same surface are one, and the one seen more often stays. Without a room model the same
 ///    surface means normals within `roomSurfaceFacingDegrees` of each other.
 public struct HVACCandidateSelection: Equatable, Sendable {
@@ -64,6 +67,8 @@ public struct HVACCandidateSelection: Equatable, Sendable {
             }
         }
 
+        placed = joinParts(placed, setAside: &result.setAside, originals: candidates)
+
         // The one seen more often first; ties go to the id, so the choice never flips.
         let byCount = placed.indices.sorted {
             let a = placed[$0].candidate, b = placed[$1].candidate
@@ -89,6 +94,46 @@ public struct HVACCandidateSelection: Equatable, Sendable {
             }
         }
         return result
+    }
+
+    private static func joinParts(
+        _ placed: [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)],
+        setAside: inout [HVACSetAsideCandidate],
+        originals: [HVACCandidate]
+    ) -> [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)] {
+        let withParts = placed.indices.compactMap { index in placed[index].candidate.asPart.map { (index: index, part: $0) } }
+        guard withParts.count > 1 else { return placed }
+        var joined: [Int: HVACCandidate] = [:]
+        var parts = Set<Int>()
+        for group in HVACPartUnion.groups(withParts.map(\.part)) where group.count > 1 {
+            // Only parts on the same surface of the room model belong together.
+            var bySurface: [String: [Int]] = [:]
+            for member in group {
+                let index = withParts[member].index
+                bySurface[placed[index].surface.map { "\($0)" } ?? "none", default: []].append(member)
+            }
+            for members in bySurface.values where members.count > 1 {
+                let indices = members.map { withParts[$0].index }
+                guard let keeper = indices.max(by: { isSeenLess(placed[$0].candidate, than: placed[$1].candidate) }) else { continue }
+                let union = HVACPartUnion.union(of: members.map { withParts[$0].part })
+                joined[keeper] = placed[keeper].candidate.taking(union)
+                for index in indices where index != keeper { parts.insert(index) }
+            }
+        }
+        var result: [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)] = []
+        for index in placed.indices {
+            if parts.contains(index) {
+                let original = originals.first { $0.id == placed[index].candidate.id } ?? placed[index].candidate
+                setAside.append(HVACSetAsideCandidate(candidate: original, reason: .partOfAnother))
+            } else {
+                result.append((joined[index] ?? placed[index].candidate, placed[index].surface))
+            }
+        }
+        return result
+    }
+
+    private static func isSeenLess(_ a: HVACCandidate, than b: HVACCandidate) -> Bool {
+        a.observationCount != b.observationCount ? a.observationCount < b.observationCount : a.id.uuidString > b.id.uuidString
     }
 
     private static let facingCosine = cos(HVACDetectionConstants.roomSurfaceFacingDegrees * .pi / 180)

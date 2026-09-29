@@ -18,6 +18,8 @@ public enum HVACCandidateSetAsideReason: String, Codable, Sendable, CaseIterable
     case facesAwayFromItsSurface
     /// Another candidate of the same thing, seen more often, is offered instead.
     case sameAsAnother
+    /// Task 40: a part of another candidate, which is offered with the size of their union.
+    case partOfAnother
     /// Seen, but never often and steadily enough to be offered (Task 33b).
     case notSeenEnough
 }

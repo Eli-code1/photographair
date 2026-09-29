@@ -13,6 +13,9 @@ extension HVACCandidateTracker {
         /// The most recent centers of this size, for the spread.
         var centerWindow: [SIMD3<Float>]
         var lastSeen: TimeInterval
+        /// Task 40: where sightings of this size were, as sums per spot. The groups of slats of one
+        /// register are seen at two or three spots in a row.
+        var spots: [(centerSum: SIMD3<Float>, count: Int)]
 
         init(width: Float, height: Float, center: SIMD3<Float>, at timestamp: TimeInterval) {
             widthSum = width
@@ -21,6 +24,7 @@ extension HVACCandidateTracker {
             count = 1
             centerWindow = [center]
             lastSeen = timestamp
+            spots = [(center, 1)]
         }
 
         var width: Float { widthSum / Float(count) }
@@ -43,6 +47,46 @@ extension HVACCandidateTracker {
             centerWindow.append(center)
             if centerWindow.count > HVACDetectionConstants.spreadWindowSize { centerWindow.removeFirst() }
             lastSeen = max(lastSeen, timestamp)
+            addToSpots(center)
+        }
+
+        private mutating func addToSpots(_ center: SIMD3<Float>) {
+            let nearest = spots.indices.min { simd_distance(spotCenter($0), center) < simd_distance(spotCenter($1), center) }
+            if let nearest, simd_distance(spotCenter(nearest), center) <= HVACDetectionConstants.partSpotRadiusMeters {
+                spots[nearest].centerSum += center
+                spots[nearest].count += 1
+                return
+            }
+            spots.append((center, 1))
+            if spots.count > HVACDetectionConstants.maximumPartSpots,
+               let weakest = spots.indices.dropLast().min(by: { spots[$0].count < spots[$1].count }) {
+                spots.remove(at: weakest)
+            }
+        }
+
+        func spotCenter(_ index: Int) -> SIMD3<Float> {
+            spots[index].centerSum / Float(spots[index].count)
+        }
+
+        /// Task 40: the rectangle of this size at each spot seen often enough, joined where they
+        /// lie in a row (`HVACPartUnion`). Nil when fewer than two spots were seen that often.
+        func joinedSpots(normal: SIMD3<Float>, widthAxis: SIMD3<Float>) -> (center: SIMD3<Float>, width: Float, height: Float)? {
+            let often = spots.indices.filter { spots[$0].count >= HVACDetectionConstants.minimumConsistentSizeSightings }
+            guard often.count > 1, simd_length(widthAxis) > .ulpOfOne else { return nil }
+            let heightAxis = simd_normalize(simd_cross(normal, widthAxis))
+            let widthIsLonger = width >= height
+            let parts = often.map { index in
+                HVACRectanglePart(
+                    center: spotCenter(index), normal: normal, longAxis: widthIsLonger ? widthAxis : heightAxis,
+                    longSide: max(width, height), shortSide: min(width, height), weight: spots[index].count
+                )
+            }
+            guard let heaviest = parts.indices.max(by: { parts[$0].weight < parts[$1].weight }),
+                  let group = HVACPartUnion.groups(parts).first(where: { $0.contains(heaviest) }), group.count > 1 else { return nil }
+            let union = HVACPartUnion.union(of: group.map { parts[$0] })
+            return widthIsLonger
+                ? (union.center, union.longSide, union.shortSide)
+                : (union.center, union.shortSide, union.longSide)
         }
 
         private static func within(_ a: Float, _ b: Float) -> Bool {
@@ -100,8 +144,15 @@ extension HVACCandidateTracker {
                 .max { $0.width * $0.height < $1.width * $1.height }
         }
 
+        /// Task 40: the largest consistent size, joined over the spots it was seen at when they lie
+        /// in a row: a register seen only as its groups of slats has the size of the whole.
+        var joinedRectangle: (center: SIMD3<Float>, width: Float, height: Float)? {
+            guard let group = largestConsistentSize, let axis = meanWidthDirection else { return nil }
+            return group.joinedSpots(normal: meanNormal, widthAxis: axis)
+        }
+
         /// The center of the largest consistent rectangle: the parts of a vent lie around it.
-        var representativeCenter: SIMD3<Float> { largestConsistentSize?.center ?? meanCenter }
+        var representativeCenter: SIMD3<Float> { joinedRectangle?.center ?? largestConsistentSize?.center ?? meanCenter }
 
         /// Falls back to the accumulated (unnormalized) sum's direction only in the degenerate
         /// case where it is itself effectively zero; the merge angle check keeps this from
@@ -113,8 +164,8 @@ extension HVACCandidateTracker {
 
         var meanWidth: Float { widthSum / Float(sizeCount) }
         var meanHeight: Float { heightSum / Float(sizeCount) }
-        var representativeWidth: Float { largestConsistentSize?.width ?? meanWidth }
-        var representativeHeight: Float { largestConsistentSize?.height ?? meanHeight }
+        var representativeWidth: Float { joinedRectangle?.width ?? largestConsistentSize?.width ?? meanWidth }
+        var representativeHeight: Float { joinedRectangle?.height ?? largestConsistentSize?.height ?? meanHeight }
 
         /// False while no observation had a usable direction.
         var hasDirection: Bool { simd_length_squared(widthDirectionSum) > 0 }
