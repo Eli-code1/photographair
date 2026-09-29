@@ -19,9 +19,12 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var rejectedBefore: UUID?
     /// Task 33: what was learned from the user's answers about things like this one, in words.
     public var reasons: [String]
+    /// Task 41: what the picture looks like, one plain line each, for the Details of the candidate
+    /// only. The row in the list keeps its two lines.
+    public var lookTexts: [String]
     public var id: UUID { candidate.id }
 
-    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String, number: Int = 0, note: String? = nil, heightText: String? = nil, rejectedBefore: UUID? = nil, reasons: [String] = []) {
+    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String, number: Int = 0, note: String? = nil, heightText: String? = nil, rejectedBefore: UUID? = nil, reasons: [String] = [], lookTexts: [String] = []) {
         self.candidate = candidate
         self.score = score
         self.contextText = contextText
@@ -32,6 +35,7 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
         self.heightText = heightText
         self.rejectedBefore = rejectedBefore
         self.reasons = reasons
+        self.lookTexts = lookTexts
     }
 }
 
@@ -163,7 +167,8 @@ public enum HVACCandidateListBuilder {
                     note: note,
                     heightText: HVACCandidateText.heightAboveFloor(centerY: candidate.center.y, floorY: context.floorY, locale: locale),
                     rejectedBefore: entry.rejection,
-                    reasons: reasons
+                    reasons: reasons,
+                    lookTexts: HVACCandidateText.look(of: candidate, score: score)
                 )
             }
             .sorted(by: isListedBefore)
@@ -309,6 +314,19 @@ public enum HVACCandidateText {
         formatter.maximumFractionDigits = 1
         let text = formatter.string(from: NSNumber(value: Double(height))) ?? String(format: "%.1f", Double(height))
         return "About \(text) m above the floor"
+    }
+
+    /// Task 41, information (task 39): one plain line each in the Details of a candidate.
+    public static let looksLikeAPicture = "Looks like a picture"
+    public static let looksLikeAConfirmedVent = "Looks like a vent you confirmed"
+
+    /// What the picture looks like: Apple's labels speak against a vent, or the likeness to the
+    /// vents the user confirmed counts for one.
+    public static func look(of candidate: HVACCandidate, score: HVACCandidateScore) -> [String] {
+        var lines: [String] = []
+        if HVACPictureLook.pointsAgainst(candidate.visionLabels) > 0 { lines.append(looksLikeAPicture) }
+        if (score.components["likenessToAnswers"] ?? 0) > 0 { lines.append(looksLikeAConfirmedVent) }
+        return lines
     }
 
     /// Spec §31: a level, never a number.

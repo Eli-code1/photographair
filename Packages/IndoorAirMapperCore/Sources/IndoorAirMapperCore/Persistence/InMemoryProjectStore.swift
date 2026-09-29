@@ -301,7 +301,7 @@ extension InMemoryProjectStore: HVACAnswerLogStoring {
     }
 
     public func appendHVACAnswer(_ entry: HVACAnswerEntry) async throws {
-        hvacAnswerLog.entries.append(entry)
+        hvacAnswerLog.append(entry)
     }
 
     public func setHVACAnswersCountFrom(_ date: Date) async throws {

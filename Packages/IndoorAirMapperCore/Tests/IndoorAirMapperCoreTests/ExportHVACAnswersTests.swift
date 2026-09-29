@@ -26,6 +26,27 @@ final class ExportHVACAnswersTests: ExportServiceTestCase {
         XCTAssertEqual(entries.map { $0["outcome"] as? String }, ["confirmed", "addedByHand"], "only this project's answers")
     }
 
+    /// Task 41: the labels of the picture go with the answer, its feature print stays on the iPad.
+    func testTheExportKeepsTheLabelsAndLeavesOutTheFeaturePrint() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeSyntheticProject(store)
+        var answer = entry(projectID: project.id, roomID: room.id, .confirmed)
+        answer.facts.visionLabels = [HVACVisionLabel(identifier: "structure", confidence: 0.5)]
+        answer.facts.featurePrint = HVACFeaturePrint(revision: 2, values: [1, 0, 0])
+        try await store.appendHVACAnswer(answer)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        XCTAssertTrue(result.report.passed, "\(result.report.checks.filter { !$0.passed })")
+        let facts = try XCTUnwrap((try jsonObject(result, "hvac-answers.json")["entries"] as? [[String: Any]])?.first?["facts"] as? [String: Any])
+        XCTAssertNotNil(facts["visionLabels"])
+        XCTAssertNil(facts["featurePrint"])
+        let kept = try await store.loadHVACAnswerLog()
+        XCTAssertNotNil(kept.entries.first?.facts.featurePrint, "the iPad keeps it")
+        let readme = ExportReadme.text(projectName: "Lab", appVersion: "1", exportedAt: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(readme.contains("labels"))
+    }
+
     func testAProjectWithoutAnswersExportsAnEmptyList() async throws {
         let store = makeStore()
         let (project, _) = try await makeSyntheticProject(store)

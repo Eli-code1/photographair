@@ -96,8 +96,11 @@ public struct HVACAnswerModel: Sendable, Equatable {
     public let answerCount: Int
     public let ventCount: Int
     private let summaries: [HVACAnswerFactorValue: HVACAnswerValueSummary]
+    /// Task 41: the pictures of the answers, for the likeness of a candidate's picture.
+    public let likeness: HVACLikeness
 
     public init(log: HVACAnswerLog) {
+        likeness = HVACLikeness(log: log)
         let entries = log.effectiveEntries
         answerCount = entries.count
         let vents = entries.filter { $0.outcome.isVent }.count

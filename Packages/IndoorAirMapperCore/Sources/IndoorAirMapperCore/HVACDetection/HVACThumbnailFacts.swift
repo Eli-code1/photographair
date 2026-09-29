@@ -136,15 +136,20 @@ public struct HVACThumbnailFacts: Equatable, Sendable {
 }
 
 extension HVACCandidate {
-    /// Each candidate with the facts of its thumbnail, when it has one that carries them.
+    /// Each candidate with the facts of its thumbnail (task 40) and its look (task 41), when it
+    /// has one that carries them.
     public static func addingThumbnailFacts(to candidates: [HVACCandidate], from infos: [HVACCandidateThumbnailInfo]) -> [HVACCandidate] {
         var byID: [UUID: HVACCandidateThumbnailInfo] = [:]
         for info in infos { byID[info.candidateID] = info }
         return candidates.map { candidate in
-            guard let info = byID[candidate.id], info.colorfulness != nil || info.hasFrame != nil else { return candidate }
+            guard let info = byID[candidate.id] else { return candidate }
             var copy = candidate
-            copy.colorfulness = info.colorfulness
-            copy.hasFrame = info.hasFrame
+            if info.colorfulness != nil || info.hasFrame != nil {
+                copy.colorfulness = info.colorfulness
+                copy.hasFrame = info.hasFrame
+            }
+            if let labels = info.visionLabels { copy.visionLabels = labels }
+            if let print = info.featurePrint { copy.featurePrint = print }
             return copy
         }
     }

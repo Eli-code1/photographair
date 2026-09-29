@@ -38,6 +38,18 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// files written before.
     public var colorfulness: Double?
     public var hasFrame: Bool?
+    /// Task 41: Apple's labels of the candidate's picture (`HVACPictureLook`). Nil without a
+    /// picture, and in files written before.
+    public var visionLabels: [HVACVisionLabel]?
+    /// Task 41: the feature print of the candidate's picture, for `HVACLikeness`. Carried in memory
+    /// only, never written with the candidate: the file keeps it once, with the picture's info
+    /// (`HVACCandidateThumbnailInfo`), and `addingThumbnailFacts` brings it back.
+    public var featurePrint: HVACFeaturePrint?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
+        case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
+    }
 
     public init(
         id: UUID = UUID(),

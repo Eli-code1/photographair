@@ -19,7 +19,10 @@ public enum HVACAnswerEntryBuilder {
 
     /// "Bring Back": the user took back the rejection of `candidateID`.
     public static func rejectionTakenBack(rejected facts: HVACAnswerFacts, candidateID: UUID, projectID: UUID, roomID: UUID, date: Date) -> HVACAnswerEntry {
-        HVACAnswerEntry(date: date, projectID: projectID, roomID: roomID, outcome: .rejectionTakenBack, assignedType: nil, facts: facts, candidateID: candidateID)
+        // Task 41: no reference, so no print.
+        var facts = facts
+        facts.featurePrint = nil
+        return HVACAnswerEntry(date: date, projectID: projectID, roomID: roomID, outcome: .rejectionTakenBack, assignedType: nil, facts: facts, candidateID: candidateID)
     }
 
     /// `candidates`: every candidate of the room the app knows, of any status, also those never
@@ -57,9 +60,12 @@ public enum HVACAnswerEntryBuilder {
             )
         }
         let score = scorer.score(nearest, context: context)
+        // Task 41: the nearest candidate need not be the vent (a part, a tile), so its print is no reference.
+        var nearestFacts = facts(of: nearest, surface: score.surfaceContext, context: context)
+        nearestFacts.featurePrint = nil
         return HVACAnswerEntry(
             date: date, projectID: projectID, roomID: roomID, outcome: .addedByHand, assignedType: vent.type,
-            facts: facts(of: nearest, surface: score.surfaceContext, context: context), candidateID: nearest.id,
+            facts: nearestFacts, candidateID: nearest.id,
             hiddenReason: reason(for: nearest, score: score, annotations: annotations, roomScanCompletedAt: roomScanCompletedAt)
         )
     }
@@ -77,6 +83,8 @@ public enum HVACAnswerEntryBuilder {
         )
         facts.colorfulness = candidate.colorfulness
         facts.hasFrame = candidate.hasFrame
+        facts.visionLabels = candidate.visionLabels
+        facts.featurePrint = candidate.featurePrint
         return facts
     }
 
