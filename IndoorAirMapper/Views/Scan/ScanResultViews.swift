@@ -64,13 +64,14 @@ struct ScanCompleteView: View {
                 positionNotice
             }
             // Task 35: one headline that says what to do, the other notices under "More".
-            // Task 38: a scan that is fine has no warning, and what is only good to know (a
-            // cluttered wall, a floor that was hardly seen) is never the headline.
+            // Task 38: a scan that is fine has no warning.
+            // Task 39: a scan with small findings only looks like a scan that is fine. What
+            // was found is one plain line each under "More", and "Scan Again" is there too.
             if let headline = notices.headline {
                 warningBox(headline.text)
                     .accessibilityIdentifier(identifier(of: headline))
             }
-            if !notices.more.isEmpty {
+            if screen.hasMore {
                 DetailsToggle(title: "More", isOpen: $showsMore, identifier: "scan.moreNotices")
                     .font(.callout.weight(.medium))
                     .frame(maxWidth: 320)
@@ -78,6 +79,10 @@ struct ScanCompleteView: View {
                     ForEach(Array(notices.more.enumerated()), id: \.offset) { _, notice in
                         noticeBox(notice)
                             .accessibilityIdentifier(identifier(of: notice))
+                    }
+                    ForEach(Array(screen.actionsUnderMore.enumerated()), id: \.offset) { _, action in
+                        button(for: action)
+                            .disabled(isCheckingPosition)
                     }
                 }
             }
@@ -128,13 +133,15 @@ struct ScanCompleteView: View {
         .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    /// What the screen says, in the order of what to do first (`ScanCompletionNotices`).
-    private var notices: ScanCompletionNotices {
-        ScanCompletionNotices.of(
+    /// What the screen says and offers (`ScanCompletionScreen` in the package).
+    private var screen: ScanCompletionScreen {
+        ScanCompletionScreen.of(
             choiceError: choiceError, verdict: verdict, notChecked: notChecked, result: alignmentResult,
-            positionIsConfirmed: !frameIsLost, warnings: warnings
+            positionIsConfirmed: !frameIsLost, canCheckPosition: offersTryAgain, warnings: warnings
         )
     }
+
+    private var notices: ScanCompletionNotices { screen.notices }
 
     private func identifier(of notice: ScanCompletionNotice) -> String {
         switch notice.kind {
@@ -145,15 +152,13 @@ struct ScanCompleteView: View {
         }
     }
 
-    /// A note is good to know and asks for nothing, so it does not look like a warning.
+    /// A note is good to know and asks for nothing: a plain line, no box, no color, no sign.
     @ViewBuilder
     private func noticeBox(_ notice: ScanCompletionNotice) -> some View {
         if notice.kind == .note {
             Text(notice.text)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .padding()
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
         } else {
             warningBox(notice.text)
         }
@@ -176,9 +181,7 @@ struct ScanCompleteView: View {
         }
     }
 
-    private var actions: [ScanCompletionAction] {
-        ScanRules.completionActions(verdict: verdict, frameIsVerified: !frameIsLost, canCheckPosition: offersTryAgain)
-    }
+    private var actions: [ScanCompletionAction] { screen.actions }
 
     private var buttons: some View {
         VStack(spacing: 12) {

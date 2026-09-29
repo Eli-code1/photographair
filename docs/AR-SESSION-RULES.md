@@ -259,10 +259,28 @@ Two things were changed after the scans of two rooms were called suspect that we
   position check cannot pass without the floor (`ScanAlignmentRule.needsTheFloor`), and
   takes the lowest level for the floor wherever it lies.
 
+Since task 39 every finding has a kind (`ScanFindings` in the package, the one place that
+says so). A finding is small only when the walls pass. Small findings: one cluttered wall
+direction, a wall direction that was hardly seen, a floor that was found at another height
+than the floor of the room model, a floor that was not judged, a room model without a floor.
+With small findings only, the scan is used as it is: nothing is asked, placing is open, the
+completion screen looks like the one of a scan that is fine, and the findings are plain lines
+under "More". The verdict and the reason in the file stay what the check found, and the file
+gets `findingKind`. A position check that ends with small findings only passes
+(`ScanAlignmentResult.passes`). Everything else is serious. A file of an earlier version is
+judged from its numbers (`ScanFindings.today`), so an older "suspect" for one wall or for the
+floor, with walls that pass today, is small today.
+
+Why the floor is small: on the owner's iPad the depth sensor put the floor of one room 0.20 m
+and 0.36 m from the floor of the room model in two scans, while the walls agreed within 2 cm
+and the room model agreed with itself (walls of 2.43 m, doors of 2.05 to 2.10 m from its
+floor). The floor of that room is glossy wood.
+
 It cannot see:
 
 | Case | Why |
 |---|---|
+| A frame that is shifted in height only, in the check of a scan and in a position check | The floor is a small finding, and walls do not show a shift in height. Before task 39 a position check failed for it. In the field the frame was 0.46 m lower after an interruption, together with 1.16 m to the side, which the walls do show |
 | In the check of a scan: a room model whose floor lies too low, or a floor that was not seen | A level above the floor of the room model can be furniture, so it is not judged. The position check does judge it |
 | A shift along one axis in a room where things in front of one wall land on that wall after the shift, and a quarter of the samples of the wall opposite still lie on a wall | The wall opposite is excused as cluttered. It takes furniture at the depth of the shift in front of one wall and an alcove or a second wall at the depth of the shift behind the other |
 | A half turn about the middle of a rectangular room | The room lies on itself, with every wall facing the right way |

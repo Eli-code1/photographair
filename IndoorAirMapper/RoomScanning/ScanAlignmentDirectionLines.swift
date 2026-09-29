@@ -26,7 +26,28 @@ enum ScanAlignmentDirectionLines {
     static func floorLine(_ title: String, of result: ScanAlignmentResult) -> String {
         let found = result.floorFoundMeters.map { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? "none"
         return title + " judged=\(result.floorWasJudged) samples=\(result.floorSampleCount) found=\(found) "
-            + "under=\(result.underFloorSampleCount)"
+            + "under=\(result.underFloorSampleCount) lowest=\(meters(result.floorLowestMeters)) "
+            + "highest=\(meters(result.floorHighestMeters)) atModelFloor=\(result.samplesAtModelFloorCount)"
+    }
+
+    /// What the check found and how much it weighs: `kind=small findings=floorHeightDoesNotMatch`.
+    static func findingsLine(_ title: String, of result: ScanAlignmentResult, notChecked: ScanAlignmentNotCheckedReason? = nil) -> String {
+        let findings = ScanFindings.today(of: result, notChecked: notChecked).map(\.rawValue)
+        return title + " kind=\(result.findingKind?.rawValue ?? "none") passes=\(result.passes) "
+            + "findings=\(findings.isEmpty ? "none" : findings.joined(separator: ","))"
+    }
+
+    /// Where the samples that face up lie over the floor of the room model, in bands of
+    /// 10 cm: `-0.4:97 0.0:300 0.7:80`. It shows whether the floor was seen where the room
+    /// model has it, next to a floor that was found elsewhere.
+    static func heightsLine(_ title: String, of samples: [ScanAlignmentSample], geometry: RoomGeometry) -> String {
+        let bands = ScanAlignmentCheck.upFacingHeights(of: samples, geometry: geometry)
+            .map { String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), $0.fromMeters) + ":\($0.count)" }
+        return title + " " + (bands.isEmpty ? "none" : bands.joined(separator: " "))
+    }
+
+    private static func meters(_ value: Double?) -> String {
+        value.map { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? "none"
     }
 
     private static func format(_ share: Double) -> String {
