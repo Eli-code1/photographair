@@ -404,7 +404,7 @@ final class AnnotateFormsUITests: XCTestCase {
     func testMeasuredVentRefusedWhenTheFrameIsLostAfterMeasuring() {
         let before = count("hvac")
         measureVentSize()
-        assertRefusedInForm(field: "annotate.hvac.notes", save: "annotate.hvac.save", countKey: "hvac", before: before)
+        assertRefusedInForm(field: "annotate.hvac.save", save: "annotate.hvac.save", countKey: "hvac", before: before)
     }
 
     func testMeasuredVentSavesWithItsSizeWhileVerified() {
@@ -429,6 +429,8 @@ final class AnnotateFormsUITests: XCTestCase {
         element("annotate.place").tap()
         XCTAssertTrue(element("annotate.form.refusal").waitForExistence(timeout: 5), "no refusal after the frame changed")
         XCTAssertTrue(element("annotate.form.refusal").label.contains("What you typed is kept."))
+        var swipes = 0
+        while !element("annotate.hvac.notes").exists, swipes < 6 { app.swipeDown(); swipes += 1 }
         XCTAssertTrue(((element("annotate.hvac.notes").value as? String) ?? "").contains("keep me"))
     }
 
