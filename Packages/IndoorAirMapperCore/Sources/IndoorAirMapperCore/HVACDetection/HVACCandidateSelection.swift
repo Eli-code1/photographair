@@ -1,0 +1,97 @@
+import Foundation
+import simd
+
+/// A candidate that was seen but is not offered, and why (Task 36).
+public struct HVACSetAsideCandidate: Equatable, Sendable {
+    public var candidate: HVACCandidate
+    public var reason: HVACCandidateSetAsideReason
+
+    public init(candidate: HVACCandidate, reason: HVACCandidateSetAsideReason) {
+        self.candidate = candidate
+        self.reason = reason
+    }
+}
+
+/// Task 36: which of the candidates the app saw may be offered, before any scoring. Used by the
+/// list and by the pipeline when it saves, so both set aside the same candidates for the same reason.
+///
+/// 1. Size: the longer side at least `minimumLongerSideMeters`, the shorter side at least
+///    `minimumShorterSideMeters`. With or without a room model.
+/// 2. The room model (`HVACCandidateRoomRules`), when the room has one. A kept candidate takes the
+///    normal of its place: near the floor that is the floor's or the wall's normal.
+/// 3. The same thing seen twice: candidates within `sameThingDistanceMeters` of each other on the
+///    same surface are one, and the one seen more often stays. Without a room model the same
+///    surface means normals within `roomSurfaceFacingDegrees` of each other.
+public struct HVACCandidateSelection: Equatable, Sendable {
+    /// In the order they came.
+    public var kept: [HVACCandidate]
+    public var setAside: [HVACSetAsideCandidate]
+
+    public init(kept: [HVACCandidate] = [], setAside: [HVACSetAsideCandidate] = []) {
+        self.kept = kept
+        self.setAside = setAside
+    }
+
+    public static func select(_ candidates: [HVACCandidate], geometry: RoomGeometry?) -> HVACCandidateSelection {
+        select(candidates, rules: HVACCandidateRoomRules(geometry: geometry))
+    }
+
+    public static func select(_ candidates: [HVACCandidate], rules: HVACCandidateRoomRules?) -> HVACCandidateSelection {
+        var result = HVACCandidateSelection()
+        var placed: [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)] = []
+        for candidate in candidates {
+            if HVACCandidateRoomRules.isTooSmall(candidate)
+                || min(candidate.widthMeters, candidate.heightMeters) < HVACDetectionConstants.minimumShorterSideMeters {
+                result.setAside.append(HVACSetAsideCandidate(candidate: candidate, reason: .tooSmall))
+                continue
+            }
+            guard let rules else {
+                placed.append((candidate, nil))
+                continue
+            }
+            switch rules.verdict(for: candidate) {
+            case .setAside(let reason):
+                result.setAside.append(HVACSetAsideCandidate(candidate: candidate, reason: reason))
+            case .kept(let place):
+                var onItsSurface = candidate
+                onItsSurface.normal = place.normal
+                placed.append((onItsSurface, place.surface))
+            }
+        }
+
+        // The one seen more often first; ties go to the id, so the choice never flips.
+        let byCount = placed.indices.sorted {
+            let a = placed[$0].candidate, b = placed[$1].candidate
+            return a.observationCount != b.observationCount ? a.observationCount > b.observationCount : a.id.uuidString < b.id.uuidString
+        }
+        var stays: [Int] = []
+        var merged = Set<Int>()
+        for index in byCount {
+            let entry = placed[index]
+            let isSameThing = stays.contains { other in
+                isSameSurface(entry, placed[other])
+                    && simd_distance(entry.candidate.center.simd, placed[other].candidate.center.simd) <= HVACDetectionConstants.sameThingDistanceMeters
+            }
+            if isSameThing { merged.insert(index) } else { stays.append(index) }
+        }
+        for index in placed.indices {
+            if merged.contains(index) {
+                // Kept as it was measured.
+                let original = candidates.first { $0.id == placed[index].candidate.id } ?? placed[index].candidate
+                result.setAside.append(HVACSetAsideCandidate(candidate: original, reason: .sameAsAnother))
+            } else {
+                result.kept.append(placed[index].candidate)
+            }
+        }
+        return result
+    }
+
+    private static let facingCosine = cos(HVACDetectionConstants.roomSurfaceFacingDegrees * .pi / 180)
+
+    private static func isSameSurface(_ a: (candidate: HVACCandidate, surface: HVACRoomSurfaceID?), _ b: (candidate: HVACCandidate, surface: HVACRoomSurfaceID?)) -> Bool {
+        if let first = a.surface, let second = b.surface { return first == second }
+        let lengths = simd_length(a.candidate.normal.simd) * simd_length(b.candidate.normal.simd)
+        guard lengths > .ulpOfOne else { return false }
+        return simd_dot(a.candidate.normal.simd, b.candidate.normal.simd) / lengths >= facingCosine
+    }
+}

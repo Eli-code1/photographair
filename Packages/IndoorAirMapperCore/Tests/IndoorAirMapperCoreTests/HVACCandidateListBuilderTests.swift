@@ -177,13 +177,17 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         return copy
     }
 
-    /// Owner data: several stable candidates had sides of 1 to 5 cm. They are not vents.
+    /// Owner data: several stable candidates had sides of 1 to 5 cm. They are not vents. Task 36:
+    /// the longer side must be 0.12 m, and the shorter 0.05 m (a floor register can be that short).
     func testTooSmallCandidatesAreNotListedOrCounted() {
-        let tiny = Self.variant(of: ceilingVent, center: SIMD3(2, 2.98, 0), width: 0.05, height: 0.4)
-        let list = HVACCandidateListBuilder.build(candidates: [tiny, ceilingVent], context: room, annotations: noAnnotations, locale: english)
+        let strip = Self.variant(of: ceilingVent, center: SIMD3(2, 2.98, 0), width: 0.04, height: 0.4)
+        let knob = Self.variant(of: ceilingVent, center: SIMD3(-2, 2.98, 0), width: 0.10, height: 0.08)
+        let list = HVACCandidateListBuilder.build(candidates: [strip, knob, ceilingVent], context: room, annotations: noAnnotations, locale: english)
         XCTAssertEqual(list.count, 1)
         XCTAssertEqual(list.headline, "Possible features detected: 1")
-        XCTAssertNil(list.row(for: tiny.id))
+        XCTAssertNil(list.row(for: strip.id))
+        XCTAssertNil(list.row(for: knob.id))
+        XCTAssertEqual(list.setAside.map(\.reason), [.tooSmall, .tooSmall])
     }
 
     func testUnsteadyCandidateGoesToLessLikelyWithANote() throws {

@@ -43,6 +43,8 @@ public enum HVACDetectionConstants {
     public static let categoriesThatAreNotFurniture: Set<String> = ["stairs"]
     /// Smaller is out (an outlet, a knob). A floor register can be 0.05 m short, so only the longer side counts.
     public static let minimumLongerSideMeters: Float = 0.12
+    /// The shortest floor register of task 33b is 0.05 m. Narrower is a cable, a crack, or an edge.
+    public static let minimumShorterSideMeters: Float = 0.05
     /// Candidates this near to each other on the same surface are the same thing.
     public static let sameThingDistanceMeters: Float = 0.25
     /// The grille score counts by degree: nothing at the first, all points at the second.

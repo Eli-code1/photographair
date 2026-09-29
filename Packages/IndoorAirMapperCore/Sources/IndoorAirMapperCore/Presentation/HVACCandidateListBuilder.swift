@@ -38,12 +38,15 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
 public struct HVACCandidateList: Equatable, Sendable {
     /// Medium and high, best first.
     public var likely: [HVACCandidateRow]
-    /// Low, shown in a collapsed "Less likely" section.
+    /// Low, and what did not fit in the first list, shown in a collapsed "Less likely" section.
     public var lessLikely: [HVACCandidateRow]
+    /// Task 36: stable candidates that were seen but are not offered, with the reason. Not shown.
+    public var setAside: [HVACSetAsideCandidate]
 
-    public init(likely: [HVACCandidateRow] = [], lessLikely: [HVACCandidateRow] = []) {
+    public init(likely: [HVACCandidateRow] = [], lessLikely: [HVACCandidateRow] = [], setAside: [HVACSetAsideCandidate] = []) {
         self.likely = likely
         self.lessLikely = lessLikely
+        self.setAside = setAside
     }
 
     /// Possible vents: the rows the user has not rejected before.
@@ -87,23 +90,28 @@ public enum HVACCandidateListBuilder {
         candidates: [HVACCandidate],
         context: RoomSpatialContext,
         annotations: RoomAnnotations,
+        geometry: RoomGeometry? = nil,
         roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
         locale: Locale = .current
     ) -> HVACCandidateList {
         var numbering = HVACCandidateNumbering()
-        return build(candidates: candidates, context: context, annotations: annotations, numbering: &numbering, roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, locale: locale)
+        return build(candidates: candidates, context: context, annotations: annotations, geometry: geometry, numbering: &numbering, roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, locale: locale)
     }
 
-    /// Rules (Task 18, from the owner's real scans): a candidate with a side under
-    /// `obviouslyTooSmallSideMeters` is not listed or counted; one whose position spread is above
+    /// Rules (Task 18, from the owner's real scans): one whose position spread is above
     /// `maximumPositionSpreadMeters` goes to "Less likely" with a note, whatever its score (it stays
     /// stable in the tracker, because status is one-way); the main section lists ceiling
     /// candidates first, then upper wall, then the rest by score.
+    ///
+    /// Task 36: which candidates may be offered at all is `HVACCandidateSelection`'s (size, the
+    /// room model in `geometry`, the same thing seen twice). The main section lists at most
+    /// `maximumLikelyCandidates`; the rest goes to "Less likely".
     public static func build(
         candidates: [HVACCandidate],
         context: RoomSpatialContext,
         annotations: RoomAnnotations,
+        geometry: RoomGeometry? = nil,
         numbering: inout HVACCandidateNumbering,
         roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
@@ -113,10 +121,12 @@ public enum HVACCandidateListBuilder {
         // a spot the user rejected (same place, facing the same way, same scan) is not offered as
         // new: it is listed as "Rejected before". A rejection whose thing the detector does not
         // list any more (it leaves hvac-candidates.json when rejected) is listed from its record.
-        let listable = candidates
+        let rules = HVACCandidateRoomRules(geometry: geometry)
+        let unresolved = candidates
             .filter { $0.status == .stable && isFinite($0) }
-            .filter { min($0.widthMeters, $0.heightMeters) >= HVACDetectionConstants.obviouslyTooSmallSideMeters }
             .filter { !HVACRoomMemory.isNearSavedVent($0, in: annotations) }
+        let selection = HVACCandidateSelection.select(unresolved, rules: rules)
+        let listable = selection.kept
         var matchedRejections = Set<UUID>()
         var entries: [(candidate: HVACCandidate, rejection: UUID?)] = listable.map { candidate in
             let rejection = HVACRoomMemory.rejection(near: candidate, in: annotations, roomScanCompletedAt: roomScanCompletedAt)
@@ -125,9 +135,10 @@ public enum HVACCandidateListBuilder {
         }
         let listedIDs = Set(entries.map(\.candidate.id))
         for rejection in annotations.rejectedHVACCandidates where !matchedRejections.contains(rejection.id) {
-            guard rejection.isComparable(withScanCompletedAt: roomScanCompletedAt), var snapshot = rejection.candidate,
-                  !listedIDs.contains(snapshot.id), isFinite(snapshot),
-                  !HVACRoomMemory.isNearSavedVent(snapshot, in: annotations) else { continue }
+            guard rejection.isComparable(withScanCompletedAt: roomScanCompletedAt), let recorded = rejection.candidate,
+                  !listedIDs.contains(recorded.id), isFinite(recorded),
+                  !HVACRoomMemory.isNearSavedVent(recorded, in: annotations),
+                  var snapshot = HVACCandidateSelection.select([recorded], rules: rules).kept.first else { continue }
             snapshot.status = .stable
             entries.append((snapshot, rejection.id))
         }
@@ -155,14 +166,16 @@ public enum HVACCandidateListBuilder {
             }
             .sorted(by: isListedBefore)
         let isLessLikely: (HVACCandidateRow) -> Bool = { $0.score.level == .low || $0.note != nil || $0.rejectedBefore != nil }
-        var likely = rows.filter { !isLessLikely($0) }.sorted {
+        let ranked = rows.filter { !isLessLikely($0) }.sorted {
             locationRank($0) != locationRank($1) ? locationRank($0) < locationRank($1) : isListedBefore($0, $1)
         }
-        var lessLikely = rows.filter(isLessLikely)
+        var likely = Array(ranked.prefix(HVACDetectionConstants.maximumLikelyCandidates))
+        // What did not fit comes first under "Less likely": it is still better than the low ones.
+        var lessLikely = Array(ranked.dropFirst(HVACDetectionConstants.maximumLikelyCandidates)) + rows.filter(isLessLikely)
         numbering.assign((likely + lessLikely).map(\.id))
         for index in likely.indices { likely[index].number = numbering.number(for: likely[index].id) ?? 0 }
         for index in lessLikely.indices { lessLikely[index].number = numbering.number(for: lessLikely[index].id) ?? 0 }
-        return HVACCandidateList(likely: likely, lessLikely: lessLikely)
+        return HVACCandidateList(likely: likely, lessLikely: lessLikely, setAside: selection.setAside)
     }
 
     private static func isUnsteady(_ candidate: HVACCandidate) -> Bool {
