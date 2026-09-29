@@ -37,8 +37,9 @@ struct HVACAnswerRecorder {
     /// with its picture when one was kept. The finding itself is `HVACSeenCandidateFinder`.
     func seenCandidate(near position: SIMD3<Float>, projectID: UUID, roomID: UUID) async -> HVACSeenCandidate? {
         let known = await pipeline.allKnownCandidates(projectID: projectID, roomID: roomID)
-        guard let candidate = HVACSeenCandidateFinder.candidate(near: position, among: known) else { return nil }
-        let source = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)[candidate.id]
+        guard let found = HVACSeenCandidateFinder.candidate(near: position, among: known) else { return nil }
+        let source = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)[found.id]
+        let candidate = HVACCandidate.addingThumbnailFacts(to: [found], from: source.map { [$0.info] } ?? []).first ?? found
         let picture = source.flatMap { HVACCandidatePicture(candidateID: candidate.id, number: 0, data: $0.data, info: $0.info) }
         return HVACSeenCandidate(candidate: candidate, picture: picture)
     }

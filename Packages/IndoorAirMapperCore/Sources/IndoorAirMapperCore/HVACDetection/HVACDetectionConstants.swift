@@ -81,6 +81,17 @@ public enum HVACDetectionConstants {
     /// Sightings of one size whose centers lie this near each other are at one spot of a candidate.
     public static let partSpotRadiusMeters: Float = 0.04
     public static let maximumPartSpots = 6
+    /// Task 40, a picture is not a vent (`HVACThumbnailFacts`). Many colors take points away by
+    /// degree: none at a colorfulness of 0.2, all 20 at 0.6. A frame around a colorful inside takes 10 more.
+    public static let colorfulnessForNoPoints: Double = 0.2
+    public static let colorfulnessForAllPoints: Double = 0.6
+    public static let colorfulnessPoints = 20
+    public static let framedPicturePoints = 10
+    /// A frame's border differs this much in brightness (0...1) from the wall and from the inside.
+    public static let frameBrightnessDifference: Double = 0.12
+    /// And is of one brightness all around.
+    public static let frameMaximumBrightnessSpread: Double = 0.1
+    public static let thumbnailFactSamplesPerSide = 20
     public static let staleCandidateSeconds: TimeInterval = 10
     public static let rejectedSuppressionRadiusMeters: Float = 0.35
     public static let frameIntervalSeconds: TimeInterval = 0.5

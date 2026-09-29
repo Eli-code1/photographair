@@ -168,7 +168,11 @@ extension HVACDetectionPipeline {
             return current.carriedThumbnails.first { $0.candidateID == candidate.id }
         }
         memory[room.roomID]?.carriedUnshown = contents.unshown
-        await writeDocument(contents.shown, thumbnails: infos, unshown: contents.unshown, of: room)
+        // Task 40: each candidate carries the facts of its picture, in the file and in the answers.
+        await writeDocument(
+            HVACCandidate.addingThumbnailFacts(to: contents.shown, from: infos), thumbnails: infos,
+            unshown: HVACCandidate.addingThumbnailFacts(to: contents.unshown, from: infos), of: room
+        )
     }
 
     func enqueueThumbnailCleanup(of room: RoomKey, keeping: Set<UUID>) {

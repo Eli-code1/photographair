@@ -20,9 +20,11 @@ struct HVACCandidateThumbnail: Sendable {
     var pixelWidth: Int
     var pixelHeight: Int
     var visionConfidence: Float
+    /// Task 40: how many colors, and whether a frame, computed from this picture.
+    var facts: HVACThumbnailFacts?
 
     func info(candidateID: UUID) -> HVACCandidateThumbnailInfo {
-        HVACCandidateThumbnailInfo(
+        var info = HVACCandidateThumbnailInfo(
             candidateID: candidateID,
             corners: corners.map(HVACThumbnailPoint.init),
             orientation: orientation,
@@ -30,6 +32,9 @@ struct HVACCandidateThumbnail: Sendable {
             pixelHeight: pixelHeight,
             visionConfidence: visionConfidence
         )
+        info.colorfulness = facts?.colorfulness
+        info.hasFrame = facts?.hasFrame
+        return info
     }
 }
 
@@ -120,7 +125,8 @@ enum HVACFrameAnalysis {
                 orientation: orientation,
                 pixelWidth: crop.outputWidth,
                 pixelHeight: crop.outputHeight,
-                visionConfidence: candidate.visionConfidence
+                visionConfidence: candidate.visionConfidence,
+                facts: HVACThumbnailPixels.facts(jpeg: jpeg, corners: crop.corners)
             )
         }
         return result

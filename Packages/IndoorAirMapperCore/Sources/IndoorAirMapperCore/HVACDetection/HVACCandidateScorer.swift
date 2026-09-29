@@ -41,6 +41,16 @@ public struct HVACCandidateScorer: Sendable {
             components["grilleStructure"] = grille
         }
 
+        // Task 40: a picture is not a vent. Many colors take points away by degree, and a frame
+        // around a colorful inside more. One color with a frame (a grille's own frame) loses nothing.
+        let colors = Self.colorPoints(candidate.colorfulness)
+        if colors > 0 {
+            components["manyColors"] = -colors
+            if candidate.hasFrame == true {
+                components["framedPicture"] = -HVACDetectionConstants.framedPicturePoints
+            }
+        }
+
         if candidate.meanPlaneFitErrorMeters <= HVACDetectionConstants.maximumPlaneFitErrorMeters {
             components["planeAgreement"] = 5
         }
@@ -73,6 +83,14 @@ public struct HVACCandidateScorer: Sendable {
         let high = HVACDetectionConstants.grilleScoreForAllPoints
         let share = min(max((grilleScore - low) / (high - low), 0), 1)
         return Int((share * Double(HVACDetectionConstants.grillePoints)).rounded())
+    }
+
+    static func colorPoints(_ colorfulness: Double?) -> Int {
+        guard let colorfulness, colorfulness.isFinite else { return 0 }
+        let low = HVACDetectionConstants.colorfulnessForNoPoints
+        let high = HVACDetectionConstants.colorfulnessForAllPoints
+        let share = min(max((colorfulness - low) / (high - low), 0), 1)
+        return Int((share * Double(HVACDetectionConstants.colorfulnessPoints)).rounded())
     }
 
     /// A grille, and a longer and shorter side in the ranges of a floor register.
