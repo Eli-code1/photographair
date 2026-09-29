@@ -65,7 +65,7 @@ public enum HVACAnswerEntryBuilder {
     }
 
     public static func facts(of candidate: HVACCandidate, surface: HVACSurfaceContext, context: RoomSpatialContext) -> HVACAnswerFacts {
-        HVACAnswerFacts(
+        var facts = HVACAnswerFacts(
             surfaceContext: surface,
             heightAboveFloorMeters: context.floorY.map { Double(candidate.center.y - $0) },
             widthMeters: Double(candidate.widthMeters),
@@ -75,6 +75,9 @@ public enum HVACAnswerEntryBuilder {
             positionSpreadMeters: Double(candidate.positionSpreadMeters),
             planeFitErrorMeters: Double(candidate.meanPlaneFitErrorMeters)
         )
+        facts.colorfulness = candidate.colorfulness
+        facts.hasFrame = candidate.hasFrame
+        return facts
     }
 
     /// The same rules, in the same order, as the review list: rejected before, not stable yet, too

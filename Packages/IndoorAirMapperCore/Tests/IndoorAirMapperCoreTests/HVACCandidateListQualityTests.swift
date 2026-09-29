@@ -122,3 +122,39 @@ final class HVACCandidateListQualityTests: XCTestCase {
         XCTAssertEqual(list.likely.map(\.id), [often.id, seldom.id])
     }
 }
+
+/// Task 40: with long shapes admitted (aspect ratio 0.1), the edges of boards, baseboards, and door
+/// frames come in. The rules take them out.
+final class HVACCandidateLongShapeTests: XCTestCase {
+    private func geometry() throws -> RoomGeometry {
+        let door = try AirflowTestRooms.verticalSurface(.door, center: SIMD3(-2, 1.0, 0), width: 0.8, height: 2.0, yaw: .pi / 2)
+        return RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 4, length: 3, height: 2.5) + [door], capturedAt: AirflowTestRooms.date)
+    }
+
+    private func candidate(_ center: SIMD3<Float>, normal: SIMD3<Float>, width: Float, height: Float) -> HVACCandidate {
+        HVACCandidate(
+            center: CodableVector3(center), normal: CodableVector3(normal), widthMeters: width, heightMeters: height,
+            observationCount: 10, positionSpreadMeters: 0.02, meanPlaneFitErrorMeters: 0.005, meanGrilleScore: 0.3,
+            firstSeen: 0, lastSeen: 5, status: .stable
+        )
+    }
+
+    func testABaseboardLongerThanOneAndAHalfMetersIsTooLarge() throws {
+        let baseboard = candidate(SIMD3(0, 0.05, -1.49), normal: SIMD3(0, 0, 1), width: 2.2, height: 0.09)
+        let selection = HVACCandidateSelection.select([baseboard], geometry: try geometry())
+        XCTAssertEqual(selection.setAside.map(\.reason), [.tooLarge])
+        // Also without a room model.
+        XCTAssertEqual(HVACCandidateSelection.select([baseboard], geometry: nil).setAside.map(\.reason), [.tooLarge])
+    }
+
+    func testADoorFrameOnTheDoorIsOut() throws {
+        let jamb = candidate(SIMD3(-1.98, 1.0, 0.36), normal: SIMD3(1, 0, 0), width: 0.06, height: 1.4)
+        XCTAssertEqual(HVACCandidateSelection.select([jamb], geometry: try geometry()).setAside.map(\.reason), [.onWindowOrDoor])
+    }
+
+    /// His register is 0.32 by 0.06 m, a ratio of 0.19: long, and a vent.
+    func testALongRegisterIsKept() throws {
+        let register = candidate(SIMD3(0.5, 0.01, -1.3), normal: SIMD3(0, 1, 0), width: 0.32, height: 0.06)
+        XCTAssertEqual(HVACCandidateSelection.select([register], geometry: try geometry()).kept.map(\.id), [register.id])
+    }
+}

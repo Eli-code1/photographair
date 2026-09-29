@@ -3,12 +3,27 @@ import ImageIO
 import IndoorAirMapperCore
 import Vision
 
-/// Settings of `VNDetectRectanglesRequest`. These are starting values and have NOT been tuned on
-/// real vents yet. They admit squares down to thin 5 to 1 slot diffusers, anything covering at
-/// least 5 percent of the shorter image side, and corners up to 20 degrees off square, which is
-/// what a vent seen at a slant looks like.
+/// Settings of `VNDetectRectanglesRequest`. Starting values, only the aspect ratio has been looked
+/// at against real vents (task 40). They admit squares down to long 10 to 1 shapes, anything
+/// covering at least 5 percent of the shorter image side, and corners up to 20 degrees off
+/// square, which is what a vent seen at a slant looks like.
 enum RectangleDetectionSettings {
-    static let minimumAspectRatio: Float = 0.2
+    /// Task 40: 0.1, was 0.2. The owner's floor register is 0.06 by 0.32 m, a ratio of 0.19, so
+    /// Vision never reported it whole, only its groups of slats. Registers sold in the United
+    /// States (2 by 10 to 4 by 14 inches) have ratios of 0.14 to 0.4. The cost: more long shapes
+    /// per frame (edges of boards, baseboards, door frames), which the rules of the candidate
+    /// selection take out. In debug builds `-selfTestMinimumAspectRatio 0.2` sets another value,
+    /// so the detection time of both can be measured on one build (the `hvac` self test).
+    static let minimumAspectRatio: Float = {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "-selfTestMinimumAspectRatio"), arguments.indices.contains(index + 1),
+           let value = Float(arguments[index + 1]), value > 0, value <= 1 {
+            return value
+        }
+        #endif
+        return 0.1
+    }()
     static let maximumAspectRatio: Float = 1.0
     static let minimumSize: Float = 0.05
     static let maximumObservations = 8

@@ -34,6 +34,10 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// Task 36: why a candidate that was seen is not offered. Only for status `seenNotShown`, and
     /// nil in files written before the reason was kept.
     public var setAsideReason: HVACCandidateSetAsideReason?
+    /// Task 40: from the candidate's thumbnail (`HVACThumbnailFacts`). Nil without one, and in
+    /// files written before.
+    public var colorfulness: Double?
+    public var hasFrame: Bool?
 
     public init(
         id: UUID = UUID(),

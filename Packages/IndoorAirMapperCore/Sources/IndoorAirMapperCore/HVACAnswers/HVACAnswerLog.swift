@@ -44,6 +44,9 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     public var observationCount: Int?
     public var positionSpreadMeters: Double?
     public var planeFitErrorMeters: Double?
+    /// Task 40: from the candidate's thumbnail. Nil without one, and in older entries.
+    public var colorfulness: Double?
+    public var hasFrame: Bool?
 
     public init(
         surfaceContext: HVACSurfaceContext,

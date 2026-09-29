@@ -157,6 +157,13 @@ extension HVACDetectionPipeline {
             if let quality = qualities[id] { thumbnailLedger.recordWritten(id, quality: quality) }
             writtenThumbnailInfos[id] = pending[id]
         }
+        // Task 40: during a new scan the room model is saved only when the scan ends, after the
+        // detection started. Until it exists the rules are looked for again at every save, so the
+        // file sets aside what the list sets aside.
+        if memory[room.roomID]?.rules == nil,
+           let rules = HVACCandidateRoomRules(geometry: try? await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)) {
+            memory[room.roomID]?.rules = rules
+        }
         // Read again after the writes: the list may have changed meanwhile.
         let current = memory[room.roomID] ?? roomMemory
         // Task 36: candidates the rules set aside, and those the tracker lets go (stale, capped),
@@ -168,7 +175,11 @@ extension HVACDetectionPipeline {
             return current.carriedThumbnails.first { $0.candidateID == candidate.id }
         }
         memory[room.roomID]?.carriedUnshown = contents.unshown
-        await writeDocument(contents.shown, thumbnails: infos, unshown: contents.unshown, of: room)
+        // Task 40: each candidate carries the facts of its picture, in the file and in the answers.
+        await writeDocument(
+            HVACCandidate.addingThumbnailFacts(to: contents.shown, from: infos), thumbnails: infos,
+            unshown: HVACCandidate.addingThumbnailFacts(to: contents.unshown, from: infos), of: room
+        )
     }
 
     func enqueueThumbnailCleanup(of room: RoomKey, keeping: Set<UUID>) {
