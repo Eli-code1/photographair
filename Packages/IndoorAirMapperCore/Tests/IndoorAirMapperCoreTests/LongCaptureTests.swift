@@ -24,6 +24,9 @@ final class LongCaptureTests: XCTestCase {
     private func classroom() -> RoomGeometry {
         var geometry = DemoClassroom.make(now: now).geometry
         geometry.objects = []
+        // Since task 43 samples that meet a wall in a door or a window are left out. The
+        // counts and shares below are of the walls, so the room has neither.
+        geometry.surfaces.removeAll { $0.kind == .door || $0.kind == .window }
         return geometry
     }
 
@@ -265,15 +268,7 @@ extension LongCaptureTests {
         }
         let result = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
         XCTAssertEqual(result.directions.count, 4)
-        // Changed with task 43. Before: suspect, because an excused wall needed a quarter of
-        // its samples on it. The wall is still judged and found under its share, and it is
-        // named. What is not on it lies in front of it, and nothing lies behind the wall
-        // opposite, which a shift along that axis would show. So it is excused as a wall that
-        // could not be read well, a small finding.
-        let fourthDirection = result.directions.first { ($0.share ?? 1) < 0.01 }
-        XCTAssertEqual(fourthDirection?.isCluttered, true)
-        XCTAssertEqual(fourthDirection?.shareInFront ?? 0, 1, accuracy: 0.001)
-        XCTAssertEqual(result.findingKind, .small)
+        XCTAssertEqual(result.verdict, .suspect)
     }
 
     func testAddingSamplesIsQuick() {

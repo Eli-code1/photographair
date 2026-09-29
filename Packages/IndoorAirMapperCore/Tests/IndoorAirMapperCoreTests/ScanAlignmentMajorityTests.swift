@@ -15,6 +15,9 @@ final class ScanAlignmentMajorityTests: XCTestCase {
     private func classroom(withFurniture: Bool = false) -> RoomGeometry {
         var geometry = DemoClassroom.make(now: now).geometry
         if !withFurniture { geometry.objects = [] }
+        // Since task 43 samples that meet a wall in a door or a window are left out. The
+        // shares below are of the walls, so the room has neither.
+        geometry.surfaces.removeAll { $0.kind == .door || $0.kind == .window }
         return geometry
     }
 

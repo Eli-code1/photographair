@@ -142,31 +142,19 @@ final class ClutteredWallTests: XCTestCase {
         }
     }
 
-    func testAWallWithLessThanAQuarterOnItIsExcusedWhenItsSamplesDoNotLieAsAShiftPutsThem() {
-        // Changed with task 43. Before: 0 and 15 percent were suspect, 25 aligned. The quarter
-        // stood for this: in a frame that is shifted along one axis, the samples of one of the
-        // two walls move into the room, and the things in front of the wall opposite can land
-        // on that wall and make it pass. Then the surface of the wall opposite lies behind it.
-        // Here nothing lies behind the east wall, so a shift is not what the samples show.
+    func testAWallWithNothingOnItIsNotExcusedByTheWallOpposite() {
+        // In a frame that is shifted along one axis, the samples of one of the two walls move
+        // into the room, and nothing of that wall lies on it any more. The things in front of
+        // the wall opposite can land on that wall and make it pass. A wall with things in
+        // front of it still has its own samples on it.
         let model = classroom()
-        for share in [0, 15, 25] {
-            let result = ScanAlignmentCheck.evaluate(samples: room(model) { self.isWest($0) ? share : 90 }, geometry: model)
-            XCTAssertEqual(result.verdict, .aligned, "\(share)")
-            XCTAssertEqual(result.clutteredDirections.count, 1, "\(share)")
-        }
+        let result = ScanAlignmentCheck.evaluate(samples: room(model) { self.isWest($0) ? 0 : 90 }, geometry: model)
+        XCTAssertEqual(result.verdict, .suspect)
+        let fifteen = ScanAlignmentCheck.evaluate(samples: room(model) { self.isWest($0) ? 15 : 90 }, geometry: model)
+        XCTAssertEqual(fifteen.verdict, .suspect)
+        let quarter = ScanAlignmentCheck.evaluate(samples: room(model) { self.isWest($0) ? 25 : 90 }, geometry: model)
+        XCTAssertEqual(quarter.verdict, .aligned)
         XCTAssertEqual(ScanAlignmentConstants.minimumShareOfAClutteredDirection, 0.25)
-    }
-
-    func testAFileWithoutTheSidesStillNeedsAQuarter() throws {
-        // A file written before the sides were kept is judged as it was.
-        let model = classroom()
-        for (share, passes) in [(0, false), (15, false), (25, true)] {
-            var result = ScanAlignmentCheck.evaluate(samples: room(model) { self.isWest($0) ? share : 90 }, geometry: model)
-            result.directions = result.directions.map {
-                ScanAlignmentDirection(facingDegrees: $0.facingDegrees, sampleCount: $0.sampleCount, agreeingCount: $0.agreeingCount)
-            }
-            XCTAssertEqual(ScanAlignmentCheck.directionsPass(result.directions, by: .ofToday), passes, "\(share)")
-        }
     }
 
     func testAWallIsOnlyExcusedByAWallThatIsClean() {
@@ -180,17 +168,10 @@ final class ClutteredWallTests: XCTestCase {
         XCTAssertEqual(later.verdict, .suspect)
     }
 
-    func testTwoWallsThatFaceEachOtherAndBothFailAreSuspectWhenTheyLieAsAShiftPutsThem() {
-        // Changed with task 43. Before: two walls that face each other and both fail were
-        // suspect whatever lay where. Now they are excused unless the samples of one lie in
-        // front of it and those of the other behind it, at about the same distance.
+    func testTwoWallsThatFaceEachOtherAndBothFailAreSuspect() {
         let model = classroom()
-        let inFront = ScanAlignmentCheck.evaluate(samples: room(model) { self.isWest($0) || self.isEast($0) ? 30 : 90 }, geometry: model)
-        XCTAssertEqual(inFront.verdict, .aligned)
-        XCTAssertEqual(inFront.clutteredDirections.count, 2)
-        let shifted = ScanAlignmentCheck.evaluate(samples: moved(room(model) { _ in 90 }, by: SIMD3(0.2, 0, 0)), geometry: model)
-        XCTAssertEqual(shifted.verdict, .suspect)
-        XCTAssertTrue(shifted.clutteredDirections.isEmpty)
+        let result = ScanAlignmentCheck.evaluate(samples: room(model) { self.isWest($0) || self.isEast($0) ? 30 : 90 }, geometry: model)
+        XCTAssertEqual(result.verdict, .suspect)
     }
 
     func testAWallWhoseOppositeWasNotSeenIsNotExcused() {

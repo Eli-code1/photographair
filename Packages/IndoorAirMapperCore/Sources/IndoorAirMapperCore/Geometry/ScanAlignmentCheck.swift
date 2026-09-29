@@ -67,13 +67,15 @@ public enum ScanAlignmentConstants {
     /// any more. A wall with things in front of it still has its own samples on it. A quarter,
     /// as the least that a position check ever asks for. The owner's cluttered wall had 0.29.
     public static let minimumShareOfAClutteredDirection: Double = 0.25
-    /// A frame that is shifted along one axis puts the surface of one of the two walls across
-    /// it behind that wall and the surface of the other in front of its own, at the same
-    /// distance. Nothing real lies behind a wall except through glass, slats, an open door, or
-    /// a recess. So a side of a wall counts for such a shift when at least this share of the
-    /// samples of the wall lies there. A judgment, not a measurement: a tenth is far more than
-    /// the few samples that the depth sensor puts beyond the tolerance by its noise.
-    public static let minimumShareOfAShiftSide: Double = 0.1
+    /// A wall sample whose ray meets the wall inside a door, a window, or an opening of the
+    /// room model, or within this margin of one, says nothing about the wall and is left out.
+    /// A door can sit back in its frame, stand open, or be glass. In the owner's room "Huddle"
+    /// the surface inside a door lay 0.11 to 0.21 m behind the wall of the model (task 43).
+    /// The margin takes the frame of the door and the error of RoomPlan's edges. A judgment.
+    public static let openingMarginMeters: Float = 0.10
+    /// A door, a window, or an opening belongs to a wall when its plane lies this close to the
+    /// plane of the wall and faces the same way within `parallelNormalLimitDegrees`.
+    public static let openingPlaneDistanceMeters: Float = 0.3
     /// So many samples of a judged direction must lie on its walls, and the share above too.
     public static let minimumAgreeingPerDirection = 2
     /// A position on the floor plan has two directions to be wrong in, so walls of at least two
@@ -375,8 +377,8 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
     /// How many of them lie on their walls.
     public var agreeingCount: Int
     /// True when the direction has less than its share on its walls and is excused for it:
-    /// everything else agrees and its samples do not lie as a frame that is off puts them, so
-    /// what is in the way are things in front of these walls, or glass, slats, or a recess
+    /// the walls that face the other way agree, and so does everything else, so what is in
+    /// the way are things in front of these walls, not a frame that is off
     /// (`ScanAlignmentCheck.excused`).
     public var isCluttered: Bool
     /// Of the samples that do not lie on their walls: how many lie in front of the walls, on
@@ -390,6 +392,11 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
     /// when there are none.
     public var inFrontMedianMeters: Double?
     public var behindMedianMeters: Double?
+    /// Samples whose ray met the wall inside a door, a window, or an opening of the room model,
+    /// or within `openingMarginMeters` of one. They say nothing about the wall: a door can sit
+    /// back in its frame, stand open, or be glass, a window is glass, an opening is empty. They
+    /// are not in `sampleCount`. Nil in files written before they were left out.
+    public var inOpeningCount: Int?
 
     public init(
         facingDegrees: Double,
@@ -399,7 +406,8 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
         inFrontCount: Int? = nil,
         behindCount: Int? = nil,
         inFrontMedianMeters: Double? = nil,
-        behindMedianMeters: Double? = nil
+        behindMedianMeters: Double? = nil,
+        inOpeningCount: Int? = nil
     ) {
         self.facingDegrees = facingDegrees
         self.sampleCount = sampleCount
@@ -409,11 +417,12 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
         self.behindCount = behindCount
         self.inFrontMedianMeters = inFrontMedianMeters
         self.behindMedianMeters = behindMedianMeters
+        self.inOpeningCount = inOpeningCount
     }
 
     private enum CodingKeys: String, CodingKey {
         case facingDegrees, sampleCount, agreeingCount, isCluttered
-        case inFrontCount, behindCount, inFrontMedianMeters, behindMedianMeters
+        case inFrontCount, behindCount, inFrontMedianMeters, behindMedianMeters, inOpeningCount
     }
 
     public init(from decoder: Decoder) throws {
@@ -426,6 +435,7 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
         behindCount = try container.decodeIfPresent(Int.self, forKey: .behindCount)
         inFrontMedianMeters = try container.decodeIfPresent(Double.self, forKey: .inFrontMedianMeters)
         behindMedianMeters = try container.decodeIfPresent(Double.self, forKey: .behindMedianMeters)
+        inOpeningCount = try container.decodeIfPresent(Int.self, forKey: .inOpeningCount)
     }
 
     /// Nil when the direction has no samples.
@@ -965,6 +975,8 @@ public enum ScanAlignmentCheck {
         /// on the side of the room, and behind them.
         var inFront: [(distance: Double, weight: Double)] = []
         var behind: [(distance: Double, weight: Double)] = []
+        /// Samples left out because their ray met the wall in a door, a window, or an opening.
+        var inOpeningWeight = 0.0
 
         func isJudged(amongWallSamplesOfWeight all: Double) -> Bool {
             sampleCount >= ScanAlignmentConstants.minimumSamplesPerDirection
@@ -1219,6 +1231,7 @@ public enum ScanAlignmentCheck {
         _ vertical: [ScanAlignmentSample], geometry: RoomGeometry, rule: ScanAlignmentRule, floorDisagrees: Bool
     ) -> WallTest {
         let walls = RoomModelPlanes.walls(of: geometry)
+        let openings = walls.filter(\.isOpening)
         let furniture = RoomModelPlanes.furnitureSides(of: geometry)
         let tolerance = Float(rule.toleranceMeters)
         // What lies on furniture of the room model is judged by the tolerance of a scan.
@@ -1245,7 +1258,6 @@ public enum ScanAlignmentCheck {
                 facingNoWallCount += 1
                 continue
             }
-            compared.append((Double(wall.distance), weight))
             // Walls that face each other are judged apart. Counted together, shelves in
             // front of one wall that land on it after a shift make up for the wall opposite,
             // where nothing agrees any more.
@@ -1254,6 +1266,11 @@ public enum ScanAlignmentCheck {
             if index == directions.count {
                 directions.append(WallDirection(facingDegrees: facing, angle: RoomModelPlanes.axisAngle(of: wall.facing)))
             }
+            if meetsAnOpening(sample, plane: walls[wall.index], facing: wall.facing, openings: openings) {
+                directions[index].inOpeningWeight += weight
+                continue
+            }
+            compared.append((Double(wall.distance), weight))
             directions[index].sampleCount += 1
             directions[index].weight += weight
             if wall.distance <= tolerance {
@@ -1306,7 +1323,8 @@ public enum ScanAlignmentCheck {
                 inFrontCount: Int(reading.inFront.reduce(0) { $0 + $1.weight }.rounded()),
                 behindCount: Int(reading.behind.reduce(0) { $0 + $1.weight }.rounded()),
                 inFrontMedianMeters: median(of: reading.inFront),
-                behindMedianMeters: median(of: reading.behind)
+                behindMedianMeters: median(of: reading.behind),
+                inOpeningCount: Int(direction.inOpeningWeight.rounded())
             )
         }
         let upright = comparedWeight + facingNoWall

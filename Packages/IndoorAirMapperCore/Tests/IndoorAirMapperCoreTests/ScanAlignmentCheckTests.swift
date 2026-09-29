@@ -7,7 +7,11 @@ final class ScanAlignmentCheckTests: XCTestCase {
     private let up = SIMD3<Float>(0, 1, 0)
 
     private func demoGeometry() -> RoomGeometry {
-        DemoClassroom.make(now: now).geometry
+        var geometry = DemoClassroom.make(now: now).geometry
+        // Since task 43 samples that meet a wall in a door or a window are left out. The
+        // counts below are of the walls, so the room has neither.
+        geometry.surfaces.removeAll { $0.kind == .door || $0.kind == .window }
+        return geometry
     }
 
     /// Samples spread over every wall of the geometry, between 0.6 m and 2.4 m above the floor,

@@ -1,15 +1,15 @@
 import Foundation
+import simd
 
-// On which side of its walls a wall direction's samples lie, and what that says.
+// Where the samples of a wall direction lie, and which of them say nothing about the wall.
 //
 // Found in the owner's room "Huddle" (task 43): one wall read 0.17 to 0.28 of its samples on
-// its walls in four scans, while the other walls and the floor agreed. The vent finder saw the
-// surface of the wide door in that wall 0.11 to 0.21 m behind the wall of the room model, just
-// beyond the tolerance of 0.10 m. The excuse of a cluttered wall asked for a quarter of the
-// wall's own samples, so the verdict changed with every scan. That quarter stood for "a frame
-// that is shifted along the axis leaves nothing of this wall on it". The side of the samples
-// tells that case apart directly: a shift puts the surface of one wall behind it and the
-// surface of the wall opposite in front of its own, at the same distance.
+// its walls in four scans, while the other walls and the floor agreed. That wall is 2.63 m wide
+// and holds a door of 1.83 by 2.42 m. The vent finder saw the surface inside the door 0.11 to
+// 0.21 m behind the wall of the room model, and the wall above the door on it. The check
+// measured the door against the plane of the wall and blamed the wall. Now a sample whose ray
+// meets the wall inside a door, a window, or an opening is left out, and every direction keeps
+// how many were left out and on which side of the wall the others lie.
 
 public extension ScanAlignmentDirection {
     /// True when the file says on which side of the walls the samples lie.
@@ -32,13 +32,14 @@ public extension ScanAlignmentDirection {
 
     /// For the recorder: `front=0.09 frontMedian=0.412 behind=0.68 behindMedian=0.131`.
     var sidesLine: String {
-        guard let front = shareInFront, let behind = shareBehind else { return "front=none behind=none" }
+        let opening = " inOpening=" + (inOpeningCount.map(String.init) ?? "none")
+        guard let front = shareInFront, let behind = shareBehind else { return "front=none behind=none" + opening }
         let locale = Locale(identifier: "en_US_POSIX")
         func meters(_ value: Double?) -> String {
             value.map { String(format: "%.3f", locale: locale, $0) } ?? "none"
         }
         return "front=" + String(format: "%.2f", locale: locale, front) + " frontMedian=\(meters(inFrontMedianMeters))"
-            + " behind=" + String(format: "%.2f", locale: locale, behind) + " behindMedian=\(meters(behindMedianMeters))"
+            + " behind=" + String(format: "%.2f", locale: locale, behind) + " behindMedian=\(meters(behindMedianMeters))" + opening
     }
 }
 
@@ -57,42 +58,46 @@ extension ScanAlignmentCheck {
         /// Sorted by distance.
         var inFront: [(distance: Double, weight: Double)]
         var behind: [(distance: Double, weight: Double)]
+    }
 
-        var shareInFront: Double { share(of: inFront) }
-        var shareBehind: Double { share(of: behind) }
-
-        func share(of side: [(distance: Double, weight: Double)]) -> Double {
-            weight > 0 ? side.reduce(0) { $0 + $1.weight } / weight : 0
+    /// True when the ray from the camera to the sample meets the plane of its wall inside a
+    /// door, a window, or an opening of the room model that belongs to that wall, or within
+    /// the margin around it. Without a known viewpoint the sample is taken straight onto the
+    /// plane.
+    static func meetsAnOpening(_ sample: ScanAlignmentSample, plane: ModelPlane, facing: SIMD3<Float>, openings: [ModelPlane]) -> Bool {
+        guard !openings.isEmpty else { return false }
+        let point = sample.position
+        var met = point - facing * simd_dot(point - plane.center, facing)
+        if let viewpoint = sample.viewpoint {
+            let ray = point - viewpoint
+            let across = simd_dot(ray, facing)
+            if abs(across) > 1e-4 {
+                let along = simd_dot(plane.center - viewpoint, facing) / across
+                if along > 0, along.isFinite {
+                    met = viewpoint + ray * along
+                }
+            }
         }
-
-        /// The share of all samples of the direction that lie on `side` within the tolerance
-        /// of `distance`.
-        func share(of side: [(distance: Double, weight: Double)], near distance: Double?) -> Double {
-            guard let distance else { return 0 }
-            let near = side.filter { abs($0.distance - distance) <= ScanAlignmentConstants.toleranceMeters }
-            return share(of: near)
+        let parallel = cos(ScanAlignmentConstants.parallelNormalLimitDegrees * .pi / 180)
+        let margin = ScanAlignmentConstants.openingMarginMeters
+        return openings.contains { opening in
+            guard abs(simd_dot(opening.normal, facing)) >= parallel,
+                  abs(simd_dot(opening.center - plane.center, facing)) <= ScanAlignmentConstants.openingPlaneDistanceMeters else {
+                return false
+            }
+            let offset = met - opening.center
+            return abs(simd_dot(offset, opening.along)) <= opening.halfWidth + margin
+                && met.y >= opening.lowest - margin && met.y <= opening.highest + margin
         }
     }
 
     /// For every judged direction of a check, whether it is excused although it has less than
-    /// its share on its walls.
-    ///
-    /// Nothing is excused when the directions that fail do not all lie on one axis (a wall and
-    /// the wall opposite): walls of two axes that read badly are what a turned room model
-    /// does. Nothing is excused either when the floor was judged and does not agree: a frame
-    /// that is off can move both.
-    ///
-    /// A direction that fails while the wall opposite passes and is clean by the fixed rule is
-    /// excused when it still has a quarter of its samples on its walls, as before. With less,
-    /// it is excused when its samples do not lie as a shift along the axis would put them: then
-    /// the surface of the wall opposite lies behind that wall and the samples of this wall in
-    /// front of it. Its own samples may lie anywhere else: behind it (glass, slats, an open
-    /// door, a recess, a wall of the model placed in front of the surface) or in front of it
-    /// (things that stand there).
-    ///
-    /// When a wall and the wall opposite both fail, both are excused unless the samples of one
-    /// lie in front of it and the samples of the other behind it at about the same distance,
-    /// which is what a shift does to a room.
+    /// its share on its walls: the rule of task 38 (the wall opposite passes and is clean, and
+    /// the direction still has a quarter of its samples on its walls), with two more
+    /// conditions since task 43. Nothing is excused when the directions that fail do not all
+    /// lie on one axis: walls of two axes that read badly are what a turned room model does.
+    /// Nothing is excused either when the floor was judged and does not agree: a frame that is
+    /// off can move both. A wall and the wall opposite that both fail are not excused.
     static func excused(_ readings: [WallReading], floorDisagrees: Bool) -> [Bool] {
         let none = Array(repeating: false, count: readings.count)
         let failing = readings.indices.filter { !readings[$0].passes }
@@ -100,17 +105,13 @@ extension ScanAlignmentCheck {
               failing.allSatisfy({ $0 == first || areOpposite(readings[$0], readings[first]) }) else {
             return none
         }
-        return readings.indices.map { index in
-            let wall = readings[index]
-            guard !wall.passes, let across = opposite(of: wall, among: readings) else { return false }
-            guard across.passes else {
-                return !fitsAShift(wall, across)
+        return readings.map { wall in
+            guard !wall.passes, let share = wall.share,
+                  share >= ScanAlignmentConstants.minimumShareOfAClutteredDirection,
+                  let across = opposite(of: wall, among: readings) else {
+                return false
             }
-            guard across.isClean else { return false }
-            if let share = wall.share, share >= ScanAlignmentConstants.minimumShareOfAClutteredDirection {
-                return true
-            }
-            return !fitsAShiftPastACleanWall(wall, across)
+            return across.passes && across.isClean
         }
     }
 
@@ -124,26 +125,6 @@ extension ScanAlignmentCheck {
         return readings
             .filter { areOpposite(wall, $0) }
             .min { RoomModelPlanes.degreesBetween($0.facingDegrees, across) < RoomModelPlanes.degreesBetween($1.facingDegrees, across) }
-    }
-
-    /// The wall opposite passes, so after a shift it would have things in front of it that
-    /// landed on it, and its own surface behind it. And the samples of this wall would lie in
-    /// front of it. A wall opposite that passes with its own surface in front of it would need
-    /// something behind it at the depth of the shift.
-    private static func fitsAShiftPastACleanWall(_ wall: WallReading, _ across: WallReading) -> Bool {
-        let least = ScanAlignmentConstants.minimumShareOfAShiftSide
-        return across.shareBehind >= least && wall.shareInFront >= least && wall.shareInFront >= wall.shareBehind
-    }
-
-    /// Both walls fail. A shift puts the samples of one in front of it and those of the other
-    /// behind it, the surfaces of both at the distance of the shift.
-    private static func fitsAShift(_ first: WallReading, _ second: WallReading) -> Bool {
-        let least = ScanAlignmentConstants.minimumShareOfAShiftSide
-        return [(first, second), (second, first)].contains { front, behind in
-            guard front.shareInFront >= least, behind.shareBehind >= least else { return false }
-            return front.share(of: front.inFront, near: median(of: behind.behind)) >= least
-                || behind.share(of: behind.behind, near: median(of: front.inFront)) >= least
-        }
     }
 
     /// The distance below which half of the weight lies. `sorted` is sorted by distance.
