@@ -6,6 +6,8 @@ import simd
 public enum HVACCandidateSetAsideReason: String, Codable, Sendable, CaseIterable {
     /// The longer side is under `minimumLongerSideMeters` (an outlet, a knob).
     case tooSmall
+    /// Task 40: the longer side is over `maximumPlausibleSideMeters` (a baseboard, the edge of a board).
+    case tooLarge
     /// On a window, a door, or an opening of the room model (blinds, a door knob).
     case onWindowOrDoor
     /// Inside the box of a piece of furniture of the room model, or right at one of its faces.

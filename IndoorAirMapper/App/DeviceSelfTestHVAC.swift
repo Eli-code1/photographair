@@ -57,6 +57,8 @@ extension DeviceSelfTest {
             emit("hvac memory firstMB=\(Self.megabytes(first)) lastMB=\(Self.megabytes(last)) "
                 + "growthMB=\(String(format: "%.1f", (Double(last) - Double(first)) / 1_048_576))")
         }
+        emit("hvac shapes minimumAspectRatio=\(RectangleDetectionSettings.minimumAspectRatio) "
+            + "rectanglesPerAnalyzedFrame=\(Self.format(stats.framesAnalyzed > 0 ? Double(stats.rectanglesDetected) / Double(stats.framesAnalyzed) : nil))")
         emit("hvac detectionOffMainThread=\(stats.detectionsOnMainThread == 0) "
             + "detectionMs mean=\(Self.format(stats.detectionMilliseconds.mean)) max=\(Self.format(stats.detectionMilliseconds.maximum)) "
             + "raycastMsPerFrame mean=\(Self.format(stats.raycastMilliseconds.mean)) max=\(Self.format(stats.raycastMilliseconds.maximum)) "

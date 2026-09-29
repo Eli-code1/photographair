@@ -28,6 +28,7 @@
 //                   per sampler type (DeviceSelfTestPlacement.swift)
 //
 // Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls,
+// -selfTestMinimumAspectRatio 0.2 (hvac: the rectangle search with the setting before task 40),
 // -selfTestPauseCamera (reopenWalk only: the camera is switched off while the person walks, as
 // the build did in which the shifted frame was found), -putFrameBack (switches "put the frame
 // back" on, which is off otherwise), -selfTestShiftFrame (reopenWalk only, see DeviceSelfTestWalk.swift)

@@ -15,8 +15,9 @@ public struct HVACSetAsideCandidate: Equatable, Sendable {
 /// Task 36: which of the candidates the app saw may be offered, before any scoring. Used by the
 /// list and by the pipeline when it saves, so both set aside the same candidates for the same reason.
 ///
-/// 1. Size: the longer side at least `minimumLongerSideMeters`, the shorter side at least
-///    `minimumShorterSideMeters`. With or without a room model.
+/// 1. Size: the longer side at least `minimumLongerSideMeters` and at most
+///    `maximumPlausibleSideMeters` (task 40), the shorter side at least `minimumShorterSideMeters`.
+///    With or without a room model.
 /// 2. The room model (`HVACCandidateRoomRules`), when the room has one. A kept candidate takes the
 ///    normal of its place: near the floor that is the floor's or the wall's normal.
 /// 3. The same thing seen twice: candidates within `sameThingDistanceMeters` of each other on the
@@ -43,6 +44,10 @@ public struct HVACCandidateSelection: Equatable, Sendable {
             if HVACCandidateRoomRules.isTooSmall(candidate)
                 || min(candidate.widthMeters, candidate.heightMeters) < HVACDetectionConstants.minimumShorterSideMeters {
                 result.setAside.append(HVACSetAsideCandidate(candidate: candidate, reason: .tooSmall))
+                continue
+            }
+            if max(candidate.widthMeters, candidate.heightMeters) > HVACDetectionConstants.maximumPlausibleSideMeters {
+                result.setAside.append(HVACSetAsideCandidate(candidate: candidate, reason: .tooLarge))
                 continue
             }
             guard let rules else {
