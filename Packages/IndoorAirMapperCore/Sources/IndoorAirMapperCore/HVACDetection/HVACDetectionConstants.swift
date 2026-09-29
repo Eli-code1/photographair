@@ -56,6 +56,17 @@ public enum HVACDetectionConstants {
     public static let sightingPoints = 15
     /// The first list shows at most this many candidates. The rest is under "Less likely".
     public static let maximumLikelyCandidates = 6
+    /// Task 36, the size of a candidate. Sightings whose sides differ by at most this factor are
+    /// of the same size.
+    public static let sizeGroupRatioLimit: Float = 1.25
+    /// A size seen at least this often counts: the largest such size is the candidate's.
+    public static let minimumConsistentSizeSightings = 3
+    /// How many sizes a candidate keeps apart.
+    public static let maximumSizeGroups = 6
+    /// A part lies inside the whole vent, give or take this much.
+    public static let nestingToleranceMeters: Float = 0.03
+    /// A part is at least a third of the whole along each side. His register's halves are about half.
+    public static let nestingSideRatioLimit: Float = 3
     public static let staleCandidateSeconds: TimeInterval = 10
     public static let rejectedSuppressionRadiusMeters: Float = 0.35
     public static let frameIntervalSeconds: TimeInterval = 0.5

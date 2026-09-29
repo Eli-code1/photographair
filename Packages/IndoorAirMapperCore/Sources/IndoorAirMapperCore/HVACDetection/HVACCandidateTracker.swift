@@ -120,12 +120,40 @@ public struct HVACCandidateTracker: Sendable {
         if sidesMatch(width: own.width, height: own.height, candidate) {
             return true
         }
+        if let direction = own.direction, nests(observation.center, width: own.width, height: own.height, along: direction, with: candidate) {
+            return true
+        }
         let onlyOneHasADirection = candidate.hasDirection != (own.direction != nil)
         return onlyOneHasADirection && sidesMatch(width: own.height, height: own.width, candidate)
     }
 
+    /// Task 36: the sides match the mean of all sightings, as before, or any size the candidate
+    /// was seen at. The whole vent then still matches after many sightings of its parts.
     private func sidesMatch(width: Float, height: Float, _ candidate: Tracked) -> Bool {
-        withinSizeRatio(width, candidate.meanWidth) && withinSizeRatio(height, candidate.meanHeight)
+        if withinSizeRatio(width, candidate.meanWidth) && withinSizeRatio(height, candidate.meanHeight) { return true }
+        return candidate.sizeGroups.contains { withinSizeRatio(width, $0.width) && withinSizeRatio(height, $0.height) }
+    }
+
+    /// Task 36: a part of a vent lies inside the whole vent. The observation and the candidate's
+    /// rectangle nest when the smaller one lies inside the larger one in their plane, give or take
+    /// `nestingToleranceMeters`, and neither side of the larger is more than `nestingSideRatioLimit`
+    /// times the smaller's. Only for an observation and a candidate that both have a direction.
+    private func nests(_ center: SIMD3<Float>, width: Float, height: Float, along direction: SIMD3<Float>, with candidate: Tracked) -> Bool {
+        guard candidate.hasDirection else { return false }
+        let heightDirection = simd_cross(candidate.meanNormal, direction)
+        guard simd_length(heightDirection) > .ulpOfOne else { return false }
+        let offset = center - candidate.representativeCenter
+        let alongWidth = abs(simd_dot(offset, direction))
+        let alongHeight = abs(simd_dot(offset, simd_normalize(heightDirection)))
+        let own = (width: width, height: height)
+        let theirs = (width: candidate.representativeWidth, height: candidate.representativeHeight)
+        let (small, large) = own.width * own.height <= theirs.width * theirs.height ? (own, theirs) : (theirs, own)
+        // A diffuser in a ceiling tile is not a part of the tile.
+        let limit = HVACDetectionConstants.nestingSideRatioLimit
+        guard small.width > 0, small.height > 0, large.width / small.width <= limit, large.height / small.height <= limit else { return false }
+        let tolerance = HVACDetectionConstants.nestingToleranceMeters
+        return alongWidth + small.width / 2 <= large.width / 2 + tolerance
+            && alongHeight + small.height / 2 <= large.height / 2 + tolerance
     }
 
     private func withinSizeRatio(_ a: Float, _ b: Float) -> Bool {
