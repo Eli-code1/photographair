@@ -133,23 +133,27 @@ public enum ScanRules {
 
     // MARK: - Placing after a scan
 
-    public static let alignmentSuspectMessage = "The room model may not line up with the camera view. Annotations placed "
-        + "now could be in the wrong place. Scan the room again, moving slowly for at least 15 seconds."
+    // Every text below says in its first sentence what to do. What happened comes after it.
 
-    private static let alignmentUncheckedStart = "The app could not check whether the room model lines up with the camera view, "
+    public static let alignmentSuspectMessage = "Scan the room again, moving slowly for at least 15 seconds. "
+        + "The room model may not line up with what the camera sees, so things placed now could end up in the wrong place."
+
+    /// The first button is "Continue" for a scan that could not be checked.
+    private static let continueFirst = "Continue, then look at the positions in Review in 3D. "
+    private static let scanAgainOrContinue = "Scan again, or continue and look at the positions in Review in 3D. "
 
     /// Why the check could not be made, and what to do. Each reason has its own sentence, so
     /// the text never claims something that did not happen.
     public static func alignmentUncheckedMessage(reason: ScanAlignmentNotCheckedReason?) -> String {
         switch reason {
         case nil:
-            return alignmentUncheckedStart + "because too few walls were seen. "
-                + "Scan again and point the iPad at the walls, or continue and check positions in Review in 3D."
+            return continueFirst + "The app could not check the scan, because too few walls were seen. "
+                + "To have it checked, scan again and point the iPad at the walls."
         case .frameNotHeld:
-            return alignmentUncheckedStart + "because the iPad lost its place in the room at the end of the scan. "
-                + "Scan again, or continue and check positions in Review in 3D."
+            return scanAgainOrContinue
+                + "The app could not check the scan, because the iPad lost its place in the room at the end of the scan."
         case .simulatedCapture:
-            return alignmentUncheckedStart + "because this capture was simulated."
+            return "Nothing to do. This capture was simulated, so there was nothing to check."
         }
     }
 
@@ -163,21 +167,21 @@ public enum ScanRules {
             let apart = result.floorOffsetMeters.map {
                 " (" + String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) + " m apart)"
             } ?? ""
-            return "The floor of the room model is not at the height where the camera finds the floor\(apart). "
-                + "Annotations placed now could be at the wrong height. "
-                + "Scan the room again, moving slowly for at least 15 seconds."
+            return "Scan the room again and point the iPad at the floor for a moment. "
+                + "The floor of the room model is not at the height where the camera finds the floor\(apart), "
+                + "so things placed now could end up at the wrong height."
         case .insufficientData:
             switch result.reason {
             case .tooFewFloorSamples, .noFloorInModel:
-                return "The app could not check the height of the floor, because too little of the floor was seen. "
-                    + "Scan again and point the iPad at the floor too, or continue and check positions in Review in 3D."
+                return continueFirst
+                    + "The app could not check the height of the floor, because too little of the floor was seen. "
+                    + "To have it checked, scan again and point the iPad at the floor too."
             case .tooFewWallDirections:
-                return "The app could not check the position of the room model, because walls of one direction only "
-                    + "were seen. Scan again and point the iPad at walls on different sides of the room, "
-                    + "or continue and check positions in Review in 3D."
+                return continueFirst + "The app could not check the scan, because walls on one side only were seen. "
+                    + "To have it checked, scan again and point the iPad at walls on different sides of the room."
             case .noDepthData:
-                return "The app could not check the scan, because the depth sensor of the iPad gave no data. "
-                    + "Scan again, or continue and check positions in Review in 3D."
+                return scanAgainOrContinue
+                    + "The app could not check the scan, because the depth sensor of the iPad gave no data."
             case .tooFewWallSamples, .wallsDoNotMatch, .floorHeightDoesNotMatch, nil:
                 return alignmentUncheckedMessage(reason: nil)
             }
@@ -223,11 +227,11 @@ public enum ScanRules {
     public static let replacesScanNote = "This room already has a scan. The new scan replaces it as soon as the "
         + "capture starts. If you cancel the new scan, the room will have no scan."
 
-    public static let alignmentMissingMessage = "This room has no result of the check that its model lines up with "
-        + "the camera view, so placing is locked. Scan the room again."
+    public static let alignmentMissingMessage = "Scan the room again. "
+        + "The result of the check of this scan is missing, so nothing can be placed in this room."
 
-    public static let choiceNotSavedMessage = "The choice could not be saved, so placing stays locked. "
-        + "Free up storage space and try again."
+    public static let choiceNotSavedMessage = "Free up storage space on the iPad and try again. "
+        + "Your choice could not be saved, so nothing can be placed yet."
 
     /// Why nothing may be placed in a scanned room, nil when placing is allowed.
     /// Placing needs verdict aligned, or insufficientData that the user acknowledged, or suspect

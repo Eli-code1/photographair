@@ -64,18 +64,20 @@ struct ScanCompleteView: View {
                 positionNotice
             }
             // Task 35: one headline that says what to do, the other notices under "More".
-            if let headline = notices.first {
+            // Task 38: a scan that is fine has no warning, and what is only good to know (a
+            // cluttered wall, a floor that was hardly seen) is never the headline.
+            if let headline = notices.headline {
                 warningBox(headline.text)
-                    .accessibilityIdentifier(headline.identifier)
+                    .accessibilityIdentifier(identifier(of: headline))
             }
-            if !CalmFirstView.headlineAndMore(notices.map(\.text)).more.isEmpty {
+            if !notices.more.isEmpty {
                 DetailsToggle(title: "More", isOpen: $showsMore, identifier: "scan.moreNotices")
                     .font(.callout.weight(.medium))
                     .frame(maxWidth: 320)
                 if showsMore {
-                    ForEach(Array(notices.dropFirst().enumerated()), id: \.offset) { _, notice in
-                        warningBox(notice.text)
-                            .accessibilityIdentifier(notice.identifier)
+                    ForEach(Array(notices.more.enumerated()), id: \.offset) { _, notice in
+                        noticeBox(notice)
+                            .accessibilityIdentifier(identifier(of: notice))
                     }
                 }
             }
@@ -126,30 +128,34 @@ struct ScanCompleteView: View {
         .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    /// The notices in the order of what to do first: a choice that was not saved, the check of
-    /// the scan, then the warnings about what the scan captured.
-    private var notices: [(text: String, identifier: String)] {
-        var list: [(text: String, identifier: String)] = []
-        if let choiceError { list.append((choiceError, "scan.choiceError")) }
-        // While the position is not confirmed, the check of the scan waits for it.
-        if !frameIsLost, let alignmentMessage { list.append((alignmentMessage, "scan.alignmentWarning")) }
-        list += warnings.map { ($0, "scan.completeWarning") }
-        return list
+    /// What the screen says, in the order of what to do first (`ScanCompletionNotices`).
+    private var notices: ScanCompletionNotices {
+        ScanCompletionNotices.of(
+            choiceError: choiceError, verdict: verdict, notChecked: notChecked, result: alignmentResult,
+            positionIsConfirmed: !frameIsLost, warnings: warnings
+        )
     }
 
-    private var alignmentMessage: String? {
-        switch verdict {
-        case .aligned:
-            return nil
-        case .suspect:
-            return alignmentResult.flatMap(ScanRules.alignmentMessage(for:)) ?? ScanRules.alignmentSuspectMessage
-        case .insufficientData:
-            if notChecked == nil, let message = alignmentResult.flatMap(ScanRules.alignmentMessage(for:)) {
-                return message
-            }
-            return ScanRules.alignmentUncheckedMessage(reason: notChecked)
-        case nil:
-            return ScanRules.alignmentMissingMessage
+    private func identifier(of notice: ScanCompletionNotice) -> String {
+        switch notice.kind {
+        case .choiceError: return "scan.choiceError"
+        case .alignment: return "scan.alignmentWarning"
+        case .warning: return "scan.completeWarning"
+        case .note: return "scan.note"
+        }
+    }
+
+    /// A note is good to know and asks for nothing, so it does not look like a warning.
+    @ViewBuilder
+    private func noticeBox(_ notice: ScanCompletionNotice) -> some View {
+        if notice.kind == .note {
+            Text(notice.text)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding()
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        } else {
+            warningBox(notice.text)
         }
     }
 
@@ -160,7 +166,7 @@ struct ScanCompleteView: View {
         if isCheckingPosition {
             HStack(spacing: 12) {
                 ProgressView()
-                Text(WorldFrameTexts.verifyingMessage)
+                Text(ScanRules.completionMessageWhileCheckingPosition)
             }
             .font(.callout.weight(.medium))
             .accessibilityIdentifier("scan.checkingPosition")
@@ -301,7 +307,7 @@ struct ScanFailureView: View {
 
 #Preview("Failure") {
     ScanFailureView(
-        message: "Indoor Air Mapper requires a LiDAR-equipped iPad for spatial room scanning.",
+        message: "\(AppIdentity.name) requires a LiDAR-equipped iPad for spatial room scanning.",
         onClose: {}
     )
 }

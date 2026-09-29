@@ -1,9 +1,20 @@
 import Foundation
 
-/// The name of the app as it is written into files. Texts that end up in a file take it from
-/// here, so that a new name is changed in one place.
+/// The name of the app as it is shown and as it is written into files. Every text takes it from
+/// here.
+///
+/// The same code is built under two names: the test app and the app for TestFlight
+/// (Config/PhotographAir.xcconfig). So the name is the one the iPad shows under the icon. Where
+/// there is no such name (the tests of the package) it is the name of the test app.
 public enum AppIdentity {
-    public static let name = "Indoor Air Mapper"
+    public static let fallbackName = "Indoor Air Mapper"
+
+    public static let name: String = name(shownUnderTheIcon: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+
+    static func name(shownUnderTheIcon shown: String?) -> String {
+        let trimmed = shown?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? fallbackName : trimmed
+    }
 
     /// The name as the start of a file name: letters and digits only, accents folded, for
     /// example "IndoorAirMapper".

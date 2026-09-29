@@ -681,6 +681,23 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(readout()["marked"], "0")
     }
 
+    /// Task 38 keeps one camera view for the room: after Done and opening again, every outline is
+    /// there once, not twice.
+    func testReopeningShowsEachOutlineOnce() {
+        let outlines = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ventHighlight.' AND identifier != 'ventHighlight.marked'"))
+        element("harness.highlights").tap()
+        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: outlines)
+        XCTAssertEqual(XCTWaiter.wait(for: [two], timeout: 5), .completed, "not two outlines at first")
+        element("annotate.done").tap()
+        XCTAssertTrue(element("harness.reopen").waitForExistence(timeout: 5))
+        element("harness.reopen").tap()
+        XCTAssertTrue(element("annotate.done").waitForExistence(timeout: 5))
+        element("harness.highlights").tap()
+        let again = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: outlines)
+        XCTAssertEqual(XCTWaiter.wait(for: [again], timeout: 5), .completed, "outlines doubled or missing after opening again")
+        XCTAssertEqual(outlines.count, 2)
+    }
+
     // MARK: Opening and markers
 
     func testOpeningPreparesPlacingExactlyOnce() {

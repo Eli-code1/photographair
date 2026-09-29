@@ -19,6 +19,7 @@ public enum ScanAccuracyNotes {
         let fraction = Int((ScanAlignmentConstants.minimumAgreeingFraction * 100).rounded())
         let count = ScanAlignmentConstants.minimumAgreeingCount
         let floorTolerance = Int((ScanAlignmentConstants.floorToleranceMeters * 100).rounded())
+        let floorSamples = ScanAlignmentConstants.minimumFloorSampleCount
         let directions = ScanAlignmentConstants.minimumWallDirections
 
         return """
@@ -40,8 +41,12 @@ public enum ScanAccuracyNotes {
         camera. Points on walls that the depth sensor measured must lie within \(tolerance) cm of a wall, door, window, or \
         opening of the room model: at least \(fraction) percent of them and at least \(count) of them, \
         and the same share of the samples on the walls of every direction, with walls of at least \
-        \(directions) directions. The floor that the camera finds must be within \(floorTolerance) cm of \
-        the height of the floor of the room model. The same check is repeated with the saved room \
+        \(directions) directions. One direction of walls may have less than its share when the \
+        walls opposite to it have theirs: then things stand in front of those walls, and the file \
+        marks the direction with isCluttered. The floor that the camera finds must be within \(floorTolerance) cm of \
+        the height of the floor of the room model. The floor is compared when at least \(floorSamples) positions \
+        on it were seen. When it was not compared, floorWasJudged is false in the file and the \
+        verdict comes from the walls alone. The same check is repeated with the saved room \
         model whenever the app was interrupted or tracking was lost, before anything can be placed \
         again. The result of the check after the scan is in \
         scan-alignment.json of each room. Read it before trusting positions relative to the room model:

@@ -13,7 +13,10 @@
 //   scanAgainLeave  "Scan Again" on the completion screen, then Cancel: nothing may be placed
 //   delayedCheck    a scan whose check could not run gets checked when "Try Again" is tapped
 //   keepSession     "Done" after a scan, 30 seconds on the room screen, then "Annotate in AR":
-//                   the AR session must still be active and placing must work
+//                   the AR session must still be active and placing must work. Then the
+//                   annotation screen is opened and closed twice: the camera must keep running
+//   blackScreen     rooms scanned one after the other with the annotation screen opened and
+//                   closed twice in each (DeviceSelfTestCameraView.swift), -threeRounds for three
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //   annotate        one room, then live AR annotation: two samplers, a supply vent, a measurement, a photo
 //   ventOutline     one short scan, then five one-tap vent outline searches at the middle of the picture (needs a person aiming at a vent)
@@ -60,7 +63,7 @@ final class DeviceSelfTest {
 
     enum Mode: String {
         case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, annotate, hvac
-        case reopenWalk, placement, ventOutline
+        case reopenWalk, placement, blackScreen, ventOutline
     }
 
     static let captureSeconds = 15.0
@@ -167,6 +170,7 @@ final class DeviceSelfTest {
             case .hvac: try await runHVAC()
             case .reopenWalk: try await runReopenWalk()
             case .placement: try await runPlacement()
+            case .blackScreen: try await runBlackScreen()
             }
             failure = nil
         } catch let error as SelfTestFailure {

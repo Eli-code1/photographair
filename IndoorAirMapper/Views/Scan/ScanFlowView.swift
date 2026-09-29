@@ -80,6 +80,9 @@ struct ScanFlowView: View {
                     trackingMessage: environment.arSessionManager.trackingMessage,
                     warning: { model.captureWarning(at: $0) },
                     finishHint: { model.finishHint(at: $0) },
+                    finishQuestion: { model.finishQuestion(at: $0) },
+                    onFinishQuestion: { model.recordFinishQuestion() },
+                    onFinishAnswer: { model.answerFinishQuestion(finishesAnyway: $0) },
                     onCancel: { leave(model) },
                     onFinish: { model.finish() }
                 )

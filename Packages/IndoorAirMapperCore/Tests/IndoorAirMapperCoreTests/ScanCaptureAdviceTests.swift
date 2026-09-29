@@ -16,19 +16,26 @@ final class ScanCaptureAdviceTests: XCTestCase {
         (0..<count).map { ScanAlignmentSample(position: SIMD3(Float($0) * 0.2, height, 1), normal: up) }
     }
 
-    private let complete = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 2, floorSampleCount: 12)
+    private let complete = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 2, floorSampleCount: 24)
 
     // MARK: - Coverage
 
     func testCoverageCountsWallsDirectionsAndTheFloor() {
         let samples = wall(SIMD3(1, 0, 0), count: 10) + wall(SIMD3(-1, 0, 0), count: 6) + wall(SIMD3(0, 0, 1), count: 5)
-            + floor(count: 7) + floor(count: 9, height: -0.56)
+            + floor(count: 24) + floor(count: 30, height: -0.56)
         let coverage = ScanCoverage.of(samples)
         XCTAssertEqual(coverage.wallSampleCount, 21)
         // Opposite walls are one direction.
         XCTAssertEqual(coverage.wallDirectionCount, 2)
         // The table top at -0.56 is not the floor.
-        XCTAssertEqual(coverage.floorSampleCount, 7)
+        XCTAssertEqual(coverage.floorSampleCount, 24)
+    }
+
+    func testAFloorOfSevenSamplesIsNotSeenYet() {
+        // Changed with task 38. Before, 7 samples counted as the floor.
+        let coverage = ScanCoverage.of(wall(SIMD3(1, 0, 0), count: 10) + floor(count: 7) + floor(count: 9, height: -0.56))
+        XCTAssertFalse(coverage.hasEnoughFloor)
+        XCTAssertLessThan(coverage.floorSampleCount, ScanAlignmentConstants.minimumFloorSampleCount)
     }
 
     func testADirectionWithAFewSamplesDoesNotCount() {
@@ -48,9 +55,9 @@ final class ScanCaptureAdviceTests: XCTestCase {
 
     func testWhatIsEnoughIsWhatTheCheckNeeds() {
         XCTAssertTrue(complete.isEnoughForTheCheck)
-        XCTAssertFalse(ScanCoverage(wallSampleCount: 7, wallDirectionCount: 2, floorSampleCount: 12).isEnoughForTheCheck)
-        XCTAssertFalse(ScanCoverage(wallSampleCount: 40, wallDirectionCount: 1, floorSampleCount: 12).isEnoughForTheCheck)
-        XCTAssertFalse(ScanCoverage(wallSampleCount: 40, wallDirectionCount: 2, floorSampleCount: 4).isEnoughForTheCheck)
+        XCTAssertFalse(ScanCoverage(wallSampleCount: 7, wallDirectionCount: 2, floorSampleCount: 24).isEnoughForTheCheck)
+        XCTAssertFalse(ScanCoverage(wallSampleCount: 40, wallDirectionCount: 1, floorSampleCount: 24).isEnoughForTheCheck)
+        XCTAssertFalse(ScanCoverage(wallSampleCount: 40, wallDirectionCount: 2, floorSampleCount: 19).isEnoughForTheCheck)
     }
 
     // MARK: - Problems
@@ -123,9 +130,9 @@ final class ScanCaptureAdviceTests: XCTestCase {
         XCTAssertEqual(problems(coverage: noFloor, elapsed: 8), [.tooShort(secondsLeft: 4), .floorMissing])
         XCTAssertEqual(problems(coverage: noFloor, elapsed: 30), [.floorMissing])
 
-        let oneSide = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 1, floorSampleCount: 12)
+        let oneSide = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 1, floorSampleCount: 24)
         XCTAssertEqual(problems(coverage: oneSide), [.secondWallDirectionMissing])
-        let noWalls = ScanCoverage(wallSampleCount: 3, wallDirectionCount: 0, floorSampleCount: 12)
+        let noWalls = ScanCoverage(wallSampleCount: 3, wallDirectionCount: 0, floorSampleCount: 24)
         XCTAssertEqual(problems(coverage: noWalls), [.wallsMissing])
     }
 
@@ -157,7 +164,8 @@ final class ScanCaptureAdviceTests: XCTestCase {
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.floorMissing]),
-            "Still missing: the floor. Without it the app cannot check the scan."
+            // Changed with task 38: without the floor the check goes by the walls.
+            "Still missing: the floor. Without it the app cannot check the height of the floor."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.positionLost]),
@@ -226,12 +234,13 @@ final class ScanCaptureAdviceTests: XCTestCase {
         XCTAssertEqual(ScanCompletionAction.scanAgain.title, "Scan Again")
         XCTAssertEqual(
             ScanRules.completionMessageWhilePositionIsNotConfirmed,
-            "Your room scan is saved. The iPad's position in the room is not confirmed yet, so nothing can be placed for now. "
-                + "Tap Check Position and look around slowly at the walls and the floor."
+            // Changed with task 38, here and below: what to do comes first.
+            "Tap Check Position and look around slowly at the walls and the floor. "
+                + "Your room scan is saved. Nothing can be placed until the app knows where the iPad is in the room."
         )
         XCTAssertEqual(
             ScanRules.scanAgainReplacesNote,
-            "Scan Again replaces this scan. Use it only when Check Position does not help."
+            "Use Scan Again only when Check Position does not help. It replaces this scan."
         )
     }
 }
@@ -259,6 +268,6 @@ extension ScanCaptureAdviceTests {
 
     func testTheNoteAboutScanAgainWhenThePositionCanNoLongerBeChecked() {
         XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: true), ScanRules.scanAgainReplacesNote)
-        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Scan Again replaces this scan.")
+        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Use Scan Again to make a new scan. It replaces this scan.")
     }
 }

@@ -151,16 +151,28 @@ private struct AnnotateFormHarnessView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let model {
-                AnnotateScreen(
-                    model: model,
-                    session: environment.arSessionManager,
-                    onClose: {
-                        model.close()
-                        events.items.append("done")
-                    },
-                    onOpenReview: { events.items.append("openReview") },
-                    showsCamera: false
-                )
+                if events.isScreenOpen {
+                    AnnotateScreen(
+                        model: model,
+                        session: environment.arSessionManager,
+                        onClose: {
+                            model.close()
+                            events.items.append("done")
+                            events.isScreenOpen = false
+                        },
+                        onOpenReview: { events.items.append("openReview") },
+                        showsCamera: false
+                    )
+                } else {
+                    // Closed and opened again, as the room screen does (task 38 keeps one camera view).
+                    Button("Open Again") {
+                        events.items.append("reopened")
+                        events.isScreenOpen = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("harness.reopen")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
                 HarnessControls(model: model, frameSource: frameSource, raycaster: raycaster)
             } else {
                 ProgressView()
@@ -278,6 +290,7 @@ private struct HarnessFrameControls: View {
             button("harness.losesFrameOnNextHit", "Lose Next") { raycaster?.losesFrameOnNextHit = true }
             button("harness.outlineFound", "Outline On") { outlineFinder.findsOutline = true }
             // A camera low in the room looking up at two of the seeded ceiling candidates.
+            button("harness.closeScreen", "Close Screen") { events.isScreenOpen = false }
             button("harness.highlights", "Highlights") {
                 let bounds = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds }.first ?? CGRect(x: 0, y: 0, width: 820, height: 1180)
                 model.viewCamera = ViewCamera.looking(from: SIMD3(1, -1.5, 0.75), at: SIMD3(1, 3, 0.75), verticalFOVRadians: 100 * .pi / 180, viewportSize: SIMD2(Float(bounds.width), Float(bounds.height)))
@@ -327,6 +340,7 @@ private struct HarnessFrameControls: View {
 @Observable
 final class HarnessEvents {
     var items: [String] = []
+    var isScreenOpen = true
 }
 
 /// Holds the overlay window for the harness's lifetime.
