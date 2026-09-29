@@ -5,6 +5,9 @@
 //                 Done, annotate again, leave the room). Every opening of the annotation
 //                 screen must show a picture, and the camera must keep delivering frames
 //                 after every closing. Two rounds, three with -threeRounds.
+//                 With -selfTestPauseSeconds 60 the test waits that long between two rounds,
+//                 for a person to lock the iPad and unlock it again (the owner's black camera
+//                 of 2026-09-29 came after the iPad had slept between two rooms).
 //
 // `keepSession` uses the same steps after its wait on the room screen.
 
@@ -14,6 +17,7 @@ import SwiftUI
 
 extension DeviceSelfTest {
     static let threeRoundsArgument = "-threeRounds"
+    static let pauseSecondsKey = "selfTestPauseSeconds"
     /// A picture that is darker than this is black. A lit room reads 0.3 to 0.5.
     static let blackBrightness = 0.02
     static let secondsOfAnnotation = 5.0
@@ -46,6 +50,19 @@ extension DeviceSelfTest {
             environment.hvacPipeline.stop()
             manager.endRoom()
             try await Task.sleep(for: .seconds(3))
+            let pause = UserDefaults.standard.integer(forKey: Self.pauseSecondsKey)
+            if pause > 0, round < rounds {
+                instruction = "Lock the iPad now. Unlock it again before the time is over."
+                emit("blackScreen pause seconds=\(pause) after round=\(round) \(manager.sessionDescription)")
+                for left in stride(from: pause, to: 0, by: -1) {
+                    countdown = left
+                    try await Task.sleep(for: .seconds(1))
+                }
+                countdown = nil
+                instruction = nil
+                let state = UIApplication.shared.applicationState == .active ? "active" : "notActive"
+                emit("blackScreen pause over app=\(state) \(manager.sessionDescription)")
+            }
         }
         if !failures.isEmpty {
             throw SelfTestFailure(failures.joined(separator: "; "))
