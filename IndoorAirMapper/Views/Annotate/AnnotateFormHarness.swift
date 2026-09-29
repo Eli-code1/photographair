@@ -280,7 +280,7 @@ private struct HarnessFrameControls: View {
             // A camera low in the room looking up at two of the seeded ceiling candidates.
             button("harness.highlights", "Highlights") {
                 let bounds = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds }.first ?? CGRect(x: 0, y: 0, width: 820, height: 1180)
-                model.viewCamera = ViewCamera.looking(from: SIMD3(1, 0.5, 0.75), at: SIMD3(1, 3, 0.75), verticalFOVRadians: 100 * .pi / 180, viewportSize: SIMD2(Float(bounds.width), Float(bounds.height)))
+                model.viewCamera = ViewCamera.looking(from: SIMD3(1, -1.5, 0.75), at: SIMD3(1, 3, 0.75), verticalFOVRadians: 100 * .pi / 180, viewportSize: SIMD2(Float(bounds.width), Float(bounds.height)))
             }
             button("harness.losesFrameDuringConfirm", "Lose In Confirm") {
                 model.debugHooks.duringCandidateConfirm = { [frameSource] in
