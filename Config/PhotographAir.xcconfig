@@ -11,3 +11,7 @@ INFOPLIST_KEY_CFBundleDisplayName = PhotographAir
 INFOPLIST_KEY_NSCameraUsageDescription = PhotographAir uses the camera and LiDAR scanner to capture room geometry, place samplers and vents, and take reference photos. Scans stay on this iPad unless you export them.
 // The app uses no encryption of its own, only what iPadOS provides.
 INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
+
+// The app needs ARKit. The App Store then offers it only to iPads that have it. An iPad without a
+// LiDAR scanner can still install it: the app says on the scan screen that it cannot scan there.
+INFOPLIST_KEY_UIRequiredDeviceCapabilities = arkit
