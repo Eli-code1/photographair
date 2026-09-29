@@ -61,6 +61,12 @@ public enum ScanAlignmentConstants {
     /// judged apart, so a few chair backs that face like a wall nobody looked at would
     /// otherwise stand for that wall.
     public static let minimumShareOfSamplesPerDirection: Double = 0.05
+    /// A wall direction that fails is excused as cluttered only when at least this share of its
+    /// own samples still lies on its walls. In a frame that is shifted along one axis, the
+    /// samples of one of the two walls move into the room, and nothing of that wall lies on it
+    /// any more. A wall with things in front of it still has its own samples on it. A quarter,
+    /// as the least that a position check ever asks for. The owner's cluttered wall had 0.29.
+    public static let minimumShareOfAClutteredDirection: Double = 0.25
     /// So many samples of a judged direction must lie on its walls, and the share above too.
     public static let minimumAgreeingPerDirection = 2
     /// A position on the floor plan has two directions to be wrong in, so walls of at least two
@@ -292,11 +298,28 @@ public struct ScanAlignmentDirection: Codable, Equatable, Sendable {
     public var sampleCount: Int
     /// How many of them lie on their walls.
     public var agreeingCount: Int
+    /// True when the direction has less than its share on its walls and is excused for it:
+    /// the walls that face the other way agree, so what is in the way are things in front of
+    /// these walls, not a frame that is off.
+    public var isCluttered: Bool
 
-    public init(facingDegrees: Double, sampleCount: Int, agreeingCount: Int) {
+    public init(facingDegrees: Double, sampleCount: Int, agreeingCount: Int, isCluttered: Bool = false) {
         self.facingDegrees = facingDegrees
         self.sampleCount = sampleCount
         self.agreeingCount = agreeingCount
+        self.isCluttered = isCluttered
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case facingDegrees, sampleCount, agreeingCount, isCluttered
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        facingDegrees = try container.decode(Double.self, forKey: .facingDegrees)
+        sampleCount = try container.decode(Int.self, forKey: .sampleCount)
+        agreeingCount = try container.decode(Int.self, forKey: .agreeingCount)
+        isCluttered = try container.decodeIfPresent(Bool.self, forKey: .isCluttered) ?? false
     }
 
     /// Nil when the direction has no samples.
@@ -340,6 +363,11 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     public var ruleVersion: Int
     /// What was found for every wall direction that was judged. Empty in older files.
     public var directions: [ScanAlignmentDirection]
+
+    /// The wall directions that have less than their share on their walls and are excused.
+    public var clutteredDirections: [ScanAlignmentDirection] {
+        directions.filter(\.isCluttered)
+    }
 
     /// For the recording and the self test: "84 depth samples, 0 anchor samples".
     public var sourceDescription: String {
@@ -783,6 +811,73 @@ public enum ScanAlignmentCheck {
         )
     }
 
+    // MARK: - The wall directions
+
+    /// What is known of a wall direction for judging it against the direction opposite.
+    private struct DirectionShare {
+        var facingDegrees: Double
+        /// Nil when the direction has no samples.
+        var share: Double?
+        /// True when the direction has its share on its walls.
+        var passes: Bool
+        /// True when it has the share of the fixed rule on its walls, whatever was asked of it.
+        var isClean: Bool
+    }
+
+    /// For every direction, whether it is excused as cluttered.
+    ///
+    /// A frame that is shifted along one axis moves BOTH walls across that axis off the room
+    /// model. A frame that is turned moves all of them. So a direction that fails counts
+    /// against the frame only when the direction opposite to it fails too, or was not judged.
+    /// When the direction opposite passes, what is in the way are things in front of the wall.
+    ///
+    /// Two more conditions. The direction must still have a quarter of its own samples on its
+    /// walls: after a shift along the axis, the samples of one of the two walls move into the
+    /// room and nothing of that wall lies on it, while things in front of the wall opposite
+    /// can land on that wall and make it pass. And the direction opposite must be clean by the
+    /// fixed rule, not only by a share that was lowered for it because its scan was
+    /// cluttered: a clean wall is not excused by a cluttered one.
+    private static func cluttered(_ directions: [DirectionShare]) -> [Bool] {
+        let opposite = Double(ScanAlignmentConstants.parallelNormalLimitDegrees)
+        return directions.map { direction in
+            guard !direction.passes, let share = direction.share,
+                  share >= ScanAlignmentConstants.minimumShareOfAClutteredDirection else {
+                return false
+            }
+            let across = (direction.facingDegrees + 180).truncatingRemainder(dividingBy: 360)
+            return directions.contains {
+                $0.passes && $0.isClean && RoomModelPlanes.degreesBetween($0.facingDegrees, across) <= opposite
+            }
+        }
+    }
+
+    private static func shares(of directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule) -> [DirectionShare] {
+        directions.map { direction in
+            let asked = rule.minimumShare(facingDegrees: direction.facingDegrees)
+            let passes = direction.agreeingCount >= ScanAlignmentConstants.minimumAgreeingPerDirection
+                && (direction.share ?? 0) >= asked
+            let isClean = (direction.share ?? 0) >= ScanAlignmentRule.ofToday.minimumShare
+            return DirectionShare(facingDegrees: direction.facingDegrees, share: direction.share, passes: passes, isClean: isClean)
+        }
+    }
+
+    /// The directions with the ones marked that are excused as cluttered.
+    public static func directionsJudged(_ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule) -> [ScanAlignmentDirection] {
+        let excused = cluttered(shares(of: directions, by: rule))
+        return zip(directions, excused).map { direction, isCluttered in
+            var judged = direction
+            judged.isCluttered = isCluttered
+            return judged
+        }
+    }
+
+    /// Whether no direction speaks against the frame: each has its share on its walls, or is
+    /// excused as cluttered.
+    public static func directionsPass(_ directions: [ScanAlignmentDirection], by rule: ScanAlignmentRule) -> Bool {
+        let shares = shares(of: directions, by: rule)
+        return zip(shares, cluttered(shares)).allSatisfy { $0.passes || $1 }
+    }
+
     // MARK: - An older result
 
     /// Whether a stored result would be called aligned by the rule of today. The samples are
@@ -909,11 +1004,20 @@ public enum ScanAlignmentCheck {
             reason: nil
         )
         test.keptCompared = compared.count
-        test.directions = judged.map {
+        let excused = cluttered(judged.map { direction in
+            let share = direction.weight > 0 ? direction.agreeingWeight / direction.weight : nil
+            return DirectionShare(
+                facingDegrees: direction.facingDegrees, share: share, passes: direction.passes(rule),
+                isClean: (share ?? 0) >= ScanAlignmentRule.ofToday.minimumShare
+            )
+        })
+        let directionsAgree = zip(judged, excused).allSatisfy { $0.passes(rule) || $1 }
+        test.directions = zip(judged, excused).map { direction, isCluttered in
             ScanAlignmentDirection(
-                facingDegrees: $0.facingDegrees,
-                sampleCount: Int($0.weight.rounded()),
-                agreeingCount: Int($0.agreeingWeight.rounded())
+                facingDegrees: direction.facingDegrees,
+                sampleCount: Int(direction.weight.rounded()),
+                agreeingCount: Int(direction.agreeingWeight.rounded()),
+                isCluttered: isCluttered
             )
         }
         let upright = comparedWeight + facingNoWall
@@ -927,7 +1031,7 @@ public enum ScanAlignmentCheck {
         } else if compared.count < ScanAlignmentConstants.minimumSampleCount {
             test.verdict = .insufficientData
             test.reason = .tooFewWallSamples
-        } else if !wallsAgree || judged.contains(where: { !$0.passes(rule) }) {
+        } else if !wallsAgree || !directionsAgree {
             test.verdict = .suspect
             test.reason = .wallsDoNotMatch
         } else if !holdThePosition(judged) {

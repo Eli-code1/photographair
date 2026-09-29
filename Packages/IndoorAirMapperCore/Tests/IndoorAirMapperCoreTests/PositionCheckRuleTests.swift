@@ -254,11 +254,15 @@ extension PositionCheckRuleTests {
     }
 
     func testOneWallOfBookcasesDoesNotFailAGoodFrame() {
-        // The wall with the bookcases has 45 percent on it, the others 85. The scan is
-        // suspect, the owner looks at the model and continues.
+        // The wall with the bookcases has 45 percent on it, the others 85.
+        // Changed with task 38: the scan itself is aligned now, because the wall opposite to
+        // the bookcases agrees (the owner's scan of "Bath" was such a room, and was called
+        // suspect for it). What this test is about holds as before: the position check later
+        // passes.
         let model = classroom()
         let scan = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 45 : 85 }, geometry: model)
-        XCTAssertEqual(scan.verdict, .suspect)
+        XCTAssertEqual(scan.verdict, .aligned)
+        XCTAssertEqual(scan.clutteredDirections.count, 1)
         let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
 
         // Later the frame is as it was. The check sees the same room.
@@ -333,10 +337,18 @@ extension PositionCheckRuleTests {
     // MARK: - The check of a scan
 
     func testTheCheckOfAScanJudgesEveryWallDirectionByItselfToo() {
-        // One wall at 40 percent, the wall opposite at 90. Together they are over one half.
+        // Changed with task 38. Before: one wall at 40 percent with the wall opposite at 90
+        // was suspect. The owner's scan of "Bath" was such a room, and that was a false alarm:
+        // one wall alone is a wall with things in front of it. The directions are still
+        // judged one by one, and the wall is named as cluttered.
         let model = classroom()
-        let result = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 40 : 90 }, geometry: model)
-        XCTAssertEqual(result.verdict, .suspect)
+        let oneWall = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 40 : 90 }, geometry: model)
+        XCTAssertEqual(oneWall.verdict, .aligned)
+        XCTAssertEqual(oneWall.clutteredDirections.map { self.share($0) }, [0.4])
+        // Both walls across one axis at 40 percent: together they are under one half of that
+        // axis, and neither can speak for the other.
+        let both = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) || self.isWest($0) ? 40 : 90 }, geometry: model)
+        XCTAssertEqual(both.verdict, .suspect)
     }
 
     func testOlderResultsDecodeWithoutDirections() throws {
