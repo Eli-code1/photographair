@@ -117,4 +117,34 @@ final class VentOutlineMeasurementTests: XCTestCase {
             for word in ["tracking", "limited", "frame", "\u{2014}"] { XCTAssertFalse(text.lowercased().contains(word)) }
         }
     }
+
+    // MARK: - Task 40: the groups of slats of one long register are one outline
+
+    private func rectangle(from x0: Float, to x1: Float, depth: Float = 0.06) -> [SIMD3<Float>] {
+        [center + SIMD3(x0, 0, -depth / 2), center + SIMD3(x1, 0, -depth / 2), center + SIMD3(x1, 0, depth / 2), center + SIMD3(x0, 0, depth / 2)]
+    }
+
+    /// The owner's 0.32 by 0.06 m floor register, seen as two groups of slats with a gap of 2 cm
+    /// between them. The tap lands on the gap. The outline is the whole register.
+    func testTwoGroupsOfSlatsInALineAreOneOutline() throws {
+        let camera = center + SIMD3<Float>(0, 1.2, 0.3)
+        let parts = [rectangle(from: -0.16, to: -0.01), rectangle(from: 0.01, to: 0.16)]
+        let outlines = VentOutlineMeasurement.measureJoined(cornerSets: parts, tap: center, cameraPosition: camera)
+        let outline = try XCTUnwrap(outlines.first)
+        XCTAssertEqual(outlines.count, 1)
+        XCTAssertEqual(max(outline.widthMeters, outline.heightMeters), 0.32, accuracy: 0.005)
+        XCTAssertEqual(min(outline.widthMeters, outline.heightMeters), 0.06, accuracy: 0.005)
+        XCTAssertEqual(simd_distance(outline.center, center), 0, accuracy: 0.005)
+    }
+
+    /// One rectangle alone is measured as before; one that does not lie in line is not joined.
+    func testARectangleAloneOrBesideAnotherIsNotJoined() throws {
+        let camera = center + SIMD3<Float>(0, 1.2, 0.3)
+        let alone = VentOutlineMeasurement.measureJoined(cornerSets: [registerCorners], tap: center, cameraPosition: camera)
+        XCTAssertEqual(try XCTUnwrap(alone.first).widthMeters, 0.31, accuracy: 0.005)
+        let beside = registerCorners.map { $0 + SIMD3<Float>(0, 0, 0.2) }
+        let both = VentOutlineMeasurement.measureJoined(cornerSets: [registerCorners, beside], tap: center, cameraPosition: camera)
+        XCTAssertEqual(both.count, 1)
+        XCTAssertEqual(try XCTUnwrap(both.first).widthMeters, 0.31, accuracy: 0.005)
+    }
 }

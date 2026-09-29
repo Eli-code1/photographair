@@ -70,6 +70,7 @@ struct HVACCandidateRoomView: View {
                     isSaving: target.review.savingCandidateID != nil,
                     errorMessage: target.review.errorMessage,
                     suggestionState: target.review.suggestionState(for: target.row.id),
+                    picture: target.review.pictures[target.row.id],
                     onSave: { type, direction, shown in
                         target.review.errorMessage = nil
                         Task {

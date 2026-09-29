@@ -79,6 +79,39 @@ public enum VentOutlineMeasurement {
 
     /// A candidate's rectangle as four corners (top left, top right, bottom right, bottom left),
     /// along its measured width edge when it has one.
+    /// Task 40: the rectangles of one camera frame, put onto the surface. Rectangles that lie in
+    /// one line in one plane are joined the way the detection joins them (`HVACPartUnion`), so a
+    /// long register seen as groups of slats gets its whole outline. The joined outlines that
+    /// look like a vent around the tap, biggest first.
+    public static func measureJoined(cornerSets: [[SIMD3<Float>]], tap: SIMD3<Float>, cameraPosition: SIMD3<Float>) -> [VentOutline] {
+        let parts = cornerSets.compactMap { part(of: $0, cameraPosition: cameraPosition) }
+        let outlines = HVACPartUnion.groups(parts).compactMap { group -> VentOutline? in
+            let union = HVACPartUnion.union(of: group.map { parts[$0] })
+            let normal = simd_normalize(union.normal)
+            let x = simd_normalize(union.longAxis)
+            let y = simd_cross(normal, x)
+            let w = union.longSide / 2, h = union.shortSide / 2
+            let corners = [union.center - x * w + y * h, union.center + x * w + y * h, union.center + x * w - y * h, union.center - x * w - y * h]
+            return try? measure(corners: corners, tap: tap, cameraPosition: cameraPosition).get()
+        }
+        return outlines.sorted { $0.widthMeters * $0.heightMeters > $1.widthMeters * $1.heightMeters }
+    }
+
+    /// One rectangle as a part, nil when its corners are not in one plane or give no direction.
+    private static func part(of corners: [SIMD3<Float>], cameraPosition: SIMD3<Float>) -> HVACRectanglePart? {
+        guard corners.count == 4, corners.allSatisfy(SpatialMath.isFinite),
+              planeDeviation(of: corners) <= VentOutlineConstants.maximumPlaneDeviationMeters,
+              let observation = WorldRectangleEstimator.estimate(corners: corners, cameraPosition: cameraPosition, visionConfidence: 1, grilleScore: nil, timestamp: 0),
+              let widthAxis = observation.widthDirection ?? InPlaneDirection.unit(corners[1] - corners[0], inPlaneWithNormal: observation.normal)
+        else { return nil }
+        let widthIsLonger = observation.widthMeters >= observation.heightMeters
+        return HVACRectanglePart(
+            center: observation.center, normal: observation.normal,
+            longAxis: widthIsLonger ? widthAxis : simd_normalize(simd_cross(observation.normal, widthAxis)),
+            longSide: max(observation.widthMeters, observation.heightMeters), shortSide: min(observation.widthMeters, observation.heightMeters), weight: 1
+        )
+    }
+
     public static func corners(of candidate: HVACCandidate) -> [SIMD3<Float>] {
         let center = candidate.center.simd
         let normal = simd_normalize(candidate.normal.simd)

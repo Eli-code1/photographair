@@ -201,6 +201,7 @@ struct AnnotateScreen: View {
                     isSaving: review.savingCandidateID != nil,
                     errorMessage: review.errorMessage,
                     suggestionState: review.suggestionState(for: row.id),
+                    picture: review.pictures[row.id],
                     onSave: { type, direction, shown in
                         review.errorMessage = nil
                         Task {

@@ -6,8 +6,8 @@ import Vision
 
 /// The one-tap search on the device: Vision rectangle detection in a region around the middle of
 /// the camera picture (the reticle), over the frames of the next seconds. The corners of each
-/// rectangle are raycast like the detection pipeline does, and `VentOutlineMeasurement` decides
-/// whether they look like a vent around the tap. The same outline seen in 3 frames is taken; at
+/// rectangle are raycast like the detection pipeline does, rectangles in one line are joined
+/// (task 40), and `VentOutlineMeasurement` decides whether they look like a vent around the tap. The same outline seen in 3 frames is taken; at
 /// the deadline the one seen most often is taken, or none.
 @MainActor
 final class VisionVentOutlineFinder: VentOutlineFinding {
@@ -38,8 +38,9 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
                 frames += 1
                 let cameraPosition = SIMD3<Float>(pose.columns.3.x, pose.columns.3.y, pose.columns.3.z)
                 let rectangles = await Self.rectangles(in: VentOutlineFrame(pixelBuffer: capture.pixelBuffer))
-                for rectangle in rectangles where Self.contains(rectangle, CGPoint(x: 0.5, y: 0.5)) {
-                    guard let outline = outline(of: rectangle, tap: tap.position, cameraPosition: cameraPosition) else { continue }
+                // Task 40: groups of slats in one line are joined first, so the whole register counts.
+                let cornerSets = rectangles.compactMap(surfaceCorners(of:))
+                if let outline = VentOutlineMeasurement.measureJoined(cornerSets: cornerSets, tap: tap.position, cameraPosition: cameraPosition).first {
                     if let index = seen.firstIndex(where: { Self.isSame($0.outline, outline) }) {
                         seen[index].count += 1
                         if seen[index].count >= Self.framesToAgree {
@@ -57,33 +58,20 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
         return seen.max { $0.count < $1.count }.map { VentOutlineFindingResult(outline: $0.outline, framesSearched: frames) }
     }
 
-    /// The four corners raycast onto the room, then the vent checks.
-    private func outline(of rectangle: HVACImageCandidate, tap: SIMD3<Float>, cameraPosition: SIMD3<Float>) -> VentOutline? {
+    /// The four corners raycast onto the room; nil when one misses.
+    private func surfaceCorners(of rectangle: HVACImageCandidate) -> [SIMD3<Float>]? {
         var corners: [SIMD3<Float>] = []
         for corner in ImageCornerConversion.corners(of: rectangle) {
             guard case .success(let hit) = raycaster.raycast(normalizedImagePoint: corner) else { return nil }
             corners.append(hit.position)
         }
-        return try? VentOutlineMeasurement.measure(corners: corners, tap: tap, cameraPosition: cameraPosition).get()
+        return corners
     }
 
     private static func isSame(_ a: VentOutline, _ b: VentOutline) -> Bool {
         simd_distance(a.center, b.center) < sameOutlineMeters
             && abs(Float(a.widthMeters - b.widthMeters)) < sameOutlineMeters
             && abs(Float(a.heightMeters - b.heightMeters)) < sameOutlineMeters
-    }
-
-    /// Point in a convex quadrilateral (image coordinates, top left origin).
-    static func contains(_ rectangle: HVACImageCandidate, _ point: CGPoint) -> Bool {
-        let corners = ImageCornerConversion.corners(of: rectangle)
-        var sign: CGFloat = 0
-        for index in 0..<4 {
-            let a = corners[index], b = corners[(index + 1) % 4]
-            let cross = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
-            if cross == 0 { continue }
-            if sign == 0 { sign = cross > 0 ? 1 : -1 } else if (cross > 0) != (sign > 0) { return false }
-        }
-        return true
     }
 
     /// Vision in the region around the center, off the main actor. The captured image is in the
@@ -95,7 +83,7 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
             request.minimumAspectRatio = RectangleDetectionSettings.minimumAspectRatio
             request.maximumAspectRatio = RectangleDetectionSettings.maximumAspectRatio
             request.minimumSize = 0.1
-            request.maximumObservations = 6
+            request.maximumObservations = RectangleDetectionSettings.maximumObservations
             request.minimumConfidence = RectangleDetectionSettings.minimumConfidence
             request.quadratureTolerance = RectangleDetectionSettings.quadratureToleranceDegrees
             let side = regionFraction

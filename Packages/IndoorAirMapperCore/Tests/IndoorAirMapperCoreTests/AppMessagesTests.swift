@@ -33,6 +33,7 @@ final class AppMessagesTests: XCTestCase {
         .scanReplacesTheScanBefore: .shouldKnow,
         .scanOfARoomWithAnnotations: .shouldKnow,
         .scanFailed: .mustAct,
+        .scanMarkedVents: .information,
         // The room screen
         .roomSessionActive: .information,
         .roomSessionEnded: .information,
@@ -48,6 +49,10 @@ final class AppMessagesTests: XCTestCase {
         .annotatePlacingOpensAfterTheScan: .information,
         .annotateRefused: .mustAct,
         .annotateUncertainPosition: .shouldKnow,
+        // Task 37: the one-tap size. Finding no edges is information, the sizes are set by hand.
+        .annotateLookingForTheEdges: .information,
+        .annotateEdgesNotFound: .information,
+        .annotateOutlineHints: .information,
         // The 3D review
         .reviewAirflowNotShown: .information,
         .reviewNoVents: .information,
