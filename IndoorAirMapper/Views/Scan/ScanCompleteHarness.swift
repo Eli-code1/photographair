@@ -6,7 +6,27 @@ import IndoorAirMapperCore
 /// once, the way a real scan can end, since the simulator cannot scan a room.
 enum ScanCompleteHarness {
     static let launchArgument = "-scanCompleteHarness"
+    /// With this argument too: a scan with small findings only, with the numbers of a scan
+    /// of the owner (the walls agree, the floor was read 0.36 m under the floor of the room
+    /// model, one wall has things in front of it).
+    static let smallFindingsArgument = "-scanCompleteSmallFindings"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
+    static var showsSmallFindings: Bool { ProcessInfo.processInfo.arguments.contains(smallFindingsArgument) }
+
+    static var smallFindings: ScanAlignmentResult {
+        ScanAlignmentResult(
+            sampleCount: 1134, agreeingCount: 812, ignoredSampleCount: 1246, medianDistanceMeters: 0.0195, verdict: .suspect,
+            floorSampleCount: 97, floorOffsetMeters: 0.357, floorWasJudged: true, floorFoundMeters: -0.357,
+            findingKind: .small, reason: .floorHeightDoesNotMatch, wallDirectionCount: 2, depthSampleCount: 2477,
+            ruleVersion: ScanAlignmentConstants.ruleVersion,
+            directions: [
+                ScanAlignmentDirection(facingDegrees: 33, sampleCount: 278, agreeingCount: 226),
+                ScanAlignmentDirection(facingDegrees: 123, sampleCount: 262, agreeingCount: 219),
+                ScanAlignmentDirection(facingDegrees: 213, sampleCount: 299, agreeingCount: 87, isCluttered: true),
+                ScanAlignmentDirection(facingDegrees: 303, sampleCount: 295, agreeingCount: 280),
+            ]
+        )
+    }
 }
 
 struct ScanCompleteHarnessGate<Content: View>: View {
@@ -15,17 +35,32 @@ struct ScanCompleteHarnessGate<Content: View>: View {
     var body: some View {
         if ScanCompleteHarness.isRequested {
             ScrollView {
-                ScanCompleteView(
-                    warnings: [ScanFlowModel.emptyScanWarning, ScanFlowModel.modelFileWarning],
-                    verdict: .suspect,
-                    choiceError: nil,
-                    searchesForHVAC: true,
-                    onContinue: {},
-                    onContinueWithChoice: {},
-                    onScanAgain: {},
-                    onClose: {}
-                )
-                .frame(maxWidth: .infinity)
+                if ScanCompleteHarness.showsSmallFindings {
+                    ScanCompleteView(
+                        warnings: [],
+                        verdict: .suspect,
+                        alignmentResult: ScanCompleteHarness.smallFindings,
+                        choiceError: nil,
+                        searchesForHVAC: true,
+                        onContinue: {},
+                        onContinueWithChoice: {},
+                        onScanAgain: {},
+                        onClose: {}
+                    )
+                    .frame(maxWidth: .infinity)
+                } else {
+                    ScanCompleteView(
+                        warnings: [ScanFlowModel.emptyScanWarning, ScanFlowModel.modelFileWarning],
+                        verdict: .suspect,
+                        choiceError: nil,
+                        searchesForHVAC: true,
+                        onContinue: {},
+                        onContinueWithChoice: {},
+                        onScanAgain: {},
+                        onClose: {}
+                    )
+                    .frame(maxWidth: .infinity)
+                }
             }
         } else {
             content()

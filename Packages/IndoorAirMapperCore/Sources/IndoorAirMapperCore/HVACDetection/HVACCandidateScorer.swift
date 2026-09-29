@@ -21,6 +21,12 @@ public struct HVACCandidateScorer: Sendable {
         if isStable {
             components["stableOverTime"] = 15
         }
+        // Task 36: a thing seen 100 times is more likely a vent than one seen 5 times.
+        let seen = HVACDetectionConstants.sightingPoints * min(max(candidate.observationCount, 0), HVACDetectionConstants.sightingsForAllPoints)
+            / HVACDetectionConstants.sightingsForAllPoints
+        if seen > 0 {
+            components["seenOften"] = seen
+        }
 
         let surfaceContext = scoreLocation(candidate, context: context, into: &components)
 
@@ -30,15 +36,28 @@ public struct HVACCandidateScorer: Sendable {
             components["plausibleDimensions"] = 10
         }
 
-        if let grilleScore = candidate.meanGrilleScore, grilleScore >= 0.5 {
-            components["grilleStructure"] = 10
+        let grille = Self.grillePoints(candidate.meanGrilleScore)
+        if grille > 0 {
+            components["grilleStructure"] = grille
+        }
+
+        // Task 40: a picture is not a vent. Many colors take points away by degree, and a frame
+        // around a colorful inside more. One color with a frame (a grille's own frame) loses nothing.
+        let colors = Self.colorPoints(candidate.colorfulness)
+        if colors > 0 {
+            components["manyColors"] = -colors
+            if candidate.hasFrame == true {
+                components["framedPicture"] = -HVACDetectionConstants.framedPicturePoints
+            }
         }
 
         if candidate.meanPlaneFitErrorMeters <= HVACDetectionConstants.maximumPlaneFitErrorMeters {
             components["planeAgreement"] = 5
         }
 
-        if sides.contains(where: { $0 < HVACDetectionConstants.obviouslyTooSmallSideMeters }) {
+        // A floor register can be 0.05 m short (task 33b); its short side is not "too small".
+        if sides.contains(where: { $0 < HVACDetectionConstants.obviouslyTooSmallSideMeters }),
+           !(surfaceContext == .floor && Self.isFloorRegister(candidate)) {
             components["tooSmall"] = -20
         }
 
@@ -54,6 +73,24 @@ public struct HVACCandidateScorer: Sendable {
         let total = min(100, max(0, rawTotal))
 
         return HVACCandidateScore(total: total, level: HVACConfidenceLevel(score: total), surfaceContext: surfaceContext, components: components)
+    }
+
+    /// Task 36: nothing at `grilleScoreForNoPoints`, all points at `grilleScoreForAllPoints`,
+    /// straight in between.
+    static func grillePoints(_ grilleScore: Double?) -> Int {
+        guard let grilleScore, grilleScore.isFinite else { return 0 }
+        let low = HVACDetectionConstants.grilleScoreForNoPoints
+        let high = HVACDetectionConstants.grilleScoreForAllPoints
+        let share = min(max((grilleScore - low) / (high - low), 0), 1)
+        return Int((share * Double(HVACDetectionConstants.grillePoints)).rounded())
+    }
+
+    static func colorPoints(_ colorfulness: Double?) -> Int {
+        guard let colorfulness, colorfulness.isFinite else { return 0 }
+        let low = HVACDetectionConstants.colorfulnessForNoPoints
+        let high = HVACDetectionConstants.colorfulnessForAllPoints
+        let share = min(max((colorfulness - low) / (high - low), 0), 1)
+        return Int((share * Double(HVACDetectionConstants.colorfulnessPoints)).rounded())
     }
 
     /// A grille, and a longer and shorter side in the ranges of a floor register.
@@ -110,6 +147,12 @@ public struct HVACCandidateScorer: Sendable {
         }
         if isWallLike && isHighWall {
             components["highWallLocation"] = 15
+        }
+        // Task 40: grilles sit high or low in a wall (the controller's choice, see the constant).
+        let margin = HVACDetectionConstants.wallMiddleMarginMeters
+        if isWallLike, heightAboveFloor > margin, ceilingY - centerY > margin,
+           (candidate.meanGrilleScore ?? 0) < HVACDetectionConstants.wallMiddleExemptGrilleScore {
+            components["middleOfWall"] = -HVACDetectionConstants.wallMiddlePoints
         }
         if facesUp && isNearFloor {
             components["onFloor"] = Self.isFloorRegister(candidate) ? 0 : -40

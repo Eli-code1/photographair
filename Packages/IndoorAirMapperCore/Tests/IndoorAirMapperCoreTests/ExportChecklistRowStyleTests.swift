@@ -25,7 +25,7 @@ final class ExportChecklistRowStyleTests: ExportServiceTestCase {
 
     func testPassedRoomsSkippedCheckIsStyleWarning() {
         let check = ExportCheck(name: ExportCheckNames.roomsSkipped, passed: true, detail: "Room X: folder missing")
-        XCTAssertEqual(ExportChecklistRowStyle.style(for: check), .warning)
+        XCTAssertEqual(ExportChecklistRowStyle.style(for: check), .note)
     }
 
     /// End to end: a real export whose project lists a room with a missing folder produces the
@@ -42,7 +42,7 @@ final class ExportChecklistRowStyleTests: ExportServiceTestCase {
         XCTAssertEqual(result.roomCount, 1)
         _ = kept
         let skippedCheck = try XCTUnwrap(result.report.checks.first { $0.name == ExportCheckNames.roomsSkipped })
-        XCTAssertEqual(ExportChecklistRowStyle.style(for: skippedCheck), .warning)
+        XCTAssertEqual(ExportChecklistRowStyle.style(for: skippedCheck), .note)
 
         // Every other check in a passing report is an ordinary pass.
         for check in result.report.checks where check.name != ExportCheckNames.roomsSkipped {

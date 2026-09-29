@@ -1,0 +1,295 @@
+import Foundation
+
+/// What a message asks of the user. One rule for every message of the app (task 39).
+///
+/// The owner: "Similar warnings too please also tamp em down. we dont wanna scare if we dont
+/// need to rescan". A message looks like a warning only when the user has to DO something
+/// now, and it then says what. Everything else is a plain line.
+///
+/// Nothing is removed by this: a message that is quiet on the screen is still written to the
+/// recording and to the files.
+public enum MessageKind: String, Sendable, CaseIterable {
+    /// Nothing can go on without the user.
+    case mustAct
+    /// Going on is fine, and the user would want to know before he does.
+    case shouldKnow
+    /// Everything else.
+    case information
+
+    public var look: MessageLook {
+        switch self {
+        case .mustAct: return .warning
+        case .shouldKnow: return .calmLine
+        case .information: return .plainDetail
+        }
+    }
+}
+
+public enum MessageLook: String, Sendable {
+    /// A color, a sign, or a box, with what to do.
+    case warning
+    /// One line in the normal text color where the user decides. No box, no sign.
+    case calmLine
+    /// A plain line under "More" or "Details", or on the first view where the user acts on it.
+    case plainDetail
+}
+
+public enum AppMessagePlace: String, Sendable, CaseIterable {
+    case captureScreen, scanCompletion, roomScreen, annotationScreen, review, ventCandidates, export, settings, firstScreen
+}
+
+/// Every message that the package makes, with its kind. No default in `kind`: a new message
+/// without a kind does not compile.
+public enum AppMessage: String, Sendable, CaseIterable {
+    case capturePlaceLost, captureGettingReady, captureMoveSlowly, captureMoreDetail, captureHardlySeen
+    case captureFinishHint, captureFinishQuestion
+
+    case scanChoiceNotSaved, scanResultMissing, scanSeriousFinding, scanNotChecked, scanSmallFinding
+    case scanPositionNotConfirmed, scanCheckingPosition, scanPlacingIsOver, scanNothingFound, scanModelFileNotCreated
+    case scanOtherRoomQuestion, scanAgainReplaces, scanReplacesTheScanBefore, scanOfARoomWithAnnotations, scanFailed
+
+    case roomSessionActive, roomSessionEnded, roomOlderCheck, roomFailsTodaysCheck, roomModelFileMissing, roomTwoSamplersOneID
+
+    case annotateFindingThePlace, annotatePositionNotConfirmed, annotatePositionLost, annotatePlacingIsOver
+    case annotatePlacingOpensAfterTheScan, annotateRefused, annotateUncertainPosition
+
+    case reviewAirflowNotShown, reviewNoVents, reviewVentNote, reviewOutsideTheRoomModel
+    case reviewSamplerAboveItsSurface, reviewCannotBeRaised
+
+    case ventsRoomModelMayNotLineUp, ventMayNotBeAVent, ventRejectedBefore, ventsCouldNotBeLoadedOrSaved
+    case ventsDetectionStopped, ventAnswerNotKept
+
+    case exportFailed, exportCheckFailed, exportRoomsLeftOut, exportNoCheckOfTheScan, exportUserWentOn
+    case exportFailsTodaysCheck, exportCheckedByAnOlderRule, exportNotesOfTheScan
+
+    case statusCritical, statusLowStorage, statusCameraNotAskedYet
+
+    case deviceCannotScan
+
+    public var kind: MessageKind {
+        switch self {
+        // Nothing can go on without the user.
+        case .capturePlaceLost,
+             .scanChoiceNotSaved, .scanResultMissing, .scanPositionNotConfirmed, .scanPlacingIsOver, .scanNothingFound, .scanFailed,
+             .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateRefused,
+             .ventsCouldNotBeLoadedOrSaved,
+             .exportFailed, .exportCheckFailed,
+             .statusCritical,
+             .deviceCannotScan:
+            return .mustAct
+        // Going on is fine, and the user would want to know.
+        case .captureFinishQuestion,
+             .scanSeriousFinding, .scanNotChecked, .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore,
+             .scanOfARoomWithAnnotations,
+             .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
+             .annotateUncertainPosition,
+             .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent,
+             .statusLowStorage:
+            return .shouldKnow
+        case .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
+             .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated,
+             .roomSessionActive, .roomSessionEnded, .roomTwoSamplersOneID,
+             .annotateFindingThePlace, .annotatePlacingOpensAfterTheScan,
+             .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
+             .reviewSamplerAboveItsSurface, .reviewCannotBeRaised,
+             .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept,
+             .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
+             .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
+             .statusCameraNotAskedYet:
+            return .information
+        }
+    }
+
+    public var place: AppMessagePlace {
+        switch self {
+        case .capturePlaceLost, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen,
+             .captureFinishHint, .captureFinishQuestion:
+            return .captureScreen
+        case .scanChoiceNotSaved, .scanResultMissing, .scanSeriousFinding, .scanNotChecked, .scanSmallFinding,
+             .scanPositionNotConfirmed, .scanCheckingPosition, .scanPlacingIsOver, .scanNothingFound, .scanModelFileNotCreated,
+             .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore, .scanOfARoomWithAnnotations, .scanFailed:
+            return .scanCompletion
+        case .roomSessionActive, .roomSessionEnded, .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
+             .roomTwoSamplersOneID:
+            return .roomScreen
+        case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver,
+             .annotatePlacingOpensAfterTheScan, .annotateRefused, .annotateUncertainPosition:
+            return .annotationScreen
+        case .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
+             .reviewSamplerAboveItsSurface, .reviewCannotBeRaised:
+            return .review
+        case .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventRejectedBefore, .ventsCouldNotBeLoadedOrSaved,
+             .ventsDetectionStopped, .ventAnswerNotKept:
+            return .ventCandidates
+        case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
+             .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
+            return .export
+        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet:
+            return .settings
+        case .deviceCannotScan:
+            return .firstScreen
+        }
+    }
+
+    /// The texts as the screens show them, read where the screens read them. Where a text
+    /// has a name or a number in it, an example of it.
+    public var texts: [String] {
+        switch self {
+        case .capturePlaceLost: return [PositionSensingAdvice.placeLost]
+        case .captureGettingReady: return [PositionSensingAdvice.gettingReady]
+        case .captureMoveSlowly: return [PositionSensingAdvice.moveSlowly]
+        case .captureMoreDetail: return [PositionSensingAdvice.moreDetail]
+        case .captureHardlySeen:
+            return [[ScanCaptureProblem.wallsMissing], [.secondWallDirectionMissing], [.floorMissing]].compactMap(ScanCaptureAdvice.warning(for:))
+        case .captureFinishHint:
+            return [[ScanCaptureProblem.tooShort(secondsLeft: 8)], [.floorMissing], [.wallsMissing], [.positionLost]]
+                .compactMap { ScanCaptureAdvice.finishHint(for: $0) }
+        case .captureFinishQuestion:
+            return [[ScanCaptureProblem.floorMissing], [.wallsMissing], [.secondWallDirectionMissing], [.wallsMissing, .floorMissing]]
+                .compactMap { ScanCaptureAdvice.finishQuestion(for: $0)?.message }
+
+        case .scanChoiceNotSaved: return [ScanRules.choiceNotSavedMessage]
+        case .scanResultMissing: return [ScanRules.alignmentMissingMessage]
+        case .scanSeriousFinding: return [ScanRules.alignmentSuspectMessage]
+        case .scanNotChecked:
+            return [ScanRules.alignmentUncheckedMessage(reason: nil), ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld)]
+        case .scanSmallFinding: return ScanFinding.allCases.compactMap(ScanRules.note(for:))
+        case .scanPositionNotConfirmed: return [ScanRules.completionMessageWhilePositionIsNotConfirmed]
+        case .scanCheckingPosition: return [ScanRules.completionMessageWhileCheckingPosition]
+        case .scanPlacingIsOver: return [ScanRules.completionMessageWhenPlacingIsOver]
+        case .scanNothingFound: return [ScanRules.emptyScanWarning]
+        case .scanModelFileNotCreated: return [ScanRules.modelFileWarning]
+        case .scanOtherRoomQuestion: return [RoomResemblance.question(originalName: "Porch")]
+        case .scanAgainReplaces: return [ScanRules.scanAgainNote(canCheckPosition: true), ScanRules.scanAgainNote(canCheckPosition: false)]
+        case .scanReplacesTheScanBefore: return [ScanRules.replacesScanNote]
+        case .scanOfARoomWithAnnotations: return [ScanRules.rescanBlockedMessage]
+        case .scanFailed:
+            return [ScanError.cameraPermissionDenied, .trackingFailed, .roomProcessingFailed(reason: "not enough of the room was scanned")]
+                .compactMap(\.errorDescription)
+
+        case .roomSessionActive: return [SessionLifetimeRules.sessionActiveNote, SessionLifetimeRules.placeNowNote]
+        case .roomSessionEnded: return [SessionLifetimeRules.sessionEndedNote]
+        case .roomOlderCheck: return [ScanRules.olderCheckNote]
+        case .roomFailsTodaysCheck: return [ScanRules.failsTodaysCheckNote]
+        case .roomModelFileMissing: return [ScanRules.modelFileMissingNote]
+        case .roomTwoSamplersOneID: return [SamplerFormValidator.duplicateLine(id: "AE-104", count: 2)]
+
+        case .annotateFindingThePlace: return [WorldFrameTexts.verifyingMessage]
+        case .annotatePositionNotConfirmed: return [WorldFrameTexts.unverifiedMessage]
+        case .annotatePositionLost: return [WorldFrameTexts.lostMessage]
+        case .annotatePlacingIsOver: return [WorldFrameTexts.givenUpMessage, AnnotateFramePresentation.useReviewNote]
+        case .annotatePlacingOpensAfterTheScan: return [ScanRules.placingOpensAfterScanMessage]
+        case .annotateRefused:
+            return [AnnotateMarkingTexts.cannotPlaceNowMessage, PositionSensingAdvice.placementRefused]
+                + [PendingPositionRefusal.takenWhileNotVerified, .otherRoom, .newScan].map(PendingPositionRule.message(for:))
+        case .annotateUncertainPosition: return [AnnotateMarkingTexts.uncertainPositionNote]
+
+        case .reviewAirflowNotShown: return [ReviewAirflowText.failureNote]
+        case .reviewNoVents: return [ReviewAirflowText.noVentsNote]
+        case .reviewVentNote: return AirflowVentNoteKind.allCases.map(ReviewAirflowText.noteText)
+        case .reviewOutsideTheRoomModel: return [RoomModelPlacementText.missMessage]
+        case .reviewSamplerAboveItsSurface: return [SamplerDrawingPlanner.aboveSurfaceNote]
+        case .reviewCannotBeRaised: return [RoomModelPlacementText.cannotBeRaised]
+
+        case .ventsRoomModelMayNotLineUp: return [HVACCandidateText.alignmentWarning]
+        case .ventMayNotBeAVent: return [VentSuggestionText.mayNotBeVent]
+        case .ventRejectedBefore: return [HVACAnswerText.rejectedBeforeNote]
+        case .ventsCouldNotBeLoadedOrSaved: return [HVACCandidateText.loadFailedMessage, HVACCandidateText.saveFailedMessage]
+        case .ventsDetectionStopped: return [HVACCandidateText.detectionStoppedMessage, HVACCandidateText.detectionPausedMessage]
+        case .ventAnswerNotKept: return [HVACAnswerText.recordFailed]
+
+        case .exportFailed:
+            return [ExportError.failedToExportRoom(roomName: "Example"), .failedToCreateArchive(reason: "the disk is full")]
+                .compactMap(\.errorDescription)
+        case .exportCheckFailed:
+            return [ExportChecklistSummary.headline(for: [ExportCheck(name: "manifest.json parses", passed: false, detail: "manifest.json failed validation.")])]
+        case .exportRoomsLeftOut: return [ExportCheckNames.roomsSkipped]
+        case .exportNoCheckOfTheScan: return [ExportCheckNames.alignmentNotRecorded, ExportCheckNames.alignmentNotRecordedLine(room: "Example")]
+        case .exportUserWentOn: return [ExportCheckNames.alignmentOverridden, ExportCheckNames.alignmentOverriddenLine(room: "Example")]
+        case .exportFailsTodaysCheck:
+            return [ExportCheckNames.alignmentFailsTodaysCheck, ExportCheckNames.alignmentFailsTodaysCheckLine(room: "Example")]
+        case .exportCheckedByAnOlderRule:
+            return [ExportCheckNames.alignmentCheckedByOlderRule, ExportCheckNames.alignmentCheckedByOlderRuleLine(room: "Example")]
+        case .exportNotesOfTheScan:
+            return [ExportCheckNames.scanNotes, ExportCheckNames.scanNotesLine(room: "Example", findings: [.floorHeightDoesNotMatch])]
+
+        case .statusCritical: return Self.statusRows.filter { $0.level == .critical }.map(\.detail)
+        case .statusLowStorage: return Self.statusRows.filter { $0.messageKind == .shouldKnow }.map(\.detail)
+        case .statusCameraNotAskedYet: return Self.statusRows.filter { $0.messageKind == .information }.map(\.detail)
+
+        case .deviceCannotScan:
+            guard let notice = DeviceSupportNotice.notice(scannerAvailable: false) else { return [] }
+            return [notice.headline, notice.firstLine]
+        }
+    }
+
+    /// The rows of the system status in their worst states and in the states between.
+    private static var statusRows: [SystemStatusRow] {
+        func rows(camera: CameraPermissionState, freeBytes: Int64?, lidar: Bool, storage: StorageWritableState) -> [SystemStatusRow] {
+            SystemStatusEvaluator.evaluate(SystemStatusInput(
+                isLiDARSupported: lidar, cameraPermission: camera, sceneReconstructionSupported: lidar, freeBytes: freeBytes,
+                storageWritable: storage, storageWarning: nil, automaticHVACEnabled: false, airflowEnabled: false
+            ))
+        }
+        let low = (SystemStatusConstants.lowStorageWarningBytes + SystemStatusConstants.criticalStorageBytes) / 2
+        return rows(camera: .denied, freeBytes: 1_000, lidar: false, storage: .notWritable)
+            + rows(camera: .restricted, freeBytes: nil, lidar: true, storage: .writable)
+            + rows(camera: .notDetermined, freeBytes: low, lidar: true, storage: .writable)
+    }
+}
+
+// MARK: - The kinds of what single screens show
+
+public extension ScanCaptureAdvice {
+    /// What the capture screen says now, with its kind. Only a place that is lost is
+    /// urgent: nothing is captured until the iPad has found it again. Everything else is a
+    /// hint that the user acts on while he scans.
+    static func notice(for problems: [ScanCaptureProblem]) -> (text: String, kind: MessageKind)? {
+        guard let text = warning(for: problems) else { return nil }
+        let first = problems.first { problem in
+            if case .tooShort = problem { return false }
+            return true
+        }
+        return (text, first == .positionLost ? AppMessage.capturePlaceLost.kind : AppMessage.captureHardlySeen.kind)
+    }
+}
+
+public extension ScanCompletionNotice {
+    /// A notice of the check is calm also when the finding is serious: the scan is saved, going
+    /// on is possible, and the user decides. Without a result nothing can be placed.
+    var messageKind: MessageKind {
+        switch kind {
+        case .choiceError:
+            return AppMessage.scanChoiceNotSaved.kind
+        case .alignment:
+            return text == ScanRules.alignmentMissingMessage ? AppMessage.scanResultMissing.kind : AppMessage.scanSeriousFinding.kind
+        case .warning:
+            return .mustAct
+        case .note:
+            return .information
+        }
+    }
+}
+
+public extension ExportChecklistRowStyle {
+    /// Nil for a check that passed and has nothing to say.
+    var messageKind: MessageKind? {
+        switch self {
+        case .passed: return nil
+        case .failed: return AppMessage.exportCheckFailed.kind
+        case .note: return AppMessage.exportRoomsLeftOut.kind
+        }
+    }
+}
+
+public extension SystemStatusRow {
+    /// Nil for a row that is fine. Low storage is what the user would want to know before he
+    /// scans. A camera that was not asked for yet is asked for by the app itself.
+    var messageKind: MessageKind? {
+        switch level {
+        case .ok: return nil
+        case .critical: return AppMessage.statusCritical.kind
+        case .warning: return id == "storageAvailable" ? AppMessage.statusLowStorage.kind : AppMessage.statusCameraNotAskedYet.kind
+        }
+    }
+}

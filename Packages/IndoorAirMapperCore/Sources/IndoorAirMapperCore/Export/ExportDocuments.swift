@@ -146,11 +146,16 @@ public struct ExportManifestRoom: Codable, Equatable, Sendable {
     public var alignmentRuleVersion: Int?
     /// The version of the rule that gave `alignmentVerdictByCurrentRule`.
     public var alignmentCurrentRuleVersion = ScanAlignmentConstants.ruleVersion
+    /// How much what the check found weighs by the rule of the app that made the export:
+    /// small (the scan can be used as it is) or serious. Null when it found nothing, and
+    /// without the file.
+    public var alignmentFindingKind: ScanFindingKind?
 
     private enum CodingKeys: String, CodingKey {
         case roomID, roomName, folder, files, hasUSDZ, geometrySource, samplerCount, hvacCount, photoCount
         case alignmentVerdict, alignmentUserOverride, alignmentAcknowledgedUnchecked
         case alignmentVerdictByCurrentRule, alignmentRuleVersion, alignmentCurrentRuleVersion
+        case alignmentFindingKind
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -171,6 +176,7 @@ public struct ExportManifestRoom: Codable, Equatable, Sendable {
         try container.encode(alignmentVerdictByCurrentRule, forKey: .alignmentVerdictByCurrentRule)
         try container.encode(alignmentRuleVersion, forKey: .alignmentRuleVersion)
         try container.encode(alignmentCurrentRuleVersion, forKey: .alignmentCurrentRuleVersion)
+        try container.encode(alignmentFindingKind, forKey: .alignmentFindingKind)
     }
 }
 

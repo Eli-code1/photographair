@@ -30,10 +30,18 @@ extension AnnotationEditor {
         blowsBothWays: Bool = false,
         notes: String? = nil,
         placementMethod: PlacementMethod = .lidarRaycast,
+        referencePhoto: HVACReferencePhoto? = nil,
         sizeSource: VentSizeSource? = nil
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
+            // Task 36: the picture of a candidate the app saw here, when the user took it. Written
+            // first, like any room photo, and removed again if the annotations save fails.
+            var photo: PhotoAnnotation?
+            if let referencePhoto {
+                let path = try await store.savePhoto(referencePhoto.data, fileExtension: referencePhoto.fileExtension, projectID: projectID, roomID: roomID)
+                photo = PhotoAnnotation(roomID: roomID, relativePath: path, category: .hvac, note: nil, capturedAt: now, cameraTransform: nil)
+            }
             let provenance = AnnotationProvenance(
                 placementMethod: placementMethod,
                 classificationMethod: .userEntered,
@@ -58,13 +66,23 @@ extension AnnotationEditor {
                 createdAt: now,
                 updatedAt: now,
                 provenance: provenance,
+                referencePhotoID: photo?.id,
                 // Without a stated source, a size of a vent placed by hand came from the app's own
-                // measuring (corner taps or the outline). A size needs a source, no size has none.
+                // measuring: the corner taps, the outline (task 37), or the candidate the app saw
+                // there (task 36). A size set by the user says so. No size has no source.
                 sizeSource: widthMeters != nil || heightMeters != nil ? (sizeSource ?? .measuredByApp) : nil,
                 blowsBothWays: blowing.blowsBothWays ? true : nil
             )
             annotations.hvac.append(hvac)
-            try await persist(annotations)
+            if let photo { annotations.photos.append(photo) }
+            do {
+                try await persist(annotations)
+            } catch {
+                if let photo {
+                    try? await store.deletePhoto(relativePath: photo.relativePath, projectID: projectID, roomID: roomID)
+                }
+                throw error
+            }
             return hvac
         }
     }

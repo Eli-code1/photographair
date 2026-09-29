@@ -58,24 +58,20 @@ final class HVACDetectionPipeline {
         var carriedThumbnails: [HVACCandidateThumbnailInfo] = []
         /// Task 33b: candidates of the file that were seen but never offered.
         var carriedUnshown: [HVACCandidate] = []
+        /// Task 36: the rules of the room model. Nil for a room without one.
+        var rules: HVACCandidateRoomRules?
 
         var published: [HVACCandidate] { carried + tracker.stableCandidates }
 
-        /// Task 33b: what the file keeps as seen but not shown: this session's candidates that
-        /// never became stable, and those of the file, each once, with the status `seenNotShown`.
-        var unshown: [HVACCandidate] {
-            var result = tracker.candidates.filter { $0.status != .stable }
-            for candidate in carriedUnshown where !result.contains(where: { $0.id == candidate.id }) {
-                result.append(candidate)
-            }
-            return result
-                .sorted { $0.lastSeen > $1.lastSeen }
-                .prefix(HVACAnswerLearningConstants.maximumUnshownCandidatesKept)
-                .map { candidate in
-                    var copy = candidate
-                    copy.status = .seenNotShown
-                    return copy
-                }
+        /// Task 36: what the file keeps. The candidates the rules set aside and those that never
+        /// became stable are kept as seen but not shown, each once, with the reason.
+        var fileContents: HVACCandidateFileContents {
+            HVACCandidateFileContents.make(
+                published: published,
+                notStable: tracker.candidates.filter { $0.status != .stable },
+                carriedUnshown: carriedUnshown,
+                rules: rules
+            )
         }
     }
 
@@ -218,12 +214,16 @@ final class HVACDetectionPipeline {
         // Task 33: only rejections of this scan are compared. After a rescan with a new
         // coordinate frame the old positions mean other places in the room.
         let scanCompletedAt = (try? await store.loadRoom(projectID: room.projectID, roomID: room.roomID))?.scanCompletedAt
+        let geometry = try? await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
         guard generation == runGeneration else { return false }
         let tracker = HVACCandidateTracker(
             rejected: annotations.rejectedHVACCandidates.filter { $0.isComparable(withScanCompletedAt: scanCompletedAt) },
             suppressedCenters: annotations.hvac.map(\.transform.position)
         )
-        memory[room.roomID] = RoomMemory(tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [], carriedUnshown: saved?.unshownCandidates ?? [])
+        memory[room.roomID] = RoomMemory(
+            tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [],
+            carriedUnshown: saved?.unshownCandidates ?? [], rules: HVACCandidateRoomRules(geometry: geometry)
+        )
         stableCandidates = memory[room.roomID]?.published ?? []
         return true
     }

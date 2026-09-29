@@ -108,7 +108,12 @@ final class PositionCheckRuleTests: XCTestCase {
         let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
         XCTAssertEqual(rule.minimumShare, 0.5, accuracy: 0.0001)
         XCTAssertEqual(rule.largestMedianMeters, 0.15, accuracy: 0.0001)
-        XCTAssertEqual(rule, .fixedForAPositionCheck)
+        // Changed with task 39: the rule also says where the scan found the floor. The file of
+        // this scan has the distance only, within the tolerance, so that is the floor of the
+        // room model.
+        var expected = ScanAlignmentRule.fixedForAPositionCheck
+        expected.floorOfTheScanMeters = 0
+        XCTAssertEqual(rule, expected)
     }
 
     func testAPositionCheckAt55PercentPassesWhenTheScanHad90() {
@@ -172,7 +177,9 @@ final class PositionCheckRuleTests: XCTestCase {
         let low = cluttered(model, onWall: 35).map {
             ScanAlignmentSample(position: $0.position + SIMD3(0, -0.2, 0), normal: $0.normal, source: .depth, viewpoint: $0.viewpoint)
         }
-        XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: low, geometry: model, rule: rule).reason, .floorHeightDoesNotMatch)
+        // Changed with task 39: the floor of a position check is compared with where the scan
+        // found it, so the reason says that it has moved since.
+        XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: low, geometry: model, rule: rule).reason, .floorHeightChanged)
     }
 }
 

@@ -41,14 +41,27 @@ extension AnnotateModel {
                 direction: blowing.direction,
                 blowsBothWays: blowing.blowsBothWays,
                 notes: pending.notes,
+                referencePhoto: pending.usesSeen ? pending.seen?.referencePhoto : nil,
                 sizeSource: size.source
             )
         }
         if saved {
             pendingHVAC = nil
-            await answerRecorder.recordAddedByHand(.transform(pending.savedTransform), projectID: projectID, roomID: roomID)
+            if pending.usesSeen, let seen = pending.seen {
+                await answerRecorder.recordUsedSeenCandidate(seen.candidate, type: pending.type, projectID: projectID, roomID: roomID)
+            } else {
+                await answerRecorder.recordAddedByHand(.transform(pending.savedTransform), projectID: projectID, roomID: roomID)
+            }
         }
         return saved
+    }
+
+    /// Task 36: offers what the app saw where the vent was just placed. Only for the vent still
+    /// open at that place: a later aim has its own lookup.
+    func lookUpSeenCandidate(at position: SIMD3<Float>) async {
+        guard let seen = await answerRecorder.seenCandidate(near: position, projectID: projectID, roomID: roomID),
+              pendingHVAC?.placement.transform.position == position, pendingHVAC?.seen == nil else { return }
+        pendingHVAC?.seen = seen
     }
 
     func saveMeasurement() async {

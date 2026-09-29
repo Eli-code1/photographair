@@ -79,6 +79,7 @@ struct ScanFlowView: View {
                     isFinishAllowed: { model.isFinishAllowed(at: $0) },
                     trackingMessage: environment.arSessionManager.trackingMessage,
                     warning: { model.captureWarning(at: $0) },
+                    warningIsUrgent: { model.captureWarningIsUrgent(at: $0) },
                     finishHint: { model.finishHint(at: $0) },
                     finishQuestion: { model.finishQuestion(at: $0) },
                     onFinishQuestion: { model.recordFinishQuestion() },
@@ -87,7 +88,9 @@ struct ScanFlowView: View {
                     onFinish: { model.finish() }
                 )
                 // Task 37: what the detection finds is outlined over RoomPlan's view; a tap marks it.
-                if model.phase == .capturing, model.searchesForHVAC, let highlights {
+                // Off by default (Settings > Diagnostics) until it is proven on the iPad that the
+                // scan keeps working with it: a broken scan costs a room.
+                if model.phase == .capturing, model.searchesForHVAC, environment.featureFlags.scanVentHighlights, let highlights {
                     ScanVentHighlightLayer(highlights: highlights)
                 }
             }

@@ -73,6 +73,12 @@ struct HVACPlacementForm: View {
                         identifierPrefix: "annotate.hvac",
                         footerNote: pending.placement.surfaceNormal == nil ? ManualHVACPlacement.normalNotMeasuredNote : nil
                     )
+                    if let seen = pending.seen {
+                        HVACSeenCandidateSection(
+                            seen: seen, isUsed: pending.usesSeen, identifierPrefix: "annotate.hvac",
+                            onUse: { model.pendingHVAC?.useSeen() }, onDecline: { model.pendingHVAC?.seen = nil }
+                        )
+                    }
                     Section {
                         if let outline = pending.outline {
                             LabeledContent("Size", value: VentOutlineTexts.size(widthMeters: outline.widthMeters, heightMeters: outline.heightMeters))
@@ -92,6 +98,10 @@ struct HVACPlacementForm: View {
                         }
                     } header: {
                         Text("Size")
+                    } footer: {
+                        if pending.usesSeen {
+                            Text("Measured by the app when it saw this vent. You can correct the values later in Edit.")
+                        }
                     }
                     Section {
                         DisclosureGroup("Details") {
@@ -227,8 +237,8 @@ private struct PlacementQualitySection: View {
     var body: some View {
         if trackingQuality != .normal {
             Section {
+                // What the user should know before he saves: a calm line, no color (task 39).
                 Text(AnnotateMarkingTexts.uncertainPositionNote)
-                    .foregroundStyle(.orange)
             }
         }
     }

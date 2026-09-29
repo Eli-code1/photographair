@@ -131,6 +131,8 @@ An entry of `rooms`:
 | `alignmentRuleVersion` | The version of the rule that gave `alignmentVerdict`. `1` for a scan that does not say. `null` without the file. |
 | `alignmentVerdictByCurrentRule` | What the numbers of the scan are worth by the rule of the app that made the export, or `null`. Trust this one. See "The verdict is written twice" below. |
 | `alignmentCurrentRuleVersion` | The version of the rule that gave `alignmentVerdictByCurrentRule`. Always a number. |
+| `alignmentFindingKind` | `"small"`, `"serious"`, or `null` when the check found nothing or the room has no `scan-alignment.json`. Worked out at export time from the numbers of the scan. |
+| | With `"small"` the walls agree and the room can be used as it is, also when a verdict says `"suspect"`. |
 | `alignmentUserOverride` | `true` when the verdict was suspect and the user went on anyway. |
 | `alignmentAcknowledgedUnchecked` | `true` when the check could not be made and the user went on. |
 
@@ -394,6 +396,8 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 | Key | Meaning |
 |---|---|
 | `verdict` | `"aligned"`: the room model and the positions line up. `"suspect"`: they do not. `"insufficientData"`: nothing can be said. |
+| `findingKind` | How much what the check found weighs. `"small"`: the walls agree and the scan can be used as it is, also with a verdict `"suspect"`. `"serious"`: the positions may not line up with the room model, or that could not be checked. |
+| | Absent when the check found nothing, and in a file of an earlier version. For such a file the app works the kind out from the numbers. See "Small and serious findings" below. |
 | `reason` | Present when the verdict is not aligned. `"wallsDoNotMatch"`: the room model is turned or shifted sideways. `"floorHeightDoesNotMatch"`: it is shifted up or down. `"tooFewWallSamples"`, `"tooFewFloorSamples"`: too little was measured. `"tooFewWallDirections"`: walls of one direction only were seen, and a shift along them cannot be seen on them. `"noDepthData"`: the camera frames had no depth. `"noFloorInModel"`: the room model has nothing to take the height of the floor from. |
 | `sampleCount` | Positions on walls that were compared, counted as what was seen. See "How positions are counted" below. |
 | `agreeingCount` | How many of them lie on a wall, door, window, or opening of the room model. |
@@ -405,6 +409,10 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 | `floorOffsetMeters` | How far the floor that the camera found is from the floor of the room model. Present when the floor was judged. |
 | `floorFoundMeters` | How high what was taken for the floor lies over the floor of the room model, negative when it lies under it. Present also when the floor was not judged. |
 | `underFloorSampleCount` | Positions that face up and lie under what was taken for the floor. Nothing real lies there, so they are positions that the depth sensor got wrong. They are left out. |
+| `floorLowestMeters`, `floorHighestMeters` | The lowest and the highest of the positions that were taken for the floor, as heights over the floor of the room model. `floorFoundMeters` is the one in the middle. |
+| `samplesAtModelFloorCount` | Positions that face up and lie within 5 cm of the floor of the room model, whatever was taken for the floor. |
+| `wallDirectionsHardlySeenCount` | Ways that walls face that had positions, but too few to be judged. |
+| `floorChangeSinceScanMeters` | Never in this file. It belongs to the position checks that follow a scan, which are not stored: how far the floor lay from where the check of the scan found it. The same holds for the reason `"floorHeightChanged"`. |
 | `ignoredSampleCount` | Positions that were used for neither test: on ceilings, table tops, or sloped surfaces, or without a usable normal. Never negative. A file of an earlier version can have a negative number here. Read that as "not recorded". |
 | `furnitureSampleCount` | Positions on furniture of the room model. They count neither for nor against. |
 | `facingNoWallCount` | Positions on upright surfaces that face no wall of the room model: corners, chair backs, people. They are not counted as positions on walls. |
@@ -424,6 +432,17 @@ A file written by an earlier version of the app has fewer keys in `result`. Read
 | `isCluttered` | `true` when the direction has less than its share on its walls and is excused: the walls opposite to it have their share, so what is in the way are things in front of these walls. Such a direction does not make the verdict suspect. `false` in a file that does not have the key. |
 
 Walls that face each other are two directions, 180 degrees apart. What lies in front of one wall says nothing about the wall across the room, so each is judged on its own. The share of a direction is `agreeingCount` divided by `sampleCount`. A room model that is shifted along one pair of walls shows as a low share in the directions across that shift, while the other directions can still be high.
+
+**Small and serious findings.** The verdict is a record of what the check found. What it means for the use of the room is the kind. A finding is small only when the walls pass: more than half of the positions on walls lie on the room model, of all together and of every direction that is not excused as cluttered, the median distance is within 15 cm, and walls of two directions were seen. Then the positions are held in place by the walls, and these findings do not change that:
+
+| Finding | In the file |
+|---|---|
+| One wall direction has things in front of it | `isCluttered` of a direction is `true` |
+| A wall direction was hardly seen | `wallDirectionsHardlySeenCount` is over 0 |
+| The floor was found at another height than the floor of the room model | `reason` is `"floorHeightDoesNotMatch"`, `floorFoundMeters` says where |
+| The floor was not compared | `floorWasJudged` is `false` |
+
+With a small finding the app asks nothing and placing is open. `userOverride` stays `false`. Heights above the floor come from the room model in every case, so a floor that the depth sensor read elsewhere does not change them. Everything else is serious: walls that do not match, walls that could not be checked, and a scan whose check did not run.
 
 **How positions are counted.** During a long scan the app takes far more positions than it keeps. It keeps a thinned set that is spread over the whole time of the scan, and every kept position stands for the ones that were left out. The counts in `result` are counts of what was seen, not of what was kept, so they can be in the thousands after a long scan. Shares are taken from these counts.
 

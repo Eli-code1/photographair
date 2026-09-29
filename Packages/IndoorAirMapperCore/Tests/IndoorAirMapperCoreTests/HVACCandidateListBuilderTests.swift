@@ -177,22 +177,29 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         return copy
     }
 
-    /// Owner data: several stable candidates had sides of 1 to 5 cm. They are not vents.
+    /// Owner data: several stable candidates had sides of 1 to 5 cm. They are not vents. Task 36:
+    /// the longer side must be 0.12 m, and the shorter 0.05 m (a floor register can be that short).
     func testTooSmallCandidatesAreNotListedOrCounted() {
-        let tiny = Self.variant(of: ceilingVent, center: SIMD3(2, 2.98, 0), width: 0.05, height: 0.4)
-        let list = HVACCandidateListBuilder.build(candidates: [tiny, ceilingVent], context: room, annotations: noAnnotations, locale: english)
+        let strip = Self.variant(of: ceilingVent, center: SIMD3(2, 2.98, 0), width: 0.04, height: 0.4)
+        let knob = Self.variant(of: ceilingVent, center: SIMD3(-2, 2.98, 0), width: 0.10, height: 0.08)
+        let list = HVACCandidateListBuilder.build(candidates: [strip, knob, ceilingVent], context: room, annotations: noAnnotations, locale: english)
         XCTAssertEqual(list.count, 1)
         XCTAssertEqual(list.headline, "Possible features detected: 1")
-        XCTAssertNil(list.row(for: tiny.id))
+        XCTAssertNil(list.row(for: strip.id))
+        XCTAssertNil(list.row(for: knob.id))
+        XCTAssertEqual(list.setAside.map(\.reason), [.tooSmall, .tooSmall])
     }
 
-    func testUnsteadyCandidateGoesToLessLikelyWithANote() throws {
+    /// Task 36: the owner's real register, fan, and floor supply were seen in parts, and their
+    /// centers wandered 0.11 to 0.19 m within the vent. Unsteady no longer moves a candidate to
+    /// "Less likely", and no note says so: a calm row has two lines.
+    func testUnsteadyCandidateKeepsItsPlaceWithoutANote() throws {
         let unsteady = Self.variant(of: ceilingVent, spread: 0.197)
         let list = HVACCandidateListBuilder.build(candidates: [unsteady], context: room, annotations: noAnnotations, locale: english)
-        XCTAssertTrue(list.likely.isEmpty)
-        let row = try XCTUnwrap(list.lessLikely.first)
-        XCTAssertEqual(row.note, "Position was unsteady")
-        XCTAssertEqual(row.score.level, .high, "the score is kept; only the section changes")
+        XCTAssertTrue(list.lessLikely.isEmpty)
+        let row = try XCTUnwrap(list.likely.first)
+        XCTAssertNil(row.note)
+        XCTAssertEqual(row.score.level, .high)
         XCTAssertNil(HVACCandidateListBuilder.build(candidates: [ceilingVent], context: room, annotations: noAnnotations, locale: english).likely.first?.note)
     }
 

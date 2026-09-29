@@ -182,7 +182,7 @@ public enum ScanRules {
             case .noDepthData:
                 return scanAgainOrContinue
                     + "The app could not check the scan, because the depth sensor of the iPad gave no data."
-            case .tooFewWallSamples, .wallsDoNotMatch, .floorHeightDoesNotMatch, nil:
+            case .tooFewWallSamples, .wallsDoNotMatch, .floorHeightDoesNotMatch, .floorHeightChanged, nil:
                 return alignmentUncheckedMessage(reason: nil)
             }
         }

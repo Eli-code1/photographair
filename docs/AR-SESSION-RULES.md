@@ -259,10 +259,42 @@ Two things were changed after the scans of two rooms were called suspect that we
   position check cannot pass without the floor (`ScanAlignmentRule.needsTheFloor`), and
   takes the lowest level for the floor wherever it lies.
 
+Since task 39 every finding has a kind (`ScanFindings` in the package, the one place that
+says so). A finding is small only when the walls pass. Small findings: one cluttered wall
+direction, a wall direction that was hardly seen, a floor that was found at another height
+than the floor of the room model, a floor that was not judged, a room model without a floor.
+With small findings only, the scan is used as it is: nothing is asked, placing is open, the
+completion screen looks like the one of a scan that is fine, and the findings are plain lines
+under "More". The verdict and the reason in the file stay what the check found, and the file
+gets `findingKind`. A position check that ends with small findings only passes
+(`ScanAlignmentResult.passes`). Everything else is serious. A file of an earlier version is
+judged from its numbers (`ScanFindings.today`), so an older "suspect" for one wall or for the
+floor, with walls that pass today, is small today.
+
+In a position check the floor is compared with the height at which the check of the SCAN
+found it (`ScanAlignmentRule.floorOfTheScanMeters`, from `floorFoundMeters` of the stored
+file), not with the floor of the room model. That is where the depth sensor puts the floor of
+this room. A floor that lies further from there than the limit says that the iPad's sense of
+height has moved since the scan. That is serious whatever the walls say
+(`floorHeightChanged`), and the check fails. The limit is 5 cm after a scan whose floor agreed
+with the room model, as it was before task 39, and 20 cm after a scan whose floor did not
+agree: two scans of the owner's room read its floor 0.155 m apart, and the shift in height
+that was found in the field was 0.46 m. Both numbers are constants
+(`positionCheckFloorLimitMeters`, `positionCheckFloorLimitWhereTheFloorReadsBadlyMeters`).
+
+Why the floor is small: on the owner's iPad the depth sensor put the floor of one room 0.20 m
+and 0.36 m from the floor of the room model in two scans, while the walls agreed within 2 cm
+and the room model agreed with itself (walls of 2.43 m, doors of 2.05 to 2.10 m from its
+floor). The floor of that room is glossy wood.
+
 It cannot see:
 
 | Case | Why |
 |---|---|
+| A frame that is shifted in height only, in the check of a scan | The floor is a small finding there, and walls do not show a shift in height. The room model and the positions of a scan come from one session, so a shift in height between them is not what was seen in the field |
+| A frame that is shifted in height only, in a position check, when the scan has no floor that was judged (fewer than 20 samples, or a file of an earlier version with a floor that did not agree) | There is nothing to compare the floor with, so it says nothing |
+| The same, when the user does not point the iPad at the floor during the position check | The floor is not judged, and the check passes by its walls |
+| The same, by less than the limit: 5 cm after a scan whose floor agreed with the room model, 20 cm after one whose floor did not | The limits |
 | In the check of a scan: a room model whose floor lies too low, or a floor that was not seen | A level above the floor of the room model can be furniture, so it is not judged. The position check does judge it |
 | A shift along one axis in a room where things in front of one wall land on that wall after the shift, and a quarter of the samples of the wall opposite still lie on a wall | The wall opposite is excused as cluttered. It takes furniture at the depth of the shift in front of one wall and an alcove or a second wall at the depth of the shift behind the other |
 | A half turn about the middle of a rectangular room | The room lies on itself, with every wall facing the right way |
@@ -381,7 +413,8 @@ can lag by one.
 What can be known during a capture is said during the capture (`ScanCaptureAdvice` in the
 package, `ScanFlowModel.captureWarning(at:)` and `finishHint(at:)`): tracking that is lost or
 poor for longer than 1.5 seconds, and after 8 seconds what the samples have not covered yet
-(walls, walls on a second side, the floor). "Finish Room" is disabled while the capture is
+(walls, walls on a second side, the floor). Only a place that is lost is shown in the look of
+a warning during a capture. Every other hint is a plain line. "Finish Room" is disabled while the capture is
 shorter than 12 seconds and while tracking is lost. The completion screen must never be the
 first place where the user hears about a problem that was visible during the scan.
 
@@ -401,6 +434,22 @@ When the position is not confirmed at the end of a scan, the completion screen o
 Position" first and "Scan Again" last (`ScanRules.completionActions`). The scan itself is saved.
 
 ## What to show the user
+
+One rule for every message of the app (task 39): a message looks like a warning (a color, a
+warning sign, a box, a word like "warning") only when the user has to DO something now, and
+it then says what. `MessageKind` in the package has the three kinds, and `AppMessage` lists
+every message that the package makes with its kind. A new message without a kind does not
+compile.
+
+| Kind | When | Look |
+|---|---|---|
+| must act | nothing can go on without the user: no camera permission, the storage cannot be written, the place of the iPad is lost and placing is closed, an export that failed | stays a warning |
+| should know before going on | going on is fine, and the user would want to know: a serious finding of the scan check, a scan that could not be checked | one line in the normal text color where the user decides. No box, no sign |
+| for information | everything else | a plain line, under "More" or "Details", or on the first view where the user acts on it |
+
+A message that is quiet on the screen is still written to the recording and to the files.
+The words "rescan" and "Scan Again" are on a first view only for "must act" and for a serious
+finding of the scan check.
 
 | State | Meaning | What the screen should do |
 |---|---|---|

@@ -32,14 +32,19 @@ struct ProjectsListView: View {
         }
         .accessibilityIdentifier("projects.list")
         .safeAreaInset(edge: .top) {
-            if let storageWarning = environment.storageWarning {
-                Text(storageWarning)
-                    .font(.footnote)
-                    .foregroundStyle(.white)
-                    .padding(10)
-                    .frame(maxWidth: .infinity)
-                    .background(Color.red)
-                    .accessibilityIdentifier("projects.storageWarning")
+            VStack(spacing: 0) {
+                if let storageWarning = environment.storageWarning {
+                    Text(storageWarning)
+                        .font(.footnote)
+                        .foregroundStyle(.white)
+                        .padding(10)
+                        .frame(maxWidth: .infinity)
+                        .background(Color.red)
+                        .accessibilityIdentifier("projects.storageWarning")
+                }
+                if let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
+                    NoScannerNoticeView(notice: notice)
+                }
             }
         }
         .overlay {

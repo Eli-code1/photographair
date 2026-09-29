@@ -65,6 +65,10 @@ final class AnnotateModel {
         /// The way the air blows, framed by the pose the vent will be saved with.
         var direction: VentDirectionForm
         var notes = ""
+        /// Task 36: the candidate the app saw here, found after placing. Nil when it saw none near.
+        var seen: HVACSeenCandidate?
+        /// True once the user took that candidate's picture and size.
+        private(set) var usesSeen = false
 
         init(type: HVACType, placement: ManualHVACPlacement, trackingQuality: TrackingQuality) {
             self.type = type
@@ -79,7 +83,10 @@ final class AnnotateModel {
         /// The outline turns the vent to its edges like the corner rectangle does.
         mutating func setOutline(_ outline: VentOutline?) {
             self.outline = outline
-            if outline != nil { rectangle = nil }
+            if outline != nil {
+                rectangle = nil
+                usesSeen = false
+            }
             direction = direction.reframed(transform: savedTransform, normal: placement.surfaceNormal)
         }
 
@@ -100,7 +107,18 @@ final class AnnotateModel {
         mutating func setRectangle(_ rectangle: VentRectangle?) {
             self.rectangle = rectangle
             if rectangle != nil { outline = nil }
+            // A size measured by hand replaces the app's.
+            usesSeen = false
             direction = direction.reframed(transform: savedTransform, normal: placement.surfaceNormal)
+        }
+
+        /// Task 36: the vent keeps its place and takes the size, turn, and picture of what the app saw.
+        mutating func useSeen() {
+            guard let seen, let rectangle = HVACSeenCandidateFinder.rectangle(
+                of: seen.candidate, at: placement.transform.position, surfaceNormal: placement.surfaceNormal
+            ) else { return }
+            setRectangle(rectangle)
+            usesSeen = true
         }
     }
 
@@ -647,6 +665,7 @@ final class AnnotateModel {
             }
             reaimingSheet = nil
             pendingHVAC = vent
+            // Task 36's lookup of what the app saw here comes first, then the outline search (task 37).
             beginOutlineSearch(at: hit)
         case .measuringVentSize(var corners):
             // Every corner must be in the same verified frame as the vent's center.

@@ -142,15 +142,21 @@ final class FloorJudgementTests: XCTestCase {
         XCTAssertFalse(result.floorWasJudged)
     }
 
+    /// Changed with task 39. The floor of a position check is compared with where the check
+    /// of the scan found it. So the test has a scan now, and the reason says that the floor
+    /// has moved since. Without a scan to compare with, the floor says nothing
+    /// (`PositionCheckFloorTests`).
     func testThePositionCheckFailsWhenTheFrameSankBy46Centimeters() {
         let model = classroom()
-        let rule = ScanAlignmentRule.forThePositionCheck(after: nil)
+        let scan = ScanAlignmentCheck.evaluate(samples: walls(model) + level(60, at: 0, model), geometry: model)
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
         let sunk = (walls(model) + level(60, at: 0, model)).map {
             ScanAlignmentSample(position: $0.position + SIMD3(0, -0.46, 0), normal: $0.normal, source: .depth, viewpoint: viewpoint)
         }
         let result = ScanAlignmentCheck.evaluate(samples: sunk, geometry: model, rule: rule)
         XCTAssertEqual(result.verdict, .suspect)
-        XCTAssertEqual(result.reason, .floorHeightDoesNotMatch)
+        XCTAssertEqual(result.reason, .floorHeightChanged)
+        XCTAssertFalse(result.passes)
     }
 
     func testThePositionCheckFailsWhenTheFrameRoseBy46Centimeters() {
@@ -158,13 +164,15 @@ final class FloorJudgementTests: XCTestCase {
         // In a position check the user is asked to point at the floor, so the lowest level
         // is taken for it, as before.
         let model = classroom()
-        let rule = ScanAlignmentRule.forThePositionCheck(after: nil)
+        let scan = ScanAlignmentCheck.evaluate(samples: walls(model) + level(60, at: 0, model), geometry: model)
+        let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
         let risen = (walls(model) + level(60, at: 0, model)).map {
             ScanAlignmentSample(position: $0.position + SIMD3(0, 0.46, 0), normal: $0.normal, source: .depth, viewpoint: viewpoint)
         }
         let result = ScanAlignmentCheck.evaluate(samples: risen, geometry: model, rule: rule)
         XCTAssertEqual(result.verdict, .suspect)
-        XCTAssertEqual(result.reason, .floorHeightDoesNotMatch)
+        XCTAssertEqual(result.reason, .floorHeightChanged)
+        XCTAssertFalse(result.passes)
     }
 
     // MARK: - One count for the capture screen and the check

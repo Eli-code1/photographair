@@ -102,7 +102,8 @@ private struct SystemStatusRowView: View {
         case .ok:
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         case .warning:
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            // Nothing that must be acted on now (`SystemStatusRow.messageKind`): no warning sign.
+            Image(systemName: "info.circle").foregroundStyle(.secondary)
         case .critical:
             Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
         }

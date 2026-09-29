@@ -47,8 +47,6 @@ private struct ReviewHVACPlacementForm: View {
     let model: RoomReviewModel
     @State private var direction: VentDirectionForm
     @State private var notes = ""
-    @State private var seen: HVACCandidate?
-    @State private var usesSeenSize = true
     @State private var size: VentSizeForm
     private let landmarks: [VentDialLandmark]
     private let position: SIMD3<Float>
@@ -65,9 +63,9 @@ private struct ReviewHVACPlacementForm: View {
         landmarks = VentDialLandmarks.landmarks(ventPosition: transform.position, frame: form.frame, geometry: model.geometry)
     }
 
-    /// The size of what the app saw here first, otherwise the common sizes and the sliders.
+    /// A size set with the sliders or a common size. What the app saw (task 36) is taken in
+    /// `saveNewHVAC` instead when the person chose it.
     private var sizeToSave: (width: Double, height: Double, source: VentSizeSource)? {
-        if let seen, usesSeenSize { return (Double(seen.widthMeters), Double(seen.heightMeters), .measuredByApp) }
         guard size.isKnown else { return nil }
         return (LengthSliderScale.meters(fromCentimeters: size.centimeters(.width)), LengthSliderScale.meters(fromCentimeters: size.centimeters(.height)), .userEntered)
     }
@@ -77,17 +75,31 @@ private struct ReviewHVACPlacementForm: View {
         return .unknown
     }
 
+    /// The vent is saved turned as the app measured it, so the dial is turned with it.
+    private func useSeenCandidate() {
+        guard let placement = model.placementSession?.placement, let candidate = model.seenCandidate?.candidate,
+              let rectangle = HVACSeenCandidateFinder.rectangle(of: candidate, at: placement.position, surfaceNormal: placement.normal) else { return }
+        model.usesSeenCandidate = true
+        direction = direction.reframed(transform: rectangle.transform, normal: placement.normal)
+    }
+
     var body: some View {
         ReviewPlacementFormShell(model: model, title: "Place HVAC Feature", saveIdentifier: "review.place.hvac.save", canSave: true) {
             HVACPlacementFieldsSection(type: type, direction: $direction, landmarks: landmarks, notes: $notes, identifierPrefix: "review.place.hvac")
+            if let seen = model.seenCandidate {
+                HVACSeenCandidateSection(
+                    seen: seen, isUsed: model.usesSeenCandidate, identifierPrefix: "review.place.hvac",
+                    onUse: useSeenCandidate, onDecline: { model.seenCandidate = nil }
+                )
+            }
             Section {
-                if let seen, usesSeenSize {
-                    LabeledContent("Size", value: VentOutlineTexts.size(widthMeters: Double(seen.widthMeters), heightMeters: Double(seen.heightMeters)))
-                        .accessibilityIdentifier("review.place.hvac.seenSize")
-                    Label("Measured by the app when it saw this vent.", systemImage: "ruler")
+                if model.usesSeenCandidate, let candidate = model.seenCandidate?.candidate {
+                    LabeledContent("Width", value: LocalizedNumberParser.formatMeters(Double(candidate.widthMeters)))
+                    LabeledContent("Height", value: LocalizedNumberParser.formatMeters(Double(candidate.heightMeters)))
+                    Text("Measured by the app when it saw this vent. You can correct the values later in Edit.")
                         .foregroundStyle(.secondary)
-                    Button(VentOutlineTexts.setSizeMyselfTitle) { usesSeenSize = false }
                 } else {
+                    // Task 37: without what the app saw, the common sizes and the sliders.
                     VentSizeFields(size: $size, identifierPrefix: "review.place.hvac")
                 }
             } header: {
@@ -96,7 +108,6 @@ private struct ReviewHVACPlacementForm: View {
         } save: {
             await model.saveNewHVAC(direction: direction.storedValues, notes: notes, size: sizeToSave)
         }
-        .task { seen = await model.candidateNear(position) }
     }
 }
 

@@ -181,7 +181,11 @@ extension RoomReviewModel {
         guard let session = placementSession, session.placement != nil else { return }
         switch session.goal {
         case .sampler: placementForm = .sampler
-        case .hvac: placementForm = .hvac
+        case .hvac:
+            seenCandidate = nil
+            usesSeenCandidate = false
+            placementForm = .hvac
+            if let position = session.placement?.position { await lookUpSeenCandidate(at: position) }
         case .referencePoint: placementForm = .referencePoint
         case .moveSampler(let id): await saveMove { try await self.moveSampler(id: id, to: $0) }
         case .moveHVAC(let id): await saveMove { try await self.moveHVAC(id: id, to: $0) }
@@ -209,29 +213,20 @@ extension RoomReviewModel {
         }
     }
 
-    /// A candidate the app saw within 0.5 m of a vent placed on the room model (task 37). MERGE
-    /// (task 36): replace the body with task 36's function that finds the candidate near a vent
-    /// placed by hand.
-    func candidateNear(_ position: SIMD3<Float>) async -> HVACCandidate? {
-        guard let url = await store.artifactURL(.hvacCandidates, projectID: projectID, roomID: roomID),
-              let data = try? Data(contentsOf: url),
-              let document = try? HVACCandidatesDocument.decode(from: data), document.roomID == roomID else { return nil }
-        return document.candidates
-            .filter { simd_distance($0.center.simd, position) <= 0.5 }
-            .min { simd_distance($0.center.simd, position) < simd_distance($1.center.simd, position) }
-    }
-
-    /// `size`: from a candidate the app saw (measured by the app), from the sliders or a common
-    /// size (set by the user), or none.
+    /// `size`: from the sliders or a common size (set by the user, task 37), used when the vent does
+    /// not take what the app saw there (task 36, measured by the app).
     func saveNewHVAC(direction: VentDirectionStoredValues, notes: String, size: (width: Double, height: Double, source: VentSizeSource)? = nil) async -> Bool {
         guard case .hvac(let type) = placementSession?.goal else { return false }
+        let seen = usesSeenCandidate ? seenCandidate : nil
         let saved = await saveNew(affectsAirflow: true) { placement, transform in
+            // Task 36: with what the app saw, the vent keeps its place and takes that size and turn.
+            let rectangle = seen.flatMap { HVACSeenCandidateFinder.rectangle(of: $0.candidate, at: placement.position, surfaceNormal: placement.normal) }
             let hvac = try await self.editor.addManualHVAC(
                 type: type,
-                transform: transform,
+                transform: rectangle?.transform ?? transform,
                 surfaceNormal: placement.normal,
-                widthMeters: size?.width,
-                heightMeters: size?.height,
+                widthMeters: rectangle?.widthMeters ?? size?.width,
+                heightMeters: rectangle?.heightMeters ?? size?.height,
                 trackingQuality: Self.roomModelTrackingQuality,
                 now: Date(),
                 dischargePattern: direction.forType(type).dischargePattern,
@@ -239,12 +234,29 @@ extension RoomReviewModel {
                 blowsBothWays: direction.forType(type).blowsBothWays,
                 notes: notes,
                 placementMethod: .roomModelTap,
-                sizeSource: size?.source
+                referencePhoto: rectangle == nil ? nil : seen?.referencePhoto,
+                sizeSource: rectangle != nil ? .measuredByApp : size?.source
             )
             return .hvac(hvac.id)
         }
-        if saved, case .hvac(let id)? = selection { await onVentAddedByHand?(id) }
+        if saved, let seen {
+            await answerRecorder?.recordUsedSeenCandidate(seen.candidate, type: type, projectID: projectID, roomID: roomID)
+        } else if saved, case .hvac(let id)? = selection {
+            await onVentAddedByHand?(id)
+        }
+        if saved {
+            seenCandidate = nil
+            usesSeenCandidate = false
+        }
         return saved
+    }
+
+    /// Task 36: what the app saw where the vent is being placed, for the form's offer.
+    private func lookUpSeenCandidate(at position: SIMD3<Float>) async {
+        guard let answerRecorder else { return }
+        let seen = await answerRecorder.seenCandidate(near: position, projectID: projectID, roomID: roomID)
+        guard placementForm == .hvac, placementSession?.placement?.position == position else { return }
+        seenCandidate = seen
     }
 
     func saveNewReferencePoint(label: String) async -> Bool {

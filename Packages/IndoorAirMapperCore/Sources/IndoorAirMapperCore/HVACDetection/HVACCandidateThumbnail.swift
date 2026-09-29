@@ -54,6 +54,9 @@ public struct HVACCandidateThumbnailInfo: Codable, Equatable, Sendable {
     public var pixelHeight: Int
     /// Of the observation the thumbnail came from. A later observation replaces it only when higher.
     public var visionConfidence: Float
+    /// Task 40: the facts of this picture (`HVACThumbnailFacts`). Nil in files written before.
+    public var colorfulness: Double?
+    public var hasFrame: Bool?
 
     public init(candidateID: UUID, corners: [HVACThumbnailPoint], orientation: HVACThumbnailOrientation, pixelWidth: Int, pixelHeight: Int, visionConfidence: Float) {
         self.candidateID = candidateID

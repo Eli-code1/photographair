@@ -54,6 +54,7 @@ struct RoomReviewView: View {
             let recorder = HVACAnswerRecorder(environment: environment)
             let projectID = projectID, roomID = roomID
             reviewModel.onVentAddedByHand = { await recorder.recordAddedByHand(.id($0), projectID: projectID, roomID: roomID) }
+            reviewModel.answerRecorder = recorder
             model = reviewModel
             await reviewModel.load()
         }
@@ -183,7 +184,8 @@ private struct ReviewSceneOverlay: View {
             }
             // Shown over the model, so it is visible on every segment, and only while airflow is on.
             if model.airflowStatus == .failed {
-                Label(ReviewAirflowText.failureNote, systemImage: "exclamationmark.triangle")
+                // For information: everything else in the review works. No sign (task 39).
+                Text(ReviewAirflowText.failureNote)
                     .font(.callout)
                     .padding(10)
                     .frame(maxWidth: 340, alignment: .leading)

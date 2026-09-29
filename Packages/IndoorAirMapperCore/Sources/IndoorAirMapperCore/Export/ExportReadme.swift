@@ -160,6 +160,8 @@ enum ExportReadme {
                                       model may be turned or shifted against the positions.
                                       insufficientData: too few walls were seen, or the check could
                                       not run, so nothing can be said.
+              result.findingKind      small: the walls agree, the scan can be used as it is, also
+                                      with a verdict "suspect". serious: do not trust it.
               notChecked              Present when the check did not run, with the reason.
               userOverride            true when the verdict was suspect and the user chose to go on.
               acknowledgedUnchecked   true when the check could not be made and the user chose to
@@ -181,6 +183,8 @@ enum ExportReadme {
                                               means it was judged by an older rule and cannot be
                                               judged by this one. Trust this field, not the first.
               alignmentCurrentRuleVersion     the version of the rule that gave that verdict.
+              alignmentFindingKind            small, serious, or null when the check found nothing.
+                                              With "small" the room can be used as it is.
 
             A suspect verdict with user override means positions in that room may not line up with
             the room model. The positions are still correct relative to each other. Distances

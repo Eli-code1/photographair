@@ -30,7 +30,7 @@ final class CalmFirstViewTests: XCTestCase {
         let twoFailed = oneFailed + [ExportCheck(name: "Room 3 model", passed: false)]
         XCTAssertEqual(ExportChecklistSummary.headline(for: twoFailed), "2 checks failed")
         let warning = passed + [ExportCheck(name: ExportCheckNames.warnings.sorted().first ?? "", passed: true)]
-        XCTAssertEqual(ExportChecklistSummary.headline(for: warning), "All checks passed, 1 warning")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: warning), "All checks passed, 1 note")
         XCTAssertFalse(ExportChecklistSummary.opensByItself(warning))
     }
 

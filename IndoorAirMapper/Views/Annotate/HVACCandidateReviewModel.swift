@@ -103,7 +103,9 @@ final class HVACCandidateReviewModel {
             openings = await RoomOpeningsLoader.load(store: store, projectID: projectID, roomID: roomID, geometry: geometry, annotations: annotations)
             scorer = HVACCandidateScorer(answers: await answers.loadModel())
             roomScanCompletedAt = (try? await store.loadRoom(projectID: projectID, roomID: roomID))?.scanCompletedAt
-            list = buildList(candidates)
+            // Task 40: the facts of each candidate's picture count in its score.
+            let sources = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)
+            list = buildList(HVACCandidate.addingThumbnailFacts(to: candidates, from: sources.values.map(\.info)))
             revision += 1
             await loadPictures()
             // A room without scan-alignment.json never allows placing (docs/AR-SESSION-RULES.md
@@ -249,7 +251,7 @@ final class HVACCandidateReviewModel {
 
     private func buildList(_ candidates: [HVACCandidate]) -> HVACCandidateList {
         HVACCandidateListBuilder.build(
-            candidates: candidates, context: spatialContext, annotations: annotations, numbering: &numbering,
+            candidates: candidates, context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
             roomScanCompletedAt: roomScanCompletedAt, scorer: scorer
         )
     }

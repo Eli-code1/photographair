@@ -22,7 +22,8 @@ struct HVACAnswersView: View {
                     Text(HVACAnswerText.forgottenSince(countsFrom)).foregroundStyle(.secondary)
                 }
                 if loadFailed {
-                    Text(HVACAnswerText.recordFailed).foregroundStyle(.red)
+                    // For information: the project is saved and nothing is to be done (task 39).
+                    Text(HVACAnswerText.recordFailed).foregroundStyle(.secondary)
                 }
             }
             Section(HVACAnswerText.answersSection) {
