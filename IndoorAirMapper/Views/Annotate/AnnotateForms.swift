@@ -104,7 +104,6 @@ struct HVACPlacementForm: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        .accessibilityIdentifier("annotate.hvac.details")
                     }
                     PlacementQualitySection(trackingQuality: pending.trackingQuality)
                 }
