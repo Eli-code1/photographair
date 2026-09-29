@@ -92,6 +92,13 @@ public enum HVACDetectionConstants {
     /// And is of one brightness all around.
     public static let frameMaximumBrightnessSpread: Double = 0.1
     public static let thumbnailFactSamplesPerSide = 20
+    /// Task 40, THE CONTROLLER'S CHOICE from common practice, not measured: grilles sit high or low
+    /// in a wall. A candidate in a wall more than 0.5 m above the floor and more than 0.5 m under
+    /// the ceiling loses 10 points, unless its grille score is 0.5 or more. It is not removed:
+    /// vents at that height exist, and the answers of task 33 can outweigh it.
+    public static let wallMiddleMarginMeters: Float = 0.5
+    public static let wallMiddlePoints = 10
+    public static let wallMiddleExemptGrilleScore: Double = 0.5
     public static let staleCandidateSeconds: TimeInterval = 10
     public static let rejectedSuppressionRadiusMeters: Float = 0.35
     public static let frameIntervalSeconds: TimeInterval = 0.5

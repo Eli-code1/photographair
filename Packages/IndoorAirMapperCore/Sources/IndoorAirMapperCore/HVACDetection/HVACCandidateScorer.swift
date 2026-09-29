@@ -148,6 +148,12 @@ public struct HVACCandidateScorer: Sendable {
         if isWallLike && isHighWall {
             components["highWallLocation"] = 15
         }
+        // Task 40: grilles sit high or low in a wall (the controller's choice, see the constant).
+        let margin = HVACDetectionConstants.wallMiddleMarginMeters
+        if isWallLike, heightAboveFloor > margin, ceilingY - centerY > margin,
+           (candidate.meanGrilleScore ?? 0) < HVACDetectionConstants.wallMiddleExemptGrilleScore {
+            components["middleOfWall"] = -HVACDetectionConstants.wallMiddlePoints
+        }
         if facesUp && isNearFloor {
             components["onFloor"] = Self.isFloorRegister(candidate) ? 0 : -40
             surfaceContext = .floor
