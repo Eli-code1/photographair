@@ -70,6 +70,8 @@ struct ArchiveChecks {
     private var roomsWithoutAlignment: [String] = []
     private var roomsWithOverride: [String] = []
     private var roomsThatFailTodaysCheck: [String] = []
+    /// Rooms whose check found small things only, with what it found.
+    private var roomsWithScanNotes: [(room: String, findings: [ScanFinding])] = []
     private var roomsCheckedByOlderRule: [String] = []
 
     init(reader: ZipArchiveReader, root: String) {
@@ -158,7 +160,15 @@ struct ArchiveChecks {
         }
         let document = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data)
         record("\(path) parses", document != nil, "\(path) failed validation.")
-        if let document, document.result.verdict == .suspect, document.userOverride {
+        // By the check of today. A room that was called suspect for one wall or for its
+        // floor, with walls that pass, can be used as it is: nothing failed there that the user
+        // went on in spite of, whatever the file of that day says.
+        let findings = document.map { ScanFindings.today(of: $0.result, notChecked: $0.notChecked) } ?? []
+        let isSmall = ScanFindings.kind(of: findings) == .small
+        if isSmall {
+            roomsWithScanNotes.append((roomName, findings))
+        }
+        if let document, document.result.verdict == .suspect, document.userOverride, !isSmall {
             roomsWithOverride.append(roomName)
         }
         if let document, document.result.verdict == .aligned {
@@ -176,27 +186,23 @@ struct ArchiveChecks {
     /// Informational and passing, one check for all rooms of a kind, each room on its own line.
     mutating func addAlignmentWarnings() {
         if !roomsWithoutAlignment.isEmpty {
-            let lines = roomsWithoutAlignment.map {
-                "Room \($0): the scan has no record of whether its positions line up with the room model."
-            }
+            let lines = roomsWithoutAlignment.map(ExportCheckNames.alignmentNotRecordedLine(room:))
             results.append(ExportCheck(name: ExportCheckNames.alignmentNotRecorded, passed: true, detail: lines.joined(separator: "\n")))
         }
+        if !roomsWithScanNotes.isEmpty {
+            let lines = roomsWithScanNotes.map { ExportCheckNames.scanNotesLine(room: $0.room, findings: $0.findings) }
+            results.append(ExportCheck(name: ExportCheckNames.scanNotes, passed: true, detail: lines.joined(separator: "\n")))
+        }
         if !roomsWithOverride.isEmpty {
-            let lines = roomsWithOverride.map {
-                "Room \($0): the room model may not line up with the positions, and the user continued anyway."
-            }
+            let lines = roomsWithOverride.map(ExportCheckNames.alignmentOverriddenLine(room:))
             results.append(ExportCheck(name: ExportCheckNames.alignmentOverridden, passed: true, detail: lines.joined(separator: "\n")))
         }
         if !roomsThatFailTodaysCheck.isEmpty {
-            let lines = roomsThatFailTodaysCheck.map {
-                "Room \($0): the scan was called fine when it was made. By the check of today the room model may not line up with the positions."
-            }
+            let lines = roomsThatFailTodaysCheck.map(ExportCheckNames.alignmentFailsTodaysCheckLine(room:))
             results.append(ExportCheck(name: ExportCheckNames.alignmentFailsTodaysCheck, passed: true, detail: lines.joined(separator: "\n")))
         }
         if !roomsCheckedByOlderRule.isEmpty {
-            let lines = roomsCheckedByOlderRule.map {
-                "Room \($0): the scan was checked with an older version of the app. The check of today cannot say whether its positions line up with the room model."
-            }
+            let lines = roomsCheckedByOlderRule.map(ExportCheckNames.alignmentCheckedByOlderRuleLine(room:))
             results.append(ExportCheck(name: ExportCheckNames.alignmentCheckedByOlderRule, passed: true, detail: lines.joined(separator: "\n")))
         }
     }
