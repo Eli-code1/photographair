@@ -18,6 +18,9 @@ struct HVACPipelineStats: Equatable {
     var detectionMilliseconds = RunningSummary()
     var raycastMilliseconds = RunningSummary()
     var thumbnailMilliseconds = RunningSummary()
+    /// Task 41: per picture, once when it is saved or replaced.
+    var classifyMilliseconds = RunningSummary()
+    var featurePrintMilliseconds = RunningSummary()
     /// Distance between a raycast through the rectangle's image center and the center computed from
     /// the four corner hits. Recorded only while `recordsCenterCheck` is on (device self test).
     var centerCheckMeters = RunningSummary()

@@ -5,8 +5,10 @@
 // no frame is kept (memory stays flat), rectangles are projected with four raycasts, observations
 // reach the tracker, and stable candidates are published and saved.
 
+import CoreGraphics
 import Darwin
 import Foundation
+import ImageIO
 import IndoorAirMapperCore
 import os
 
@@ -75,6 +77,44 @@ extension DeviceSelfTest {
         await pipeline.saveTask?.value
         await reportSavedCandidates(projectID: project.id, roomID: roomID, expected: stable)
         emit("hvac saves succeeded=\(pipeline.stats.savesSucceeded) failed=\(pipeline.stats.savesFailed)")
+        // Task 41: the look of the scan's pictures, per picture, made once when it was saved or replaced.
+        emit("hvac look pictures=\(pipeline.stats.classifyMilliseconds.count) "
+            + "classifyMs mean=\(Self.format(pipeline.stats.classifyMilliseconds.mean)) max=\(Self.format(pipeline.stats.classifyMilliseconds.maximum)) "
+            + "featurePrintMs mean=\(Self.format(pipeline.stats.featurePrintMilliseconds.mean)) max=\(Self.format(pipeline.stats.featurePrintMilliseconds.maximum))")
+        await emitLookProbe()
+    }
+
+    /// Task 41: the cost of both Vision requests on a drawn picture of stripes, so there is a number
+    /// even when nothing was in view. The pictures of the scan are counted after the save above.
+    private func emitLookProbe() async {
+        let width = 480, height = 360
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        context.setFillColor(CGColor(gray: 0.85, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setFillColor(CGColor(gray: 0.2, alpha: 1))
+        for row in stride(from: 90, to: 270, by: 12) {
+            context.fill(CGRect(x: 120, y: row, width: 240, height: 5))
+        }
+        let data = NSMutableData()
+        guard let image = context.makeImage(),
+              let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return }
+        let jpeg = data as Data
+        // Off the main thread, as in the app.
+        let results = await Task.detached(priority: .utility) {
+            (0..<5).compactMap { _ in HVACPictureLookAnalyzer.analyze(jpeg: jpeg) }
+        }.value
+        let classify = results.map(\.classifyMilliseconds)
+        let print = results.map(\.featurePrintMilliseconds)
+        let count = results.last?.look.featurePrint?.count ?? 0
+        let revision = results.last?.look.featurePrint?.revision ?? 0
+        func mean(_ values: [Double]) -> Double? { values.isEmpty ? nil : values.reduce(0, +) / Double(values.count) }
+        emit("hvac lookProbe runs=\(classify.count) classifyMs mean=\(Self.format(mean(classify))) max=\(Self.format(classify.max())) "
+            + "featurePrintMs mean=\(Self.format(mean(print))) max=\(Self.format(print.max())) printCount=\(count) printRevision=\(revision) "
+            + "firstRunIncluded=true")
     }
 
     private func reportSavedCandidates(projectID: UUID, roomID: UUID, expected: [HVACCandidate]) async {

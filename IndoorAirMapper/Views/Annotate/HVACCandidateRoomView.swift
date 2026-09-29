@@ -204,6 +204,10 @@ struct HVACCandidateRoomView: View {
                     ForEach(row.reasons, id: \.self) { reason in
                         Text(reason).font(.footnote).foregroundStyle(.secondary)
                     }
+                    // Task 41: what the picture looks like, information (task 39): a plain line.
+                    ForEach(row.lookTexts, id: \.self) { line in
+                        Text(line).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 if row.rejectedBefore != nil {
