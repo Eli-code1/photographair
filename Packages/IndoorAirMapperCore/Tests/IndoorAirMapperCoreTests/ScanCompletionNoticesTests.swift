@@ -52,9 +52,11 @@ final class ScanCompletionNoticesTests: XCTestCase {
         let shown = notices(result(.aligned, cluttered: [246]))
         XCTAssertNil(shown.headline, "nothing on the first view")
         XCTAssertEqual(shown.more, [ScanCompletionNotice(text: ScanRules.clutteredWallNote, kind: .note)])
+        // Changed with task 39: the line says what it means for the user, and does not name
+        // scanning again, which nothing asks for.
         XCTAssertEqual(
             ScanRules.clutteredWallNote,
-            "No need to scan again. Many things stand in front of one wall, so the app checked the scan with the other walls."
+            "One wall was hard to see, because things stand in front of it. It does not change the result."
         )
     }
 
@@ -68,7 +70,7 @@ final class ScanCompletionNoticesTests: XCTestCase {
         XCTAssertEqual(shown.more, [ScanCompletionNotice(text: ScanRules.floorNotJudgedNote, kind: .note)])
         XCTAssertEqual(
             ScanRules.floorNotJudgedNote,
-            "No need to scan again. The floor was hardly seen, so the app checked the scan with the walls only."
+            "The floor was hardly seen. Heights above the floor come from the room model."
         )
     }
 
@@ -110,8 +112,16 @@ final class ScanCompletionNoticesTests: XCTestCase {
         )
     }
 
-    func testNotesAreOnlyForAScanThatPassed() {
-        XCTAssertEqual(notices(result(.suspect, reason: .wallsDoNotMatch, floorWasJudged: false, cluttered: [246])).more, [])
+    /// Changed with task 39. Before, a scan that was called suspect had no notes whatever
+    /// its numbers were. Now the numbers decide: walls that do not pass have no notes, and a
+    /// scan that was called suspect for one wall with walls that pass today has small
+    /// findings only (`ScanFindingsTests`).
+    func testNotesAreOnlyForAScanWhoseWallsPass() {
+        var failed = result(.suspect, reason: .wallsDoNotMatch, floorWasJudged: false, cluttered: [246])
+        failed.agreeingCount = 100
+        let shown = notices(failed)
+        XCTAssertEqual(shown.headline?.kind, .alignment)
+        XCTAssertEqual(shown.more, [])
     }
 
     // MARK: - The texts
@@ -229,9 +239,13 @@ final class ScanCompletionNoticesTests: XCTestCase {
             ScanRules.scanAgainNote(canCheckPosition: false),
             ScanRules.emptyScanWarning,
             ScanRules.modelFileWarning,
-            ScanRules.clutteredWallNote,
-            ScanRules.floorNotJudgedNote,
         ]
+    }
+
+    /// The lines for small findings. Nothing is to be done about them, so they say what the
+    /// finding means for the user (task 39).
+    private var notes: [String] {
+        ScanFinding.allCases.compactMap(ScanRules.note(for:))
     }
 
     func testEveryTextSaysFirstWhatToDo() {
@@ -246,7 +260,8 @@ final class ScanCompletionNoticesTests: XCTestCase {
 
     func testNoTextUsesAWordThatOnlyTheAppUnderstands() {
         let banned = ["tracking", "frame", "coordinate", "relocaliz", "session", "align", "verdict", "sample", "\u{2014}", "\u{2013}"]
-        for text in everyText {
+        XCTAssertEqual(notes.count, 5)
+        for text in everyText + notes {
             for word in banned {
                 XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)")
             }

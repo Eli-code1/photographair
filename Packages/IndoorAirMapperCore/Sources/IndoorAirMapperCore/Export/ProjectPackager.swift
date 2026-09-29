@@ -144,7 +144,8 @@ struct ProjectPackager: Sendable {
             // What leaves the app says both: what the scan was called, and what its numbers
             // are worth by the rule of today.
             alignmentVerdictByCurrentRule: alignment.map { ScanAlignmentCheck.verdictToday(of: $0.result) },
-            alignmentRuleVersion: alignment?.result.ruleVersion
+            alignmentRuleVersion: alignment?.result.ruleVersion,
+            alignmentFindingKind: alignment.flatMap { ScanFindings.kindToday(of: $0.result, notChecked: $0.notChecked) }
         )
         let expectation = ExportExpectedRoom(
             folderName: folderName,

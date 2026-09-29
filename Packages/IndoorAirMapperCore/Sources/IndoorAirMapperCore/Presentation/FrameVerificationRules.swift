@@ -41,8 +41,10 @@ public enum FrameVerificationRules {
         case failed
     }
 
+    /// A check that ends with small findings only passes (`ScanFindings`): the walls hold the
+    /// positions in place, and they agree.
     public static func step(result: ScanAlignmentResult, elapsedSeconds: TimeInterval) -> Step {
-        if result.verdict == .aligned, elapsedSeconds >= minimumSeconds {
+        if result.passes, elapsedSeconds >= minimumSeconds {
             return .passed
         }
         return elapsedSeconds >= timeLimitSeconds ? .failed : .keepSampling
@@ -205,7 +207,7 @@ public struct FrameVerificationAttempt: Sendable {
     /// said so for a while, or the time of the attempt is up. While too little was seen,
     /// looking around more is what helps. Never while the feature is switched off.
     public func shouldTryCorrection(for result: ScanAlignmentResult, at time: TimeInterval, isEnabled: Bool) -> Bool {
-        guard isEnabled, corrections < FrameVerificationRules.maximumCorrectionsPerAttempt, result.verdict != .aligned else {
+        guard isEnabled, corrections < FrameVerificationRules.maximumCorrectionsPerAttempt, !result.passes else {
             return false
         }
         let elapsed = time - startedAt

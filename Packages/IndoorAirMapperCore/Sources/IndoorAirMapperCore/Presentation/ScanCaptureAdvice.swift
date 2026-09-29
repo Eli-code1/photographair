@@ -311,13 +311,39 @@ public extension ScanRules {
     static let modelFileWarning = "You can go on. The room scan is saved and can be reviewed and annotated.\n\n"
         + "The 3D model file (room.usdz) could not be created. To get it, scan the room again later."
 
-    /// Under "More" for a scan that passed with a wall direction that was excused as cluttered.
-    static let clutteredWallNote = "No need to scan again. "
-        + "Many things stand in front of one wall, so the app checked the scan with the other walls."
+    /// What is offered under "More": scanning again, for a scan with small findings. It is
+    /// not on the first view, because nothing about the scan asks for it.
+    static func completionActionsUnderMore(frameIsVerified: Bool, findingKind: ScanFindingKind?) -> [ScanCompletionAction] {
+        frameIsVerified && findingKind == .small ? [.scanAgain] : []
+    }
 
-    /// Under "More" for a scan that passed by its walls while the floor was not judged.
-    static let floorNotJudgedNote = "No need to scan again. "
-        + "The floor was hardly seen, so the app checked the scan with the walls only."
+    // The lines under "More" for small findings. Each says what it means for the user.
+    // Nothing is to be done, so none of them asks for anything.
+
+    static let clutteredWallNote = "One wall was hard to see, because things stand in front of it. It does not change the result."
+
+    static let wallHardlySeenNote = "One wall was hardly seen. It does not change the result."
+
+    static let floorHeightNote = "The app could not read the height of the floor well. "
+        + "Heights above the floor come from the room model."
+
+    static let floorNotJudgedNote = "The floor was hardly seen. Heights above the floor come from the room model."
+
+    static let noFloorInModelNote = "The room model has no floor. Heights above the floor cannot be given for this room."
+
+    /// The line under "More" for a small finding, nil for a serious one. No default: a new
+    /// finding without an answer does not compile.
+    static func note(for finding: ScanFinding) -> String? {
+        switch finding {
+        case .clutteredWall: return clutteredWallNote
+        case .wallHardlySeen: return wallHardlySeenNote
+        case .floorHeightDoesNotMatch: return floorHeightNote
+        case .floorNotJudged: return floorNotJudgedNote
+        case .noFloorInModel: return noFloorInModelNote
+        case .wallsDoNotMatch, .wallsNotChecked, .wallsOnOneSideOnly, .noDepthData, .placeLostAtTheEnd, .simulatedCapture:
+            return nil
+        }
+    }
 
     /// What the check of a scan has to say on the completion screen, nil for a scan that passed.
     static func completionAlignmentMessage(
@@ -340,13 +366,21 @@ public extension ScanRules {
 
     /// While the position of the iPad is not confirmed, checking it is the first offer and
     /// scanning again the last: the scan itself is saved and may be fine.
+    ///
+    /// A scan with small findings only has the buttons of a scan that is fine: going on is
+    /// the main button, and nothing is asked. "Scan Again" is under "More" then
+    /// (`completionActionsUnderMore`).
     static func completionActions(
         verdict: ScanAlignmentVerdict?,
         frameIsVerified: Bool,
-        canCheckPosition: Bool
+        canCheckPosition: Bool,
+        findingKind: ScanFindingKind? = nil
     ) -> [ScanCompletionAction] {
         guard frameIsVerified else {
             return (canCheckPosition ? [.checkPosition] : []) + [.done, .scanAgain]
+        }
+        if findingKind == .small {
+            return [.continueToAnnotation, .done]
         }
         switch verdict {
         case .aligned:
@@ -384,6 +418,44 @@ public struct ScanCompletionNotice: Equatable, Sendable {
     }
 }
 
+/// The scan completion screen: what it says and what it offers.
+public struct ScanCompletionScreen: Equatable, Sendable {
+    public var notices: ScanCompletionNotices
+    /// The buttons of the first view, the first is the main one.
+    public var actions: [ScanCompletionAction]
+    /// The buttons under "More".
+    public var actionsUnderMore: [ScanCompletionAction]
+    /// How much what the check found weighs today, nil when it found nothing.
+    public var findingKind: ScanFindingKind?
+
+    /// True when there is something under "More".
+    public var hasMore: Bool { !notices.more.isEmpty || !actionsUnderMore.isEmpty }
+
+    public static func of(
+        choiceError: String?,
+        verdict: ScanAlignmentVerdict?,
+        notChecked: ScanAlignmentNotCheckedReason?,
+        result: ScanAlignmentResult?,
+        positionIsConfirmed: Bool,
+        canCheckPosition: Bool,
+        warnings: [String]
+    ) -> ScanCompletionScreen {
+        // Without a verdict the result could not be saved. Nothing is small then.
+        let kind = verdict == nil ? nil : result.flatMap { ScanFindings.kindToday(of: $0, notChecked: notChecked) }
+        return ScanCompletionScreen(
+            notices: ScanCompletionNotices.of(
+                choiceError: choiceError, verdict: verdict, notChecked: notChecked, result: result,
+                positionIsConfirmed: positionIsConfirmed, warnings: warnings
+            ),
+            actions: ScanRules.completionActions(
+                verdict: verdict, frameIsVerified: positionIsConfirmed, canCheckPosition: canCheckPosition, findingKind: kind
+            ),
+            actionsUnderMore: ScanRules.completionActionsUnderMore(frameIsVerified: positionIsConfirmed, findingKind: kind),
+            findingKind: kind
+        )
+    }
+}
+
 /// What the scan completion screen says: one headline on the first view, the others under
 /// "More". A scan that is fine has neither. What is only good to know is never the headline.
 public struct ScanCompletionNotices: Equatable, Sendable {
@@ -407,20 +479,19 @@ public struct ScanCompletionNotices: Equatable, Sendable {
         if let choiceError {
             urgent.append(ScanCompletionNotice(text: choiceError, kind: .choiceError))
         }
-        if positionIsConfirmed,
+        // What the check found, by the rule of today. Small findings are lines under "More".
+        // Only a serious one is a message of the check.
+        let findings = verdict == nil ? [] : (result.map { ScanFindings.today(of: $0, notChecked: notChecked) } ?? [])
+        let isSerious = verdict != .aligned && ScanFindings.kind(of: findings) != .small
+        if positionIsConfirmed, isSerious,
            let message = ScanRules.completionAlignmentMessage(verdict: verdict, notChecked: notChecked, result: result) {
             urgent.append(ScanCompletionNotice(text: message, kind: .alignment))
         }
         urgent += warnings.map { ScanCompletionNotice(text: $0, kind: .warning) }
 
         var notes: [ScanCompletionNotice] = []
-        if positionIsConfirmed, verdict == .aligned, let result, result.verdict == .aligned {
-            if !result.clutteredDirections.isEmpty {
-                notes.append(ScanCompletionNotice(text: ScanRules.clutteredWallNote, kind: .note))
-            }
-            if !result.floorWasJudged {
-                notes.append(ScanCompletionNotice(text: ScanRules.floorNotJudgedNote, kind: .note))
-            }
+        if positionIsConfirmed, !isSerious {
+            notes = findings.compactMap(ScanRules.note(for:)).map { ScanCompletionNotice(text: $0, kind: .note) }
         }
         return ScanCompletionNotices(headline: urgent.first, more: Array(urgent.dropFirst()) + notes)
     }
