@@ -54,14 +54,11 @@ final class ScanFlowModel {
     static let rescanBlockedMessage = ScanRules.rescanBlockedMessage
 
     /// Spec §134: the room is kept even though the model file is missing.
-    static let modelFileWarning = "The 3D model file (room.usdz) could not be created. "
-        + "The room scan is still saved and can be reviewed and annotated.\n\n"
-        + "To get the model file, scan the room again later."
+    static let modelFileWarning = ScanRules.modelFileWarning
 
     /// RoomPlan returns an empty room without an error when it saw too little, for example when
     /// the iPad was not moved. The user must not be left thinking the walls were captured.
-    static let emptyScanWarning = "No walls or floor were found in this scan.\n\n"
-        + "Scan the room again and walk around the whole room."
+    static let emptyScanWarning = ScanRules.emptyScanWarning
 
     /// How long the capture waits for its view to be on screen before it starts anyway.
     static let captureViewTimeout: Duration = .seconds(3)
@@ -538,7 +535,7 @@ final class ScanFlowModel {
         completion.warnings.removeAll { Self.frameMessages.contains($0) }
         if !held, !completion.offersTryAgain {
             // While "Check Position" is offered, the screen has its own text for it.
-            completion.warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.givenUpMessage)
+            completion.warnings.append(ScanRules.completionMessageWhenPlacingIsOver)
         }
         if held {
             completion.alignment = await gate.storedDocument(projectID: projectID, roomID: roomID) ?? completion.alignment
@@ -549,7 +546,7 @@ final class ScanFlowModel {
 
     private static let frameMessages = [
         WorldFrameTexts.lostMessage, WorldFrameTexts.unverifiedMessage, WorldFrameTexts.givenUpMessage,
-        WorldFrameTexts.verifyingMessage,
+        WorldFrameTexts.verifyingMessage, ScanRules.completionMessageWhenPlacingIsOver,
     ]
 
     // MARK: - Result handling
@@ -603,7 +600,7 @@ final class ScanFlowModel {
             if !frameKept, !canCheckPosition {
                 // The scan itself is saved. While "Check Position" is offered, the screen has
                 // its own text for it.
-                warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.givenUpMessage)
+                warnings.append(ScanRules.completionMessageWhenPlacingIsOver)
             }
             let question = await otherRoomQuestion(for: summary.geometry)
             guard phase == .processing else { return }

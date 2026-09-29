@@ -76,22 +76,24 @@ final class ScanPlacementRulesTests: XCTestCase {
     func testMessages() {
         XCTAssertEqual(
             ScanRules.alignmentSuspectMessage,
-            "The room model may not line up with the camera view. Annotations placed now could be in the wrong place. "
-                + "Scan the room again, moving slowly for at least 15 seconds."
+            // Changed with task 38, here and below: what to do comes first.
+            "Scan the room again, moving slowly for at least 15 seconds. "
+                + "The room model may not line up with what the camera sees, so things placed now could end up in the wrong place."
         )
         XCTAssertEqual(
             ScanRules.alignmentUncheckedMessage(reason: nil),
-            "The app could not check whether the room model lines up with the camera view, because too few walls were seen. "
-                + "Scan again and point the iPad at the walls, or continue and check positions in Review in 3D."
+            "Continue, then look at the positions in Review in 3D. "
+                + "The app could not check the scan, because too few walls were seen. "
+                + "To have it checked, scan again and point the iPad at the walls."
         )
         XCTAssertEqual(
             ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld),
-            "The app could not check whether the room model lines up with the camera view, because the iPad lost its place in the room "
-                + "at the end of the scan. Scan again, or continue and check positions in Review in 3D."
+            "Scan again, or continue and look at the positions in Review in 3D. "
+                + "The app could not check the scan, because the iPad lost its place in the room at the end of the scan."
         )
         XCTAssertEqual(
             ScanRules.alignmentUncheckedMessage(reason: .simulatedCapture),
-            "The app could not check whether the room model lines up with the camera view, because this capture was simulated."
+            "Nothing to do. This capture was simulated, so there was nothing to check."
         )
         XCTAssertEqual(ScanRules.placingOpensAfterScanMessage, "Placing opens when the scan is finished and checked.")
         XCTAssertEqual(
@@ -101,7 +103,7 @@ final class ScanPlacementRulesTests: XCTestCase {
         )
         XCTAssertEqual(
             ScanRules.choiceNotSavedMessage,
-            "The choice could not be saved, so placing stays locked. Free up storage space and try again."
+            "Free up storage space on the iPad and try again. Your choice could not be saved, so nothing can be placed yet."
         )
     }
 

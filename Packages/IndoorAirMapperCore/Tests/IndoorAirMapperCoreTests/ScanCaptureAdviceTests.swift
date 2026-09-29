@@ -234,12 +234,13 @@ final class ScanCaptureAdviceTests: XCTestCase {
         XCTAssertEqual(ScanCompletionAction.scanAgain.title, "Scan Again")
         XCTAssertEqual(
             ScanRules.completionMessageWhilePositionIsNotConfirmed,
-            "Your room scan is saved. The iPad's position in the room is not confirmed yet, so nothing can be placed for now. "
-                + "Tap Check Position and look around slowly at the walls and the floor."
+            // Changed with task 38, here and below: what to do comes first.
+            "Tap Check Position and look around slowly at the walls and the floor. "
+                + "Your room scan is saved. Nothing can be placed until the app knows where the iPad is in the room."
         )
         XCTAssertEqual(
             ScanRules.scanAgainReplacesNote,
-            "Scan Again replaces this scan. Use it only when Check Position does not help."
+            "Use Scan Again only when Check Position does not help. It replaces this scan."
         )
     }
 }
@@ -267,6 +268,6 @@ extension ScanCaptureAdviceTests {
 
     func testTheNoteAboutScanAgainWhenThePositionCanNoLongerBeChecked() {
         XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: true), ScanRules.scanAgainReplacesNote)
-        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Scan Again replaces this scan.")
+        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Use Scan Again to make a new scan. It replaces this scan.")
     }
 }
