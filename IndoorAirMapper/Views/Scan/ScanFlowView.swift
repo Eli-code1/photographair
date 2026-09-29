@@ -72,6 +72,7 @@ struct ScanFlowView: View {
                 isFinishAllowed: { model.isFinishAllowed(at: $0) },
                 trackingMessage: environment.arSessionManager.trackingMessage,
                 warning: { model.captureWarning(at: $0) },
+                warningIsUrgent: { model.captureWarningIsUrgent(at: $0) },
                 finishHint: { model.finishHint(at: $0) },
                 finishQuestion: { model.finishQuestion(at: $0) },
                 onFinishQuestion: { model.recordFinishQuestion() },

@@ -403,6 +403,11 @@ final class ScanFlowModel {
         ScanCaptureAdvice.warning(for: captureProblems(at: date))
     }
 
+    /// True when what the capture screen says now must be acted on now (`AppMessage`).
+    func captureWarningIsUrgent(at date: Date) -> Bool {
+        ScanCaptureAdvice.notice(for: captureProblems(at: date))?.kind == .mustAct
+    }
+
     /// True once the capture has run for the minimum time (`ScanRules.minimumCaptureSeconds`)
     /// and while tracking is not lost.
     func isFinishAllowed(at date: Date) -> Bool {

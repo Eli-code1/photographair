@@ -221,8 +221,8 @@ private struct PlacementQualitySection: View {
     var body: some View {
         if trackingQuality != .normal {
             Section {
+                // What the user should know before he saves: a calm line, no color (task 39).
                 Text(AnnotateMarkingTexts.uncertainPositionNote)
-                    .foregroundStyle(.orange)
             }
         }
     }

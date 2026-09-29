@@ -59,7 +59,8 @@ struct ExportChecklistView: View {
         switch style {
         case .passed: return "checkmark.circle.fill"
         case .failed: return "xmark.circle.fill"
-        case .warning: return "exclamationmark.triangle.fill"
+        // A note is for information: no warning sign and no color.
+        case .note: return "info.circle"
         }
     }
 
@@ -67,7 +68,7 @@ struct ExportChecklistView: View {
         switch style {
         case .passed: return .green
         case .failed: return .red
-        case .warning: return .orange
+        case .note: return .secondary
         }
     }
 }

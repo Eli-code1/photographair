@@ -14,6 +14,9 @@ struct ScanCaptureView: View {
     let trackingMessage: String?
     /// What the user should know about the capture now, with what to do. Nil for nothing.
     var warning: (Date) -> String? = { _ in nil }
+    /// True when the warning is one the user must act on now (the iPad lost its place). Every
+    /// other one is a hint in the plain look (task 39).
+    var warningIsUrgent: (Date) -> Bool = { _ in false }
     /// What "Finish Room" still needs: "Keep scanning: 8 s", and what has not been seen yet.
     let finishHint: (Date) -> String?
     /// What a tap on "Finish Room" asks first, when something was hardly seen. Nil for nothing.
@@ -42,7 +45,7 @@ struct ScanCaptureView: View {
                     // A problem of the capture is told while it can still be fixed, not on the
                     // completion screen.
                     if !isProcessing, let warning = warning(timeline.date) {
-                        banner(warning, isUrgent: true)
+                        banner(warning, isUrgent: warningIsUrgent(timeline.date))
                             .accessibilityIdentifier("scan.captureWarning")
                     } else if let trackingMessage {
                         banner(trackingMessage)

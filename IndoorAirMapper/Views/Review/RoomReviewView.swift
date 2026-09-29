@@ -184,7 +184,8 @@ private struct ReviewSceneOverlay: View {
             }
             // Shown over the model, so it is visible on every segment, and only while airflow is on.
             if model.airflowStatus == .failed {
-                Label(ReviewAirflowText.failureNote, systemImage: "exclamationmark.triangle")
+                // For information: everything else in the review works. No sign (task 39).
+                Text(ReviewAirflowText.failureNote)
                     .font(.callout)
                     .padding(10)
                     .frame(maxWidth: 340, alignment: .leading)

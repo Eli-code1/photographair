@@ -99,7 +99,8 @@ final class CalmScreensUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness"]
         app.launch()
         XCTAssertTrue(element("scan.completeTitle", in: app).waitForExistence(timeout: 10))
-        let notices = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["scan.alignmentWarning", "scan.completeWarning", "scan.choiceError"]))
+        // Task 39: the model file that could not be made is for information, a note under "More".
+        let notices = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["scan.alignmentWarning", "scan.completeWarning", "scan.choiceError", "scan.note"]))
         XCTAssertEqual(notices.count, 1, "One headline")
         XCTAssertTrue(element("scan.alignmentWarning", in: app).exists, "The check of the scan says what to do first")
         app.openDetails("scan.moreNotices")

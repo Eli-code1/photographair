@@ -14,8 +14,8 @@ struct VentTypeSuggestionRow: View {
         VStack(alignment: .leading, spacing: 6) {
             if let suggestion {
                 if suggestion.likelihood == .unlikelyVent {
-                    Label(VentSuggestionText.mayNotBeVent, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                    // What the user should know before he decides: a calm line (task 39).
+                    Text(VentSuggestionText.mayNotBeVent)
                         .accessibilityIdentifier("ventSuggestion.mayNotBeVent")
                 }
                 Label(VentSuggestionText.suggestedType(suggestion.suggestedType), systemImage: "sparkles")
