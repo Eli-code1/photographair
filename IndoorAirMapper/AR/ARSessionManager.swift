@@ -342,6 +342,9 @@ final class ARSessionManager {
             + "verdict=\(result?.verdict.rawValue ?? "none") "
             + "reason=\(result?.reason?.rawValue ?? "none") walls=\(result?.agreeingCount ?? 0)/\(result?.sampleCount ?? 0) "
             + "directions=\(result?.wallDirectionCount ?? 0) floorSamples=\(result?.floorSampleCount ?? 0) floorOffset=\(floor)")
+        if let result {
+            AppLog.record("ar", ScanAlignmentDirectionLines.floorLine("position check floor", of: result))
+        }
         if let result, let rule {
             ScanAlignmentDirectionLines.record("ar", "position check direction", of: result, judgedBy: rule)
         }

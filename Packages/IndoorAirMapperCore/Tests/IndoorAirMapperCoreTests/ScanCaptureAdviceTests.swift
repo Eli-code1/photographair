@@ -164,7 +164,8 @@ final class ScanCaptureAdviceTests: XCTestCase {
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.floorMissing]),
-            "Still missing: the floor. Without it the app cannot check the scan."
+            // Changed with task 38: without the floor the check goes by the walls.
+            "Still missing: the floor. Without it the app cannot check the height of the floor."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.positionLost]),

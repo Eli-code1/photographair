@@ -1,3 +1,4 @@
+import IndoorAirMapperCore
 import SwiftUI
 import UIKit
 
@@ -15,8 +16,16 @@ struct ScanCaptureView: View {
     var warning: (Date) -> String? = { _ in nil }
     /// What "Finish Room" still needs: "Keep scanning: 8 s", and what has not been seen yet.
     let finishHint: (Date) -> String?
+    /// What a tap on "Finish Room" asks first, when something was hardly seen. Nil for nothing.
+    var finishQuestion: (Date) -> ScanFinishQuestion? = { _ in nil }
+    /// The question is on screen.
+    var onFinishQuestion: () -> Void = {}
+    /// The answer to the question: true for "Finish Anyway". The receiver finishes the capture.
+    var onFinishAnswer: (Bool) -> Void = { _ in }
     let onCancel: () -> Void
     let onFinish: () -> Void
+
+    @State private var question: ScanFinishQuestion?
 
     var body: some View {
         ZStack {
@@ -54,6 +63,29 @@ struct ScanCaptureView: View {
                 .padding()
             }
         }
+        // "Finish Room" is never off for something that was hardly seen. It says what it is,
+        // and the user decides.
+        .alert(
+            question?.title ?? "",
+            isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }),
+            presenting: question
+        ) { asked in
+            Button(asked.keepScanningTitle, role: .cancel) { onFinishAnswer(false) }
+                .accessibilityIdentifier("scan.finishQuestion.keepScanning")
+            Button(asked.finishAnywayTitle) { onFinishAnswer(true) }
+                .accessibilityIdentifier("scan.finishQuestion.finishAnyway")
+        } message: { asked in
+            Text(asked.advice)
+        }
+    }
+
+    private func finishTapped() {
+        guard let asked = finishQuestion(Date()) else {
+            onFinish()
+            return
+        }
+        question = asked
+        onFinishQuestion()
     }
 
     private func topBar(isFinishEnabled: Bool) -> some View {
@@ -64,7 +96,7 @@ struct ScanCaptureView: View {
                 .disabled(isProcessing)
                 .accessibilityIdentifier("scan.cancelButton")
             Spacer()
-            Button("Finish Room", action: onFinish)
+            Button("Finish Room", action: finishTapped)
                 .fontWeight(.semibold)
                 .disabled(!isFinishEnabled)
                 .accessibilityIdentifier("scan.finishButton")

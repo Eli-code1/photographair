@@ -146,7 +146,116 @@ public enum ScanCaptureAdvice {
         if let keepScanning {
             return keepScanning + ". " + list
         }
-        return list + (missing.count == 1 ? " Without it" : " Without them") + " the app cannot check the scan."
+        // Without the floor the check goes by the walls. Without the walls it cannot be made.
+        if problems.contains(.wallsMissing) || problems.contains(.secondWallDirectionMissing) {
+            return list + " Without them the app cannot check the scan."
+        }
+        return list + " Without it the app cannot check the height of the floor."
+    }
+}
+
+/// What "Finish Room" asks when something was hardly seen. The user decides.
+public struct ScanFinishQuestion: Equatable, Sendable {
+    /// What was hardly seen: "The floor was hardly seen."
+    public var title: String
+    /// What to do about it, with both choices.
+    public var advice: String
+    public var keepScanningTitle: String
+    public var finishAnywayTitle: String
+
+    public init(title: String, advice: String, keepScanningTitle: String = "Keep Scanning", finishAnywayTitle: String = "Finish Anyway") {
+        self.title = title
+        self.advice = advice
+        self.keepScanningTitle = keepScanningTitle
+        self.finishAnywayTitle = finishAnywayTitle
+    }
+
+    /// The whole question in one text.
+    public var message: String { title + " " + advice }
+}
+
+public extension ScanCaptureAdvice {
+    /// What a tap on "Finish Room" asks first. Nil when it finishes right away.
+    ///
+    /// The button is never off for something that was hardly seen: a room can have no floor
+    /// in sight, and the user knows his room. But he is told before the capture ends, while
+    /// he can still do something about it, and he decides.
+    static func finishQuestion(for problems: [ScanCaptureProblem], troubleSeconds: TimeInterval = 0) -> ScanFinishQuestion? {
+        guard isFinishAllowed(with: problems, troubleSeconds: troubleSeconds) else { return nil }
+        let floor = problems.contains(.floorMissing)
+        let both = "Point the iPad at them for a moment, or finish anyway."
+        if problems.contains(.wallsMissing) {
+            return floor
+                ? ScanFinishQuestion(title: "The walls and the floor were hardly seen.", advice: both)
+                : ScanFinishQuestion(
+                    title: "The walls were hardly seen.",
+                    advice: "Point the iPad at the walls for a moment, or finish anyway."
+                )
+        }
+        if problems.contains(.secondWallDirectionMissing) {
+            return floor
+                ? ScanFinishQuestion(title: "Walls on one side only were seen, and the floor was hardly seen.", advice: both)
+                : ScanFinishQuestion(
+                    title: "Walls on one side only were seen.",
+                    advice: "Point the iPad at the walls on another side for a moment, or finish anyway."
+                )
+        }
+        guard floor else { return nil }
+        return ScanFinishQuestion(
+            title: "The floor was hardly seen.",
+            advice: "Point the iPad at the floor for a moment, or finish anyway."
+        )
+    }
+}
+
+/// What the recording says about a running capture. One for every capture.
+///
+/// In the field the recording of a capture of 89 seconds had no line about its warnings. The
+/// line was written for a change only, and that capture had no warning from its first moment
+/// to its last, so nothing ever changed. Whether the warnings had been shown could not be
+/// told from the recording. So the first state is written too, and the end of the capture
+/// with what was seen.
+public struct ScanCaptureRecord: Sendable {
+    /// What the last line said. Nil before the first line, `.some(nil)` after "none".
+    private var written: String??
+
+    public init() {}
+
+    /// The line for what the user is told now. Nil when the line before said the same.
+    public mutating func line(warning: String?, tracking: TrackingCondition, coverage: ScanCoverage) -> String? {
+        if let written, written == warning {
+            return nil
+        }
+        written = .some(warning)
+        return "capture warning: \(warning ?? "none") [tracking=\(tracking.rawValue) \(Self.describe(coverage))]"
+    }
+
+    public static func endLine(after seconds: TimeInterval, coverage: ScanCoverage, problems: [ScanCaptureProblem]) -> String {
+        "capture ended after \(Int(max(seconds, 0))) s [\(describe(coverage))] missing: \(missing(in: problems))"
+    }
+
+    public static func questionLine(for problems: [ScanCaptureProblem], coverage: ScanCoverage) -> String {
+        "finish asked, missing: \(missing(in: problems)) [\(describe(coverage))]"
+    }
+
+    public static func answerLine(finishesAnyway: Bool) -> String {
+        "finish asked, answer: \(finishesAnyway ? "finish anyway" : "keep scanning")"
+    }
+
+    private static func describe(_ coverage: ScanCoverage) -> String {
+        "walls=\(coverage.wallSampleCount) directions=\(coverage.wallDirectionCount) floor=\(coverage.floorSampleCount)"
+    }
+
+    private static func missing(in problems: [ScanCaptureProblem]) -> String {
+        let names = problems.compactMap { problem -> String? in
+            switch problem {
+            case .wallsMissing: return "walls"
+            case .secondWallDirectionMissing: return "second side of walls"
+            case .floorMissing: return "floor"
+            case .positionLost, .startingUp, .movingTooFast, .tooLittleDetail, .tooShort: return nil
+            }
+        }
+        return names.isEmpty ? "nothing" : names.joined(separator: ", ")
     }
 }
 
