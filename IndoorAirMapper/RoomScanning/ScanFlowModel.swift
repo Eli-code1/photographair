@@ -686,13 +686,16 @@ final class ScanFlowModel {
         }
         let afterSwitch = gate.liveSamples()
         lastSamplesAfterSwitch = afterSwitch
-        var result = ScanAlignmentCheck.evaluate(samples: collector.samples + afterSwitch.samples, geometry: summary.geometry)
+        let samples = collector.samples + afterSwitch.samples
+        var result = ScanAlignmentCheck.evaluate(samples: samples, geometry: summary.geometry)
         if result.depthSampleCount == 0, !afterSwitch.hadDepth {
             result.reason = .noDepthData
         }
         #if DEBUG
         if let debugForcedVerdict {
             result.verdict = debugForcedVerdict
+            // A verdict that is forced is forced as a whole: what was measured does not make it small.
+            result.findingKind = debugForcedVerdict == .aligned ? nil : .serious
         }
         #endif
         let floor = result.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
@@ -701,6 +704,9 @@ final class ScanFlowModel {
         // What was taken for the floor, also when it was not judged, so that it can be told
         // later what the samples were.
         AppLog.record("scan", ScanAlignmentDirectionLines.floorLine("scan alignment floor", of: result))
+        AppLog.record("scan", ScanAlignmentDirectionLines.heightsLine("scan alignment heights", of: samples, geometry: summary.geometry))
+        // A finding that is quiet on the screen is still in the recording.
+        AppLog.record("scan", ScanAlignmentDirectionLines.findingsLine("scan alignment findings", of: result))
         // One line per wall direction: which wall, what share lay on it, what share was asked.
         ScanAlignmentDirectionLines.record("scan", "scan alignment direction", of: result, judgedBy: .ofToday)
         AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree in \(result.wallDirectionCount, privacy: .public) directions, floor offset \(floor, privacy: .public) m from \(result.floorSampleCount, privacy: .public) samples, \(result.ignoredSampleCount, privacy: .public) samples not used, reason \(result.reason?.rawValue ?? "none", privacy: .public)")
