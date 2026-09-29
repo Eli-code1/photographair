@@ -23,6 +23,8 @@ final class ARSessionManager {
     static let markerName = "IndoorAirMapper.scanFrameOrigin"
 
     let session: ARSession
+    /// Records the life of the app and what the session reports, at all times.
+    let lifeRecorder: AppLifeRecorder
 
     /// Room whose coordinate frame the session currently holds.
     private(set) var activeRoomID: UUID?
@@ -130,6 +132,7 @@ final class ARSessionManager {
 
     init() {
         session = ARSession()
+        lifeRecorder = AppLifeRecorder(session: session)
         observeAppLifecycle()
     }
 
@@ -428,6 +431,7 @@ final class ARSessionManager {
 
     /// Marks the room that owns the coordinate frame. Call this before RoomPlan starts the session.
     func beginRoom(_ roomID: UUID) {
+        lifeRecorder.scanStarts()
         // The capture of the scan before goes first: releasing it stops the session, and the
         // session is started again right below, by the reset or by RoomPlan.
         heldCapture = nil
@@ -732,6 +736,7 @@ final class ARSessionManager {
     /// in AR for this room any more until it is scanned again.
     func endRoom() {
         AppLog.record("ar", "endRoom room=\(activeRoomID?.uuidString ?? "none")")
+        lifeRecorder.roomEnded()
         stopCamera()
         heldCapture = nil
         // After the camera was switched off: letting the view go stops nothing that runs.

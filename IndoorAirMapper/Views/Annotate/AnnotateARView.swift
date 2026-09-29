@@ -59,6 +59,8 @@ struct AnnotateARView: UIViewRepresentable {
         /// Watches whether the view really shows the camera, for the flight recorder.
         private var livenessTask: Task<Void, Never>?
         private var renderedUpdates = 0
+        /// Whether the picture of the view is black (`CameraPictureWatch` in the package).
+        private var pictureWatch = CameraPictureWatch()
         private var tapRecognizer: UITapGestureRecognizer?
         #if DEBUG
         /// For the device self test: how bright the picture was when it was last read.
@@ -118,11 +120,21 @@ struct AnnotateARView: UIViewRepresentable {
                     let window = arView.window != nil
                     let size = "\(Int(arView.bounds.width))x\(Int(arView.bounds.height))"
                     let text = brightness.map { String(format: "%.3f", $0) } ?? "no picture"
+                    let manager = self.model.sessionManager
                     AppLog.record(
                         "annotate",
                         "camera view tick=\(tick) drawn=\(updates) brightness=\(text) inWindow=\(window) size=\(size) "
-                            + "sameSession=\(arView.session === self.model.sessionManager.session) \(self.model.sessionManager.sessionDescription)"
+                            + "sameSession=\(arView.session === manager.session) \(manager.sessionDescription)"
                     )
+                    if self.pictureWatch.observe(brightness: brightness, cameraIsLive: manager.isCameraLive) == .black {
+                        AppLog.record(
+                            "annotate",
+                            "CAMERA VIEW BLACK: \(CameraPictureWatch.ticksToJudge) ticks under "
+                                + String(format: "%.3f", CameraPictureWatch.blackBelow)
+                                + " while frames arrive, viewsMade=\(manager.cameraViewsMade) keptView=\(manager.keepsCameraView(arView)) "
+                                + "\(manager.lifeRecorder.facts) \(manager.sessionDescription)"
+                        )
+                    }
                 }
             }
         }

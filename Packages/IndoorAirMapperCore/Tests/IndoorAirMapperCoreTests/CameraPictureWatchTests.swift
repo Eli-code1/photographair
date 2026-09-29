@@ -1,0 +1,69 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// When the picture of the camera view counts as black.
+///
+/// From the owner's iPad on 2026-09-29: in every black case the view read a brightness of
+/// 0.000 in every tick while the session delivered frames 0.05 s old. A lit room reads 0.3 to
+/// 0.6. A view whose camera delivers no frames is black for another reason, and a picture of
+/// the app's own would be black too.
+final class CameraPictureWatchTests: XCTestCase {
+    func testThreeBlackTicksWithFreshFramesMakeThePictureBlack() {
+        var watch = CameraPictureWatch()
+        XCTAssertNil(watch.observe(brightness: 0.000, cameraIsLive: true))
+        XCTAssertNil(watch.observe(brightness: 0.000, cameraIsLive: true))
+        XCTAssertEqual(watch.verdict, .watching)
+        XCTAssertEqual(watch.observe(brightness: 0.000, cameraIsLive: true), .black)
+        XCTAssertEqual(watch.verdict, .black)
+    }
+
+    func testABrightTickAmongTheFirstMakesThePictureFine() {
+        var watch = CameraPictureWatch()
+        XCTAssertNil(watch.observe(brightness: 0.001, cameraIsLive: true))
+        XCTAssertEqual(watch.observe(brightness: 0.514, cameraIsLive: true), .fine)
+    }
+
+    func testTheVerdictStaysOnceItIsGiven() {
+        var fine = CameraPictureWatch()
+        _ = fine.observe(brightness: 0.5, cameraIsLive: true)
+        for _ in 0..<5 {
+            XCTAssertNil(fine.observe(brightness: 0, cameraIsLive: true))
+        }
+        XCTAssertEqual(fine.verdict, .fine)
+
+        var black = CameraPictureWatch()
+        for _ in 0..<3 { _ = black.observe(brightness: 0, cameraIsLive: true) }
+        XCTAssertNil(black.observe(brightness: 0.5, cameraIsLive: true))
+        XCTAssertEqual(black.verdict, .black)
+    }
+
+    func testATickWithoutFreshFramesDoesNotCount() {
+        // The camera stalled for a moment (seen in the field: frames 1.0 s old for 5 s).
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        XCTAssertNil(watch.observe(brightness: 0, cameraIsLive: false))
+        XCTAssertNil(watch.observe(brightness: 0, cameraIsLive: true))
+        XCTAssertEqual(watch.observe(brightness: 0, cameraIsLive: true), .black)
+    }
+
+    func testATickWithoutAReadingDoesNotCount() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        XCTAssertNil(watch.observe(brightness: nil, cameraIsLive: true))
+        XCTAssertEqual(watch.verdict, .watching)
+    }
+
+    func testTheLimitItselfIsNotBlack() {
+        var watch = CameraPictureWatch()
+        XCTAssertEqual(watch.observe(brightness: CameraPictureWatch.blackBelow, cameraIsLive: true), .fine)
+        XCTAssertEqual(CameraPictureWatch.blackBelow, 0.02)
+        XCTAssertEqual(CameraPictureWatch.ticksToJudge, 3)
+    }
+
+    func testAViewThatWasBlackBeforeIsBlackAtOnce() {
+        // The kept camera view of a room shows the same picture when the screen opens again.
+        let watch = CameraPictureWatch(knownBlack: true)
+        XCTAssertEqual(watch.verdict, .black)
+    }
+}

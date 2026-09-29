@@ -113,6 +113,8 @@ and the real floor agree with the saved room model (rule 11).
 8. **Never rely on `ARSessionDelegate` callbacks.** RoomPlan may own the delegate during a scan.
    Read `session.currentFrame` on a timer, use the frame inside one function, and never keep an
    `ARFrame`.
+   The delegate of the session is `AppLifeRecorder`. It records interruptions and failures
+   for the flight recorder and does nothing else. Do not set another delegate.
 9. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
 10. **A room is never scanned again in place once it has annotations.** `ScanFlowView` enforces
    this (`ScanRules.canRescanInPlace`). Do not work around it.
