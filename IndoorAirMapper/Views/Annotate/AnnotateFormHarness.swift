@@ -26,6 +26,28 @@ enum AnnotateFormHarness {
 /// so any three in a row span a vent rectangle and any two differ for a measurement. The real
 /// placement code (`AnnotateModel.place`) receives them exactly as it would a LiDAR hit.
 @MainActor
+final class HarnessOutlineFinder: VentOutlineFinding {
+    /// Off: "not found" at once, so the vent form opens with the sizes (as most tests expect).
+    var findsOutline = false
+    weak var model: AnnotateModel?
+
+    /// NOT a measurement: a 40 by 20 cm outline around the tap on the ceiling, seen from a camera
+    /// 1.5 m below it and a little to the side, so the real overlay, drag, and size code runs.
+    func findOutline(around tap: RaycastHit, deadline: Date) async -> VentOutlineFindingResult? {
+        guard findsOutline, let normal = tap.normal else { return nil }
+        let bounds = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds }.first ?? CGRect(x: 0, y: 0, width: 820, height: 1180)
+        let eye = tap.position + normal * 1.5 + SIMD3<Float>(0, 0, 0.4)
+        let camera = ViewCamera.looking(from: eye, at: tap.position, verticalFOVRadians: 60 * .pi / 180, viewportSize: SIMD2(Float(bounds.width), Float(bounds.height)))
+        model?.viewCamera = camera
+        let x = SIMD3<Float>(1, 0, 0), y = SIMD3<Float>(0, 0, 1)
+        let c = tap.position
+        let corners = [c - x * 0.2 - y * 0.1, c + x * 0.2 - y * 0.1, c + x * 0.2 + y * 0.1, c - x * 0.2 + y * 0.1]
+        guard case .success(let outline) = VentOutlineMeasurement.measure(corners: corners, tap: c, cameraPosition: eye) else { return nil }
+        return VentOutlineFindingResult(outline: outline, framesSearched: 1)
+    }
+}
+
+@MainActor
 final class HarnessRaycaster: Raycasting {
     private static let points: [SIMD3<Float>] = [
         SIMD3(1.0, 2.7, -1.5), SIMD3(0.7, 2.7, -1.7), SIMD3(1.3, 2.7, -1.7), SIMD3(1.0, 2.7, -1.3),
@@ -124,20 +146,33 @@ private struct AnnotateFormHarnessView: View {
     @State private var model: AnnotateModel?
     @State private var events = HarnessEvents()
     @State private var overlay = HarnessOverlay()
+    @State private var outlineFinder = HarnessOutlineFinder()
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let model {
-                AnnotateScreen(
-                    model: model,
-                    session: environment.arSessionManager,
-                    onClose: {
-                        model.close()
-                        events.items.append("done")
-                    },
-                    onOpenReview: { events.items.append("openReview") },
-                    showsCamera: false
-                )
+                if events.isScreenOpen {
+                    AnnotateScreen(
+                        model: model,
+                        session: environment.arSessionManager,
+                        onClose: {
+                            model.close()
+                            events.items.append("done")
+                            events.isScreenOpen = false
+                        },
+                        onOpenReview: { events.items.append("openReview") },
+                        showsCamera: false
+                    )
+                } else {
+                    // Closed and opened again, as the room screen does (task 38 keeps one camera view).
+                    Button("Open Again") {
+                        events.items.append("reopened")
+                        events.isScreenOpen = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("harness.reopen")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
                 HarnessControls(model: model, frameSource: frameSource, raycaster: raycaster)
             } else {
                 ProgressView()
@@ -150,10 +185,11 @@ private struct AnnotateFormHarnessView: View {
             let fakeRaycaster = HarnessRaycaster(frameSource: frameSource)
             raycaster = fakeRaycaster
             seedCandidates(roomID: bundle.room.id)
-            let created = AnnotateModel(projectID: bundle.project.id, roomID: bundle.room.id, environment: environment, frameSource: frameSource, raycaster: fakeRaycaster)
+            let created = AnnotateModel(projectID: bundle.project.id, roomID: bundle.room.id, environment: environment, frameSource: frameSource, raycaster: fakeRaycaster, outlineFinder: outlineFinder)
+            outlineFinder.model = created
             await created.prepare()
             model = created
-            overlay.show(HarnessFrameControls(model: created, frameSource: frameSource, raycaster: fakeRaycaster, events: events))
+            overlay.show(HarnessFrameControls(model: created, frameSource: frameSource, raycaster: fakeRaycaster, events: events, outlineFinder: outlineFinder))
         }
     }
 }
@@ -243,6 +279,7 @@ private struct HarnessFrameControls: View {
     let frameSource: HarnessFrameSource
     let raycaster: HarnessRaycaster?
     let events: HarnessEvents
+    let outlineFinder: HarnessOutlineFinder
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -251,6 +288,13 @@ private struct HarnessFrameControls: View {
             button("harness.frameUnverified", "Unverified") { frameSource.state = .unverified }
             button("harness.frameGaveUp", "Gave Up") { frameSource.state = .gaveUp }
             button("harness.losesFrameOnNextHit", "Lose Next") { raycaster?.losesFrameOnNextHit = true }
+            button("harness.outlineFound", "Outline On") { outlineFinder.findsOutline = true }
+            // A camera low in the room looking up at two of the seeded ceiling candidates.
+            button("harness.closeScreen", "Close Screen") { events.isScreenOpen = false }
+            button("harness.highlights", "Highlights") {
+                let bounds = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds }.first ?? CGRect(x: 0, y: 0, width: 820, height: 1180)
+                model.viewCamera = ViewCamera.looking(from: SIMD3(1, -1.5, 0.75), at: SIMD3(1, 3, 0.75), verticalFOVRadians: 100 * .pi / 180, viewportSize: SIMD2(Float(bounds.width), Float(bounds.height)))
+            }
             button("harness.losesFrameDuringConfirm", "Lose In Confirm") {
                 model.debugHooks.duringCandidateConfirm = { [frameSource] in
                     frameSource.state = .unverified
@@ -280,6 +324,9 @@ private struct HarnessFrameControls: View {
             + "formRefusal=\(model.formRefusal == nil ? "none" : "shown") alert=\(model.message == nil ? "none" : "shown") "
             + "prepareCalls=\(frameSource.prepareCalls) closeActions=\(model.debugCloseActions?.joined(separator: "|") ?? "notClosed") "
             + "sessionPaused=\(model.debugCloseActions?.contains { $0.lowercased().contains("pause") } ?? false) "
+            + "pendingNotes=\((model.pendingHVAC?.notes ?? "none").replacingOccurrences(of: " ", with: "_")) "
+            + "marked=\(model.markedCandidateIDs.count) highlights=\(model.highlights.count) "
+            + "lastHVACSize=\(annotations.hvac.last.flatMap { hvac in hvac.widthMeters.map { String(format: "%.0fx%.0f:%@", $0 * 100, (hvac.heightMeters ?? 0) * 100, hvac.sizeSource?.rawValue ?? "none") } } ?? "none") "
             + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.items.joined(separator: "|"))"
     }
 
@@ -293,6 +340,7 @@ private struct HarnessFrameControls: View {
 @Observable
 final class HarnessEvents {
     var items: [String] = []
+    var isScreenOpen = true
 }
 
 /// Holds the overlay window for the harness's lifetime.

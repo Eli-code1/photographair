@@ -213,7 +213,9 @@ extension RoomReviewModel {
         }
     }
 
-    func saveNewHVAC(direction: VentDirectionStoredValues, notes: String) async -> Bool {
+    /// `size`: from the sliders or a common size (set by the user, task 37), used when the vent does
+    /// not take what the app saw there (task 36, measured by the app).
+    func saveNewHVAC(direction: VentDirectionStoredValues, notes: String, size: (width: Double, height: Double, source: VentSizeSource)? = nil) async -> Bool {
         guard case .hvac(let type) = placementSession?.goal else { return false }
         let seen = usesSeenCandidate ? seenCandidate : nil
         let saved = await saveNew(affectsAirflow: true) { placement, transform in
@@ -223,8 +225,8 @@ extension RoomReviewModel {
                 type: type,
                 transform: rectangle?.transform ?? transform,
                 surfaceNormal: placement.normal,
-                widthMeters: rectangle?.widthMeters,
-                heightMeters: rectangle?.heightMeters,
+                widthMeters: rectangle?.widthMeters ?? size?.width,
+                heightMeters: rectangle?.heightMeters ?? size?.height,
                 trackingQuality: Self.roomModelTrackingQuality,
                 now: Date(),
                 dischargePattern: direction.forType(type).dischargePattern,
@@ -232,7 +234,8 @@ extension RoomReviewModel {
                 blowsBothWays: direction.forType(type).blowsBothWays,
                 notes: notes,
                 placementMethod: .roomModelTap,
-                referencePhoto: rectangle == nil ? nil : seen?.referencePhoto
+                referencePhoto: rectangle == nil ? nil : seen?.referencePhoto,
+                sizeSource: rectangle != nil ? .measuredByApp : size?.source
             )
             return .hvac(hvac.id)
         }

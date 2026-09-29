@@ -108,7 +108,12 @@ struct AnnotateScreen: View {
                 Color.black.ignoresSafeArea()
             }
 
-            if model.mode != .idle {
+            if model.showsHighlights {
+                VentHighlightOverlay(highlights: model.highlights) { id in Task { await model.tapHighlight(id) } }
+            }
+            if model.mode == .reviewingOutline {
+                VentOutlineOverlay(model: model)
+            } else if model.mode != .idle {
                 AnnotateReticle()
             }
 
@@ -126,8 +131,13 @@ struct AnnotateScreen: View {
                 }
                 Spacer()
                 AnnotateSelectionPanel(model: model)
-                AnnotateModePanel(model: model)
-                AnnotateToolbar(model: model)
+                if model.mode == .reviewingOutline {
+                    // Calm: the outline, its size, and two buttons.
+                    VentOutlineButtons(model: model)
+                } else {
+                    AnnotateModePanel(model: model)
+                    AnnotateToolbar(model: model)
+                }
             }
             .padding()
 
@@ -184,6 +194,27 @@ struct AnnotateScreen: View {
             }
         case .hvacCandidates:
             candidateReview()
+        case .markedCandidate:
+            if let row = model.markedRow, let review = model.candidateReview {
+                HVACCandidateConfirmSheet(
+                    row: row,
+                    isSaving: review.savingCandidateID != nil,
+                    errorMessage: review.errorMessage,
+                    suggestionState: review.suggestionState(for: row.id),
+                    picture: review.pictures[row.id],
+                    onSave: { type, direction, shown in
+                        review.errorMessage = nil
+                        Task {
+                            if await model.confirmMarked(type: type, direction: direction, shown: shown) { model.sheet = nil }
+                        }
+                    },
+                    onReject: {
+                        // "Not a vent" from the suggestion: the mark is taken back and nothing is stored.
+                        model.dismissMarked()
+                        model.sheet = nil
+                    }
+                )
+            }
         }
     }
 

@@ -1,0 +1,89 @@
+import ARKit
+import IndoorAirMapperCore
+import Observation
+import SwiftUI
+import UIKit
+
+/// The owner's idea during the scan (task 37): the candidates the detection finds while RoomPlan
+/// captures are drawn over RoomPlan's capture view, from the camera pose of the newest frame. A
+/// tap marks one; the scan goes on. After the scan the completion screen offers the marked ones.
+///
+/// Nothing is stored here. A marked candidate becomes a vent only in the confirm sheet after the
+/// scan, which goes through the candidate review's checks (the stored alignment result, task 10).
+@MainActor
+@Observable
+final class ScanVentHighlights {
+    private(set) var highlights: [VentHighlight] = []
+    private(set) var markedIDs: [UUID] = []
+    @ObservationIgnored private let sessionManager: ARSessionManager
+    @ObservationIgnored private let pipeline: HVACDetectionPipeline
+    @ObservationIgnored private let roomID: () -> UUID
+    @ObservationIgnored private var task: Task<Void, Never>?
+    /// The size of the overlay, which covers RoomPlan's capture view exactly.
+    @ObservationIgnored var viewportSize: CGSize = .zero
+
+    init(sessionManager: ARSessionManager, pipeline: HVACDetectionPipeline, roomID: @escaping () -> UUID) {
+        self.sessionManager = sessionManager
+        self.pipeline = pipeline
+        self.roomID = roomID
+    }
+
+    func start() {
+        guard task == nil else { return }
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.refresh()
+                try? await Task.sleep(for: .milliseconds(66))
+            }
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+        highlights = []
+    }
+
+    func tap(_ id: UUID) {
+        markedIDs = VentHighlightPlanner.toggled(markedIDs, id)
+        highlights = highlights.map { var h = $0; h.isMarked = markedIDs.contains(h.candidateID); return h }
+    }
+
+    /// The camera of the view on screen from the newest frame. The frame is used only here.
+    private func refresh() {
+        guard viewportSize.width > 0, viewportSize.height > 0,
+              let frame = sessionManager.session.currentFrame,
+              let orientation = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.interfaceOrientation }).first
+        else { return }
+        let projection = frame.camera.projectionMatrix(for: orientation, viewportSize: viewportSize, zNear: 0.01, zFar: 100)
+        let yScale = projection.columns.1.y
+        guard yScale.isFinite, yScale > 0 else { return }
+        let camera = ViewCamera(
+            cameraToWorld: frame.camera.viewMatrix(for: orientation).inverse,
+            verticalFOVRadians: 2 * atan(1 / yScale),
+            viewportSize: SIMD2(Float(viewportSize.width), Float(viewportSize.height))
+        )
+        // Only the candidates task 36 offers.
+        let candidates = pipeline.shownCandidates(for: roomID())
+        let next = VentHighlightPlanner.highlights(candidates: candidates, camera: camera, marked: markedIDs)
+        if next != highlights { highlights = next }
+    }
+}
+
+/// Over RoomPlan's capture view: the outlines only; every touch outside them goes to the view underneath.
+struct ScanVentHighlightLayer: View {
+    let highlights: ScanVentHighlights
+
+    var body: some View {
+        GeometryReader { geometry in
+            VentHighlightOverlay(highlights: highlights.highlights) { highlights.tap($0) }
+                .onAppear {
+                    highlights.viewportSize = geometry.size
+                    highlights.start()
+                }
+                .onChange(of: geometry.size) { _, size in highlights.viewportSize = size }
+                .onDisappear { highlights.stop() }
+        }
+        .ignoresSafeArea()
+    }
+}

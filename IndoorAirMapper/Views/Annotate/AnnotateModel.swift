@@ -23,10 +23,14 @@ final class AnnotateModel {
         case measuring
         case placingReferencePoint
         case moving(UUID)
+        /// One-tap size (task 37): looking for the vent's outline around the tap.
+        case findingOutline
+        /// The outline is shown on the camera picture, with its size and "Looks right".
+        case reviewingOutline
     }
 
     enum Sheet: String, Identifiable {
-        case samplerForm, hvacForm, referencePointForm, photoForm, editSampler, editHVAC, hvacCandidates
+        case samplerForm, hvacForm, referencePointForm, photoForm, editSampler, editHVAC, hvacCandidates, markedCandidate
         var id: String { rawValue }
     }
 
@@ -52,6 +56,12 @@ final class AnnotateModel {
         var trackingQuality: TrackingQuality
         /// Set only by the three-corner step. Its pose then replaces `placement.transform`.
         private(set) var rectangle: VentRectangle?
+        /// The outline found around the tap and taken with "Looks right": measured by the app.
+        private(set) var outline: VentOutline?
+        /// A size picked from the common sizes or set with the sliders: set by the user.
+        var enteredSize: VentSizeForm
+        /// The outline could not be found, so the form says so above the sizes.
+        var outlineNotFound = false
         /// The way the air blows, framed by the pose the vent will be saved with.
         var direction: VentDirectionForm
         var notes = ""
@@ -65,14 +75,38 @@ final class AnnotateModel {
             self.placement = placement
             self.trackingQuality = trackingQuality
             direction = VentDirectionForm.newPlacement(transform: placement.transform, normal: placement.surfaceNormal)
+            enteredSize = VentSizeForm.unmeasured(type: type, transform: placement.transform)
         }
 
-        var savedTransform: SpatialTransform { rectangle?.transform ?? placement.transform }
+        var savedTransform: SpatialTransform { rectangle?.transform ?? outline?.transform ?? placement.transform }
+
+        /// The outline turns the vent to its edges like the corner rectangle does.
+        mutating func setOutline(_ outline: VentOutline?) {
+            self.outline = outline
+            if outline != nil {
+                rectangle = nil
+                usesSeen = false
+            }
+            direction = direction.reframed(transform: savedTransform, normal: placement.surfaceNormal)
+        }
+
+        /// Width, height, and where they came from, for the one save.
+        var sizeToSave: (width: Double?, height: Double?, source: VentSizeSource?) {
+            if let outline { return (outline.widthMeters, outline.heightMeters, .measuredByApp) }
+            if let rectangle { return (rectangle.widthMeters, rectangle.heightMeters, .measuredByApp) }
+            guard enteredSize.isKnown else { return (nil, nil, nil) }
+            return (
+                LengthSliderScale.meters(fromCentimeters: enteredSize.centimeters(.width)),
+                LengthSliderScale.meters(fromCentimeters: enteredSize.centimeters(.height)),
+                .userEntered
+            )
+        }
 
         /// A measured rectangle turns the vent to its edges, so the dial is turned with it and
         /// keeps the choice and side.
         mutating func setRectangle(_ rectangle: VentRectangle?) {
             self.rectangle = rectangle
+            if rectangle != nil { outline = nil }
             // A size measured by hand replaces the app's.
             usesSeen = false
             direction = direction.reframed(transform: savedTransform, normal: placement.surfaceNormal)
@@ -113,7 +147,8 @@ final class AnnotateModel {
 
     let projectID: UUID
     let roomID: UUID
-    @ObservationIgnored private let environment: AppEnvironment
+    /// Internal, not private, for the extensions in AnnotateModel+*.swift.
+    @ObservationIgnored let environment: AppEnvironment
     /// Internal, not private, for the extensions in AnnotateModel+Selection.swift.
     @ObservationIgnored let editor: AnnotationEditor
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
@@ -153,6 +188,13 @@ final class AnnotateModel {
     private(set) var annotations: RoomAnnotations
     /// Bumped after every change the AR view must redraw markers for.
     private(set) var markerRevision = 0
+
+    /// Reads what the editor saved and redraws the markers (after a save made elsewhere, such as
+    /// a confirmed candidate).
+    func refreshFromEditor() async {
+        annotations = await editor.current
+        markerRevision += 1
+    }
     private(set) var isPreparing = true
     private(set) var isSaving = false
     /// `isPlacementAllowed` reads the newest frame and is not observable, so it is sampled here.
@@ -178,6 +220,23 @@ final class AnnotateModel {
     /// The room's coordinate frame as the session reports it. Injected so the form harness can
     /// drive every frame state; the app uses `SessionManagerFrameSource`.
     @ObservationIgnored let frameSource: any AnnotateFrameSource
+    /// One-tap size (task 37): the outline being shown, and the camera it is drawn with.
+    var reviewedOutline: VentOutline?
+    /// True while the outline shown is the one of the candidate the app saw there (task 36), as
+    /// it was measured. A dragged corner makes it the user's outline.
+    @ObservationIgnored var reviewedOutlineIsSeen = false
+    @ObservationIgnored var outlineTap: SIMD3<Float>?
+    @ObservationIgnored var outlineSearch: Task<Void, Never>?
+    /// Frames the last search looked at, for the device self test.
+    @ObservationIgnored var lastOutlineSearchFrames: Int?
+    @ObservationIgnored let outlineFinder: any VentOutlineFinding
+    /// The camera of the view on screen: set by the AR view while outlines are shown.
+    var viewCamera: ViewCamera?
+    /// Candidates tapped in the camera picture (task 37).
+    var markedCandidateIDs: [UUID] = []
+    /// The marked candidate whose confirm sheet is open.
+    var markedRow: HVACCandidateRow?
+    @ObservationIgnored var candidateReview: HVACCandidateReviewModel?
     /// Every position comes from here. Injected so the form harness can hand fake hits to the
     /// real placement code; the app uses `environment.raycaster`.
     @ObservationIgnored private let raycaster: any Raycasting
@@ -187,12 +246,14 @@ final class AnnotateModel {
     var showsMarkers: Bool { framePresentation.showsMarkers }
     @ObservationIgnored private var lastFramePresentation: AnnotateFramePresentation?
 
-    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil) {
+    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil, outlineFinder: (any VentOutlineFinding)? = nil) {
         self.projectID = projectID
         self.roomID = roomID
         self.environment = environment
         self.frameSource = frameSource ?? SessionManagerFrameSource(environment: environment)
         self.raycaster = raycaster ?? environment.raycaster
+        let source = self.frameSource
+        self.outlineFinder = outlineFinder ?? VisionVentOutlineFinder(frameSource: source, raycaster: raycaster ?? environment.raycaster, roomID: roomID)
         editor = AnnotationEditor(store: environment.projectStore, projectID: projectID, roomID: roomID)
         annotations = RoomAnnotations(roomID: roomID)
     }
@@ -431,6 +492,12 @@ final class AnnotateModel {
 
     /// Choosing another tool during the size step abandons the vent that was being measured.
     private func leaveVentSizeStep() {
+        if mode == .findingOutline || mode == .reviewingOutline {
+            cancelOutline()
+            pendingHVAC = nil
+            mode = .idle
+            return
+        }
         guard case .measuringVentSize = mode else { return }
         pendingHVAC = nil
         mode = .idle
@@ -447,7 +514,7 @@ final class AnnotateModel {
             guard let type = pendingHVAC?.type else { return }
             mode = .placingHVAC(type)
         case .referencePointForm: mode = .placingReferencePoint
-        case .photoForm, .editSampler, .editHVAC, .hvacCandidates, nil: return
+        case .photoForm, .editSampler, .editHVAC, .hvacCandidates, .markedCandidate, nil: return
         }
         reaimingSheet = form
         formRefusal = nil
@@ -455,6 +522,13 @@ final class AnnotateModel {
     }
 
     func cancelMode() {
+        if mode == .findingOutline || mode == .reviewingOutline {
+            cancelOutline()
+            pendingHVAC = nil
+            mode = .idle
+            markerRevision += 1
+            return
+        }
         if let form = reaimingSheet {
             // Back to the form that was being aimed again; what was typed is still there.
             reaimingSheet = nil
@@ -475,6 +549,7 @@ final class AnnotateModel {
     /// The candidate review gets this model's editor (one editor per room), and may have
     /// confirmed a vent through it, so markers are refreshed from the editor when it closes.
     func sheetDismissed(_ dismissed: Sheet?) async {
+        if dismissed == .markedCandidate { dismissMarked() }
         if startsManualHVACAfterSheet {
             startsManualHVACAfterSheet = false
             isChoosingHVACType = true
@@ -514,6 +589,8 @@ final class AnnotateModel {
         case .measuring: return measurement.distanceText ?? "Aim at the first point"
         case .placingReferencePoint: return "Aim at a fixed landmark, such as a door frame corner"
         case .moving: return "Aim at the new position"
+        case .findingOutline: return VentOutlineTexts.findingHint
+        case .reviewingOutline: return nil
         }
     }
 
@@ -523,11 +600,9 @@ final class AnnotateModel {
         annotations.samplers.max { $0.createdAt < $1.createdAt }?.samplerType ?? SamplerFormValidator.defaultSamplerType
     }
 
-    /// Where to aim for a sampler of this type. Task 17 adds `SamplerCatalog.aimHint(forSamplerType:)`
-    /// to the package; at merge the controller replaces the one marked line with
-    /// `SamplerCatalog.aimHint(forSamplerType: samplerType)`.
+    /// Where to aim for a sampler of this type (task 17's sampler descriptions).
     func samplerAimHint(forSamplerType samplerType: String) -> String {
-        "Aim at the sampler's air intake." // MERGE: replace with SamplerCatalog.aimHint(forSamplerType: samplerType)
+        SamplerCatalog.aimHint(forSamplerType: samplerType)
     }
 
     var placeButtonTitle: String? {
@@ -539,6 +614,7 @@ final class AnnotateModel {
         case .measuring: return measurement.nextPointTitle
         case .placingReferencePoint: return "Place Reference Point"
         case .moving: return "Place Here"
+        case .findingOutline, .reviewingOutline: return nil
         }
     }
 
@@ -565,7 +641,7 @@ final class AnnotateModel {
     private func handle(_ hit: RaycastHit) {
         let token = frameSource.positionToken(for: roomID)
         switch mode {
-        case .idle:
+        case .idle, .findingOutline, .reviewingOutline:
             return
         case .placingSampler:
             aimToken = token
@@ -590,9 +666,8 @@ final class AnnotateModel {
             }
             reaimingSheet = nil
             pendingHVAC = vent
-            mode = .idle
-            sheet = .hvacForm
-            Task { await self.lookUpSeenCandidate(at: placement.transform.position) }
+            // Task 36's lookup of what the app saw here comes first, then the outline search (task 37).
+            beginOutlineSearch(at: hit)
         case .measuringVentSize(var corners):
             // Every corner must be in the same verified frame as the vent's center.
             if let refusal = frameSource.mayStore(positionTakenAt: aimToken, roomID: roomID) {

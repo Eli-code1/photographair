@@ -11,6 +11,9 @@ struct ScanFlowView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var createdModel: ScanFlowModel?
     @State private var isShowingAnnotation = false
+    /// Task 37: candidates outlined and marked during the scan.
+    @State private var highlights: ScanVentHighlights?
+    @State private var isShowingMarkedVents = false
 
     init(projectID: UUID, roomID: UUID) {
         self.init(projectID: projectID, roomID: roomID, model: nil)
@@ -41,6 +44,9 @@ struct ScanFlowView: View {
             if model == nil {
                 createdModel = ScanFlowModel(projectID: projectID, roomID: roomID, environment: environment)
             }
+            if highlights == nil, let model {
+                highlights = ScanVentHighlights(sessionManager: environment.arSessionManager, pipeline: environment.hvacPipeline, roomID: { model.roomID })
+            }
             await model?.prepare()
         }
         .fullScreenCover(isPresented: $isShowingAnnotation, onDismiss: { dismiss() }) {
@@ -66,21 +72,39 @@ struct ScanFlowView: View {
                 onCancel: { leave(model) }
             )
         case .starting, .capturing, .processing:
-            ScanCaptureView(
-                captureView: model.captureView,
-                isProcessing: model.phase == .processing,
-                isFinishAllowed: { model.isFinishAllowed(at: $0) },
-                trackingMessage: environment.arSessionManager.trackingMessage,
-                warning: { model.captureWarning(at: $0) },
-                warningIsUrgent: { model.captureWarningIsUrgent(at: $0) },
-                finishHint: { model.finishHint(at: $0) },
-                finishQuestion: { model.finishQuestion(at: $0) },
-                onFinishQuestion: { model.recordFinishQuestion() },
-                onFinishAnswer: { model.answerFinishQuestion(finishesAnyway: $0) },
-                onCancel: { leave(model) },
-                onFinish: { model.finish() }
-            )
+            ZStack {
+                ScanCaptureView(
+                    captureView: model.captureView,
+                    isProcessing: model.phase == .processing,
+                    isFinishAllowed: { model.isFinishAllowed(at: $0) },
+                    trackingMessage: environment.arSessionManager.trackingMessage,
+                    warning: { model.captureWarning(at: $0) },
+                    warningIsUrgent: { model.captureWarningIsUrgent(at: $0) },
+                    finishHint: { model.finishHint(at: $0) },
+                    finishQuestion: { model.finishQuestion(at: $0) },
+                    onFinishQuestion: { model.recordFinishQuestion() },
+                    onFinishAnswer: { model.answerFinishQuestion(finishesAnyway: $0) },
+                    onCancel: { leave(model) },
+                    onFinish: { model.finish() }
+                )
+                // Task 37: what the detection finds is outlined over RoomPlan's view; a tap marks it.
+                // Off by default (Settings > Diagnostics) until it is proven on the iPad that the
+                // scan keeps working with it: a broken scan costs a room.
+                if model.phase == .capturing, model.searchesForHVAC, environment.featureFlags.scanVentHighlights, let highlights {
+                    ScanVentHighlightLayer(highlights: highlights)
+                }
+            }
         case .complete(let completion):
+            VStack(spacing: 0) {
+            if let line = VentHighlightPlanner.completionLine(markedCount: highlights?.markedIDs.count ?? 0) {
+                Button(line) { isShowingMarkedVents = true }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.top)
+                    .accessibilityIdentifier("scan.markedVents")
+                    .sheet(isPresented: $isShowingMarkedVents) {
+                        MarkedVentsSheet(projectID: projectID, roomID: model.roomID, markedIDs: highlights?.markedIDs ?? [])
+                    }
+            }
             ScanCompleteView(
                 warnings: completion.warnings,
                 verdict: completion.verdict,
@@ -112,6 +136,7 @@ struct ScanFlowView: View {
                     dismiss()
                 }
             )
+            }
         case .failed(let message):
             ScanFailureView(message: message, onClose: { dismiss() })
         case .cancelled:

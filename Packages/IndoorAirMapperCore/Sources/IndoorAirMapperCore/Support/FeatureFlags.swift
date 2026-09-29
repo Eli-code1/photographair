@@ -9,6 +9,9 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
     public var worldMapPersistence: Bool
     /// Suggests the type of a detected vent in the confirm sheet. The person always confirms.
     public var ventTypeSuggestion: Bool
+    /// Diagnostics only: outlines of seen vents drawn over the RoomPlan scan. Off until it is
+    /// proven on a device that the scan keeps working with it on.
+    public var scanVentHighlights: Bool
 
     public init(
         automaticHVACDetection: Bool = true,
@@ -16,7 +19,8 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
         airflowStreamlines: Bool = true,
         hvacTrainingDataCapture: Bool = false,
         worldMapPersistence: Bool = false,
-        ventTypeSuggestion: Bool = true
+        ventTypeSuggestion: Bool = true,
+        scanVentHighlights: Bool = false
     ) {
         self.automaticHVACDetection = automaticHVACDetection
         self.qualitativeAirflow = qualitativeAirflow
@@ -24,6 +28,7 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
         self.hvacTrainingDataCapture = hvacTrainingDataCapture
         self.worldMapPersistence = worldMapPersistence
         self.ventTypeSuggestion = ventTypeSuggestion
+        self.scanVentHighlights = scanVentHighlights
     }
 
     public static let defaults = FeatureFlags()
@@ -31,10 +36,10 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
 
 extension FeatureFlags {
     private enum CodingKeys: String, CodingKey {
-        case automaticHVACDetection, qualitativeAirflow, airflowStreamlines, hvacTrainingDataCapture, worldMapPersistence, ventTypeSuggestion
+        case automaticHVACDetection, qualitativeAirflow, airflowStreamlines, hvacTrainingDataCapture, worldMapPersistence, ventTypeSuggestion, scanVentHighlights
     }
 
-    /// Only `ventTypeSuggestion` may be missing: it was added after the bare-flags format was
+    /// Only `ventTypeSuggestion` and `scanVentHighlights` may be missing: it was added after the bare-flags format was
     /// written to devices, and a missing key must not fail the whole decode (which would reset
     /// every other stored flag, see `FeatureFlagSnapshot.decodeLegacyFlags`).
     public init(from decoder: Decoder) throws {
@@ -45,7 +50,8 @@ extension FeatureFlags {
             airflowStreamlines: try container.decode(Bool.self, forKey: .airflowStreamlines),
             hvacTrainingDataCapture: try container.decode(Bool.self, forKey: .hvacTrainingDataCapture),
             worldMapPersistence: try container.decode(Bool.self, forKey: .worldMapPersistence),
-            ventTypeSuggestion: try container.decodeIfPresent(Bool.self, forKey: .ventTypeSuggestion) ?? FeatureFlags.defaults.ventTypeSuggestion
+            ventTypeSuggestion: try container.decodeIfPresent(Bool.self, forKey: .ventTypeSuggestion) ?? FeatureFlags.defaults.ventTypeSuggestion,
+            scanVentHighlights: try container.decodeIfPresent(Bool.self, forKey: .scanVentHighlights) ?? FeatureFlags.defaults.scanVentHighlights
         )
     }
 }

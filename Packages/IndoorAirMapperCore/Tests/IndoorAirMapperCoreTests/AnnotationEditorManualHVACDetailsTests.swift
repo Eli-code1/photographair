@@ -28,6 +28,19 @@ final class AnnotationEditorManualHVACDetailsTests: XCTestCase {
         XCTAssertEqual(hvac.notes, "by the window")
     }
 
+    /// A size from a common size or a slider is stored as set by the user, never as measured.
+    func testASizeSetByTheUserIsStoredAsSuch() async throws {
+        let store = InMemoryProjectStore()
+        let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)
+        let editor = AnnotationEditor(store: store, projectID: projectID, roomID: roomID)
+        let entered = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: 0.3, heightMeters: 0.1, trackingQuality: .normal, now: Support.date, sizeSource: .userEntered)
+        XCTAssertEqual(entered.sizeSource, .userEntered)
+        let measured = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: 0.31, heightMeters: 0.07, trackingQuality: .normal, now: Support.date, sizeSource: .measuredByApp)
+        XCTAssertEqual(measured.sizeSource, .measuredByApp)
+        let none = try await editor.addManualHVAC(type: .supply, transform: .identity, surfaceNormal: nil, widthMeters: nil, heightMeters: nil, trackingQuality: .normal, now: Support.date, sizeSource: .userEntered)
+        XCTAssertNil(none.sizeSource, "no size, no source")
+    }
+
     func testDefaultsKeepTheOldBehavior() async throws {
         let store = InMemoryProjectStore()
         let (projectID, roomID) = try await Support.makeProjectAndRoom(in: store)

@@ -15,6 +15,13 @@ extension HVACDetectionPipeline {
         memory[roomID]?.published
     }
 
+    /// Task 37: the candidates task 36 offers (what `HVACCandidateSelection` keeps, parts joined
+    /// into one), for the outlines drawn in the camera picture. Empty when this session found none.
+    func shownCandidates(for roomID: UUID) -> [HVACCandidate] {
+        guard let roomMemory = memory[roomID] else { return [] }
+        return HVACCandidateSelection.select(roomMemory.published, rules: roomMemory.rules).kept
+    }
+
     /// Stable candidates of the room: from this session's memory if there is any, else from the file.
     /// Task 33: every candidate the app knows for the room, of any status: those of this
     /// session's detection (also never shown ones) and the saved ones. A candidate that was seen

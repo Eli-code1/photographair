@@ -47,11 +47,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case scanChoiceNotSaved, scanResultMissing, scanSeriousFinding, scanNotChecked, scanSmallFinding
     case scanPositionNotConfirmed, scanCheckingPosition, scanPlacingIsOver, scanNothingFound, scanModelFileNotCreated
     case scanOtherRoomQuestion, scanAgainReplaces, scanReplacesTheScanBefore, scanOfARoomWithAnnotations, scanFailed
+    case scanMarkedVents
 
     case roomSessionActive, roomSessionEnded, roomOlderCheck, roomFailsTodaysCheck, roomModelFileMissing, roomTwoSamplersOneID
 
     case annotateFindingThePlace, annotatePositionNotConfirmed, annotatePositionLost, annotatePlacingIsOver
     case annotatePlacingOpensAfterTheScan, annotateRefused, annotateUncertainPosition
+    case annotateLookingForTheEdges, annotateEdgesNotFound, annotateOutlineHints
 
     case reviewAirflowNotShown, reviewNoVents, reviewVentNote, reviewOutsideTheRoomModel
     case reviewSamplerAboveItsSurface, reviewCannotBeRaised
@@ -87,9 +89,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .statusLowStorage:
             return .shouldKnow
         case .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
-             .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated,
+             .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated, .scanMarkedVents,
              .roomSessionActive, .roomSessionEnded, .roomTwoSamplersOneID,
              .annotateFindingThePlace, .annotatePlacingOpensAfterTheScan,
+             .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised,
              .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept,
@@ -107,13 +110,15 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .captureScreen
         case .scanChoiceNotSaved, .scanResultMissing, .scanSeriousFinding, .scanNotChecked, .scanSmallFinding,
              .scanPositionNotConfirmed, .scanCheckingPosition, .scanPlacingIsOver, .scanNothingFound, .scanModelFileNotCreated,
-             .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore, .scanOfARoomWithAnnotations, .scanFailed:
+             .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore, .scanOfARoomWithAnnotations, .scanFailed,
+             .scanMarkedVents:
             return .scanCompletion
         case .roomSessionActive, .roomSessionEnded, .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
              .roomTwoSamplersOneID:
             return .roomScreen
         case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver,
-             .annotatePlacingOpensAfterTheScan, .annotateRefused, .annotateUncertainPosition:
+             .annotatePlacingOpensAfterTheScan, .annotateRefused, .annotateUncertainPosition,
+             .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints:
             return .annotationScreen
         case .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised:
@@ -163,6 +168,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanAgainReplaces: return [ScanRules.scanAgainNote(canCheckPosition: true), ScanRules.scanAgainNote(canCheckPosition: false)]
         case .scanReplacesTheScanBefore: return [ScanRules.replacesScanNote]
         case .scanOfARoomWithAnnotations: return [ScanRules.rescanBlockedMessage]
+        case .scanMarkedVents: return [1, 3].compactMap(VentHighlightPlanner.completionLine(markedCount:)) + [VentHighlightPlanner.markedLabel]
         case .scanFailed:
             return [ScanError.cameraPermissionDenied, .trackingFailed, .roomProcessingFailed(reason: "not enough of the room was scanned")]
                 .compactMap(\.errorDescription)
@@ -183,6 +189,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [AnnotateMarkingTexts.cannotPlaceNowMessage, PositionSensingAdvice.placementRefused]
                 + [PendingPositionRefusal.takenWhileNotVerified, .otherRoom, .newScan].map(PendingPositionRule.message(for:))
         case .annotateUncertainPosition: return [AnnotateMarkingTexts.uncertainPositionNote]
+        case .annotateLookingForTheEdges: return [VentOutlineTexts.findingHint]
+        case .annotateEdgesNotFound: return [VentOutlineTexts.notFoundMessage]
+        case .annotateOutlineHints: return [VentOutlineTexts.dragHint, VentOutlineTexts.measuredNote]
 
         case .reviewAirflowNotShown: return [ReviewAirflowText.failureNote]
         case .reviewNoVents: return [ReviewAirflowText.noVentsNote]

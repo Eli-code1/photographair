@@ -24,6 +24,13 @@ public struct VentSizeForm: Equatable, Sendable {
     private let originalHeightCentimeters: Int
     private let isMeasuredByApp: Bool
 
+    /// The form for a vent that has no size yet, for example one placed a moment ago.
+    public static func unmeasured(type: HVACType, transform: SpatialTransform) -> VentSizeForm {
+        let provenance = AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
+        let date = Date(timeIntervalSince1970: 0)
+        return VentSizeForm(hvac: HVACAnnotation(type: type, transform: transform, detectionMethod: .manual, detectionScore: nil, userConfirmed: true, createdAt: date, updatedAt: date, provenance: provenance))
+    }
+
     public init(hvac: HVACAnnotation) {
         originalWidthMeters = hvac.widthMeters
         originalHeightMeters = hvac.heightMeters

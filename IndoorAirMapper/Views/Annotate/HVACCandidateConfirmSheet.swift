@@ -10,6 +10,8 @@ struct HVACCandidateConfirmSheet: View {
     /// The vent type suggestion for this candidate (Task 19), loaded by the review model outside
     /// this sheet. Plain values: the sheet never reads the presenting view's optional state.
     let suggestionState: HVACCandidateReviewModel.SuggestionState
+    /// The picture the app took of it, as the list shows it (task 37), nil when there is none.
+    let picture: HVACCandidatePicture?
     /// The third value is the suggestion that was on screen when Save was tapped.
     let onSave: (HVACType, VentDirectionStoredValues, VentTypeSuggestion?) -> Void
     /// Offered inside the sheet when the suggester says this may not be a vent.
@@ -26,6 +28,7 @@ struct HVACCandidateConfirmSheet: View {
         isSaving: Bool,
         errorMessage: String?,
         suggestionState: HVACCandidateReviewModel.SuggestionState,
+        picture: HVACCandidatePicture? = nil,
         onSave: @escaping (HVACType, VentDirectionStoredValues, VentTypeSuggestion?) -> Void,
         onReject: @escaping () -> Void
     ) {
@@ -33,6 +36,7 @@ struct HVACCandidateConfirmSheet: View {
         self.isSaving = isSaving
         self.errorMessage = errorMessage
         self.suggestionState = suggestionState
+        self.picture = picture
         self.onSave = onSave
         self.onReject = onReject
         _direction = State(initialValue: VentDirectionForm(candidate: row.candidate))
@@ -57,6 +61,16 @@ struct HVACCandidateConfirmSheet: View {
                     }
                 }
                 Section {
+                    if let picture, let image = UIImage(data: picture.jpegData) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 180)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .frame(maxWidth: .infinity)
+                            .accessibilityLabel("Picture the app took of it")
+                            .accessibilityIdentifier("hvacConfirm.picture")
+                    }
                     LabeledContent("Location", value: row.contextText)
                     Text(row.sizeText)
                     Text(row.confidenceText)

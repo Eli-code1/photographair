@@ -9,6 +9,7 @@ struct DiagnosticsView: View {
 
     var body: some View {
         let diagnostics = environment.diagnostics
+        @Bindable var environment = environment
         List {
             Section("Scanning") {
                 LabeledContent("AR tracking state", value: diagnostics.arTrackingState)
@@ -59,6 +60,12 @@ struct DiagnosticsView: View {
                     .accessibilityIdentifier("diagnostics.ventSuggestionTestLink")
             }
             #endif
+            // Task 37 (ruling 2): off by default, the scan screen stays as RoomPlan draws it. Last,
+            // so the rows above keep their places.
+            Section("Trying out") {
+                Toggle(VentOutlineTexts.scanOverlayToggle, isOn: $environment.featureFlags.scanVentHighlights)
+                    .accessibilityIdentifier("diagnostics.scanVentHighlights")
+            }
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")
