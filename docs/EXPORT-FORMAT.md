@@ -414,13 +414,14 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 
 A file written by an earlier version of the app has fewer keys in `result`. Read a missing count as "not recorded".
 
-**Wall directions.** An entry of `directions` has three keys.
+**Wall directions.** An entry of `directions` has four keys.
 
 | Key | Meaning |
 |---|---|
 | `facingDegrees` | The way the walls face on the floor plan, into the room, from 0 up to 360 degrees. 0 is along +X, 90 is along +Z. |
 | `sampleCount` | Positions on walls of this direction that were compared. |
 | `agreeingCount` | How many of them lie on their walls. |
+| `isCluttered` | `true` when the direction has less than its share on its walls and is excused: the walls opposite to it have their share, so what is in the way are things in front of these walls. Such a direction does not make the verdict suspect. `false` in a file that does not have the key. |
 
 Walls that face each other are two directions, 180 degrees apart. What lies in front of one wall says nothing about the wall across the room, so each is judged on its own. The share of a direction is `agreeingCount` divided by `sampleCount`. A room model that is shifted along one pair of walls shows as a low share in the directions across that shift, while the other directions can still be high.
 
