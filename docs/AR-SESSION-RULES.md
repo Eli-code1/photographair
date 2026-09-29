@@ -214,7 +214,7 @@ Positions of samplers, vents, measurements, and reference points were determined
 
 While annotations are placed, the app keeps the coordinate frame on the frame of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards it corrects the frame again when it is off by more than 3 cm or 0.5 degrees. Smaller differences are not corrected. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
 
-After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. One direction of walls may have less than its share when the walls opposite to it have theirs: then things stand in front of those walls, and the file marks the direction with isCluttered. The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The floor is compared when at least 20 positions on it were seen. When it was not compared, floorWasJudged is false in the file and the verdict comes from the walls alone. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. The result of the check after the scan is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
+After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. One direction of walls, or a direction and the one opposite to it, may have less than their share when all other walls agree, the floor does not disagree, and the positions do not lie as a shift of the frame puts them: the surface of one wall in front of it and the surface of the wall opposite behind it, at the same distance. Then things stand in front of those walls, or they have glass, slats, or a recess, and the file marks the direction with isCluttered. For every direction the file keeps how many positions lie in front of and behind its walls (inFrontCount, behindCount) and how far in the median (inFrontMedianMeters, behindMedianMeters). The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The floor is compared when at least 20 positions on it were seen. When it was not compared, floorWasJudged is false in the file and the verdict comes from the walls alone. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. The result of the check after the scan is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
 verdict "aligned": the room model and the positions line up.
 verdict "suspect" with userOverride true: the check failed and the user continued anyway. Positions may not line up with the room model.
@@ -250,7 +250,35 @@ Two things were changed after the scans of two rooms were called suspect that we
   the direction opposite to it has its share and has at least half of its samples on its
   walls, and the direction itself still has a quarter of its samples on its walls. A frame
   that is shifted moves both walls across the shift off the room model, a frame that is
-  turned moves all of them. The result names the direction (`isCluttered`).
+  turned moves all of them. The result names the direction (`isCluttered`). Changed with
+  task 43, see below. A file without the sides of its samples is still judged this way.
+
+Task 43 (the owner's room "Huddle", four scans in seven minutes, three called serious and the
+fourth small). One wall read 0.23, 0.23, 0.17, and 0.28 of its samples on its walls while the
+other walls read 0.62 to 0.95 and the floor agreed within 3 cm. On the room model of the last
+scan the vent finder saw the surface of the wide door in that wall (1.83 m of the 2.63 m of
+the wall, up to 2.42 m high) 0.11 to 0.21 m behind the wall of the room model, and on the wall
+above the door. So most samples of that wall lay just beyond the tolerance of 10 cm, and its
+share sat on the quarter that the excuse asked for. Now every direction keeps how much of it
+lies in front of and behind its walls, and how far (`inFrontCount`, `behindCount`,
+`inFrontMedianMeters`, `behindMedianMeters`, and in the recorder `front=... behind=...`).
+The check of today (`ScanAlignmentCheck.excused`), in the check of a scan and in the
+position check:
+
+- Nothing is excused when the directions that fail do not all lie on one axis, or when the
+  floor was judged and does not agree.
+- A direction that fails while the wall opposite passes and is clean is excused with a
+  quarter of its samples on its walls, as before. With less, it is excused unless the wall
+  opposite has at least a tenth of its samples behind it while this wall has at least a tenth
+  in front of it, and more in front than behind. That is what a shift along the axis does to
+  a room where things in front of the wall opposite land on it.
+- A wall and the wall opposite that both fail are both excused unless one has at least a
+  tenth of its samples in front of it and the other a tenth behind it, and a tenth of one lies
+  within 10 cm of the median distance of the other. That is what a shift does to a room.
+- A file that keeps the sides was judged with its samples, so what it marks stands when it is
+  read (`directionsJudged`, `directionsPass`). A file without them is judged as in task 38.
+
+What this gives up, and what the old rule did not see either, is in the table below.
 - The floor is judged when it was seen: at least 20 samples on the lowest level that faces
   up (`ScanAlignmentCheck.floorLevel`, the one place that says what the floor is, also for
   the capture screen). With fewer the floor is not judged (`floorWasJudged`), and the check
@@ -297,6 +325,9 @@ It cannot see:
 | The same, by less than the limit: 5 cm after a scan whose floor agreed with the room model, 20 cm after one whose floor did not | The limits |
 | In the check of a scan: a room model whose floor lies too low, or a floor that was not seen | A level above the floor of the room model can be furniture, so it is not judged. The position check does judge it |
 | A shift along one axis in a room where things in front of one wall land on that wall after the shift, and a quarter of the samples of the wall opposite still lie on a wall | The wall opposite is excused as cluttered. It takes furniture at the depth of the shift in front of one wall and an alcove or a second wall at the depth of the shift behind the other |
+| Since task 43: a shift along one axis in a room where less than a tenth of the samples of the wall that passes lie behind it after the shift (things in front of it cover nine tenths of it) | Its own surface is what shows the shift, and too little of it was seen |
+| Since task 43: a shift along one axis in which both walls fail and the surface of neither was seen (both walls fully covered by things in front of them, or read through) | Nothing lies at the distance of the shift on both sides |
+| Since task 43: a shift along one axis in which the wall that fails shows its surface behind it, and the wall opposite still passes because what lies behind it (glass, slats) lands on it after the shift | The wall that fails looks like a wall with a recessed door or slats. The old rule caught it while that wall kept less than a quarter on it |
 | A half turn about the middle of a rectangular room | The room lies on itself, with every wall facing the right way |
 | A quarter turn about the middle of a square room (sides within about 10 cm) | Same |
 | A shift by the distance between two walls that face the same way (a room with an alcove, a row of pillars) | The samples of one land on the other |
