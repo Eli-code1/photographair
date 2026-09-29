@@ -31,8 +31,8 @@ final class HVACCandidateScorerTests: XCTestCase {
     }
 
     /// spec §104 ceiling fixture: 20 (rectangle) + 15 (stable) + 25 (ceiling) + 10 (plausible)
-    /// + 10 (grille) + 5 (plane agreement) = 85.
-    func testCeilingFixtureScoresEightyFiveAndHigh() {
+    /// + 10 (grille) + 5 (plane agreement) = 85, plus 3 since task 36 for 6 of 30 sightings.
+    func testCeilingFixtureScoresEightyEightAndHigh() {
         let candidate = candidate(
             center: SIMD3(0, 2.95, 0),
             normal: SIMD3(0, -1, 0),
@@ -47,12 +47,13 @@ final class HVACCandidateScorerTests: XCTestCase {
 
         let score = scorer.score(candidate, context: context)
 
-        XCTAssertEqual(score.total, 85)
+        XCTAssertEqual(score.total, 88)
         XCTAssertEqual(score.level, .high)
         XCTAssertEqual(score.surfaceContext, .ceiling)
         XCTAssertEqual(score.components, [
             "rectangleDetection": 20,
             "stableOverTime": 15,
+            "seenOften": 3,
             "ceilingLocation": 25,
             "plausibleDimensions": 10,
             "grilleStructure": 10,

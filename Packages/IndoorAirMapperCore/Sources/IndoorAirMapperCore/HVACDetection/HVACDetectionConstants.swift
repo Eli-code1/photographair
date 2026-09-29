@@ -26,7 +26,8 @@ public enum HVACDetectionConstants {
     /// floor. Floor tiles, mats, and rugs (no grille, or another size) still are.
     public static let floorRegisterLongerSideMeters: ClosedRange<Float> = 0.15...0.60
     public static let floorRegisterShorterSideMeters: ClosedRange<Float> = 0.05...0.35
-    public static let floorRegisterMinimumGrilleScore: Double = 0.5
+    /// Task 36: 0.35, not 0.5. His real vents read 0.46, 0.37, and 0.59.
+    public static let floorRegisterMinimumGrilleScore: Double = 0.35
     // Task 36, from the owner's two rooms of 2026-09-28: a vent is in a wall, in the floor, or in
     // the ceiling of the room model (`HVACCandidateRoomRules`).
     /// How near to a wall, the floor, or the ceiling a candidate's center must be.
