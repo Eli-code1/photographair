@@ -27,7 +27,8 @@ final class ScanAlignmentFloorTests: XCTestCase {
     }
 
     /// Points on the floor around the middle of the room, where a camera that looks down hits it.
-    private func floorSamples(_ geometry: RoomGeometry, count: Int = 12) -> [ScanAlignmentSample] {
+    /// 24 and not 12 as before task 38: the floor is judged from 20 samples on.
+    private func floorSamples(_ geometry: RoomGeometry, count: Int = 24) -> [ScanAlignmentSample] {
         let floorY = geometry.floorY ?? 0
         return (0..<count).map { index in
             let angle = Float(index) / Float(count) * 2 * .pi
@@ -51,7 +52,8 @@ final class ScanAlignmentFloorTests: XCTestCase {
 
         XCTAssertEqual(result.verdict, .aligned)
         XCTAssertNil(result.reason)
-        XCTAssertEqual(result.floorSampleCount, 12)
+        XCTAssertEqual(result.floorSampleCount, 24)
+        XCTAssertTrue(result.floorWasJudged)
         XCTAssertEqual(result.floorOffsetMeters ?? 1, 0, accuracy: 0.001)
     }
 
@@ -68,14 +70,22 @@ final class ScanAlignmentFloorTests: XCTestCase {
         XCTAssertEqual(result.floorOffsetMeters ?? 0, Double(fieldDrop), accuracy: 0.001)
     }
 
-    func testAFrameThatIsTooHighIsSuspectToo() {
+    /// Changed with task 38. Before, the check of a scan called this suspect too. A level
+    /// that lies above the floor of the room model can be a bed or a table that was seen while
+    /// the floor was not, so the check of a scan does not judge the floor by it. A position
+    /// check does, as before.
+    func testAFrameThatIsTooHighIsSuspectInAPositionCheck() {
         let model = geometry()
         let samples = shifted(wallSamples(model) + floorSamples(model), by: SIMD3(0, 0.30, 0))
 
-        let result = ScanAlignmentCheck.evaluate(samples: samples, geometry: model)
+        let check = ScanAlignmentCheck.evaluate(samples: samples, geometry: model, rule: .fixedForAPositionCheck)
+        XCTAssertEqual(check.verdict, .suspect)
+        XCTAssertEqual(check.reason, .floorHeightDoesNotMatch)
 
-        XCTAssertEqual(result.verdict, .suspect)
-        XCTAssertEqual(result.reason, .floorHeightDoesNotMatch)
+        let scan = ScanAlignmentCheck.evaluate(samples: samples, geometry: model)
+        XCTAssertEqual(scan.verdict, .aligned)
+        XCTAssertFalse(scan.floorWasJudged)
+        XCTAssertEqual(scan.floorFoundMeters ?? 0, 0.30, accuracy: 0.001)
     }
 
     func testAFrameThatIs116CentimetersToTheSideIsSuspectByTheWallTest() {
@@ -96,9 +106,11 @@ final class ScanAlignmentFloorTests: XCTestCase {
         XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: samples, geometry: model).verdict, .suspect)
     }
 
+    /// Changed with task 38: this holds for a position check. The check of a scan goes by
+    /// the walls when the floor was not seen (`FloorJudgementTests`).
     func testWithoutFloorSamplesTheVerticalTestCannotDecide() {
         let model = geometry()
-        let result = ScanAlignmentCheck.evaluate(samples: wallSamples(model), geometry: model)
+        let result = ScanAlignmentCheck.evaluate(samples: wallSamples(model), geometry: model, rule: .fixedForAPositionCheck)
 
         XCTAssertEqual(result.verdict, .insufficientData)
         XCTAssertEqual(result.reason, .tooFewFloorSamples)
@@ -107,11 +119,14 @@ final class ScanAlignmentFloorTests: XCTestCase {
         XCTAssertTrue(ScanRules.alignmentMessage(for: result)?.contains("floor") == true)
     }
 
-    func testFourFloorSamplesAreTooFew() {
+    /// Changed with task 38: 19 and not 4, and the reason is given by a position check.
+    func testNineteenFloorSamplesAreTooFew() {
         let model = geometry()
         let few = Array(floorSamples(model).prefix(ScanAlignmentConstants.minimumFloorSampleCount - 1))
-        let result = ScanAlignmentCheck.evaluate(samples: wallSamples(model) + few, geometry: model)
+        XCTAssertEqual(few.count, 19)
+        let result = ScanAlignmentCheck.evaluate(samples: wallSamples(model) + few, geometry: model, rule: .fixedForAPositionCheck)
         XCTAssertEqual(result.reason, .tooFewFloorSamples)
+        XCTAssertFalse(ScanAlignmentCheck.evaluate(samples: wallSamples(model) + few, geometry: model).floorWasJudged)
     }
 
     func testWithoutWallSamplesTheWallTestCannotDecide() {
@@ -136,13 +151,13 @@ final class ScanAlignmentFloorTests: XCTestCase {
         let table = (0..<40).map { _ in tableSamples(model) }.flatMap { $0 }
         let result = ScanAlignmentCheck.evaluate(samples: wallSamples(model) + floorSamples(model) + table, geometry: model)
         XCTAssertEqual(result.verdict, .aligned)
-        XCTAssertEqual(result.floorSampleCount, 12)
+        XCTAssertEqual(result.floorSampleCount, 24)
     }
 
     func testCeilingsAreNotTakenForTheFloor() {
         let model = geometry()
         let ceiling = (0..<12).map { ScanAlignmentSample(position: SIMD3(Float($0) * 0.1, (model.ceilingY ?? 3), 0), normal: SIMD3(0, -1, 0)) }
-        let result = ScanAlignmentCheck.evaluate(samples: wallSamples(model) + ceiling, geometry: model)
+        let result = ScanAlignmentCheck.evaluate(samples: wallSamples(model) + ceiling, geometry: model, rule: .fixedForAPositionCheck)
         XCTAssertEqual(result.floorSampleCount, 0)
         XCTAssertEqual(result.reason, .tooFewFloorSamples)
     }
@@ -166,7 +181,7 @@ final class ScanAlignmentFloorTests: XCTestCase {
 
     func testConstants() {
         XCTAssertEqual(ScanAlignmentConstants.floorToleranceMeters, 0.05)
-        XCTAssertEqual(ScanAlignmentConstants.minimumFloorSampleCount, 5)
+        XCTAssertEqual(ScanAlignmentConstants.minimumFloorSampleCount, 20)
         XCTAssertEqual(ScanAlignmentConstants.upFacingNormalLimitDegrees, 30)
     }
 

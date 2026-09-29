@@ -108,7 +108,7 @@ final class PositionCheckRuleTests: XCTestCase {
         let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
         XCTAssertEqual(rule.minimumShare, 0.5, accuracy: 0.0001)
         XCTAssertEqual(rule.largestMedianMeters, 0.15, accuracy: 0.0001)
-        XCTAssertEqual(rule, .ofToday)
+        XCTAssertEqual(rule, .fixedForAPositionCheck)
     }
 
     func testAPositionCheckAt55PercentPassesWhenTheScanHad90() {
@@ -129,25 +129,25 @@ final class PositionCheckRuleTests: XCTestCase {
     }
 
     func testWithoutNumbersOfTheScanTheFixedRuleApplies() {
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: nil), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: nil), .fixedForAPositionCheck)
         // A scan whose check could not run.
         let unchecked = ScanAlignmentResult(sampleCount: 0, agreeingCount: 0, ignoredSampleCount: 0, medianDistanceMeters: nil, verdict: .insufficientData)
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: unchecked), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: unchecked), .fixedForAPositionCheck)
         // A scan with too few wall samples to have a share.
         let few = ScanAlignmentResult(
             sampleCount: 6, agreeingCount: 6, ignoredSampleCount: 0, medianDistanceMeters: 0.01, verdict: .insufficientData,
             depthSampleCount: 40, ruleVersion: ScanAlignmentConstants.ruleVersion
         )
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: few), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: few), .fixedForAPositionCheck)
         // A scan that was checked with samples from raycasts: its share is another measure.
         let older = ScanAlignmentResult(sampleCount: 167, agreeingCount: 121, ignoredSampleCount: 0, medianDistanceMeters: 0.042, verdict: .aligned)
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: older), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: older), .fixedForAPositionCheck)
         // A scan in which nothing lay on its walls has no share to compare with.
         let none = ScanAlignmentResult(
             sampleCount: 60, agreeingCount: 0, ignoredSampleCount: 0, medianDistanceMeters: 1.2, verdict: .suspect,
             depthSampleCount: 90, ruleVersion: ScanAlignmentConstants.ruleVersion
         )
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: none), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: none), .fixedForAPositionCheck)
     }
 
     func testTheFixedRule() {

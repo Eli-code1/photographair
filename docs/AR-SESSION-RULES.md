@@ -225,10 +225,30 @@ check):
 version 2 (for a scan; a position check compares with the scan, see below): more than half of the wall samples lie within 10 cm of a wall that faces the way
 the sample faces, of all together and of every direction of walls, the median distance is at
 most 15 cm, walls of two directions at least 45 degrees apart were seen, and the floor is
-within 5 cm of its height. It cannot see:
+within 5 cm of its height.
+
+Two things were changed after the scans of two rooms were called suspect that were fine
+(task 38). The version of the rule stayed 2, because no verdict of a stored file changes.
+
+- One wall direction that has less than its share on its walls is excused as cluttered when
+  the direction opposite to it has its share and has at least half of its samples on its
+  walls, and the direction itself still has a quarter of its samples on its walls. A frame
+  that is shifted moves both walls across the shift off the room model, a frame that is
+  turned moves all of them. The result names the direction (`isCluttered`).
+- The floor is judged when it was seen: at least 20 samples on the lowest level that faces
+  up (`ScanAlignmentCheck.floorLevel`, the one place that says what the floor is, also for
+  the capture screen). With fewer the floor is not judged (`floorWasJudged`), and the check
+  of a scan goes by the walls. A level that lies above the floor of the room model by more
+  than 5 cm is not judged in the check of a scan either: it can be a bed or a table. A
+  position check cannot pass without the floor (`ScanAlignmentRule.needsTheFloor`), and
+  takes the lowest level for the floor wherever it lies.
+
+It cannot see:
 
 | Case | Why |
 |---|---|
+| In the check of a scan: a room model whose floor lies too low, or a floor that was not seen | A level above the floor of the room model can be furniture, so it is not judged. The position check does judge it |
+| A shift along one axis in a room where things in front of one wall land on that wall after the shift, and a quarter of the samples of the wall opposite still lie on a wall | The wall opposite is excused as cluttered. It takes furniture at the depth of the shift in front of one wall and an alcove or a second wall at the depth of the shift behind the other |
 | A half turn about the middle of a rectangular room | The room lies on itself, with every wall facing the right way |
 | A quarter turn about the middle of a square room (sides within about 10 cm) | Same |
 | A shift by the distance between two walls that face the same way (a room with an alcove, a row of pillars) | The samples of one land on the other |

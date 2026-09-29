@@ -16,19 +16,26 @@ final class ScanCaptureAdviceTests: XCTestCase {
         (0..<count).map { ScanAlignmentSample(position: SIMD3(Float($0) * 0.2, height, 1), normal: up) }
     }
 
-    private let complete = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 2, floorSampleCount: 12)
+    private let complete = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 2, floorSampleCount: 24)
 
     // MARK: - Coverage
 
     func testCoverageCountsWallsDirectionsAndTheFloor() {
         let samples = wall(SIMD3(1, 0, 0), count: 10) + wall(SIMD3(-1, 0, 0), count: 6) + wall(SIMD3(0, 0, 1), count: 5)
-            + floor(count: 7) + floor(count: 9, height: -0.56)
+            + floor(count: 24) + floor(count: 30, height: -0.56)
         let coverage = ScanCoverage.of(samples)
         XCTAssertEqual(coverage.wallSampleCount, 21)
         // Opposite walls are one direction.
         XCTAssertEqual(coverage.wallDirectionCount, 2)
         // The table top at -0.56 is not the floor.
-        XCTAssertEqual(coverage.floorSampleCount, 7)
+        XCTAssertEqual(coverage.floorSampleCount, 24)
+    }
+
+    func testAFloorOfSevenSamplesIsNotSeenYet() {
+        // Changed with task 38. Before, 7 samples counted as the floor.
+        let coverage = ScanCoverage.of(wall(SIMD3(1, 0, 0), count: 10) + floor(count: 7) + floor(count: 9, height: -0.56))
+        XCTAssertFalse(coverage.hasEnoughFloor)
+        XCTAssertLessThan(coverage.floorSampleCount, ScanAlignmentConstants.minimumFloorSampleCount)
     }
 
     func testADirectionWithAFewSamplesDoesNotCount() {
@@ -48,9 +55,9 @@ final class ScanCaptureAdviceTests: XCTestCase {
 
     func testWhatIsEnoughIsWhatTheCheckNeeds() {
         XCTAssertTrue(complete.isEnoughForTheCheck)
-        XCTAssertFalse(ScanCoverage(wallSampleCount: 7, wallDirectionCount: 2, floorSampleCount: 12).isEnoughForTheCheck)
-        XCTAssertFalse(ScanCoverage(wallSampleCount: 40, wallDirectionCount: 1, floorSampleCount: 12).isEnoughForTheCheck)
-        XCTAssertFalse(ScanCoverage(wallSampleCount: 40, wallDirectionCount: 2, floorSampleCount: 4).isEnoughForTheCheck)
+        XCTAssertFalse(ScanCoverage(wallSampleCount: 7, wallDirectionCount: 2, floorSampleCount: 24).isEnoughForTheCheck)
+        XCTAssertFalse(ScanCoverage(wallSampleCount: 40, wallDirectionCount: 1, floorSampleCount: 24).isEnoughForTheCheck)
+        XCTAssertFalse(ScanCoverage(wallSampleCount: 40, wallDirectionCount: 2, floorSampleCount: 19).isEnoughForTheCheck)
     }
 
     // MARK: - Problems
@@ -123,9 +130,9 @@ final class ScanCaptureAdviceTests: XCTestCase {
         XCTAssertEqual(problems(coverage: noFloor, elapsed: 8), [.tooShort(secondsLeft: 4), .floorMissing])
         XCTAssertEqual(problems(coverage: noFloor, elapsed: 30), [.floorMissing])
 
-        let oneSide = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 1, floorSampleCount: 12)
+        let oneSide = ScanCoverage(wallSampleCount: 40, wallDirectionCount: 1, floorSampleCount: 24)
         XCTAssertEqual(problems(coverage: oneSide), [.secondWallDirectionMissing])
-        let noWalls = ScanCoverage(wallSampleCount: 3, wallDirectionCount: 0, floorSampleCount: 12)
+        let noWalls = ScanCoverage(wallSampleCount: 3, wallDirectionCount: 0, floorSampleCount: 24)
         XCTAssertEqual(problems(coverage: noWalls), [.wallsMissing])
     }
 
