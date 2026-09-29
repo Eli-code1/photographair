@@ -16,6 +16,7 @@
 //                   the AR session must still be active and placing must work
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //   annotate        one room, then live AR annotation: two samplers, a supply vent, a measurement, a photo
+//   ventOutline     one short scan, then five one-tap vent outline searches at the middle of the picture (needs a person aiming at a vent)
 //   hvac            one short scan, then 60 seconds of automatic HVAC detection (DeviceSelfTestHVAC.swift)
 //   reopenWalk      NEEDS A PERSON who holds the iPad. Scan, place a point at the cross, close
 //                   annotation, walk two steps away and back, open annotation, place a point at
@@ -59,7 +60,7 @@ final class DeviceSelfTest {
 
     enum Mode: String {
         case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, annotate, hvac
-        case reopenWalk, placement
+        case reopenWalk, placement, ventOutline
     }
 
     static let captureSeconds = 15.0
@@ -162,6 +163,7 @@ final class DeviceSelfTest {
             case .keepSession: try await runKeepSession()
             case .verifyLastScan: try await runVerifyLastScan()
             case .annotate: try await runAnnotate()
+            case .ventOutline: try await runVentOutline()
             case .hvac: try await runHVAC()
             case .reopenWalk: try await runReopenWalk()
             case .placement: try await runPlacement()

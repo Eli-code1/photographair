@@ -21,6 +21,8 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
     private let frameSource: any AnnotateFrameSource
     private let raycaster: any Raycasting
     private let roomID: UUID
+    /// Frames looked at in the last search, also when nothing was found (device self test).
+    private(set) var lastFrames = 0
 
     init(frameSource: any AnnotateFrameSource, raycaster: any Raycasting, roomID: UUID) {
         self.frameSource = frameSource
@@ -48,8 +50,10 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
                     }
                 }
             }
+            lastFrames = frames
             try? await Task.sleep(for: Self.frameInterval)
         }
+        lastFrames = frames
         return seen.max { $0.count < $1.count }.map { VentOutlineFindingResult(outline: $0.outline, framesSearched: frames) }
     }
 

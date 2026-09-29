@@ -209,22 +209,37 @@ extension RoomReviewModel {
         }
     }
 
-    func saveNewHVAC(direction: VentDirectionStoredValues, notes: String) async -> Bool {
+    /// A candidate the app saw within 0.5 m of a vent placed on the room model (task 37). MERGE
+    /// (task 36): replace the body with task 36's function that finds the candidate near a vent
+    /// placed by hand.
+    func candidateNear(_ position: SIMD3<Float>) async -> HVACCandidate? {
+        guard let url = await store.artifactURL(.hvacCandidates, projectID: projectID, roomID: roomID),
+              let data = try? Data(contentsOf: url),
+              let document = try? HVACCandidatesDocument.decode(from: data), document.roomID == roomID else { return nil }
+        return document.candidates
+            .filter { simd_distance($0.center.simd, position) <= 0.5 }
+            .min { simd_distance($0.center.simd, position) < simd_distance($1.center.simd, position) }
+    }
+
+    /// `size`: from a candidate the app saw (measured by the app), from the sliders or a common
+    /// size (set by the user), or none.
+    func saveNewHVAC(direction: VentDirectionStoredValues, notes: String, size: (width: Double, height: Double, source: VentSizeSource)? = nil) async -> Bool {
         guard case .hvac(let type) = placementSession?.goal else { return false }
         let saved = await saveNew(affectsAirflow: true) { placement, transform in
             let hvac = try await self.editor.addManualHVAC(
                 type: type,
                 transform: transform,
                 surfaceNormal: placement.normal,
-                widthMeters: nil,
-                heightMeters: nil,
+                widthMeters: size?.width,
+                heightMeters: size?.height,
                 trackingQuality: Self.roomModelTrackingQuality,
                 now: Date(),
                 dischargePattern: direction.forType(type).dischargePattern,
                 direction: direction.forType(type).direction,
                 blowsBothWays: direction.forType(type).blowsBothWays,
                 notes: notes,
-                placementMethod: .roomModelTap
+                placementMethod: .roomModelTap,
+                sizeSource: size?.source
             )
             return .hvac(hvac.id)
         }

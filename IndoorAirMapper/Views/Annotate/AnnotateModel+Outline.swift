@@ -52,7 +52,7 @@ extension AnnotateModel {
             guard let self else { return }
             let result = await outlineFinder.findOutline(around: hit, deadline: Date().addingTimeInterval(VentOutlineConstants.searchSeconds))
             guard !Task.isCancelled, mode == .findingOutline else { return }
-            lastOutlineSearchFrames = result?.framesSearched
+            lastOutlineSearchFrames = result?.framesSearched ?? (outlineFinder as? VisionVentOutlineFinder)?.lastFrames
             if let result {
                 showOutline(result.outline, tap: hit.position)
             } else {
