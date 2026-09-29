@@ -31,6 +31,9 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// existed and when no observation gave a usable direction. The vent is then posed by
     /// convention (`SpatialTransform.planeAligned(center:normal:)`).
     public var widthDirection: CodableVector3?
+    /// Task 36: why a candidate that was seen is not offered. Only for status `seenNotShown`, and
+    /// nil in files written before the reason was kept.
+    public var setAsideReason: HVACCandidateSetAsideReason?
 
     public init(
         id: UUID = UUID(),
@@ -45,7 +48,8 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
         firstSeen: TimeInterval,
         lastSeen: TimeInterval,
         status: HVACCandidateStatus,
-        widthDirection: CodableVector3? = nil
+        widthDirection: CodableVector3? = nil,
+        setAsideReason: HVACCandidateSetAsideReason? = nil
     ) {
         self.id = id
         self.center = center
@@ -60,6 +64,7 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
         self.lastSeen = lastSeen
         self.status = status
         self.widthDirection = widthDirection
+        self.setAsideReason = setAsideReason
     }
 }
 
