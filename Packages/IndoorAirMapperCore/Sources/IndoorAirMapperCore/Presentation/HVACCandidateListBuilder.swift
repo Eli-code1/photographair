@@ -100,8 +100,7 @@ public enum HVACCandidateListBuilder {
     }
 
     /// Rules (Task 18, from the owner's real scans): one whose position spread is above
-    /// `maximumPositionSpreadMeters` goes to "Less likely" with a note, whatever its score (it stays
-    /// stable in the tracker, because status is one-way); the main section lists ceiling
+    /// `maximumPositionSpreadMeters` gets a note (since Task 36 it keeps its place); the main section lists ceiling
     /// candidates first, then upper wall, then the rest by score.
     ///
     /// Task 36: which candidates may be offered at all is `HVACCandidateSelection`'s (size, the
@@ -165,7 +164,9 @@ public enum HVACCandidateListBuilder {
                 )
             }
             .sorted(by: isListedBefore)
-        let isLessLikely: (HVACCandidateRow) -> Bool = { $0.score.level == .low || $0.note != nil || $0.rejectedBefore != nil }
+        // Task 36: an unsteady position is said in the note but no longer moves the candidate:
+        // a vent seen in parts wanders within its own size.
+        let isLessLikely: (HVACCandidateRow) -> Bool = { $0.score.level == .low || $0.rejectedBefore != nil }
         let ranked = rows.filter { !isLessLikely($0) }.sorted {
             locationRank($0) != locationRank($1) ? locationRank($0) < locationRank($1) : isListedBefore($0, $1)
         }

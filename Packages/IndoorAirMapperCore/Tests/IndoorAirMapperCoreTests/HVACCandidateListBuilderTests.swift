@@ -190,13 +190,16 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         XCTAssertEqual(list.setAside.map(\.reason), [.tooSmall, .tooSmall])
     }
 
-    func testUnsteadyCandidateGoesToLessLikelyWithANote() throws {
+    /// Task 36: the owner's real register, fan, and floor supply were seen in parts, and their
+    /// centers wandered 0.11 to 0.19 m within the vent. Unsteady no longer moves a candidate to
+    /// "Less likely"; the note stays.
+    func testUnsteadyCandidateKeepsItsPlaceWithANote() throws {
         let unsteady = Self.variant(of: ceilingVent, spread: 0.197)
         let list = HVACCandidateListBuilder.build(candidates: [unsteady], context: room, annotations: noAnnotations, locale: english)
-        XCTAssertTrue(list.likely.isEmpty)
-        let row = try XCTUnwrap(list.lessLikely.first)
+        XCTAssertTrue(list.lessLikely.isEmpty)
+        let row = try XCTUnwrap(list.likely.first)
         XCTAssertEqual(row.note, "Position was unsteady")
-        XCTAssertEqual(row.score.level, .high, "the score is kept; only the section changes")
+        XCTAssertEqual(row.score.level, .high)
         XCTAssertNil(HVACCandidateListBuilder.build(candidates: [ceilingVent], context: room, annotations: noAnnotations, locale: english).likely.first?.note)
     }
 
