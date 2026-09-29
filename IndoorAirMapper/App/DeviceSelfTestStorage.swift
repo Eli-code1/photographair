@@ -319,6 +319,10 @@ extension DeviceSelfTest {
                 + "depthStatus=\(batch.status.rawValue) sources=\"\(result.sourceDescription)\"")
         }
 
+        // The annotation screen itself, opened and closed twice: its camera view belongs to
+        // the room, so the camera keeps running when the screen closes.
+        let cameraFailures = try await openAndCloseAnnotation(twice: true, projectID: project.id, roomID: roomID, title: "keepSession cameraView")
+
         // Closing the annotation screen keeps the session, leaving the room ends it.
         controller.handle(.annotationClosed, roomID: roomID)
         manager.suspendForScreenClose()
@@ -334,6 +338,9 @@ extension DeviceSelfTest {
             + "cameraStopped=\(FrameSample.read(from: session, probeID: nil)?.timestamp == last) placementAllowed=\(manager.isPlacementAllowed)")
         let afterLeaving = await controller.prepareForPlacing(projectID: project.id, roomID: roomID)
         emit("annotateAfterLeaving text=\"\(SelfTestText.oneLine(afterLeaving ?? "none"))\" placementAllowed=\(manager.isPlacementAllowed)")
+        if !cameraFailures.isEmpty {
+            throw SelfTestFailure(cameraFailures.joined(separator: "; "))
+        }
     }
 
     // MARK: - Reading the last scan back

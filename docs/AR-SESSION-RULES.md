@@ -32,6 +32,11 @@ Found in the field on an iPad Pro (11 inch, M4) with iPadOS 26.5:
   within a second. No callback reported it. The last frame stayed readable and said tracking
   "normal", and a camera view opened afterwards was black. `ARSessionManager.holdCapture` now
   keeps the capture alive as long as the session of its room.
+- Since the capture view is let go before annotation (so that the camera view shows a picture),
+  the camera view of the annotation screen was the only RealityKit view on the session. When
+  the annotation screen was closed, the session stopped delivering frames about one second
+  later, in two rooms on the owner's iPad. The camera view now belongs to the room
+  (rule 3a).
 - While the owner simply walked, the frame went from held to lost twice in one minute. The
   check for a jump of the camera compared poses half a second apart.
 - With a carried iPad, running a configuration moved the world origin by the distance of the
@@ -57,6 +62,17 @@ and the real floor agree with the saved room model (rule 11).
 3. **`ARView`:** set `arView.automaticallyConfigureSession = false` BEFORE assigning
    `arView.session = environment.arSessionManager.session`. Otherwise RealityKit runs its own
    configuration and the frame of the scan is gone.
+3a. **The camera view of the annotation screen belongs to the room, not to the screen.** Get it
+   with `arSessionManager.cameraViewForAnnotation()` in `makeUIView` and give it back with
+   `cameraViewWasClosed(_:)` in `dismantleUIView`. Never make an `ARView` of your own for a
+   screen of the app. The session manager makes one view per scan of a room, after the capture
+   view was let go, and keeps it until `endRoom()` or until the next scan begins
+   (`RoomCameraView` in the package says when). A second opening of the annotation screen
+   shows the same view. The view that you get is empty. What you add to it (anchors, entities,
+   gesture recognizers, subscriptions to its scene) you remove when your screen closes: the
+   view lives on, and what stays on it shows up on the next screen and keeps your objects
+   alive. The session manager removes anchors and gesture recognizers that were left behind,
+   but it cannot cancel your subscriptions.
 4. **Before storing any position**, check both, immediately before storing:
    - `arSessionManager.isPlacementAllowed`
    - `arSessionManager.activeRoomID == roomID` (the session holds the frame of THIS room)
@@ -368,6 +384,18 @@ poor for longer than 1.5 seconds, and after 8 seconds what the samples have not 
 (walls, walls on a second side, the floor). "Finish Room" is disabled while the capture is
 shorter than 12 seconds and while tracking is lost. The completion screen must never be the
 first place where the user hears about a problem that was visible during the scan.
+
+"Finish Room" is never off for something that was hardly seen. A tap on it asks then, with
+both choices: "The floor was hardly seen. Point the iPad at the floor for a moment, or finish
+anyway." with "Keep Scanning" and "Finish Anyway" (`ScanCaptureAdvice.finishQuestion`). The
+floor counts as seen from 20 samples on, the number the check of the scan asks for. The count
+comes from one function for both (`ScanAlignmentCheck.floorLevel`). During a capture there is
+no room model yet, so a table that was seen well while the floor was not counts as the floor
+on the capture screen. The check of the scan finds that out and does not judge the floor.
+
+The recording has a line "capture warning" for the first state of every capture, also when
+it is "none", and for every change, a line "capture ended" with what was seen and what was
+missing, and the question of "Finish Room" with its answer (`ScanCaptureRecord`).
 
 When the position is not confirmed at the end of a scan, the completion screen offers "Check
 Position" first and "Scan Again" last (`ScanRules.completionActions`). The scan itself is saved.
