@@ -41,7 +41,8 @@ final class HVACSeenCandidateUITests: XCTestCase {
 
     func testAVentPlacedWhereTheAppSawOneIsOfferedItsPictureAndSize() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-reviewPlacementProbes"]
+        // A store on disk: the in-memory store cannot hand back the saved candidate pictures.
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-reviewPlacementProbes"]
         app.launch()
         XCTAssertTrue(element("projects.card.Demo Classroom", in: app).waitForExistence(timeout: 10))
         let before = confirmedCount(in: app)
@@ -70,6 +71,7 @@ final class HVACSeenCandidateUITests: XCTestCase {
         let use = element("review.place.hvac.seen.use", in: app)
         XCTAssertTrue(use.waitForExistence(timeout: 10), "the form offers what the app saw here")
         XCTAssertTrue(app.staticTexts["The app saw this here. Use its picture and size?"].exists)
+        XCTAssertTrue(element("review.place.hvac.seen.picture", in: app).exists, "with the picture the app took")
         attachScreenshot("t36-review-seen-offer", of: app)
         use.tap()
         XCTAssertTrue(app.staticTexts["The app's picture and size are used."].waitForExistence(timeout: 5))

@@ -25,7 +25,9 @@ struct HVACSeenCandidateSection: View {
             HStack(alignment: .top, spacing: 12) {
                 if let picture = seen.picture {
                     HVACCandidatePictureView(picture: picture, width: 96)
+                        .accessibilityElement()
                         .accessibilityLabel("Picture the app took of this spot")
+                        .accessibilityIdentifier("\(identifierPrefix).seen.picture")
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text(isUsed ? HVACSeenCandidateText.used : HVACSeenCandidateText.question)
