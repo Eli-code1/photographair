@@ -119,6 +119,9 @@ struct ModelPlane {
     var isFurniture: Bool
     /// Direction on the floor plan between 0 and pi, the same for a normal and its opposite.
     var axisAngle: Float
+    /// A door, a window, or an opening of the room model. The alignment check leaves out
+    /// what is seen through or in it (`ScanAlignmentCheck`, task 43).
+    var isOpening = false
 }
 
 enum RoomModelPlanes {
@@ -156,6 +159,7 @@ enum RoomModelPlanes {
                 plane.facesOneWay = true
                 plane.normal = inFront ? normal : -normal
             }
+            plane.isOpening = surface.kind != .wall
             return plane
         }
     }

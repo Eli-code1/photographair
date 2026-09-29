@@ -24,6 +24,9 @@ final class LongCaptureTests: XCTestCase {
     private func classroom() -> RoomGeometry {
         var geometry = DemoClassroom.make(now: now).geometry
         geometry.objects = []
+        // Since task 43 samples that meet a wall in a door or a window are left out. The
+        // counts and shares below are of the walls, so the room has neither.
+        geometry.surfaces.removeAll { $0.kind == .door || $0.kind == .window }
         return geometry
     }
 

@@ -53,10 +53,11 @@ final class ScanCompletionNoticesTests: XCTestCase {
         XCTAssertNil(shown.headline, "nothing on the first view")
         XCTAssertEqual(shown.more, [ScanCompletionNotice(text: ScanRules.clutteredWallNote, kind: .note)])
         // Changed with task 39: the line says what it means for the user, and does not name
-        // scanning again, which nothing asks for.
+        // scanning again, which nothing asks for. Changed with task 43: the check does not
+        // know that things stand in front of the wall, so the line names what it may be.
         XCTAssertEqual(
             ScanRules.clutteredWallNote,
-            "One wall was hard to see, because things stand in front of it. It does not change the result."
+            "One wall could not be read well. It may have glass, slats, or things in front of it. It does not change the result."
         )
     }
 

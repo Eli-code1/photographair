@@ -422,14 +422,17 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 
 A file written by an earlier version of the app has fewer keys in `result`. Read a missing count as "not recorded".
 
-**Wall directions.** An entry of `directions` has four keys.
+**Wall directions.** An entry of `directions` has these keys. The last five are in files written since task 43.
 
 | Key | Meaning |
 |---|---|
 | `facingDegrees` | The way the walls face on the floor plan, into the room, from 0 up to 360 degrees. 0 is along +X, 90 is along +Z. |
 | `sampleCount` | Positions on walls of this direction that were compared. |
 | `agreeingCount` | How many of them lie on their walls. |
-| `isCluttered` | `true` when the direction has less than its share on its walls and is excused: the walls opposite to it have their share, so what is in the way are things in front of these walls. Such a direction does not make the verdict suspect. `false` in a file that does not have the key. |
+| `isCluttered` | `true` when the direction has less than its share on its walls and is excused: the walls opposite to it have their share and all other walls agree, so what is in the way are things in front of these walls. Such a direction does not make the verdict suspect. `false` in a file that does not have the key. |
+| `inOpeningCount` | Positions whose ray met a wall of this direction inside a door, a window, or an opening of the room model, or within 10 cm of one. They are left out and not in `sampleCount`: a door can sit back in its frame, stand open, or be glass. Absent in older files. |
+| `inFrontCount`, `behindCount` | Of the positions that do not lie on their walls, how many lie in front of the walls (on the side of the room) and how many behind them. Nothing real lies behind a wall except through glass, slats, an open door, or a recess, or where the room model put the wall in front of the surface. Absent in older files. |
+| `inFrontMedianMeters`, `behindMedianMeters` | The median distance from their walls of the positions in front and of those behind. Absent when there are none. |
 
 Walls that face each other are two directions, 180 degrees apart. What lies in front of one wall says nothing about the wall across the room, so each is judged on its own. The share of a direction is `agreeingCount` divided by `sampleCount`. A room model that is shifted along one pair of walls shows as a low share in the directions across that shift, while the other directions can still be high.
 
@@ -437,7 +440,7 @@ Walls that face each other are two directions, 180 degrees apart. What lies in f
 
 | Finding | In the file |
 |---|---|
-| One wall direction has things in front of it | `isCluttered` of a direction is `true` |
+| One wall direction could not be read well | `isCluttered` of a direction is `true` |
 | A wall direction was hardly seen | `wallDirectionsHardlySeenCount` is over 0 |
 | The floor was found at another height than the floor of the room model | `reason` is `"floorHeightDoesNotMatch"`, `floorFoundMeters` says where |
 | The floor was not compared | `floorWasJudged` is `false` |
