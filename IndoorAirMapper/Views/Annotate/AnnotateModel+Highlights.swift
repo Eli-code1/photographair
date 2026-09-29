@@ -11,10 +11,9 @@ extension AnnotateModel {
         environment.featureFlags.automaticHVACDetection && mode == .idle && sheet == nil && framePresentation.showsMarkers
     }
 
-    /// The candidates that may be highlighted. MERGE (task 36): filter with task 36's rules
-    /// (the candidates it shows in its first list).
+    /// The candidates that may be highlighted: those task 36 offers, never one it set aside.
     var highlightableCandidates: [HVACCandidate] {
-        environment.hvacPipeline.candidates(for: roomID) ?? []
+        environment.hvacPipeline.shownCandidates(for: roomID)
     }
 
     var highlights: [VentHighlight] {

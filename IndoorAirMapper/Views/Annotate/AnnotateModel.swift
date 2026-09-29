@@ -222,6 +222,9 @@ final class AnnotateModel {
     @ObservationIgnored let frameSource: any AnnotateFrameSource
     /// One-tap size (task 37): the outline being shown, and the camera it is drawn with.
     var reviewedOutline: VentOutline?
+    /// True while the outline shown is the one of the candidate the app saw there (task 36), as
+    /// it was measured. A dragged corner makes it the user's outline.
+    @ObservationIgnored var reviewedOutlineIsSeen = false
     @ObservationIgnored var outlineTap: SIMD3<Float>?
     @ObservationIgnored var outlineSearch: Task<Void, Never>?
     /// Frames the last search looked at, for the device self test.
@@ -597,11 +600,9 @@ final class AnnotateModel {
         annotations.samplers.max { $0.createdAt < $1.createdAt }?.samplerType ?? SamplerFormValidator.defaultSamplerType
     }
 
-    /// Where to aim for a sampler of this type. Task 17 adds `SamplerCatalog.aimHint(forSamplerType:)`
-    /// to the package; at merge the controller replaces the one marked line with
-    /// `SamplerCatalog.aimHint(forSamplerType: samplerType)`.
+    /// Where to aim for a sampler of this type (task 17's sampler descriptions).
     func samplerAimHint(forSamplerType samplerType: String) -> String {
-        "Aim at the sampler's air intake." // MERGE: replace with SamplerCatalog.aimHint(forSamplerType: samplerType)
+        SamplerCatalog.aimHint(forSamplerType: samplerType)
     }
 
     var placeButtonTitle: String? {

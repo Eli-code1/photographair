@@ -63,8 +63,8 @@ final class ScanVentHighlights {
             verticalFOVRadians: 2 * atan(1 / yScale),
             viewportSize: SIMD2(Float(viewportSize.width), Float(viewportSize.height))
         )
-        // MERGE (task 36): pass only the candidates that pass task 36's rules.
-        let candidates = pipeline.candidates(for: roomID()) ?? []
+        // Only the candidates task 36 offers.
+        let candidates = pipeline.shownCandidates(for: roomID())
         let next = VentHighlightPlanner.highlights(candidates: candidates, camera: camera, marked: markedIDs)
         if next != highlights { highlights = next }
     }
