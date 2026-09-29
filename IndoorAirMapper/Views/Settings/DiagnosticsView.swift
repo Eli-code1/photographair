@@ -19,9 +19,6 @@ struct DiagnosticsView: View {
                 LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
                 LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
                 LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
-                // Task 37 (ruling 2): off by default, the scan screen stays as RoomPlan draws it.
-                Toggle(VentOutlineTexts.scanOverlayToggle, isOn: $environment.featureFlags.scanVentHighlights)
-                    .accessibilityIdentifier("diagnostics.scanVentHighlights")
             }
             Section("Current context") {
                 LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")
@@ -63,6 +60,12 @@ struct DiagnosticsView: View {
                     .accessibilityIdentifier("diagnostics.ventSuggestionTestLink")
             }
             #endif
+            // Task 37 (ruling 2): off by default, the scan screen stays as RoomPlan draws it. Last,
+            // so the rows above keep their places.
+            Section("Trying out") {
+                Toggle(VentOutlineTexts.scanOverlayToggle, isOn: $environment.featureFlags.scanVentHighlights)
+                    .accessibilityIdentifier("diagnostics.scanVentHighlights")
+            }
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")
