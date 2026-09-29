@@ -74,22 +74,37 @@ struct HVACPlacementForm: View {
                         footerNote: pending.placement.surfaceNormal == nil ? ManualHVACPlacement.normalNotMeasuredNote : nil
                     )
                     Section {
-                        if let rectangle = pending.rectangle {
+                        if let outline = pending.outline {
+                            LabeledContent("Size", value: VentOutlineTexts.size(widthMeters: outline.widthMeters, heightMeters: outline.heightMeters))
+                                .accessibilityIdentifier("annotate.hvac.measuredSize")
+                            Label(VentOutlineTexts.measuredNote, systemImage: "ruler")
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("annotate.hvac.sizeMeasured")
+                        } else if let rectangle = pending.rectangle {
                             LabeledContent("Width", value: LocalizedNumberParser.formatMeters(rectangle.widthMeters))
                             LabeledContent("Height", value: LocalizedNumberParser.formatMeters(rectangle.heightMeters))
+                        } else {
+                            if pending.outlineNotFound {
+                                Text(VentOutlineTexts.notFoundMessage)
+                                    .accessibilityIdentifier("annotate.hvac.outlineNotFound")
+                            }
+                            VentSizeFields(size: binding.enteredSize, identifierPrefix: "annotate.hvac")
                         }
-                        Button(pending.rectangle == nil ? "Measure Size" : "Measure Size Again") { model.beginVentSizeMeasurement() }
-                            .disabled(pending.placement.surfaceNormal == nil)
                     } header: {
                         Text("Size")
-                    } footer: {
-                        if pending.placement.surfaceNormal == nil {
-                            Text("The size cannot be measured without the surface direction. You can type it later in Edit.")
-                        } else if pending.rectangle == nil {
-                            Text(ManualHVACPlacement.sizeNotMeasuredNote + " Optional: tap Measure Size and place three points on the vent's edges.")
-                        } else {
-                            Text("Measured from three points on the vent's edges. You can correct the values later in Edit.")
+                    }
+                    Section {
+                        DisclosureGroup("Details") {
+                            Button(VentOutlineTexts.measureByCornersTitle) { model.beginVentSizeMeasurement() }
+                                .disabled(pending.placement.surfaceNormal == nil)
+                                .accessibilityIdentifier("annotate.hvac.measureByCorners")
+                            if pending.placement.surfaceNormal == nil {
+                                Text("The size cannot be measured without the surface direction.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                        .accessibilityIdentifier("annotate.hvac.details")
                     }
                     PlacementQualitySection(trackingQuality: pending.trackingQuality)
                 }

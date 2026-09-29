@@ -108,7 +108,9 @@ struct AnnotateScreen: View {
                 Color.black.ignoresSafeArea()
             }
 
-            if model.mode != .idle {
+            if model.mode == .reviewingOutline {
+                VentOutlineOverlay(model: model)
+            } else if model.mode != .idle {
                 AnnotateReticle()
             }
 
@@ -126,8 +128,13 @@ struct AnnotateScreen: View {
                 }
                 Spacer()
                 AnnotateSelectionPanel(model: model)
-                AnnotateModePanel(model: model)
-                AnnotateToolbar(model: model)
+                if model.mode == .reviewingOutline {
+                    // Calm: the outline, its size, and two buttons.
+                    VentOutlineButtons(model: model)
+                } else {
+                    AnnotateModePanel(model: model)
+                    AnnotateToolbar(model: model)
+                }
             }
             .padding()
 

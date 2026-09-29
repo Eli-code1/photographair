@@ -27,19 +27,21 @@ extension AnnotateModel {
     func saveHVAC() async -> Bool {
         guard let pending = pendingHVAC else { return false }
         let blowing = pending.direction.storedValues.forType(pending.type)
+        let size = pending.sizeToSave
         let saved = await performPlacementSave(token: aimToken, feedback: .hvac(pending.type)) {
             try await self.editor.addManualHVAC(
                 type: pending.type,
                 transform: pending.savedTransform,
                 surfaceNormal: pending.placement.surfaceNormal,
-                widthMeters: pending.rectangle?.widthMeters,
-                heightMeters: pending.rectangle?.heightMeters,
+                widthMeters: size.width,
+                heightMeters: size.height,
                 trackingQuality: pending.trackingQuality,
                 now: Date(),
                 dischargePattern: blowing.dischargePattern,
                 direction: blowing.direction,
                 blowsBothWays: blowing.blowsBothWays,
-                notes: pending.notes
+                notes: pending.notes,
+                sizeSource: size.source
             )
         }
         if saved {

@@ -209,7 +209,7 @@ struct AnnotateARView: UIViewRepresentable {
                 }
             case .measuringVentSize(let corners):
                 return ([model.pendingHVAC?.placement.transform.position] + corners.points).compactMap { $0 }
-            case .idle, .placingSampler, .placingHVAC, .placingReferencePoint, .moving:
+            case .idle, .placingSampler, .placingHVAC, .placingReferencePoint, .moving, .findingOutline, .reviewingOutline:
                 let ventCenter = model.pendingHVAC.map { $0.rectangle?.center ?? $0.placement.transform.position }
                 let pending = [model.pendingSampler?.hit.position, ventCenter, model.pendingReferencePoint?.hit.position]
                 return model.sheet == nil ? [] : pending.compactMap { $0 }
@@ -251,6 +251,10 @@ struct AnnotateARView: UIViewRepresentable {
         /// Keeps the interface orientation for photos current, and grows labels a little with
         /// distance so sampler IDs stay readable across a room (`LiveMarkerLabelScale`).
         private func sceneDidUpdate() {
+            // The outline follows the vent as the iPad moves, so its camera is set every frame.
+            if let arView, model.mode == .reviewingOutline || model.mode == .findingOutline {
+                updateViewCamera(of: arView)
+            }
             guard let arView else { return }
             let now = ProcessInfo.processInfo.systemUptime
             guard now - lastLabelUpdate > 0.2 else { return }
@@ -268,6 +272,16 @@ struct AnnotateARView: UIViewRepresentable {
                     label.scale = SIMD3<Float>(repeating: scale)
                 }
             }
+        }
+
+        private func updateViewCamera(of arView: ARView) {
+            guard let fov = verticalFieldOfView(of: arView) else { return }
+            let camera = ViewCamera(
+                cameraToWorld: arView.cameraTransform.matrix,
+                verticalFOVRadians: fov,
+                viewportSize: SIMD2(Float(arView.bounds.width), Float(arView.bounds.height))
+            )
+            if model.viewCamera != camera { model.viewCamera = camera }
         }
 
         private func labels(in entity: Entity) -> [Entity] {
