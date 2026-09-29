@@ -22,8 +22,7 @@ enum ReviewAirflowStatus: Equatable {
 @MainActor @Observable final class RoomReviewModel {
     let projectID: UUID
     let roomID: UUID
-    /// Internal, not private, for RoomReviewModel+Placement (task 37 reads hvac-candidates.json).
-    let store: any ProjectStoring
+    private let store: any ProjectStoring
     private let estimator: any AirflowEstimating
     /// Internal, not private, for placing on the room model (RoomReviewModel+Placement.swift).
     let editor: AnnotationEditor
