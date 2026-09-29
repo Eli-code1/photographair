@@ -34,6 +34,8 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
         app.launch()
         XCTAssertTrue(element("scan.completeTitle", in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(element("scan.completeTitle", in: app).label, "Room scan complete")
+        XCTAssertTrue(element("scan.placeNowNote", in: app).exists)
 
         // The first view: no message of the check, no warning, and nothing that asks.
         for identifier in ["scan.alignmentWarning", "scan.completeWarning", "scan.choiceError", "scan.note"] {
@@ -82,12 +84,16 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness"]
         app.launch()
         XCTAssertTrue(element("scan.completeTitle", in: app).waitForExistence(timeout: 10))
+        // Task 39, point 8: the screen does not say two things. No "complete" and no invitation
+        // to place next to the advice to scan again.
+        XCTAssertEqual(element("scan.completeTitle", in: app).label, "Room scanned")
+        XCTAssertFalse(element("scan.placeNowNote", in: app).exists)
         XCTAssertTrue(element("scan.alignmentWarning", in: app).exists)
         XCTAssertTrue(element("scan.scanAgainButton", in: app).exists)
         XCTAssertTrue(element("scan.continueAnywayButton", in: app).exists)
         let scanAgain = element("scan.scanAgainButton", in: app).frame
         let anyway = element("scan.continueAnywayButton", in: app).frame
         XCTAssertLessThan(scanAgain.minY, anyway.minY, "Scan Again is the main button")
-        save("serious-finding-portrait")
+        save("serious-finding-portrait-2")
     }
 }

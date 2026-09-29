@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Shown after a scan was saved (spec §18).
 struct ScanCompleteView: View {
-    static let title = "Room scan complete"
+    static let title = ScanRules.completionTitle
     static let geometryText = "Room geometry captured."
     static let hvacSearchText = "Searching for possible HVAC features..."
 
@@ -45,11 +45,14 @@ struct ScanCompleteView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Image(systemName: "checkmark.circle.fill")
+            // Task 39, point 8: the green check mark and "Room scan complete" are for a scan that
+            // can be used as it is. Every other scan has a neutral sign in grey and "Room
+            // scanned". No sign is a warning sign (`ScanCompletionSign`).
+            Image(systemName: screen.sign.symbolName)
                 .font(.system(size: 56))
-                .foregroundStyle(.green)
+                .foregroundStyle(screen.sign.isGreen ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
                 .accessibilityHidden(true)
-            Text(Self.title)
+            Text(screen.title)
                 .font(.title.bold())
                 .accessibilityIdentifier("scan.completeTitle")
             Text(Self.geometryText)
@@ -88,8 +91,9 @@ struct ScanCompleteView: View {
                     }
                 }
             }
-            if !frameIsLost, sessionIsActive {
-                // Placing in AR is only possible while this session is active.
+            if screen.showsPlaceNowNote {
+                // Placing in AR is only possible while this session is active. Not shown next
+                // to the advice to scan again.
                 Text(SessionLifetimeRules.placeNowNote)
                     .font(.callout.weight(.medium))
                     .accessibilityIdentifier("scan.placeNowNote")
@@ -139,7 +143,8 @@ struct ScanCompleteView: View {
     private var screen: ScanCompletionScreen {
         ScanCompletionScreen.of(
             choiceError: choiceError, verdict: verdict, notChecked: notChecked, result: alignmentResult,
-            positionIsConfirmed: !frameIsLost, canCheckPosition: offersTryAgain, warnings: warnings
+            positionIsConfirmed: !frameIsLost, canCheckPosition: offersTryAgain, warnings: warnings,
+            sessionIsActive: sessionIsActive
         )
     }
 
