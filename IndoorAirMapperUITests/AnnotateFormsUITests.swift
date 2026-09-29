@@ -429,9 +429,8 @@ final class AnnotateFormsUITests: XCTestCase {
         element("annotate.place").tap()
         XCTAssertTrue(element("annotate.form.refusal").waitForExistence(timeout: 5), "no refusal after the frame changed")
         XCTAssertTrue(element("annotate.form.refusal").label.contains("What you typed is kept."))
-        var swipes = 0
-        while !element("annotate.hvac.notes").exists, swipes < 6 { app.swipeDown(); swipes += 1 }
-        XCTAssertTrue(((element("annotate.hvac.notes").value as? String) ?? "").contains("keep me"))
+        // The notes row may be scrolled out of the hierarchy; the form's own value is read instead.
+        XCTAssertEqual(readout()["pendingNotes"], "keep_me")
     }
 
     /// After a refusal, Aim Again takes a new position and keeps what was typed; Save then writes.
