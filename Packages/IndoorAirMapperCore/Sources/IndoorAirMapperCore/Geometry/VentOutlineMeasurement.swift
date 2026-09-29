@@ -1,0 +1,97 @@
+import Foundation
+import simd
+
+public enum VentOutlineConstants {
+    /// The longer side of a vent (task 36: an outlet or a knob is smaller, blinds are bigger).
+    public static let minimumLongerSideMeters: Float = 0.12
+    public static let maximumLongerSideMeters: Float = 1.50
+    /// Each corner lies within this distance of the plane through the other three.
+    public static let maximumPlaneDeviationMeters: Float = 0.02
+    /// The tapped point may lie this far outside the outline (the tap and the edges are both measured).
+    public static let tapToleranceMeters: Float = 0.01
+    /// How long the one-tap search looks for the outline before the form opens with the sliders.
+    public static let searchSeconds: TimeInterval = 2
+}
+
+public enum VentOutlineRejection: Error, Equatable, Sendable {
+    case notFinite, notInOnePlane, tooSmall, tooLarge, tapOutside
+}
+
+/// A vent's outline found around a tap: four corners on the surface, in the order top left, top
+/// right, bottom right, bottom left of the picture, and the size they span.
+public struct VentOutline: Equatable, Sendable {
+    public var corners: [SIMD3<Float>]
+    public var center: SIMD3<Float>
+    /// Faces the side the camera was on.
+    public var normal: SIMD3<Float>
+    /// Local X along the top and bottom edges, local Z the normal, positioned at `center`.
+    public var transform: SpatialTransform
+    public var widthMeters: Double
+    public var heightMeters: Double
+}
+
+/// Four corners found in the camera picture and put onto the surface become a measured vent size.
+/// Only an outline that looks like a vent is offered: its longer side 0.12 to 1.50 m, its corners
+/// in one plane within 2 cm, and the tapped point inside it.
+public enum VentOutlineMeasurement {
+    public static let notFoundMessage = "The app could not find the edges. Pick a size or set it with the sliders."
+    public static let looksRightTitle = "Looks right"
+    public static let measureByCornersTitle = "Measure by corners"
+
+    public static func measure(corners: [SIMD3<Float>], tap: SIMD3<Float>, cameraPosition: SIMD3<Float>) -> Result<VentOutline, VentOutlineRejection> {
+        guard corners.count == 4, (corners + [tap, cameraPosition]).allSatisfy(SpatialMath.isFinite) else { return .failure(.notFinite) }
+        guard planeDeviation(of: corners) <= VentOutlineConstants.maximumPlaneDeviationMeters else { return .failure(.notInOnePlane) }
+        guard let observation = WorldRectangleEstimator.estimate(corners: corners, cameraPosition: cameraPosition, visionConfidence: 1, grilleScore: nil, timestamp: 0) else {
+            return .failure(.notFinite)
+        }
+        let longer = max(observation.widthMeters, observation.heightMeters)
+        guard longer >= VentOutlineConstants.minimumLongerSideMeters else { return .failure(.tooSmall) }
+        guard longer <= VentOutlineConstants.maximumLongerSideMeters else { return .failure(.tooLarge) }
+
+        let z = observation.normal
+        guard let x = observation.widthDirection ?? InPlaneDirection.unit(corners[1] - corners[0], inPlaneWithNormal: z) else { return .failure(.notFinite) }
+        let y = simd_cross(z, x)
+        let center = observation.center
+        let offset = tap - center
+        let halfWidth = observation.widthMeters / 2 + VentOutlineConstants.tapToleranceMeters
+        let halfHeight = observation.heightMeters / 2 + VentOutlineConstants.tapToleranceMeters
+        guard abs(simd_dot(offset, x)) <= halfWidth, abs(simd_dot(offset, y)) <= halfHeight else { return .failure(.tapOutside) }
+
+        let matrix = simd_float4x4(SIMD4(x, 0), SIMD4(y, 0), SIMD4(z, 0), SIMD4(center, 1))
+        guard let transform = try? SpatialTransform(validating: matrix) else { return .failure(.notFinite) }
+        return .success(VentOutline(
+            corners: corners,
+            center: center,
+            normal: z,
+            transform: transform,
+            widthMeters: Double(observation.widthMeters),
+            heightMeters: Double(observation.heightMeters)
+        ))
+    }
+
+    /// A corner dragged to a point of the view: it moves on the outline's own plane, and the size
+    /// is measured again with the same checks.
+    public static func moving(_ outline: VentOutline, corner index: Int, toScreenPoint point: SIMD2<Float>, camera: ViewCamera, tap: SIMD3<Float>) -> Result<VentOutline, VentOutlineRejection> {
+        guard outline.corners.indices.contains(index),
+              let ray = camera.ray(through: point),
+              let onPlane = RayPlane.intersection(origin: ray.origin, direction: ray.direction, planePoint: outline.center, planeNormal: outline.normal)
+        else { return .failure(.notFinite) }
+        var corners = outline.corners
+        corners[index] = onPlane
+        return measure(corners: corners, tap: tap, cameraPosition: camera.position)
+    }
+
+    /// The largest distance of a corner from the plane through the other three. Unlike the
+    /// distance from a fitted plane, it does not shrink by spreading one lifted corner over four.
+    static func planeDeviation(of corners: [SIMD3<Float>]) -> Float {
+        var largest: Float = 0
+        for index in 0..<4 {
+            let others = (0..<4).filter { $0 != index }.map { corners[$0] }
+            let normal = simd_cross(others[1] - others[0], others[2] - others[0])
+            let length = simd_length(normal)
+            guard length > 1e-9 else { return .infinity }
+            largest = max(largest, abs(simd_dot(corners[index] - others[0], normal / length)))
+        }
+        return largest
+    }
+}
