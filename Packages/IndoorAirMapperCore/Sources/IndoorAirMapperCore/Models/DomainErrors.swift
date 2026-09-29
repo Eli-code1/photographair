@@ -13,9 +13,9 @@ public enum ScanError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .unsupportedDevice:
-            return "Indoor Air Mapper requires a LiDAR-equipped iPad for spatial room scanning."
+            return "\(AppIdentity.name) requires a LiDAR-equipped iPad for spatial room scanning."
         case .cameraPermissionDenied:
-            return "Indoor Air Mapper needs camera access to scan the room.\n\nYour project is still saved.\n\nAllow camera access for Indoor Air Mapper in Settings, then try again."
+            return "\(AppIdentity.name) needs camera access to scan the room.\n\nYour project is still saved.\n\nAllow camera access for \(AppIdentity.name) in Settings, then try again."
         case .trackingFailed:
             return "The iPad lost track of the room during the scan.\n\nYour project is still saved.\n\nMove the iPad slowly, point it toward well lit surfaces, and scan again."
         case .roomProcessingFailed(let reason):
@@ -57,7 +57,7 @@ public enum PersistenceError: Error, Equatable, LocalizedError {
         case .roomNotFound:
             return "This room could not be found. It may have been deleted.\n\nReturn to the project and choose the room again."
         case .unsupportedSchemaVersion(let found, let file):
-            return "\(file) was saved by a newer version of Indoor Air Mapper (schema version \(found)). It was not changed.\n\nUpdate the app to open it."
+            return "\(file) was saved by a newer version of \(AppIdentity.name) (schema version \(found)). It was not changed.\n\nUpdate the app to open it."
         case .corruptFile(let file):
             return "\(file) could not be read because it is damaged. Other projects are not affected.\n\nIf you have an export of this project, use it to recover the data."
         case .writeFailed(let file, let reason):

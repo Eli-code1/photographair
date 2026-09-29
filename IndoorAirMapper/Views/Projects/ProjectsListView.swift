@@ -61,7 +61,7 @@ struct ProjectsListView: View {
                 }
             }
         }
-        .navigationTitle("Indoor Air Mapper")
+        .navigationTitle(AppIdentity.name)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink(value: AppRoute.settings) {

@@ -301,7 +301,7 @@ struct ScanFailureView: View {
 
 #Preview("Failure") {
     ScanFailureView(
-        message: "Indoor Air Mapper requires a LiDAR-equipped iPad for spatial room scanning.",
+        message: "\(AppIdentity.name) requires a LiDAR-equipped iPad for spatial room scanning.",
         onClose: {}
     )
 }
