@@ -249,7 +249,7 @@ final class HVACCandidateReviewModel {
 
     private func buildList(_ candidates: [HVACCandidate]) -> HVACCandidateList {
         HVACCandidateListBuilder.build(
-            candidates: candidates, context: spatialContext, annotations: annotations, numbering: &numbering,
+            candidates: candidates, context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
             roomScanCompletedAt: roomScanCompletedAt, scorer: scorer
         )
     }

@@ -60,6 +60,25 @@ final class HVACCandidatesDocumentTests: XCTestCase {
         XCTAssertEqual(try HVACCandidatesDocument.decode(from: try fixtureData()).unshownCandidates, [])
     }
 
+    /// Task 36: a candidate the rules set aside is kept with its reason. Files of task 33b have none.
+    func testASetAsideCandidateKeepsItsReasonAndOlderOnesHaveNone() throws {
+        let roomID = UUID()
+        var drawer = HVACCandidatesDocument.demo(roomID: roomID).candidates[0]
+        drawer.status = .seenNotShown
+        drawer.setAsideReason = .onFurniture
+        let data = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: roomID, candidates: [], unshownCandidates: [drawer]))
+        let decoded = try HVACCandidatesDocument.decode(from: data)
+        XCTAssertEqual(decoded.unshownCandidates.first?.setAsideReason, .onFurniture)
+        let text = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(text.contains("\"setAsideReason\" : \"onFurniture\""))
+
+        var older = drawer
+        older.setAsideReason = nil
+        let olderData = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: roomID, candidates: [], unshownCandidates: [older]))
+        XCTAssertFalse(String(data: olderData, encoding: .utf8)?.contains("setAsideReason") ?? true)
+        XCTAssertNil(try HVACCandidatesDocument.decode(from: olderData).unshownCandidates.first?.setAsideReason)
+    }
+
     func testTheListNeverShowsACandidateThatWasSeenButNotShown() {
         var unshown = HVACCandidatesDocument.demo(roomID: UUID()).candidates[0]
         unshown.status = .seenNotShown

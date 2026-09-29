@@ -14,6 +14,8 @@ enum HVACCandidateSeeder {
     static let suspectAlignmentArgument = "-seedSuspectAlignment"
     /// Makes every confirm on the review screen fail as a save would, to test the error path.
     static let forceConfirmFailureArgument = "-forceHVACConfirmFailure"
+    /// Task 36: the candidate seen but not shown in the middle of the test room's ceiling.
+    static let seenFanID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000060") ?? UUID()
 
     /// The in-memory store used by UI tests cannot hand a file back (it has no file URLs), so the
     /// seeded alignment document is also kept here for the review screen. Debug builds only.
@@ -60,7 +62,8 @@ enum HVACCandidateSeeder {
             // screen rightly hides candidates at saved HVAC features. So they go into a room of
             // their own, with the demo room's geometry for realistic locations and no annotations.
             let room = try await store.createRoom(projectID: project.id, name: roomName)
-            if let geometry = try await store.loadGeometry(projectID: project.id, roomID: demoRoom.id) {
+            let geometry = try await store.loadGeometry(projectID: project.id, roomID: demoRoom.id)
+            if let geometry {
                 try await store.saveGeometry(geometry, projectID: project.id, roomID: room.id)
             }
             var document = HVACCandidatesDocument.demo(roomID: room.id)
@@ -79,6 +82,23 @@ enum HVACCandidateSeeder {
                     visionConfidence: 0.9
                 ))
             }
+            // Task 36: an exhaust fan the app saw but never offered, in the middle of the ceiling,
+            // where the 3D review's ceiling probe places a vent by hand.
+            if let geometry, let low = geometry.boundsMin, let high = geometry.boundsMax, let ceilingY = geometry.ceilingY, let image = testImage() {
+                let center = (low + high) / 2
+                let fan = HVACCandidate(
+                    id: seenFanID, center: CodableVector3(x: center.x, y: ceilingY, z: center.z), normal: CodableVector3(x: 0, y: -1, z: 0),
+                    widthMeters: 0.23, heightMeters: 0.14, observationCount: 3, positionSpreadMeters: 0.12, meanPlaneFitErrorMeters: 0.005,
+                    meanGrilleScore: 0.59, firstSeen: 0, lastSeen: 2, status: .seenNotShown, widthDirection: CodableVector3(x: 1, y: 0, z: 0),
+                    setAsideReason: .notSeenEnough
+                )
+                try await store.saveCandidateThumbnail(image.data, candidateID: fan.id, projectID: project.id, roomID: room.id)
+                document.unshownCandidates.append(fan)
+                document.thumbnails.append(HVACCandidateThumbnailInfo(
+                    candidateID: fan.id, corners: testCorners, orientation: .up,
+                    pixelWidth: image.width, pixelHeight: image.height, visionConfidence: 0.9
+                ))
+            }
             try await store.saveArtifact(JSONCoding.encoder().encode(document), kind: .hvacCandidates, projectID: project.id, roomID: room.id)
             let isSuspect = arguments.contains(suspectAlignmentArgument)
             let alignment = ScanAlignmentDocument(
@@ -92,7 +112,8 @@ enum HVACCandidateSeeder {
             environment.hvacPipeline.memory[room.id] = HVACDetectionPipeline.RoomMemory(
                 tracker: HVACCandidateTracker(),
                 carried: document.candidates,
-                carriedThumbnails: document.thumbnails
+                carriedThumbnails: document.thumbnails,
+                carriedUnshown: document.unshownCandidates
             )
         } catch {
             AppLog.hvac.error("Demo HVAC candidates could not be seeded: \(String(describing: error), privacy: .public)")

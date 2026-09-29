@@ -100,14 +100,14 @@ extension HVACDetectionPipeline {
             publish(for: room)
             // Saved now, not on the throttle: a restart must not bring the candidate back.
             saveCandidates(of: room)
-            enqueueThumbnailCleanup(of: room, keeping: Set(roomMemory.published.map(\.id)))
+            enqueueThumbnailCleanup(of: room, keeping: Set((roomMemory.published + roomMemory.carriedUnshown).map(\.id)))
         } else {
             do {
                 let saved = try await loadSavedDocument(of: room)
                 let remaining = (saved?.candidates ?? []).filter { $0.id != candidateID }
                 let infos = (saved?.thumbnails ?? []).filter { $0.candidateID != candidateID }
                 enqueueSave(remaining, thumbnails: infos, unshown: saved?.unshownCandidates ?? [], of: room)
-                enqueueThumbnailCleanup(of: room, keeping: Set(remaining.map(\.id)))
+                enqueueThumbnailCleanup(of: room, keeping: Set((remaining + (saved?.unshownCandidates ?? [])).map(\.id)))
             } catch {
                 AppLog.hvac.error("hvac-candidates.json could not be read to remove a candidate: \(String(describing: error), privacy: .public)")
             }
@@ -159,14 +159,16 @@ extension HVACDetectionPipeline {
         }
         // Read again after the writes: the list may have changed meanwhile.
         let current = memory[room.roomID] ?? roomMemory
-        let infos = current.published.compactMap { candidate -> HVACCandidateThumbnailInfo? in
+        // Task 36: candidates the rules set aside, and those the tracker lets go (stale, capped),
+        // stay known as seen but not shown. Their pictures stay too: a vent added by hand there
+        // can use them.
+        let contents = current.fileContents
+        let infos = (current.published + contents.unshown).compactMap { candidate -> HVACCandidateThumbnailInfo? in
             if thumbnailLedger.isWritten(candidate.id), let info = writtenThumbnailInfos[candidate.id] { return info }
             return current.carriedThumbnails.first { $0.candidateID == candidate.id }
         }
-        // Candidates the tracker lets go (stale, capped) stay known as seen but not shown.
-        let unshown = current.unshown
-        memory[room.roomID]?.carriedUnshown = unshown
-        await writeDocument(current.published, thumbnails: infos, unshown: unshown, of: room)
+        memory[room.roomID]?.carriedUnshown = contents.unshown
+        await writeDocument(contents.shown, thumbnails: infos, unshown: contents.unshown, of: room)
     }
 
     func enqueueThumbnailCleanup(of room: RoomKey, keeping: Set<UUID>) {

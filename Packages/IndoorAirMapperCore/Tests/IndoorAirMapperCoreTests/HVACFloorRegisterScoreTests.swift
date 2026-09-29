@@ -49,6 +49,6 @@ final class HVACFloorRegisterScoreTests: XCTestCase {
     func testTheNumbersAreInTheConstants() {
         XCTAssertEqual(HVACDetectionConstants.floorRegisterLongerSideMeters, 0.15...0.60)
         XCTAssertEqual(HVACDetectionConstants.floorRegisterShorterSideMeters, 0.05...0.35)
-        XCTAssertEqual(HVACDetectionConstants.floorRegisterMinimumGrilleScore, 0.5)
+        XCTAssertEqual(HVACDetectionConstants.floorRegisterMinimumGrilleScore, 0.35)
     }
 }

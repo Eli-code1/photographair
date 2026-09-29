@@ -181,7 +181,11 @@ extension RoomReviewModel {
         guard let session = placementSession, session.placement != nil else { return }
         switch session.goal {
         case .sampler: placementForm = .sampler
-        case .hvac: placementForm = .hvac
+        case .hvac:
+            seenCandidate = nil
+            usesSeenCandidate = false
+            placementForm = .hvac
+            if let position = session.placement?.position { await lookUpSeenCandidate(at: position) }
         case .referencePoint: placementForm = .referencePoint
         case .moveSampler(let id): await saveMove { try await self.moveSampler(id: id, to: $0) }
         case .moveHVAC(let id): await saveMove { try await self.moveHVAC(id: id, to: $0) }
@@ -211,25 +215,45 @@ extension RoomReviewModel {
 
     func saveNewHVAC(direction: VentDirectionStoredValues, notes: String) async -> Bool {
         guard case .hvac(let type) = placementSession?.goal else { return false }
+        let seen = usesSeenCandidate ? seenCandidate : nil
         let saved = await saveNew(affectsAirflow: true) { placement, transform in
+            // Task 36: with what the app saw, the vent keeps its place and takes that size and turn.
+            let rectangle = seen.flatMap { HVACSeenCandidateFinder.rectangle(of: $0.candidate, at: placement.position, surfaceNormal: placement.normal) }
             let hvac = try await self.editor.addManualHVAC(
                 type: type,
-                transform: transform,
+                transform: rectangle?.transform ?? transform,
                 surfaceNormal: placement.normal,
-                widthMeters: nil,
-                heightMeters: nil,
+                widthMeters: rectangle?.widthMeters,
+                heightMeters: rectangle?.heightMeters,
                 trackingQuality: Self.roomModelTrackingQuality,
                 now: Date(),
                 dischargePattern: direction.forType(type).dischargePattern,
                 direction: direction.forType(type).direction,
                 blowsBothWays: direction.forType(type).blowsBothWays,
                 notes: notes,
-                placementMethod: .roomModelTap
+                placementMethod: .roomModelTap,
+                referencePhoto: rectangle == nil ? nil : seen?.referencePhoto
             )
             return .hvac(hvac.id)
         }
-        if saved, case .hvac(let id)? = selection { await onVentAddedByHand?(id) }
+        if saved, let seen {
+            await answerRecorder?.recordUsedSeenCandidate(seen.candidate, type: type, projectID: projectID, roomID: roomID)
+        } else if saved, case .hvac(let id)? = selection {
+            await onVentAddedByHand?(id)
+        }
+        if saved {
+            seenCandidate = nil
+            usesSeenCandidate = false
+        }
         return saved
+    }
+
+    /// Task 36: what the app saw where the vent is being placed, for the form's offer.
+    private func lookUpSeenCandidate(at position: SIMD3<Float>) async {
+        guard let answerRecorder else { return }
+        let seen = await answerRecorder.seenCandidate(near: position, projectID: projectID, roomID: roomID)
+        guard placementForm == .hvac, placementSession?.placement?.position == position else { return }
+        seenCandidate = seen
     }
 
     func saveNewReferencePoint(label: String) async -> Bool {

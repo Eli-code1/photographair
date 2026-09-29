@@ -26,7 +26,50 @@ public enum HVACDetectionConstants {
     /// floor. Floor tiles, mats, and rugs (no grille, or another size) still are.
     public static let floorRegisterLongerSideMeters: ClosedRange<Float> = 0.15...0.60
     public static let floorRegisterShorterSideMeters: ClosedRange<Float> = 0.05...0.35
-    public static let floorRegisterMinimumGrilleScore: Double = 0.5
+    /// Task 36: 0.35, not 0.5. His real vents read 0.46, 0.37, and 0.59.
+    public static let floorRegisterMinimumGrilleScore: Double = 0.35
+    // Task 36, from the owner's two rooms of 2026-09-28: a vent is in a wall, in the floor, or in
+    // the ceiling of the room model (`HVACCandidateRoomRules`).
+    /// How near to a wall, the floor, or the ceiling a candidate's center must be.
+    public static let roomSurfaceDistanceMeters: Float = 0.10
+    /// How far the normal of a candidate at a wall or the ceiling may turn from that surface's.
+    public static let roomSurfaceFacingDegrees: Float = 35
+    /// Below this height the measured normal is not trusted: his floor registers read a normal y
+    /// of 0.37 to 0.66. Such a candidate lies on the floor or on the foot of a wall.
+    public static let floorNormalUntrustedHeightMeters: Float = 0.15
+    /// A candidate this near to the box of a piece of furniture, or inside it, is on the furniture.
+    public static let furnitureMarginMeters: Float = 0.05
+    /// Room model objects that are not furniture: a vent can be in the wall beside them.
+    public static let categoriesThatAreNotFurniture: Set<String> = ["stairs"]
+    /// Smaller is out (an outlet, a knob). A floor register can be 0.05 m short, so only the longer side counts.
+    public static let minimumLongerSideMeters: Float = 0.12
+    /// The shortest floor register of task 33b is 0.05 m. Narrower is a cable, a crack, or an edge.
+    public static let minimumShorterSideMeters: Float = 0.05
+    /// Candidates this near to each other on the same surface are the same thing.
+    public static let sameThingDistanceMeters: Float = 0.25
+    /// The grille score counts by degree: nothing at the first, all points at the second.
+    public static let grilleScoreForNoPoints: Double = 0.20
+    public static let grilleScoreForAllPoints: Double = 0.50
+    public static let grillePoints = 10
+    /// The number of sightings counts by degree up to this many sightings.
+    public static let sightingsForAllPoints = 30
+    public static let sightingPoints = 15
+    /// The first list shows at most this many candidates. The rest is under "Less likely".
+    public static let maximumLikelyCandidates = 6
+    /// A vent added by hand this near to a candidate the app saw is offered that candidate's
+    /// picture and size.
+    public static let seenCandidateSearchRadiusMeters: Float = 0.5
+    /// Task 36, the size of a candidate. Sightings whose sides differ by at most this factor are
+    /// of the same size.
+    public static let sizeGroupRatioLimit: Float = 1.25
+    /// A size seen at least this often counts: the largest such size is the candidate's.
+    public static let minimumConsistentSizeSightings = 3
+    /// How many sizes a candidate keeps apart.
+    public static let maximumSizeGroups = 6
+    /// A part lies inside the whole vent, give or take this much.
+    public static let nestingToleranceMeters: Float = 0.03
+    /// A part is at least a third of the whole along each side. His register's halves are about half.
+    public static let nestingSideRatioLimit: Float = 3
     public static let staleCandidateSeconds: TimeInterval = 10
     public static let rejectedSuppressionRadiusMeters: Float = 0.35
     public static let frameIntervalSeconds: TimeInterval = 0.5
