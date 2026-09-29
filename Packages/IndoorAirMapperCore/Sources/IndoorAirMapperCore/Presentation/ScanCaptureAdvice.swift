@@ -320,7 +320,11 @@ public extension ScanRules {
     // The lines under "More" for small findings. Each says what it means for the user.
     // Nothing is to be done, so none of them asks for anything.
 
-    static let clutteredWallNote = "One wall was hard to see, because things stand in front of it. It does not change the result."
+    /// The check does not know why one wall reads badly (task 43: in one room of the owner it
+    /// was the surface of a wide door that lies behind the wall of the room model), so the
+    /// line names what it may be.
+    static let clutteredWallNote = "One wall could not be read well. It may have glass, slats, or things in front of it. "
+        + "It does not change the result."
 
     static let wallHardlySeenNote = "One wall was hardly seen. It does not change the result."
 

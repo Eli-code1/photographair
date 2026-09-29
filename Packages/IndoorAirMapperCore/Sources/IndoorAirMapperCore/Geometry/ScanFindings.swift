@@ -29,8 +29,10 @@ public enum ScanFinding: String, Codable, Sendable, CaseIterable {
     case placeLostAtTheEnd
     case simulatedCapture
 
-    /// One wall direction has less than its share on its walls while the walls opposite
-    /// have theirs: things stand in front of it.
+    /// One wall direction, or a wall and the wall opposite, have less than their share on
+    /// their walls while everything else agrees, and the samples do not lie as a frame that
+    /// is off would put them: things stand in front of the wall, or it has glass, slats, or a
+    /// recess (`ScanAlignmentCheck.excused`).
     case clutteredWall
     /// A wall direction had too few samples to be judged while the others are fine.
     case wallHardlySeen

@@ -328,9 +328,20 @@ extension PositionCheckRuleTests {
         let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
         let east = scan.directions.first { self.share($0) < 0.2 }
         XCTAssertEqual(rule.minimumShare(facingDegrees: east?.facingDegrees ?? -1), 0.25, accuracy: 0.0001)
-        // The same room later: 10 percent on the east wall is not enough any more.
+        // Changed with task 43. Before: the same room later, with 10 percent on the east wall,
+        // was suspect, because an excused wall needed a quarter of its samples on it. The
+        // samples that are not on the east wall lie in front of it, and nothing lies behind
+        // the west wall: a shift along x does not look like that. So the wall is excused, as
+        // in the check of the scan. The quarter is still what is asked of the east wall.
         let later = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 10 : 85 }, geometry: model, rule: rule)
-        XCTAssertEqual(later.verdict, .suspect)
+        XCTAssertEqual(later.verdict, .aligned)
+        XCTAssertEqual(later.clutteredDirections.map { self.share($0) }, [0.1])
+        // The same with the frame shifted by the depth of the things in front of the walls:
+        // the surface of the west wall now lies behind it.
+        let shifted = room(model) { self.isEast($0) ? 10 : 85 }.map {
+            ScanAlignmentSample(position: $0.position + SIMD3(-0.35, 0, 0), normal: $0.normal, source: .depth, viewpoint: $0.viewpoint)
+        }
+        XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: shifted, geometry: model, rule: rule).verdict, .suspect)
     }
 
     func testAScanOf25PercentPassesAt25AndFailsAt24() {
@@ -352,10 +363,17 @@ extension PositionCheckRuleTests {
         let oneWall = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 40 : 90 }, geometry: model)
         XCTAssertEqual(oneWall.verdict, .aligned)
         XCTAssertEqual(oneWall.clutteredDirections.map { self.share($0) }, [0.4])
-        // Both walls across one axis at 40 percent: together they are under one half of that
-        // axis, and neither can speak for the other.
+        // Changed with task 43. Before: both walls across one axis at 40 percent were
+        // suspect. What is not on them lies in front of both, and a shift along the axis puts
+        // the surface of one of the two behind its wall. So both are excused now. Moved along
+        // the axis by 0.2 m, the same room is suspect.
         let both = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) || self.isWest($0) ? 40 : 90 }, geometry: model)
-        XCTAssertEqual(both.verdict, .suspect)
+        XCTAssertEqual(both.verdict, .aligned)
+        XCTAssertEqual(both.clutteredDirections.count, 2)
+        let shifted = room(model) { self.isEast($0) || self.isWest($0) ? 40 : 90 }.map {
+            ScanAlignmentSample(position: $0.position + SIMD3(0.2, 0, 0), normal: $0.normal, source: .depth, viewpoint: $0.viewpoint)
+        }
+        XCTAssertEqual(ScanAlignmentCheck.evaluate(samples: shifted, geometry: model).verdict, .suspect)
     }
 
     func testOlderResultsDecodeWithoutDirections() throws {
