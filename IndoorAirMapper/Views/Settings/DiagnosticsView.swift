@@ -9,6 +9,7 @@ struct DiagnosticsView: View {
 
     var body: some View {
         let diagnostics = environment.diagnostics
+        @Bindable var environment = environment
         List {
             Section("Scanning") {
                 LabeledContent("AR tracking state", value: diagnostics.arTrackingState)
@@ -18,6 +19,9 @@ struct DiagnosticsView: View {
                 LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
                 LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
                 LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
+                // Task 37 (ruling 2): off by default, the scan screen stays as RoomPlan draws it.
+                Toggle(VentOutlineTexts.scanOverlayToggle, isOn: $environment.featureFlags.scanVentHighlights)
+                    .accessibilityIdentifier("diagnostics.scanVentHighlights")
             }
             Section("Current context") {
                 LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")

@@ -118,6 +118,8 @@ public enum VentOutlineTexts {
     public static let measureByCornersTitle = "Measure by corners"
     public static let measuredNote = "Measured by the app from the vent's edges."
     public static let dragHint = "Drag a corner if the outline is off."
+    /// The Diagnostics switch for the outlines drawn over the scan.
+    public static let scanOverlayToggle = "Show vent outlines during the scan"
 
     /// "31 × 7 cm", to the centimeter.
     public static func size(widthMeters: Double, heightMeters: Double) -> String {

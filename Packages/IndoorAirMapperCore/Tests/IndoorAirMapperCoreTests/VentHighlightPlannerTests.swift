@@ -62,3 +62,16 @@ final class VentHighlightPlannerTests: XCTestCase {
         XCTAssertEqual(VentHighlightPlanner.maximumShown, 4)
     }
 }
+
+final class ScanVentHighlightsFlagTests: XCTestCase {
+    /// Off until it is proven on the iPad that the scan keeps working with the outlines over it.
+    func testTheScanOverlayIsOffByDefaultAndOlderFlagsStillLoad() throws {
+        XCTAssertFalse(FeatureFlags.defaults.scanVentHighlights)
+        let older = #"{"automaticHVACDetection":true,"qualitativeAirflow":true,"airflowStreamlines":true,"hvacTrainingDataCapture":false,"worldMapPersistence":false,"ventTypeSuggestion":true}"#
+        let flags = try JSONDecoder().decode(FeatureFlags.self, from: Data(older.utf8))
+        XCTAssertFalse(flags.scanVentHighlights)
+        var on = FeatureFlags.defaults
+        on.scanVentHighlights = true
+        XCTAssertEqual(try JSONDecoder().decode(FeatureFlags.self, from: JSONEncoder().encode(on)), on)
+    }
+}
