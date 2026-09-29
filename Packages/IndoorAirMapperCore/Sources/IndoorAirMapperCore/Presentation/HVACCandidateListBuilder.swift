@@ -100,7 +100,7 @@ public enum HVACCandidateListBuilder {
     }
 
     /// Rules (Task 18, from the owner's real scans): one whose position spread is above
-    /// `maximumPositionSpreadMeters` gets a note (since Task 36 it keeps its place); the main section lists ceiling
+    /// `maximumPositionSpreadMeters` got a note and went to "Less likely" (since Task 36 neither); the main section lists ceiling
     /// candidates first, then upper wall, then the rest by score.
     ///
     /// Task 36: which candidates may be offered at all is `HVACCandidateSelection`'s (size, the
@@ -145,7 +145,10 @@ public enum HVACCandidateListBuilder {
             .map { entry -> HVACCandidateRow in
                 let candidate = entry.candidate
                 let score = scorer.score(candidate, context: context)
-                let note = entry.rejection != nil ? HVACAnswerText.rejectedBeforeNote : (isUnsteady(candidate) ? HVACCandidateText.unsteadyNote : nil)
+                // Task 36: no note for an unsteady position any more. The owner's real vents were
+                // seen in parts and read unsteady; the note worried about a vent that was there,
+                // and a calm row has two lines.
+                let note = entry.rejection != nil ? HVACAnswerText.rejectedBeforeNote : nil
                 let reasons = scorer.answers?.reasons(
                     surface: score.surfaceContext,
                     longerSide: Double(max(candidate.widthMeters, candidate.heightMeters)),
@@ -177,10 +180,6 @@ public enum HVACCandidateListBuilder {
         for index in likely.indices { likely[index].number = numbering.number(for: likely[index].id) ?? 0 }
         for index in lessLikely.indices { lessLikely[index].number = numbering.number(for: lessLikely[index].id) ?? 0 }
         return HVACCandidateList(likely: likely, lessLikely: lessLikely, setAside: selection.setAside)
-    }
-
-    private static func isUnsteady(_ candidate: HVACCandidate) -> Bool {
-        candidate.positionSpreadMeters > HVACDetectionConstants.maximumPositionSpreadMeters
     }
 
     /// Vents are mostly on ceilings and high on walls (spec §30). Within a rank the score decides.

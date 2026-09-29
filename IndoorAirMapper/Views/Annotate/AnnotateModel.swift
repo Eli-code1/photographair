@@ -55,6 +55,10 @@ final class AnnotateModel {
         /// The way the air blows, framed by the pose the vent will be saved with.
         var direction: VentDirectionForm
         var notes = ""
+        /// Task 36: the candidate the app saw here, found after placing. Nil when it saw none near.
+        var seen: HVACSeenCandidate?
+        /// True once the user took that candidate's picture and size.
+        private(set) var usesSeen = false
 
         init(type: HVACType, placement: ManualHVACPlacement, trackingQuality: TrackingQuality) {
             self.type = type
@@ -69,7 +73,18 @@ final class AnnotateModel {
         /// keeps the choice and side.
         mutating func setRectangle(_ rectangle: VentRectangle?) {
             self.rectangle = rectangle
+            // A size measured by hand replaces the app's.
+            usesSeen = false
             direction = direction.reframed(transform: savedTransform, normal: placement.surfaceNormal)
+        }
+
+        /// Task 36: the vent keeps its place and takes the size, turn, and picture of what the app saw.
+        mutating func useSeen() {
+            guard let seen, let rectangle = HVACSeenCandidateFinder.rectangle(
+                of: seen.candidate, at: placement.transform.position, surfaceNormal: placement.surfaceNormal
+            ) else { return }
+            setRectangle(rectangle)
+            usesSeen = true
         }
     }
 
@@ -577,6 +592,7 @@ final class AnnotateModel {
             pendingHVAC = vent
             mode = .idle
             sheet = .hvacForm
+            Task { await self.lookUpSeenCandidate(at: placement.transform.position) }
         case .measuringVentSize(var corners):
             // Every corner must be in the same verified frame as the vent's center.
             if let refusal = frameSource.mayStore(positionTakenAt: aimToken, roomID: roomID) {

@@ -64,12 +64,33 @@ private struct ReviewHVACPlacementForm: View {
         return .unknown
     }
 
+    /// The vent is saved turned as the app measured it, so the dial is turned with it.
+    private func useSeenCandidate() {
+        guard let placement = model.placementSession?.placement, let candidate = model.seenCandidate?.candidate,
+              let rectangle = HVACSeenCandidateFinder.rectangle(of: candidate, at: placement.position, surfaceNormal: placement.normal) else { return }
+        model.usesSeenCandidate = true
+        direction = direction.reframed(transform: rectangle.transform, normal: placement.normal)
+    }
+
     var body: some View {
         ReviewPlacementFormShell(model: model, title: "Place HVAC Feature", saveIdentifier: "review.place.hvac.save", canSave: true) {
             HVACPlacementFieldsSection(type: type, direction: $direction, landmarks: landmarks, notes: $notes, identifierPrefix: "review.place.hvac")
+            if let seen = model.seenCandidate {
+                HVACSeenCandidateSection(
+                    seen: seen, isUsed: model.usesSeenCandidate, identifierPrefix: "review.place.hvac",
+                    onUse: useSeenCandidate, onDecline: { model.seenCandidate = nil }
+                )
+            }
             Section {
-                Text(ManualHVACPlacement.sizeNotMeasuredNote + " You can set the size later in Edit.")
-                    .foregroundStyle(.secondary)
+                if model.usesSeenCandidate, let candidate = model.seenCandidate?.candidate {
+                    LabeledContent("Width", value: LocalizedNumberParser.formatMeters(Double(candidate.widthMeters)))
+                    LabeledContent("Height", value: LocalizedNumberParser.formatMeters(Double(candidate.heightMeters)))
+                    Text("Measured by the app when it saw this vent. You can correct the values later in Edit.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(ManualHVACPlacement.sizeNotMeasuredNote + " You can set the size later in Edit.")
+                        .foregroundStyle(.secondary)
+                }
             } header: {
                 Text("Size")
             }

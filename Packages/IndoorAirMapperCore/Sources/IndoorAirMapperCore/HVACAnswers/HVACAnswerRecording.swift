@@ -43,6 +43,26 @@ public enum HVACAnswerRecording {
         return (try? await logStore.loadHVACAnswerLog()).map(HVACAnswerModel.init(log:))
     }
 
+    /// Task 36: the user placed a vent by hand and took the picture and size of the candidate the
+    /// app saw there. The app had found the vent, so the answer is "confirmed".
+    public static func recordUsedSeenCandidate(
+        _ candidate: HVACCandidate,
+        type: HVACType,
+        store: any ProjectStoring,
+        projectID: UUID,
+        roomID: UUID,
+        date: Date
+    ) async -> Outcome {
+        guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return .noAnswerStore }
+        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        let context = geometry?.spatialContext ?? RoomSpatialContext()
+        // Scored as the list scores it: on its surface of the room model.
+        let placed = HVACCandidateSelection.select([candidate], geometry: geometry).kept.first ?? candidate
+        let score = HVACCandidateScorer().score(placed, context: context)
+        let entry = HVACAnswerEntryBuilder.confirmed(placed, score: score, type: type, context: context, projectID: projectID, roomID: roomID, date: date)
+        return await record(entry, store: logStore)
+    }
+
     /// A vent the user placed by hand, in AR or in the 3D review. `knownCandidates` are the
     /// candidates of the room the detection knows now; the saved ones in hvac-candidates.json
     /// are read here and added.

@@ -29,10 +29,18 @@ extension AnnotationEditor {
         direction: CodableVector3? = nil,
         blowsBothWays: Bool = false,
         notes: String? = nil,
-        placementMethod: PlacementMethod = .lidarRaycast
+        placementMethod: PlacementMethod = .lidarRaycast,
+        referencePhoto: HVACReferencePhoto? = nil
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
+            // Task 36: the picture of a candidate the app saw here, when the user took it. Written
+            // first, like any room photo, and removed again if the annotations save fails.
+            var photo: PhotoAnnotation?
+            if let referencePhoto {
+                let path = try await store.savePhoto(referencePhoto.data, fileExtension: referencePhoto.fileExtension, projectID: projectID, roomID: roomID)
+                photo = PhotoAnnotation(roomID: roomID, relativePath: path, category: .hvac, note: nil, capturedAt: now, cameraTransform: nil)
+            }
             let provenance = AnnotationProvenance(
                 placementMethod: placementMethod,
                 classificationMethod: .userEntered,
@@ -57,12 +65,22 @@ extension AnnotationEditor {
                 createdAt: now,
                 updatedAt: now,
                 provenance: provenance,
-                // A vent placed by hand gets a size only from the three corner taps in AR.
+                referencePhotoID: photo?.id,
+                // A vent placed by hand gets a size from the three corner taps in AR, or from
+                // the candidate the app saw there (Task 36).
                 sizeSource: widthMeters != nil || heightMeters != nil ? .measuredByApp : nil,
                 blowsBothWays: blowing.blowsBothWays ? true : nil
             )
             annotations.hvac.append(hvac)
-            try await persist(annotations)
+            if let photo { annotations.photos.append(photo) }
+            do {
+                try await persist(annotations)
+            } catch {
+                if let photo {
+                    try? await store.deletePhoto(relativePath: photo.relativePath, projectID: projectID, roomID: roomID)
+                }
+                throw error
+            }
             return hvac
         }
     }

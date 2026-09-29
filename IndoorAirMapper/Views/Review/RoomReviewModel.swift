@@ -55,6 +55,12 @@ enum ReviewAirflowStatus: Equatable {
     /// Task 33: called with a vent the user placed by hand, to keep it as an answer the detection
     /// learns from. Set by the screen; nil in tests.
     @ObservationIgnored var onVentAddedByHand: (@MainActor (UUID) async -> Void)?
+    /// Task 36: finds what the app saw where a vent is placed by hand, and records the answer when
+    /// its picture and size are used. Set by the screen; nil in tests.
+    @ObservationIgnored var answerRecorder: HVACAnswerRecorder?
+    /// Task 36: what the app saw where the new vent is being placed, and whether the user took it.
+    var seenCandidate: HVACSeenCandidate?
+    var usesSeenCandidate = false
 
     init(projectID: UUID, roomID: UUID, store: any ProjectStoring, estimator: any AirflowEstimating, flags: FeatureFlags) {
         self.projectID = projectID

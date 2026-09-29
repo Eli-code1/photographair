@@ -56,6 +56,9 @@ public enum HVACDetectionConstants {
     public static let sightingPoints = 15
     /// The first list shows at most this many candidates. The rest is under "Less likely".
     public static let maximumLikelyCandidates = 6
+    /// A vent added by hand this near to a candidate the app saw is offered that candidate's
+    /// picture and size.
+    public static let seenCandidateSearchRadiusMeters: Float = 0.5
     /// Task 36, the size of a candidate. Sightings whose sides differ by at most this factor are
     /// of the same size.
     public static let sizeGroupRatioLimit: Float = 1.25

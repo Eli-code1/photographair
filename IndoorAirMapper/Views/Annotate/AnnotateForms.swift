@@ -73,6 +73,12 @@ struct HVACPlacementForm: View {
                         identifierPrefix: "annotate.hvac",
                         footerNote: pending.placement.surfaceNormal == nil ? ManualHVACPlacement.normalNotMeasuredNote : nil
                     )
+                    if let seen = pending.seen {
+                        HVACSeenCandidateSection(
+                            seen: seen, isUsed: pending.usesSeen, identifierPrefix: "annotate.hvac",
+                            onUse: { model.pendingHVAC?.useSeen() }, onDecline: { model.pendingHVAC?.seen = nil }
+                        )
+                    }
                     Section {
                         if let rectangle = pending.rectangle {
                             LabeledContent("Width", value: LocalizedNumberParser.formatMeters(rectangle.widthMeters))
@@ -85,6 +91,8 @@ struct HVACPlacementForm: View {
                     } footer: {
                         if pending.placement.surfaceNormal == nil {
                             Text("The size cannot be measured without the surface direction. You can type it later in Edit.")
+                        } else if pending.usesSeen {
+                            Text("Measured by the app when it saw this vent. You can correct the values later in Edit.")
                         } else if pending.rectangle == nil {
                             Text(ManualHVACPlacement.sizeNotMeasuredNote + " Optional: tap Measure Size and place three points on the vent's edges.")
                         } else {
