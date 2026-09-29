@@ -67,6 +67,13 @@ public struct HVACCandidateScorer: Sendable {
             components["tooSmall"] = -20
         }
 
+        // Task 41, point 6: a tile of a suspended ceiling gets every point a ceiling vent gets.
+        // Without a grille it is the tile around a vent, or no vent at all.
+        let tile = surfaceContext == .ceiling ? HVACCeilingTile.points(candidate) : 0
+        if tile > 0 {
+            components["ceilingTile"] = -tile
+        }
+
         if let answers {
             let longerSide = Double(max(candidate.widthMeters, candidate.heightMeters))
             let learned = answers.adjustment(surface: surfaceContext, longerSide: longerSide, grilleScore: candidate.meanGrilleScore)
