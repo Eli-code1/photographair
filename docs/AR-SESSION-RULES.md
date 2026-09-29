@@ -271,6 +271,17 @@ gets `findingKind`. A position check that ends with small findings only passes
 judged from its numbers (`ScanFindings.today`), so an older "suspect" for one wall or for the
 floor, with walls that pass today, is small today.
 
+In a position check the floor is compared with the height at which the check of the SCAN
+found it (`ScanAlignmentRule.floorOfTheScanMeters`, from `floorFoundMeters` of the stored
+file), not with the floor of the room model. That is where the depth sensor puts the floor of
+this room. A floor that lies further from there than the limit says that the iPad's sense of
+height has moved since the scan. That is serious whatever the walls say
+(`floorHeightChanged`), and the check fails. The limit is 5 cm after a scan whose floor agreed
+with the room model, as it was before task 39, and 20 cm after a scan whose floor did not
+agree: two scans of the owner's room read its floor 0.155 m apart, and the shift in height
+that was found in the field was 0.46 m. Both numbers are constants
+(`positionCheckFloorLimitMeters`, `positionCheckFloorLimitWhereTheFloorReadsBadlyMeters`).
+
 Why the floor is small: on the owner's iPad the depth sensor put the floor of one room 0.20 m
 and 0.36 m from the floor of the room model in two scans, while the walls agreed within 2 cm
 and the room model agreed with itself (walls of 2.43 m, doors of 2.05 to 2.10 m from its
@@ -280,7 +291,10 @@ It cannot see:
 
 | Case | Why |
 |---|---|
-| A frame that is shifted in height only, in the check of a scan and in a position check | The floor is a small finding, and walls do not show a shift in height. Before task 39 a position check failed for it. In the field the frame was 0.46 m lower after an interruption, together with 1.16 m to the side, which the walls do show |
+| A frame that is shifted in height only, in the check of a scan | The floor is a small finding there, and walls do not show a shift in height. The room model and the positions of a scan come from one session, so a shift in height between them is not what was seen in the field |
+| A frame that is shifted in height only, in a position check, when the scan has no floor that was judged (fewer than 20 samples, or a file of an earlier version with a floor that did not agree) | There is nothing to compare the floor with, so it says nothing |
+| The same, when the user does not point the iPad at the floor during the position check | The floor is not judged, and the check passes by its walls |
+| The same, by less than the limit: 5 cm after a scan whose floor agreed with the room model, 20 cm after one whose floor did not | The limits |
 | In the check of a scan: a room model whose floor lies too low, or a floor that was not seen | A level above the floor of the room model can be furniture, so it is not judged. The position check does judge it |
 | A shift along one axis in a room where things in front of one wall land on that wall after the shift, and a quarter of the samples of the wall opposite still lie on a wall | The wall opposite is excused as cluttered. It takes furniture at the depth of the shift in front of one wall and an alcove or a second wall at the depth of the shift behind the other |
 | A half turn about the middle of a rectangular room | The room lies on itself, with every wall facing the right way |

@@ -27,7 +27,8 @@ enum ScanAlignmentDirectionLines {
         let found = result.floorFoundMeters.map { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? "none"
         return title + " judged=\(result.floorWasJudged) samples=\(result.floorSampleCount) found=\(found) "
             + "under=\(result.underFloorSampleCount) lowest=\(meters(result.floorLowestMeters)) "
-            + "highest=\(meters(result.floorHighestMeters)) atModelFloor=\(result.samplesAtModelFloorCount)"
+            + "highest=\(meters(result.floorHighestMeters)) atModelFloor=\(result.samplesAtModelFloorCount) "
+            + "sinceScan=\(meters(result.floorChangeSinceScanMeters))"
     }
 
     /// What the check found and how much it weighs: `kind=small findings=floorHeightDoesNotMatch`.
