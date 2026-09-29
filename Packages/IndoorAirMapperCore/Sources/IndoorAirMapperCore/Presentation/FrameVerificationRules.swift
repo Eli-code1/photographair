@@ -194,7 +194,7 @@ public struct FrameVerificationAttempt: Sendable {
             return .toLookAround
         }
         switch result.reason {
-        case .tooFewFloorSamples, .floorHeightDoesNotMatch, .noFloorInModel:
+        case .tooFewFloorSamples, .floorHeightDoesNotMatch, .floorHeightChanged, .noFloorInModel:
             return .forTheFloor
         case .tooFewWallDirections, .tooFewWallSamples:
             return .toLookAround

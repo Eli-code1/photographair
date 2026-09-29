@@ -243,6 +243,7 @@ final class ScanFindingsTests: XCTestCase {
         let table: [ScanFinding: ScanFindingKind] = [
             .wallsDoNotMatch: .serious, .wallsNotChecked: .serious, .wallsOnOneSideOnly: .serious,
             .noDepthData: .serious, .placeLostAtTheEnd: .serious, .simulatedCapture: .serious,
+            .floorHeightChanged: .serious,
             .clutteredWall: .small, .wallHardlySeen: .small, .floorHeightDoesNotMatch: .small,
             .floorNotJudged: .small, .noFloorInModel: .small,
         ]
@@ -255,11 +256,15 @@ final class ScanFindingsTests: XCTestCase {
     func testEveryReasonOfTheCheckHasItsFinding() {
         let whenTheWallsPass: [ScanAlignmentReason: ScanFinding] = [
             .wallsDoNotMatch: .clutteredWall, .floorHeightDoesNotMatch: .floorHeightDoesNotMatch,
+            // Of a position check: serious also while the walls pass. Walls do not show a
+            // shift in height.
+            .floorHeightChanged: .floorHeightChanged,
             .tooFewFloorSamples: .floorNotJudged, .noFloorInModel: .noFloorInModel,
             .tooFewWallSamples: .wallsNotChecked, .tooFewWallDirections: .wallsOnOneSideOnly, .noDepthData: .noDepthData,
         ]
         let whenTheyDoNot: [ScanAlignmentReason: ScanFinding] = [
             .wallsDoNotMatch: .wallsDoNotMatch, .floorHeightDoesNotMatch: .wallsNotChecked,
+            .floorHeightChanged: .floorHeightChanged,
             .tooFewFloorSamples: .wallsNotChecked, .noFloorInModel: .wallsNotChecked,
             .tooFewWallSamples: .wallsNotChecked, .tooFewWallDirections: .wallsOnOneSideOnly, .noDepthData: .noDepthData,
         ]

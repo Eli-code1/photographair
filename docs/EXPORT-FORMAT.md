@@ -412,6 +412,7 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 | `floorLowestMeters`, `floorHighestMeters` | The lowest and the highest of the positions that were taken for the floor, as heights over the floor of the room model. `floorFoundMeters` is the one in the middle. |
 | `samplesAtModelFloorCount` | Positions that face up and lie within 5 cm of the floor of the room model, whatever was taken for the floor. |
 | `wallDirectionsHardlySeenCount` | Ways that walls face that had positions, but too few to be judged. |
+| `floorChangeSinceScanMeters` | Never in this file. It belongs to the position checks that follow a scan, which are not stored: how far the floor lay from where the check of the scan found it. The same holds for the reason `"floorHeightChanged"`. |
 | `ignoredSampleCount` | Positions that were used for neither test: on ceilings, table tops, or sloped surfaces, or without a usable normal. Never negative. A file of an earlier version can have a negative number here. Read that as "not recorded". |
 | `furnitureSampleCount` | Positions on furniture of the room model. They count neither for nor against. |
 | `facingNoWallCount` | Positions on upright surfaces that face no wall of the room model: corners, chair backs, people. They are not counted as positions on walls. |

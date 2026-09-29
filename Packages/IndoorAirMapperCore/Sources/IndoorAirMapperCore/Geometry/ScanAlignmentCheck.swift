@@ -85,6 +85,14 @@ public enum ScanAlignmentConstants {
     /// `ignoredLowestSamples` when that is more. With more under it, it is not known what the
     /// floor is.
     public static let largestShareUnderTheFloor: Double = 0.1
+    /// In a position check the floor must lie this close to where the check of the scan found
+    /// it, after a scan whose floor agreed with the room model.
+    public static let positionCheckFloorLimitMeters: Double = 0.05
+    /// The same after a scan whose floor did not agree with the room model: a floor that the
+    /// depth sensor reads badly. On the owner's glossy floor two scans of one room gave 0.202
+    /// and 0.357 m, which is 0.155 m apart. The limit is wider than that, and narrower than
+    /// the shift in height that was found in the field (0.46 m).
+    public static let positionCheckFloorLimitWhereTheFloorReadsBadlyMeters: Double = 0.20
     /// Samples that face up and lie within this distance of the lowest ones are the floor.
     /// Table tops, shelves, and seats face up too, but they are higher.
     public static let floorBandMeters: Float = 0.10
@@ -133,6 +141,10 @@ public struct ScanAlignmentRule: Equatable, Sendable {
     /// whether the frame is still the one of the scan. In the field it was 0.46 m lower after
     /// an interruption, and walls cannot show that. So a position check needs the floor.
     public var needsTheFloor: Bool
+    /// For a position check: the height at which the check of the scan found the floor, over
+    /// the floor of the room model. The floor of a position check is compared with this. Nil
+    /// when the scan has no floor that was judged: then the floor says nothing.
+    public var floorOfTheScanMeters: Double?
 
     public struct DirectionShare: Equatable, Sendable {
         /// The way the walls of the direction face, as `ScanAlignmentDirection.facingDegrees`.
@@ -150,13 +162,36 @@ public struct ScanAlignmentRule: Equatable, Sendable {
         minimumShare: Double,
         largestMedianMeters: Double,
         directionShares: [DirectionShare] = [],
-        needsTheFloor: Bool = false
+        needsTheFloor: Bool = false,
+        floorOfTheScanMeters: Double? = nil
     ) {
         self.toleranceMeters = toleranceMeters
         self.minimumShare = minimumShare
         self.largestMedianMeters = largestMedianMeters
         self.directionShares = directionShares
         self.needsTheFloor = needsTheFloor
+        self.floorOfTheScanMeters = floorOfTheScanMeters
+    }
+
+    /// Where the check of a scan found the floor, for the position checks that follow it.
+    /// Nil when its floor was not judged, or was judged from fewer samples than are asked
+    /// for today. A file of an earlier version has the distance from the floor of the room
+    /// model without its side. Within the tolerance the side does not matter. Beyond it the
+    /// floor cannot be compared.
+    static func floorOfTheScan(_ scan: ScanAlignmentResult?) -> Double? {
+        guard let scan, ScanAlignmentCheck.floorCountsToday(scan), let distance = scan.floorOffsetMeters else { return nil }
+        if let found = scan.floorFoundMeters, found.isFinite {
+            return found
+        }
+        return distance <= ScanAlignmentConstants.floorToleranceMeters ? 0 : nil
+    }
+
+    /// How far the floor of a position check may lie from the floor of the scan.
+    var floorLimitMeters: Double {
+        guard let floorOfTheScanMeters, abs(floorOfTheScanMeters) > ScanAlignmentConstants.floorToleranceMeters else {
+            return ScanAlignmentConstants.positionCheckFloorLimitMeters
+        }
+        return ScanAlignmentConstants.positionCheckFloorLimitWhereTheFloorReadsBadlyMeters
     }
 
     /// The share that is asked of the walls that face this way: the share of the nearest
@@ -226,7 +261,9 @@ public struct ScanAlignmentRule: Equatable, Sendable {
               scan.sampleCount >= ScanAlignmentConstants.minimumSampleCount,
               scan.agreeingCount >= ScanAlignmentConstants.minimumAgreeingCount,
               let median = scan.medianDistanceMeters, median.isFinite else {
-            return .fixedForAPositionCheck
+            var fixed = fixedForAPositionCheck
+            fixed.floorOfTheScanMeters = floorOfTheScan(scan)
+            return fixed
         }
         let share = Double(scan.agreeingCount) / Double(scan.sampleCount)
         return ScanAlignmentRule(
@@ -238,7 +275,8 @@ public struct ScanAlignmentRule: Equatable, Sendable {
                     DirectionShare(facingDegrees: direction.facingDegrees, minimumShare: positionCheckShare(whereTheScanHad: $0))
                 }
             },
-            needsTheFloor: true
+            needsTheFloor: true,
+            floorOfTheScanMeters: floorOfTheScan(scan)
         )
     }
 }
@@ -258,6 +296,9 @@ public enum ScanAlignmentReason: String, Codable, Sendable, CaseIterable {
     case wallsDoNotMatch
     /// The floor is not at the height of the floor of the room model: the model is shifted up or down.
     case floorHeightDoesNotMatch
+    /// Of a position check only: the floor is not at the height at which the check of the
+    /// scan found it. The iPad's sense of height has moved since the scan.
+    case floorHeightChanged
     case tooFewWallSamples
     /// Walls of one direction only were seen. A shift along them cannot be seen on them.
     case tooFewWallDirections
@@ -394,6 +435,9 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     public var samplesAtModelFloorCount: Int
     /// Wall directions that had samples, but too few to be judged.
     public var wallDirectionsHardlySeenCount: Int
+    /// Of a position check: how far the floor lies from where the check of the scan found
+    /// it, negative when lower. Nil when the two were not compared.
+    public var floorChangeSinceScanMeters: Double?
     /// How much what the check found weighs, by the rule that judged it. Nil when it found
     /// nothing, and in files that were written before the kind existed.
     public var findingKind: ScanFindingKind?
@@ -447,6 +491,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         floorHighestMeters: Double? = nil,
         samplesAtModelFloorCount: Int = 0,
         wallDirectionsHardlySeenCount: Int = 0,
+        floorChangeSinceScanMeters: Double? = nil,
         findingKind: ScanFindingKind? = nil,
         reason: ScanAlignmentReason? = nil,
         wallDirectionCount: Int = 0,
@@ -471,6 +516,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         self.floorHighestMeters = floorHighestMeters
         self.samplesAtModelFloorCount = samplesAtModelFloorCount
         self.wallDirectionsHardlySeenCount = wallDirectionsHardlySeenCount
+        self.floorChangeSinceScanMeters = floorChangeSinceScanMeters
         self.findingKind = findingKind
         self.reason = reason
         self.wallDirectionCount = wallDirectionCount
@@ -487,7 +533,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         case floorSampleCount, floorOffsetMeters, reason, wallDirectionCount
         case floorWasJudged, floorFoundMeters, underFloorSampleCount
         case floorLowestMeters, floorHighestMeters, samplesAtModelFloorCount
-        case wallDirectionsHardlySeenCount, findingKind
+        case wallDirectionsHardlySeenCount, findingKind, floorChangeSinceScanMeters
         case depthSampleCount, anchorSampleCount, furnitureSampleCount, facingNoWallCount, ruleVersion
         case directions
     }
@@ -510,6 +556,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         samplesAtModelFloorCount = try container.decodeIfPresent(Int.self, forKey: .samplesAtModelFloorCount) ?? 0
         wallDirectionsHardlySeenCount = try container.decodeIfPresent(Int.self, forKey: .wallDirectionsHardlySeenCount) ?? 0
         findingKind = try container.decodeIfPresent(ScanFindingKind.self, forKey: .findingKind)
+        floorChangeSinceScanMeters = try container.decodeIfPresent(Double.self, forKey: .floorChangeSinceScanMeters)
         reason = try container.decodeIfPresent(ScanAlignmentReason.self, forKey: .reason)
         wallDirectionCount = try container.decodeIfPresent(Int.self, forKey: .wallDirectionCount) ?? 0
         depthSampleCount = try container.decodeIfPresent(Int.self, forKey: .depthSampleCount) ?? 0
@@ -840,6 +887,8 @@ public enum ScanAlignmentCheck {
         enum Outcome {
             case agrees
             case doesNotAgree
+            /// Of a position check: not where the check of the scan found it.
+            case changedSinceTheScan
             /// Seen too little, or what was seen can be furniture.
             case notJudged
             case noFloorInModel
@@ -856,8 +905,10 @@ public enum ScanAlignmentCheck {
         var highest: Double?
         /// Samples that face up and lie at the height of the floor of the room model.
         var atModelFloor = 0
+        /// Of a position check: how far from where the check of the scan found the floor.
+        var changeSinceScan: Double?
 
-        var wasJudged: Bool { outcome == .agrees || outcome == .doesNotAgree }
+        var wasJudged: Bool { outcome == .agrees || outcome == .doesNotAgree || outcome == .changedSinceTheScan }
     }
 
     /// The samples that were compared with the walls of one direction on the floor plan.
@@ -915,6 +966,7 @@ public enum ScanAlignmentCheck {
             floorHighestMeters: floor.highest,
             samplesAtModelFloorCount: floor.atModelFloor,
             wallDirectionsHardlySeenCount: walls.hardlySeenDirections,
+            floorChangeSinceScanMeters: floor.changeSinceScan,
             reason: reason,
             wallDirectionCount: walls.judgedDirections,
             depthSampleCount: samples.count,
@@ -1077,6 +1129,9 @@ public enum ScanAlignmentCheck {
     ) -> (ScanAlignmentVerdict, ScanAlignmentReason?) {
         if walls.verdict == .suspect {
             return (.suspect, walls.reason)
+        }
+        if floor.outcome == .changedSinceTheScan {
+            return (.suspect, .floorHeightChanged)
         }
         if floor.outcome == .doesNotAgree {
             return (.suspect, .floorHeightDoesNotMatch)
@@ -1334,6 +1389,17 @@ public enum ScanAlignmentCheck {
         test.lowest = level.heights.first.map { Double($0 - modelFloor) }
         test.highest = level.heights.last.map { Double($0 - modelFloor) }
         guard level.isSeen else { return test }
+        test.offset = abs(found)
+        if let floorOfTheScan = rule.floorOfTheScanMeters {
+            // A position check: is the floor still where the check of the scan found it? That
+            // is where the depth sensor puts the floor of this room, whether or not it is
+            // where the room model has it.
+            let change = found - floorOfTheScan
+            test.changeSinceScan = change
+            test.outcome = abs(change) <= rule.floorLimitMeters ? .agrees : .changedSinceTheScan
+            return test
+        }
+        test.offset = nil
         if found > ScanAlignmentConstants.floorToleranceMeters, !rule.needsTheFloor {
             return test
         }

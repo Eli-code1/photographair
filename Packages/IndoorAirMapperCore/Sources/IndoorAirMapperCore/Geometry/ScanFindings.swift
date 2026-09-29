@@ -38,11 +38,14 @@ public enum ScanFinding: String, Codable, Sendable, CaseIterable {
     case floorHeightDoesNotMatch
     case floorNotJudged
     case noFloorInModel
+    /// Of a position check: the floor is not where the check of the scan found it.
+    case floorHeightChanged
 
     /// No default: a new finding without a kind does not compile.
     public var kind: ScanFindingKind {
         switch self {
-        case .wallsDoNotMatch, .wallsNotChecked, .wallsOnOneSideOnly, .noDepthData, .placeLostAtTheEnd, .simulatedCapture:
+        case .wallsDoNotMatch, .wallsNotChecked, .wallsOnOneSideOnly, .noDepthData, .placeLostAtTheEnd, .simulatedCapture,
+             .floorHeightChanged:
             return .serious
         case .clutteredWall, .wallHardlySeen, .floorHeightDoesNotMatch, .floorNotJudged, .noFloorInModel:
             return .small
@@ -76,6 +79,9 @@ public enum ScanFindings {
             return wallsPass ? .clutteredWall : .wallsDoNotMatch
         case .floorHeightDoesNotMatch:
             return wallsPass ? .floorHeightDoesNotMatch : .wallsNotChecked
+        case .floorHeightChanged:
+            // Serious whatever the walls say: walls do not show a shift in height.
+            return .floorHeightChanged
         case .tooFewFloorSamples:
             return wallsPass ? .floorNotJudged : .wallsNotChecked
         case .noFloorInModel:
@@ -148,6 +154,10 @@ public enum ScanFindings {
             return [.wallsNotChecked]
         }
         var findings: [ScanFinding] = []
+        if result.reason == .floorHeightChanged {
+            // The walls pass and the floor has moved since the scan. Nothing else matters.
+            return [.floorHeightChanged]
+        }
         let directions = ScanAlignmentCheck.directionsJudged(result.directions, by: .ofToday)
         if result.directions.contains(where: \.isCluttered) || directions.contains(where: \.isCluttered) {
             findings.append(.clutteredWall)

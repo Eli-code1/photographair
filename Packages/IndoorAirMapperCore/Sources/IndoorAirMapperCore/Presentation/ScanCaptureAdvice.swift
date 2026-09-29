@@ -340,7 +340,8 @@ public extension ScanRules {
         case .floorHeightDoesNotMatch: return floorHeightNote
         case .floorNotJudged: return floorNotJudgedNote
         case .noFloorInModel: return noFloorInModelNote
-        case .wallsDoNotMatch, .wallsNotChecked, .wallsOnOneSideOnly, .noDepthData, .placeLostAtTheEnd, .simulatedCapture:
+        case .wallsDoNotMatch, .wallsNotChecked, .wallsOnOneSideOnly, .noDepthData, .placeLostAtTheEnd, .simulatedCapture,
+             .floorHeightChanged:
             return nil
         }
     }
