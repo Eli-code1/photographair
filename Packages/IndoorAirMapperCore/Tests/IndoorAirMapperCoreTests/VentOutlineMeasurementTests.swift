@@ -83,10 +83,37 @@ final class VentOutlineMeasurementTests: XCTestCase {
         XCTAssertEqual(simd_dot(ray.direction, simd_normalize(center - camera.position)), 1, accuracy: 1e-4)
     }
 
+    /// "The app saw this here": a candidate's own rectangle is offered first as the outline.
+    func testACandidateGivesItsOutlineWithItsSize() throws {
+        let candidate = HVACCandidate(
+            id: UUID(), center: CodableVector3(center), normal: CodableVector3(x: 0, y: 1, z: 0),
+            widthMeters: 0.31, heightMeters: 0.07, observationCount: 40, positionSpreadMeters: 0.02,
+            meanPlaneFitErrorMeters: 0.005, meanGrilleScore: 0.46, firstSeen: 0, lastSeen: 10, status: .stable,
+            widthDirection: CodableVector3(x: 1, y: 0, z: 0)
+        )
+        let corners = VentOutlineMeasurement.corners(of: candidate)
+        XCTAssertEqual(corners.count, 4)
+        let outline = try VentOutlineMeasurement.measure(corners: corners, tap: center + SIMD3(0.05, 0, 0), cameraPosition: center + SIMD3(0, 1, 0.3)).get()
+        XCTAssertEqual(outline.widthMeters, 0.31, accuracy: 0.001)
+        XCTAssertEqual(outline.heightMeters, 0.07, accuracy: 0.001)
+        XCTAssertEqual(simd_dot(SIMD3<Float>(outline.transform.simdMatrix.columns.0.x, outline.transform.simdMatrix.columns.0.y, outline.transform.simdMatrix.columns.0.z), SIMD3(1, 0, 0)), 1, accuracy: 1e-3)
+    }
+
+    func testSizeTextToTheCentimeter() {
+        XCTAssertEqual(VentOutlineTexts.size(widthMeters: 0.312, heightMeters: 0.068), "31 × 7 cm")
+        XCTAssertEqual(VentOutlineTexts.size(widthMeters: 0.605, heightMeters: 0.605), "61 × 61 cm")
+    }
+
+    func testAnUnmeasuredSizeFormStartsUnknown() {
+        let form = VentSizeForm.unmeasured(type: .supply, transform: .identity)
+        XCTAssertFalse(form.isKnown)
+        XCTAssertFalse(form.showsMeasuredNote)
+    }
+
     func testTextsArePlain() {
-        XCTAssertEqual(VentOutlineMeasurement.notFoundMessage, "The app could not find the edges. Pick a size or set it with the sliders.")
+        XCTAssertEqual(VentOutlineTexts.notFoundMessage, "The app could not find the edges. Pick a size or set it with the sliders.")
         XCTAssertEqual(VentOutlineConstants.searchSeconds, 2)
-        for text in [VentOutlineMeasurement.notFoundMessage, VentOutlineMeasurement.looksRightTitle, VentOutlineMeasurement.measureByCornersTitle] {
+        for text in [VentOutlineTexts.notFoundMessage, VentOutlineTexts.looksRightTitle, VentOutlineTexts.setSizeMyselfTitle, VentOutlineTexts.measureByCornersTitle, VentOutlineTexts.findingHint, VentOutlineTexts.measuredNote] {
             for word in ["tracking", "limited", "frame", "\u{2014}"] { XCTAssertFalse(text.lowercased().contains(word)) }
         }
     }

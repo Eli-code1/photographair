@@ -34,10 +34,6 @@ public struct VentOutline: Equatable, Sendable {
 /// Only an outline that looks like a vent is offered: its longer side 0.12 to 1.50 m, its corners
 /// in one plane within 2 cm, and the tapped point inside it.
 public enum VentOutlineMeasurement {
-    public static let notFoundMessage = "The app could not find the edges. Pick a size or set it with the sliders."
-    public static let looksRightTitle = "Looks right"
-    public static let measureByCornersTitle = "Measure by corners"
-
     public static func measure(corners: [SIMD3<Float>], tap: SIMD3<Float>, cameraPosition: SIMD3<Float>) -> Result<VentOutline, VentOutlineRejection> {
         guard corners.count == 4, (corners + [tap, cameraPosition]).allSatisfy(SpatialMath.isFinite) else { return .failure(.notFinite) }
         guard planeDeviation(of: corners) <= VentOutlineConstants.maximumPlaneDeviationMeters else { return .failure(.notInOnePlane) }
@@ -81,6 +77,23 @@ public enum VentOutlineMeasurement {
         return measure(corners: corners, tap: tap, cameraPosition: camera.position)
     }
 
+    /// A candidate's rectangle as four corners (top left, top right, bottom right, bottom left),
+    /// along its measured width edge when it has one.
+    public static func corners(of candidate: HVACCandidate) -> [SIMD3<Float>] {
+        let center = candidate.center.simd
+        let normal = simd_normalize(candidate.normal.simd)
+        guard SpatialMath.isFinite(center), SpatialMath.isFinite(normal) else { return [] }
+        let x = candidate.widthDirection.flatMap { InPlaneDirection.unit($0.simd, inPlaneWithNormal: normal) }
+            ?? (try? SpatialTransform.planeAligned(center: center, normal: normal)).map { transform -> SIMD3<Float> in
+                let column = transform.simdMatrix.columns.0
+                return SIMD3(column.x, column.y, column.z)
+            }
+        guard let x else { return [] }
+        let y = simd_cross(normal, x)
+        let w = candidate.widthMeters / 2, h = candidate.heightMeters / 2
+        return [center - x * w + y * h, center + x * w + y * h, center + x * w - y * h, center - x * w - y * h]
+    }
+
     /// The largest distance of a corner from the plane through the other three. Unlike the
     /// distance from a fitted plane, it does not shrink by spreading one lifted corner over four.
     static func planeDeviation(of corners: [SIMD3<Float>]) -> Float {
@@ -93,5 +106,21 @@ public enum VentOutlineMeasurement {
             largest = max(largest, abs(simd_dot(corners[index] - others[0], normal / length)))
         }
         return largest
+    }
+}
+
+/// The texts of the one-tap size. Plain words, no technical terms.
+public enum VentOutlineTexts {
+    public static let findingHint = "Looking for the edges of the vent. Hold the iPad still."
+    public static let notFoundMessage = "The app could not find the edges. Pick a size or set it with the sliders."
+    public static let looksRightTitle = "Looks right"
+    public static let setSizeMyselfTitle = "Set size myself"
+    public static let measureByCornersTitle = "Measure by corners"
+    public static let measuredNote = "Measured by the app from the vent's edges."
+    public static let dragHint = "Drag a corner if the outline is off."
+
+    /// "31 × 7 cm", to the centimeter.
+    public static func size(widthMeters: Double, heightMeters: Double) -> String {
+        "\(Int((widthMeters * 100).rounded())) × \(Int((heightMeters * 100).rounded())) cm"
     }
 }
