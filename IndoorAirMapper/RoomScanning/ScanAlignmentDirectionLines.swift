@@ -2,11 +2,12 @@ import Foundation
 import IndoorAirMapperCore
 
 /// One line per wall direction of a check, for the flight recorder and for the output of the
-/// device self test: `facing=90 samples=1677 share=0.64 asked=0.50`.
+/// device self test: `facing=90 samples=1677 share=0.64 asked=0.50 front=0.05 frontMedian=0.350
+/// behind=0.31 behindMedian=0.131`.
 ///
 /// Walls that face each other are judged apart. When a good scan ends suspect because of one
-/// wall, these lines show which wall it was, what share of its samples lay on it, and what
-/// share the check asked of it.
+/// wall, these lines show which wall it was, what share of its samples lay on it, what share
+/// the check asked of it, and on which side of the wall the others lay and how far away.
 enum ScanAlignmentDirectionLines {
     /// `rule` is the rule the result was judged by.
     static func lines(of result: ScanAlignmentResult, judgedBy rule: ScanAlignmentRule) -> [String] {
@@ -18,6 +19,7 @@ enum ScanAlignmentDirectionLines {
                 // A direction that is under its share and excused says so.
                 return "facing=\(Int(direction.facingDegrees.rounded()) % 360) samples=\(direction.sampleCount) "
                     + "share=\(share) asked=\(asked)" + (direction.isCluttered ? " cluttered=true" : "")
+                    + " " + direction.sidesLine
             }
     }
 
