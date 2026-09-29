@@ -15,9 +15,18 @@ enum ScanAlignmentDirectionLines {
             .map { direction in
                 let share = direction.share.map(format) ?? "none"
                 let asked = format(rule.minimumShare(facingDegrees: direction.facingDegrees))
+                // A direction that is under its share and excused says so.
                 return "facing=\(Int(direction.facingDegrees.rounded()) % 360) samples=\(direction.sampleCount) "
-                    + "share=\(share) asked=\(asked)"
+                    + "share=\(share) asked=\(asked)" + (direction.isCluttered ? " cluttered=true" : "")
             }
+    }
+
+    /// What was taken for the floor: `judged=false samples=7 found=0.202 under=0`. `found` is
+    /// the height over the floor of the room model, negative when under it.
+    static func floorLine(_ title: String, of result: ScanAlignmentResult) -> String {
+        let found = result.floorFoundMeters.map { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? "none"
+        return title + " judged=\(result.floorWasJudged) samples=\(result.floorSampleCount) found=\(found) "
+            + "under=\(result.underFloorSampleCount)"
     }
 
     private static func format(_ share: Double) -> String {

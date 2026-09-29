@@ -27,7 +27,7 @@ final class ScanAlignmentCheckTests: XCTestCase {
     }
 
     /// Samples on the floor around the world origin, where a camera that looks down would hit it.
-    private func samplesOnFloor(count: Int = 16) -> [ScanAlignmentSample] {
+    private func samplesOnFloor(count: Int = 24) -> [ScanAlignmentSample] {
         let floorY = demoGeometry().floorY ?? 0
         return (0..<count).map { index in
             let angle = Float(index) / Float(count) * 2 * .pi
@@ -83,7 +83,7 @@ final class ScanAlignmentCheckTests: XCTestCase {
         XCTAssertEqual(result.verdict, .aligned)
         XCTAssertEqual(result.sampleCount, samples.count)
         XCTAssertEqual(result.agreeingCount, samples.count)
-        XCTAssertEqual(result.floorSampleCount, 16)
+        XCTAssertEqual(result.floorSampleCount, 24)
         XCTAssertEqual(result.ignoredSampleCount, 0)
         XCTAssertEqual(result.medianDistanceMeters ?? 1, 0, accuracy: 0.001)
     }

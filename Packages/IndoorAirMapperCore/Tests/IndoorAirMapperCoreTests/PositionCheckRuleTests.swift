@@ -108,7 +108,7 @@ final class PositionCheckRuleTests: XCTestCase {
         let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
         XCTAssertEqual(rule.minimumShare, 0.5, accuracy: 0.0001)
         XCTAssertEqual(rule.largestMedianMeters, 0.15, accuracy: 0.0001)
-        XCTAssertEqual(rule, .ofToday)
+        XCTAssertEqual(rule, .fixedForAPositionCheck)
     }
 
     func testAPositionCheckAt55PercentPassesWhenTheScanHad90() {
@@ -129,25 +129,25 @@ final class PositionCheckRuleTests: XCTestCase {
     }
 
     func testWithoutNumbersOfTheScanTheFixedRuleApplies() {
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: nil), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: nil), .fixedForAPositionCheck)
         // A scan whose check could not run.
         let unchecked = ScanAlignmentResult(sampleCount: 0, agreeingCount: 0, ignoredSampleCount: 0, medianDistanceMeters: nil, verdict: .insufficientData)
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: unchecked), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: unchecked), .fixedForAPositionCheck)
         // A scan with too few wall samples to have a share.
         let few = ScanAlignmentResult(
             sampleCount: 6, agreeingCount: 6, ignoredSampleCount: 0, medianDistanceMeters: 0.01, verdict: .insufficientData,
             depthSampleCount: 40, ruleVersion: ScanAlignmentConstants.ruleVersion
         )
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: few), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: few), .fixedForAPositionCheck)
         // A scan that was checked with samples from raycasts: its share is another measure.
         let older = ScanAlignmentResult(sampleCount: 167, agreeingCount: 121, ignoredSampleCount: 0, medianDistanceMeters: 0.042, verdict: .aligned)
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: older), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: older), .fixedForAPositionCheck)
         // A scan in which nothing lay on its walls has no share to compare with.
         let none = ScanAlignmentResult(
             sampleCount: 60, agreeingCount: 0, ignoredSampleCount: 0, medianDistanceMeters: 1.2, verdict: .suspect,
             depthSampleCount: 90, ruleVersion: ScanAlignmentConstants.ruleVersion
         )
-        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: none), .ofToday)
+        XCTAssertEqual(ScanAlignmentRule.forThePositionCheck(after: none), .fixedForAPositionCheck)
     }
 
     func testTheFixedRule() {
@@ -254,11 +254,15 @@ extension PositionCheckRuleTests {
     }
 
     func testOneWallOfBookcasesDoesNotFailAGoodFrame() {
-        // The wall with the bookcases has 45 percent on it, the others 85. The scan is
-        // suspect, the owner looks at the model and continues.
+        // The wall with the bookcases has 45 percent on it, the others 85.
+        // Changed with task 38: the scan itself is aligned now, because the wall opposite to
+        // the bookcases agrees (the owner's scan of "Bath" was such a room, and was called
+        // suspect for it). What this test is about holds as before: the position check later
+        // passes.
         let model = classroom()
         let scan = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 45 : 85 }, geometry: model)
-        XCTAssertEqual(scan.verdict, .suspect)
+        XCTAssertEqual(scan.verdict, .aligned)
+        XCTAssertEqual(scan.clutteredDirections.count, 1)
         let rule = ScanAlignmentRule.forThePositionCheck(after: scan)
 
         // Later the frame is as it was. The check sees the same room.
@@ -333,10 +337,18 @@ extension PositionCheckRuleTests {
     // MARK: - The check of a scan
 
     func testTheCheckOfAScanJudgesEveryWallDirectionByItselfToo() {
-        // One wall at 40 percent, the wall opposite at 90. Together they are over one half.
+        // Changed with task 38. Before: one wall at 40 percent with the wall opposite at 90
+        // was suspect. The owner's scan of "Bath" was such a room, and that was a false alarm:
+        // one wall alone is a wall with things in front of it. The directions are still
+        // judged one by one, and the wall is named as cluttered.
         let model = classroom()
-        let result = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 40 : 90 }, geometry: model)
-        XCTAssertEqual(result.verdict, .suspect)
+        let oneWall = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) ? 40 : 90 }, geometry: model)
+        XCTAssertEqual(oneWall.verdict, .aligned)
+        XCTAssertEqual(oneWall.clutteredDirections.map { self.share($0) }, [0.4])
+        // Both walls across one axis at 40 percent: together they are under one half of that
+        // axis, and neither can speak for the other.
+        let both = ScanAlignmentCheck.evaluate(samples: room(model) { self.isEast($0) || self.isWest($0) ? 40 : 90 }, geometry: model)
+        XCTAssertEqual(both.verdict, .suspect)
     }
 
     func testOlderResultsDecodeWithoutDirections() throws {

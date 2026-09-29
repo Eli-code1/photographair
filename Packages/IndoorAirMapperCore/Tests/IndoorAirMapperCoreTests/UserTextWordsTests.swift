@@ -426,7 +426,7 @@ final class UserTextWordsTests: XCTestCase {
         }
         for fragment in [
             "Check Position", "This scan was checked with an older version. ", "Same room", "Another room: give it a name",
-            "Scan Again replaces this scan.", "Room name", "Scan Room", "Scan alignment fails today's check",
+            "Use Scan Again to make a new scan. It replaces this scan.", "Room name", "Scan Room", "Scan alignment fails today's check",
             "The iPad has not found its place again. You can finish: the app checks the scan afterwards.",
         ] {
             XCTAssertTrue(all.contains(fragment), "not found: \(fragment)")

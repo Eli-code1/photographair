@@ -23,15 +23,10 @@ struct AnnotateARView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> ARView {
-        let arView = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
-        // RoomPlan and annotations must share one ARSession (spec §7, §144). This must be false
-        // BEFORE the session is assigned: otherwise RealityKit runs its own configuration on it,
-        // which starts a new world frame, and every position placed afterwards would no longer
-        // line up with the scanned room (docs/AR-SESSION-RULES.md rule 3).
-        arView.automaticallyConfigureSession = false
-        arView.session = session
-        arView.renderOptions.insert(.disableMotionBlur)
-        arView.environment.sceneUnderstanding.options = []
+        // The view belongs to the room, not to this screen: the session manager makes it once
+        // and keeps it, because the session stops when its last camera view is released.
+        // Everything that is added to it here is removed in `detach()`.
+        let arView = model.sessionManager.cameraViewForAnnotation()
         context.coordinator.attach(to: arView)
         AppLog.record("annotate", "camera view made \(model.sessionManager.sessionDescription)")
         return arView
@@ -46,6 +41,7 @@ struct AnnotateARView: UIViewRepresentable {
     static func dismantleUIView(_ arView: ARView, coordinator: Coordinator) {
         AppLog.record("annotate", "camera view removed \(coordinator.model.sessionManager.sessionDescription)")
         coordinator.detach()
+        coordinator.model.sessionManager.cameraViewWasClosed(arView)
     }
 
     @MainActor
@@ -63,6 +59,11 @@ struct AnnotateARView: UIViewRepresentable {
         /// Watches whether the view really shows the camera, for the flight recorder.
         private var livenessTask: Task<Void, Never>?
         private var renderedUpdates = 0
+        private var tapRecognizer: UITapGestureRecognizer?
+        #if DEBUG
+        /// For the device self test: how bright the picture was when it was last read.
+        static var debugLastBrightness: Double?
+        #endif
 
         /// What the preview shows. Compared, so it is rebuilt only when it changes.
         private struct PreviewState: Equatable {
@@ -77,7 +78,9 @@ struct AnnotateARView: UIViewRepresentable {
             self.arView = arView
             markerAnchor.addChild(previewRoot)
             arView.scene.addAnchor(markerAnchor)
-            arView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap(_:))))
+            let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+            arView.addGestureRecognizer(recognizer)
+            tapRecognizer = recognizer
             #if DEBUG
             model.debugHooks = AnnotateModel.DebugHooks(
                 markerWorldTransforms: { [weak self] in self?.markerWorldTransforms() ?? [:] },
@@ -109,6 +112,9 @@ struct AnnotateARView: UIViewRepresentable {
                     let updates = self.renderedUpdates
                     self.renderedUpdates = 0
                     let brightness = await Self.brightness(of: arView)
+                    #if DEBUG
+                    Self.debugLastBrightness = brightness
+                    #endif
                     let window = arView.window != nil
                     let size = "\(Int(arView.bounds.width))x\(Int(arView.bounds.height))"
                     let text = brightness.map { String(format: "%.3f", $0) } ?? "no picture"
@@ -147,6 +153,11 @@ struct AnnotateARView: UIViewRepresentable {
             updateSubscription?.cancel()
             updateSubscription = nil
             arView?.scene.removeAnchor(markerAnchor)
+            // The view lives on after this screen, so nothing of this screen stays on it.
+            if let tapRecognizer {
+                arView?.removeGestureRecognizer(tapRecognizer)
+            }
+            tapRecognizer = nil
         }
 
         /// Hides every marker and preview while the frame is not verified, and rebuilds them from

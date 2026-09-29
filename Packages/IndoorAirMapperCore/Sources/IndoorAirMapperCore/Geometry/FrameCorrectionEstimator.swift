@@ -342,11 +342,11 @@ public enum FrameCorrectionEstimator {
         guard planes.contains(where: { !$0.isFurniture }) else { return .cannotTell(.noWallsInModel) }
         guard let modelFloor = RoomModelPlanes.floorHeight(of: geometry) else { return .cannotTell(.noFloorInModel) }
         // The height comes from the floor itself, or it is not corrected at all.
-        let floorHeights = ScanAlignmentCheck.floorHeights(of: samples.filter { $0.isOnUpFacingSurface == true })
-        guard floorHeights.count >= FrameCorrectionConstants.minimumFloorSamples else {
+        let floor = ScanAlignmentCheck.floorLevel(of: samples.filter { $0.isOnUpFacingSurface == true })
+        guard floor.isSeen, floor.sampleCount >= FrameCorrectionConstants.minimumFloorSamples, let floorHeight = floor.height else {
             return .cannotTell(.floorNotSeen)
         }
-        let lift = modelFloor - floorHeights[floorHeights.count / 2]
+        let lift = modelFloor - floorHeight
         guard abs(lift) <= FrameCorrectionConstants.largestHeightShiftMeters else {
             // What was taken for the floor is a table or a seat, or the frame is off by more
             // than is plausible. Either way the floor has to be looked at.

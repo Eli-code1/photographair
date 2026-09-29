@@ -54,14 +54,11 @@ final class ScanFlowModel {
     static let rescanBlockedMessage = ScanRules.rescanBlockedMessage
 
     /// Spec §134: the room is kept even though the model file is missing.
-    static let modelFileWarning = "The 3D model file (room.usdz) could not be created. "
-        + "The room scan is still saved and can be reviewed and annotated.\n\n"
-        + "To get the model file, scan the room again later."
+    static let modelFileWarning = ScanRules.modelFileWarning
 
     /// RoomPlan returns an empty room without an error when it saw too little, for example when
     /// the iPad was not moved. The user must not be left thinking the walls were captured.
-    static let emptyScanWarning = "No walls or floor were found in this scan.\n\n"
-        + "Scan the room again and walk around the whole room."
+    static let emptyScanWarning = ScanRules.emptyScanWarning
 
     /// How long the capture waits for its view to be on screen before it starts anyway.
     static let captureViewTimeout: Duration = .seconds(3)
@@ -104,7 +101,9 @@ final class ScanFlowModel {
     private(set) var captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
     /// For how long the iPad has had trouble knowing its place during the running capture.
     @ObservationIgnored private var captureWatch = PositionSensingWatch()
-    @ObservationIgnored private var lastRecordedWarning: String?
+    /// What the recording was told about the warnings of the running capture.
+    @ObservationIgnored private var captureRecord = ScanCaptureRecord()
+    @ObservationIgnored private var hasRecordedEndOfCapture = false
     /// True after "Scan Again": this flow made a scan that the user did not accept, and the
     /// session still holds its frame. See `ScanRules.releasesSessionWhenLeaving`.
     @ObservationIgnored private var producedScanThatWasNotAccepted = false
@@ -267,7 +266,8 @@ final class ScanFlowModel {
         collector = ScanAlignmentSampleCollector()
         captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
         captureWatch.reset()
-        lastRecordedWarning = nil
+        captureRecord = ScanCaptureRecord()
+        hasRecordedEndOfCapture = false
         samplesDuringCapture = []
         captureStartedAt = Date()
         phase = .capturing
@@ -345,13 +345,44 @@ final class ScanFlowModel {
     private func watchTrackingDuringCapture(at now: TimeInterval) {
         let tracking = sessionManager.trackingCondition
         _ = captureWatch.observe(tracking, at: now)
-        // What the user was told goes into the recording, once per text.
-        let warning = captureWarning(at: Date())
-        if warning != lastRecordedWarning {
-            lastRecordedWarning = warning
-            let coverage = captureCoverage
-            AppLog.record("scan", "capture warning: \(warning ?? "none") [tracking=\(tracking) walls=\(coverage.wallSampleCount) "
-                + "directions=\(coverage.wallDirectionCount) floor=\(coverage.floorSampleCount)]")
+        // What the user is told goes into the recording: the first state of every capture,
+        // also when it is "none", and every change after it.
+        if let line = captureRecord.line(warning: captureWarning(at: Date()), tracking: tracking, coverage: captureCoverage) {
+            AppLog.record("scan", line)
+        }
+    }
+
+    /// Once per capture, while the phase is still `capturing`.
+    private func recordEndOfCapture() {
+        guard !hasRecordedEndOfCapture, let captureStartedAt else { return }
+        hasRecordedEndOfCapture = true
+        let now = Date()
+        // A capture that ended before the first look at it still has its first state in the recording.
+        watchTrackingDuringCapture(at: ProcessInfo.processInfo.systemUptime)
+        AppLog.record("scan", ScanCaptureRecord.endLine(
+            after: now.timeIntervalSince(captureStartedAt), coverage: captureCoverage, problems: captureProblems(at: now)
+        ))
+    }
+
+    /// What a tap on "Finish Room" asks first. Nil when it finishes right away.
+    func finishQuestion(at date: Date) -> ScanFinishQuestion? {
+        guard phase == .capturing, captureStartedAt != nil else { return nil }
+        return ScanCaptureAdvice.finishQuestion(
+            for: captureProblems(at: date),
+            troubleSeconds: captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
+        )
+    }
+
+    /// The question is on screen.
+    func recordFinishQuestion() {
+        AppLog.record("scan", ScanCaptureRecord.questionLine(for: captureProblems(at: Date()), coverage: captureCoverage))
+    }
+
+    /// "Keep Scanning" or "Finish Anyway".
+    func answerFinishQuestion(finishesAnyway: Bool) {
+        AppLog.record("scan", ScanCaptureRecord.answerLine(finishesAnyway: finishesAnyway))
+        if finishesAnyway {
+            finish()
         }
     }
 
@@ -395,6 +426,7 @@ final class ScanFlowModel {
     func finish(ignoringMinimumDuration: Bool = false) {
         guard phase == .capturing else { return }
         guard ignoringMinimumDuration || isFinishAllowed(at: Date()) else { return }
+        recordEndOfCapture()
         phase = .processing
         // The marker must be in the session before RoomPlan stops, so ARKit carries it along
         // when the configuration changes afterwards.
@@ -503,7 +535,7 @@ final class ScanFlowModel {
         completion.warnings.removeAll { Self.frameMessages.contains($0) }
         if !held, !completion.offersTryAgain {
             // While "Check Position" is offered, the screen has its own text for it.
-            completion.warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.givenUpMessage)
+            completion.warnings.append(ScanRules.completionMessageWhenPlacingIsOver)
         }
         if held {
             completion.alignment = await gate.storedDocument(projectID: projectID, roomID: roomID) ?? completion.alignment
@@ -514,7 +546,7 @@ final class ScanFlowModel {
 
     private static let frameMessages = [
         WorldFrameTexts.lostMessage, WorldFrameTexts.unverifiedMessage, WorldFrameTexts.givenUpMessage,
-        WorldFrameTexts.verifyingMessage,
+        WorldFrameTexts.verifyingMessage, ScanRules.completionMessageWhenPlacingIsOver,
     ]
 
     // MARK: - Result handling
@@ -526,6 +558,7 @@ final class ScanFlowModel {
             // large. "Finish Room" was never tapped, so the frame of the scan is marked here.
             // Saving takes long enough for ARKit to take the marker in before the configuration changes.
             sessionManager.markScanFrame()
+            recordEndOfCapture()
         }
         phase = .processing
         do {
@@ -567,7 +600,7 @@ final class ScanFlowModel {
             if !frameKept, !canCheckPosition {
                 // The scan itself is saved. While "Check Position" is offered, the screen has
                 // its own text for it.
-                warnings.append(sessionManager.frameMessage ?? WorldFrameTexts.givenUpMessage)
+                warnings.append(ScanRules.completionMessageWhenPlacingIsOver)
             }
             let question = await otherRoomQuestion(for: summary.geometry)
             guard phase == .processing else { return }
@@ -665,6 +698,9 @@ final class ScanFlowModel {
         let floor = result.floorOffsetMeters.map { String(format: "%.3f", $0) } ?? "none"
         AppLog.record("scan", "scan alignment \(result.verdict.rawValue): \(result.sourceDescription), walls=\(result.agreeingCount)/\(result.sampleCount) "
             + "directions=\(result.wallDirectionCount) floorSamples=\(result.floorSampleCount) floorOffset=\(floor) reason=\(result.reason?.rawValue ?? "none")")
+        // What was taken for the floor, also when it was not judged, so that it can be told
+        // later what the samples were.
+        AppLog.record("scan", ScanAlignmentDirectionLines.floorLine("scan alignment floor", of: result))
         // One line per wall direction: which wall, what share lay on it, what share was asked.
         ScanAlignmentDirectionLines.record("scan", "scan alignment direction", of: result, judgedBy: .ofToday)
         AppLog.scan.info("Scan alignment: \(result.verdict.rawValue, privacy: .public), \(result.agreeingCount, privacy: .public) of \(result.sampleCount, privacy: .public) wall samples agree in \(result.wallDirectionCount, privacy: .public) directions, floor offset \(floor, privacy: .public) m from \(result.floorSampleCount, privacy: .public) samples, \(result.ignoredSampleCount, privacy: .public) samples not used, reason \(result.reason?.rawValue ?? "none", privacy: .public)")

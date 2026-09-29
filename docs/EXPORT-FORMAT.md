@@ -377,7 +377,7 @@ An object is a box centered on its `transform`: `id`, `category` (a name from Ro
 
 ### `scan-alignment.json`
 
-Present when the scan was checked. The room model comes from RoomPlan, and the positions of samplers and vents come from LiDAR raycasts of the AR session. Both should be in the same coordinate frame, but a scan can come out with its room model turned against the positions. So after every scan the app takes positions on the walls and the floor with the depth sensor and compares them with the room model.
+Present when the scan was checked. The room model comes from RoomPlan, and the positions of samplers and vents come from LiDAR raycasts of the AR session. Both should be in the same coordinate frame, but a scan can come out with its room model turned against the positions. So after every scan the app takes positions on the walls and the floor with the depth sensor and compares them with the room model. The floor is compared when at least 20 positions on it were seen. A file of an earlier version of the app can have a verdict `"suspect"` for the floor from fewer positions than that. Such a verdict says little.
 
 | Key | Meaning |
 |---|---|
@@ -400,8 +400,11 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 | `directions` | One entry for every way that walls face and that was judged. See "Wall directions" below. An empty list in a file of an earlier version, and when no direction could be judged. |
 | `medianDistanceMeters` | The median distance of the compared positions from the room model. Present when something could be compared. |
 | `wallDirectionCount` | Directions of walls that had enough positions to be judged. |
-| `floorSampleCount` | Positions on the floor that were used for the height of the floor. |
-| `floorOffsetMeters` | How far the floor that the camera found is from the floor of the room model. Present when it could be compared. |
+| `floorSampleCount` | Positions on what was taken for the floor: the lowest level that faces up. |
+| `floorWasJudged` | `false` when the floor was not judged: fewer than 20 positions on it were seen, or what was seen lies above the floor of the room model and can be furniture. The verdict then comes from the walls alone. In a file that does not have this key, read it as `true` when `floorOffsetMeters` is present. |
+| `floorOffsetMeters` | How far the floor that the camera found is from the floor of the room model. Present when the floor was judged. |
+| `floorFoundMeters` | How high what was taken for the floor lies over the floor of the room model, negative when it lies under it. Present also when the floor was not judged. |
+| `underFloorSampleCount` | Positions that face up and lie under what was taken for the floor. Nothing real lies there, so they are positions that the depth sensor got wrong. They are left out. |
 | `ignoredSampleCount` | Positions that were used for neither test: on ceilings, table tops, or sloped surfaces, or without a usable normal. Never negative. A file of an earlier version can have a negative number here. Read that as "not recorded". |
 | `furnitureSampleCount` | Positions on furniture of the room model. They count neither for nor against. |
 | `facingNoWallCount` | Positions on upright surfaces that face no wall of the room model: corners, chair backs, people. They are not counted as positions on walls. |
@@ -411,13 +414,14 @@ Present when the scan was checked. The room model comes from RoomPlan, and the p
 
 A file written by an earlier version of the app has fewer keys in `result`. Read a missing count as "not recorded".
 
-**Wall directions.** An entry of `directions` has three keys.
+**Wall directions.** An entry of `directions` has four keys.
 
 | Key | Meaning |
 |---|---|
 | `facingDegrees` | The way the walls face on the floor plan, into the room, from 0 up to 360 degrees. 0 is along +X, 90 is along +Z. |
 | `sampleCount` | Positions on walls of this direction that were compared. |
 | `agreeingCount` | How many of them lie on their walls. |
+| `isCluttered` | `true` when the direction has less than its share on its walls and is excused: the walls opposite to it have their share, so what is in the way are things in front of these walls. Such a direction does not make the verdict suspect. `false` in a file that does not have the key. |
 
 Walls that face each other are two directions, 180 degrees apart. What lies in front of one wall says nothing about the wall across the room, so each is judged on its own. The share of a direction is `agreeingCount` divided by `sampleCount`. A room model that is shifted along one pair of walls shows as a low share in the directions across that shift, while the other directions can still be high.
 

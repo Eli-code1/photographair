@@ -32,6 +32,11 @@ Found in the field on an iPad Pro (11 inch, M4) with iPadOS 26.5:
   within a second. No callback reported it. The last frame stayed readable and said tracking
   "normal", and a camera view opened afterwards was black. `ARSessionManager.holdCapture` now
   keeps the capture alive as long as the session of its room.
+- Since the capture view is let go before annotation (so that the camera view shows a picture),
+  the camera view of the annotation screen was the only RealityKit view on the session. When
+  the annotation screen was closed, the session stopped delivering frames about one second
+  later, in two rooms on the owner's iPad. The camera view now belongs to the room
+  (rule 3a).
 - While the owner simply walked, the frame went from held to lost twice in one minute. The
   check for a jump of the camera compared poses half a second apart.
 - With a carried iPad, running a configuration moved the world origin by the distance of the
@@ -57,6 +62,17 @@ and the real floor agree with the saved room model (rule 11).
 3. **`ARView`:** set `arView.automaticallyConfigureSession = false` BEFORE assigning
    `arView.session = environment.arSessionManager.session`. Otherwise RealityKit runs its own
    configuration and the frame of the scan is gone.
+3a. **The camera view of the annotation screen belongs to the room, not to the screen.** Get it
+   with `arSessionManager.cameraViewForAnnotation()` in `makeUIView` and give it back with
+   `cameraViewWasClosed(_:)` in `dismantleUIView`. Never make an `ARView` of your own for a
+   screen of the app. The session manager makes one view per scan of a room, after the capture
+   view was let go, and keeps it until `endRoom()` or until the next scan begins
+   (`RoomCameraView` in the package says when). A second opening of the annotation screen
+   shows the same view. The view that you get is empty. What you add to it (anchors, entities,
+   gesture recognizers, subscriptions to its scene) you remove when your screen closes: the
+   view lives on, and what stays on it shows up on the next screen and keeps your objects
+   alive. The session manager removes anchors and gesture recognizers that were left behind,
+   but it cannot cancel your subscriptions.
 4. **Before storing any position**, check both, immediately before storing:
    - `arSessionManager.isPlacementAllowed`
    - `arSessionManager.activeRoomID == roomID` (the session holds the frame of THIS room)
@@ -198,7 +214,7 @@ Positions of samplers, vents, measurements, and reference points were determined
 
 While annotations are placed, the app keeps the coordinate frame on the frame of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards it corrects the frame again when it is off by more than 3 cm or 0.5 degrees. Smaller differences are not corrected. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
 
-After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. The result of the check after the scan is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
+After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. One direction of walls may have less than its share when the walls opposite to it have theirs: then things stand in front of those walls, and the file marks the direction with isCluttered. The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The floor is compared when at least 20 positions on it were seen. When it was not compared, floorWasJudged is false in the file and the verdict comes from the walls alone. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. The result of the check after the scan is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
 verdict "aligned": the room model and the positions line up.
 verdict "suspect" with userOverride true: the check failed and the user continued anyway. Positions may not line up with the room model.
@@ -225,10 +241,30 @@ check):
 version 2 (for a scan; a position check compares with the scan, see below): more than half of the wall samples lie within 10 cm of a wall that faces the way
 the sample faces, of all together and of every direction of walls, the median distance is at
 most 15 cm, walls of two directions at least 45 degrees apart were seen, and the floor is
-within 5 cm of its height. It cannot see:
+within 5 cm of its height.
+
+Two things were changed after the scans of two rooms were called suspect that were fine
+(task 38). The version of the rule stayed 2, because no verdict of a stored file changes.
+
+- One wall direction that has less than its share on its walls is excused as cluttered when
+  the direction opposite to it has its share and has at least half of its samples on its
+  walls, and the direction itself still has a quarter of its samples on its walls. A frame
+  that is shifted moves both walls across the shift off the room model, a frame that is
+  turned moves all of them. The result names the direction (`isCluttered`).
+- The floor is judged when it was seen: at least 20 samples on the lowest level that faces
+  up (`ScanAlignmentCheck.floorLevel`, the one place that says what the floor is, also for
+  the capture screen). With fewer the floor is not judged (`floorWasJudged`), and the check
+  of a scan goes by the walls. A level that lies above the floor of the room model by more
+  than 5 cm is not judged in the check of a scan either: it can be a bed or a table. A
+  position check cannot pass without the floor (`ScanAlignmentRule.needsTheFloor`), and
+  takes the lowest level for the floor wherever it lies.
+
+It cannot see:
 
 | Case | Why |
 |---|---|
+| In the check of a scan: a room model whose floor lies too low, or a floor that was not seen | A level above the floor of the room model can be furniture, so it is not judged. The position check does judge it |
+| A shift along one axis in a room where things in front of one wall land on that wall after the shift, and a quarter of the samples of the wall opposite still lie on a wall | The wall opposite is excused as cluttered. It takes furniture at the depth of the shift in front of one wall and an alcove or a second wall at the depth of the shift behind the other |
 | A half turn about the middle of a rectangular room | The room lies on itself, with every wall facing the right way |
 | A quarter turn about the middle of a square room (sides within about 10 cm) | Same |
 | A shift by the distance between two walls that face the same way (a room with an alcove, a row of pillars) | The samples of one land on the other |
@@ -348,6 +384,18 @@ poor for longer than 1.5 seconds, and after 8 seconds what the samples have not 
 (walls, walls on a second side, the floor). "Finish Room" is disabled while the capture is
 shorter than 12 seconds and while tracking is lost. The completion screen must never be the
 first place where the user hears about a problem that was visible during the scan.
+
+"Finish Room" is never off for something that was hardly seen. A tap on it asks then, with
+both choices: "The floor was hardly seen. Point the iPad at the floor for a moment, or finish
+anyway." with "Keep Scanning" and "Finish Anyway" (`ScanCaptureAdvice.finishQuestion`). The
+floor counts as seen from 20 samples on, the number the check of the scan asks for. The count
+comes from one function for both (`ScanAlignmentCheck.floorLevel`). During a capture there is
+no room model yet, so a table that was seen well while the floor was not counts as the floor
+on the capture screen. The check of the scan finds that out and does not judge the floor.
+
+The recording has a line "capture warning" for the first state of every capture, also when
+it is "none", and for every change, a line "capture ended" with what was seen and what was
+missing, and the question of "Finish Room" with its answer (`ScanCaptureRecord`).
 
 When the position is not confirmed at the end of a scan, the completion screen offers "Check
 Position" first and "Scan Again" last (`ScanRules.completionActions`). The scan itself is saved.

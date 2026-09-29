@@ -1,6 +1,7 @@
 import ARKit
 import IndoorAirMapperCore
 import Observation
+import RealityKit
 import UIKit
 
 /// Owns the single ARSession of the app (spec §7, design decision D3).
@@ -97,6 +98,16 @@ final class ARSessionManager {
     /// camera view opened afterwards is black. So the capture lives as long as the session of
     /// its room. It is released only where the camera is switched off or reset anyway.
     @ObservationIgnored private var heldCapture: AnyObject?
+    /// The camera view of the room, kept from the first opening of the annotation screen
+    /// until the room ends or a new scan begins (`RoomCameraView` in the package).
+    ///
+    /// Measured on the owner's iPad Pro 12.9 on 2026-09-28, in two rooms: about one second
+    /// after the annotation screen was closed the session stopped delivering frames. Its
+    /// camera view was the only RealityKit view on the session and went with the screen, the
+    /// way the capture view did before it was kept.
+    @ObservationIgnored private var heldCameraView: ARView?
+    /// How many camera views were made since the app launched, for the recording.
+    @ObservationIgnored private(set) var cameraViewsMade = 0
 
     // World frame monitoring. The decisions are made by `WorldFrameStateMachine` in the package.
     @ObservationIgnored private var frameMachine = WorldFrameStateMachine()
@@ -342,6 +353,9 @@ final class ARSessionManager {
             + "verdict=\(result?.verdict.rawValue ?? "none") "
             + "reason=\(result?.reason?.rawValue ?? "none") walls=\(result?.agreeingCount ?? 0)/\(result?.sampleCount ?? 0) "
             + "directions=\(result?.wallDirectionCount ?? 0) floorSamples=\(result?.floorSampleCount ?? 0) floorOffset=\(floor)")
+        if let result {
+            AppLog.record("ar", ScanAlignmentDirectionLines.floorLine("position check floor", of: result))
+        }
         if let result, let rule {
             ScanAlignmentDirectionLines.record("ar", "position check direction", of: result, judgedBy: rule)
         }
@@ -416,6 +430,8 @@ final class ARSessionManager {
         // The capture of the scan before goes first: releasing it stops the session, and the
         // session is started again right below, by the reset or by RoomPlan.
         heldCapture = nil
+        // The camera view too: none is alive while RoomPlan makes its capture view.
+        updateCameraView(at: .scanBegins)
         removeFrameMarker()
         startFreshFrameIfNeeded()
         activeRoomID = roomID
@@ -441,6 +457,68 @@ final class ARSessionManager {
         AppLog.record("ar", "beginRoom room=\(roomID.uuidString) generation=\(scanGeneration) \(sessionDescription)")
         AppLog.ar.info("AR session now holds the coordinate frame of room \(roomID.uuidString, privacy: .public)")
         startMonitoring()
+    }
+
+    // MARK: - The camera view of the room
+
+    /// The camera view for the annotation screen. The first call for a room makes it, every
+    /// later call gives the same view, until the room ends or a new scan begins.
+    ///
+    /// The view that comes back is empty: no anchors, no gesture recognizers. Whoever shows
+    /// it adds his own and removes them when his screen closes, because the view lives on.
+    /// Give it back with `cameraViewWasClosed()`.
+    func cameraViewForAnnotation() -> ARView {
+        let action = RoomCameraView.action(at: .annotationOpens, holdsView: heldCameraView != nil, sessionHoldsARoom: activeRoomID != nil)
+        if let line = RoomCameraView.line(for: action, captureViewIsAlive: heldCapture != nil) {
+            AppLog.record("ar", "\(line) made=\(cameraViewsMade + (action == .showKept ? 0 : 1)) \(sessionDescription)")
+        }
+        if action == .showKept, let kept = heldCameraView {
+            Self.empty(kept)
+            return kept
+        }
+        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        // RoomPlan and annotations must share one ARSession (spec §7, §144). This must be false
+        // BEFORE the session is assigned: otherwise RealityKit runs its own configuration on it,
+        // which starts a new world frame, and every position placed afterwards would no longer
+        // line up with the scanned room (docs/AR-SESSION-RULES.md rule 3).
+        view.automaticallyConfigureSession = false
+        view.session = session
+        view.renderOptions.insert(.disableMotionBlur)
+        view.environment.sceneUnderstanding.options = []
+        cameraViewsMade += 1
+        heldCameraView = action == .makeAndKeep ? view : nil
+        return view
+    }
+
+    /// The annotation screen closed. The view stays with the room.
+    func cameraViewWasClosed(_ view: ARView) {
+        Self.empty(view)
+        updateCameraView(at: .annotationCloses)
+        AppLog.record("ar", "camera view given back kept=\(heldCameraView === view) \(sessionDescription)")
+    }
+
+    /// True when `view` is the one that is kept for the room.
+    func keepsCameraView(_ view: ARView) -> Bool {
+        heldCameraView === view
+    }
+
+    private func updateCameraView(at moment: RoomCameraView.Moment) {
+        let action = RoomCameraView.action(at: moment, holdsView: heldCameraView != nil, sessionHoldsARoom: activeRoomID != nil)
+        guard action == .release else { return }
+        heldCameraView = nil
+        if let line = RoomCameraView.line(for: action, captureViewIsAlive: heldCapture != nil) {
+            AppLog.record("ar", line)
+        }
+    }
+
+    /// What a screen left behind must not show on the next one.
+    private static func empty(_ view: ARView) {
+        for anchor in view.scene.anchors.map({ $0 }) {
+            view.scene.removeAnchor(anchor)
+        }
+        for recognizer in view.gestureRecognizers ?? [] {
+            view.removeGestureRecognizer(recognizer)
+        }
     }
 
     /// Keeps `capture` alive until the session of the room ends or the next scan begins.
@@ -655,6 +733,8 @@ final class ARSessionManager {
         AppLog.record("ar", "endRoom room=\(activeRoomID?.uuidString ?? "none")")
         stopCamera()
         heldCapture = nil
+        // After the camera was switched off: letting the view go stops nothing that runs.
+        updateCameraView(at: .roomEnds)
         removeFrameMarker()
         activeRoomID = nil
         placementBlockMessage = nil

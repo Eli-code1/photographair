@@ -146,7 +146,116 @@ public enum ScanCaptureAdvice {
         if let keepScanning {
             return keepScanning + ". " + list
         }
-        return list + (missing.count == 1 ? " Without it" : " Without them") + " the app cannot check the scan."
+        // Without the floor the check goes by the walls. Without the walls it cannot be made.
+        if problems.contains(.wallsMissing) || problems.contains(.secondWallDirectionMissing) {
+            return list + " Without them the app cannot check the scan."
+        }
+        return list + " Without it the app cannot check the height of the floor."
+    }
+}
+
+/// What "Finish Room" asks when something was hardly seen. The user decides.
+public struct ScanFinishQuestion: Equatable, Sendable {
+    /// What was hardly seen: "The floor was hardly seen."
+    public var title: String
+    /// What to do about it, with both choices.
+    public var advice: String
+    public var keepScanningTitle: String
+    public var finishAnywayTitle: String
+
+    public init(title: String, advice: String, keepScanningTitle: String = "Keep Scanning", finishAnywayTitle: String = "Finish Anyway") {
+        self.title = title
+        self.advice = advice
+        self.keepScanningTitle = keepScanningTitle
+        self.finishAnywayTitle = finishAnywayTitle
+    }
+
+    /// The whole question in one text.
+    public var message: String { title + " " + advice }
+}
+
+public extension ScanCaptureAdvice {
+    /// What a tap on "Finish Room" asks first. Nil when it finishes right away.
+    ///
+    /// The button is never off for something that was hardly seen: a room can have no floor
+    /// in sight, and the user knows his room. But he is told before the capture ends, while
+    /// he can still do something about it, and he decides.
+    static func finishQuestion(for problems: [ScanCaptureProblem], troubleSeconds: TimeInterval = 0) -> ScanFinishQuestion? {
+        guard isFinishAllowed(with: problems, troubleSeconds: troubleSeconds) else { return nil }
+        let floor = problems.contains(.floorMissing)
+        let both = "Point the iPad at them for a moment, or finish anyway."
+        if problems.contains(.wallsMissing) {
+            return floor
+                ? ScanFinishQuestion(title: "The walls and the floor were hardly seen.", advice: both)
+                : ScanFinishQuestion(
+                    title: "The walls were hardly seen.",
+                    advice: "Point the iPad at the walls for a moment, or finish anyway."
+                )
+        }
+        if problems.contains(.secondWallDirectionMissing) {
+            return floor
+                ? ScanFinishQuestion(title: "Walls on one side only were seen, and the floor was hardly seen.", advice: both)
+                : ScanFinishQuestion(
+                    title: "Walls on one side only were seen.",
+                    advice: "Point the iPad at the walls on another side for a moment, or finish anyway."
+                )
+        }
+        guard floor else { return nil }
+        return ScanFinishQuestion(
+            title: "The floor was hardly seen.",
+            advice: "Point the iPad at the floor for a moment, or finish anyway."
+        )
+    }
+}
+
+/// What the recording says about a running capture. One for every capture.
+///
+/// In the field the recording of a capture of 89 seconds had no line about its warnings. The
+/// line was written for a change only, and that capture had no warning from its first moment
+/// to its last, so nothing ever changed. Whether the warnings had been shown could not be
+/// told from the recording. So the first state is written too, and the end of the capture
+/// with what was seen.
+public struct ScanCaptureRecord: Sendable {
+    /// What the last line said. Nil before the first line, `.some(nil)` after "none".
+    private var written: String??
+
+    public init() {}
+
+    /// The line for what the user is told now. Nil when the line before said the same.
+    public mutating func line(warning: String?, tracking: TrackingCondition, coverage: ScanCoverage) -> String? {
+        if let written, written == warning {
+            return nil
+        }
+        written = .some(warning)
+        return "capture warning: \(warning ?? "none") [tracking=\(tracking.rawValue) \(Self.describe(coverage))]"
+    }
+
+    public static func endLine(after seconds: TimeInterval, coverage: ScanCoverage, problems: [ScanCaptureProblem]) -> String {
+        "capture ended after \(Int(max(seconds, 0))) s [\(describe(coverage))] missing: \(missing(in: problems))"
+    }
+
+    public static func questionLine(for problems: [ScanCaptureProblem], coverage: ScanCoverage) -> String {
+        "finish asked, missing: \(missing(in: problems)) [\(describe(coverage))]"
+    }
+
+    public static func answerLine(finishesAnyway: Bool) -> String {
+        "finish asked, answer: \(finishesAnyway ? "finish anyway" : "keep scanning")"
+    }
+
+    private static func describe(_ coverage: ScanCoverage) -> String {
+        "walls=\(coverage.wallSampleCount) directions=\(coverage.wallDirectionCount) floor=\(coverage.floorSampleCount)"
+    }
+
+    private static func missing(in problems: [ScanCaptureProblem]) -> String {
+        let names = problems.compactMap { problem -> String? in
+            switch problem {
+            case .wallsMissing: return "walls"
+            case .secondWallDirectionMissing: return "second side of walls"
+            case .floorMissing: return "floor"
+            case .positionLost, .startingUp, .movingTooFast, .tooLittleDetail, .tooShort: return nil
+            }
+        }
+        return names.isEmpty ? "nothing" : names.joined(separator: ", ")
     }
 }
 
@@ -175,15 +284,58 @@ public enum ScanCompletionAction: Equatable, Sendable {
 }
 
 public extension ScanRules {
-    static let completionMessageWhilePositionIsNotConfirmed = "Your room scan is saved. "
-        + "The iPad's position in the room is not confirmed yet, so nothing can be placed for now. "
-        + "Tap Check Position and look around slowly at the walls and the floor."
+    static let completionMessageWhilePositionIsNotConfirmed = "Tap Check Position and look around slowly at the walls and the floor. "
+        + "Your room scan is saved. Nothing can be placed until the app knows where the iPad is in the room."
 
-    static let scanAgainReplacesNote = "Scan Again replaces this scan. Use it only when Check Position does not help."
+    /// Shown on the completion screen while "Check Position" runs.
+    static let completionMessageWhileCheckingPosition = "Look around slowly at the walls and the floor. "
+        + "The app is finding the iPad's place in the room."
+
+    /// Shown on the completion screen when "Check Position" is not offered any more.
+    static let completionMessageWhenPlacingIsOver = "Use Review in 3D to edit annotations and to type positions. "
+        + "Your room scan is saved. Placing with the camera is not available for this room anymore."
+
+    static let scanAgainReplacesNote = "Use Scan Again only when Check Position does not help. It replaces this scan."
 
     /// Shown under the buttons whenever the position is not confirmed and Scan Again is offered.
     static func scanAgainNote(canCheckPosition: Bool) -> String {
-        canCheckPosition ? scanAgainReplacesNote : "Scan Again replaces this scan."
+        canCheckPosition ? scanAgainReplacesNote : "Use Scan Again to make a new scan. It replaces this scan."
+    }
+
+    /// RoomPlan returns an empty room without an error when it saw too little, for example when
+    /// the iPad was not moved. The user must not be left thinking the walls were captured.
+    static let emptyScanWarning = "Scan the room again and walk around the whole room.\n\n"
+        + "No walls or floor were found in this scan."
+
+    /// Spec §134: the room is kept even though the model file is missing.
+    static let modelFileWarning = "You can go on. The room scan is saved and can be reviewed and annotated.\n\n"
+        + "The 3D model file (room.usdz) could not be created. To get it, scan the room again later."
+
+    /// Under "More" for a scan that passed with a wall direction that was excused as cluttered.
+    static let clutteredWallNote = "No need to scan again. "
+        + "Many things stand in front of one wall, so the app checked the scan with the other walls."
+
+    /// Under "More" for a scan that passed by its walls while the floor was not judged.
+    static let floorNotJudgedNote = "No need to scan again. "
+        + "The floor was hardly seen, so the app checked the scan with the walls only."
+
+    /// What the check of a scan has to say on the completion screen, nil for a scan that passed.
+    static func completionAlignmentMessage(
+        verdict: ScanAlignmentVerdict?, notChecked: ScanAlignmentNotCheckedReason?, result: ScanAlignmentResult?
+    ) -> String? {
+        switch verdict {
+        case .aligned:
+            return nil
+        case .suspect:
+            return result.flatMap(alignmentMessage(for:)) ?? alignmentSuspectMessage
+        case .insufficientData:
+            if notChecked == nil, let message = result.flatMap(alignmentMessage(for:)) {
+                return message
+            }
+            return alignmentUncheckedMessage(reason: notChecked)
+        case nil:
+            return alignmentMissingMessage
+        }
     }
 
     /// While the position of the iPad is not confirmed, checking it is the first offer and
@@ -208,5 +360,68 @@ public extension ScanRules {
         case nil:
             return [.scanAgain, .done]
         }
+    }
+}
+
+/// One thing the scan completion screen says.
+public struct ScanCompletionNotice: Equatable, Sendable {
+    public enum Kind: String, Sendable {
+        case choiceError
+        /// What the check of the scan found.
+        case alignment
+        /// About what was saved.
+        case warning
+        /// Good to know, nothing to do.
+        case note
+    }
+
+    public var text: String
+    public var kind: Kind
+
+    public init(text: String, kind: Kind) {
+        self.text = text
+        self.kind = kind
+    }
+}
+
+/// What the scan completion screen says: one headline on the first view, the others under
+/// "More". A scan that is fine has neither. What is only good to know is never the headline.
+public struct ScanCompletionNotices: Equatable, Sendable {
+    public var headline: ScanCompletionNotice?
+    public var more: [ScanCompletionNotice]
+
+    public var isEmpty: Bool { headline == nil && more.isEmpty }
+
+    /// In the order of what to do first: a choice that was not saved, the check of the scan,
+    /// then the warnings about what was saved, then the notes. While the position of the iPad
+    /// is not confirmed, the check of the scan waits for it, and the screen has its own text.
+    public static func of(
+        choiceError: String?,
+        verdict: ScanAlignmentVerdict?,
+        notChecked: ScanAlignmentNotCheckedReason?,
+        result: ScanAlignmentResult?,
+        positionIsConfirmed: Bool,
+        warnings: [String]
+    ) -> ScanCompletionNotices {
+        var urgent: [ScanCompletionNotice] = []
+        if let choiceError {
+            urgent.append(ScanCompletionNotice(text: choiceError, kind: .choiceError))
+        }
+        if positionIsConfirmed,
+           let message = ScanRules.completionAlignmentMessage(verdict: verdict, notChecked: notChecked, result: result) {
+            urgent.append(ScanCompletionNotice(text: message, kind: .alignment))
+        }
+        urgent += warnings.map { ScanCompletionNotice(text: $0, kind: .warning) }
+
+        var notes: [ScanCompletionNotice] = []
+        if positionIsConfirmed, verdict == .aligned, let result, result.verdict == .aligned {
+            if !result.clutteredDirections.isEmpty {
+                notes.append(ScanCompletionNotice(text: ScanRules.clutteredWallNote, kind: .note))
+            }
+            if !result.floorWasJudged {
+                notes.append(ScanCompletionNotice(text: ScanRules.floorNotJudgedNote, kind: .note))
+            }
+        }
+        return ScanCompletionNotices(headline: urgent.first, more: Array(urgent.dropFirst()) + notes)
     }
 }
