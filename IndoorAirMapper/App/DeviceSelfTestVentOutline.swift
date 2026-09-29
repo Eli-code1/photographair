@@ -8,6 +8,7 @@
 
 import Foundation
 import IndoorAirMapperCore
+import UIKit
 
 extension DeviceSelfTest {
     /// Five tries, one every few seconds, so the person can aim at a vent between them.
@@ -15,7 +16,23 @@ extension DeviceSelfTest {
 
     func runVentOutline() async throws {
         let project = try await makeProject()
-        let scan = try await scanRoom(named: "Self Test Vent Outline", in: project, captureSeconds: Self.shortCaptureSeconds)
+        // The scan overlay (task 37 point 5): the same projection the layer over RoomPlan's view
+        // uses, sampled once a second while the capture runs.
+        let highlights = ScanVentHighlights(sessionManager: environment.arSessionManager, pipeline: environment.hvacPipeline) { [weak self] in
+            self?.target?.roomID ?? UUID()
+        }
+        highlights.viewportSize = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds.size }.first ?? .zero
+        highlights.start()
+        let sampler = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                let shown = highlights.highlights
+                self?.emit("scanOverlay highlights=\(shown.count) centers=\(shown.map { "\(Int($0.center.x)),\(Int($0.center.y))" }.joined(separator: " "))")
+            }
+        }
+        let scan = try await scanRoom(named: "Self Test Vent Outline", in: project, captureSeconds: Self.captureSeconds)
+        sampler.cancel()
+        highlights.stop()
         await reportResult(of: scan)
         guard case .complete(let completion) = scan.model.phase else {
             throw SelfTestFailure("scan did not complete, phase=\(SelfTestText.describe(scan.model.phase))")
