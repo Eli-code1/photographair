@@ -29,7 +29,8 @@ extension AnnotationEditor {
         direction: CodableVector3? = nil,
         blowsBothWays: Bool = false,
         notes: String? = nil,
-        placementMethod: PlacementMethod = .lidarRaycast
+        placementMethod: PlacementMethod = .lidarRaycast,
+        sizeSource: VentSizeSource? = nil
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
@@ -57,8 +58,9 @@ extension AnnotationEditor {
                 createdAt: now,
                 updatedAt: now,
                 provenance: provenance,
-                // A vent placed by hand gets a size only from the three corner taps in AR.
-                sizeSource: widthMeters != nil || heightMeters != nil ? .measuredByApp : nil,
+                // Without a stated source, a size of a vent placed by hand came from the app's own
+                // measuring (corner taps or the outline). A size needs a source, no size has none.
+                sizeSource: widthMeters != nil || heightMeters != nil ? (sizeSource ?? .measuredByApp) : nil,
                 blowsBothWays: blowing.blowsBothWays ? true : nil
             )
             annotations.hvac.append(hvac)
