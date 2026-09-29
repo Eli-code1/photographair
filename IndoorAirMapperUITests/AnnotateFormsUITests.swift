@@ -52,7 +52,23 @@ final class AnnotateFormsUITests: XCTestCase {
 
     private func open(_ harnessButton: String, field: String) {
         element(harnessButton).tap()
+        if !element(field).waitForExistence(timeout: 6) {
+            // A sheet asked for while the last one was still sliding away can be dropped by
+            // SwiftUI; the harness button is simply tapped again.
+            element(harnessButton).tap()
+        }
         XCTAssertTrue(element(field).waitForExistence(timeout: 10), "\(field) did not appear")
+    }
+
+    /// Form rows below the fold are not in the hierarchy until scrolled to.
+    private func scrollTo(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        let target = element(identifier)
+        var swipes = 0
+        while !(target.exists && target.isHittable), swipes < 6 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(target.exists, "\(identifier) not found", file: file, line: line)
     }
 
     private func type(_ text: String, into identifier: String) {
@@ -365,10 +381,9 @@ final class AnnotateFormsUITests: XCTestCase {
 
     /// "Measure by corners" lives under Details of the vent form (task 37).
     private func openMeasureByCorners() {
-        let details = element("annotate.hvac.details")
         if !element("annotate.hvac.measureByCorners").exists {
-            if !details.isHittable { app.swipeUp() }
-            details.tap()
+            scrollTo("annotate.hvac.details")
+            element("annotate.hvac.details").tap()
         }
         let button = element("annotate.hvac.measureByCorners")
         XCTAssertTrue(button.waitForExistence(timeout: 5))
@@ -600,7 +615,8 @@ final class AnnotateFormsUITests: XCTestCase {
         saveT37Screenshot("outline-dragged")
 
         element("annotate.outline.looksRight").tap()
-        XCTAssertTrue(element("annotate.hvac.measuredSize").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        scrollTo("annotate.hvac.measuredSize")
         XCTAssertEqual(element("annotate.hvac.measuredSize").label.contains(dragged), true)
         XCTAssertTrue(element("annotate.hvac.sizeMeasured").exists)
         saveT37Screenshot("outline-form")
@@ -619,10 +635,11 @@ final class AnnotateFormsUITests: XCTestCase {
         element("annotate.outline.setSizeMyself").tap()
         XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
         XCTAssertFalse(element("annotate.hvac.outlineNotFound").exists)
+        scrollTo("annotate.hvac.sizeNotKnown")
         let known = element("annotate.hvac.sizeNotKnown")
-        XCTAssertTrue(known.waitForExistence(timeout: 5))
-        known.tap()
+        known.switches.firstMatch.exists ? known.switches.firstMatch.tap() : known.tap()
         let common = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'annotate.hvac.commonSize.'")).firstMatch
+        if !common.waitForExistence(timeout: 3) { app.swipeUp() }
         XCTAssertTrue(common.waitForExistence(timeout: 5))
         common.tap()
         element("annotate.hvac.save").tap()
@@ -633,9 +650,31 @@ final class AnnotateFormsUITests: XCTestCase {
     /// No outline: the form says so and offers the sizes.
     func testNoOutlineOpensTheFormWithTheSizesAndSaysSo() {
         open("harness.hvacForm", field: "annotate.hvac.save")
+        scrollTo("annotate.hvac.outlineNotFound")
         XCTAssertEqual(element("annotate.hvac.outlineNotFound").label, "The app could not find the edges. Pick a size or set it with the sliders.")
-        XCTAssertTrue(element("annotate.hvac.sizeNotKnown").exists)
+        scrollTo("annotate.hvac.sizeNotKnown")
         saveT37Screenshot("outline-not-found")
+    }
+
+    /// The owner's idea: outlines of what the app saw, a tap marks one and opens the confirm sheet
+    /// with its size.
+    func testHighlightedOutlinesATapMarksOneAndOpensTheConfirmSheet() {
+        element("harness.highlights").tap()
+        let outlines = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ventHighlight.' AND identifier != 'ventHighlight.marked'"))
+        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= 2"), object: outlines)
+        XCTAssertEqual(XCTWaiter.wait(for: [two], timeout: 5), .completed, "fewer than two outlines")
+        saveT37Screenshot("highlights")
+        outlines.element(boundBy: 0).tap()
+        XCTAssertTrue(element("hvacConfirm.saveButton").waitForExistence(timeout: 10), "the confirm sheet did not open")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'cm' OR label CONTAINS ' m'")).firstMatch.exists, "no size in the confirm sheet")
+        XCTAssertEqual(readout()["marked"], "1")
+        saveT37Screenshot("highlight-confirm")
+        let before = count("hvac")
+        app.buttons["Supply"].tap()
+        element("hvacConfirm.saveButton").tap()
+        waitForSheetGone("hvacConfirm.saveButton")
+        XCTAssertEqual(count("hvac"), before + 1)
+        XCTAssertEqual(readout()["marked"], "0")
     }
 
     // MARK: Opening and markers

@@ -108,6 +108,9 @@ struct AnnotateScreen: View {
                 Color.black.ignoresSafeArea()
             }
 
+            if model.showsHighlights {
+                VentHighlightOverlay(highlights: model.highlights) { id in Task { await model.tapHighlight(id) } }
+            }
             if model.mode == .reviewingOutline {
                 VentOutlineOverlay(model: model)
             } else if model.mode != .idle {
@@ -191,6 +194,26 @@ struct AnnotateScreen: View {
             }
         case .hvacCandidates:
             candidateReview()
+        case .markedCandidate:
+            if let row = model.markedRow, let review = model.candidateReview {
+                HVACCandidateConfirmSheet(
+                    row: row,
+                    isSaving: review.savingCandidateID != nil,
+                    errorMessage: review.errorMessage,
+                    suggestionState: review.suggestionState(for: row.id),
+                    onSave: { type, direction, shown in
+                        review.errorMessage = nil
+                        Task {
+                            if await model.confirmMarked(type: type, direction: direction, shown: shown) { model.sheet = nil }
+                        }
+                    },
+                    onReject: {
+                        // "Not a vent" from the suggestion: the mark is taken back and nothing is stored.
+                        model.dismissMarked()
+                        model.sheet = nil
+                    }
+                )
+            }
         }
     }
 

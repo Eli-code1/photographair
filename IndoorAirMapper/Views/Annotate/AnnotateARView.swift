@@ -251,8 +251,8 @@ struct AnnotateARView: UIViewRepresentable {
         /// Keeps the interface orientation for photos current, and grows labels a little with
         /// distance so sampler IDs stay readable across a room (`LiveMarkerLabelScale`).
         private func sceneDidUpdate() {
-            // The outline follows the vent as the iPad moves, so its camera is set every frame.
-            if let arView, model.mode == .reviewingOutline || model.mode == .findingOutline {
+            // Outlines follow the vent as the iPad moves, so their camera is set every frame.
+            if let arView, model.mode == .reviewingOutline || model.mode == .findingOutline || model.showsHighlights {
                 updateViewCamera(of: arView)
             }
             guard let arView else { return }

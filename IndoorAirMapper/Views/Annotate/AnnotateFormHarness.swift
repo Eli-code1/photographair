@@ -277,6 +277,11 @@ private struct HarnessFrameControls: View {
             button("harness.frameGaveUp", "Gave Up") { frameSource.state = .gaveUp }
             button("harness.losesFrameOnNextHit", "Lose Next") { raycaster?.losesFrameOnNextHit = true }
             button("harness.outlineFound", "Outline On") { outlineFinder.findsOutline = true }
+            // A camera low in the room looking up at two of the seeded ceiling candidates.
+            button("harness.highlights", "Highlights") {
+                let bounds = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds }.first ?? CGRect(x: 0, y: 0, width: 820, height: 1180)
+                model.viewCamera = ViewCamera.looking(from: SIMD3(1, 0.5, 0.75), at: SIMD3(1, 3, 0.75), verticalFOVRadians: 100 * .pi / 180, viewportSize: SIMD2(Float(bounds.width), Float(bounds.height)))
+            }
             button("harness.losesFrameDuringConfirm", "Lose In Confirm") {
                 model.debugHooks.duringCandidateConfirm = { [frameSource] in
                     frameSource.state = .unverified
@@ -306,6 +311,7 @@ private struct HarnessFrameControls: View {
             + "formRefusal=\(model.formRefusal == nil ? "none" : "shown") alert=\(model.message == nil ? "none" : "shown") "
             + "prepareCalls=\(frameSource.prepareCalls) closeActions=\(model.debugCloseActions?.joined(separator: "|") ?? "notClosed") "
             + "sessionPaused=\(model.debugCloseActions?.contains { $0.lowercased().contains("pause") } ?? false) "
+            + "marked=\(model.markedCandidateIDs.count) highlights=\(model.highlights.count) "
             + "lastHVACSize=\(annotations.hvac.last.flatMap { hvac in hvac.widthMeters.map { String(format: "%.0fx%.0f:%@", $0 * 100, (hvac.heightMeters ?? 0) * 100, hvac.sizeSource?.rawValue ?? "none") } } ?? "none") "
             + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.items.joined(separator: "|"))"
     }

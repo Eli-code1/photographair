@@ -30,7 +30,7 @@ final class AnnotateModel {
     }
 
     enum Sheet: String, Identifiable {
-        case samplerForm, hvacForm, referencePointForm, photoForm, editSampler, editHVAC, hvacCandidates
+        case samplerForm, hvacForm, referencePointForm, photoForm, editSampler, editHVAC, hvacCandidates, markedCandidate
         var id: String { rawValue }
     }
 
@@ -170,6 +170,13 @@ final class AnnotateModel {
     private(set) var annotations: RoomAnnotations
     /// Bumped after every change the AR view must redraw markers for.
     private(set) var markerRevision = 0
+
+    /// Reads what the editor saved and redraws the markers (after a save made elsewhere, such as
+    /// a confirmed candidate).
+    func refreshFromEditor() async {
+        annotations = await editor.current
+        markerRevision += 1
+    }
     private(set) var isPreparing = true
     private(set) var isSaving = false
     /// `isPlacementAllowed` reads the newest frame and is not observable, so it is sampled here.
@@ -202,8 +209,13 @@ final class AnnotateModel {
     /// Frames the last search looked at, for the device self test.
     @ObservationIgnored var lastOutlineSearchFrames: Int?
     @ObservationIgnored let outlineFinder: any VentOutlineFinding
-    /// The camera of the view on screen: set by the AR view while an outline is shown.
+    /// The camera of the view on screen: set by the AR view while outlines are shown.
     var viewCamera: ViewCamera?
+    /// Candidates tapped in the camera picture (task 37).
+    var markedCandidateIDs: [UUID] = []
+    /// The marked candidate whose confirm sheet is open.
+    var markedRow: HVACCandidateRow?
+    @ObservationIgnored var candidateReview: HVACCandidateReviewModel?
     /// Every position comes from here. Injected so the form harness can hand fake hits to the
     /// real placement code; the app uses `environment.raycaster`.
     @ObservationIgnored private let raycaster: any Raycasting
@@ -481,7 +493,7 @@ final class AnnotateModel {
             guard let type = pendingHVAC?.type else { return }
             mode = .placingHVAC(type)
         case .referencePointForm: mode = .placingReferencePoint
-        case .photoForm, .editSampler, .editHVAC, .hvacCandidates, nil: return
+        case .photoForm, .editSampler, .editHVAC, .hvacCandidates, .markedCandidate, nil: return
         }
         reaimingSheet = form
         formRefusal = nil
@@ -516,6 +528,7 @@ final class AnnotateModel {
     /// The candidate review gets this model's editor (one editor per room), and may have
     /// confirmed a vent through it, so markers are refreshed from the editor when it closes.
     func sheetDismissed(_ dismissed: Sheet?) async {
+        if dismissed == .markedCandidate { dismissMarked() }
         if startsManualHVACAfterSheet {
             startsManualHVACAfterSheet = false
             isChoosingHVACType = true
