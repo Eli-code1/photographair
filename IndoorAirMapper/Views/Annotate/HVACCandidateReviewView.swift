@@ -105,8 +105,9 @@ struct HVACCandidateReviewView: View {
             List {
                 if model.alignmentWarningIsShown {
                     Section {
-                        Label(HVACCandidateText.alignmentWarning, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                        // What the user should know before he confirms: a calm line (task 39).
+                        Text(HVACCandidateText.alignmentWarning)
+                            .font(.callout)
                             .accessibilityIdentifier("hvacReview.alignmentWarning")
                     }
                 }
@@ -253,9 +254,10 @@ private struct HVACCandidateRowView: View {
                 }
                 .font(.callout)
                 if let note = row.note {
-                    Label(note, systemImage: row.rejectedBefore != nil ? "hand.thumbsdown" : "exclamationmark.triangle")
+                    // For information: no warning sign and no color (task 39).
+                    Label(note, systemImage: row.rejectedBefore != nil ? "hand.thumbsdown" : "info.circle")
                         .font(.footnote)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
                         .accessibilityIdentifier("hvacReview.note.\(row.number)")
                 }
                 // Task 33: why the answers so far make this more or less likely, in words.

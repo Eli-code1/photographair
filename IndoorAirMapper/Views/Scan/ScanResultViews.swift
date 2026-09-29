@@ -67,8 +67,10 @@ struct ScanCompleteView: View {
             // Task 38: a scan that is fine has no warning.
             // Task 39: a scan with small findings only looks like a scan that is fine. What
             // was found is one plain line each under "More", and "Scan Again" is there too.
+            // Task 39, point 7: only what must be acted on looks like a warning. What the check
+            // of the scan found is one calm line where the user decides.
             if let headline = notices.headline {
-                warningBox(headline.text)
+                noticeBox(headline)
                     .accessibilityIdentifier(identifier(of: headline))
             }
             if screen.hasMore {
@@ -129,8 +131,8 @@ struct ScanCompleteView: View {
             }
             .buttonStyle(.bordered)
         }
-        .padding()
-        .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        // A question where the user decides: no box and no color (task 39).
+        .padding(.vertical, 4)
     }
 
     /// What the screen says and offers (`ScanCompletionScreen` in the package).
@@ -152,15 +154,21 @@ struct ScanCompleteView: View {
         }
     }
 
-    /// A note is good to know and asks for nothing: a plain line, no box, no color, no sign.
+    /// The look goes by the kind of the message (`MessageKind`): a box only for what must be
+    /// acted on, one line in the normal text color for what the user should know before he
+    /// goes on, a plain grey line for what is for information.
     @ViewBuilder
     private func noticeBox(_ notice: ScanCompletionNotice) -> some View {
-        if notice.kind == .note {
+        switch notice.messageKind.look {
+        case .warning:
+            warningBox(notice.text)
+        case .calmLine:
+            Text(notice.text)
+                .font(.callout)
+        case .plainDetail:
             Text(notice.text)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-        } else {
-            warningBox(notice.text)
         }
     }
 
@@ -246,9 +254,10 @@ struct ScanRescanBlockedView: View {
 
     var body: some View {
         VStack(spacing: 24) {
+            // Going on is possible, as a new room: no color of a warning (task 39).
             Image(systemName: "mappin.slash.circle.fill")
                 .font(.system(size: 48))
-                .foregroundStyle(.orange)
+                .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(ScanFlowModel.rescanBlockedMessage)
                 .accessibilityIdentifier("scan.rescanBlockedMessage")

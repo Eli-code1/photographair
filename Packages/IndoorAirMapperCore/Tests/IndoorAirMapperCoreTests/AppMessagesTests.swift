@@ -1,0 +1,211 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// Task 39, point 7: one rule for every message of the app.
+///
+/// The owner: "Similar warnings too please also tamp em down. we dont wanna scare if we dont
+/// need to rescan". A message looks like a warning only when the user has to do something
+/// now. Everything else is a plain line.
+final class AppMessagesTests: XCTestCase {
+    /// The table. A new message without a line here fails the first test.
+    private let table: [AppMessage: MessageKind] = [
+        // The capture screen
+        .capturePlaceLost: .mustAct,
+        .captureGettingReady: .information,
+        .captureMoveSlowly: .information,
+        .captureMoreDetail: .information,
+        .captureHardlySeen: .information,
+        .captureFinishHint: .information,
+        .captureFinishQuestion: .shouldKnow,
+        // The scan completion screen and the scan flow
+        .scanChoiceNotSaved: .mustAct,
+        .scanResultMissing: .mustAct,
+        .scanSeriousFinding: .shouldKnow,
+        .scanNotChecked: .shouldKnow,
+        .scanSmallFinding: .information,
+        .scanPositionNotConfirmed: .mustAct,
+        .scanCheckingPosition: .information,
+        .scanPlacingIsOver: .mustAct,
+        .scanNothingFound: .mustAct,
+        .scanModelFileNotCreated: .information,
+        .scanOtherRoomQuestion: .shouldKnow,
+        .scanAgainReplaces: .shouldKnow,
+        .scanReplacesTheScanBefore: .shouldKnow,
+        .scanOfARoomWithAnnotations: .shouldKnow,
+        .scanFailed: .mustAct,
+        // The room screen
+        .roomSessionActive: .information,
+        .roomSessionEnded: .information,
+        .roomOlderCheck: .shouldKnow,
+        .roomFailsTodaysCheck: .shouldKnow,
+        .roomModelFileMissing: .shouldKnow,
+        .roomTwoSamplersOneID: .information,
+        // The annotation screen
+        .annotateFindingThePlace: .information,
+        .annotatePositionNotConfirmed: .mustAct,
+        .annotatePositionLost: .mustAct,
+        .annotatePlacingIsOver: .mustAct,
+        .annotatePlacingOpensAfterTheScan: .information,
+        .annotateRefused: .mustAct,
+        .annotateUncertainPosition: .shouldKnow,
+        // The 3D review
+        .reviewAirflowNotShown: .information,
+        .reviewNoVents: .information,
+        .reviewVentNote: .information,
+        .reviewOutsideTheRoomModel: .information,
+        .reviewSamplerAboveItsSurface: .information,
+        .reviewCannotBeRaised: .information,
+        // The vent candidates
+        .ventsRoomModelMayNotLineUp: .shouldKnow,
+        .ventMayNotBeAVent: .shouldKnow,
+        .ventRejectedBefore: .information,
+        .ventsCouldNotBeLoadedOrSaved: .mustAct,
+        .ventsDetectionStopped: .information,
+        .ventAnswerNotKept: .information,
+        // The export
+        .exportFailed: .mustAct,
+        .exportCheckFailed: .mustAct,
+        .exportRoomsLeftOut: .information,
+        .exportNoCheckOfTheScan: .information,
+        .exportUserWentOn: .information,
+        .exportFailsTodaysCheck: .information,
+        .exportCheckedByAnOlderRule: .information,
+        .exportNotesOfTheScan: .information,
+        // Settings and the system status
+        .statusCritical: .mustAct,
+        .statusLowStorage: .shouldKnow,
+        .statusCameraNotAskedYet: .information,
+        // The first screen
+        .deviceCannotScan: .mustAct,
+    ]
+
+    func testEveryMessageHasItsKind() {
+        XCTAssertEqual(Set(table.keys), Set(AppMessage.allCases), "a new message needs a line in the table")
+        for message in AppMessage.allCases {
+            XCTAssertEqual(message.kind, table[message], message.rawValue)
+        }
+    }
+
+    func testEveryMessageHasItsTextAndItsPlace() {
+        for message in AppMessage.allCases {
+            XCTAssertFalse(message.texts.isEmpty, message.rawValue)
+            for text in message.texts {
+                XCTAssertFalse(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, message.rawValue)
+            }
+        }
+        XCTAssertEqual(Set(AppMessage.allCases.map(\.place)), Set(AppMessagePlace.allCases), "every place has a message")
+    }
+
+    func testOnlyWhatTheUserMustActOnLooksLikeAWarning() {
+        XCTAssertEqual(MessageKind.mustAct.look, .warning)
+        XCTAssertEqual(MessageKind.shouldKnow.look, .calmLine)
+        XCTAssertEqual(MessageKind.information.look, .plainDetail)
+        XCTAssertEqual(MessageKind.allCases.filter { $0.look == .warning }, [.mustAct])
+    }
+
+    func testInformationNeverNamesScanningAgainOrAWarning() {
+        for message in AppMessage.allCases where message.kind == .information {
+            for text in message.texts {
+                for word in ["rescan", "scan again", "warning", "error", "problem", "suspect", "!"] {
+                    XCTAssertFalse(text.lowercased().contains(word), "\(message.rawValue): \"\(word)\" in: \(text)")
+                }
+            }
+        }
+    }
+
+    func testNoMessageUsesAWordThatOnlyTheAppUnderstands() {
+        for message in AppMessage.allCases {
+            for text in message.texts {
+                for word in ["tracking", "coordinate", "relocaliz", "\u{2014}", "\u{2013}"] {
+                    XCTAssertFalse(text.lowercased().contains(word), "\(message.rawValue): \"\(word)\" in: \(text)")
+                }
+            }
+        }
+    }
+
+    func testTheTextsAreTheOnesTheAppShows() {
+        // The table is not a copy: it reads the texts where the screens read them.
+        XCTAssertEqual(AppMessage.scanSeriousFinding.texts.first, ScanRules.alignmentSuspectMessage)
+        XCTAssertEqual(AppMessage.scanSmallFinding.texts, ScanFinding.allCases.compactMap(ScanRules.note(for:)))
+        XCTAssertEqual(AppMessage.roomSessionEnded.texts, [SessionLifetimeRules.sessionEndedNote])
+        XCTAssertEqual(AppMessage.ventsRoomModelMayNotLineUp.texts, [HVACCandidateText.alignmentWarning])
+        XCTAssertEqual(AppMessage.reviewVentNote.texts.count, AirflowVentNoteKind.allCases.count)
+        XCTAssertEqual(AppMessage.exportUserWentOn.texts.first, ExportCheckNames.alignmentOverridden)
+    }
+
+    // MARK: - The capture screen
+
+    func testOnlyALostPlaceIsUrgentDuringACapture() {
+        XCTAssertEqual(ScanCaptureAdvice.notice(for: [.positionLost, .floorMissing])?.kind, .mustAct)
+        XCTAssertEqual(ScanCaptureAdvice.notice(for: [.positionLost])?.text, PositionSensingAdvice.placeLost)
+        for problems: [ScanCaptureProblem] in [[.movingTooFast], [.tooLittleDetail], [.startingUp], [.floorMissing], [.wallsMissing], [.secondWallDirectionMissing]] {
+            let notice = ScanCaptureAdvice.notice(for: problems)
+            XCTAssertEqual(notice?.kind, .information, "\(problems)")
+            XCTAssertEqual(notice?.text, ScanCaptureAdvice.warning(for: problems))
+        }
+        XCTAssertNil(ScanCaptureAdvice.notice(for: []))
+        XCTAssertNil(ScanCaptureAdvice.notice(for: [.tooShort(secondsLeft: 3)]))
+    }
+
+    // MARK: - The scan completion screen
+
+    private func notices(
+        verdict: ScanAlignmentVerdict?, result: ScanAlignmentResult? = nil, notChecked: ScanAlignmentNotCheckedReason? = nil,
+        choiceError: String? = nil, warnings: [String] = []
+    ) -> ScanCompletionNotices {
+        ScanCompletionNotices.of(
+            choiceError: choiceError, verdict: verdict, notChecked: notChecked, result: result,
+            positionIsConfirmed: true, warnings: warnings
+        )
+    }
+
+    func testTheNoticesOfTheCompletionScreenHaveTheirKinds() {
+        XCTAssertEqual(notices(verdict: .suspect).headline?.messageKind, .shouldKnow, "a serious finding is a calm line")
+        XCTAssertEqual(notices(verdict: .insufficientData).headline?.messageKind, .shouldKnow)
+        XCTAssertEqual(notices(verdict: .insufficientData, notChecked: .frameNotHeld).headline?.messageKind, .shouldKnow)
+        XCTAssertEqual(notices(verdict: nil).headline?.messageKind, .mustAct, "without a result nothing can be placed")
+        XCTAssertEqual(notices(verdict: .aligned, choiceError: ScanRules.choiceNotSavedMessage).headline?.messageKind, .mustAct)
+        XCTAssertEqual(notices(verdict: .aligned, warnings: [ScanRules.emptyScanWarning]).headline?.messageKind, .mustAct)
+        XCTAssertEqual(
+            notices(verdict: .aligned, warnings: [ScanRules.completionMessageWhenPlacingIsOver]).headline?.messageKind, .mustAct
+        )
+    }
+
+    func testTheModelFileThatCouldNotBeMadeIsInformationUnderMore() {
+        let shown = notices(verdict: .aligned, warnings: [ScanRules.modelFileWarning])
+        XCTAssertNil(shown.headline, "going on is fine, so nothing is on the first view")
+        XCTAssertEqual(shown.more, [ScanCompletionNotice(text: ScanRules.modelFileWarning, kind: .note)])
+        XCTAssertEqual(shown.more.first?.messageKind, .information)
+    }
+
+    func testTheOrderOfTheNoticesIsAsBefore() {
+        // A choice that was not saved, the check of the scan, what was saved, then the notes.
+        let shown = notices(verdict: .suspect, warnings: [ScanRules.modelFileWarning, ScanRules.emptyScanWarning])
+        XCTAssertEqual(shown.headline?.text, ScanRules.alignmentSuspectMessage)
+        XCTAssertEqual(shown.more.map(\.messageKind), [.mustAct, .information])
+    }
+
+    // MARK: - The export check list
+
+    func testTheCheckListSpeaksOfNotesNotOfWarnings() {
+        let passed = ExportCheck(name: "manifest.json parses", passed: true, detail: nil)
+        let note = ExportCheck(name: ExportCheckNames.roomsSkipped, passed: true, detail: "Room A")
+        let other = ExportCheck(name: ExportCheckNames.alignmentNotRecorded, passed: true, detail: "Room B")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed]), "All checks passed")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note]), "All checks passed, 1 note")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note, other]), "All checks passed, 2 notes")
+        XCTAssertEqual(ExportChecklistRowStyle.style(for: note), .note)
+        XCTAssertEqual(ExportChecklistRowStyle.style(for: note).messageKind, .information)
+        XCTAssertEqual(ExportChecklistRowStyle.failed.messageKind, .mustAct)
+        XCTAssertNil(ExportChecklistRowStyle.passed.messageKind)
+    }
+
+    // MARK: - The system status
+
+    func testTheRowsOfTheSystemStatusHaveTheirKinds() {
+        XCTAssertEqual(SystemStatusRow(id: "camera", title: "Camera", level: .critical, detail: "x").messageKind, .mustAct)
+        XCTAssertEqual(SystemStatusRow(id: "storageAvailable", title: "Storage available", level: .warning, detail: "x").messageKind, .shouldKnow)
+        XCTAssertEqual(SystemStatusRow(id: "camera", title: "Camera", level: .warning, detail: "x").messageKind, .information)
+        XCTAssertNil(SystemStatusRow(id: "camera", title: "Camera", level: .ok, detail: "x").messageKind)
+    }
+}

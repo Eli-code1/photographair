@@ -488,12 +488,18 @@ public struct ScanCompletionNotices: Equatable, Sendable {
            let message = ScanRules.completionAlignmentMessage(verdict: verdict, notChecked: notChecked, result: result) {
             urgent.append(ScanCompletionNotice(text: message, kind: .alignment))
         }
-        urgent += warnings.map { ScanCompletionNotice(text: $0, kind: .warning) }
+        // What is for information is never the headline: the model file that could not be
+        // made does not stop anything.
+        urgent += warnings.filter { $0 != ScanRules.modelFileWarning }.map { ScanCompletionNotice(text: $0, kind: .warning) }
+        let ordered = urgent
 
         var notes: [ScanCompletionNotice] = []
         if positionIsConfirmed, !isSerious {
             notes = findings.compactMap(ScanRules.note(for:)).map { ScanCompletionNotice(text: $0, kind: .note) }
         }
-        return ScanCompletionNotices(headline: urgent.first, more: Array(urgent.dropFirst()) + notes)
+        if warnings.contains(ScanRules.modelFileWarning) {
+            notes.append(ScanCompletionNotice(text: ScanRules.modelFileWarning, kind: .note))
+        }
+        return ScanCompletionNotices(headline: ordered.first, more: Array(ordered.dropFirst()) + notes)
     }
 }

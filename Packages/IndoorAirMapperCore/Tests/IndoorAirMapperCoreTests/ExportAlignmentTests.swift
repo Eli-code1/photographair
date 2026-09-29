@@ -96,6 +96,73 @@ final class ExportAlignmentTests: ExportServiceTestCase {
         XCTAssertEqual(manifest["alignmentAcknowledgedUnchecked"] as? Bool, false)
     }
 
+    // MARK: - A scan with small findings only (task 39)
+
+    /// The file of the owner's scan of the room "Example": called suspect for the height of
+    /// the floor, with walls that agree, and he went on.
+    private func saveTheScanOfTheExampleRoom(userOverride: Bool, store: ProjectStore, project: Project, room: RoomRecord) async throws {
+        let result = ScanAlignmentResult(
+            sampleCount: 1134, agreeingCount: 892, ignoredSampleCount: 1246, medianDistanceMeters: 0.0195, verdict: .suspect,
+            floorSampleCount: 97, floorOffsetMeters: 0.357, floorWasJudged: true, floorFoundMeters: -0.357,
+            reason: .floorHeightDoesNotMatch, wallDirectionCount: 2, depthSampleCount: 2477, facingNoWallCount: 87,
+            ruleVersion: ScanAlignmentConstants.ruleVersion,
+            directions: [
+                ScanAlignmentDirection(facingDegrees: 32.5, sampleCount: 278, agreeingCount: 226),
+                ScanAlignmentDirection(facingDegrees: 302.5, sampleCount: 295, agreeingCount: 222),
+                ScanAlignmentDirection(facingDegrees: 212.5, sampleCount: 299, agreeingCount: 225),
+                ScanAlignmentDirection(facingDegrees: 122.5, sampleCount: 262, agreeingCount: 219),
+            ]
+        )
+        let document = ScanAlignmentDocument(roomID: room.id, checkedAt: checkedAt, result: result, userOverride: userOverride)
+        try await store.saveArtifact(try JSONCoding.encoder().encode(document), kind: .scanAlignment, projectID: project.id, roomID: room.id)
+    }
+
+    func testTheExampleRoomIsNotListedAsARoomWhereTheUserWentOnAlthoughTheCheckFailed() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeScannedProject(store)
+        try await saveTheScanOfTheExampleRoom(userOverride: true, store: store, project: project, room: room)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        XCTAssertTrue(result.report.passed)
+        XCTAssertNil(check(ExportCheckNames.alignmentOverridden, in: result), "by the check of today nothing failed in this room")
+        let note = try XCTUnwrap(check(ExportCheckNames.scanNotes, in: result))
+        XCTAssertTrue(note.passed)
+        XCTAssertEqual(
+            note.detail,
+            "Room Room 214: The app could not read the height of the floor well. Heights above the floor come from the room model."
+        )
+        XCTAssertEqual(ExportChecklistRowStyle.style(for: note), .note)
+        // The files say what they said: the record is not changed.
+        let manifest = try manifestRoom(result)
+        XCTAssertEqual(manifest["alignmentVerdict"] as? String, "suspect")
+        XCTAssertEqual(manifest["alignmentUserOverride"] as? Bool, true)
+        XCTAssertEqual(manifest["alignmentFindingKind"] as? String, "small")
+    }
+
+    func testARoomWithSmallFindingsHasItsNoteAlsoWhenNothingWasAsked() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeScannedProject(store)
+        try await saveTheScanOfTheExampleRoom(userOverride: false, store: store, project: project, room: room)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        XCTAssertTrue(result.report.passed)
+        XCTAssertNotNil(check(ExportCheckNames.scanNotes, in: result))
+        XCTAssertNil(check(ExportCheckNames.alignmentOverridden, in: result))
+    }
+
+    func testTheLinesOfTheCheckListNameNoWarning() {
+        let lines = [
+            ExportCheckNames.scanNotes, ExportCheckNames.scanNotesLine(room: "Example", findings: [.clutteredWall, .floorNotJudged]),
+        ]
+        for line in lines {
+            for word in ["warning", "error", "problem", "suspect", "scan again", "rescan", "failed", "anyway"] {
+                XCTAssertFalse(line.lowercased().contains(word), "\"\(word)\" in: \(line)")
+            }
+        }
+    }
+
     // MARK: - Warnings of the validation
 
     func testAScannedRoomWithoutTheFileGivesAWarningThatNamesTheRoom() async throws {
@@ -108,7 +175,7 @@ final class ExportAlignmentTests: ExportServiceTestCase {
         let warning = try XCTUnwrap(check(ExportCheckNames.alignmentNotRecorded, in: result))
         XCTAssertTrue(warning.passed)
         XCTAssertTrue(warning.detail?.contains("Room 214") == true, warning.detail ?? "no detail")
-        XCTAssertEqual(ExportChecklistRowStyle.style(for: warning), .warning)
+        XCTAssertEqual(ExportChecklistRowStyle.style(for: warning), .note)
     }
 
     func testDemonstrationDataWithoutTheFileGivesNoWarning() async throws {
@@ -131,7 +198,7 @@ final class ExportAlignmentTests: ExportServiceTestCase {
         let warning = try XCTUnwrap(check(ExportCheckNames.alignmentOverridden, in: result))
         XCTAssertTrue(warning.passed)
         XCTAssertTrue(warning.detail?.contains("Room 214") == true, warning.detail ?? "no detail")
-        XCTAssertEqual(ExportChecklistRowStyle.style(for: warning), .warning)
+        XCTAssertEqual(ExportChecklistRowStyle.style(for: warning), .note)
         let manifest = try manifestRoom(result)
         XCTAssertEqual(manifest["alignmentVerdict"] as? String, "suspect")
         XCTAssertEqual(manifest["alignmentUserOverride"] as? Bool, true)
@@ -197,7 +264,7 @@ final class ExportAlignmentTests: ExportServiceTestCase {
         let warning = try XCTUnwrap(check(ExportCheckNames.alignmentFailsTodaysCheck, in: result))
         XCTAssertTrue(warning.passed)
         XCTAssertTrue(warning.detail?.contains("Room 214") == true, warning.detail ?? "no detail")
-        XCTAssertEqual(ExportChecklistRowStyle.style(for: warning), .warning)
+        XCTAssertEqual(ExportChecklistRowStyle.style(for: warning), .note)
         XCTAssertEqual(ExportCheckNames.alignmentFailsTodaysCheck, "Scan alignment fails today's check")
     }
 
@@ -296,7 +363,7 @@ final class ExportAlignmentTests: ExportServiceTestCase {
 
     func testTheAlignmentWarningsAreStyledAsWarningsOnlyWhenTheyPassed() {
         for name in [ExportCheckNames.alignmentNotRecorded, ExportCheckNames.alignmentOverridden] {
-            XCTAssertEqual(ExportChecklistRowStyle.style(for: ExportCheck(name: name, passed: true, detail: "Room A")), .warning)
+            XCTAssertEqual(ExportChecklistRowStyle.style(for: ExportCheck(name: name, passed: true, detail: "Room A")), .note)
             XCTAssertEqual(ExportChecklistRowStyle.style(for: ExportCheck(name: name, passed: false, detail: "broken")), .failed)
         }
     }

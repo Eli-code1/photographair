@@ -413,7 +413,8 @@ can lag by one.
 What can be known during a capture is said during the capture (`ScanCaptureAdvice` in the
 package, `ScanFlowModel.captureWarning(at:)` and `finishHint(at:)`): tracking that is lost or
 poor for longer than 1.5 seconds, and after 8 seconds what the samples have not covered yet
-(walls, walls on a second side, the floor). "Finish Room" is disabled while the capture is
+(walls, walls on a second side, the floor). Only a place that is lost is shown in the look of
+a warning during a capture. Every other hint is a plain line. "Finish Room" is disabled while the capture is
 shorter than 12 seconds and while tracking is lost. The completion screen must never be the
 first place where the user hears about a problem that was visible during the scan.
 
@@ -433,6 +434,22 @@ When the position is not confirmed at the end of a scan, the completion screen o
 Position" first and "Scan Again" last (`ScanRules.completionActions`). The scan itself is saved.
 
 ## What to show the user
+
+One rule for every message of the app (task 39): a message looks like a warning (a color, a
+warning sign, a box, a word like "warning") only when the user has to DO something now, and
+it then says what. `MessageKind` in the package has the three kinds, and `AppMessage` lists
+every message that the package makes with its kind. A new message without a kind does not
+compile.
+
+| Kind | When | Look |
+|---|---|---|
+| must act | nothing can go on without the user: no camera permission, the storage cannot be written, the place of the iPad is lost and placing is closed, an export that failed | stays a warning |
+| should know before going on | going on is fine, and the user would want to know: a serious finding of the scan check, a scan that could not be checked | one line in the normal text color where the user decides. No box, no sign |
+| for information | everything else | a plain line, under "More" or "Details", or on the first view where the user acts on it |
+
+A message that is quiet on the screen is still written to the recording and to the files.
+The words "rescan" and "Scan Again" are on a first view only for "must act" and for a serious
+finding of the scan check.
 
 | State | Meaning | What the screen should do |
 |---|---|---|

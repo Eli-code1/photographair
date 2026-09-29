@@ -15,9 +15,10 @@ public enum ExportChecklistSummary {
     public static func headline(for checks: [ExportCheck]) -> String {
         let styles = checks.map(ExportChecklistRowStyle.style(for:))
         let failed = styles.filter { $0 == .failed }.count
-        let warnings = styles.filter { $0 == .warning }.count
+        let warnings = styles.filter { $0 == .note }.count
         if failed > 0 { return failed == 1 ? "1 check failed" : "\(failed) checks failed" }
-        if warnings > 0 { return "All checks passed, \(warnings == 1 ? "1 warning" : "\(warnings) warnings")" }
+        // Task 39: notes, not warnings. Every one of these checks has passed.
+        if warnings > 0 { return "All checks passed, \(warnings == 1 ? "1 note" : "\(warnings) notes")" }
         return "All checks passed"
     }
 

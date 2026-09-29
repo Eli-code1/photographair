@@ -66,9 +66,8 @@ private struct ReviewPlacementBanner: View {
                 .font(.headline)
                 .accessibilityIdentifier("review.place.instruction")
             if let missMessage = session.missMessage {
-                Label(missMessage, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .accessibilityElement(children: .combine)
+                // A hint that the user acts on: a plain line, no sign and no color (task 39).
+                Text(missMessage)
                     .accessibilityIdentifier("review.place.message")
             }
             if let description = model.placementDescription {
