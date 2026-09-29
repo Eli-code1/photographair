@@ -419,8 +419,54 @@ public struct ScanCompletionNotice: Equatable, Sendable {
     }
 }
 
+/// The sign at the top of the scan completion screen. None of them is a warning sign.
+public enum ScanCompletionSign: String, Sendable, CaseIterable {
+    /// The green check mark: the scan can be used as it is.
+    case done
+    /// For a serious finding: scanning again is the advice.
+    case again
+    /// For a scan that could not be checked.
+    case information
+
+    public var symbolName: String {
+        switch self {
+        case .done: return "checkmark.circle.fill"
+        case .again: return "arrow.clockwise.circle"
+        case .information: return "info.circle"
+        }
+    }
+
+    /// Only the check mark has the green of success. The others are in the grey of the app.
+    public var isGreen: Bool { self == .done }
+
+    /// The green check mark is for a scan that is fine or has small findings only. A
+    /// serious finding and a scan without a result have the sign for "again", because scanning
+    /// again is the advice. A scan that could not be checked has the information sign:
+    /// going on is the main button there.
+    public static func sign(verdict: ScanAlignmentVerdict?, findingKind: ScanFindingKind?) -> ScanCompletionSign {
+        if verdict == .aligned || findingKind == .small {
+            return .done
+        }
+        return verdict == .insufficientData ? .information : .again
+    }
+}
+
+public extension ScanRules {
+    /// The headline of a scan that is fine or has small findings only.
+    static let completionTitle = "Room scan complete"
+    /// The headline of every other scan. It says the state without alarm: the room was
+    /// scanned and the scan is saved.
+    static let completionTitleWhenNotFine = "Room scanned"
+}
+
 /// The scan completion screen: what it says and what it offers.
 public struct ScanCompletionScreen: Equatable, Sendable {
+    /// The sign at the top and the headline under it.
+    public var sign: ScanCompletionSign = .done
+    public var title: String = ScanRules.completionTitle
+    /// Whether the screen invites to place now ("Place samplers and vents now, ...").
+    public var showsPlaceNowNote = true
+
     public var notices: ScanCompletionNotices
     /// The buttons of the first view, the first is the main one.
     public var actions: [ScanCompletionAction]
@@ -439,11 +485,19 @@ public struct ScanCompletionScreen: Equatable, Sendable {
         result: ScanAlignmentResult?,
         positionIsConfirmed: Bool,
         canCheckPosition: Bool,
-        warnings: [String]
+        warnings: [String],
+        sessionIsActive: Bool = true
     ) -> ScanCompletionScreen {
         // Without a verdict the result could not be saved. Nothing is small then.
         let kind = verdict == nil ? nil : result.flatMap { ScanFindings.kindToday(of: $0, notChecked: notChecked) }
+        let sign = ScanCompletionSign.sign(verdict: verdict, findingKind: kind)
+        // The screen does not say two things: next to the advice to scan again it does not
+        // invite to place. Where going on is the main button it does.
+        let invites = positionIsConfirmed && sessionIsActive && sign != .again
         return ScanCompletionScreen(
+            sign: sign,
+            title: sign == .done ? ScanRules.completionTitle : ScanRules.completionTitleWhenNotFine,
+            showsPlaceNowNote: invites,
             notices: ScanCompletionNotices.of(
                 choiceError: choiceError, verdict: verdict, notChecked: notChecked, result: result,
                 positionIsConfirmed: positionIsConfirmed, warnings: warnings
