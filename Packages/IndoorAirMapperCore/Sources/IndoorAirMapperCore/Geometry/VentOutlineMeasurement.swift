@@ -9,8 +9,21 @@ public enum VentOutlineConstants {
     public static let maximumPlaneDeviationMeters: Float = 0.02
     /// The tapped point may lie this far outside the outline (the tap and the edges are both measured).
     public static let tapToleranceMeters: Float = 0.01
-    /// How long the one-tap search looks for the outline before the form opens with the sliders.
-    public static let searchSeconds: TimeInterval = 2
+    /// How long the one-tap search looks for the outline. Task 47: 3 s, was 2. It still ends as
+    /// soon as one outline was seen in 3 frames.
+    public static let searchSeconds: TimeInterval = 3
+    /// Task 47: Vision's smallest rectangle for the one-tap search, a share of the picture. A vent
+    /// of 0.3 m in a ceiling of 2.7 m seen by a standing person takes about a tenth or less, so
+    /// the 0.1 of before could refuse it.
+    public static let searchMinimumSize: Float = 0.03
+    /// Of all rectangles Vision reports, these many nearest to the middle are measured.
+    public static let searchMaximumRectangles = 8
+    /// How many Vision may report before the nearest are chosen. Vision keeps its own best when
+    /// it has more, so this is larger than what is measured.
+    public static let searchVisionObservations = 32
+    /// Task 47: one slot of a slot diffuser is about 1.2 by 0.03 m, a ratio of 0.025, below the
+    /// 0.1 of the detection during the scan. Only the one-tap search looks this thin.
+    public static let searchMinimumAspectRatio: Float = 0.02
 }
 
 public enum VentOutlineRejection: Error, Equatable, Sendable {

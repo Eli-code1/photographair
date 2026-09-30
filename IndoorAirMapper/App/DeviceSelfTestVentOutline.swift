@@ -55,13 +55,13 @@ extension DeviceSelfTest {
             _ = await wait(upTo: VentOutlineConstants.searchSeconds + 2) { model.mode != .findingOutline }
             let seconds = Date().timeIntervalSince(started)
             if model.mode == .reviewingOutline, let outline = model.reviewedOutline {
-                emit(String(format: "ventOutline found width=%.3f height=%.3f seconds=%.2f frames=%d onScreen=%@",
-                            outline.widthMeters, outline.heightMeters, seconds, model.lastOutlineSearchFrames ?? 0,
+                emit(String(format: "ventOutline found width=%.3f height=%.3f seconds=%.2f frames=%d completedCorners=%d onScreen=%@",
+                            outline.widthMeters, outline.heightMeters, seconds, model.lastOutlineSearchFrames ?? 0, completedCorners(of: model),
                             model.outlineScreenCorners == nil ? "no" : "yes"))
                 model.cancelMode()
             } else {
-                emit(String(format: "ventOutline notFound seconds=%.2f frames=%d formOpen=%@ message=\"%@\"",
-                            seconds, model.lastOutlineSearchFrames ?? 0, model.sheet == .hvacForm ? "yes" : "no",
+                emit(String(format: "ventOutline notFound seconds=%.2f frames=%d completedCorners=%d formOpen=%@ message=\"%@\"",
+                            seconds, model.lastOutlineSearchFrames ?? 0, completedCorners(of: model), model.sheet == .hvacForm ? "yes" : "no",
                             model.message.map(SelfTestText.oneLine) ?? "none"))
                 model.discardPending()
             }
@@ -69,6 +69,11 @@ extension DeviceSelfTest {
         }
         model.close()
         annotation = nil
+    }
+
+    /// Task 47: rectangles of the last search whose one missing corner was put on the plane of the other three.
+    private func completedCorners(of model: AnnotateModel) -> Int {
+        (model.outlineFinder as? VisionVentOutlineFinder)?.completedCorners ?? 0
     }
 }
 #endif
