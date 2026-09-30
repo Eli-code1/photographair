@@ -136,7 +136,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         XCTAssertTrue(description(in: app).hasPrefix("Intake"))
         let scene = element("review.scene", in: app)
         let cameraBefore = scene.value as? String
-        let target = probe("floorEast", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let target = probe("floorOther", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let targetPoint = target.screenPoint
         capture("t45-drag-before-portrait")
 

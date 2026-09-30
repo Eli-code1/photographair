@@ -94,9 +94,10 @@ struct ReviewPlacementProbeLayer: View {
                 result.append(Probe(identifier: "review.probe.ghostBase", point: screenPoint(base, size: size)))
             }
         }
-        // Away from the walls nearest the framed 3D camera, which would hide it.
-        let eastFloor = SIMD3<Float>(1.5, geometry.floorY ?? 0, -2)
-        if let probe = probe("review.probe.floorEast", at: eastFloor, size: size, geometry: geometry, expects: { if case .surface(.floor, _) = $0 { return true } else { return false } }) {
+        // Toward the far corner, as the other floor probe: the framed 3D camera looks over the
+        // walls near it only at points on that side.
+        let otherFloor = SIMD3<Float>(-1, geometry.floorY ?? 0, -2)
+        if let probe = probe("review.probe.floorOther", at: otherFloor, size: size, geometry: geometry, expects: { if case .surface(.floor, _) = $0 { return true } else { return false } }) {
             result.append(probe)
         }
         // Task 45: an empty spot of the ceiling, reached by a tap with "Ceiling" chosen, from any view.
@@ -141,12 +142,14 @@ struct ReviewPlacementProbeLayer: View {
         CGPoint(x: CGFloat(normalized.x + 1) / 2 * size.width, y: CGFloat(1 - normalized.y) / 2 * size.height)
     }
 
-    /// Inside the room, 0.6 m below the ceiling, looking slightly up: where a person reaches the
-    /// ceiling with orbit and zoom.
+    /// Inside the room, just below the ceiling, looking slightly up: where a person reaches the
+    /// ceiling with orbit and zoom. The target is 0.15 m under the ceiling (was 0.6 m), so the
+    /// ceiling probe above it lies low enough on screen to stay clear of the placement banner,
+    /// which grew with the surface choice (task 45); the ceiling spot itself is the same.
     private func lookUpFromInside() {
         guard let geometry = model.geometry, let low = geometry.boundsMin, let high = geometry.boundsMax, let ceilingY = geometry.ceilingY else { return }
         let center = (low + high) / 2
-        model.debugSetCamera(OrbitCamera(target: SIMD3<Float>(center.x, ceilingY - 0.6, center.z), distance: 2, azimuthRadians: .pi / 4, elevationRadians: -5 * .pi / 180))
+        model.debugSetCamera(OrbitCamera(target: SIMD3<Float>(center.x, ceilingY - 0.15, center.z), distance: 2, azimuthRadians: .pi / 4, elevationRadians: -5 * .pi / 180))
     }
 }
 #endif
