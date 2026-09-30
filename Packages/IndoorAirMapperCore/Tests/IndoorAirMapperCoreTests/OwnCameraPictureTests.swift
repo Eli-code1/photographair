@@ -11,7 +11,6 @@ final class OwnCameraPictureTests: XCTestCase {
 
     func testABlackPictureIsDrawnByTheApp() {
         XCTAssertEqual(OwnCameraPicture.source(verdict: .black, way: .layerUnderView, always: false), .own(.layerUnderView))
-        XCTAssertEqual(OwnCameraPicture.source(verdict: .black, way: .sceneBackground, always: false), .own(.sceneBackground))
     }
 
     func testWithoutAWayABlackPictureStaysAsItIs() {
@@ -25,9 +24,17 @@ final class OwnCameraPictureTests: XCTestCase {
     }
 
     func testTheWayCanBeChosenAtLaunch() {
-        XCTAssertEqual(OwnCameraPicture.way(arguments: ["app", "-ownPictureWay", "sceneBackground"]), .sceneBackground)
         XCTAssertEqual(OwnCameraPicture.way(arguments: ["app", "-ownPictureWay", "layerUnderView"]), .layerUnderView)
         XCTAssertNil(OwnCameraPicture.way(arguments: ["app", "-ownPictureWay", "none"]))
+    }
+
+    func testTheAppDrawsItsPictureInALayerUnderTheView() {
+        // Measured on the owner's iPad Pro 12.9 on 2026-09-30, in the black state: the layer
+        // under the view showed the camera image in its place (agreement 0.661, the cross
+        // 2.1 pt off). The picture on a plane in the scene was not in its place (0.519), and a
+        // new camera view was black too.
+        XCTAssertEqual(OwnCameraPicture.wayOfTheApp, .layerUnderView)
+        XCTAssertEqual(OwnCameraPicture.way(arguments: ["app"]), .layerUnderView)
     }
 
     func testWithoutAChoiceTheWayOfTheAppIsTaken() {
