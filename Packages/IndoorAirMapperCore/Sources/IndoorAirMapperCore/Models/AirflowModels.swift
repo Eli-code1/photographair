@@ -147,6 +147,25 @@ public struct AirflowStreamline: Codable, Hashable, Sendable {
     }
 }
 
+/// Task 50: the dotted ring around a return or exhaust. It draws air only from about one grille width, so its
+/// arrows start on this ring and nothing of it is drawn beyond. A length in meters, never a flow.
+public struct AirflowDrawRing: Codable, Hashable, Sendable {
+    public var hvacID: UUID
+    /// The grille's center.
+    public var center: CodableVector3
+    /// Unit normal of the ring's plane: the grille's own direction into the room.
+    public var normal: CodableVector3
+    /// One grille width: the grille's longer side, at least `AirflowConstants.minimumSinkReachMeters`.
+    public var radiusMeters: Float
+
+    public init(hvacID: UUID, center: CodableVector3, normal: CodableVector3, radiusMeters: Float) {
+        self.hvacID = hvacID
+        self.center = center
+        self.normal = normal
+        self.radiusMeters = radiusMeters
+    }
+}
+
 public struct AirflowEstimate: Codable, Equatable, Sendable {
     public var label: String
     public var provenance: AirflowProvenance
@@ -160,6 +179,8 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     /// Points on the floor where the estimate has nothing to say: its influences cancel there, or a large closed
     /// body hides the place from every supply. Air may be still or mixed. Optional in airflow.json.
     public var notEstimatedMarks: [CodableVector3]?
+    /// Task 50: one ring per return or exhaust. Optional in airflow.json: older files have none.
+    public var drawRings: [AirflowDrawRing]?
     public var generatedAt: Date
 
     public init(
@@ -170,8 +191,10 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         gridArrows: [AirflowGridArrow]? = nil,
         ventNotes: [AirflowVentNote]? = nil,
         notEstimatedMarks: [CodableVector3]? = nil,
+        drawRings: [AirflowDrawRing]? = nil,
         generatedAt: Date
     ) {
+        self.drawRings = drawRings
         self.ventNotes = ventNotes
         self.notEstimatedMarks = notEstimatedMarks
         self.label = label

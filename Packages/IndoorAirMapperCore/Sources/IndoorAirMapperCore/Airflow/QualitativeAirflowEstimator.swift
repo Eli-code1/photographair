@@ -102,7 +102,11 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         let supplies = input.hvac.filter { $0.type == .supply }.map(\.transform.position)
         let notEstimatedMarks = AirflowNotEstimated.marks(field: field(for: input), supplies: supplies)
         AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines, \(gridArrows?.count ?? 0, privacy: .public) direction arrows")
-        return AirflowEstimate(arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: notEstimatedMarks, generatedAt: Date())
+        let rings = input.hvac.compactMap(AirflowVents.drawRing)
+        return AirflowEstimate(
+            arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: notEstimatedMarks,
+            drawRings: rings.isEmpty ? nil : rings, generatedAt: Date()
+        )
     }
 
     /// Unit direction of the estimated air movement at `point`, or nil outside the room, inside an obstacle,

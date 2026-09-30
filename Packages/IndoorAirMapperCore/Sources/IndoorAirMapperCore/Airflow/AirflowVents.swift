@@ -84,6 +84,13 @@ enum AirflowVents {
         return max(sides.max() ?? 0, AirflowConstants.minimumSinkReachMeters)
     }
 
+    /// The dotted ring of a return or exhaust (task 50), nil for any other vent.
+    static func drawRing(for vent: HVACAnnotation) -> AirflowDrawRing? {
+        guard isSink(vent) else { return nil }
+        let face = AirflowVentFace(vent)
+        return AirflowDrawRing(hvacID: vent.id, center: CodableVector3(face.center), normal: CodableVector3(face.normal), radiusMeters: sinkReach(of: vent))
+    }
+
     /// Level 0 arrows (spec §58): one per supply throw starting at the vent, and short arrows into each return or
     /// exhaust from one grille width out. Unknown vents get none, since their role is not known.
     static func arrows(for vent: HVACAnnotation) -> [AirflowArrow] {

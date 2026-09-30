@@ -39,6 +39,10 @@ enum AirflowRenderer {
     private static let notEstimatedOpacity: Float = 0.5
     private static let notEstimatedDotRadius: Float = 0.018
     private static let notEstimatedDotSpacing: Float = 0.12
+    /// The dotted ring around a return or exhaust (task 50).
+    private static let drawRingDotRadius: Float = 0.012
+    private static let drawRingDotSpacing: Float = 0.08
+    private static let drawRingOpacity: Float = 0.8
 
     static func entities(for estimate: AirflowEstimate) -> [Entity] {
         var entities: [Entity] = []
@@ -69,6 +73,10 @@ enum AirflowRenderer {
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)
         }
+        if let rings = estimate.drawRings, let entity = drawRingEntity(rings) {
+            entity.name = "drawRings"
+            entities.append(entity)
+        }
         if let marks = estimate.notEstimatedMarks, let entity = notEstimatedEntity(marks) {
             entity.name = "notEstimated"
             entities.append(entity)
@@ -78,6 +86,28 @@ enum AirflowRenderer {
             entities.append(entity)
         }
         return entities
+    }
+
+    /// Task 50: every return's and exhaust's dotted ring in one mesh, in the grille's own plane, so its short
+    /// draw reads as "only from this close".
+    private static func drawRingEntity(_ rings: [AirflowDrawRing]) -> ModelEntity? {
+        var builder = AirflowMeshBuilder()
+        for ring in rings where isFinite(ring.center.simd) && ring.radiusMeters.isFinite && ring.radiusMeters > 0 {
+            let normal = ring.normal.simd
+            guard simd_length(normal) > 1e-4 else { continue }
+            let unit = simd_normalize(normal)
+            let reference = abs(unit.y) < 0.9 ? SIMD3<Float>(0, 1, 0) : SIMD3<Float>(1, 0, 0)
+            let u = simd_normalize(simd_cross(unit, reference))
+            let v = simd_cross(unit, u)
+            let count = max(12, Int((2 * .pi * ring.radiusMeters / drawRingDotSpacing).rounded()))
+            for index in 0..<count {
+                let angle = 2 * Float.pi * Float(index) / Float(count)
+                // A hair in front of the grille's surface, so the dots are not hidden in the wall or ceiling.
+                let center = ring.center.simd + unit * 0.01 + ring.radiusMeters * (cos(angle) * u + sin(angle) * v)
+                builder.addDot(center: center, facing: unit, radius: drawRingDotRadius, material: 0)
+            }
+        }
+        return builder.modelEntity(materials: [RenderStyle.unlit(RenderStyle.airflow, opacity: drawRingOpacity)])
     }
 
     /// All marks in one mesh, each a three by three patch of dots, so it reads as "nothing drawn here on purpose".
