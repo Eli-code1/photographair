@@ -198,7 +198,8 @@ extension RoomReviewModel {
             boundsMax: high + margin,
             viewportAspect: viewportAspect,
             verticalFOVRadians: Self.verticalFOVRadians,
-            topView: viewMode == .top
+            topView: viewMode == .top,
+            projection: viewMode == .top ? .orthographic : .perspective
         ))
     }
 }

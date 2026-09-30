@@ -67,6 +67,7 @@ struct AnnotateARView: UIViewRepresentable {
         /// Whether the picture of the view is black (`CameraPictureWatch` in the package).
         private var pictureWatch = CameraPictureWatch()
         private var tapRecognizer: UITapGestureRecognizer?
+        private lazy var handTurn = AnnotateHandTurn { [unowned self] in self.model }
         #if DEBUG
         /// For the device self test: how bright the picture was when it was last read.
         static var debugLastBrightness: Double?
@@ -107,6 +108,7 @@ struct AnnotateARView: UIViewRepresentable {
             let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
             arView.addGestureRecognizer(recognizer)
             tapRecognizer = recognizer
+            handTurn.attach(to: arView)
             #if DEBUG
             model.debugHooks = AnnotateModel.DebugHooks(
                 markerWorldTransforms: { [weak self] in self?.markerWorldTransforms() ?? [:] },
@@ -203,6 +205,7 @@ struct AnnotateARView: UIViewRepresentable {
                 arView?.removeGestureRecognizer(tapRecognizer)
             }
             tapRecognizer = nil
+            handTurn.detach()
         }
 
         /// Hides every marker and preview while the frame is not verified, and rebuilds them from

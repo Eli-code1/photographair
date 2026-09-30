@@ -26,6 +26,14 @@ struct ReviewPlacementProbeLayer: View {
                         .accessibilityIdentifier(probe.identifier)
                         .allowsHitTesting(false)
                 }
+                // Task 45: how each piece of furniture is drawn, by category, for UI tests.
+                Color.clear
+                    .frame(width: 4, height: 4)
+                    .accessibilityElement()
+                    .accessibilityLabel("furniture look")
+                    .accessibilityValue(furnitureLookSummary)
+                    .accessibilityIdentifier("review.debug.furnitureLook")
+                    .allowsHitTesting(false)
                 VStack {
                     Spacer()
                     Button("Look Up From Inside") { lookUpFromInside() }
@@ -36,6 +44,16 @@ struct ReviewPlacementProbeLayer: View {
                 .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    /// "chair hidden 8, storage normal 1, table normal 1": category, drawing, count, sorted.
+    private var furnitureLookSummary: String {
+        let drawings = model.furnitureDrawings
+        var counts: [String: Int] = [:]
+        for object in model.geometry?.objects ?? [] {
+            counts["\(object.category) \((drawings[object.id] ?? .normal).rawValue)", default: 0] += 1
+        }
+        return counts.keys.sorted().map { "\($0) \(counts[$0] ?? 0)" }.joined(separator: ", ")
     }
 
     private struct Probe {
@@ -69,6 +87,30 @@ struct ReviewPlacementProbeLayer: View {
                 result.append(probe)
             }
         }
+        // Task 45: the ghost, where a finger grabs it, and a second spot of the floor to drag it to.
+        if let ghost = model.placementSession?.placement, let normalized = model.project(ghost.position) {
+            result.append(Probe(identifier: "review.probe.ghost", point: screenPoint(normalized, size: size)))
+            if let base = model.project(ghost.hit.position) {
+                result.append(Probe(identifier: "review.probe.ghostBase", point: screenPoint(base, size: size)))
+            }
+        }
+        // Toward the far corner, as the other floor probe: the framed 3D camera looks over the
+        // walls near it only at points on that side.
+        let otherFloor = SIMD3<Float>(-1, geometry.floorY ?? 0, -2)
+        if let probe = probe("review.probe.floorOther", at: otherFloor, size: size, geometry: geometry, expects: { if case .surface(.floor, _) = $0 { return true } else { return false } }) {
+            result.append(probe)
+        }
+        // Task 45: an empty spot of the ceiling, reached by a tap with "Ceiling" chosen, from any view.
+        if let ceilingY = geometry.ceilingY {
+            let spot = SIMD3<Float>(1, ceilingY, -1)
+            if let normalized = model.project(spot), abs(normalized.x) < 0.95, abs(normalized.y) < 0.95 {
+                let ray = model.ray(throughNormalized: normalized)
+                if case .hit(let hit) = PlacementTargeting.target(origin: ray.origin, direction: ray.direction, surface: .ceiling, geometry: geometry, isPlanView: model.viewMode == .top),
+                   simd_distance(hit.position, spot) < 0.05 {
+                    result.append(Probe(identifier: "review.probe.ceilingPlan", point: screenPoint(normalized, size: size)))
+                }
+            }
+        }
         if let miss = missPoint(geometry: geometry) {
             result.append(Probe(identifier: "review.probe.miss", point: screenPoint(miss, size: size)))
         }
@@ -100,12 +142,14 @@ struct ReviewPlacementProbeLayer: View {
         CGPoint(x: CGFloat(normalized.x + 1) / 2 * size.width, y: CGFloat(1 - normalized.y) / 2 * size.height)
     }
 
-    /// Inside the room, 0.6 m below the ceiling, looking slightly up: where a person reaches the
-    /// ceiling with orbit and zoom.
+    /// Inside the room, just below the ceiling, looking slightly up: where a person reaches the
+    /// ceiling with orbit and zoom. The target is 0.15 m under the ceiling (was 0.6 m), so the
+    /// ceiling probe above it lies low enough on screen to stay clear of the placement banner,
+    /// which grew with the surface choice (task 45); the ceiling spot itself is the same.
     private func lookUpFromInside() {
         guard let geometry = model.geometry, let low = geometry.boundsMin, let high = geometry.boundsMax, let ceilingY = geometry.ceilingY else { return }
         let center = (low + high) / 2
-        model.debugSetCamera(OrbitCamera(target: SIMD3<Float>(center.x, ceilingY - 0.6, center.z), distance: 2, azimuthRadians: .pi / 4, elevationRadians: -5 * .pi / 180))
+        model.debugSetCamera(OrbitCamera(target: SIMD3<Float>(center.x, ceilingY - 0.15, center.z), distance: 2, azimuthRadians: .pi / 4, elevationRadians: -5 * .pi / 180))
     }
 }
 #endif

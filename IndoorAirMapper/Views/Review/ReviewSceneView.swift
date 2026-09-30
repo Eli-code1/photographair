@@ -39,7 +39,13 @@ struct ReviewSceneView: View {
                         guard scale > 0 else { return }
                         model.zoom(scale: Float(1 / scale))
                     },
-                    onTap: { point, size in handleTap(at: point, in: size) }
+                    onTap: { point, size in handleTap(at: point, in: size) },
+                    shouldBeginDrag: { point, size in model.beginGhostDrag(at: point, in: size) },
+                    onDrag: { point, size in model.dragGhost(to: point, in: size) },
+                    onDragEnd: { model.endGhostDrag() },
+                    shouldBeginTurn: { model.beginHandTurn() },
+                    onTurn: { rotation in model.handTurn(screenRotation: Float(rotation)) },
+                    onTurnEnd: { Task { await model.endHandTurn() } }
                 )
                 ReviewMarkerAccessibilityLayer(model: model, size: geometry.size)
             }
@@ -51,10 +57,10 @@ struct ReviewSceneView: View {
     private var realityView: some View {
         RealityView { content in
             content.camera = .virtual
-            let camera = PerspectiveCamera()
+            // A plain entity, so "Top" can swap its perspective for an orthographic camera (task 45).
+            let camera = Entity()
             camera.name = Self.cameraName
-            camera.camera.fieldOfViewOrientation = .vertical
-            camera.camera.fieldOfViewInDegrees = RoomReviewModel.verticalFOVDegrees
+            camera.components.set(Self.perspectiveComponent)
             content.add(camera)
 
             let light = DirectionalLight()
@@ -67,6 +73,7 @@ struct ReviewSceneView: View {
             content.add(holder)
             cache.holder = holder
             content.add(ReviewPlacementGhost.make())
+            content.add(CeilingPlanRenderer.make())
             content.add(ReviewSuggestionGhosts.make())
             let stands = Entity()
             stands.name = Self.standsName
@@ -74,7 +81,7 @@ struct ReviewSceneView: View {
         } update: { content in
             let cameraTransform = Transform(matrix: model.camera.transformMatrix)
             if let camera = content.entities.first(where: { $0.name == Self.cameraName }) {
-                camera.transform = cameraTransform
+                applyProjection(to: camera, cameraTransform: cameraTransform)
             }
             guard let holder = content.entities.first(where: { $0.name == Self.holderName }) else { return }
             if cache.builtRevision != model.sceneRevision {
@@ -95,20 +102,27 @@ struct ReviewSceneView: View {
                 if let stands = content.entities.first(where: { $0.name == Self.standsName }) {
                     rebuildStands(in: stands)
                 }
+                if let ceiling = content.entities.first(where: { $0.name == CeilingPlanRenderer.name }), let geometry = model.geometry {
+                    CeilingPlanRenderer.rebuild(ceiling, plan: CeilingPlan.plan(geometry: geometry, hvac: model.annotations.hvac), geometry: geometry, hvac: model.annotations.hvac)
+                }
             }
+            content.entities.first { $0.name == CeilingPlanRenderer.name }?.isEnabled = model.isCeilingTarget
             content.entities.first { $0.name == Self.standsName }?.isEnabled = model.isCategoryVisible("samplers")
             for scene in holder.children {
                 for category in scene.children {
-                    category.isEnabled = model.isCategoryVisible(category.name)
+                    // Task 45: furniture and chairs are hidden or faint piece by piece.
+                    category.isEnabled = Self.furnitureCategories.contains(category.name) || model.isCategoryVisible(category.name)
                 }
             }
+            applyFurnitureLook()
             applyScreenSizing(cameraTransform: cameraTransform)
             let selectedSampler = model.selectedSampler?.id
             for (id, highlight) in cache.selectionHighlights {
                 highlight.isEnabled = id == selectedSampler
             }
+            applyTurnPreview(in: holder, selected: selectedSampler)
             if let ghost = content.entities.first(where: { $0.name == ReviewPlacementGhost.name }) {
-                ReviewPlacementGhost.update(ghost, placement: model.placementSession?.placement, pole: model.placementStandPole, cameraPosition: cameraTransform.translation, viewportHeight: Float(model.viewportSize.height))
+                ReviewPlacementGhost.update(ghost, placement: model.placementSession?.placement, pole: model.placementStandPole, apparentDistance: model.apparentDistance(to:), viewportHeight: Float(model.viewportSize.height), cameraRotation: cameraTransform.rotation)
             }
             if let ghosts = content.entities.first(where: { $0.name == ReviewSuggestionGhosts.name }) {
                 ReviewSuggestionGhosts.update(ghosts, model: model)
@@ -117,14 +131,82 @@ struct ReviewSceneView: View {
         .background(Color(white: 0.93))
     }
 
+    /// Task 45: a selected sampler turns on screen with the fingers, "Front" arrow and all, before
+    /// the turn is saved. The marker's own transform comes back when the turn ends or the scene
+    /// is rebuilt with the saved one.
+    private func applyTurnPreview(in holder: Entity, selected: UUID?) {
+        let radians = model.selectedTurnPreviewRadians
+        if let (id, original) = cache.turnPreview, id != selected || radians == 0 {
+            holder.findEntity(named: id.uuidString)?.transform = original
+            cache.turnPreview = nil
+        }
+        guard radians != 0, let selected, let marker = holder.findEntity(named: selected.uuidString) else { return }
+        if cache.turnPreview == nil { cache.turnPreview = (selected, marker.transform) }
+        guard let original = cache.turnPreview?.1 else { return }
+        var turned = original
+        turned.rotation = simd_quatf(angle: radians, axis: SIMD3<Float>(0, 1, 0)) * original.rotation
+        marker.transform = turned
+    }
+
+    private static let furnitureCategories: Set<String> = ["furniture", "chairs"]
+
+    /// Each piece hidden, faint (see-through, no icon plate), or as it is (`FurnitureLookRule`).
+    /// Worked out again only when the room, the switches, or the ceiling target change.
+    private func applyFurnitureLook() {
+        let key = SceneCache.FurnitureLookKey(revision: model.sceneRevision, visibility: model.visibility, ceilingIsTarget: model.isCeilingTarget)
+        guard cache.furnitureLookKey != key else { return }
+        cache.furnitureLookKey = key
+        let drawings = model.furnitureDrawings
+        for entity in cache.furnitureEntities {
+            guard let id = UUID(uuidString: String(entity.name.dropFirst(RoomSceneBuilder.objectNamePrefix.count))) else { continue }
+            let drawing = drawings[id] ?? .normal
+            entity.isEnabled = drawing != .hidden
+            if drawing == .faint {
+                entity.components.set(OpacityComponent(opacity: FurnitureLookRule.faintOpacity))
+            } else {
+                entity.components.remove(OpacityComponent.self)
+            }
+            entity.children.first { $0.name == RoomSceneBuilder.objectIconName }?.isEnabled = FurnitureLookRule.showsIcon(drawing)
+        }
+    }
+
+    private static var perspectiveComponent: PerspectiveCameraComponent {
+        PerspectiveCameraComponent(near: 0.01, far: 500, fieldOfViewInDegrees: RoomReviewModel.verticalFOVDegrees)
+    }
+
+    /// "Top" without perspective (task 45): RealityKit's orthographic camera, standing back along
+    /// the view so zooming in never cuts the ceiling away (`ReviewCameraFraming`).
+    private func applyProjection(to camera: Entity, cameraTransform: Transform) {
+        switch model.projection {
+        case .perspective:
+            if camera.components.has(OrthographicCameraComponent.self) {
+                camera.components.remove(OrthographicCameraComponent.self)
+                camera.components.set(Self.perspectiveComponent)
+            }
+            camera.transform = cameraTransform
+        case .orthographic:
+            if camera.components.has(PerspectiveCameraComponent.self) {
+                camera.components.remove(PerspectiveCameraComponent.self)
+            }
+            var orthographic = OrthographicCameraComponent()
+            orthographic.near = 0.01
+            orthographic.far = 500
+            orthographic.scaleDirection = .vertical
+            orthographic.scale = ReviewCameraFraming.orthographicScale(camera: model.camera, verticalFOVRadians: RoomReviewModel.verticalFOVRadians)
+            camera.components.set(orthographic)
+            var standingBack = cameraTransform
+            standingBack.translation = ReviewCameraFraming.orthographicCameraPosition(camera: model.camera)
+            camera.transform = standingBack
+        }
+    }
+
     /// Keeps labels and marker heads a readable size and turns labels to face the screen squarely,
     /// upright on screen even in the top view (a billboard facing a camera straight above spins).
     /// Only children are touched: every marker root keeps its stored transform (spec §24, §176).
     private func applyScreenSizing(cameraTransform: Transform) {
-        let cameraPosition = cameraTransform.translation
         let viewportHeight = Float(model.viewportSize.height)
         for group in cache.scaledGroups {
-            let distance = simd_distance(cameraPosition, group.position(relativeTo: nil))
+            let distance = model.apparentDistance(to: group.position(relativeTo: nil))
             let scale = ReviewMarkerScale.scale(distanceMeters: distance, viewportHeightPoints: viewportHeight, verticalFOVRadians: RoomReviewModel.verticalFOVRadians)
             group.scale = SIMD3<Float>(repeating: scale)
         }
@@ -161,9 +243,8 @@ struct ReviewSceneView: View {
         entries.sort { $0.depth < $1.depth }
         let shifts = ReviewLabelSpread.upwardShifts(for: entries.map(\.rect))
         let up = cameraTransform.rotation.act(SIMD3<Float>(0, 1, 0))
-        let tanHalf = tan(RoomReviewModel.verticalFOVRadians / 2)
         for (entry, shift) in zip(entries, shifts) where shift > 0 {
-            let metersPerPoint = 2 * entry.depth * tanHalf / Float(size.height)
+            let metersPerPoint = ReviewCameraFraming.metersPerPoint(atDistance: entry.depth, camera: model.camera, viewportHeightPoints: Float(size.height), verticalFOVRadians: RoomReviewModel.verticalFOVRadians, projection: model.projection)
             entry.label.setPosition(entry.label.position(relativeTo: nil) + up * Float(shift) * metersPerPoint, relativeTo: nil)
         }
     }
@@ -225,6 +306,17 @@ struct ReviewSceneView: View {
     var labelPositions: [ObjectIdentifier: SIMD3<Float>] = [:]
     /// A sampler model's selection ring and dot, by sampler ID.
     var selectionHighlights: [UUID: Entity] = [:]
+    /// The selected sampler turned by two fingers, with the transform it has in the scene.
+    var turnPreview: (UUID, Transform)?
+    /// Every drawn piece of furniture, and what its look was last worked out for.
+    var furnitureEntities: [Entity] = []
+    var furnitureLookKey: FurnitureLookKey?
+
+    struct FurnitureLookKey: Equatable {
+        var revision: Int
+        var visibility: ReviewLayerVisibility
+        var ceilingIsTarget: Bool
+    }
 
     /// The review orients labels itself, so the factory's billboard is removed here.
     func collect(from root: Entity) {
@@ -233,8 +325,12 @@ struct ReviewSceneView: View {
         frontWords = []
         labelPositions = [:]
         selectionHighlights = [:]
+        turnPreview = nil
+        furnitureEntities = []
+        furnitureLookKey = nil
         var stack = [root]
         while let entity = stack.popLast() {
+            if entity.name.hasPrefix(RoomSceneBuilder.objectNamePrefix) { furnitureEntities.append(entity) }
             if entity.name == AnnotationMarkerFactory.screenScaledName { scaledGroups.append(entity) }
             if entity.name == AnnotationMarkerFactory.selectionHighlightName, let id = Self.annotationID(above: entity) {
                 selectionHighlights[id] = entity

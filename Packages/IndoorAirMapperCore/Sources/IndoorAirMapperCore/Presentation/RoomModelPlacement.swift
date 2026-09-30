@@ -144,6 +144,12 @@ public struct RoomModelPlacement: Equatable, Sendable {
         yawRadians += direction == .left ? Self.turnStepRadians : -Self.turnStepRadians
     }
 
+    /// For the two-finger turn and the dial (task 45). An unusable angle is ignored.
+    public mutating func setYaw(_ radians: Float) {
+        guard case .sampler = kind, radians.isFinite else { return }
+        yawRadians = radians
+    }
+
     /// Faces `direction` flattened onto the floor; a vertical or unusable direction is ignored.
     public mutating func setFacing(_ direction: SIMD3<Float>) {
         guard let flat = Self.horizontal(direction) else { return }
@@ -230,8 +236,8 @@ public enum RoomModelPlacementText {
     public static func canBeRaised(_ placement: RoomModelPlacement) -> Bool { placement.canBeRaised }
 
     public static let missMessage = "That spot is outside the room model. Tap a surface."
-    public static let adjustHint = "Tap somewhere else to move it, or use Nudge for small steps."
-    public static let ceilingHint = "For a ceiling vent, zoom into the room and tilt the view up to see the ceiling."
+    public static let adjustHint = "Drag it, tap somewhere else, or use Nudge for small steps."
+    public static let ceilingHint = "For a vent on the ceiling, choose Ceiling and tap from any view."
     public static let orbitHint = "Drag to turn the view, pinch to zoom."
 
     public static func instruction(for goal: RoomModelPlacementGoal) -> String {

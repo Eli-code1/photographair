@@ -39,6 +39,12 @@ struct ReviewPlacementSession: Equatable {
     /// Set by a tap that missed, cleared by the next hit.
     var missMessage: String?
     var isSaving = false
+    /// Task 45: the surface a tap lands on. Nil: what the tap hits, as before.
+    var surface: PlacementSurface?
+    /// True once the person picked a surface, so the app no longer picks one for them.
+    var userChoseSurface = false
+
+    var surfaceChoices: [PlacementSurface] { PlacementSurfaceChoice.choices(for: goal.textGoal) }
 }
 
 /// The form shown by "Place Here" for a new annotation.
@@ -58,7 +64,9 @@ extension RoomReviewModel {
         if !goal.isMove { selection = nil }
         placementForm = nil
         suggestionState = nil
-        placementSession = ReviewPlacementSession(goal: goal, kind: placedKind(for: goal))
+        var session = ReviewPlacementSession(goal: goal, kind: placedKind(for: goal))
+        session.surface = PlacementSurfaceChoice.initial(for: goal.textGoal, viewMode: viewMode)
+        placementSession = session
     }
 
     private func placedKind(for goal: ReviewPlacementSession.Goal) -> RoomModelPlacedKind {
@@ -89,25 +97,9 @@ extension RoomReviewModel {
 
     /// A tap on the 3D view while placing. `point` is normalized (-1...1, y up).
     func placementTap(normalized point: SIMD2<Float>) {
-        guard var session = placementSession, !session.isSaving, let geometry else { return }
+        guard let session = placementSession, !session.isSaving, let geometry else { return }
         let ray = ray(throughNormalized: point)
-        if let hit = RoomModelRaycaster.raycast(origin: ray.origin, direction: ray.direction, in: geometry) {
-            var placement = RoomModelPlacement(hit: hit, kind: session.kind, geometry: geometry)
-            // A sampler already raised onto its stand keeps that lift when it is tapped elsewhere.
-            if let lift = session.placement?.offset.y, lift > 0, case .sampler = session.kind {
-                placement.nudge(.up, stepMeters: lift, cameraRight: .zero, geometry: geometry)
-            }
-            // A standing sampler keeps the way it was turned: the ghost's, or the saved one's on a
-            // Move. On a wall it always faces away from the wall.
-            if placement.mounting == .standing, let facing = session.placement?.facing ?? movedSamplerFacing(session.goal) {
-                placement.setFacing(facing)
-            }
-            session.placement = placement
-            session.missMessage = nil
-        } else {
-            session.missMessage = RoomModelPlacementText.missMessage
-        }
-        placementSession = session
+        land(PlacementTargeting.target(origin: ray.origin, direction: ray.direction, surface: session.surface, geometry: geometry, isPlanView: viewMode == .top, wallHeight: wallHeightToKeep(session)))
     }
 
     func nudgePlacement(_ direction: PlacementNudge, stepMeters: Float = RoomModelPlacement.nudgeStepMeters) {
@@ -125,7 +117,7 @@ extension RoomReviewModel {
     }
 
     /// The front (local Z) of the sampler being moved, flattened; nil when it has no horizontal front.
-    private func movedSamplerFacing(_ goal: ReviewPlacementSession.Goal) -> SIMD3<Float>? {
+    func movedSamplerFacing(_ goal: ReviewPlacementSession.Goal) -> SIMD3<Float>? {
         guard case .moveSampler(let id) = goal, let sampler = annotations.samplers.first(where: { $0.id == id }) else { return nil }
         let front = sampler.transform.simdMatrix.columns.2
         let flat = SIMD3<Float>(front.x, 0, front.z)

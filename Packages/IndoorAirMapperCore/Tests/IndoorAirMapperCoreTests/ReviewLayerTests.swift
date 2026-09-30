@@ -2,9 +2,9 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 final class ReviewLayerTests: XCTestCase {
-    /// Spec §54: seven toggles, everything on except the airflow estimate.
-    func testSevenTogglesWithSpecDefaults() {
-        XCTAssertEqual(ReviewLayer.allCases.map(\.title), ["Walls", "Doors", "Windows", "Furniture", "Samplers", "HVAC", "Airflow estimate"])
+    /// Spec §54: everything on except the airflow estimate. Task 45 puts chairs apart from furniture.
+    func testTogglesWithSpecDefaults() {
+        XCTAssertEqual(ReviewLayer.allCases.map(\.title), ["Walls", "Doors", "Windows", "Furniture", "Chairs", "Samplers", "HVAC", "Airflow estimate"])
         XCTAssertEqual(ReviewLayer.allCases.filter { !$0.isVisibleByDefault }, [.airflow])
     }
 
@@ -12,7 +12,7 @@ final class ReviewLayerTests: XCTestCase {
         let fromLayers = ReviewLayer.allCases.flatMap(\.sceneCategories)
         XCTAssertEqual(Set(fromLayers).count, fromLayers.count, "No category is switched by two toggles.")
         let all = Set(fromLayers).union(ReviewLayer.alwaysVisibleCategories)
-        XCTAssertEqual(all, ["walls", "doors", "windows", "openings", "floor", "furniture", "samplers", "hvac", "airflow", "measurements", "referencePoints"])
+        XCTAssertEqual(all, ["walls", "doors", "windows", "openings", "floor", "furniture", "chairs", "samplers", "hvac", "airflow", "measurements", "referencePoints"])
     }
 
     func testVisibilityDefaults() {

@@ -28,7 +28,11 @@ extension AnnotateModel {
     /// (`AnnotationRotation`). Rotating is not a new placement, so the placement method and
     /// tracking quality stay as they were.
     func rotate(steps: Int) async {
-        let radians = Float(steps) * AnnotateConstants.rotationStepRadians
+        await rotate(radians: Float(steps) * AnnotateConstants.rotationStepRadians)
+    }
+
+    /// Also for the two-finger turn of a selected sampler (task 45), in one save per turn.
+    func rotate(radians: Float) async {
         switch selected {
         case .sampler(let sampler):
             await performSave(what: "annotations", feedback: .changes(name: name(of: .sampler(sampler)))) {

@@ -47,6 +47,12 @@ enum ReviewAirflowStatus: Equatable {
     /// Placing or moving an annotation by tapping the room model. See RoomReviewModel+Placement.swift.
     var placementSession: ReviewPlacementSession?
     var placementForm: ReviewPlacementForm?
+    /// Task 45: the ghost being dragged by a finger, from the finger's first touch to its lift.
+    @ObservationIgnored var ghostDrag: PlacementDrag.Grab?
+    /// Task 45: the facing when two fingers began to turn a sampler (RoomReviewModel+Turning.swift).
+    @ObservationIgnored var handTurnStartYaw: Float?
+    /// Task 45: the turn shown on a selected sampler while two fingers turn it, saved when they lift.
+    var selectedTurnPreviewRadians: Float = 0
     /// The open "Suggest a Spot" panel. See RoomReviewModel+Suggestions.swift.
     var suggestionState: ReviewSuggestionState?
     /// Task 30: door and window states. See RoomReviewModel+Openings.swift.
@@ -117,6 +123,9 @@ enum ReviewAirflowStatus: Equatable {
         do {
             room = try await store.loadRoom(projectID: projectID, roomID: roomID)
             geometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
+            #if DEBUG
+            geometry = geometry.map(Self.debugAddingDemoChairs)
+            #endif
             annotations = try await editor.load()
         } catch {
             AppLog.persistence.error("Room review could not load the room: \(error.localizedDescription, privacy: .public)")
@@ -188,6 +197,7 @@ enum ReviewAirflowStatus: Equatable {
         let change = ReviewViewModeRule.change(from: viewMode, action: .choose(mode))
         viewMode = change.mode
         guard change.movesCamera else { return }
+        viewModeChangedWhilePlacing()
         if mode == .top || isCameraFramed {
             animateCamera(to: framedCamera(mode))
             isCameraFramed = true
@@ -221,13 +231,27 @@ enum ReviewAirflowStatus: Equatable {
         isCameraFramed = false
     }
 
+    /// Task 45: "Top" draws without perspective once the camera looks (nearly) straight down, so
+    /// the switch from "3D" animates with perspective and ends as a plan.
+    static let orthographicMinimumElevationRadians: Float = 80 * .pi / 180
+
+    var projection: ReviewProjection {
+        viewMode == .top && camera.elevationRadians >= Self.orthographicMinimumElevationRadians ? .orthographic : .perspective
+    }
+
     /// Normalized viewport point (-1...1, y up) of a world point, or nil when behind the camera.
     func project(_ point: SIMD3<Float>) -> SIMD2<Float>? {
-        ReviewCameraFraming.project(point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians)
+        ReviewCameraFraming.project(point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians, projection: projection)
     }
 
     func ray(throughNormalized point: SIMD2<Float>) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {
-        ReviewCameraFraming.ray(throughNormalized: point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians)
+        ReviewCameraFraming.ray(throughNormalized: point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians, projection: projection)
+    }
+
+    /// The distance that sizes a marker at `point` on screen: the camera distance for every point
+    /// without perspective, where nearness does not change size.
+    func apparentDistance(to point: SIMD3<Float>) -> Float {
+        projection == .orthographic ? camera.distance : simd_distance(camera.position, point)
     }
 
     /// Camera state as text, exposed as the scene's accessibility value so UI tests can check gestures.
@@ -241,6 +265,22 @@ enum ReviewAirflowStatus: Equatable {
     }
 
     #if DEBUG
+    /// UI tests only (`-reviewDemoChairs`): eight chairs around the demo table, in memory only and
+    /// never saved, so a test sees a room with many chairs (task 45).
+    private static func debugAddingDemoChairs(_ geometry: RoomGeometry) -> RoomGeometry {
+        guard ProcessInfo.processInfo.arguments.contains("-reviewDemoChairs"),
+              let table = geometry.objects.first(where: { $0.category == "table" }) else { return geometry }
+        let center = table.transform.position
+        var added = geometry
+        for side in [Float(-1), 1] {
+            for x in [Float(-0.6), -0.2, 0.2, 0.6] {
+                guard let transform = try? SpatialTransform(translation: SIMD3(center.x + x, 0.45, center.z + side * 0.75)) else { continue }
+                added.objects.append(RoomObject(category: "chair", transform: transform, dimensions: CodableVector3(x: 0.42, y: 0.9, z: 0.42)))
+            }
+        }
+        return added
+    }
+
     /// UI tests only: a camera pose that gestures would take many steps to reach.
     func debugSetCamera(_ newCamera: OrbitCamera) {
         stopCameraAnimation()
@@ -285,7 +325,8 @@ enum ReviewAirflowStatus: Equatable {
             fitting: ReviewSceneBounds.framingPoints(geometry: geometry, annotations: annotations),
             viewportAspect: viewportAspect,
             verticalFOVRadians: Self.verticalFOVRadians,
-            topView: mode == .top
+            topView: mode == .top,
+            projection: mode == .top ? .orthographic : .perspective
         )
     }
 

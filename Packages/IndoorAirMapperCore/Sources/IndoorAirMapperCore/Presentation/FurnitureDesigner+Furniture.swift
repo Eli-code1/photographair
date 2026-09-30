@@ -42,13 +42,13 @@ extension FurnitureDesigner {
                 let postRadius = min(0.04, radius * 0.15)
                 let baseHeight = min(0.02, size.y * 0.1)
                 return FurnitureModel(variant: "roundTable", parts: [
-                    cylinder("top", center: SIMD3(0, top - slab / 2, 0), radius: radius, height: slab, .wood),
+                    cylinder("top", center: SIMD3(0, top - slab / 2, 0), radius: radius, height: slab, .tableTop),
                     cylinder("post", center: SIMD3(0, (bottom + baseHeight + top - slab) / 2, 0), radius: postRadius, height: size.y - slab - baseHeight, .darkWood),
                     cylinder("base", center: SIMD3(0, bottom + baseHeight / 2, 0), radius: radius * 0.5, height: baseHeight, .darkWood),
                 ])
             }
             let isCoffee = has("TableType.coffee") || size.y < 0.55
-            var parts = [part("top", from: SIMD3(left, top - slab, back), to: SIMD3(right, top, front), .wood, cornerRadius: 0.01)]
+            var parts = [part("top", from: SIMD3(left, top - slab, back), to: SIMD3(right, top, front), .tableTop, cornerRadius: 0.01)]
             parts += legs(inset: 0.03, thickness: min(0.05, plan * 0.08), height: size.y - slab, material: .darkWood)
             if isCoffee {
                 let shelf = min(0.02, size.y * 0.08)

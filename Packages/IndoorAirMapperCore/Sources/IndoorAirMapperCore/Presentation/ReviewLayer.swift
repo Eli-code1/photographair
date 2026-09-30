@@ -1,9 +1,9 @@
 import Foundation
 
-/// The seven "Show" toggles of the 3D review (spec §54). Each switches one or more named category
+/// The "Show" toggles of the 3D review (spec §54), with "Chairs" apart from "Furniture" since task 45. Each switches one or more named category
 /// entities in the scene, so hiding a layer never rebuilds or moves anything.
 public enum ReviewLayer: String, CaseIterable, Sendable, Identifiable {
-    case walls, doors, windows, furniture, samplers, hvac, airflow
+    case walls, doors, windows, furniture, chairs, samplers, hvac, airflow
 
     public var id: String { rawValue }
 
@@ -13,6 +13,7 @@ public enum ReviewLayer: String, CaseIterable, Sendable, Identifiable {
         case .doors: return "Doors"
         case .windows: return "Windows"
         case .furniture: return "Furniture"
+        case .chairs: return "Chairs"
         case .samplers: return "Samplers"
         case .hvac: return "HVAC"
         case .airflow: return "Airflow estimate"
@@ -30,6 +31,7 @@ public enum ReviewLayer: String, CaseIterable, Sendable, Identifiable {
         case .doors: return ["doors", "openings"]
         case .windows: return ["windows"]
         case .furniture: return ["furniture"]
+        case .chairs: return ["chairs"]
         case .samplers: return ["samplers"]
         case .hvac: return ["hvac"]
         case .airflow: return ["airflow"]

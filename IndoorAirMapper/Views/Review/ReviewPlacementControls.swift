@@ -65,6 +65,9 @@ private struct ReviewPlacementBanner: View {
             Text(RoomModelPlacementText.instruction(for: session.goal.textGoal))
                 .font(.headline)
                 .accessibilityIdentifier("review.place.instruction")
+            if !session.surfaceChoices.isEmpty {
+                ReviewPlacementSurfacePicker(model: model, session: session)
+            }
             if let missMessage = session.missMessage {
                 // A hint that the user acts on: a plain line, no sign and no color (task 39).
                 Text(missMessage)
@@ -82,7 +85,7 @@ private struct ReviewPlacementBanner: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                if case .hvac = session.goal {
+                if case .hvac = session.goal, session.surface != .ceiling {
                     Text(RoomModelPlacementText.ceilingHint)
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -142,6 +145,7 @@ private struct ReviewHeightControls: View {
                     turnButton(.left, systemImage: "arrow.counterclockwise", label: "Turn left")
                     turnButton(.right, systemImage: "arrow.clockwise", label: "Turn right")
                 }
+                ReviewFacingDial(model: model)
             }
         }
         .padding(8)

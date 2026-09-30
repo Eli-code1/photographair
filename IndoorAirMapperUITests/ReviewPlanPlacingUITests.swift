@@ -1,0 +1,234 @@
+import XCTest
+
+/// Task 45: placing in the 3D review is easy, also on the ceiling. The demo room, with the DEBUG
+/// probes at known model spots; every tap and drag goes through the app's real gesture view.
+/// Screenshots go to REVIEW_SCREENSHOT_DIR when it is set.
+@MainActor
+final class ReviewPlanPlacingUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    // MARK: Helpers
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func openDemoReview(extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"] + extra
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.Classroom 101", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        let review = element("room.reviewButton", in: app)
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        review.tap()
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        return app
+    }
+
+    private func addVent(_ type: String, in app: XCUIApplication) {
+        element("review.add", in: app).tap()
+        let hvac = element("review.add.hvac", in: app)
+        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        hvac.tap()
+        let choice = app.buttons[type]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.tap()
+        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
+    }
+
+    private func addSampler(_ type: String, in app: XCUIApplication) {
+        element("review.add", in: app).tap()
+        let sampler = element("review.add.sampler", in: app)
+        XCTAssertTrue(sampler.waitForExistence(timeout: 5))
+        sampler.tap()
+        let choice = app.buttons[type]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.tap()
+        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
+    }
+
+    private func probe(_ name: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let probe = element("review.probe.\(name)", in: app)
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "No probe \(name) on screen", file: file, line: line)
+        return probe
+    }
+
+    private func description(in app: XCUIApplication) -> String {
+        let text = element("review.place.description", in: app)
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        return text.label
+    }
+
+    private func capture(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["REVIEW_SCREENSHOT_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    // MARK: 1 and 2: the ceiling from Top
+
+    func testAVentGoesOnTheCeilingFromTopWithOneTap() {
+        let app = openDemoReview()
+        element("review.view.top", in: app).tap()
+        sleep(1)
+        addVent("Return", in: app)
+        // From Top a vent starts on the ceiling.
+        XCTAssertTrue(app.buttons["Ceiling"].isSelected, "Ceiling is chosen at the start in Top")
+        capture("t45-top-ceiling-chosen-portrait")
+
+        probe("ceilingPlan", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(description(in: app), "On Ceiling, 3.00 m above the floor")
+        capture("t45-top-vent-on-ceiling-portrait")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        XCTAssertEqual(description(in: app), "On Ceiling, 3.00 m above the floor")
+        capture("t45-top-vent-on-ceiling-landscape")
+
+        // In 3D the ceiling stays drawn, see-through, while it is the target.
+        element("review.view.3d", in: app).tap()
+        sleep(1)
+        capture("t45-3d-ceiling-see-through-landscape")
+
+        element("review.place.confirm", in: app).tap()
+        let save = element("review.place.hvac.save", in: app)
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2), "Saved, the ghost is gone")
+    }
+
+    func testATapOutsideTheWallsIsRefusedWithOnePlainLine() {
+        let app = openDemoReview()
+        element("review.view.top", in: app).tap()
+        sleep(1)
+        addVent("Supply", in: app)
+        // The top left corner of the view is outside the walls of the framed room.
+        element("review.scene", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.2)).tap()
+        let message = element("review.place.message", in: app)
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertEqual(message.label, "That spot is outside the walls. Tap inside the room.")
+    }
+
+    // MARK: 3: dragging
+
+    func testASamplerGhostIsDraggedOverTheFloorAndTheViewDoesNotTurn() {
+        let app = openDemoReview()
+        addSampler("Apollo", in: app)
+        app.buttons["Floor"].tap()
+        probe("floor", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(description(in: app).hasPrefix("Intake"))
+        let scene = element("review.scene", in: app)
+        let cameraBefore = scene.value as? String
+        let target = probe("floorOther", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let targetPoint = target.screenPoint
+        capture("t45-drag-before-portrait")
+
+        probe("ghostBase", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2, thenDragTo: target)
+        sleep(1)
+        XCTAssertEqual(scene.value as? String, cameraBefore, "the view does not orbit while the ghost is dragged")
+        let ghost = probe("ghostBase", in: app).frame
+        let ghostPoint = CGPoint(x: ghost.midX, y: ghost.midY)
+        XCTAssertLessThan(hypot(ghostPoint.x - targetPoint.x, ghostPoint.y - targetPoint.y), 30, "the ghost is under the finger where it was let go")
+        XCTAssertTrue(element("review.place.confirm", in: app).isEnabled, "letting go does not save: Place Here does")
+        XCTAssertTrue(element("review.place.banner", in: app).exists)
+        capture("t45-drag-after-portrait")
+
+        // Elsewhere a one-finger move still turns the view.
+        scene.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85)).press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.85)))
+        sleep(1)
+        XCTAssertNotEqual(scene.value as? String, cameraBefore)
+    }
+
+    // MARK: 4: turning
+
+    func testASamplerIsTurnedWithTheDial() {
+        let app = openDemoReview()
+        addSampler("Apollo", in: app)
+        app.buttons["Floor"].tap()
+        probe("floor", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let dial = element("review.place.dial", in: app)
+        XCTAssertTrue(dial.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.turn.left", in: app).exists, "the buttons of 15 degrees stay")
+
+        let middle = dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.1, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
+        XCTAssertEqual(dial.value as? String, "Front toward the right of the screen")
+        capture("t45-dial-right-portrait")
+        middle.press(forDuration: 0.1, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
+        XCTAssertEqual(dial.value as? String, "Front toward the top of the screen")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        capture("t45-dial-top-landscape")
+    }
+
+    /// XCUITest's own two-finger rotate. How a real hand turns only the iPad shows.
+    func testTwoFingersTurnTheGhostAndHoldTheView() {
+        let app = openDemoReview()
+        addSampler("Apollo", in: app)
+        app.buttons["Floor"].tap()
+        probe("floor", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let dial = element("review.place.dial", in: app)
+        XCTAssertTrue(dial.waitForExistence(timeout: 5))
+        let facingBefore = dial.value as? String
+        let scene = element("review.scene", in: app)
+        scene.rotate(.pi / 2, withVelocity: 1)
+        sleep(1)
+        XCTAssertNotEqual(dial.value as? String, facingBefore, "the facing follows the fingers")
+        capture("t45-two-finger-turn-portrait")
+    }
+
+    // MARK: 5: furniture
+
+    func testManyChairsAreFaintAndChairsOffLeavesTheTables() {
+        let app = openDemoReview(extra: ["-reviewDemoChairs"])
+        let look = element("review.debug.furnitureLook", in: app)
+        XCTAssertTrue(look.waitForExistence(timeout: 5))
+        XCTAssertEqual(look.value as? String, "chair faint 8, storage normal 1, table normal 1", "more than 6 chairs are drawn faint")
+        capture("t45-chairs-faint-portrait")
+
+        element("review.showMenu", in: app).tap()
+        XCTAssertTrue(element("review.show.chairsFaintNote", in: app).waitForExistence(timeout: 5))
+        capture("t45-show-menu-portrait")
+        let chairs = app.switches["Chairs"].firstMatch.exists ? app.switches["Chairs"].firstMatch : app.buttons["Chairs"].firstMatch
+        XCTAssertTrue(chairs.waitForExistence(timeout: 5))
+        chairs.tap()
+        // The menu closes on a choice; the scene now has no chairs and the table as it was.
+        sleep(1)
+        XCTAssertEqual(look.value as? String, "chair hidden 8, storage normal 1, table normal 1")
+        capture("t45-chairs-off-portrait")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        capture("t45-chairs-off-landscape")
+    }
+
+    func testFurnitureOffKeepsTheTableTheSamplerStandsOn() {
+        let app = openDemoReview()
+        element("review.showMenu", in: app).tap()
+        let furniture = app.switches["Furniture"].firstMatch.exists ? app.switches["Furniture"].firstMatch : app.buttons["Furniture"].firstMatch
+        XCTAssertTrue(furniture.waitForExistence(timeout: 5))
+        furniture.tap()
+        sleep(1)
+        // AE-104 of the demo stands on the table top.
+        XCTAssertEqual(element("review.debug.furnitureLook", in: app).value as? String, "storage hidden 1, table faint 1")
+        capture("t45-furniture-off-table-faint-portrait")
+    }
+}

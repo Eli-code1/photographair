@@ -3,7 +3,7 @@ import simd
 
 /// Muted, matte materials for drawn furniture, so it stays quieter than samplers and vents.
 public enum FurnitureMaterial: String, CaseIterable, Sendable {
-    case wood, darkWood, fabric, cushion, appliance, metal, screen, glass, ceramic, dark, painted
+    case wood, darkWood, fabric, cushion, appliance, metal, screen, glass, ceramic, dark, painted, tableTop
 
     public var colorHex: String {
         switch self {
@@ -18,6 +18,8 @@ public enum FurnitureMaterial: String, CaseIterable, Sendable {
         case .ceramic: return "#F2F2EF"
         case .dark: return "#2B2B2E"
         case .painted: return "#D8D4CC"
+        // Task 45: a little stronger than the wood, because samplers stand on table tops.
+        case .tableTop: return "#9A6A3E"
         }
     }
 
