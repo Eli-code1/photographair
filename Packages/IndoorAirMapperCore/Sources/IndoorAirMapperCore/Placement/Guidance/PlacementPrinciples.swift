@@ -144,7 +144,7 @@ enum PlacementPrinciples {
     // 3
     /// Version 6: the strongest reason of the ranking, counted by degree. Air on its way out has passed through the room
     /// and mixed, so it stands for the room; right at the grille the air comes mostly from close by. The marks stay
-    /// plain (fits on the return side from 1.0 to 5.0 m, weak otherwise); the credit carries the degree.
+    /// plain (fits on the return side from 1.0 m to under 4.0 m, weak otherwise); the credit carries the degree.
     static func towardReturn(
         nearestSinkMeters: Double?, sinkName: String? = nil, sinkIsExhaust: Bool = false, nearestSupplyMeters: Double?,
         _ g: PlacementGuidance, text: Bool = true
@@ -156,7 +156,7 @@ enum PlacementPrinciples {
         var credit = towardReturnCredit(sinkMeters: r, g)
         if supplySide { credit = min(credit, g.returnSupplySideMaximumCredit) }
         let tooClose = r < g.returnPreferredFromMeters
-        let tooFar = r > g.returnFarMeters
+        let tooFar = r >= g.returnFitsUpToMeters
         let mark: PlacementPrincipleMark = supplySide || tooClose || tooFar ? .weak : .fits
         var sentence: String {
             let vent = sinkName ?? (sinkIsExhaust ? "the nearest exhaust" : "the nearest return")
@@ -170,7 +170,7 @@ enum PlacementPrinciples {
             } else if tooClose {
                 words += " That is less than the preferred \(format(g.returnPreferredFromMeters)) m."
             } else if tooFar {
-                words += " That is farther than \(format(g.returnFarMeters)) m."
+                words += " That is \(format(g.returnFitsUpToMeters)) m or farther."
             }
             return words
         }
