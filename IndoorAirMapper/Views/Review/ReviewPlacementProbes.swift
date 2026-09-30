@@ -69,6 +69,17 @@ struct ReviewPlacementProbeLayer: View {
                 result.append(probe)
             }
         }
+        // Task 45: an empty spot of the ceiling, reached by a tap with "Ceiling" chosen, from any view.
+        if let ceilingY = geometry.ceilingY {
+            let spot = SIMD3<Float>(1, ceilingY, -1)
+            if let normalized = model.project(spot), abs(normalized.x) < 0.95, abs(normalized.y) < 0.95 {
+                let ray = model.ray(throughNormalized: normalized)
+                if case .hit(let hit) = PlacementTargeting.target(origin: ray.origin, direction: ray.direction, surface: .ceiling, geometry: geometry, isPlanView: model.viewMode == .top),
+                   simd_distance(hit.position, spot) < 0.05 {
+                    result.append(Probe(identifier: "review.probe.ceilingPlan", point: screenPoint(normalized, size: size)))
+                }
+            }
+        }
         if let miss = missPoint(geometry: geometry) {
             result.append(Probe(identifier: "review.probe.miss", point: screenPoint(miss, size: size)))
         }

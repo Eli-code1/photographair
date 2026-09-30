@@ -217,13 +217,27 @@ enum ReviewAirflowStatus: Equatable {
         isCameraFramed = false
     }
 
+    /// Task 45: "Top" draws without perspective once the camera looks (nearly) straight down, so
+    /// the switch from "3D" animates with perspective and ends as a plan.
+    static let orthographicMinimumElevationRadians: Float = 80 * .pi / 180
+
+    var projection: ReviewProjection {
+        viewMode == .top && camera.elevationRadians >= Self.orthographicMinimumElevationRadians ? .orthographic : .perspective
+    }
+
     /// Normalized viewport point (-1...1, y up) of a world point, or nil when behind the camera.
     func project(_ point: SIMD3<Float>) -> SIMD2<Float>? {
-        ReviewCameraFraming.project(point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians)
+        ReviewCameraFraming.project(point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians, projection: projection)
     }
 
     func ray(throughNormalized point: SIMD2<Float>) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {
-        ReviewCameraFraming.ray(throughNormalized: point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians)
+        ReviewCameraFraming.ray(throughNormalized: point, camera: camera, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians, projection: projection)
+    }
+
+    /// The distance that sizes a marker at `point` on screen: the camera distance for every point
+    /// without perspective, where nearness does not change size.
+    func apparentDistance(to point: SIMD3<Float>) -> Float {
+        projection == .orthographic ? camera.distance : simd_distance(camera.position, point)
     }
 
     /// Camera state as text, exposed as the scene's accessibility value so UI tests can check gestures.
@@ -281,7 +295,8 @@ enum ReviewAirflowStatus: Equatable {
             fitting: ReviewSceneBounds.framingPoints(geometry: geometry, annotations: annotations),
             viewportAspect: viewportAspect,
             verticalFOVRadians: Self.verticalFOVRadians,
-            topView: mode == .top
+            topView: mode == .top,
+            projection: mode == .top ? .orthographic : .perspective
         )
     }
 

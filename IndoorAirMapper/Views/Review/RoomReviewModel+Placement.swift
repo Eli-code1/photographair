@@ -59,6 +59,9 @@ extension RoomReviewModel {
 
     var canPlaceOnModel: Bool { hasGeometry && placementSession == nil }
 
+    /// Task 45: the ceiling is drawn, and furniture faint, while a tap lands on the ceiling.
+    var isCeilingTarget: Bool { placementSession?.surface == .ceiling }
+
     func beginPlacement(_ goal: ReviewPlacementSession.Goal) {
         guard hasGeometry else { return }
         if !goal.isMove { selection = nil }

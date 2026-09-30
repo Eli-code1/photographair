@@ -48,7 +48,7 @@ enum ReviewPlacementGhost {
     }
 
     /// Placed exactly at the placement's position; only the head is scaled, as for saved markers.
-    static func update(_ ghost: Entity, placement: RoomModelPlacement?, pole: SamplerStandPole?, cameraPosition: SIMD3<Float>, viewportHeight: Float) {
+    static func update(_ ghost: Entity, placement: RoomModelPlacement?, pole: SamplerStandPole?, apparentDistance: (SIMD3<Float>) -> Float, viewportHeight: Float) {
         guard let placement, placement.position.x.isFinite, placement.position.y.isFinite, placement.position.z.isFinite else {
             ghost.isEnabled = false
             return
@@ -57,7 +57,7 @@ enum ReviewPlacementGhost {
         ghost.position = placement.position
         if let head = ghost.children.first(where: { $0.name == headName }) {
             head.orientation = RenderStyle.rotation(fromYTo: placement.normal)
-            let distance = simd_distance(cameraPosition, placement.position)
+            let distance = apparentDistance(placement.position)
             head.scale = SIMD3<Float>(repeating: ReviewMarkerScale.scale(distanceMeters: distance, viewportHeightPoints: viewportHeight, verticalFOVRadians: RoomReviewModel.verticalFOVRadians))
             head.children.first { $0.name == surfaceMarkName }?.isEnabled = placement.mounting == nil
         }

@@ -1,6 +1,13 @@
 import Foundation
 import simd
 
+/// How the review camera draws. "Top" draws without perspective (task 45), so walls do not lean
+/// and the ceiling lies exactly on the floor plan. The orthographic view shows the plane through
+/// the camera target at the same size the perspective camera shows it, so zoom and pan feel alike.
+public enum ReviewProjection: Equatable, Sendable {
+    case perspective, orthographic
+}
+
 /// Frames the 3D review camera for the real viewport, and maps between world points and the
 /// viewport. Built on `OrbitCamera`: the angles and target come from its `framing` and `topView`,
 /// only the distance is chosen here, from the bounds, the viewport aspect ratio, and the field of view.
@@ -21,7 +28,7 @@ public enum ReviewCameraFraming {
     /// `fitting` are the points that must fill the view, for example the corners of the walls
     /// (`ReviewSceneBounds.framingPoints`). A room turned against the world axes then fills the
     /// view itself, instead of the larger box around it. Empty: the corners of the bounds.
-    public static func camera(boundsMin: SIMD3<Float>, boundsMax: SIMD3<Float>, fitting points: [SIMD3<Float>] = [], viewportAspect: Float, verticalFOVRadians: Float, topView: Bool) -> OrbitCamera {
+    public static func camera(boundsMin: SIMD3<Float>, boundsMax: SIMD3<Float>, fitting points: [SIMD3<Float>] = [], viewportAspect: Float, verticalFOVRadians: Float, topView: Bool, projection: ReviewProjection = .perspective) -> OrbitCamera {
         let values = [boundsMin.x, boundsMin.y, boundsMin.z, boundsMax.x, boundsMax.y, boundsMax.z]
         guard values.allSatisfy(\.isFinite), boundsMin.x <= boundsMax.x, boundsMin.y <= boundsMax.y, boundsMin.z <= boundsMax.z else {
             return defaultCamera
@@ -42,7 +49,7 @@ public enum ReviewCameraFraming {
         for _ in 0..<40 {
             let mid = (low + high) / 2
             camera.distance = mid
-            if extent(of: corners, camera: camera, aspect: aspect, fov: fov) > fillFraction {
+            if extent(of: corners, camera: camera, aspect: aspect, fov: fov, projection: projection) > fillFraction {
                 low = mid
             } else {
                 high = mid
@@ -53,26 +60,77 @@ public enum ReviewCameraFraming {
     }
 
     /// Nil when the point is at or behind the camera.
-    public static func project(_ point: SIMD3<Float>, camera: OrbitCamera, viewportAspect: Float, verticalFOVRadians: Float) -> SIMD2<Float>? {
+    public static func project(_ point: SIMD3<Float>, camera: OrbitCamera, viewportAspect: Float, verticalFOVRadians: Float, projection: ReviewProjection = .perspective) -> SIMD2<Float>? {
         let local = camera.transformMatrix.inverse * SIMD4<Float>(point, 1)
         let depth = -local.z
-        guard depth > nearDepth else { return nil }
         let tanHalf = tan(validFOV(verticalFOVRadians) / 2)
-        return SIMD2<Float>(local.x / depth / (tanHalf * validAspect(viewportAspect)), local.y / depth / tanHalf)
+        let aspect = validAspect(viewportAspect)
+        switch projection {
+        case .perspective:
+            guard depth > nearDepth else { return nil }
+            return SIMD2<Float>(local.x / depth / (tanHalf * aspect), local.y / depth / tanHalf)
+        case .orthographic:
+            guard depth > nearDepth - orthographicBackoffMeters else { return nil }
+            let halfHeight = orthographicHalfHeight(camera: camera, tanHalf: tanHalf)
+            return SIMD2<Float>(local.x / (halfHeight * aspect), local.y / halfHeight)
+        }
     }
 
-    /// The world-space ray from the camera through a normalized viewport point, for hit testing taps.
-    public static func ray(throughNormalized point: SIMD2<Float>, camera: OrbitCamera, viewportAspect: Float, verticalFOVRadians: Float) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {
-        let tanHalf = tan(validFOV(verticalFOVRadians) / 2)
-        let localDirection = SIMD4<Float>(point.x * tanHalf * validAspect(viewportAspect), point.y * tanHalf, -1, 0)
-        let world = camera.transformMatrix * localDirection
-        return (camera.position, simd_normalize(SIMD3<Float>(world.x, world.y, world.z)))
+    /// Without perspective the camera's distance only sets the size of the view. The camera itself
+    /// stands this far further back, so zooming in never puts it inside the room below the ceiling.
+    public static let orthographicBackoffMeters: Float = 50
+
+    /// Where the orthographic render camera stands: behind `camera.position` along its view.
+    public static func orthographicCameraPosition(camera: OrbitCamera) -> SIMD3<Float> {
+        camera.position - forward(of: camera) * orthographicBackoffMeters
     }
 
-    private static func extent(of corners: [SIMD3<Float>], camera: OrbitCamera, aspect: Float, fov: Float) -> Float {
+    private static func forward(of camera: OrbitCamera) -> SIMD3<Float> {
+        let column = camera.transformMatrix.columns.2
+        return -simd_normalize(SIMD3<Float>(column.x, column.y, column.z))
+    }
+
+    /// The world-space ray from the camera through a normalized viewport point, for hit testing
+    /// taps. Without perspective every ray runs along the view direction from its own point on the
+    /// camera's plane.
+    public static func ray(throughNormalized point: SIMD2<Float>, camera: OrbitCamera, viewportAspect: Float, verticalFOVRadians: Float, projection: ReviewProjection = .perspective) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {
+        let tanHalf = tan(validFOV(verticalFOVRadians) / 2)
+        let aspect = validAspect(viewportAspect)
+        let matrix = camera.transformMatrix
+        switch projection {
+        case .perspective:
+            let localDirection = SIMD4<Float>(point.x * tanHalf * aspect, point.y * tanHalf, -1, 0)
+            let world = matrix * localDirection
+            return (camera.position, simd_normalize(SIMD3<Float>(world.x, world.y, world.z)))
+        case .orthographic:
+            let halfHeight = orthographicHalfHeight(camera: camera, tanHalf: tanHalf)
+            let onPlane = matrix * SIMD4<Float>(point.x * halfHeight * aspect, point.y * halfHeight, 0, 1)
+            let direction = forward(of: camera)
+            return (SIMD3<Float>(onPlane.x, onPlane.y, onPlane.z) - direction * orthographicBackoffMeters, direction)
+        }
+    }
+
+    /// The full height of the view in meters, the `scale` of RealityKit's orthographic camera.
+    public static func orthographicViewHeight(camera: OrbitCamera, verticalFOVRadians: Float) -> Float {
+        2 * orthographicHalfHeight(camera: camera, tanHalf: tan(validFOV(verticalFOVRadians) / 2))
+    }
+
+    /// Meters of the world per point of the view at `distance` from the camera: the same at every
+    /// distance without perspective.
+    public static func metersPerPoint(atDistance distance: Float, camera: OrbitCamera, viewportHeightPoints: Float, verticalFOVRadians: Float, projection: ReviewProjection) -> Float {
+        guard viewportHeightPoints > 0 else { return 0 }
+        let depth = projection == .orthographic ? camera.distance : distance
+        return 2 * depth * tan(validFOV(verticalFOVRadians) / 2) / viewportHeightPoints
+    }
+
+    private static func orthographicHalfHeight(camera: OrbitCamera, tanHalf: Float) -> Float {
+        max(camera.distance * tanHalf, 1e-3)
+    }
+
+    private static func extent(of corners: [SIMD3<Float>], camera: OrbitCamera, aspect: Float, fov: Float, projection: ReviewProjection) -> Float {
         var largest: Float = 0
         for corner in corners {
-            guard let point = project(corner, camera: camera, viewportAspect: aspect, verticalFOVRadians: fov) else { return .infinity }
+            guard let point = project(corner, camera: camera, viewportAspect: aspect, verticalFOVRadians: fov, projection: projection) else { return .infinity }
             largest = max(largest, abs(point.x), abs(point.y))
         }
         return largest

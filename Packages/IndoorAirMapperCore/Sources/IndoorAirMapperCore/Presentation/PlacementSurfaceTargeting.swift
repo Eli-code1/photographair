@@ -191,7 +191,7 @@ public enum PlacementTargeting {
         let tapped = origin + direction * distance
         var nearest: (wall: RoomSurface, point: SIMD2<Float>, distance: Float)?
         for wall in walls {
-            guard let foot = footSegment(of: wall) else { continue }
+            guard let foot = wall.planFoot else { continue }
             let point = closestPoint(SIMD2(tapped.x, tapped.z), onSegment: foot)
             let gap = simd_distance(point, SIMD2(tapped.x, tapped.z))
             if let current = nearest, current.distance <= gap { continue }
@@ -217,13 +217,6 @@ public enum PlacementTargeting {
         if front, !back { return normal }
         if back, !front { return -normal }
         return nil
-    }
-
-    /// The two lowest corners: where the wall stands on the floor, seen from above.
-    private static func footSegment(of wall: RoomSurface) -> (SIMD2<Float>, SIMD2<Float>)? {
-        let corners = wall.worldCorners.filter(SpatialMath.isFinite).sorted { $0.y < $1.y }
-        guard corners.count == 4 else { return nil }
-        return (SIMD2(corners[0].x, corners[0].z), SIMD2(corners[1].x, corners[1].z))
     }
 
     private static func closestPoint(_ point: SIMD2<Float>, onSegment segment: (SIMD2<Float>, SIMD2<Float>)) -> SIMD2<Float> {
