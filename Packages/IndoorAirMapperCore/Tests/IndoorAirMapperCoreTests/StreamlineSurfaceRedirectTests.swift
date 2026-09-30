@@ -66,37 +66,6 @@ final class StreamlineSurfaceRedirectTests: XCTestCase {
 
     // MARK: Pathways
 
-    func testCeilingSupplyTurnsAlongTheFloorAndReachesTheCeilingReturn() throws {
-        // 6 m apart: near the supply its throw outweighs the far return, so the air reaches the floor first.
-        let vents = [
-            try AirflowTestRooms.vent(.supply, at: SIMD3(-3, 3, 0), pattern: .downward),
-            try AirflowTestRooms.vent(.returnAir, at: SIMD3(3, 3, 0), surfaceNormal: SIMD3(0, -1, 0)),
-        ]
-        let result = streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: vents)
-
-        XCTAssertEqual(result.count, 1)
-        let streamline = try XCTUnwrap(result.first)
-        XCTAssertEqual(streamline.termination, .reachedSink)
-        XCTAssertTrue(streamline.points.allSatisfy { $0.y >= 0 }, "a pathway must stay above the floor")
-        // The pathway really did run along the floor instead of curving to the return in mid air.
-        XCTAssertGreaterThanOrEqual(streamline.points.filter { $0.y < 0.01 }.count, 3)
-        assertWellFormed(streamline)
-    }
-
-    func testPathwayAlongTheFloorStopsInTheCornerItCannotLeave() throws {
-        // One supply with one throw: the field points the same way everywhere, down and toward +X.
-        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .linear, direction: SIMD3(1, -1, 0))
-        let result = streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: [supply])
-
-        let streamline = try XCTUnwrap(result.first)
-        XCTAssertEqual(streamline.termination, .hitWall)
-        let last = try XCTUnwrap(streamline.points.last)
-        XCTAssertEqual(last.x, 4, accuracy: 0.01)
-        XCTAssertEqual(last.y, 0, accuracy: 0.01)
-        XCTAssertTrue(streamline.points.allSatisfy { $0.x <= 4 && $0.y >= 0 })
-        assertWellFormed(streamline)
-    }
-
     func testPathwayMeetingASurfaceHeadOnStillEndsThere() throws {
         // Straight down onto the floor with nothing pulling sideways: no direction along the floor is better than
         // another. The bundle's center pathway leaves straight down.

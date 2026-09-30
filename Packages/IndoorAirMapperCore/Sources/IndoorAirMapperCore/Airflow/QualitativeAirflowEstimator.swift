@@ -16,7 +16,6 @@ struct AirflowField: Sendable {
 
     private let supplies: [Supply]
     private let sinkVents: [Sink]
-    var sinks: [SIMD3<Float>] { sinkVents.map(\.position) }
     /// Nil when there is no usable geometry. The field is then defined everywhere.
     private(set) var space: AirflowSpace?
 
@@ -65,30 +64,31 @@ struct AirflowField: Sendable {
         return strongest
     }
 
-    /// The direction of general drift at `point`: toward the returns and exhausts, the nearest pulling hardest,
-    /// because the air that comes into a room leaves there. Without any, drift keeps to the field direction.
-    /// With a `route`, drift follows the way through the room to that one return or exhaust: the pathways of a
-    /// room are shared between its outlets, so each pathway carries its share of the air to its own.
-    /// `straight` says the way to the route's target is already known to be clear, so it is not looked at again.
-    func driftDirection(at point: SIMD3<Float>, along route: AirflowDriftRoute? = nil, straight: Bool = false) -> SIMD3<Float>? {
-        guard !sinks.isEmpty else { return direction(at: point) }
+    /// The direction of the supplies' air alone at `point`, for the pathways: a return or exhaust draws only from
+    /// about one grille width, so it does not bend a supply's air stream toward itself (task 50). Nil where the
+    /// supplies cancel or the point is not usable.
+    func supplyDirection(at point: SIMD3<Float>) -> SIMD3<Float>? {
         guard SpatialMath.isFinite(point) else { return nil }
         if let space, !space.isUsable(point) { return nil }
-        if let route { return straight ? AirflowVents.unit(route.target - point) : route.direction(from: point) }
-        var total = SIMD3<Float>(repeating: 0)
-        for sink in sinks {
-            let offset = sink - point
-            let distance = max(simd_length(offset), AirflowConstants.sinkClampDistanceMeters)
-            total += offset / (distance * distance * distance)
-        }
-        return AirflowVents.unit(total)
-    }
-
-    func isNearSink(_ point: SIMD3<Float>) -> Bool {
-        sinks.contains { simd_distance($0, point) <= AirflowConstants.sinkClampDistanceMeters }
+        let vector = supplyInfluence(at: point)
+        let length = simd_length(vector)
+        guard length.isFinite, length >= AirflowConstants.stagnationThreshold else { return nil }
+        return vector / length
     }
 
     private func influence(at point: SIMD3<Float>) -> SIMD3<Float> {
+        var total = supplyInfluence(at: point)
+        for sink in sinkVents {
+            let offset = sink.position - point
+            let distance = simd_length(offset)
+            // Exactly at the grille the direction to it is undefined, so the sink adds nothing there (spec §63).
+            guard distance > AirflowConstants.degenerateLength else { continue }
+            total += (offset / distance) * Self.sinkDecay(distance: max(distance, AirflowConstants.sinkClampDistanceMeters), reach: sink.reach)
+        }
+        return total
+    }
+
+    private func supplyInfluence(at point: SIMD3<Float>) -> SIMD3<Float> {
         var total = SIMD3<Float>(repeating: 0)
         for supply in supplies {
             let offset = point - supply.position
@@ -101,13 +101,6 @@ struct AirflowField: Sendable {
                 let alignment: Float = distance > AirflowConstants.degenerateLength ? max(0, simd_dot(direction, offset / distance)) : 1
                 total += direction * decay * (alignment + AirflowConstants.supplyAngularWeightFloor) * share
             }
-        }
-        for sink in sinkVents {
-            let offset = sink.position - point
-            let distance = simd_length(offset)
-            // Exactly at the grille the direction to it is undefined, so the sink adds nothing there (spec §63).
-            guard distance > AirflowConstants.degenerateLength else { continue }
-            total += (offset / distance) * Self.sinkDecay(distance: max(distance, AirflowConstants.sinkClampDistanceMeters), reach: sink.reach)
         }
         return total
     }

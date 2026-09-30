@@ -16,7 +16,7 @@ extension StreamlineGenerator {
                 current = next
             case .blocked(let stop, let normal):
                 appendIfDistinct(stop, to: &points)
-                switch redirect(from: stop, direction: way.outward, turningHeadOnToward: nil, along: normal, space: space, points: &points) {
+                switch redirect(from: stop, direction: way.outward, along: normal, space: space, points: &points) {
                 case .moved(let end): current = end
                 case .ended(let termination): return .ended(termination)
                 }
@@ -38,32 +38,28 @@ extension StreamlineGenerator {
     /// two. The pathway ends in a corner it cannot leave, or where it would run back over itself.
     ///
     /// Air that meets a surface head on (a jet straight at a cabinet, or straight down at the floor) spreads out
-    /// along it. Its own direction says nothing about which way, so it turns the way the general drift points
-    /// along that surface, toward the returns and exhausts. With no return or exhaust in the room nothing says
-    /// which way, and the pathway ends there.
+    /// along it, but its own direction says nothing about which way, so the pathway ends there. Task 50: no
+    /// return or exhaust decides it any more.
     static func redirect(
         from start: SIMD3<Float>,
         direction: SIMD3<Float>,
-        turningHeadOnToward drift: SIMD3<Float>?,
         along normal: SIMD3<Float>,
         space: AirflowSpace,
         points: inout [SIMD3<Float>]
     ) -> Redirect {
-        guard let alongSurface = tangent(of: direction, onSurfaceWith: normal) ?? drift.flatMap({ tangent(of: $0, onSurfaceWith: normal) })
-        else { return .ended(.hitWall) }
+        guard let alongSurface = tangent(of: direction, onSurfaceWith: normal) else { return .ended(.hitWall) }
         switch step(from: start, along: alongSurface, space: space, points: &points) {
         case .finished(let result):
             return result
         case .blocked(let corner, let secondNormal):
             // In the edge between two surfaces only the direction along the edge is left. Where the pathway's own
-            // direction runs almost straight across the edge (air under a table top meeting the wall the table
-            // stands against), the general drift says which way along it, as it does for a surface met head on.
+            // direction runs almost straight across the edge, nothing says which way along it, and it ends.
             let edge = simd_cross(normal, secondNormal)
             guard let edgeUnit = AirflowVents.unit(edge) else { return .ended(.hitWall) }
             func alongEdge(_ heading: SIMD3<Float>) -> SIMD3<Float>? {
                 tangent(of: edgeUnit * simd_dot(heading, edgeUnit), onSurfaceWith: secondNormal)
             }
-            guard let along = alongEdge(direction) ?? drift.flatMap(alongEdge),
+            guard let along = alongEdge(direction),
                   case .finished(let result) = step(from: corner, along: along, space: space, points: &points)
             else { return .ended(.hitWall) }
             return result

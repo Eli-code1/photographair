@@ -120,6 +120,9 @@ public struct AirflowVentNote: Codable, Hashable, Sendable {
 
 public enum StreamlineTermination: String, Codable, Sendable {
     case reachedSink, hitWall, leftRoom, maximumLength, stagnated
+    /// Task 50: the supply's throw is spent. Estimates since then never end a line at a return or exhaust, so
+    /// `reachedSink` appears only in files written before.
+    case throwSpent
 }
 
 public struct AirflowStreamline: Codable, Hashable, Sendable {

@@ -2,8 +2,8 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// When a vent is drawn with fewer pathways than were traced, the ones kept are the most telling: a pathway
-/// that reaches a return or exhaust first, then the longest. The notes about a vent come from what was traced,
+/// When a vent is drawn with fewer pathways than were traced, the ones kept are the most telling: the longest
+/// (task 50: reaching a return no longer counts, since no pathway is led to one). The notes about a vent come from what was traced,
 /// before any is left out for readability.
 final class PathwaySelectionTests: XCTestCase {
     private let estimator = QualitativeAirflowEstimator()
@@ -11,13 +11,6 @@ final class PathwaySelectionTests: XCTestCase {
 
     private func line(_ termination: StreamlineTermination, length: Int) -> AirflowStreamline {
         AirflowStreamline(sourceHVACID: id, points: (0..<length).map { CodableVector3(x: Float($0) * 0.1, y: 1, z: Float(length)) }, termination: termination, kind: .supplyDischarge)
-    }
-
-    func testRankingPutsAPathwayToASinkFirstThenTheLongest() {
-        let short = line(.hitWall, length: 5)
-        let long = line(.hitWall, length: 30)
-        let toReturn = line(.reachedSink, length: 10)
-        XCTAssertEqual(AirflowPathwaySelection.ranked([short, long, toReturn]), [toReturn, long, short])
     }
 
     func testLessKeepsOnePathwayPerThrowAndItIsTheBestOne() throws {
@@ -34,15 +27,13 @@ final class PathwaySelectionTests: XCTestCase {
         }
         let drawnFromDiffuser = result.drawn.filter { $0.sourceHVACID == diffuser.id }
         XCTAssertEqual(Set(drawnFromDiffuser.map { "\(side($0))" }).count, 4, "one on each side")
-        // The bundle as first traced comes first in `traced`; the drawn line is its best, with the drift led over
-        // the free floor and rounded since task 34, so it is found again by its air stream, which stays as traced.
+        // The bundle as first traced comes first in `traced`; the drawn line is the longest of its throw.
         let bundle = Array(result.traced.prefix(AirflowPathwaySeeds.supplySeeds(for: diffuser).count))
         for kept in drawnFromDiffuser {
-            let stream = kept.points.prefix((kept.driftStartIndex ?? kept.points.count - 1) + 1)
-            let original = try XCTUnwrap(bundle.first { $0.points.starts(with: stream) }, "the drawn line comes from the bundle")
-            let rank = AirflowPathwaySelection.rank(original)
+            XCTAssertTrue(bundle.contains(kept), "the drawn line comes from the bundle")
+            let length = AirflowPathwaySelection.length(kept)
             let sameThrow = bundle.filter { side($0) == side(kept) }
-            XCTAssertFalse(sameThrow.contains { AirflowPathwaySelection.rank($0) < rank })
+            XCTAssertFalse(sameThrow.contains { AirflowPathwaySelection.length($0) > length })
         }
     }
 

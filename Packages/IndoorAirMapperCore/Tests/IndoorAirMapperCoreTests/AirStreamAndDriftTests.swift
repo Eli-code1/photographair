@@ -21,31 +21,6 @@ final class AirStreamAndDriftTests: XCTestCase {
         XCTAssertLessThan(field.throwShare(at: SIMD3(-3.5, 2.5, 0)), AirflowConstants.airStreamEndShare)
     }
 
-    func testPathwayIsAirStreamInsideTheThrowThenDriftsToTheReturn() throws {
-        let vents = try AirflowTestRooms.leftSupplyRightReturn()
-        let streamline = try XCTUnwrap(lines(try AirflowTestRooms.standardRoom(), vents).first)
-        XCTAssertEqual(streamline.termination, .reachedSink)
-        let driftStart = try XCTUnwrap(streamline.driftStartIndex)
-        XCTAssertGreaterThan(driftStart, 0)
-        XCTAssertLessThan(driftStart, streamline.points.count - 1)
-
-        let field = AirflowField(input: AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: vents, includeStreamlines: true))
-        for point in streamline.points[..<driftStart] {
-            XCTAssertGreaterThanOrEqual(field.throwShare(at: point.simd), AirflowConstants.airStreamEndShare - 1e-4)
-        }
-        XCTAssertLessThan(field.throwShare(at: streamline.points[driftStart].simd), AirflowConstants.airStreamEndShare)
-    }
-
-    func testDriftTurnsTowardTheReturnWhenTheThrowPointsElsewhere() throws {
-        let vents = [
-            try AirflowTestRooms.vent(.supply, at: SIMD3(0, 2.5, -2.5), pattern: .linear, direction: SIMD3(0, 0, 1)),
-            try AirflowTestRooms.vent(.returnAir, at: SIMD3(-4, 1, -2), surfaceNormal: SIMD3(1, 0, 0)),
-        ]
-        let streamline = try XCTUnwrap(lines(try AirflowTestRooms.standardRoom(), vents).first)
-        XCTAssertNotNil(streamline.driftStartIndex)
-        XCTAssertEqual(streamline.termination, .reachedSink)
-    }
-
     func testPathwayThatEndsInsideItsThrowHasNoDrift() throws {
         // One meter from the far wall, straight at it.
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(3, 1.5, 0), pattern: .linear, direction: SIMD3(1, 0, 0), surfaceNormal: SIMD3(1, 0, 0))

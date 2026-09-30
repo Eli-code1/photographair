@@ -66,32 +66,15 @@ final class StreamlineGeneratorTests: XCTestCase {
         let room = try AirflowTestRooms.standardRoom(objects: [cabinet])
         let result = streamlines(geometry: room, hvac: try AirflowTestRooms.leftSupplyRightReturn())
 
-        // The air stream meets the cabinet and spreads around it; since task 34b the drift carries the air on to
-        // the return. It never passes through the cabinet.
+        // The air stream meets the cabinet and never passes through it (task 50: it is not led on to the return).
         let streamline = try XCTUnwrap(result.first)
         let obstacle = try XCTUnwrap(AirflowObstacle(cabinet))
         XCTAssertFalse(streamline.points.contains { obstacle.contains($0.simd) })
         XCTAssertTrue(streamline.points.contains { abs($0.x + 0.3) < 0.01 }, "the pathway meets the cabinet's face")
-        XCTAssertEqual(streamline.termination, .reachedSink)
+        XCTAssertNotEqual(streamline.termination, .reachedSink)
     }
 
     // MARK: Sinks (spec §63)
-
-    func testStreamlineFromSupplyTwoMetersFromReturnReachesIt() throws {
-        let vents = [
-            try AirflowTestRooms.vent(.supply, at: SIMD3(-1, 2.5, 0), pattern: .linear, direction: SIMD3(1, 0, 0)),
-            try AirflowTestRooms.vent(.returnAir, at: SIMD3(1, 2.5, 0), surfaceNormal: SIMD3(-1, 0, 0)),
-        ]
-        let result = streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: vents)
-
-        XCTAssertEqual(result.count, 1)
-        let streamline = try XCTUnwrap(result.first)
-        XCTAssertEqual(streamline.termination, .reachedSink)
-        XCTAssertEqual(streamline.sourceHVACID, vents[0].id)
-        let last = try XCTUnwrap(streamline.points.last)
-        XCTAssertLessThanOrEqual(simd_distance(last.simd, vents[1].transform.position), AirflowConstants.sinkClampDistanceMeters)
-        assertWellFormed(result)
-    }
 
     // MARK: Supplies only and bounds
 
@@ -104,7 +87,7 @@ final class StreamlineGeneratorTests: XCTestCase {
         let result = streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: vents)
 
         XCTAssertEqual(result.count, 6)
-        let allowed: Set<StreamlineTermination> = [.maximumLength, .hitWall, .stagnated]
+        let allowed: Set<StreamlineTermination> = [.maximumLength, .hitWall, .stagnated, .throwSpent]
         for streamline in result {
             XCTAssertTrue(allowed.contains(streamline.termination), "\(streamline.termination)")
             for point in streamline.points {
