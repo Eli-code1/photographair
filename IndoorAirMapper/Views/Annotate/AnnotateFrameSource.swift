@@ -34,6 +34,13 @@ protocol AnnotateFrameSource: AnyObject {
 struct AnnotateFrameCapture {
     let pixelBuffer: CVPixelBuffer
     let pose: simd_float4x4?
+    /// The pose with the intrinsics of the same frame, nil while the pose is nil. Task 47 puts a
+    /// corner whose raycast missed on the camera ray through it.
+    var camera: CapturedCamera? {
+        pose.map { CapturedCamera(cameraToWorld: $0, intrinsics: intrinsics, imageResolution: imageResolution) }
+    }
+    let intrinsics: simd_float3x3
+    let imageResolution: SIMD2<Float>
 }
 
 extension AnnotateFrameSource {
@@ -76,7 +83,10 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     func captureFrame(for roomID: UUID) -> AnnotateFrameCapture? {
         guard let frame = sessionManager.currentFrameWhileRunning else { return nil }
-        return AnnotateFrameCapture(pixelBuffer: frame.capturedImage, pose: verifiedCameraTransform(for: roomID))
+        return AnnotateFrameCapture(
+            pixelBuffer: frame.capturedImage, pose: verifiedCameraTransform(for: roomID), intrinsics: frame.camera.intrinsics,
+            imageResolution: SIMD2(Float(frame.camera.imageResolution.width), Float(frame.camera.imageResolution.height))
+        )
     }
 
     func holdsRoom(_ roomID: UUID) -> Bool {

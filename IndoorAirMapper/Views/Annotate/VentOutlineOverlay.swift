@@ -1,7 +1,7 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// The outline found around the tap, drawn on the camera picture: four lines, a handle at each
+/// The outline found around the tap, or offered when none was found (task 47), drawn on the camera picture: four lines, a handle at each
 /// corner, and the size to the centimeter. A handle can be dragged; the size follows. Only the
 /// handles and the two buttons take touches.
 struct VentOutlineOverlay: View {
@@ -62,8 +62,11 @@ struct VentOutlineButtons: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(VentOutlineTexts.dragHint)
+            // Task 47: an outline the app offered says plainly that the edges were not found.
+            Text(model.reviewedOutlineOrigin == .offered ? VentOutlineTexts.offeredMessage : VentOutlineTexts.dragHint)
                 .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("annotate.outline.hint")
             HStack(spacing: 12) {
                 Button(VentOutlineTexts.setSizeMyselfTitle) { model.declineOutline() }
                     .buttonStyle(.bordered)

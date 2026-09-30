@@ -56,8 +56,10 @@ final class AnnotateModel {
         var trackingQuality: TrackingQuality
         /// Set only by the three-corner step. Its pose then replaces `placement.transform`.
         private(set) var rectangle: VentRectangle?
-        /// The outline found around the tap and taken with "Looks right": measured by the app.
+        /// The outline taken with "Looks right": measured by the app when it was found, set by
+        /// the user when the app offered it (task 47).
         private(set) var outline: VentOutline?
+        private(set) var outlineOrigin: VentOutlineOrigin = .found
         /// A size picked from the common sizes or set with the sliders: set by the user.
         var enteredSize: VentSizeForm
         /// The outline could not be found, so the form says so above the sizes.
@@ -81,8 +83,9 @@ final class AnnotateModel {
         var savedTransform: SpatialTransform { rectangle?.transform ?? outline?.transform ?? placement.transform }
 
         /// The outline turns the vent to its edges like the corner rectangle does.
-        mutating func setOutline(_ outline: VentOutline?) {
+        mutating func setOutline(_ outline: VentOutline?, origin: VentOutlineOrigin = .found) {
             self.outline = outline
+            outlineOrigin = origin
             if outline != nil {
                 rectangle = nil
                 usesSeen = false
@@ -92,7 +95,7 @@ final class AnnotateModel {
 
         /// Width, height, and where they came from, for the one save.
         var sizeToSave: (width: Double?, height: Double?, source: VentSizeSource?) {
-            if let outline { return (outline.widthMeters, outline.heightMeters, .measuredByApp) }
+            if let outline { return (outline.widthMeters, outline.heightMeters, outlineOrigin.sizeSource) }
             if let rectangle { return (rectangle.widthMeters, rectangle.heightMeters, .measuredByApp) }
             guard enteredSize.isKnown else { return (nil, nil, nil) }
             return (
@@ -222,9 +225,10 @@ final class AnnotateModel {
     @ObservationIgnored let frameSource: any AnnotateFrameSource
     /// One-tap size (task 37): the outline being shown, and the camera it is drawn with.
     var reviewedOutline: VentOutline?
-    /// True while the outline shown is the one of the candidate the app saw there (task 36), as
-    /// it was measured. A dragged corner makes it the user's outline.
-    @ObservationIgnored var reviewedOutlineIsSeen = false
+    /// Where the outline shown came from. The one of the candidate the app saw there (task 36)
+    /// is `.seen` as it was measured, and a dragged corner makes it the user's found outline. An
+    /// outline the app offered (task 47) stays offered however its corners are pulled.
+    var reviewedOutlineOrigin: VentOutlineOrigin = .found
     @ObservationIgnored var outlineTap: SIMD3<Float>?
     @ObservationIgnored var outlineSearch: Task<Void, Never>?
     /// Frames the last search looked at, for the device self test.

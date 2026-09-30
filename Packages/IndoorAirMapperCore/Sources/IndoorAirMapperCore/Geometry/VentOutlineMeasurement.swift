@@ -9,8 +9,21 @@ public enum VentOutlineConstants {
     public static let maximumPlaneDeviationMeters: Float = 0.02
     /// The tapped point may lie this far outside the outline (the tap and the edges are both measured).
     public static let tapToleranceMeters: Float = 0.01
-    /// How long the one-tap search looks for the outline before the form opens with the sliders.
-    public static let searchSeconds: TimeInterval = 2
+    /// How long the one-tap search looks for the outline. Task 47: 3 s, was 2. It still ends as
+    /// soon as one outline was seen in 3 frames.
+    public static let searchSeconds: TimeInterval = 3
+    /// Task 47: Vision's smallest rectangle for the one-tap search, a share of the picture. A vent
+    /// of 0.3 m in a ceiling of 2.7 m seen by a standing person takes about a tenth or less, so
+    /// the 0.1 of before could refuse it.
+    public static let searchMinimumSize: Float = 0.03
+    /// Of all rectangles Vision reports, these many nearest to the middle are measured.
+    public static let searchMaximumRectangles = 8
+    /// How many Vision may report before the nearest are chosen. Vision keeps its own best when
+    /// it has more, so this is larger than what is measured.
+    public static let searchVisionObservations = 32
+    /// Task 47: one slot of a slot diffuser is about 1.2 by 0.03 m, a ratio of 0.025, below the
+    /// 0.1 of the detection during the scan. Only the one-tap search looks this thin.
+    public static let searchMinimumAspectRatio: Float = 0.02
 }
 
 public enum VentOutlineRejection: Error, Equatable, Sendable {
@@ -83,10 +96,14 @@ public enum VentOutlineMeasurement {
     /// one line in one plane are joined the way the detection joins them (`HVACPartUnion`), so a
     /// long register seen as groups of slats gets its whole outline. The joined outlines that
     /// look like a vent around the tap, biggest first.
+    /// Task 47: then the long ones that lie side by side are joined (`HVACSlotUnion`), so the two
+    /// or three slots of a slot diffuser are one outline around all of them.
     public static func measureJoined(cornerSets: [[SIMD3<Float>]], tap: SIMD3<Float>, cameraPosition: SIMD3<Float>) -> [VentOutline] {
         let parts = cornerSets.compactMap { part(of: $0, cameraPosition: cameraPosition) }
-        let outlines = HVACPartUnion.groups(parts).compactMap { group -> VentOutline? in
-            let union = HVACPartUnion.union(of: group.map { parts[$0] })
+        // In a row first, so a slot seen in pieces is one slot before it is set beside another.
+        let rows = HVACPartUnion.groups(parts).map { HVACPartUnion.union(of: $0.map { parts[$0] }) }
+        let joined = HVACSlotUnion.groups(rows).map { HVACSlotUnion.union(of: $0.map { rows[$0] }) }
+        let outlines = joined.compactMap { union -> VentOutline? in
             let normal = simd_normalize(union.normal)
             let x = simd_normalize(union.longAxis)
             let y = simd_cross(normal, x)
@@ -146,6 +163,10 @@ public enum VentOutlineMeasurement {
 public enum VentOutlineTexts {
     public static let findingHint = "Looking for the edges of the vent. Hold the iPad still."
     public static let notFoundMessage = "The app could not find the edges. Pick a size or set it with the sliders."
+    /// Task 47: over an outline the app offers when it found none.
+    public static let offeredMessage = "The app could not find the edges. Pull the corners to the edges of the vent."
+    /// In the form, for the size of an offered outline taken with "Looks right".
+    public static let setByYouNote = "Set by you from the outline."
     public static let looksRightTitle = "Looks right"
     public static let setSizeMyselfTitle = "Set size myself"
     public static let measureByCornersTitle = "Measure by corners"

@@ -29,16 +29,20 @@ enum AnnotateFormHarness {
 final class HarnessOutlineFinder: VentOutlineFinding {
     /// Off: "not found" at once, so the vent form opens with the sizes (as most tests expect).
     var findsOutline = false
+    /// Task 47: on, the app's own offered outline follows "not found" (the real `VentOutlineOffer`).
+    var offersOutlineWhenNotFound = false
     weak var model: AnnotateModel?
 
     /// NOT a measurement: a 40 by 20 cm outline around the tap on the ceiling, seen from a camera
     /// 1.5 m below it and a little to the side, so the real overlay, drag, and size code runs.
+    /// The same camera is set for an outline the app offers.
     func findOutline(around tap: RaycastHit, deadline: Date) async -> VentOutlineFindingResult? {
-        guard findsOutline, let normal = tap.normal else { return nil }
+        guard findsOutline || offersOutlineWhenNotFound, let normal = tap.normal else { return nil }
         let bounds = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds }.first ?? CGRect(x: 0, y: 0, width: 820, height: 1180)
         let eye = tap.position + normal * 1.5 + SIMD3<Float>(0, 0, 0.4)
         let camera = ViewCamera.looking(from: eye, at: tap.position, verticalFOVRadians: 60 * .pi / 180, viewportSize: SIMD2(Float(bounds.width), Float(bounds.height)))
         model?.viewCamera = camera
+        guard findsOutline else { return nil }
         let x = SIMD3<Float>(1, 0, 0), y = SIMD3<Float>(0, 0, 1)
         let c = tap.position
         let corners = [c - x * 0.2 - y * 0.1, c + x * 0.2 - y * 0.1, c + x * 0.2 + y * 0.1, c - x * 0.2 + y * 0.1]
@@ -289,6 +293,7 @@ private struct HarnessFrameControls: View {
             button("harness.frameGaveUp", "Gave Up") { frameSource.state = .gaveUp }
             button("harness.losesFrameOnNextHit", "Lose Next") { raycaster?.losesFrameOnNextHit = true }
             button("harness.outlineFound", "Outline On") { outlineFinder.findsOutline = true }
+            button("harness.outlineOffered", "Offer On") { outlineFinder.offersOutlineWhenNotFound = true }
             // A camera low in the room looking up at two of the seeded ceiling candidates.
             button("harness.closeScreen", "Close Screen") { events.isScreenOpen = false }
             button("harness.highlights", "Highlights") {

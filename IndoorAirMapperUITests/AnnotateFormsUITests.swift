@@ -658,6 +658,58 @@ final class AnnotateFormsUITests: XCTestCase {
         saveT37Screenshot("outline-not-found")
     }
 
+    /// Task 47: nothing found, so the app offers an outline on the ceiling to pull into shape. A
+    /// corner is dragged, and "Looks right" stores the size as set by the user, not as measured.
+    func testNothingFoundOffersAnOutlineAndLooksRightStoresAUserSize() {
+        element("harness.outlineOffered").tap()
+        element("harness.hvacForm").tap()
+        let size = element("annotate.outline.size")
+        XCTAssertTrue(size.waitForExistence(timeout: 8), "no outline offered")
+        XCTAssertEqual(size.label, "30 × 30 cm", "a ceiling outline of the common size")
+        XCTAssertEqual(element("annotate.outline.hint").label, "The app could not find the edges. Pull the corners to the edges of the vent.")
+        XCTAssertTrue(element("annotate.outline.looksRight").exists)
+        XCTAssertTrue(element("annotate.outline.setSizeMyself").exists)
+        saveT47Screenshot("outline-offered")
+
+        let corner = element("annotate.outline.corner1")
+        let start = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 0)))
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != '30 × 30 cm'"), object: size)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "the size did not follow the corner")
+        let dragged = size.label
+        XCTAssertEqual(element("annotate.outline.hint").label, "The app could not find the edges. Pull the corners to the edges of the vent.")
+        saveT47Screenshot("outline-offered-dragged")
+
+        element("annotate.outline.looksRight").tap()
+        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        scrollTo("annotate.hvac.measuredSize")
+        XCTAssertTrue(element("annotate.hvac.measuredSize").label.contains(dragged))
+        XCTAssertTrue(element("annotate.hvac.sizeSetByYou").exists)
+        XCTAssertFalse(element("annotate.hvac.sizeMeasured").exists, "an offered outline is not measured by the app")
+        saveT47Screenshot("outline-offered-form")
+        let before = count("hvac")
+        element("annotate.hvac.save").tap()
+        waitForSheetGone("annotate.hvac.save")
+        XCTAssertEqual(count("hvac"), before + 1)
+        XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":userEntered") ?? false, readout()["lastHVACSize"] ?? "")
+    }
+
+    /// Task 47: "Set size myself" on an offered outline opens the form, which still says the edges were not found.
+    func testSetSizeMyselfOnAnOfferedOutlineSaysTheEdgesWereNotFound() {
+        element("harness.outlineOffered").tap()
+        element("harness.hvacForm").tap()
+        XCTAssertTrue(element("annotate.outline.setSizeMyself").waitForExistence(timeout: 8))
+        element("annotate.outline.setSizeMyself").tap()
+        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        scrollTo("annotate.hvac.outlineNotFound")
+        XCTAssertTrue(element("annotate.hvac.outlineNotFound").exists)
+    }
+
+    private func saveT47Screenshot(_ name: String) {
+        guard let directory = ProcessInfo.processInfo.environment["T47_SCREENSHOT_DIR"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
+    }
+
     /// The owner's idea: outlines of what the app saw, a tap marks one and opens the confirm sheet
     /// with its size.
     func testHighlightedOutlinesATapMarksOneAndOpensTheConfirmSheet() {
