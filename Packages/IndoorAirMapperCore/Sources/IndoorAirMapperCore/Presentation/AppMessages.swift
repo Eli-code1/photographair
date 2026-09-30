@@ -42,7 +42,7 @@ public enum AppMessagePlace: String, Sendable, CaseIterable {
 /// without a kind does not compile.
 public enum AppMessage: String, Sendable, CaseIterable {
     case capturePlaceLost, captureGettingReady, captureMoveSlowly, captureMoreDetail, captureHardlySeen
-    case captureFinishHint, captureFinishQuestion
+    case captureFinishHint, captureFinishQuestion, captureLookUp
 
     case scanChoiceNotSaved, scanResultMissing, scanSeriousFinding, scanNotChecked, scanSmallFinding
     case scanPositionNotConfirmed, scanCheckingPosition, scanPlacingIsOver, scanNothingFound, scanModelFileNotCreated
@@ -89,6 +89,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .statusLowStorage:
             return .shouldKnow
         case .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
+             .captureLookUp,
              .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated, .scanMarkedVents,
              .roomSessionActive, .roomSessionEnded, .roomTwoSamplersOneID,
              .annotateFindingThePlace, .annotatePlacingOpensAfterTheScan,
@@ -106,7 +107,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     public var place: AppMessagePlace {
         switch self {
         case .capturePlaceLost, .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen,
-             .captureFinishHint, .captureFinishQuestion:
+             .captureFinishHint, .captureFinishQuestion, .captureLookUp:
             return .captureScreen
         case .scanChoiceNotSaved, .scanResultMissing, .scanSeriousFinding, .scanNotChecked, .scanSmallFinding,
              .scanPositionNotConfirmed, .scanCheckingPosition, .scanPlacingIsOver, .scanNothingFound, .scanModelFileNotCreated,
@@ -149,6 +150,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .captureFinishHint:
             return [[ScanCaptureProblem.tooShort(secondsLeft: 8)], [.floorMissing], [.wallsMissing], [.positionLost]]
                 .compactMap { ScanCaptureAdvice.finishHint(for: $0) }
+        case .captureLookUp: return [ScanLookUpReminder.text]
         case .captureFinishQuestion:
             return [[ScanCaptureProblem.floorMissing], [.wallsMissing], [.secondWallDirectionMissing], [.wallsMissing, .floorMissing]]
                 .compactMap { ScanCaptureAdvice.finishQuestion(for: $0)?.message }

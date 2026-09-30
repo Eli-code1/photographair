@@ -103,6 +103,8 @@ final class ScanFlowModel {
     @ObservationIgnored private var captureWatch = PositionSensingWatch()
     /// What the recording was told about the warnings of the running capture.
     @ObservationIgnored private var captureRecord = ScanCaptureRecord()
+    /// Task 47: asks once to look up at the ceiling while vents are searched.
+    @ObservationIgnored private var lookUpReminder = ScanLookUpReminder(searchesForVents: false)
     @ObservationIgnored private var hasRecordedEndOfCapture = false
     /// True after "Scan Again": this flow made a scan that the user did not accept, and the
     /// session still holds its frame. See `ScanRules.releasesSessionWhenLeaving`.
@@ -267,6 +269,7 @@ final class ScanFlowModel {
         captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
         captureWatch.reset()
         captureRecord = ScanCaptureRecord()
+        lookUpReminder = ScanLookUpReminder(searchesForVents: searchesForHVAC)
         hasRecordedEndOfCapture = false
         samplesDuringCapture = []
         captureStartedAt = Date()
@@ -336,10 +339,19 @@ final class ScanFlowModel {
                     captureCoverage = coverage
                 }
             }
+            watchPitchDuringCapture()
             watchTrackingDuringCapture(at: now)
             try? await Task.sleep(for: .milliseconds(250))
         }
         return true
+    }
+
+    /// Task 47: the pitch of the camera, from the newest frame the session manager already
+    /// hands out (the same read as the tracking state), for the reminder to look up.
+    private func watchPitchDuringCapture() {
+        guard let captureStartedAt else { return }
+        let pitch = sessionManager.currentFrameWhileRunning.flatMap { ScanLookUpReminder.pitchDegrees(cameraToWorld: $0.camera.transform) }
+        lookUpReminder.observe(pitchDegrees: pitch, elapsedSeconds: Date().timeIntervalSince(captureStartedAt))
     }
 
     private func watchTrackingDuringCapture(at now: TimeInterval) {
@@ -398,9 +410,12 @@ final class ScanFlowModel {
         )
     }
 
-    /// What to tell the user during the capture, with what to do. Nil for nothing.
+    /// What to tell the user during the capture, with what to do. Nil for nothing. Task 47: the
+    /// reminder to look up at the ceiling when nothing else is to be said.
     func captureWarning(at date: Date) -> String? {
-        ScanCaptureAdvice.warning(for: captureProblems(at: date))
+        let elapsed = captureStartedAt.map { date.timeIntervalSince($0) } ?? 0
+        let shown = phase == .capturing && lookUpReminder.isShown(elapsedSeconds: elapsed)
+        return ScanCaptureAdvice.captureHint(for: captureProblems(at: date), lookUpReminderIsShown: shown)
     }
 
     /// True when what the capture screen says now must be acted on now (`AppMessage`).

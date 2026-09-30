@@ -17,6 +17,8 @@ final class AppMessagesTests: XCTestCase {
         .captureHardlySeen: .information,
         .captureFinishHint: .information,
         .captureFinishQuestion: .shouldKnow,
+        // Task 47: the reminder to look up at the ceiling once, while vents are searched.
+        .captureLookUp: .information,
         // The scan completion screen and the scan flow
         .scanChoiceNotSaved: .mustAct,
         .scanResultMissing: .mustAct,
