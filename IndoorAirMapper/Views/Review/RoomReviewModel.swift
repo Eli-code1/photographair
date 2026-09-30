@@ -49,6 +49,10 @@ enum ReviewAirflowStatus: Equatable {
     var placementForm: ReviewPlacementForm?
     /// Task 45: the ghost being dragged by a finger, from the finger's first touch to its lift.
     @ObservationIgnored var ghostDrag: PlacementDrag.Grab?
+    /// Task 45: the facing when two fingers began to turn a sampler (RoomReviewModel+Turning.swift).
+    @ObservationIgnored var handTurnStartYaw: Float?
+    /// Task 45: the turn shown on a selected sampler while two fingers turn it, saved when they lift.
+    var selectedTurnPreviewRadians: Float = 0
     /// The open "Suggest a Spot" panel. See RoomReviewModel+Suggestions.swift.
     var suggestionState: ReviewSuggestionState?
     /// Task 30: door and window states. See RoomReviewModel+Openings.swift.

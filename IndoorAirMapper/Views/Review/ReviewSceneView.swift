@@ -42,7 +42,10 @@ struct ReviewSceneView: View {
                     onTap: { point, size in handleTap(at: point, in: size) },
                     shouldBeginDrag: { point, size in model.beginGhostDrag(at: point, in: size) },
                     onDrag: { point, size in model.dragGhost(to: point, in: size) },
-                    onDragEnd: { model.endGhostDrag() }
+                    onDragEnd: { model.endGhostDrag() },
+                    shouldBeginTurn: { model.beginHandTurn() },
+                    onTurn: { rotation in model.handTurn(screenRotation: Float(rotation)) },
+                    onTurnEnd: { Task { await model.endHandTurn() } }
                 )
                 ReviewMarkerAccessibilityLayer(model: model, size: geometry.size)
             }
@@ -116,14 +119,32 @@ struct ReviewSceneView: View {
             for (id, highlight) in cache.selectionHighlights {
                 highlight.isEnabled = id == selectedSampler
             }
+            applyTurnPreview(in: holder, selected: selectedSampler)
             if let ghost = content.entities.first(where: { $0.name == ReviewPlacementGhost.name }) {
-                ReviewPlacementGhost.update(ghost, placement: model.placementSession?.placement, pole: model.placementStandPole, apparentDistance: model.apparentDistance(to:), viewportHeight: Float(model.viewportSize.height))
+                ReviewPlacementGhost.update(ghost, placement: model.placementSession?.placement, pole: model.placementStandPole, apparentDistance: model.apparentDistance(to:), viewportHeight: Float(model.viewportSize.height), cameraRotation: cameraTransform.rotation)
             }
             if let ghosts = content.entities.first(where: { $0.name == ReviewSuggestionGhosts.name }) {
                 ReviewSuggestionGhosts.update(ghosts, model: model)
             }
         }
         .background(Color(white: 0.93))
+    }
+
+    /// Task 45: a selected sampler turns on screen with the fingers, "Front" arrow and all, before
+    /// the turn is saved. The marker's own transform comes back when the turn ends or the scene
+    /// is rebuilt with the saved one.
+    private func applyTurnPreview(in holder: Entity, selected: UUID?) {
+        let radians = model.selectedTurnPreviewRadians
+        if let (id, original) = cache.turnPreview, id != selected || radians == 0 {
+            holder.findEntity(named: id.uuidString)?.transform = original
+            cache.turnPreview = nil
+        }
+        guard radians != 0, let selected, let marker = holder.findEntity(named: selected.uuidString) else { return }
+        if cache.turnPreview == nil { cache.turnPreview = (selected, marker.transform) }
+        guard let original = cache.turnPreview?.1 else { return }
+        var turned = original
+        turned.rotation = simd_quatf(angle: radians, axis: SIMD3<Float>(0, 1, 0)) * original.rotation
+        marker.transform = turned
     }
 
     /// See-through for the entity and everything under it; set only when it changes.
@@ -275,6 +296,8 @@ struct ReviewSceneView: View {
     var labelPositions: [ObjectIdentifier: SIMD3<Float>] = [:]
     /// A sampler model's selection ring and dot, by sampler ID.
     var selectionHighlights: [UUID: Entity] = [:]
+    /// The selected sampler turned by two fingers, with the transform it has in the scene.
+    var turnPreview: (UUID, Transform)?
 
     /// The review orients labels itself, so the factory's billboard is removed here.
     func collect(from root: Entity) {
@@ -283,6 +306,7 @@ struct ReviewSceneView: View {
         frontWords = []
         labelPositions = [:]
         selectionHighlights = [:]
+        turnPreview = nil
         var stack = [root]
         while let entity = stack.popLast() {
             if entity.name == AnnotationMarkerFactory.screenScaledName { scaledGroups.append(entity) }

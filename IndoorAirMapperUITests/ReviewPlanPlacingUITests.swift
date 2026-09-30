@@ -155,4 +155,27 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         sleep(1)
         XCTAssertNotEqual(scene.value as? String, cameraBefore)
     }
+
+    // MARK: 4: turning
+
+    func testASamplerIsTurnedWithTheDial() {
+        let app = openDemoReview()
+        addSampler("Apollo", in: app)
+        app.buttons["Floor"].tap()
+        probe("floor", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let dial = element("review.place.dial", in: app)
+        XCTAssertTrue(dial.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.turn.left", in: app).exists, "the buttons of 15 degrees stay")
+
+        let middle = dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.1, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
+        XCTAssertEqual(dial.value as? String, "Front toward the right of the screen")
+        capture("t45-dial-right-portrait")
+        middle.press(forDuration: 0.1, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
+        XCTAssertEqual(dial.value as? String, "Front toward the top of the screen")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        capture("t45-dial-top-landscape")
+    }
 }

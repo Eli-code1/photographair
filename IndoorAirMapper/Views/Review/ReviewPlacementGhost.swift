@@ -16,7 +16,9 @@ enum ReviewPlacementGhost {
     private static let surfaceMarkName = "placementGhostSurfaceMark"
     private static let bodyName = "placementGhostBody"
     private static let poleName = "placementGhostPole"
-    private static let color = UIColor(red: 0.10, green: 0.55, blue: 0.95, alpha: 1)
+    /// Task 45: the "Front" arrow on the surface under a sampler ghost, turning with it.
+    fileprivate static let facingRigName = "placementGhostFacing"
+    fileprivate static let color = UIColor(red: 0.10, green: 0.55, blue: 0.95, alpha: 1)
 
     static func make() -> Entity {
         let root = Entity()
@@ -48,7 +50,7 @@ enum ReviewPlacementGhost {
     }
 
     /// Placed exactly at the placement's position; only the head is scaled, as for saved markers.
-    static func update(_ ghost: Entity, placement: RoomModelPlacement?, pole: SamplerStandPole?, apparentDistance: (SIMD3<Float>) -> Float, viewportHeight: Float) {
+    static func update(_ ghost: Entity, placement: RoomModelPlacement?, pole: SamplerStandPole?, apparentDistance: (SIMD3<Float>) -> Float, viewportHeight: Float, cameraRotation: simd_quatf) {
         guard let placement, placement.position.x.isFinite, placement.position.y.isFinite, placement.position.z.isFinite else {
             ghost.isEnabled = false
             return
@@ -62,6 +64,7 @@ enum ReviewPlacementGhost {
             head.children.first { $0.name == surfaceMarkName }?.isEnabled = placement.mounting == nil
         }
         updateBody(of: ghost, placement: placement)
+        updateFacingArrow(of: ghost, placement: placement, cameraRotation: cameraRotation)
         if let poleEntity = ghost.children.first(where: { $0.name == poleName }) {
             ReviewStandPole.update(poleEntity, pole: pole, relativeTo: placement.position)
         }
@@ -91,6 +94,33 @@ enum ReviewPlacementGhost {
         let rotation = (try? placement.transform()).map { simd_quatf($0.simdMatrix) } ?? simd_quatf(angle: 0, axis: SIMD3<Float>(0, 1, 0))
         body.orientation = rotation
         body.position = rotation.act(offset)
+    }
+}
+
+extension ReviewPlacementGhost {
+    /// Lies on the surface below (the floor under a stand), pointing the way the front faces.
+    /// Rebuilt only when the sampler type changes its footprint.
+    fileprivate static func updateFacingArrow(of ghost: Entity, placement: RoomModelPlacement, cameraRotation: simd_quatf) {
+        let existing = ghost.children.first { $0.name.hasPrefix(facingRigName) }
+        guard placement.mounting == .standing, let facing = placement.facing, let size = SamplerMount.body(forSamplerType: placement.samplerType).size else {
+            existing?.removeFromParent()
+            return
+        }
+        let wantedName = "\(facingRigName).\(placement.samplerType ?? "")"
+        let rig: Entity
+        if let existing, existing.name == wantedName {
+            rig = existing
+        } else {
+            existing?.removeFromParent()
+            rig = Entity()
+            rig.name = wantedName
+            let footprint = max(size.x, size.z)
+            rig.addChild(SamplerFacingArrow.make(start: footprint * 0.75 + 0.05, surfaceY: 0, style: .filled(color)))
+            ghost.addChild(rig)
+        }
+        rig.position = SIMD3<Float>(0, placement.hit.position.y - placement.position.y, 0)
+        rig.orientation = simd_quatf(angle: atan2(facing.x, facing.z), axis: SIMD3<Float>(0, 1, 0))
+        SamplerFacingArrow.orientWords(in: rig, cameraRotation: cameraRotation)
     }
 }
 

@@ -144,6 +144,12 @@ public struct RoomModelPlacement: Equatable, Sendable {
         yawRadians += direction == .left ? Self.turnStepRadians : -Self.turnStepRadians
     }
 
+    /// For the two-finger turn and the dial (task 45). An unusable angle is ignored.
+    public mutating func setYaw(_ radians: Float) {
+        guard case .sampler = kind, radians.isFinite else { return }
+        yawRadians = radians
+    }
+
     /// Faces `direction` flattened onto the floor; a vertical or unusable direction is ignored.
     public mutating func setFacing(_ direction: SIMD3<Float>) {
         guard let flat = Self.horizontal(direction) else { return }
