@@ -184,9 +184,15 @@ added to the view for it is taken back when the screen closes.
 Raycasts, placing, the position check, the vent outline search and the photos read the
 session and its frames, never the picture, so they work the same with either picture.
 
-`OwnCameraPicture.wayOfTheApp` says which way the app uses. It stays nil (no own picture, the
-line is recorded only) until the device self test `ownPicture` has shown on the iPad which way
-gives a picture in the black state. Debug builds take a way from `-ownPictureWay`.
+The app's picture is the pixel buffer of the newest frame as the contents of a layer under
+the view, turned and cut by `displayTransform(for:viewportSize:)`, and the view gets a clear
+background. RealityKit still draws what is in the scene over it. Measured with the device self
+test `ownPicture` on the owner's iPad Pro 12.9 on 2026-09-30, in the black state that a capture
+kept alive makes on a later scan of a launch: the picture was in its place (agreement 0.661,
+a sampler placed at the cross drawn 2.1 pt from it), and a white box in the scene read 0.724.
+Not taken: the image on a plane in the scene (not in its place) and a new camera view (black
+too). The black after the iPad has slept was not made in a test; the way is the same.
+Debug builds can switch the own picture off with `-ownPictureWay none`.
 
 ## How long the session of a room lives
 

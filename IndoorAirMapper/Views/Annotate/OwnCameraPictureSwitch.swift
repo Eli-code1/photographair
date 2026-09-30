@@ -12,6 +12,9 @@ final class OwnCameraPictureSwitch {
     private(set) var drawer: (any OwnCameraPictureDrawing)?
     /// Frames drawn since the last reading, for the recording.
     private var drawnFrames = 0
+    /// The timestamp of the frame drawn last. The self test compares it with the newest frame,
+    /// so a picture that is not renewed shows even on an iPad that stands still.
+    private(set) var lastDrawnFrameTime: TimeInterval?
 
     var isDrawing: Bool {
         drawer != nil
@@ -38,8 +41,6 @@ final class OwnCameraPictureSwitch {
             drawer = nil
         case .own(.layerUnderView):
             drawer = CameraPictureUnderView(arView: arView, under: container.pictureView)
-        case .own(.sceneBackground):
-            drawer = CameraPictureBehindScene(arView: arView)
         }
         source = newSource
         return true
@@ -49,11 +50,13 @@ final class OwnCameraPictureSwitch {
         guard let drawer else { return }
         drawer.draw(frame, orientation: orientation, viewSize: viewSize)
         drawnFrames += 1
+        lastDrawnFrameTime = frame.timestamp
     }
 
     func remove() {
         drawer?.remove()
         drawer = nil
         source = .realityKit
+        lastDrawnFrameTime = nil
     }
 }
