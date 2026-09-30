@@ -166,6 +166,28 @@ and the real floor agree with the saved room model (rule 11).
    after the scan is never used for this. After 3 failed attempts placing in AR is over for
    the room (`hasGivenUpOnFrame`), until it is scanned again.
 
+## When the camera picture is black
+
+Found on the owner's iPad Pro 12.9 (iPadOS 26.4.2) on 2026-09-29: on every scan after the
+iPad had slept between two rooms, the camera view of the annotation screen was black (a
+brightness of 0.000 in every tick) while the session delivered frames 0.05 s old with
+tracking normal, until the app was started again. The cause is not known.
+
+The screen notices it by itself: when the first 3 ticks of a camera view read under 0.02
+while the camera delivers fresh frames (`CameraPictureWatch` in the package), the recording
+gets one line "CAMERA VIEW BLACK" with what the app went through before (`AppLifeRecord`),
+and the screen can draw the camera image of the session's frames itself
+(`OwnCameraPicture`, `OwnCameraPictureSwitch`). The switch is silent. The kept view of the
+room remembers that it was black, so the next opening draws its own picture at once. What is
+added to the view for it is taken back when the screen closes.
+
+Raycasts, placing, the position check, the vent outline search and the photos read the
+session and its frames, never the picture, so they work the same with either picture.
+
+`OwnCameraPicture.wayOfTheApp` says which way the app uses. It stays nil (no own picture, the
+line is recorded only) until the device self test `ownPicture` has shown on the iPad which way
+gives a picture in the black state. Debug builds take a way from `-ownPictureWay`.
+
 ## How long the session of a room lives
 
 Measured on the device: once the camera was switched off, ARKit did not find its place in the

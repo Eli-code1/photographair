@@ -110,6 +110,14 @@ final class ARSessionManager {
     @ObservationIgnored private var heldCameraView: ARView?
     /// How many camera views were made since the app launched, for the recording.
     @ObservationIgnored private(set) var cameraViewsMade = 0
+    /// True once the picture of the kept camera view was found black (`CameraPictureWatch`).
+    /// The next opening of the annotation screen shows the app's own picture at once.
+    @ObservationIgnored private var heldCameraViewIsBlack = false
+    /// How the annotation screen draws the camera picture when RealityKit's is black, nil for
+    /// not at all (`OwnCameraPicture`). Debug builds take it from the launch arguments.
+    @ObservationIgnored var ownPictureWay: OwnCameraPicture.Way? = ARSessionManager.ownPictureWayAtLaunch
+    /// Debug builds only: the app's own picture from the start (`-ownPictureAlways`).
+    @ObservationIgnored var drawsOwnPictureAlways = false
 
     // World frame monitoring. The decisions are made by `WorldFrameStateMachine` in the package.
     @ObservationIgnored private var frameMachine = WorldFrameStateMachine()
@@ -133,6 +141,9 @@ final class ARSessionManager {
     init() {
         session = ARSession()
         lifeRecorder = AppLifeRecorder(session: session)
+        #if DEBUG
+        drawsOwnPictureAlways = ProcessInfo.processInfo.arguments.contains(OwnCameraPicture.alwaysArgument)
+        #endif
         observeAppLifecycle()
     }
 
@@ -492,7 +503,28 @@ final class ARSessionManager {
         view.environment.sceneUnderstanding.options = []
         cameraViewsMade += 1
         heldCameraView = action == .makeAndKeep ? view : nil
+        heldCameraViewIsBlack = false
         return view
+    }
+
+    private static var ownPictureWayAtLaunch: OwnCameraPicture.Way? {
+        #if DEBUG
+        OwnCameraPicture.way(arguments: ProcessInfo.processInfo.arguments)
+        #else
+        OwnCameraPicture.wayOfTheApp
+        #endif
+    }
+
+    /// True when `view` is the kept view of the room and its picture was found black before.
+    func cameraViewIsKnownBlack(_ view: ARView) -> Bool {
+        keepsCameraView(view) && heldCameraViewIsBlack
+    }
+
+    /// The picture of `view` was found black while the session delivered frames.
+    func cameraViewWasFoundBlack(_ view: ARView) {
+        if keepsCameraView(view) {
+            heldCameraViewIsBlack = true
+        }
     }
 
     /// The annotation screen closed. The view stays with the room.
@@ -511,6 +543,7 @@ final class ARSessionManager {
         let action = RoomCameraView.action(at: moment, holdsView: heldCameraView != nil, sessionHoldsARoom: activeRoomID != nil)
         guard action == .release else { return }
         heldCameraView = nil
+        heldCameraViewIsBlack = false
         if let line = RoomCameraView.line(for: action, captureViewIsAlive: heldCapture != nil) {
             AppLog.record("ar", line)
         }
