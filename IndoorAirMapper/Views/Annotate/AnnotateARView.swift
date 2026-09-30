@@ -22,32 +22,37 @@ struct AnnotateARView: UIViewRepresentable {
         Coordinator(model: model)
     }
 
-    func makeUIView(context: Context) -> ARView {
+    func makeUIView(context: Context) -> CameraPictureContainer {
         // The view belongs to the room, not to this screen: the session manager makes it once
         // and keeps it, because the session stops when its last camera view is released.
-        // Everything that is added to it here is removed in `detach()`.
+        // Everything that is added to it here is removed in `detach()`. The container is of
+        // this screen: under the view it has the place for the app's own picture.
         let arView = model.sessionManager.cameraViewForAnnotation()
-        context.coordinator.attach(to: arView)
+        let container = CameraPictureContainer(arView: arView)
+        context.coordinator.attach(to: arView, in: container)
         AppLog.record("annotate", "camera view made \(model.sessionManager.sessionDescription)")
-        return arView
+        return container
     }
 
-    func updateUIView(_ arView: ARView, context: Context) {
+    func updateUIView(_ container: CameraPictureContainer, context: Context) {
         context.coordinator.model = model
         context.coordinator.setMarkersShown(showsMarkers)
         context.coordinator.syncMarkers()
     }
 
-    static func dismantleUIView(_ arView: ARView, coordinator: Coordinator) {
+    static func dismantleUIView(_ container: CameraPictureContainer, coordinator: Coordinator) {
         AppLog.record("annotate", "camera view removed \(coordinator.model.sessionManager.sessionDescription)")
         coordinator.detach()
-        coordinator.model.sessionManager.cameraViewWasClosed(arView)
+        coordinator.model.sessionManager.cameraViewWasClosed(container.arView)
     }
 
     @MainActor
     final class Coordinator: NSObject {
         var model: AnnotateModel
         private weak var arView: ARView?
+        private weak var container: CameraPictureContainer?
+        /// Draws the camera picture itself when RealityKit's is black.
+        let pictureSwitch = OwnCameraPictureSwitch()
         /// World-anchored at the identity, so a marker's transform is its stored world transform.
         private let markerAnchor = AnchorEntity(world: matrix_identity_float4x4)
         /// Points and lines of a placement that is not saved yet.
@@ -59,11 +64,28 @@ struct AnnotateARView: UIViewRepresentable {
         /// Watches whether the view really shows the camera, for the flight recorder.
         private var livenessTask: Task<Void, Never>?
         private var renderedUpdates = 0
+        /// Whether the picture of the view is black (`CameraPictureWatch` in the package).
+        private var pictureWatch = CameraPictureWatch()
         private var tapRecognizer: UITapGestureRecognizer?
         private lazy var handTurn = AnnotateHandTurn(model: model)
         #if DEBUG
         /// For the device self test: how bright the picture was when it was last read.
         static var debugLastBrightness: Double?
+        /// For the device self test: what the user saw at that reading while the app drew its
+        /// own picture (a snapshot of the window region), nil while RealityKit's is shown.
+        static var debugLastSeenBrightness: Double?
+        /// For the device self test: the camera view on screen.
+        static weak var debugCurrent: Coordinator?
+        var debugArView: ARView? { arView }
+        var debugContainer: CameraPictureContainer? { container }
+        var debugPictureVerdict: CameraPictureWatch.Verdict { pictureWatch.verdict }
+        /// For the self test `ownPicture`: shows `source` now, whatever the watch says.
+        func debugShow(_ source: OwnCameraPicture.Source) {
+            guard let arView, let container else { return }
+            if pictureSwitch.show(source, arView: arView, container: container) {
+                AppLog.record("annotate", "camera picture \(pictureSwitch.recordName), asked by the self test")
+            }
+        }
         #endif
 
         /// What the preview shows. Compared, so it is rebuilt only when it changes.
@@ -75,8 +97,12 @@ struct AnnotateARView: UIViewRepresentable {
             self.model = model
         }
 
-        func attach(to arView: ARView) {
+        func attach(to arView: ARView, in container: CameraPictureContainer) {
             self.arView = arView
+            self.container = container
+            #if DEBUG
+            Self.debugCurrent = self
+            #endif
             markerAnchor.addChild(previewRoot)
             arView.scene.addAnchor(markerAnchor)
             let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
@@ -98,7 +124,22 @@ struct AnnotateARView: UIViewRepresentable {
                 }
             }
             syncMarkers()
+            // A view that was black at an earlier opening is black again: its picture is drawn
+            // by the app from the start.
+            pictureWatch = CameraPictureWatch(knownBlack: model.sessionManager.cameraViewIsKnownBlack(arView))
+            showPictureTheWatchAsksFor()
             startLivenessRecording()
+        }
+
+        private func showPictureTheWatchAsksFor() {
+            guard let arView, let container else { return }
+            let manager = model.sessionManager
+            let source = OwnCameraPicture.source(
+                verdict: pictureWatch.verdict, way: manager.ownPictureWay, always: manager.drawsOwnPictureAlways
+            )
+            if pictureSwitch.show(source, arView: arView, container: container) {
+                AppLog.record("annotate", "camera picture \(pictureSwitch.recordName) verdict=\(pictureWatch.verdict.rawValue) \(manager.sessionDescription)")
+            }
         }
 
         /// Records once a second for the first seconds, then every ten seconds: how many times
@@ -113,43 +154,47 @@ struct AnnotateARView: UIViewRepresentable {
                     tick += 1
                     let updates = self.renderedUpdates
                     self.renderedUpdates = 0
-                    let brightness = await Self.brightness(of: arView)
+                    let brightness = CameraPictureReading.mean(await CameraPictureReading.snapshotGrid(of: arView))
                     #if DEBUG
                     Self.debugLastBrightness = brightness
                     #endif
                     let window = arView.window != nil
                     let size = "\(Int(arView.bounds.width))x\(Int(arView.bounds.height))"
                     let text = brightness.map { String(format: "%.3f", $0) } ?? "no picture"
+                    let manager = self.model.sessionManager
+                    // Only while the app draws the picture: what the user sees is then not in the
+                    // snapshot of the view, and a snapshot of the window costs more.
+                    let seenBrightness = self.pictureSwitch.isDrawing
+                        ? CameraPictureReading.mean(CameraPictureReading.screenGrid(of: arView)) : nil
+                    #if DEBUG
+                    Self.debugLastSeenBrightness = seenBrightness
+                    #endif
+                    let seen = self.pictureSwitch.isDrawing
+                        ? " seen=" + (seenBrightness.map { String(format: "%.3f", $0) } ?? "none")
+                            + " ownDrawn=\(self.pictureSwitch.takeDrawnFrames())"
+                        : ""
                     AppLog.record(
                         "annotate",
-                        "camera view tick=\(tick) drawn=\(updates) brightness=\(text) inWindow=\(window) size=\(size) "
-                            + "sameSession=\(arView.session === self.model.sessionManager.session) \(self.model.sessionManager.sessionDescription)"
+                        "camera view tick=\(tick) drawn=\(updates) brightness=\(text) picture=\(self.pictureSwitch.recordName)\(seen) "
+                            + "inWindow=\(window) size=\(size) sameSession=\(arView.session === manager.session) \(manager.sessionDescription)"
                     )
+                    if self.pictureWatch.observe(brightness: brightness, cameraIsLive: manager.isCameraLive) == .black {
+                        AppLog.record(
+                            "annotate",
+                            "CAMERA VIEW BLACK: \(CameraPictureWatch.ticksToJudge) ticks under "
+                                + String(format: "%.3f", CameraPictureWatch.blackBelow)
+                                + " while frames arrive, viewsMade=\(manager.cameraViewsMade) keptView=\(manager.keepsCameraView(arView)) "
+                                + "\(manager.lifeRecorder.facts) \(manager.sessionDescription)"
+                        )
+                        manager.cameraViewWasFoundBlack(arView)
+                        self.showPictureTheWatchAsksFor()
+                    }
                 }
             }
         }
 
-        /// Mean brightness of what the view shows, 0 (black) to 1 (white).
-        private static func brightness(of arView: ARView) async -> Double? {
-            let image: UIImage? = await withCheckedContinuation { continuation in
-                arView.snapshot(saveToHDR: false) { continuation.resume(returning: $0) }
-            }
-            guard let cgImage = image?.cgImage else { return nil }
-            let side = 16
-            var pixels = [UInt8](repeating: 0, count: side * side * 4)
-            guard let context = CGContext(
-                data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return nil }
-            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
-            var sum = 0.0
-            for index in stride(from: 0, to: pixels.count, by: 4) {
-                sum += (Double(pixels[index]) + Double(pixels[index + 1]) + Double(pixels[index + 2])) / 3
-            }
-            return sum / Double(side * side) / 255
-        }
-
         func detach() {
+            pictureSwitch.remove()
             livenessTask?.cancel()
             livenessTask = nil
             updateSubscription?.cancel()
@@ -265,6 +310,10 @@ struct AnnotateARView: UIViewRepresentable {
         /// Keeps the interface orientation for photos current, and grows labels a little with
         /// distance so sampler IDs stay readable across a room (`LiveMarkerLabelScale`).
         private func sceneDidUpdate() {
+            if pictureSwitch.isDrawing, let arView, let frame = model.sessionManager.currentFrameWhileRunning,
+               let orientation = arView.window?.windowScene?.interfaceOrientation {
+                pictureSwitch.draw(frame, orientation: orientation, viewSize: arView.bounds.size)
+            }
             // Outlines follow the vent as the iPad moves, so their camera is set every frame.
             if let arView, model.mode == .reviewingOutline || model.mode == .findingOutline || model.showsHighlights {
                 updateViewCamera(of: arView)

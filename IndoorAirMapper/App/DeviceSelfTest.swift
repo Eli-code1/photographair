@@ -17,6 +17,8 @@
 //                   annotation screen is opened and closed twice: the camera must keep running
 //   blackScreen     rooms scanned one after the other with the annotation screen opened and
 //                   closed twice in each (DeviceSelfTestCameraView.swift), -threeRounds for three
+//   ownPicture      the black camera picture made on demand, and the screen's own picture
+//                   checked by what the user sees (DeviceSelfTestOwnPicture.swift)
 //   verifyLastScan  no scanning: reads the newest self test scan back from disk (run after a relaunch)
 //   annotate        one room, then live AR annotation: two samplers, a supply vent, a measurement, a photo
 //   ventOutline     one short scan, then five one-tap vent outline searches at the middle of the picture (needs a person aiming at a vent)
@@ -64,7 +66,7 @@ final class DeviceSelfTest {
 
     enum Mode: String {
         case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, annotate, hvac
-        case reopenWalk, placement, blackScreen, ventOutline
+        case reopenWalk, placement, blackScreen, ventOutline, ownPicture
     }
 
     static let captureSeconds = 15.0
@@ -172,6 +174,7 @@ final class DeviceSelfTest {
             case .reopenWalk: try await runReopenWalk()
             case .placement: try await runPlacement()
             case .blackScreen: try await runBlackScreen()
+            case .ownPicture: try await runOwnPicture()
             }
             failure = nil
         } catch let error as SelfTestFailure {

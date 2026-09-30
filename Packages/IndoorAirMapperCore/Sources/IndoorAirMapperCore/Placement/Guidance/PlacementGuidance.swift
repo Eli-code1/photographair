@@ -1,7 +1,7 @@
 import Foundation
 
 /// Every number of the sampler placement guidance, in one replaceable table. The source is the controller's written
-/// guidance ("generalGuidance", version 5, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
+/// guidance ("generalGuidance", version 6, docs/PLACEMENT-GUIDANCE.md) and nothing else. The logic reads every
 /// value from here, so a later version of the guidance changes this table, not the code.
 ///
 /// Distances are in meters from the sampler's air intake. Heights are the intake's height above the floor.
@@ -22,8 +22,26 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
     public var supplyStreamReachMeters: Double
 
     // 3. Toward the return
+    /// Full credit from here out to `returnFullCreditUpToMeters`. Closer is a weakness.
     public var returnPreferredFromMeters: Double
+    /// Closer than this the spot is right at the grille, where the air comes mostly from close by.
     public var returnWeakWithinMeters: Double
+    /// Version 6: the vent types where the air leaves the room. The tester's "higher vent" is read as the return or
+    /// exhaust (in the owner's home the returns sit high in the wall and the supplies are floor registers). If the
+    /// owner reads it otherwise, this one line changes.
+    public var ventTypesWhereAirLeaves: [HVACType]
+    /// Version 6: full credit from `returnPreferredFromMeters` up to this distance.
+    public var returnFullCreditUpToMeters: Double
+    /// Version 6: from `returnFullCreditUpToMeters` the credit falls evenly to `returnFarCredit` at this distance,
+    /// and stays there beyond it.
+    public var returnFarMeters: Double
+    public var returnFarCredit: Double
+    /// Version 6: share earned between `returnWeakWithinMeters` and `returnPreferredFromMeters`.
+    public var returnNearCredit: Double
+    /// Version 6: share earned within `returnWeakWithinMeters` of the grille.
+    public var returnAtGrilleCredit: Double
+    /// Version 6: a spot nearer to a supply than to every return or exhaust earns at most this share.
+    public var returnSupplySideMaximumCredit: Double
 
     // 4. Near people
     public var seatNotSuggestedWithinMeters: Double
@@ -106,7 +124,7 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
 
     public static let generalGuidance = PlacementGuidance(
         name: "generalGuidance",
-        version: 5,
+        version: 6,
         preferredIntakeHeightMeters: 1.0...1.5,
         bestIntakeHeightMeters: 1.2,
         acceptableIntakeHeightMeters: 0.7...1.8,
@@ -116,6 +134,13 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
         supplyStreamReachMeters: 3.0,
         returnPreferredFromMeters: 1.0,
         returnWeakWithinMeters: 0.5,
+        ventTypesWhereAirLeaves: [.returnAir, .exhaust],
+        returnFullCreditUpToMeters: 2.0,
+        returnFarMeters: 5.0,
+        returnFarCredit: 0.25,
+        returnNearCredit: 0.5,
+        returnAtGrilleCredit: 0.25,
+        returnSupplySideMaximumCredit: 0.5,
         seatNotSuggestedWithinMeters: 0.6,
         seatPreferredMeters: 1.0...3.0,
         seatWeakBeyondMeters: 4.0,
@@ -138,8 +163,8 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
         relaxationOrderWithoutStand: [6, 4, 5, 2, 1],
         lowestFurnitureIntakeWithoutStandMeters: 0.40,
         weights: PlacementGuidanceWeights(
-            breathingHeight: 20, supplyStream: 20, nearPeople: 20, towardReturn: 10,
-            doorsAndWindows: 10, wallsAndCorners: 10, otherSources: 5, central: 5
+            breathingHeight: 20, supplyStream: 20, nearPeople: 15, towardReturn: 25,
+            doorsAndWindows: 8, wallsAndCorners: 7, otherSources: 3, central: 2
         ),
         minimumSpacingBetweenSuggestionsMeters: 1.5,
         maximumSuggestions: 3,

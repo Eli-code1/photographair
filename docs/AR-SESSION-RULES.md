@@ -113,6 +113,8 @@ and the real floor agree with the saved room model (rule 11).
 8. **Never rely on `ARSessionDelegate` callbacks.** RoomPlan may own the delegate during a scan.
    Read `session.currentFrame` on a timer, use the frame inside one function, and never keep an
    `ARFrame`.
+   The delegate of the session is `AppLifeRecorder`. It records interruptions and failures
+   for the flight recorder and does nothing else. Do not set another delegate.
 9. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
 10. **A room is never scanned again in place once it has annotations.** `ScanFlowView` enforces
    this (`ScanRules.canRescanInPlace`). Do not work around it.
@@ -163,6 +165,34 @@ and the real floor agree with the saved room model (rule 11).
    cannot see"). The result that was stored
    after the scan is never used for this. After 3 failed attempts placing in AR is over for
    the room (`hasGivenUpOnFrame`), until it is scanned again.
+
+## When the camera picture is black
+
+Found on the owner's iPad Pro 12.9 (iPadOS 26.4.2) on 2026-09-29: on every scan after the
+iPad had slept between two rooms, the camera view of the annotation screen was black (a
+brightness of 0.000 in every tick) while the session delivered frames 0.05 s old with
+tracking normal, until the app was started again. The cause is not known.
+
+The screen notices it by itself: when the first 3 ticks of a camera view read under 0.02
+while the camera delivers fresh frames (`CameraPictureWatch` in the package), the recording
+gets one line "CAMERA VIEW BLACK" with what the app went through before (`AppLifeRecord`),
+and the screen can draw the camera image of the session's frames itself
+(`OwnCameraPicture`, `OwnCameraPictureSwitch`). The switch is silent. The kept view of the
+room remembers that it was black, so the next opening draws its own picture at once. What is
+added to the view for it is taken back when the screen closes.
+
+Raycasts, placing, the position check, the vent outline search and the photos read the
+session and its frames, never the picture, so they work the same with either picture.
+
+The app's picture is the pixel buffer of the newest frame as the contents of a layer under
+the view, turned and cut by `displayTransform(for:viewportSize:)`, and the view gets a clear
+background. RealityKit still draws what is in the scene over it. Measured with the device self
+test `ownPicture` on the owner's iPad Pro 12.9 on 2026-09-30, in the black state that a capture
+kept alive makes on a later scan of a launch: the picture was in its place (agreement 0.661,
+a sampler placed at the cross drawn 2.1 pt from it), and a white box in the scene read 0.724.
+Not taken: the image on a plane in the scene (not in its place) and a new camera view (black
+too). The black after the iPad has slept was not made in a test; the way is the same.
+Debug builds can switch the own picture off with `-ownPictureWay none`.
 
 ## How long the session of a room lives
 

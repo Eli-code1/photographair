@@ -21,7 +21,8 @@ final class PlacementOpeningStateTests: XCTestCase {
     }
 
     func testTheTableKeepsTheOpenWindowNumbersInVersionFive() {
-        XCTAssertEqual(g.version, 5)
+        // Version 6 (task 49) keeps the window numbers of version 3.
+        XCTAssertEqual(g.version, 6)
         XCTAssertEqual(g.openWindowNotSuggestedWithinMeters, 1.0)
         XCTAssertEqual(g.openWindowPreferredFromMeters, 2.0)
         XCTAssertEqual(g.windowPreferredFromMeters, 1.0)

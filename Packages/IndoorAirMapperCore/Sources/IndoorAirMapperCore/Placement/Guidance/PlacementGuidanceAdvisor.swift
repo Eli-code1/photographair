@@ -138,7 +138,7 @@ public enum PlacementGuidanceAdvisor {
         for spot in spots {
             evaluated.append((spot, PlacementGuidanceMeasure.checks(for: spot, context: context, sampler: sampler, guidance: g, text: false, work: &work)))
         }
-        let notKnown = notKnownSentences(room: room, sampler: sampler)
+        let notKnown = notKnownSentences(room: room, sampler: sampler, g)
 
         let order = standAvailable ? g.relaxationOrder : g.relaxationOrderWithoutStand
         // Breathing height is relaxed only without a tripod, only for furniture tops, and only down to the lowest intake.
@@ -348,7 +348,7 @@ public enum PlacementGuidanceAdvisor {
         )
     }
 
-    private static func notKnownSentences(room: PlacementGeometry, sampler: SamplerDimensions.Entry?) -> [String] {
+    private static func notKnownSentences(room: PlacementGeometry, sampler: SamplerDimensions.Entry?, _ g: PlacementGuidance) -> [String] {
         var sentences: [String] = []
         if room.vents.isEmpty {
             sentences.append(noVentsSentence)
@@ -356,7 +356,7 @@ public enum PlacementGuidanceAdvisor {
             if !room.vents.contains(where: { $0.type == .supply }) {
                 sentences.append("No supply vent is marked, so the supply air stream was not considered.")
             }
-            if !room.vents.contains(where: { $0.type == .returnAir || $0.type == .exhaust }) {
+            if !room.vents.contains(where: { g.ventTypesWhereAirLeaves.contains($0.type) }) {
                 sentences.append("No return or exhaust is marked, so the way air leaves the room was not considered.")
             }
             for vent in room.vents where vent.type == .supply && vent.knownDischargeDirections.isEmpty {

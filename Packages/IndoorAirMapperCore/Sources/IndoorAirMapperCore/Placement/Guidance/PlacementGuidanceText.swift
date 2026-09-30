@@ -64,7 +64,10 @@ enum PlacementGuidanceText {
     ) -> String {
         // On furniture the sentence starts with the furniture and the height it gives, so the height phrase is not repeated.
         let strongest = checks.enumerated()
-            .filter { $0.element.mark == .fits && $0.element.phrase != nil && !(furniture != nil && $0.element.principle == .breathingHeight) }
+            // Version 6: the return or exhaust is named whenever the spot is on its side, even when it is close or far,
+            // because it is the strongest reason; its weight puts it first.
+            .filter { ($0.element.mark == .fits || $0.element.principle == .towardReturn) && $0.element.phrase != nil }
+            .filter { !(furniture != nil && $0.element.principle == .breathingHeight) }
             .sorted { lhs, rhs in
                 let a = g.weights.weight(of: lhs.element.principle)
                 let b = g.weights.weight(of: rhs.element.principle)

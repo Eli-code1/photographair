@@ -35,7 +35,7 @@ extension PlacementGuidance {
         case .supplyStream:
             return "At least \(m(supplyNotSuggestedWithinMeters)) from a supply vent, better \(m(supplyPreferredFromMeters)), and not in its air stream up to \(m(supplyStreamReachMeters)) in front of it."
         case .towardReturn:
-            return "Nearer to a return or exhaust than to a supply vent, but at least \(m(returnPreferredFromMeters)) from its grille."
+            return "Toward a return or exhaust, where the air leaves the room, and nearer to it than to a supply vent. Best \(PlacementGuidanceText.meters(returnPreferredFromMeters)) to \(m(returnFullCreditUpToMeters)) from its grille, less so closer or farther out to \(m(returnFarMeters)). This counts most."
         case .nearPeople:
             return "\(PlacementGuidanceText.meters(seatPreferredMeters.lowerBound)) to \(m(seatPreferredMeters.upperBound)) from the nearest seat, never closer than \(m(seatNotSuggestedWithinMeters))."
         case .doorsAndWindows:
