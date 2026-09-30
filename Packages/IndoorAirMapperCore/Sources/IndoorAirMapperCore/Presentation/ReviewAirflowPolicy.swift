@@ -18,6 +18,8 @@ public enum ReviewAirflowText {
     public static let airStreamLegend = "Air from a supply. It fades out: the app does not know how far it goes."
     public static let returnDrawLegend = "Dotted ring: a return or exhaust draws air only from about this close."
     public static let roomAirMixedLegend = "Room air: mixed. The app does not know which way the air goes here."
+    /// Task 50, point 7: the short words on the picture, the size of a vent's label. The full line is in the legend.
+    public static let roomAirMixedPictureLabel = "Room air: mixed"
 
     /// Beside the light dotted floor marks, and a reminder that the picture is incomplete.
     public static let notEstimatedLegend = "Not estimated here. Air may be still or mixed."

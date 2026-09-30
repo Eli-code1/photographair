@@ -308,7 +308,7 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 | `arrows` | One or more per vent (a four-way diffuser has four): `hvacID`, `kind`, `origin`, and `direction` of length 1. An arrow into a return or exhaust also has `lengthMeters`. |
 | `streamlines` | Pathways: `sourceHVACID`, `points` (a list of `{x, y, z}`), `termination`, and `kind`. Only in older files, when the pathway has both parts: `driftStartIndex`. |
 | `drawRings` | One per return or exhaust: `hvacID`, `center`, `normal`, and `radiusMeters`, the grille's longer side (at least 0.3 m). Its arrows start on this ring. |
-| `roomAirMixedLabelPosition` | Where the picture says once that the room air is mixed: a point near the middle of the free floor, 1 m above it. |
+| `roomAirMixedLabelPosition` | Where the picture says once "Room air: mixed": a point near the middle of the free floor, 1 m above it, outside every return's or exhaust's ring and more than 0.375 m from every fan line, seen from above. Absent when no such point is free. |
 | `gridArrows` | Present only at detail "more": arrows all over the room, each with `origin` and `direction` of length 1. |
 | `ventNotes` | Present when the picture treats a vent in a special way: `hvacID` and `kind`. |
 | `notEstimatedMarks` | Present when the room has a room model: a list of `{x, y, z}`, points on the floor where the estimate has nothing to say. The list can be empty. |

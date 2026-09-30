@@ -108,7 +108,9 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         return AirflowEstimate(
             arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: notEstimatedMarks,
             drawRings: rings.isEmpty ? nil : rings,
-            roomAirMixedLabelPosition: input.hvac.isEmpty ? nil : field(for: input).space.flatMap(AirflowRoomAirMixed.labelPosition),
+            roomAirMixedLabelPosition: input.hvac.isEmpty ? nil : field(for: input).space.flatMap {
+                AirflowRoomAirMixed.labelPosition(in: $0, streamlines: streamlines, rings: rings)
+            },
             generatedAt: Date()
         )
     }

@@ -201,7 +201,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewOutsideTheRoomModel: return [RoomModelPlacementText.missMessage]
         case .reviewSamplerAboveItsSurface: return [SamplerDrawingPlanner.aboveSurfaceNote]
         case .reviewCannotBeRaised: return [RoomModelPlacementText.cannotBeRaised]
-        case .reviewRoomAirMixed: return [ReviewAirflowText.roomAirMixedLegend]
+        case .reviewRoomAirMixed: return [ReviewAirflowText.roomAirMixedLegend, ReviewAirflowText.roomAirMixedPictureLabel]
         case .reviewOutsideTheWalls: return [PlacementTargetMiss.outsideTheWalls.message, PlacementTargetMiss.noTopThere.message]
         case .reviewChairsDrawnFaint: return [FurnitureLookRule.chairsFaintNote]
 
