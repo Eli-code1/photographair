@@ -142,21 +142,51 @@ enum PlacementPrinciples {
     }
 
     // 3
-    static func towardReturn(nearestSinkMeters: Double?, nearestSupplyMeters: Double?, _ g: PlacementGuidance, text: Bool = true) -> PlacementPrincipleCheck {
+    /// Version 6: the strongest reason of the ranking, counted by degree. Air on its way out has passed through the room
+    /// and mixed, so it stands for the room; right at the grille the air comes mostly from close by. The marks stay
+    /// plain (fits on the return side from 1.0 to 5.0 m, weak otherwise); the credit carries the degree.
+    static func towardReturn(
+        nearestSinkMeters: Double?, sinkName: String? = nil, sinkIsExhaust: Bool = false, nearestSupplyMeters: Double?,
+        _ g: PlacementGuidance, text: Bool = true
+    ) -> PlacementPrincipleCheck {
         guard let r = nearestSinkMeters else {
             return .init(text, .towardReturn, .notKnown, meters: nil, sentence: "No return or exhaust is marked, so the way air leaves the room was not considered.", credit: 0)
         }
-        if r < g.returnWeakWithinMeters {
-            return .init(text, .towardReturn, .weak, meters: r, sentence: "It is \(format(r)) m from the return or exhaust grille, closer than \(format(g.returnWeakWithinMeters)) m.", credit: g.weakCredit)
+        let supplySide = nearestSupplyMeters.map { $0 < r } ?? false
+        var credit = towardReturnCredit(sinkMeters: r, g)
+        if supplySide { credit = min(credit, g.returnSupplySideMaximumCredit) }
+        let tooClose = r < g.returnPreferredFromMeters
+        let tooFar = r > g.returnFarMeters
+        let mark: PlacementPrincipleMark = supplySide || tooClose || tooFar ? .weak : .fits
+        var sentence: String {
+            let vent = sinkName ?? (sinkIsExhaust ? "the nearest exhaust" : "the nearest return")
+            var words = "It is \(format(r)) m from \(vent), where the air leaves the room"
+            if let s = nearestSupplyMeters { words += ", and \(format(s)) m from the nearest supply vent" }
+            words += "."
+            if supplySide {
+                words += " It is nearer to a supply vent, so it is on the supply side."
+            } else if r < g.returnWeakWithinMeters {
+                words += " That is closer than \(format(g.returnWeakWithinMeters)) m to the grille, where the air comes mostly from close by."
+            } else if tooClose {
+                words += " That is less than the preferred \(format(g.returnPreferredFromMeters)) m."
+            } else if tooFar {
+                words += " That is farther than \(format(g.returnFarMeters)) m."
+            }
+            return words
         }
-        if let s = nearestSupplyMeters, s <= r {
-            return .init(text, .towardReturn, .weak, meters: r, sentence: "It is \(format(s)) m from a supply vent and \(format(r)) m from the nearest return or exhaust, so it is on the supply side.", credit: g.weakCredit)
-        }
-        if r < g.returnPreferredFromMeters {
-            return .init(text, .towardReturn, .weak, meters: r, sentence: "It is \(format(r)) m from the return or exhaust grille, less than the preferred \(format(g.returnPreferredFromMeters)) m.", credit: g.weakCredit)
-        }
-        var side: String { nearestSupplyMeters == nil ? "" : ", closer to it than to any supply vent" }
-        return .init(text, .towardReturn, .fits, meters: r, sentence: "It is \(format(r)) m from the nearest return or exhaust\(side).", credit: 1, phrase: "on the return side, \(format(r)) m from the return")
+        // The one-sentence reason names the return first (task 49), unless the spot is on the supply side.
+        var phrase: String? { supplySide ? nil : "\(format(r)) m from the \(sinkIsExhaust ? "exhaust" : "return"), where the air leaves the room" }
+        return .init(text, .towardReturn, mark, meters: r, sentence: sentence, credit: credit, phrase: phrase)
+    }
+
+    /// Share of the weight by the distance to the nearest return or exhaust alone, before the supply side is looked at.
+    static func towardReturnCredit(sinkMeters r: Double, _ g: PlacementGuidance) -> Double {
+        if r < g.returnWeakWithinMeters { return g.returnAtGrilleCredit }
+        if r < g.returnPreferredFromMeters { return g.returnNearCredit }
+        if r <= g.returnFullCreditUpToMeters { return 1 }
+        if r >= g.returnFarMeters { return g.returnFarCredit }
+        let fraction = (r - g.returnFullCreditUpToMeters) / (g.returnFarMeters - g.returnFullCreditUpToMeters)
+        return 1 - fraction * (1 - g.returnFarCredit)
     }
 
     // 4

@@ -33,7 +33,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let result = run()
         XCTAssertEqual(result, run())
         XCTAssertEqual(result.guidanceName, "generalGuidance")
-        XCTAssertEqual(result.guidanceVersion, 5)
+        XCTAssertEqual(result.guidanceVersion, 6, "version 6 since task 49")
         XCTAssertEqual(result.suggestions.count, 3)
         XCTAssertTrue(["Best spot", "Best available spot"].contains(result.suggestions[0].label))
         XCTAssertEqual(result.suggestions.dropFirst().map(\.label), ["Also good", "Also good"])
@@ -197,7 +197,8 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let first = try XCTUnwrap(result.suggestions.first)
         let provenance = PlacementGuidanceAdvisor.provenance(accepting: first, from: result)
         XCTAssertEqual(provenance.placementMethod, .manualEntry)
-        XCTAssertEqual(provenance.suggestion, PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 5, relaxedPrinciples: []))
+        // Version 6 since task 49: the version recorded is the one that made the suggestion.
+        XCTAssertEqual(provenance.suggestion, PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 6, relaxedPrinciples: []))
         let decoded = try JSONCoding.decoder().decode(AnnotationProvenance.self, from: try JSONCoding.encoder().encode(provenance))
         XCTAssertEqual(decoded, provenance)
         let old = #"{"placementMethod":"lidarRaycast","classificationMethod":"userEntered","detectionMethod":"manual","estimated":false,"trackingQualityAtPlacement":"normal"}"#
@@ -263,7 +264,8 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
     // MARK: - Version 2
 
     func testVersionTwoTableHasTheNewNumbers() {
-        XCTAssertEqual(g.version, 5)
+        // Version 6 (task 49) keeps the numbers of version 2.
+        XCTAssertEqual(g.version, 6)
         XCTAssertEqual(g.lowestFurnitureIntakeWithoutStandMeters, 0.40)
         XCTAssertEqual(g.relaxationOrderWithoutStand, [6, 4, 5, 2, 1])
         XCTAssertEqual(g.relaxationOrder, [6, 4, 5, 2])

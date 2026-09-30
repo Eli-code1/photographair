@@ -1,4 +1,4 @@
-# Sampler placement guidance, version 5 ("generalGuidance")
+# Sampler placement guidance, version 6 ("generalGuidance")
 
 Written by the controller on 2026-09-27 at the owner's request: "I want you to please
 generate your OWN recommendations. The lungfish ones might not have been that good. Generate
@@ -55,16 +55,29 @@ The sampler should not stand in the air stream coming out of a supply vent.
   degrees) with nothing in between, the spot counts as in the stream up to 3.0 m.
 - Sure: high for the idea. Medium for the distances.
 
-### 3. On the way to the return, but not at the grille
-Spots on the side of the room where air leaves (return or exhaust) are better than spots on
-the side where air enters.
-- Why: air on its way out has passed through the room and mixed. Right at the grille the air
-  moves fast and comes mostly from close by.
-- Preferred: nearer to a return or exhaust than to the nearest supply, and at least 1.0 m
-  from the return or exhaust grille.
-- Closer than 0.5 m to a return or exhaust grille: a weakness, not a rejection.
-- When the room has no marked return or exhaust: this principle is skipped.
-- Sure: medium.
+### 3. Toward where the air leaves the room (version 6: the strongest reason)
+Spots near a return or exhaust, where the air leaves the room, are better than spots near a
+supply, where it enters. Since version 6 this is the reason that counts most in the ranking.
+- Why: air on its way out has passed through the room and mixed, so it stands for the room.
+  Right at the grille the air comes mostly from close by. A TestFlight tester asked for this
+  emphasis ("Emphasize putting stuff closer to higher vent than right by supply").
+- "Higher vent" is read as the return or exhaust: in the owner's home the returns sit high in
+  the wall and the supplies are registers in the floor. The owner is asked to confirm. The
+  vent types that count live in one line of the table (`ventTypesWhereAirLeaves`).
+- By degree, from the distance of the intake to the nearest return or exhaust:
+  - 1.0 to 2.0 m: all of the weight.
+  - From 2.0 m the share falls evenly to a quarter at 5.0 m, and stays a quarter beyond.
+  - 0.5 to 1.0 m: half.
+  - Closer than 0.5 m (at the grille): a quarter.
+  - A spot nearer to a supply than to every return or exhaust gets at most half.
+- The mark in "Why here?" stays plain: "fits" on the return side from 1.0 to 5.0 m, "weak"
+  when closer, farther, or on the supply side. The share carries the degree.
+- When the room has several returns or exhausts, the nearest counts.
+- When the room has no marked return or exhaust: this principle is left out, and the text
+  says so.
+- None of this removes a spot. Closer than 0.5 m to a grille is a weakness, not a rejection.
+- Sure: medium. It is a choice, made from plain reasoning and the tester's request, not a
+  measured optimum.
 
 ### 4. Near people, not on top of them
 The sampler should stand in or next to the part of the room people use, with some distance
@@ -176,9 +189,10 @@ not from the lab's manual.
 3. Spots that break a "not suggested" rule are removed. If that removes every spot, the rules
    are relaxed in this order, and the suggestion says which one was relaxed: 6, 4, 5, 2.
    Principles 1, 7, 9 are never relaxed.
-4. The remaining spots are ranked by how well they meet the preferences. Weights, out of 100:
-   breathing height 20, out of the supply stream 20, near people 20, toward the return 10,
-   doors and windows 10, walls and corners 10, other sources and samplers 5, central 5.
+4. The remaining spots are ranked by how well they meet the preferences. Weights, out of 100
+   (version 6): toward the return 25, out of the supply stream 20, breathing height 20, near
+   people 15, doors and windows 8, walls and corners 7, other sources and samplers 3,
+   central 2.
    The ranking number is internal. It is NEVER shown, exported as a score, or turned into a
    percent.
 5. The best spot and up to two more that are at least 1.5 m away from it and from each other
@@ -214,15 +228,21 @@ not from the lab's manual.
      floor, ...".
 8. Ranking detail: a principle marked "weak" earns half of its weight (0.5, a choice of the
    ranking, sure: low), "fits" earns all of it, "not known" is left out, and a relaxed rule
-   counts as weak.
+   counts as weak. Two principles count by degree instead: toward the return (principle 3,
+   version 6) and central (principle 10).
 
 ## What the user sees
 
 Simple, with the details one tap away:
 - On the room model: up to three ghost samplers, labeled "Best spot" and "Also good".
 - For each: one sentence, built from the measured facts, for example:
-  "At breathing height, 2.6 m from the supply vent and out of its air stream, 1.4 m from the
-  nearest seat."
+  "1.6 m from the return, where the air leaves the room, at breathing height, 2.6 m from the
+  supply vent and out of its air stream."
+  When the room has a return or exhaust and the spot is on its side, the sentence names it
+  first (version 6). On furniture the sentence still starts with the furniture and its height.
+- "Why here?" gives the distance to the nearest return or exhaust and to the nearest supply,
+  for example "It is 1.6 m from Return 1, where the air leaves the room, and 3.2 m from the
+  nearest supply vent."
 - "Why here?" opens the list: every principle with the measured value for this spot and a
   plain mark: fits, weak, or not known.
 - What was not known is said plainly: "No vents are marked in this room, so the air supply
@@ -236,7 +256,7 @@ Simple, with the details one tap away:
 ## What is recorded
 
 With every suggestion that the user accepts: the guidance name and version
-("generalGuidance", 2), which rule was relaxed if any, and that the position was suggested by
+("generalGuidance" and its version, 6 today), which rule was relaxed if any, and that the position was suggested by
 the app and confirmed by the user. The ranking number is not recorded.
 
 ## The on-device model
@@ -260,3 +280,10 @@ answers can be compared with the guidance. It is not shown in the normal screens
   changed by the user when it was turned.
 - Version 5 (2026-09-28): an AerosolSense never stands on a tripod (principle 9); its floor
   spot is a last resort, said below breathing height.
+- Version 6 (2026-09-29): toward the return (principle 3) is the strongest reason and counts
+  by degree (all from 1.0 to 2.0 m, falling to a quarter at 5.0 m, half within 1.0 m, a
+  quarter within 0.5 m, at most half on the supply side). New weights: toward the return 25,
+  out of the supply stream 20, breathing height 20, near people 15, doors and windows 8,
+  walls and corners 7, other sources 3, central 2. The sentence names the return first, and
+  "Why here?" gives the distance to the return and to the supply. The rules that remove
+  spots are unchanged. Asked for by a TestFlight tester; sure: medium.

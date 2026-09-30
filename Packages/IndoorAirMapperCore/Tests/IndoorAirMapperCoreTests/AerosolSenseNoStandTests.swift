@@ -9,7 +9,8 @@ final class AerosolSenseNoStandTests: XCTestCase {
     private let g = PlacementGuidance.generalGuidance
 
     func testTheTableSaysWhichTypesCanGoOnAStand() {
-        XCTAssertEqual(g.version, 5)
+        // Version 6 (task 49) changed the ranking only; which types can go on a stand is as in version 5.
+        XCTAssertEqual(g.version, 6)
         XCTAssertTrue(g.canStandOnAStand("Apollo"))
         XCTAssertFalse(g.canStandOnAStand("AerosolSense"))
         XCTAssertFalse(g.canStandOnAStand("aerosolsense"), "The stored type is matched without case")
@@ -58,6 +59,9 @@ final class AerosolSenseNoStandTests: XCTestCase {
     }
 
     /// The Apollo's suggestions as they were before version 5, taken from the build before this change.
+    /// Version 6 (task 49) makes nearness to the return the strongest reason, so in the demo classroom (the only room
+    /// here with vents) the best spot moved from x 2.0 to 2.5 and the third from (3.5, -1.5) to (1.0, -2.0).
+    /// The rooms without vents keep their picks.
     func testTheApolloKeepsItsResults() throws {
         let bundle = DemoClassroom.make(now: date)
         let rooms: [(String, RoomGeometry, RoomAnnotations)] = [
@@ -74,7 +78,7 @@ final class AerosolSenseNoStandTests: XCTestCase {
             }
         }
         XCTAssertEqual(lines, [
-            "demo true Best spot|floor|true|1.2|2.0|-1.5;Also good|floor|true|1.2|3.0|0.0;Also good|floor|true|1.2|3.5|-1.5 || Three suggested spots, best first.",
+            "demo true Best spot|floor|true|1.2|2.5|-1.5;Also good|floor|true|1.2|3.0|0.0;Also good|floor|true|1.2|1.0|-2.0 || Three suggested spots, best first.",
             "demo false  || No spot without a tripod was found.",
             "table true Best spot|floor|true|1.2|0.0|-1.0;Also good|floor|true|1.2|0.0|1.0;Also good|top of the table|false|0.8|-0.1|0.0 || Three suggested spots, best first.",
             "table false Best spot|top of the table|false|0.8|-0.1|0.0 || One suggested spot.",
