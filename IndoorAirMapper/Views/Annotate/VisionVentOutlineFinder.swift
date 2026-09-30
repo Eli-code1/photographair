@@ -7,7 +7,7 @@ import Vision
 /// The one-tap search on the device: Vision rectangle detection in a region around the middle of
 /// the camera picture (the reticle), over the frames of the next seconds. The corners of each
 /// rectangle are raycast like the detection pipeline does, rectangles in one line are joined
-/// (task 40), and `VentOutlineMeasurement` decides whether they look like a vent around the tap. The same outline seen in 3 frames is taken; at
+/// (task 40), slots side by side are joined (task 47), and `VentOutlineMeasurement` decides whether they look like a vent around the tap. The same outline seen in 3 frames is taken; at
 /// the deadline the one seen most often is taken, or none.
 @MainActor
 final class VisionVentOutlineFinder: VentOutlineFinding {
@@ -42,7 +42,8 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
                 frames += 1
                 let cameraPosition = SIMD3<Float>(pose.columns.3.x, pose.columns.3.y, pose.columns.3.z)
                 let rectangles = await Self.rectangles(in: VentOutlineFrame(pixelBuffer: capture.pixelBuffer))
-                // Task 40: groups of slats in one line are joined first, so the whole register counts.
+                // Task 40: groups of slats in one line are joined first, so the whole register
+                // counts; task 47: then the slots of a slot diffuser, side by side.
                 let cornerSets = rectangles.compactMap { surfaceCorners(of: $0, camera: capture.camera, tap: tap.position) }
                 if let outline = VentOutlineMeasurement.measureJoined(cornerSets: cornerSets, tap: tap.position, cameraPosition: cameraPosition).first {
                     if let index = seen.firstIndex(where: { Self.isSame($0.outline, outline) }) {

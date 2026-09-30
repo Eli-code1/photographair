@@ -96,10 +96,14 @@ public enum VentOutlineMeasurement {
     /// one line in one plane are joined the way the detection joins them (`HVACPartUnion`), so a
     /// long register seen as groups of slats gets its whole outline. The joined outlines that
     /// look like a vent around the tap, biggest first.
+    /// Task 47: then the long ones that lie side by side are joined (`HVACSlotUnion`), so the two
+    /// or three slots of a slot diffuser are one outline around all of them.
     public static func measureJoined(cornerSets: [[SIMD3<Float>]], tap: SIMD3<Float>, cameraPosition: SIMD3<Float>) -> [VentOutline] {
         let parts = cornerSets.compactMap { part(of: $0, cameraPosition: cameraPosition) }
-        let outlines = HVACPartUnion.groups(parts).compactMap { group -> VentOutline? in
-            let union = HVACPartUnion.union(of: group.map { parts[$0] })
+        // In a row first, so a slot seen in pieces is one slot before it is set beside another.
+        let rows = HVACPartUnion.groups(parts).map { HVACPartUnion.union(of: $0.map { parts[$0] }) }
+        let joined = HVACSlotUnion.groups(rows).map { HVACSlotUnion.union(of: $0.map { rows[$0] }) }
+        let outlines = joined.compactMap { union -> VentOutline? in
             let normal = simd_normalize(union.normal)
             let x = simd_normalize(union.longAxis)
             let y = simd_cross(normal, x)
