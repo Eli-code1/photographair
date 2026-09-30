@@ -94,7 +94,8 @@ struct ReviewPlacementProbeLayer: View {
                 result.append(Probe(identifier: "review.probe.ghostBase", point: screenPoint(base, size: size)))
             }
         }
-        let eastFloor = SIMD3<Float>(2.5, geometry.floorY ?? 0, 1.5)
+        // Away from the walls nearest the framed 3D camera, which would hide it.
+        let eastFloor = SIMD3<Float>(1.5, geometry.floorY ?? 0, -2)
         if let probe = probe("review.probe.floorEast", at: eastFloor, size: size, geometry: geometry, expects: { if case .surface(.floor, _) = $0 { return true } else { return false } }) {
             result.append(probe)
         }

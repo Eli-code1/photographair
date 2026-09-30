@@ -110,9 +110,10 @@ public enum ReviewCameraFraming {
         }
     }
 
-    /// The full height of the view in meters, the `scale` of RealityKit's orthographic camera.
-    public static func orthographicViewHeight(camera: OrbitCamera, verticalFOVRadians: Float) -> Float {
-        2 * orthographicHalfHeight(camera: camera, tanHalf: tan(validFOV(verticalFOVRadians) / 2))
+    /// The `scale` of RealityKit's orthographic camera: half the height of the view in meters.
+    /// Measured in the simulator (task 45): the full height drew the plan at half the size.
+    public static func orthographicScale(camera: OrbitCamera, verticalFOVRadians: Float) -> Float {
+        orthographicHalfHeight(camera: camera, tanHalf: tan(validFOV(verticalFOVRadians) / 2))
     }
 
     /// Meters of the world per point of the view at `distance` from the camera: the same at every

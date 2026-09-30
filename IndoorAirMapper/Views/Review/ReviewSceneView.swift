@@ -192,7 +192,7 @@ struct ReviewSceneView: View {
             orthographic.near = 0.01
             orthographic.far = 500
             orthographic.scaleDirection = .vertical
-            orthographic.scale = ReviewCameraFraming.orthographicViewHeight(camera: model.camera, verticalFOVRadians: RoomReviewModel.verticalFOVRadians)
+            orthographic.scale = ReviewCameraFraming.orthographicScale(camera: model.camera, verticalFOVRadians: RoomReviewModel.verticalFOVRadians)
             camera.components.set(orthographic)
             var standingBack = cameraTransform
             standingBack.translation = ReviewCameraFraming.orthographicCameraPosition(camera: model.camera)

@@ -179,6 +179,22 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         capture("t45-dial-top-landscape")
     }
 
+    /// XCUITest's own two-finger rotate. How a real hand turns only the iPad shows.
+    func testTwoFingersTurnTheGhostAndHoldTheView() {
+        let app = openDemoReview()
+        addSampler("Apollo", in: app)
+        app.buttons["Floor"].tap()
+        probe("floor", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let dial = element("review.place.dial", in: app)
+        XCTAssertTrue(dial.waitForExistence(timeout: 5))
+        let facingBefore = dial.value as? String
+        let scene = element("review.scene", in: app)
+        scene.rotate(.pi / 2, withVelocity: 1)
+        sleep(1)
+        XCTAssertNotEqual(dial.value as? String, facingBefore, "the facing follows the fingers")
+        capture("t45-two-finger-turn-portrait")
+    }
+
     // MARK: 5: furniture
 
     func testManyChairsAreFaintAndChairsOffLeavesTheTables() {

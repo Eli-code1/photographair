@@ -134,8 +134,9 @@ final class CeilingPlanTests: XCTestCase {
             }
         }
         XCTAssertEqual(largest, ReviewCameraFraming.fillFraction, accuracy: 0.01)
-        // The height of the view in meters that RealityKit's orthographic camera is given.
-        XCTAssertEqual(ReviewCameraFraming.orthographicViewHeight(camera: camera, verticalFOVRadians: fov), 2 * camera.distance * tan(fov / 2), accuracy: 1e-4)
+        // RealityKit's orthographic `scale` is half the height of the view in meters: with the full
+        // height the simulator drew the plan at half the size the taps expect (task 45 screenshot).
+        XCTAssertEqual(ReviewCameraFraming.orthographicScale(camera: camera, verticalFOVRadians: fov), camera.distance * tan(fov / 2), accuracy: 1e-4)
         // Without perspective a point is the same size near and far.
         let near = ReviewCameraFraming.metersPerPoint(atDistance: 2, camera: camera, viewportHeightPoints: 800, verticalFOVRadians: fov, projection: .orthographic)
         let far = ReviewCameraFraming.metersPerPoint(atDistance: 9, camera: camera, viewportHeightPoints: 800, verticalFOVRadians: fov, projection: .orthographic)
