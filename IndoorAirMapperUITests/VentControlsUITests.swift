@@ -43,11 +43,16 @@ final class VentControlsUITests: XCTestCase {
         let target = element(identifier, in: app)
         // Short drags without momentum, started in the sheet's left margin: a drag that starts on
         // the dial turns the dial, and one on a slider moves it, instead of scrolling the form.
+        // The vent form is a centered sheet narrower than the window, so the margin is found from
+        // the Save button (the sheet is centered, Save sits at its right edge).
+        let save = element("review.edit.save", in: app).exists ? element("review.edit.save", in: app) : element("review.place.hvac.save", in: app)
         for _ in 0..<12 where !(target.exists && target.isHittable) {
             let window = app.windows.firstMatch.frame
+            let sheetLeft = save.exists ? 2 * window.midX - save.frame.maxX : window.minX
+            let x = (sheetLeft + 20 - window.minX) / window.width
             let isAbove = target.exists && target.frame.maxY < window.midY
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: isAbove ? 0.4 : 0.7))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: isAbove ? 0.6 : 0.5))
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: isAbove ? 0.4 : 0.7))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: isAbove ? 0.6 : 0.5))
             start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         XCTAssertTrue(target.exists && target.isHittable, "\(identifier) cannot be reached", file: file, line: line)
@@ -106,17 +111,17 @@ final class VentControlsUITests: XCTestCase {
         // The demo supply is 61 x 61 cm: the size is known, so the sliders are shown.
         let notKnown = reveal("review.edit.sizeNotKnown", in: app)
         XCTAssertEqual(notKnown.value as? String, "0")
-        XCTAssertEqual(label("review.edit.width.value", in: app), "61 cm")
+        XCTAssertEqual(reveal("review.edit.width.value", in: app).label, "61 cm")
         let slider = reveal("review.edit.width.slider", in: app)
         sleep(1) // let the form settle after scrolling, or the drag on the slider can be lost
         slider.adjust(toNormalizedSliderPosition: 0.3)
-        let slid = label("review.edit.width.value", in: app)
+        let slid = reveal("review.edit.width.value", in: app).label
         XCTAssertTrue(slid.hasSuffix(" cm"), slid)
         let slidCentimeters = Int(slid.dropLast(3)) ?? -1
         XCTAssertNotEqual(slidCentimeters, 61, "The slider moved the width off its starting value.")
         reveal("review.edit.width.plus", in: app).tap()
         let widthText = "\(slidCentimeters + 1) cm"
-        XCTAssertEqual(label("review.edit.width.value", in: app), widthText)
+        XCTAssertEqual(reveal("review.edit.width.value", in: app).label, widthText)
         XCTAssertEqual(slider.value as? String, "\(slidCentimeters + 1) centimeters")
         capture("t29-03-size-sliders")
 
@@ -130,7 +135,7 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertEqual(label("review.edit.direction.current", in: app), "To one side")
         XCTAssertTrue(reveal("review.edit.dial.Right", in: app).isSelected)
         XCTAssertEqual(reveal("review.edit.width.value", in: app).label, widthText)
-        XCTAssertEqual(label("review.edit.height.value", in: app), "61 cm", "The untouched height is kept.")
+        XCTAssertEqual(reveal("review.edit.height.value", in: app).label, "61 cm", "The untouched height is kept.")
         capture("t29-04-reopened")
     }
 
@@ -194,7 +199,16 @@ final class VentControlsUITests: XCTestCase {
         element("review.debug.lookUpFromInside", in: app).tap()
         let probe = element("review.probe.ceiling", in: app)
         XCTAssertTrue(probe.waitForExistence(timeout: 5))
-        probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        // At the largest text size the placement banner grows tall and covers the probe. The
+        // ceiling seen from inside fills the scene, so a tap left of the banner places the vent too.
+        let banner = element("review.place.banner", in: app)
+        let scene = element("review.scene", in: app)
+        if banner.exists, banner.frame.intersects(probe.frame) {
+            let x = (banner.frame.minX - scene.frame.minX) / 2 / scene.frame.width
+            scene.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap()
+        } else {
+            probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
         let confirm = element("review.place.confirm", in: app)
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
