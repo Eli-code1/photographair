@@ -2,9 +2,8 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// A pathway from a supply is an "air stream" while it is inside the supply's throw, and "general drift"
-/// after it: the likely way that air moves on toward a return or exhaust. The pathway's data says where
-/// one ends and the other begins.
+/// A pathway from a supply is its air stream only (task 50: no general drift is drawn on toward a return). Older
+/// files may still carry the index where their drift began.
 final class AirStreamAndDriftTests: XCTestCase {
     private let estimator = QualitativeAirflowEstimator()
 
@@ -25,8 +24,10 @@ final class AirStreamAndDriftTests: XCTestCase {
         XCTAssertNil(try JSONCoding.decoder().decode(AirflowStreamline.self, from: Data(json.utf8)).driftStartIndex)
     }
 
-    func testLegendNamesBothKindsOfLine() {
-        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air stream: air leaving a supply.")
-        XCTAssertEqual(ReviewAirflowText.driftLegend, "General drift: where that air likely moves on, toward a return or exhaust.")
+    func testLegendNamesTheFanTheRingAndTheMixedRoom() {
+        // Task 50: no general drift any more.
+        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air from a supply. It fades out: the app does not know how far it goes.")
+        XCTAssertEqual(ReviewAirflowText.returnDrawLegend, "Dotted ring: a return or exhaust draws air only from about this close.")
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. The app does not know which way the air goes here.")
     }
 }

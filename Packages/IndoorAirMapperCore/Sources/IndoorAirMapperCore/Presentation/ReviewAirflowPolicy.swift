@@ -13,9 +13,11 @@ public enum ReviewAirflowText {
     public static let failureNote = "Estimated Air Movement could not be shown for this room. Everything else in the review still works."
     public static let noVentsNote = "Add a supply, return, or exhaust vent to see Estimated Air Movement."
 
-    /// The two ways a pathway is drawn: solid inside a supply's throw, lighter and dashed after it.
-    public static let airStreamLegend = "Air stream: air leaving a supply."
-    public static let driftLegend = "General drift: where that air likely moves on, toward a return or exhaust."
+    /// Task 50: the three things the picture draws. A supply's air as a fan that fades out, a return's or
+    /// exhaust's short draw in a dotted ring, and the rest of the room called mixed.
+    public static let airStreamLegend = "Air from a supply. It fades out: the app does not know how far it goes."
+    public static let returnDrawLegend = "Dotted ring: a return or exhaust draws air only from about this close."
+    public static let roomAirMixedLegend = "Room air: mixed. The app does not know which way the air goes here."
 
     /// Beside the light dotted floor marks, and a reminder that the picture is incomplete.
     public static let notEstimatedLegend = "Not estimated here. Air may be still or mixed."

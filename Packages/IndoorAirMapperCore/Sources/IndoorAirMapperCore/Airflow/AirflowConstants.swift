@@ -78,6 +78,11 @@ public enum AirflowConstants {
     /// Spacing of the room-wide direction arrows. Much coarser than the field grid, so the layer reads as a
     /// pattern of directions rather than thousands of arrows (spec §66).
     public static let directionGridSpacingMeters: Float = 0.75
+    /// Task 50: a direction arrow is drawn only this close to a fan line, seen from above: half the grid spacing.
+    /// Away from the fans the app does not know which way the air goes, and says so instead.
+    public static let directionGridFanReachMeters: Float = 0.375
+    /// "Room air: mixed" stands this high above the floor, where it can be read.
+    public static let roomAirMixedLabelHeightMeters: Float = 1.0
     /// Every direction arrow has this one length. It shows a direction only, never a speed.
     public static let directionArrowLengthMeters: Float = 0.3
     /// "Not estimated here" marks lie this far above the floor, on the same grid as the direction arrows.

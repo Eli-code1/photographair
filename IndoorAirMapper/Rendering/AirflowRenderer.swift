@@ -39,6 +39,8 @@ enum AirflowRenderer {
     private static let notEstimatedOpacity: Float = 0.5
     private static let notEstimatedDotRadius: Float = 0.018
     private static let notEstimatedDotSpacing: Float = 0.12
+    /// "Room air: mixed" on the picture: small, so it does not cover the room.
+    private static let roomAirMixedTextHeight: Float = 0.05
     /// The dotted ring around a return or exhaust (task 50).
     private static let drawRingDotRadius: Float = 0.012
     private static let drawRingDotSpacing: Float = 0.08
@@ -72,6 +74,13 @@ enum AirflowRenderer {
             guard let entity = drawn else { continue }
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)
+        }
+        if let position = estimate.roomAirMixedLabelPosition?.simd, isFinite(position) {
+            // Task 50: once, near the middle of the free floor, the plain line that the rest of the room is mixed.
+            let label = RenderStyle.label(ReviewAirflowText.roomAirMixedLegend, textHeight: roomAirMixedTextHeight)
+            label.name = "roomAirMixed"
+            label.position = position
+            entities.append(label)
         }
         if let rings = estimate.drawRings, let entity = drawRingEntity(rings) {
             entity.name = "drawRings"

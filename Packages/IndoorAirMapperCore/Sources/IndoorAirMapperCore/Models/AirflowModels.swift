@@ -181,6 +181,9 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     public var notEstimatedMarks: [CodableVector3]?
     /// Task 50: one ring per return or exhaust. Optional in airflow.json: older files have none.
     public var drawRings: [AirflowDrawRing]?
+    /// Task 50: where the picture says once "Room air: mixed", near the middle of the free floor. Optional in
+    /// airflow.json: older files have none.
+    public var roomAirMixedLabelPosition: CodableVector3?
     public var generatedAt: Date
 
     public init(
@@ -192,8 +195,10 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         ventNotes: [AirflowVentNote]? = nil,
         notEstimatedMarks: [CodableVector3]? = nil,
         drawRings: [AirflowDrawRing]? = nil,
+        roomAirMixedLabelPosition: CodableVector3? = nil,
         generatedAt: Date
     ) {
+        self.roomAirMixedLabelPosition = roomAirMixedLabelPosition
         self.drawRings = drawRings
         self.ventNotes = ventNotes
         self.notEstimatedMarks = notEstimatedMarks

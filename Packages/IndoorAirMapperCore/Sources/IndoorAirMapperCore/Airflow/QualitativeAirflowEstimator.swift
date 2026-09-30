@@ -97,7 +97,9 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
         let pathways = input.includeStreamlines ? StreamlineGenerator.pathways(input: input, estimator: self) : StreamlineGenerator.Pathways()
         let streamlines = pathways.drawn
-        let gridArrows = input.settings.detail == .more ? AirflowDirectionGrid.arrows(field: field(for: input)) : nil
+        let gridArrows = input.settings.detail == .more
+            ? AirflowDirectionGrid.arrows(field: field(for: input)).map { AirflowRoomAirMixed.nearFans($0, streamlines: streamlines) }
+            : nil
         let ventNotes = AirflowVentPlacement.notes(input: input, moved: moved, traced: pathways.traced)
         let supplies = input.hvac.filter { $0.type == .supply }.map(\.transform.position)
         let notEstimatedMarks = AirflowNotEstimated.marks(field: field(for: input), supplies: supplies)
@@ -105,7 +107,9 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         let rings = input.hvac.compactMap(AirflowVents.drawRing)
         return AirflowEstimate(
             arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: notEstimatedMarks,
-            drawRings: rings.isEmpty ? nil : rings, generatedAt: Date()
+            drawRings: rings.isEmpty ? nil : rings,
+            roomAirMixedLabelPosition: input.hvac.isEmpty ? nil : field(for: input).space.flatMap(AirflowRoomAirMixed.labelPosition),
+            generatedAt: Date()
         )
     }
 

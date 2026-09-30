@@ -1,0 +1,36 @@
+import simd
+
+/// Task 50: away from the fans the picture does not guess. It says once, near the middle of the free floor, that
+/// the room air is mixed and the app does not know which way it goes, and it keeps direction arrows to where a
+/// fan reaches.
+enum AirflowRoomAirMixed {
+    /// The grid point on free floor nearest to the middle of the room, seen from above, at the label's height.
+    /// Free: inside the walls, and neither the floor spot nor the label is inside furniture. Nil when there is none.
+    static func labelPosition(in space: AirflowSpace) -> CodableVector3? {
+        let minimum = space.bounds.minimum
+        let maximum = space.bounds.maximum
+        let middle = SIMD2((minimum.x + maximum.x) / 2, (minimum.z + maximum.z) / 2)
+        let height = min(minimum.y + AirflowConstants.roomAirMixedLabelHeightMeters, (minimum.y + maximum.y) / 2)
+        var best: (point: SIMD3<Float>, distance: Float)?
+        for x in AirflowDirectionGrid.positions(from: minimum.x, to: maximum.x) {
+            for z in AirflowDirectionGrid.positions(from: minimum.z, to: maximum.z) {
+                let label = SIMD3<Float>(x, height, z)
+                let floor = SIMD3<Float>(x, minimum.y + AirflowConstants.notEstimatedMarkHeightMeters, z)
+                guard space.isInsideWalls(label), space.isUsable(label), space.isUsable(floor) else { continue }
+                let distance = simd_distance(SIMD2(x, z), middle)
+                if distance < (best?.distance ?? .infinity) { best = (label, distance) }
+            }
+        }
+        return best.map { CodableVector3($0.point) }
+    }
+
+    /// The arrows within `directionGridFanReachMeters` of a fan line, seen from above.
+    static func nearFans(_ arrows: [AirflowGridArrow], streamlines: [AirflowStreamline]) -> [AirflowGridArrow] {
+        let points = streamlines.flatMap(\.points).map { SIMD2($0.x, $0.z) }
+        let reach = AirflowConstants.directionGridFanReachMeters
+        return arrows.filter { arrow in
+            let origin = SIMD2(arrow.origin.x, arrow.origin.z)
+            return points.contains { simd_distance_squared($0, origin) <= reach * reach }
+        }
+    }
+}
