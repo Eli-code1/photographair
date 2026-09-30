@@ -65,6 +65,9 @@ private struct ReviewPlacementBanner: View {
             Text(RoomModelPlacementText.instruction(for: session.goal.textGoal))
                 .font(.headline)
                 .accessibilityIdentifier("review.place.instruction")
+            if !session.surfaceChoices.isEmpty {
+                ReviewPlacementSurfacePicker(model: model, session: session)
+            }
             if let missMessage = session.missMessage {
                 // A hint that the user acts on: a plain line, no sign and no color (task 39).
                 Text(missMessage)
@@ -82,7 +85,7 @@ private struct ReviewPlacementBanner: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                if case .hvac = session.goal {
+                if case .hvac = session.goal, session.surface != .ceiling {
                     Text(RoomModelPlacementText.ceilingHint)
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -115,6 +118,26 @@ private struct ReviewPlacementBanner: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review.place.banner")
+    }
+}
+
+/// Task 45: where a tap lands. No part is active until the person or the app picks one; a tap then
+/// lands on what it hits, as before.
+private struct ReviewPlacementSurfacePicker: View {
+    let model: RoomReviewModel
+    let session: ReviewPlacementSession
+
+    var body: some View {
+        Picker("Lands on", selection: Binding(get: { session.surface }, set: { model.choosePlacementSurface($0) })) {
+            ForEach(session.surfaceChoices) { surface in
+                Text(surface.title).tag(Optional(surface))
+                    .accessibilityIdentifier("review.place.surface.\(surface.rawValue)")
+            }
+        }
+        .pickerStyle(.segmented)
+        .controlSize(.large)
+        .disabled(session.isSaving)
+        .accessibilityIdentifier("review.place.surface")
     }
 }
 

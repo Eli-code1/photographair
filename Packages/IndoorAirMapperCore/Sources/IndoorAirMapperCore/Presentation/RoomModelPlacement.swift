@@ -231,7 +231,7 @@ public enum RoomModelPlacementText {
 
     public static let missMessage = "That spot is outside the room model. Tap a surface."
     public static let adjustHint = "Tap somewhere else to move it, or use Nudge for small steps."
-    public static let ceilingHint = "For a ceiling vent, zoom into the room and tilt the view up to see the ceiling."
+    public static let ceilingHint = "For a vent on the ceiling, choose Ceiling and tap from any view."
     public static let orbitHint = "Drag to turn the view, pinch to zoom."
 
     public static func instruction(for goal: RoomModelPlacementGoal) -> String {

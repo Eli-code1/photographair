@@ -39,6 +39,12 @@ struct ReviewPlacementSession: Equatable {
     /// Set by a tap that missed, cleared by the next hit.
     var missMessage: String?
     var isSaving = false
+    /// Task 45: the surface a tap lands on. Nil: what the tap hits, as before.
+    var surface: PlacementSurface?
+    /// True once the person picked a surface, so the app no longer picks one for them.
+    var userChoseSurface = false
+
+    var surfaceChoices: [PlacementSurface] { PlacementSurfaceChoice.choices(for: goal.textGoal) }
 }
 
 /// The form shown by "Place Here" for a new annotation.
@@ -58,8 +64,34 @@ extension RoomReviewModel {
         if !goal.isMove { selection = nil }
         placementForm = nil
         suggestionState = nil
-        placementSession = ReviewPlacementSession(goal: goal, kind: placedKind(for: goal))
+        var session = ReviewPlacementSession(goal: goal, kind: placedKind(for: goal))
+        session.surface = PlacementSurfaceChoice.initial(for: goal.textGoal, viewMode: viewMode)
+        placementSession = session
     }
+
+    /// A switch to "Top" before the first tap picks the likely surface, as a start in "Top" does.
+    func viewModeChangedWhilePlacing() {
+        guard var session = placementSession, !session.userChoseSurface, session.placement == nil else { return }
+        session.surface = PlacementSurfaceChoice.initial(for: session.goal.textGoal, viewMode: viewMode)
+        placementSession = session
+    }
+
+    /// The person picks where a tap lands. A ghost already there moves straight onto the new
+    /// surface, at the same spot seen from above (or onto the nearest wall).
+    func choosePlacementSurface(_ surface: PlacementSurface?) {
+        guard var session = placementSession, !session.isSaving else { return }
+        session.surface = surface
+        session.userChoseSurface = true
+        placementSession = session
+        guard let current = session.placement, let geometry, let surface,
+              PlacementSurfaceChoice.surface(of: current.hit.target) != surface else { return }
+        let point = current.hit.position
+        let above = SIMD3<Float>(point.x, (geometry.ceilingY ?? point.y) + Self.relandHeightMeters, point.z)
+        land(PlacementTargeting.target(origin: above, direction: SIMD3(0, -1, 0), surface: surface, geometry: geometry, isPlanView: true))
+    }
+
+    /// Far enough above the ceiling that a straight-down ray starts outside the room.
+    private static let relandHeightMeters: Float = 5
 
     private func placedKind(for goal: ReviewPlacementSession.Goal) -> RoomModelPlacedKind {
         switch goal {
@@ -89,9 +121,25 @@ extension RoomReviewModel {
 
     /// A tap on the 3D view while placing. `point` is normalized (-1...1, y up).
     func placementTap(normalized point: SIMD2<Float>) {
-        guard var session = placementSession, !session.isSaving, let geometry else { return }
+        guard let session = placementSession, !session.isSaving, let geometry else { return }
         let ray = ray(throughNormalized: point)
-        if let hit = RoomModelRaycaster.raycast(origin: ray.origin, direction: ray.direction, in: geometry) {
+        land(PlacementTargeting.target(origin: ray.origin, direction: ray.direction, surface: session.surface, geometry: geometry, isPlanView: viewMode == .top, wallHeight: wallHeightToKeep(session)))
+    }
+
+    /// A vent on a wall keeps the height the arrows gave it when it is tapped again from "Top".
+    private func wallHeightToKeep(_ session: ReviewPlacementSession) -> Float? {
+        guard let placement = session.placement, PlacementSurfaceChoice.surface(of: placement.hit.target) == .wall else { return nil }
+        return placement.position.y
+    }
+
+    /// Puts the ghost on `result`, or says why not and leaves it where it was. `quiet`: a drag that
+    /// leaves the surface keeps the ghost at its last spot without a message.
+    func land(_ result: PlacementTargetResult, quiet: Bool = false) {
+        guard var session = placementSession, !session.isSaving, let geometry else { return }
+        switch result {
+        case .miss(let miss):
+            if !quiet { session.missMessage = miss.message }
+        case .hit(let hit):
             var placement = RoomModelPlacement(hit: hit, kind: session.kind, geometry: geometry)
             // A sampler already raised onto its stand keeps that lift when it is tapped elsewhere.
             if let lift = session.placement?.offset.y, lift > 0, case .sampler = session.kind {
@@ -104,8 +152,6 @@ extension RoomReviewModel {
             }
             session.placement = placement
             session.missMessage = nil
-        } else {
-            session.missMessage = RoomModelPlacementText.missMessage
         }
         placementSession = session
     }

@@ -183,6 +183,7 @@ enum ReviewAirflowStatus: Equatable {
         let change = ReviewViewModeRule.change(from: viewMode, action: .choose(mode))
         viewMode = change.mode
         guard change.movesCamera else { return }
+        viewModeChangedWhilePlacing()
         if mode == .top || isCameraFramed {
             animateCamera(to: framedCamera(mode))
             isCameraFramed = true
