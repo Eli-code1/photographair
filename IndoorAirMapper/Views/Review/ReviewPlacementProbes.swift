@@ -69,6 +69,17 @@ struct ReviewPlacementProbeLayer: View {
                 result.append(probe)
             }
         }
+        // Task 45: the ghost, where a finger grabs it, and a second spot of the floor to drag it to.
+        if let ghost = model.placementSession?.placement, let normalized = model.project(ghost.position) {
+            result.append(Probe(identifier: "review.probe.ghost", point: screenPoint(normalized, size: size)))
+            if let base = model.project(ghost.hit.position) {
+                result.append(Probe(identifier: "review.probe.ghostBase", point: screenPoint(base, size: size)))
+            }
+        }
+        let eastFloor = SIMD3<Float>(2.5, geometry.floorY ?? 0, 1.5)
+        if let probe = probe("review.probe.floorEast", at: eastFloor, size: size, geometry: geometry, expects: { if case .surface(.floor, _) = $0 { return true } else { return false } }) {
+            result.append(probe)
+        }
         // Task 45: an empty spot of the ceiling, reached by a tap with "Ceiling" chosen, from any view.
         if let ceilingY = geometry.ceilingY {
             let spot = SIMD3<Float>(1, ceilingY, -1)

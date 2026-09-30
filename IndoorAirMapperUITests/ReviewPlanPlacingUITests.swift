@@ -125,4 +125,34 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         XCTAssertEqual(message.label, "That spot is outside the walls. Tap inside the room.")
     }
+
+    // MARK: 3: dragging
+
+    func testASamplerGhostIsDraggedOverTheFloorAndTheViewDoesNotTurn() {
+        let app = openDemoReview()
+        addSampler("Apollo", in: app)
+        app.buttons["Floor"].tap()
+        probe("floor", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(description(in: app).hasPrefix("Intake"))
+        let scene = element("review.scene", in: app)
+        let cameraBefore = scene.value as? String
+        let target = probe("floorEast", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let targetPoint = target.screenPoint
+        capture("t45-drag-before-portrait")
+
+        probe("ghostBase", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2, thenDragTo: target)
+        sleep(1)
+        XCTAssertEqual(scene.value as? String, cameraBefore, "the view does not orbit while the ghost is dragged")
+        let ghost = probe("ghostBase", in: app).frame
+        let ghostPoint = CGPoint(x: ghost.midX, y: ghost.midY)
+        XCTAssertLessThan(hypot(ghostPoint.x - targetPoint.x, ghostPoint.y - targetPoint.y), 30, "the ghost is under the finger where it was let go")
+        XCTAssertTrue(element("review.place.confirm", in: app).isEnabled, "letting go does not save: Place Here does")
+        XCTAssertTrue(element("review.place.banner", in: app).exists)
+        capture("t45-drag-after-portrait")
+
+        // Elsewhere a one-finger move still turns the view.
+        scene.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85)).press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.85)))
+        sleep(1)
+        XCTAssertNotEqual(scene.value as? String, cameraBefore)
+    }
 }

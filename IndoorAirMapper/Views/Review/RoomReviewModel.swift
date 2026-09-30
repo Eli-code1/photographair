@@ -47,6 +47,8 @@ enum ReviewAirflowStatus: Equatable {
     /// Placing or moving an annotation by tapping the room model. See RoomReviewModel+Placement.swift.
     var placementSession: ReviewPlacementSession?
     var placementForm: ReviewPlacementForm?
+    /// Task 45: the ghost being dragged by a finger, from the finger's first touch to its lift.
+    @ObservationIgnored var ghostDrag: PlacementDrag.Grab?
     /// The open "Suggest a Spot" panel. See RoomReviewModel+Suggestions.swift.
     var suggestionState: ReviewSuggestionState?
     /// Task 30: door and window states. See RoomReviewModel+Openings.swift.

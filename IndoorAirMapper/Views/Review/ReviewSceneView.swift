@@ -39,7 +39,10 @@ struct ReviewSceneView: View {
                         guard scale > 0 else { return }
                         model.zoom(scale: Float(1 / scale))
                     },
-                    onTap: { point, size in handleTap(at: point, in: size) }
+                    onTap: { point, size in handleTap(at: point, in: size) },
+                    shouldBeginDrag: { point, size in model.beginGhostDrag(at: point, in: size) },
+                    onDrag: { point, size in model.dragGhost(to: point, in: size) },
+                    onDragEnd: { model.endGhostDrag() }
                 )
                 ReviewMarkerAccessibilityLayer(model: model, size: geometry.size)
             }

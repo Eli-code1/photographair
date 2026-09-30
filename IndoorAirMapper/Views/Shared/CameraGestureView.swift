@@ -11,6 +11,11 @@ struct CameraGestureHost: UIViewRepresentable {
     let onPan: @MainActor (CGPoint) -> Void
     let onPinch: @MainActor (CGFloat) -> Void
     let onTap: @MainActor (CGPoint, CGSize) -> Void
+    /// Task 45: asked when one finger starts to move, with the point where it went down. True makes
+    /// the move a drag of the ghost instead of an orbit. Nil: every one-finger move orbits.
+    var shouldBeginDrag: (@MainActor (CGPoint, CGSize) -> Bool)?
+    var onDrag: (@MainActor (CGPoint, CGSize) -> Void)?
+    var onDragEnd: (@MainActor () -> Void)?
 
     func makeUIView(context: Context) -> CameraGestureView {
         CameraGestureView()
@@ -23,6 +28,9 @@ struct CameraGestureHost: UIViewRepresentable {
         view.onPan = onPan
         view.onPinch = onPinch
         view.onTap = onTap
+        view.shouldBeginDrag = shouldBeginDrag
+        view.onDrag = onDrag
+        view.onDragEnd = onDragEnd
         view.accessibilityValue = cameraDescription
     }
 }
@@ -36,6 +44,14 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
     var onPan: (@MainActor (CGPoint) -> Void)?
     var onPinch: (@MainActor (CGFloat) -> Void)?
     var onTap: (@MainActor (CGPoint, CGSize) -> Void)?
+    var shouldBeginDrag: (@MainActor (CGPoint, CGSize) -> Bool)?
+    var onDrag: (@MainActor (CGPoint, CGSize) -> Void)?
+    var onDragEnd: (@MainActor () -> Void)?
+
+    /// Where the one finger went down. The pan recognizer begins only after the finger has moved a
+    /// little, so its own location is no longer the point that was touched.
+    private var touchDownPoint: CGPoint?
+    private var isDragging = false
 
     private let orbitRecognizer = UIPanGestureRecognizer()
     private let twoFingerRecognizer = UIPanGestureRecognizer()
@@ -67,16 +83,46 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handleOrbit(_ recognizer: UIPanGestureRecognizer) {
-        guard recognizer.state == .began || recognizer.state == .changed else { return }
+        switch recognizer.state {
+        case .began, .changed:
+            break
+        case .ended, .cancelled, .failed:
+            endDrag()
+            return
+        default:
+            return
+        }
         guard recognizer.numberOfTouches == 1 else {
+            endDrag()
             // Toggling isEnabled is UIKit's way to cancel a recognizer that is already running.
             recognizer.isEnabled = false
             recognizer.isEnabled = true
             return
         }
+        if recognizer.state == .began, let start = touchDownPoint, shouldBeginDrag?(start, bounds.size) == true {
+            isDragging = true
+        }
+        if isDragging {
+            // The ghost follows the finger's own point; the view does not orbit.
+            onDrag?(recognizer.location(in: self), bounds.size)
+            return
+        }
         let translation = recognizer.translation(in: self)
         recognizer.setTranslation(.zero, in: self)
         onOrbit?(translation)
+    }
+
+    private func endDrag() {
+        guard isDragging else { return }
+        isDragging = false
+        onDragEnd?()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gestureRecognizer === orbitRecognizer, gestureRecognizer.numberOfTouches == 0 {
+            touchDownPoint = touch.location(in: self)
+        }
+        return true
     }
 
     @objc private func handleTwoFingerPan(_ recognizer: UIPanGestureRecognizer) {
