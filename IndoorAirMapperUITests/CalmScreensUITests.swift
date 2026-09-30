@@ -89,9 +89,9 @@ final class CalmScreensUITests: XCTestCase {
         let legend = element("review.airflowLegend", in: app)
         XCTAssertTrue(legend.waitForExistence(timeout: 15))
         XCTAssertTrue(legend.label.contains("Qualitative estimate"), legend.label)
-        XCTAssertFalse(legend.label.contains("Air stream"), "folded: \(legend.label)")
+        XCTAssertFalse(legend.label.contains("Air from a supply"), "folded: \(legend.label)")
         element("review.airflowLegendFold", in: app).tap()
-        XCTAssertTrue(legend.label.contains("Air stream"), "open: \(legend.label)")
+        XCTAssertTrue(legend.label.contains("Air from a supply"), "open: \(legend.label)")
     }
 
     func testTheScanCompletionShowsOneHeadlineAndTheRestUnderMore() {

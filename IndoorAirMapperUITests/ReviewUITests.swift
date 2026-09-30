@@ -549,7 +549,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "opens again: \(legend.label)")
     }
 
-    private static let airStreamLine = "Air stream"
+    private static let airStreamLine = "Air from a supply"
 
     func testCaptureAirflowDetailScreens() {
         let app = openDemoAirflow()
