@@ -94,7 +94,8 @@ public struct ExportAirflowDocument: Codable, Equatable, Sendable {
     public var estimate: AirflowEstimate?
 
     init(_ document: AirflowDocument) {
-        schemaVersion = SchemaVersion.current
+        // The file's own version: an older estimate is exported as it was saved (task 50).
+        schemaVersion = document.schemaVersion
         coordinateUnits = CoordinateUnits.meters
         roomID = document.roomID
         settings = document.settings

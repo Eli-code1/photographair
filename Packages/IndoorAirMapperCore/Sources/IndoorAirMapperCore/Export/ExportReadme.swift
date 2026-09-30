@@ -197,8 +197,16 @@ enum ExportReadme {
             AIRFLOW
 
             Airflow content is a qualitative estimate from a simple software model
-            (qualitativePotentialField). It is not a measurement. It contains no air speeds, flow
+            (qualitativeFanAndDraw). It is not a measurement. It contains no air speeds, flow
             rates, or air change rates, and it must not be used as a substitute for measured airflow.
+            What the picture claims: air leaves each supply as a fan of short lines that opens by
+            about 22 degrees and fades out, a return or exhaust draws air only from about
+            one grille width, and the rest of the room is called mixed. What it does not claim: how
+            far a supply's air goes, which way the air moves in the rest of the room, or any path
+            from a supply to a return. The length of a fan line is six times the longer side of
+            its vent, 1 to 4 m, a choice for the picture. Files written before this picture say
+            qualitativePotentialField: their lines were led on to a return, and they are shown
+            as they were saved.
 
             airflow.json, under estimate:
               arrows             One or more per vent: where air leaves a supply or enters a return
@@ -206,10 +214,13 @@ enum ExportReadme {
                                  is only how long the arrow is drawn, never a speed.
               streamlines        Pathways, each a list of points. kind says whether the pathway
                                  leaves a supply or runs into a return or exhaust. termination
-                                 says how it ended: reachedSink, hitWall, leftRoom,
-                                 maximumLength, or stagnated. A path's driftStartIndex is the
-                                 point where the air stream ends and general drift begins,
-                                 counted from 0. Without it the whole pathway is air stream.
+                                 says how it ended: throwSpent (it fades out there), hitWall,
+                                 leftRoom, maximumLength, or stagnated. Older files may also have
+                                 reachedSink, and a driftStartIndex: the point where their air
+                                 stream ended and general drift began, counted from 0.
+              drawRings          One per return or exhaust: center, normal, and radiusMeters, the
+                                 grille's longer side. Its arrows start on this ring.
+              roomAirMixedLabelPosition  Where the picture says once that the room air is mixed.
               gridArrows         Only at detail "more": arrows of one length all over the room.
               notEstimatedMarks  Points on the floor where the estimate has nothing to say. The
                                  air there may be still or mixed.

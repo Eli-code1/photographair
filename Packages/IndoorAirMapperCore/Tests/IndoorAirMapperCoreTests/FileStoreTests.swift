@@ -81,7 +81,8 @@ final class FileStoreTests: XCTestCase {
         try store.writeAtomically(document(), to: url)
         let before = try Data(contentsOf: url)
         var future = document()
-        future.schemaVersion = 2
+        // airflow.json has version 2 since task 50, so a future version is 3.
+        future.schemaVersion = AirflowDocument.currentSchemaVersion + 1
 
         XCTAssertThrowsError(try store.writeAtomically(future, to: url)) { error in
             guard case .writeFailed = error as? PersistenceError else { return XCTFail("got \(error)") }

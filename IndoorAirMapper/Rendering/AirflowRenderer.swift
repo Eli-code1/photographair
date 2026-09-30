@@ -69,8 +69,8 @@ enum AirflowRenderer {
         let fanMaterials: [any RealityKit.Material] = AirflowFanDrawing.stepOpacities.map { RenderStyle.unlit(RenderStyle.airflow, opacity: $0) }
         for streamline in estimate.streamlines {
             guard sampled(streamline.points.map(\.simd)).count >= 2 else { continue }
-            // Task 50: a line without general drift is a fan line; it fades out. Older files with drift keep their look.
-            let drawn = streamline.driftStartIndex == nil ? fanEntity(streamline, materials: fanMaterials) : pathwayEntity(streamline, materials: materials)
+            // Task 50: the lines of the fan picture fade out. An older estimate keeps its own look.
+            let drawn = estimate.isFanAndDraw ? fanEntity(streamline, materials: fanMaterials) : pathwayEntity(streamline, materials: materials)
             guard let entity = drawn else { continue }
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)

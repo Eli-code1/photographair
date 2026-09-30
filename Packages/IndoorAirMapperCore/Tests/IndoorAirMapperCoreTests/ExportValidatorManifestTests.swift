@@ -110,9 +110,12 @@ final class ExportValidatorManifestTests: ExportServiceTestCase {
     }
 
     func testFileWithAnotherSchemaVersionFails() async throws {
-        for path in ["manifest.json", "project.json", "\(roomFolder)/room.json", "\(roomFolder)/annotations.json", "\(roomFolder)/airflow.json", "\(roomFolder)/opening-states.json", "\(roomFolder)/room-geometry.json"] {
+        for path in ["manifest.json", "project.json", "\(roomFolder)/room.json", "\(roomFolder)/annotations.json", "\(roomFolder)/opening-states.json", "\(roomFolder)/room-geometry.json"] {
             let report = try await report(changing: path) { $0["schemaVersion"] = 2 }
             assertFails(report, mentioning: path, "schema version 2")
         }
+        // Task 50: airflow.json may be version 1 or 2, nothing else.
+        let airflow = "\(roomFolder)/airflow.json"
+        assertFails(try await report(changing: airflow) { $0["schemaVersion"] = 3 }, mentioning: airflow, "schema version 3")
     }
 }

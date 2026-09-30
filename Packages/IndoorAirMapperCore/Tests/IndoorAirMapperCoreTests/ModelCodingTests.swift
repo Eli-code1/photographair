@@ -186,7 +186,8 @@ final class ModelCodingTests: XCTestCase {
         XCTAssertTrue(try jsonString(makeRoom()).contains(#""schemaVersion" : 1"#))
         XCTAssertTrue(try jsonString(makeProject()).contains(#""schemaVersion" : 1"#))
         XCTAssertTrue(try jsonString(makeGeometry()).contains(#""schemaVersion" : 1"#))
-        XCTAssertTrue(try jsonString(makeAirflow()).contains(#""schemaVersion" : 1"#))
+        // Task 50: airflow.json has its own version 2, the fan picture.
+        XCTAssertTrue(try jsonString(makeAirflow()).contains(#""schemaVersion" : 2"#))
     }
 
     func testRootDocumentsStateMetersAsCoordinateUnits() throws {
@@ -235,7 +236,7 @@ final class ModelCodingTests: XCTestCase {
         let object = try jsonObject(estimate)
         let provenance = try XCTUnwrap(object["provenance"] as? [String: Any])
 
-        XCTAssertEqual(provenance["method"] as? String, "qualitativePotentialField")
+        XCTAssertEqual(provenance["method"] as? String, "qualitativeFanAndDraw", "task 50")
         XCTAssertEqual(provenance["estimated"] as? Bool, true)
         XCTAssertEqual(provenance["measured"] as? Bool, false)
         XCTAssertEqual(object["label"] as? String, "Estimated Air Movement")
@@ -243,7 +244,7 @@ final class ModelCodingTests: XCTestCase {
 
     func testAirflowDocumentDefaults() {
         let document = AirflowDocument(roomID: UUID())
-        XCTAssertEqual(document.schemaVersion, 1)
+        XCTAssertEqual(document.schemaVersion, AirflowDocument.currentSchemaVersion, "task 50")
         XCTAssertNil(document.estimate)
         XCTAssertFalse(document.settings.isEnabled)
         XCTAssertFalse(document.settings.disclaimerAcknowledged)

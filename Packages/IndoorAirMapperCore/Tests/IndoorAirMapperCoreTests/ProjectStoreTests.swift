@@ -130,7 +130,7 @@ final class ProjectStoreTests: ProjectStoreTestCase {
         XCTAssertEqual(roomDirectory?.resolvingSymlinksInPath(), roomFolder(project.id, room.id).resolvingSymlinksInPath())
     }
 
-    func testEveryJSONFileTheStoreEncodesHasSchemaVersionOne() async throws {
+    func testEveryJSONFileTheStoreEncodesHasItsSchemaVersion() async throws {
         let store = makeStore()
         let (project, room) = try await makeProjectAndRoom(store)
         try await store.saveAnnotations(RoomAnnotations(roomID: room.id, samplers: try PersistenceFixtures.threeSamplers()), projectID: project.id)
@@ -143,9 +143,11 @@ final class ProjectStoreTests: ProjectStoreTestCase {
         XCTAssertEqual(jsonFiles.count, 7)
         for path in jsonFiles {
             let text = try String(contentsOf: projectsFolder.appendingPathComponent(path), encoding: .utf8)
-            XCTAssertTrue(text.contains("\"schemaVersion\" : 1"), path)
+            // Task 50: airflow.json alone has its own version 2.
+            let expected = path.hasSuffix("airflow.json") ? AirflowDocument.currentSchemaVersion : 1
+            XCTAssertTrue(text.contains("\"schemaVersion\" : \(expected)"), path)
             let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], path)
-            XCTAssertEqual(object["schemaVersion"] as? Int, 1, path)
+            XCTAssertEqual(object["schemaVersion"] as? Int, expected, path)
         }
     }
 

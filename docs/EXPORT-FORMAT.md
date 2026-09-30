@@ -295,6 +295,8 @@ Reading it by hand:
 
 Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estimate`.
 
+`schemaVersion` is `2` for a file with the picture of task 50 (`qualitativeFanAndDraw`) and `1` for a file written before, which is exported as it was saved.
+
 `settings` has `isEnabled`, `disclaimerAcknowledged`, `showStreamlines`, `gridResolutionMeters`, and `detail` (`"less"`, `"normal"`, `"more"`).
 
 `estimate` is `null` when no estimate was generated. Otherwise:
@@ -302,9 +304,11 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 | Key | Meaning |
 |---|---|
 | `label` | Always `"Estimated Air Movement"`. |
-| `provenance` | `method` (`"qualitativePotentialField"`), `estimated` (`true`), `measured` (`false`). |
+| `provenance` | `method` (`"qualitativeFanAndDraw"`, or `"qualitativePotentialField"` in a file written before task 50), `estimated` (`true`), `measured` (`false`). |
 | `arrows` | One or more per vent (a four-way diffuser has four): `hvacID`, `kind`, `origin`, and `direction` of length 1. An arrow into a return or exhaust also has `lengthMeters`. |
-| `streamlines` | Pathways: `sourceHVACID`, `points` (a list of `{x, y, z}`), `termination`, and `kind`. Present when the pathway has both parts: `driftStartIndex`. |
+| `streamlines` | Pathways: `sourceHVACID`, `points` (a list of `{x, y, z}`), `termination`, and `kind`. Only in older files, when the pathway has both parts: `driftStartIndex`. |
+| `drawRings` | One per return or exhaust: `hvacID`, `center`, `normal`, and `radiusMeters`, the grille's longer side (at least 0.3 m). Its arrows start on this ring. |
+| `roomAirMixedLabelPosition` | Where the picture says once that the room air is mixed: a point near the middle of the free floor, 1 m above it. |
 | `gridArrows` | Present only at detail "more": arrows all over the room, each with `origin` and `direction` of length 1. |
 | `ventNotes` | Present when the picture treats a vent in a special way: `hvacID` and `kind`. |
 | `notEstimatedMarks` | Present when the room has a room model: a list of `{x, y, z}`, points on the floor where the estimate has nothing to say. The list can be empty. |
@@ -313,10 +317,12 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 | Key | Values |
 |---|---|
 | `kind` of an arrow or a pathway | `"supplyDischarge"`, `"returnIntake"`, `"exhaustIntake"`. A pathway of a file written before this key existed has none and leaves a supply. |
-| `termination` | How a pathway ended: `"reachedSink"`, `"hitWall"`, `"leftRoom"`, `"maximumLength"`, `"stagnated"`. |
+| `termination` | How a pathway ended: `"throwSpent"` (it fades out there), `"hitWall"`, `"leftRoom"`, `"maximumLength"`, `"stagnated"`. Older files may also have `"reachedSink"`. |
 | `kind` of a vent note | `"noPathwayBlocked"`, `"noPathwayOutsideRoom"`, `"noRoomModel"`, `"movedOntoRoomSurface"`, `"insideFurniture"`, `"coveredByFurniture"` (a supply with furniture over it, every pathway from it ends under that furniture), `"shortWayToOutlet"` (a return or exhaust within 1.5 m of the supply along the floor; part of its air may go there without passing through the room). |
 
-**Air stream and general drift.** A pathway that leaves a supply has two parts. The air stream is the part inside the throw of the supply, where the air still moves as the supply sent it. General drift is the part after it: the likely way the air moves on toward a return or exhaust. `driftStartIndex` is a whole number, the index into `points` of the point where the air stream ends and general drift begins. The first point has index 0. A pathway without the key is air stream from its first point to its last. How far a real air stream reaches depends on the flow rate, which a scan cannot observe. Where the app puts the change is a choice for the picture, not a measurement.
+**What the picture claims, and what not (task 50).** Air leaves each supply as a fan of short lines. The fan opens by about 22 degrees in all (the spread of a jet, CIBSE). A ceiling diffuser's air runs along the ceiling first, a floor register's rises, and a wall register's goes out level. A line is six times the longer side of its vent long, 1 to 4 m, or shorter where a wall, the floor, or large furniture is in the way; along the ceiling it follows the ceiling to the wall. That length is a choice for the picture: how far a real supply's air goes depends on its flow rate, which a scan cannot see, so the line fades out instead of ending in an arrow. A return or exhaust draws air only from about one grille width, drawn as short arrows inside a dotted ring. The rest of the room is called mixed: the picture does not say which way the air goes there, and it never draws a path from a supply to a return. Direction arrows (`gridArrows`) are kept only where a fan line passes within 0.375 m, seen from above.
+
+**Air stream and general drift (files written before task 50).** A pathway that leaves a supply has two parts. The air stream is the part inside the throw of the supply, where the air still moves as the supply sent it. General drift is the part after it: the likely way the air moves on toward a return or exhaust. `driftStartIndex` is a whole number, the index into `points` of the point where the air stream ends and general drift begins. The first point has index 0. A pathway without the key is air stream from its first point to its last. How far a real air stream reaches depends on the flow rate, which a scan cannot observe. Where the app puts the change is a choice for the picture, not a measurement.
 
 **The length of an arrow.** `direction` always has length 1 and says nothing about speed. `lengthMeters` is on the arrows into a return or exhaust. It is how long the arrow is drawn, so that it ends just short of the grille. It is never a speed. An arrow without it is drawn at the usual length.
 
@@ -506,7 +512,7 @@ Three related values are not inside `provenance`:
 
 - `detectionMethod` and `detectionConfidence` of a vent are keys of the vent itself. The vent's own `detectionMethod` has other values than the one in `provenance`: `visionAutomatic` and `manual`.
 - `derivedMetrics.provenance` of a sampler is always `derived`.
-- `provenance.method` of an airflow estimate is always `qualitativePotentialField`, with `estimated` true and `measured` false.
+- `provenance.method` of an airflow estimate is `qualitativeFanAndDraw` (`qualitativePotentialField` in files written before task 50), with `estimated` true and `measured` false.
 
 The README explains the same words as a list.
 

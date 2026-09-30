@@ -46,7 +46,12 @@ public struct AirflowProvenance: Codable, Equatable, Sendable {
     public var estimated: Bool
     public var measured: Bool
 
-    public init(method: String = "qualitativePotentialField", estimated: Bool = true, measured: Bool = false) {
+    /// Task 50: a fan per supply, a short draw per return or exhaust, the rest of the room mixed.
+    public static let fanAndDrawMethod = "qualitativeFanAndDraw"
+    /// Estimates before task 50: a source and sink field with pathways led on to a return. Still read.
+    public static let potentialFieldMethod = "qualitativePotentialField"
+
+    public init(method: String = AirflowProvenance.fanAndDrawMethod, estimated: Bool = true, measured: Bool = false) {
         self.method = method
         self.estimated = estimated
         self.measured = measured
@@ -211,16 +216,29 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     }
 }
 
+extension AirflowEstimate {
+    /// True for an estimate of task 50 and later, drawn as fans that fade out. An older one keeps its own picture.
+    public var isFanAndDraw: Bool { provenance.method == AirflowProvenance.fanAndDrawMethod }
+}
+
 /// Root of airflow.json
 public struct AirflowDocument: Codable, Equatable, Sendable {
+    /// Task 50: airflow.json is at version 2, the fan picture. Version 1 files are read as they are.
+    public static let currentSchemaVersion = 2
+
     public var schemaVersion: Int
     public var roomID: UUID
     public var settings: AirflowSettings
-    public var estimate: AirflowEstimate?
+    /// A new estimate in an older file raises the file to the current version, since it now holds the new picture.
+    public var estimate: AirflowEstimate? {
+        didSet {
+            if estimate?.isFanAndDraw == true { schemaVersion = max(schemaVersion, Self.currentSchemaVersion) }
+        }
+    }
 
     /// `AirflowDocument(roomID:)` gives default settings and no estimate.
     public init(
-        schemaVersion: Int = SchemaVersion.current,
+        schemaVersion: Int = AirflowDocument.currentSchemaVersion,
         roomID: UUID,
         settings: AirflowSettings = AirflowSettings(),
         estimate: AirflowEstimate? = nil

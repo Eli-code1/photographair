@@ -64,9 +64,12 @@ extension ArchiveChecks {
         var wrong: [String] = []
         for path in paths {
             guard let data = data(path), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            let version = (json["schemaVersion"] as? Int).map(String.init) ?? "none"
-            if version != String(SchemaVersion.current) {
-                wrong.append("\(path) has schema version \(version), expected \(SchemaVersion.current).")
+            let version = json["schemaVersion"] as? Int
+            // Task 50: airflow.json has its own version; an older estimate is exported as it was saved.
+            let allowed = path.hasSuffix("/airflow.json") ? SchemaVersion.current...AirflowDocument.currentSchemaVersion : SchemaVersion.current...SchemaVersion.current
+            if version.map(allowed.contains) != true {
+                let expected = allowed.count == 1 ? "\(SchemaVersion.current)" : "\(allowed.lowerBound) to \(allowed.upperBound)"
+                wrong.append("\(path) has schema version \(version.map(String.init) ?? "none"), expected \(expected).")
             }
         }
         record("schema versions match", wrong.isEmpty, wrong.joined(separator: "\n"))
