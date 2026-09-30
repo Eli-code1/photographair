@@ -19,7 +19,7 @@ extension DeviceSelfTest {
     static let threeRoundsArgument = "-threeRounds"
     static let pauseSecondsKey = "selfTestPauseSeconds"
     /// A picture that is darker than this is black. A lit room reads 0.3 to 0.5.
-    static let blackBrightness = 0.02
+    static let blackBrightness = CameraPictureWatch.blackBelow
     static let secondsOfAnnotation = 5.0
     static let secondsAfterClosing = 5.0
 
@@ -77,15 +77,20 @@ extension DeviceSelfTest {
         var madeAtFirstOpening: Int?
         for opening in 1...(twice ? 2 : 1) {
             AnnotateARView.Coordinator.debugLastBrightness = nil
+            AnnotateARView.Coordinator.debugLastSeenBrightness = nil
             let model = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment)
             annotation = model
             try await Task.sleep(for: .seconds(Self.secondsOfAnnotation))
             let brightness = AnnotateARView.Coordinator.debugLastBrightness
-            let isBlack = (brightness ?? 0) < Self.blackBrightness
+            // While the app draws its own picture, what the user sees is not in the snapshot of the view.
+            let seen = AnnotateARView.Coordinator.debugLastSeenBrightness
+            let picture = AnnotateARView.Coordinator.debugCurrent?.pictureSwitch.recordName ?? "none"
+            let isBlack = (seen ?? brightness ?? 0) < Self.blackBrightness
             // The second opening of a room shows the view of the first.
             let sameView = madeAtFirstOpening.map { $0 == manager.cameraViewsMade }
             madeAtFirstOpening = madeAtFirstOpening ?? manager.cameraViewsMade
             emit("\(title) opening=\(opening) brightness=\(brightness.map { String(format: "%.3f", $0) } ?? "none") "
+                + "picture=\(picture) seen=\(seen.map { String(format: "%.3f", $0) } ?? "none") "
                 + "black=\(isBlack) viewsMade=\(manager.cameraViewsMade) sameViewAsBefore=\(sameView.map { "\($0)" } ?? "first") "
                 + "frameVerified=\(manager.isFrameVerified) \(manager.sessionDescription)")
             if isBlack {
