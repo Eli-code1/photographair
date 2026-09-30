@@ -116,6 +116,9 @@ final class ScanFlowModel {
     @ObservationIgnored var debugTreatsFrameAsNotHeld = false
     /// For the device self test only: the verdict the next scan gets, whatever was measured.
     @ObservationIgnored var debugForcedVerdict: ScanAlignmentVerdict?
+    /// For the device self test only (`ownPicture`): the capture is kept alive after the scan,
+    /// as the app did before 9004df1. A camera view made then draws a black picture.
+    @ObservationIgnored var debugKeepsCaptureAlive = false
     #endif
 
     /// `makeCaptureService` returns nil on a device that cannot scan. The flow then shows only
@@ -598,7 +601,11 @@ final class ScanFlowModel {
             // 6 of 6 with it let go and the configuration run once more. So both happen here,
             // in the order that was measured, before anything can open the annotation screen.
             captureService = nil
-            let frameKeptAfterRelease = await sessionManager.releaseCaptureAndRunAnnotationAgain()
+            var releasesCapture = true
+            #if DEBUG
+            releasesCapture = !debugKeepsCaptureAlive
+            #endif
+            let frameKeptAfterRelease = releasesCapture ? await sessionManager.releaseCaptureAndRunAnnotationAgain() : frameKept
             guard phase == .processing else { return }
             frameKept = frameKept && frameKeptAfterRelease
             let canCheckPosition = frameKept || sessionManager.offersTryAgainForFrame
