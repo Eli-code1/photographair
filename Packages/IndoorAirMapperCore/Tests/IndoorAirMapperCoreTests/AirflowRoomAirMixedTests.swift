@@ -13,12 +13,22 @@ final class AirflowRoomAirMixedTests: XCTestCase {
         XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. The app does not know which way the air goes here.")
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.kind, .information)
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.place, .review)
-        XCTAssertEqual(AppMessage.reviewRoomAirMixed.texts, [ReviewAirflowText.roomAirMixedLegend])
+        // Task 50, point 7: the full sentence in the legend, the short words on the picture. Both are information.
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedPictureLabel, "Room air: mixed")
+        XCTAssertEqual(AppMessage.reviewRoomAirMixed.texts, [ReviewAirflowText.roomAirMixedLegend, ReviewAirflowText.roomAirMixedPictureLabel])
         XCTAssertFalse(ReviewAirflowText.roomAirMixedLegend.contains("\u{2014}"))
     }
 
+    /// A small wall register in a corner: its fan stays in that corner, so the middle of the room is free.
+    private func cornerRegister() throws -> HVACAnnotation {
+        var register = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.99, 1.5, -2.5), pattern: .linear, surfaceNormal: SIMD3(1, 0, 0))
+        register.widthMeters = 0.2
+        register.heightMeters = 0.1
+        return register
+    }
+
     func testTheLineStandsOnceNearTheMiddleOfTheFreeFloor() throws {
-        let result = try estimate(try AirflowTestRooms.leftSupplyRightReturn(), detail: .normal)
+        let result = try estimate([try cornerRegister()], detail: .normal)
         let position = try XCTUnwrap(result.roomAirMixedLabelPosition).simd
         let space = try XCTUnwrap(AirflowSpace(geometry: try AirflowTestRooms.standardRoom()))
         XCTAssertTrue(space.isInsideWalls(position))
@@ -36,6 +46,27 @@ final class AirflowRoomAirMixedTests: XCTestCase {
             let position = try XCTUnwrap(result.roomAirMixedLabelPosition).simd
             XCTAssertFalse(abs(position.x) <= 1.2 && abs(position.z) <= 0.8, "\(category): not over it, seen from above")
         }
+    }
+
+    func testTheLabelStaysAwayFromEveryReturnFanAndTableTop() throws {
+        // A table in the middle, a supply whose fan crosses toward it, and a large return near the middle.
+        let table = try AirflowTestRooms.object("table", center: SIMD3(0, 0.375, 0), size: SIMD3(1.6, 0.75, 1.0))
+        let geometry = try AirflowTestRooms.standardRoom(objects: [table])
+        var returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(1.2, 2.99, -1.0))
+        returnVent.widthMeters = 1.26
+        returnVent.heightMeters = 0.14
+        let hvac = try AirflowTestRooms.leftSupplyRightReturn() + [returnVent]
+        let result = try QualitativeAirflowEstimator().estimate(AirflowInput(geometry: geometry, hvac: hvac, includeStreamlines: true))
+        let position = try XCTUnwrap(result.roomAirMixedLabelPosition).simd
+        let seen = SIMD2(position.x, position.z)
+        for ring in try XCTUnwrap(result.drawRings) {
+            XCTAssertGreaterThan(simd_distance(seen, SIMD2(ring.center.x, ring.center.z)), ring.radiusMeters, "inside the ring of a return")
+        }
+        XCTAssertFalse(result.streamlines.isEmpty)
+        for point in result.streamlines.flatMap(\.points) {
+            XCTAssertGreaterThan(simd_distance(seen, SIMD2(point.x, point.z)), AirflowConstants.directionGridFanReachMeters, "within a fan's reach")
+        }
+        XCTAssertFalse(abs(position.x) <= 0.8 && abs(position.z) <= 0.5, "on the table top")
     }
 
     func testNoVentsOrNoRoomGiveNoLine() throws {

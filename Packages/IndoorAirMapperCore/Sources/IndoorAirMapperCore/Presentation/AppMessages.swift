@@ -199,7 +199,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewOutsideTheRoomModel: return [RoomModelPlacementText.missMessage]
         case .reviewSamplerAboveItsSurface: return [SamplerDrawingPlanner.aboveSurfaceNote]
         case .reviewCannotBeRaised: return [RoomModelPlacementText.cannotBeRaised]
-        case .reviewRoomAirMixed: return [ReviewAirflowText.roomAirMixedLegend]
+        case .reviewRoomAirMixed: return [ReviewAirflowText.roomAirMixedLegend, ReviewAirflowText.roomAirMixedPictureLabel]
 
         case .ventsRoomModelMayNotLineUp: return [HVACCandidateText.alignmentWarning]
         case .ventMayNotBeAVent: return [VentSuggestionText.mayNotBeVent]

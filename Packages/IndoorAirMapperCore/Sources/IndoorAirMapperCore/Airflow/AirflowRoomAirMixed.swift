@@ -5,9 +5,17 @@ import simd
 /// fan reaches.
 enum AirflowRoomAirMixed {
     /// The grid point on free floor nearest to the middle of the room, seen from above, at the label's height.
-    /// Free: inside the walls, nothing over the floor spot (a table top counts), and the label not inside furniture.
-    /// Nil when there is none.
-    static func labelPosition(in space: AirflowSpace) -> CodableVector3? {
+    /// Free: inside the walls, nothing over the floor spot (a table top counts), the label not inside furniture,
+    /// and away from every vent's picture (task 50, point 7): outside every return's or exhaust's ring and farther
+    /// than `directionGridFanReachMeters` from every fan line, all seen from above. Nil when there is none; the
+    /// legend still says it.
+    static func labelPosition(in space: AirflowSpace, streamlines: [AirflowStreamline], rings: [AirflowDrawRing]) -> CodableVector3? {
+        let fanPoints = streamlines.flatMap(\.points).map { SIMD2($0.x, $0.z) }
+        let reach = AirflowConstants.directionGridFanReachMeters
+        func isAwayFromTheVents(_ spot: SIMD2<Float>) -> Bool {
+            rings.allSatisfy { simd_distance(spot, SIMD2($0.center.x, $0.center.z)) > $0.radiusMeters }
+                && fanPoints.allSatisfy { simd_distance_squared(spot, $0) > reach * reach }
+        }
         let minimum = space.bounds.minimum
         let maximum = space.bounds.maximum
         let middle = SIMD2((minimum.x + maximum.x) / 2, (minimum.z + maximum.z) / 2)
@@ -17,7 +25,9 @@ enum AirflowRoomAirMixed {
             for z in AirflowDirectionGrid.positions(from: minimum.z, to: maximum.z) {
                 let label = SIMD3<Float>(x, height, z)
                 let floor = SIMD3<Float>(x, minimum.y + AirflowConstants.notEstimatedMarkHeightMeters, z)
-                guard space.isInsideWalls(label), space.isUsable(label), space.isUsable(floor), space.obstacles(covering: floor).isEmpty else { continue }
+                guard space.isInsideWalls(label), space.isUsable(label), space.isUsable(floor), space.obstacles(covering: floor).isEmpty,
+                      isAwayFromTheVents(SIMD2(x, z))
+                else { continue }
                 let distance = simd_distance(SIMD2(x, z), middle)
                 if distance < (best?.distance ?? .infinity) { best = (label, distance) }
             }

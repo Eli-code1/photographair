@@ -39,8 +39,6 @@ enum AirflowRenderer {
     private static let notEstimatedOpacity: Float = 0.5
     private static let notEstimatedDotRadius: Float = 0.018
     private static let notEstimatedDotSpacing: Float = 0.12
-    /// "Room air: mixed" on the picture: small, so it does not cover the room.
-    private static let roomAirMixedTextHeight: Float = 0.07
     /// The dotted ring around a return or exhaust (task 50).
     private static let drawRingDotRadius: Float = 0.012
     private static let drawRingDotSpacing: Float = 0.08
@@ -76,12 +74,16 @@ enum AirflowRenderer {
             entities.append(entity)
         }
         if let position = estimate.roomAirMixedLabelPosition?.simd, isFinite(position) {
-            // Task 50: once, near the middle of the free floor, the plain line that the rest of the room is mixed.
-            // The label keeps its own name, so the review turns it to face the screen like every other label.
+            // Task 50: once, on free floor away from every vent, the short words "Room air: mixed", drawn like a
+            // vent's label: the same size, screen scaled, on top. The full sentence is in the legend. The label keeps
+            // its own name, so the review turns it to face the screen like every other label.
             let holder = Entity()
             holder.name = "roomAirMixed"
             holder.position = position
-            holder.addChild(RenderStyle.label(ReviewAirflowText.roomAirMixedLegend, textHeight: roomAirMixedTextHeight))
+            let scaled = Entity()
+            scaled.name = AnnotationMarkerFactory.screenScaledName
+            scaled.addChild(RenderStyle.label(ReviewAirflowText.roomAirMixedPictureLabel, drawsOnTop: true))
+            holder.addChild(scaled)
             entities.append(holder)
         }
         if let rings = estimate.drawRings, let entity = drawRingEntity(rings) {
