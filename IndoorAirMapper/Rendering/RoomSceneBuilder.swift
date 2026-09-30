@@ -4,13 +4,17 @@ import simd
 import IndoorAirMapperCore
 
 /// Builds the whole 3D review scene as one entity tree: a parent per category (walls, doors,
-/// windows, openings, floor, furniture, samplers, hvac, airflow, measurements, referencePoints), so
+/// windows, openings, floor, furniture, chairs, samplers, hvac, airflow, measurements, referencePoints), so
 /// a "Show" toggle is a single `isEnabled` switch. Everything is drawn in the stored ARKit world
 /// coordinates, meters, +Y up (spec §146, §147), with nothing moved to look tidier (spec §176).
 @MainActor
 enum RoomSceneBuilder {
     static let rootName = "roomScene"
-    static let categoryNames = ["walls", "doors", "windows", "openings", "floor", "furniture", "samplers", "hvac", "airflow", "measurements", "referencePoints"]
+    static let categoryNames = ["walls", "doors", "windows", "openings", "floor", "furniture", "chairs", "samplers", "hvac", "airflow", "measurements", "referencePoints"]
+    /// Task 45: each piece of furniture is drawn hidden, faint, or as it is (`FurnitureLookRule`),
+    /// found by this prefix and its object ID; the icon plate above it by `objectIconName`.
+    static let objectNamePrefix = "object-"
+    static let objectIconName = "objectIcon"
 
     private static let surfaceThickness: Float = 0.02
     /// Doors and windows are drawn a little thicker than walls so they show through the wall they sit in.
@@ -43,7 +47,7 @@ enum RoomSceneBuilder {
             }
             for object in geometry.objects {
                 guard let entity = objectEntity(object, design: furniture[object.id]) else { continue }
-                categories["furniture"]?.addChild(entity)
+                categories[FurnitureLookRule.isChair(object.category) ? "chairs" : "furniture"]?.addChild(entity)
             }
         }
 
@@ -110,12 +114,12 @@ enum RoomSceneBuilder {
         let size = object.dimensions.simd
         guard size.x.isFinite, size.y.isFinite, size.z.isFinite, size.min() > 0.001 else { return nil }
         let entity = Entity()
-        entity.name = "object-\(object.id.uuidString)"
+        entity.name = objectNamePrefix + object.id.uuidString
         entity.transform = Transform(matrix: object.transform.simdMatrix)
         entity.addChild(FurnitureRenderer.entity(for: design ?? FurnitureDesigner.model(category: object.category, size: size, attributes: object.attributes ?? [])))
 
         let rig = Entity()
-        rig.name = "objectIcon"
+        rig.name = objectIconName
         rig.position = SIMD3<Float>(0, size.y / 2, 0)
         rig.orientation = entity.orientation.inverse
         entity.addChild(rig)

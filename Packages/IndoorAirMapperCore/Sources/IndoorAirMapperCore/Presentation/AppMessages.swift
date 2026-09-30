@@ -56,7 +56,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case annotateLookingForTheEdges, annotateEdgesNotFound, annotateOutlineHints
 
     case reviewAirflowNotShown, reviewNoVents, reviewVentNote, reviewOutsideTheRoomModel
-    case reviewSamplerAboveItsSurface, reviewCannotBeRaised, reviewOutsideTheWalls
+    case reviewSamplerAboveItsSurface, reviewCannotBeRaised, reviewOutsideTheWalls, reviewChairsDrawnFaint
 
     case ventsRoomModelMayNotLineUp, ventMayNotBeAVent, ventRejectedBefore, ventsCouldNotBeLoadedOrSaved
     case ventsDetectionStopped, ventAnswerNotKept, ventLooksLikeAPicture, ventLooksLikeAConfirmedVent
@@ -94,7 +94,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .annotateFindingThePlace, .annotatePlacingOpensAfterTheScan,
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
-             .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewOutsideTheWalls,
+             .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewOutsideTheWalls, .reviewChairsDrawnFaint,
              .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventLooksLikeAPicture, .ventLooksLikeAConfirmedVent,
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
@@ -121,7 +121,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints:
             return .annotationScreen
         case .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
-             .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewOutsideTheWalls:
+             .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewOutsideTheWalls, .reviewChairsDrawnFaint:
             return .review
         case .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventRejectedBefore, .ventsCouldNotBeLoadedOrSaved,
              .ventsDetectionStopped, .ventAnswerNotKept, .ventLooksLikeAPicture, .ventLooksLikeAConfirmedVent:
@@ -200,6 +200,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewSamplerAboveItsSurface: return [SamplerDrawingPlanner.aboveSurfaceNote]
         case .reviewCannotBeRaised: return [RoomModelPlacementText.cannotBeRaised]
         case .reviewOutsideTheWalls: return [PlacementTargetMiss.outsideTheWalls.message, PlacementTargetMiss.noTopThere.message]
+        case .reviewChairsDrawnFaint: return [FurnitureLookRule.chairsFaintNote]
 
         case .ventsRoomModelMayNotLineUp: return [HVACCandidateText.alignmentWarning]
         case .ventMayNotBeAVent: return [VentSuggestionText.mayNotBeVent]

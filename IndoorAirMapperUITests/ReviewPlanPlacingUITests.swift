@@ -178,4 +178,41 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         sleep(2)
         capture("t45-dial-top-landscape")
     }
+
+    // MARK: 5: furniture
+
+    func testManyChairsAreFaintAndChairsOffLeavesTheTables() {
+        let app = openDemoReview(extra: ["-reviewDemoChairs"])
+        let look = element("review.debug.furnitureLook", in: app)
+        XCTAssertTrue(look.waitForExistence(timeout: 5))
+        XCTAssertEqual(look.value as? String, "chair faint 8, storage normal 1, table normal 1", "more than 6 chairs are drawn faint")
+        capture("t45-chairs-faint-portrait")
+
+        element("review.showMenu", in: app).tap()
+        XCTAssertTrue(element("review.show.chairsFaintNote", in: app).waitForExistence(timeout: 5))
+        capture("t45-show-menu-portrait")
+        let chairs = app.switches["Chairs"].firstMatch.exists ? app.switches["Chairs"].firstMatch : app.buttons["Chairs"].firstMatch
+        XCTAssertTrue(chairs.waitForExistence(timeout: 5))
+        chairs.tap()
+        // The menu closes on a choice; the scene now has no chairs and the table as it was.
+        sleep(1)
+        XCTAssertEqual(look.value as? String, "chair hidden 8, storage normal 1, table normal 1")
+        capture("t45-chairs-off-portrait")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        capture("t45-chairs-off-landscape")
+    }
+
+    func testFurnitureOffKeepsTheTableTheSamplerStandsOn() {
+        let app = openDemoReview()
+        element("review.showMenu", in: app).tap()
+        let furniture = app.switches["Furniture"].firstMatch.exists ? app.switches["Furniture"].firstMatch : app.buttons["Furniture"].firstMatch
+        XCTAssertTrue(furniture.waitForExistence(timeout: 5))
+        furniture.tap()
+        sleep(1)
+        // AE-104 of the demo stands on the table top.
+        XCTAssertEqual(element("review.debug.furnitureLook", in: app).value as? String, "storage hidden 1, table faint 1")
+        capture("t45-furniture-off-table-faint-portrait")
+    }
 }

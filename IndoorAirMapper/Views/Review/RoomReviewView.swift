@@ -318,6 +318,11 @@ private struct ReviewShowMenu: View {
                     set: { model.visibility.set(layer, visible: $0) }
                 ))
             }
+            if model.showsChairsFaintNote {
+                // Task 45: a plain line, so a faint chair does not look like a fault.
+                Text(FurnitureLookRule.chairsFaintNote)
+                    .accessibilityIdentifier("review.show.chairsFaintNote")
+            }
             if model.isAirflowAvailable {
                 Toggle(ReviewLayer.airflow.title, isOn: Binding(
                     get: { model.isAirflowEnabled },

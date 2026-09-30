@@ -123,6 +123,9 @@ enum ReviewAirflowStatus: Equatable {
         do {
             room = try await store.loadRoom(projectID: projectID, roomID: roomID)
             geometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
+            #if DEBUG
+            geometry = geometry.map(Self.debugAddingDemoChairs)
+            #endif
             annotations = try await editor.load()
         } catch {
             AppLog.persistence.error("Room review could not load the room: \(error.localizedDescription, privacy: .public)")
@@ -257,6 +260,22 @@ enum ReviewAirflowStatus: Equatable {
     }
 
     #if DEBUG
+    /// UI tests only (`-reviewDemoChairs`): eight chairs around the demo table, in memory only and
+    /// never saved, so a test sees a room with many chairs (task 45).
+    private static func debugAddingDemoChairs(_ geometry: RoomGeometry) -> RoomGeometry {
+        guard ProcessInfo.processInfo.arguments.contains("-reviewDemoChairs"),
+              let table = geometry.objects.first(where: { $0.category == "table" }) else { return geometry }
+        let center = table.transform.position
+        var added = geometry
+        for side in [Float(-1), 1] {
+            for x in [Float(-0.6), -0.2, 0.2, 0.6] {
+                guard let transform = try? SpatialTransform(translation: SIMD3(center.x + x, 0.45, center.z + side * 0.75)) else { continue }
+                added.objects.append(RoomObject(category: "chair", transform: transform, dimensions: CodableVector3(x: 0.42, y: 0.9, z: 0.42)))
+            }
+        }
+        return added
+    }
+
     /// UI tests only: a camera pose that gestures would take many steps to reach.
     func debugSetCamera(_ newCamera: OrbitCamera) {
         stopCameraAnimation()

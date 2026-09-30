@@ -110,10 +110,11 @@ struct ReviewSceneView: View {
             content.entities.first { $0.name == Self.standsName }?.isEnabled = model.isCategoryVisible("samplers")
             for scene in holder.children {
                 for category in scene.children {
-                    category.isEnabled = model.isCategoryVisible(category.name)
-                    if category.name == "furniture" { Self.setFaint(category, model.isCeilingTarget) }
+                    // Task 45: furniture and chairs are hidden or faint piece by piece.
+                    category.isEnabled = Self.furnitureCategories.contains(category.name) || model.isCategoryVisible(category.name)
                 }
             }
+            applyFurnitureLook()
             applyScreenSizing(cameraTransform: cameraTransform)
             let selectedSampler = model.selectedSampler?.id
             for (id, highlight) in cache.selectionHighlights {
@@ -147,18 +148,27 @@ struct ReviewSceneView: View {
         marker.transform = turned
     }
 
-    /// See-through for the entity and everything under it; set only when it changes.
-    static func setFaint(_ entity: Entity, _ faint: Bool) {
-        let wanted: Float? = faint ? faintOpacity : nil
-        guard entity.components[OpacityComponent.self]?.opacity != wanted else { return }
-        if let wanted {
-            entity.components.set(OpacityComponent(opacity: wanted))
-        } else {
-            entity.components.remove(OpacityComponent.self)
+    private static let furnitureCategories: Set<String> = ["furniture", "chairs"]
+
+    /// Each piece hidden, faint (see-through, no icon plate), or as it is (`FurnitureLookRule`).
+    /// Worked out again only when the room, the switches, or the ceiling target change.
+    private func applyFurnitureLook() {
+        let key = SceneCache.FurnitureLookKey(revision: model.sceneRevision, visibility: model.visibility, ceilingIsTarget: model.isCeilingTarget)
+        guard cache.furnitureLookKey != key else { return }
+        cache.furnitureLookKey = key
+        let drawings = model.furnitureDrawings
+        for entity in cache.furnitureEntities {
+            guard let id = UUID(uuidString: String(entity.name.dropFirst(RoomSceneBuilder.objectNamePrefix.count))) else { continue }
+            let drawing = drawings[id] ?? .normal
+            entity.isEnabled = drawing != .hidden
+            if drawing == .faint {
+                entity.components.set(OpacityComponent(opacity: FurnitureLookRule.faintOpacity))
+            } else {
+                entity.components.remove(OpacityComponent.self)
+            }
+            entity.children.first { $0.name == RoomSceneBuilder.objectIconName }?.isEnabled = FurnitureLookRule.showsIcon(drawing)
         }
     }
-
-    private static let faintOpacity: Float = 0.25
 
     private static var perspectiveComponent: PerspectiveCameraComponent {
         PerspectiveCameraComponent(near: 0.01, far: 500, fieldOfViewInDegrees: RoomReviewModel.verticalFOVDegrees)
@@ -298,6 +308,15 @@ struct ReviewSceneView: View {
     var selectionHighlights: [UUID: Entity] = [:]
     /// The selected sampler turned by two fingers, with the transform it has in the scene.
     var turnPreview: (UUID, Transform)?
+    /// Every drawn piece of furniture, and what its look was last worked out for.
+    var furnitureEntities: [Entity] = []
+    var furnitureLookKey: FurnitureLookKey?
+
+    struct FurnitureLookKey: Equatable {
+        var revision: Int
+        var visibility: ReviewLayerVisibility
+        var ceilingIsTarget: Bool
+    }
 
     /// The review orients labels itself, so the factory's billboard is removed here.
     func collect(from root: Entity) {
@@ -307,8 +326,11 @@ struct ReviewSceneView: View {
         labelPositions = [:]
         selectionHighlights = [:]
         turnPreview = nil
+        furnitureEntities = []
+        furnitureLookKey = nil
         var stack = [root]
         while let entity = stack.popLast() {
+            if entity.name.hasPrefix(RoomSceneBuilder.objectNamePrefix) { furnitureEntities.append(entity) }
             if entity.name == AnnotationMarkerFactory.screenScaledName { scaledGroups.append(entity) }
             if entity.name == AnnotationMarkerFactory.selectionHighlightName, let id = Self.annotationID(above: entity) {
                 selectionHighlights[id] = entity

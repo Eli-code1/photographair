@@ -26,6 +26,14 @@ struct ReviewPlacementProbeLayer: View {
                         .accessibilityIdentifier(probe.identifier)
                         .allowsHitTesting(false)
                 }
+                // Task 45: how each piece of furniture is drawn, by category, for UI tests.
+                Color.clear
+                    .frame(width: 4, height: 4)
+                    .accessibilityElement()
+                    .accessibilityLabel("furniture look")
+                    .accessibilityValue(furnitureLookSummary)
+                    .accessibilityIdentifier("review.debug.furnitureLook")
+                    .allowsHitTesting(false)
                 VStack {
                     Spacer()
                     Button("Look Up From Inside") { lookUpFromInside() }
@@ -36,6 +44,16 @@ struct ReviewPlacementProbeLayer: View {
                 .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    /// "chair hidden 8, storage normal 1, table normal 1": category, drawing, count, sorted.
+    private var furnitureLookSummary: String {
+        let drawings = model.furnitureDrawings
+        var counts: [String: Int] = [:]
+        for object in model.geometry?.objects ?? [] {
+            counts["\(object.category) \((drawings[object.id] ?? .normal).rawValue)", default: 0] += 1
+        }
+        return counts.keys.sorted().map { "\($0) \(counts[$0] ?? 0)" }.joined(separator: ", ")
     }
 
     private struct Probe {

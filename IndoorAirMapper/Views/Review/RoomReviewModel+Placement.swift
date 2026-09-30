@@ -62,6 +62,15 @@ extension RoomReviewModel {
     /// Task 45: the ceiling is drawn, and furniture faint, while a tap lands on the ceiling.
     var isCeilingTarget: Bool { placementSession?.surface == .ceiling }
 
+    /// Task 45: how each piece of furniture is drawn now.
+    var furnitureDrawings: [UUID: FurnitureDrawing] {
+        guard let geometry else { return [:] }
+        return FurnitureLookRule.drawings(geometry: geometry, samplers: annotations.samplers, visibility: visibility, ceilingIsTarget: isCeilingTarget)
+    }
+
+    /// Task 45: the line under "Show", only in a room whose chairs are drawn faint.
+    var showsChairsFaintNote: Bool { geometry.map(FurnitureLookRule.chairsAreFaint) ?? false }
+
     func beginPlacement(_ goal: ReviewPlacementSession.Goal) {
         guard hasGeometry else { return }
         if !goal.isMove { selection = nil }
