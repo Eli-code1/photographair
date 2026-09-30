@@ -28,7 +28,8 @@ final class PlacementFacingTests: XCTestCase {
     }
 
     func testTheTableHasTheFacingNumbers() {
-        XCTAssertEqual(g.version, 5)
+        // Version 6 (task 49) changed the ranking only; the facing numbers are as in version 4.
+        XCTAssertEqual(g.version, 6)
         XCTAssertEqual(g.facingFrontClearanceMeters, 0.5)
         XCTAssertEqual(g.facingTurnStepDegrees, 15)
         XCTAssertEqual(g.facingSupplyReachMeters, 3.0)

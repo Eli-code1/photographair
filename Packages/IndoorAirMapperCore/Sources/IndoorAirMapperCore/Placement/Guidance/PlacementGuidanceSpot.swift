@@ -87,7 +87,7 @@ enum PlacementGuidanceMeasure {
         init(room: PlacementGeometry, guidance g: PlacementGuidance) {
             self.room = room
             supplies = room.vents.filter { $0.type == .supply }
-            sinks = room.vents.filter { $0.type == .returnAir || $0.type == .exhaust }
+            sinks = room.vents.filter { g.ventTypesWhereAirLeaves.contains($0.type) }
             doors = room.openings.filter { $0.kind == .door || $0.kind == .opening }
             // Version 3: an open (or partly open) window counts like a door; closed or not known ones only weaken.
             openWindows = room.openings.filter { $0.kind == .window && $0.isOpen == true }
@@ -149,7 +149,9 @@ enum PlacementGuidanceMeasure {
             }
             supplies.append(PlacementSupplyMeasurement(label: vent.name, meters: Double(distance), angleDegrees: angle, lineClear: clear))
         }
-        let nearestSink = context.sinks.map { Double(simd_distance(intake, $0.position)) }.min()
+        let nearestSink = context.sinks
+            .map { (vent: $0, meters: Double(simd_distance(intake, $0.position))) }
+            .min { $0.meters < $1.meters }
         let nearestSupply = supplies.map(\.meters).min()
         let seatDistance = room.seats.compactMap { horizontalDistance(intake, to: $0, in: room) }.min()
         func nearest(_ openings: [PlacementLabeledOpening]) -> PlacementOpeningDistance? {
@@ -202,7 +204,10 @@ enum PlacementGuidanceMeasure {
         return [
             PlacementPrinciples.breathingHeight(intakeMeters: spot.intakeHeightAboveFloorMeters, g, text: text),
             PlacementPrinciples.supplyStream(supplies: supplies, g, text: text),
-            PlacementPrinciples.towardReturn(nearestSinkMeters: nearestSink, nearestSupplyMeters: nearestSupply, g, text: text),
+            PlacementPrinciples.towardReturn(
+                nearestSinkMeters: nearestSink?.meters, sinkName: nearestSink?.vent.name, sinkIsExhaust: nearestSink?.vent.type == .exhaust,
+                nearestSupplyMeters: nearestSupply, g, text: text
+            ),
             PlacementPrinciples.nearPeople(nearestSeatMeters: seatDistance, g, text: text),
             PlacementPrinciples.doorsAndWindows(nearestDoor: nearestDoor, nearestOpenWindow: nearestOpenWindow, nearestClosedWindow: nearestClosedWindow, g, text: text),
             PlacementPrinciples.wallsAndCorners(nearestWallMeters: nearestWall, wallsWithinCornerDistance: wallsInCorner, g, text: text),
