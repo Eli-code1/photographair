@@ -67,7 +67,7 @@ struct AnnotateARView: UIViewRepresentable {
         /// Whether the picture of the view is black (`CameraPictureWatch` in the package).
         private var pictureWatch = CameraPictureWatch()
         private var tapRecognizer: UITapGestureRecognizer?
-        private lazy var handTurn = AnnotateHandTurn(model: model)
+        private lazy var handTurn = AnnotateHandTurn { [unowned self] in self.model }
         #if DEBUG
         /// For the device self test: how bright the picture was when it was last read.
         static var debugLastBrightness: Double?
