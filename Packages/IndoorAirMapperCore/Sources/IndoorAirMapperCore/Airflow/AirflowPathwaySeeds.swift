@@ -11,12 +11,14 @@ struct AirflowPathwaySeed: Equatable, Sendable {
     var throwIndex = 0
 }
 
-/// Seeds for the pathway bundles of the Normal and More detail levels, taken only from what the vent
-/// annotation says: its type, measured size, direction, discharge pattern, and surface (spec §40, §41).
+/// Task 50: every supply's air is drawn as a fan of lines that leaves its face along each of its throws and opens
+/// by the spread of a jet, taken only from what the vent annotation says: its type, measured size, direction,
+/// discharge pattern, and surface (spec §40, §41). The throws themselves come from `AirflowVents`, so the arrows,
+/// the field, and the fan always agree.
 enum AirflowPathwaySeeds {
-    private static let down = SIMD3<Float>(0, -1, 0)
+    private static let up = SIMD3<Float>(0, 1, 0)
 
-    /// Pathways in one supply's bundle: one per `ventFaceAreaPerPathwaySquareMeters` of face, within the bounds.
+    /// Pathways in one supply's fan: one per `ventFaceAreaPerPathwaySquareMeters` of face, within the bounds.
     /// A vent whose size was not measured gets the minimum, since its face area is not known.
     static func pathwayCount(for vent: HVACAnnotation) -> Int {
         guard let area = faceArea(of: vent) else { return AirflowConstants.pathwaysPerVentMinimum }
@@ -24,37 +26,20 @@ enum AirflowPathwaySeeds {
         return min(max(count, AirflowConstants.pathwaysPerVentMinimum), AirflowConstants.pathwaysPerVentMaximum)
     }
 
-    /// The bundle of one supply. Empty for anything that is not a supply.
-    static func supplySeeds(for vent: HVACAnnotation) -> [AirflowPathwaySeed] {
+    /// The fan of one supply, `perThrow` lines per throw when given (one per throw at the Less detail level),
+    /// otherwise its share of `pathwayCount`. Empty for anything that is not a supply.
+    static func supplySeeds(for vent: HVACAnnotation, perThrow: Int? = nil) -> [AirflowPathwaySeed] {
         guard vent.type == .supply else { return [] }
         let face = AirflowVentFace(vent)
-        let count = pathwayCount(for: vent)
-        let halfAngle = { (degrees: Float) in degrees * .pi / 180 }
-        let chosen = VentDischargeDirections.directions(for: vent)
-        if !chosen.isEmpty {
-            // A vent that blows to two sides shares its bundle between them, so each side gets its own fan and the
-            // vent as a whole shows no more than one throw would.
-            let perThrow = Int((Double(count) / Double(chosen.count)).rounded(.up))
-            return chosen.enumerated().flatMap { throwIndex, direction in
-                fan(face, around: direction, count: perThrow, halfAngle: halfAngle(AirflowConstants.fanHalfAngleDegrees))
-                    .map { seed in
-                        var numbered = seed
-                        numbered.throwIndex = throwIndex
-                        return numbered
-                    }
-            }
-        }
-        switch vent.dischargePattern {
-        case .fourWay:
-            return fourWay(face, vent: vent, count: count)
-        case .downward:
-            return fan(face, around: down, count: count, halfAngle: halfAngle(AirflowConstants.fanHalfAngleDegrees))
-        case .linear:
-            // A one-way slot with no chosen direction faces where its surface faces (spec §40).
-            return fan(face, around: face.normal, count: count, halfAngle: halfAngle(AirflowConstants.fanHalfAngleDegrees))
-        case .custom, .unknown:
-            // Nothing says how this vent spreads its air, so it gets only a small bundle along its surface.
-            return fan(face, around: face.normal, count: AirflowConstants.pathwaysPerVentMinimum, halfAngle: halfAngle(AirflowConstants.unknownPatternHalfAngleDegrees))
+        let throwsOfVent = AirflowVents.dischargeDirections(for: vent)
+        guard !throwsOfVent.isEmpty else { return [] }
+        let isUnknown = VentDischargeDirections.directions(for: vent).isEmpty && [.unknown, .custom].contains(vent.dischargePattern)
+        // Nothing says how an unknown vent spreads its air, so it gets only a small fan along its surface.
+        let count = isUnknown ? AirflowConstants.pathwaysPerVentMinimum : pathwayCount(for: vent)
+        let halfAngle = (isUnknown ? AirflowConstants.unknownPatternHalfAngleDegrees : AirflowConstants.fanHalfAngleDegrees) * .pi / 180
+        let lines = perThrow ?? Int((Double(count) / Double(throwsOfVent.count)).rounded(.up))
+        return throwsOfVent.enumerated().flatMap { throwIndex, direction in
+            fan(face, around: direction, count: max(lines, 1), halfAngle: halfAngle, throwIndex: throwIndex)
         }
     }
 
@@ -71,54 +56,34 @@ enum AirflowPathwaySeeds {
         return Double(width) * Double(height)
     }
 
-    // MARK: Bundles
-
-    /// A fan around one direction: seeds on a ring over the face (plus its center when the count is odd), each
-    /// tilted away from the direction in proportion to how far out on the face it sits. Opposite ring points tilt
-    /// opposite ways, so the fan is symmetric and its mean is the vent's own direction.
-    private static func fan(_ face: AirflowVentFace, around direction: SIMD3<Float>, count: Int, halfAngle: Float) -> [AirflowPathwaySeed] {
-        let hvacID = face.hvacID
-        let ringCount = count.isMultiple(of: 2) ? count : count - 1
-        var seeds: [AirflowPathwaySeed] = []
-        if !count.isMultiple(of: 2) {
-            seeds.append(AirflowPathwaySeed(hvacID: hvacID, facePoint: face.center, direction: direction))
+    /// The axis a fan opens along: sideways and level for a throw that runs mostly level (a wall register, air along
+    /// a ceiling), so the fan stays at its height; the face's width otherwise (a floor register rising).
+    static func lateral(of direction: SIMD3<Float>, face: AirflowVentFace) -> SIMD3<Float> {
+        if abs(direction.y) < AirflowConstants.levelThrowMaximumRise, let level = AirflowVents.unit(simd_cross(up, direction)) {
+            return level
         }
-        // The offset that tilts fully: the largest ring offset on a measured face, the unit ring otherwise.
-        let scale = face.isMeasured ? face.halfSize / face.halfSize.max() : SIMD2<Float>(1, 1)
-        for index in 0..<ringCount {
-            let angle = 2 * Float.pi * Float(index) / Float(ringCount)
-            let u = cos(angle)
-            let v = sin(angle)
-            let outward = u * scale.x * face.axes.0 + v * scale.y * face.axes.1
-            let weight = simd_length(outward)
-            var tilted = direction
-            if let radial = AirflowVents.unit(outward - simd_dot(outward, direction) * direction) {
-                tilted = simd_normalize(direction + tan(halfAngle * weight) * radial)
-            }
-            seeds.append(AirflowPathwaySeed(hvacID: hvacID, facePoint: face.point(u, v), direction: tilted))
+        for axis in [face.axes.0, face.axes.1, SIMD3<Float>(1, 0, 0), SIMD3<Float>(0, 0, 1)] {
+            if let across = AirflowVents.unit(axis - simd_dot(axis, direction) * direction) { return across }
         }
-        return seeds
+        return SIMD3<Float>(1, 0, 0)
     }
 
-    /// Each of the four throws gets its share of the bundle, seeded along the face edge it leaves from and
-    /// running just below the ceiling plane, fanned sideways along that edge.
-    private static func fourWay(_ face: AirflowVentFace, vent: HVACAnnotation, count: Int) -> [AirflowPathwaySeed] {
-        let perThrow = Int((Double(count) / 4).rounded(.up))
-        let tilt = AirflowConstants.ceilingThrowTiltDegrees * .pi / 180
-        let spread = tan(AirflowConstants.fanHalfAngleDegrees * .pi / 180)
-        return AirflowVents.dischargeDirections(for: vent).enumerated().flatMap { throwIndex, throwDirection -> [AirflowPathwaySeed] in
-            let along = AirflowVents.unit(throwDirection - simd_dot(throwDirection, face.normal) * face.normal) ?? throwDirection
-            let lateral = simd_normalize(simd_cross(face.normal, along))
-            let leaving = cos(tilt) * along + sin(tilt) * face.normal
-            let edge = face.support(along: along)
-            let edgeHalfLength = face.support(along: lateral)
-            return (0..<perThrow).map { index in
-                // -1...1 across the edge, 0 for a single seed.
-                let position = perThrow > 1 ? 2 * Float(index) / Float(perThrow - 1) - 1 : 0
-                let point = face.center + AirflowConstants.seedFaceFraction * (edge * along + position * edgeHalfLength * lateral)
-                let direction = simd_normalize(leaving + position * spread * lateral)
-                return AirflowPathwaySeed(hvacID: vent.id, facePoint: point, direction: direction, throwIndex: throwIndex)
-            }
+    /// `count` lines opening evenly from `-halfAngle` to `halfAngle` about the throw, in the plane of the throw and
+    /// its lateral axis, seeded side by side across the face and at the face's edge the throw leaves from.
+    private static func fan(_ face: AirflowVentFace, around direction: SIMD3<Float>, count: Int, halfAngle: Float, throwIndex: Int) -> [AirflowPathwaySeed] {
+        let side = lateral(of: direction, face: face)
+        func inFace(_ vector: SIMD3<Float>) -> SIMD3<Float>? { AirflowVents.unit(vector - simd_dot(vector, face.normal) * face.normal) }
+        let along = inFace(direction)
+        let across = inFace(side)
+        let edge = along.map { face.support(along: $0) * $0 } ?? .zero
+        let width = across.map { face.support(along: $0) * $0 } ?? .zero
+        return (0..<count).map { index in
+            // -1...1 across the fan, 0 for a single line.
+            let position: Float = count > 1 ? 2 * Float(index) / Float(count - 1) - 1 : 0
+            let angle = position * halfAngle
+            let leaving = simd_normalize(cos(angle) * direction + sin(angle) * side)
+            let point = face.center + AirflowConstants.seedFaceFraction * (edge + position * width)
+            return AirflowPathwaySeed(hvacID: face.hvacID, facePoint: point, direction: leaving, throwIndex: throwIndex)
         }
     }
 }

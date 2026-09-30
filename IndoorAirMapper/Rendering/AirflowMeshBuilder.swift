@@ -61,7 +61,14 @@ struct AirflowMeshBuilder {
 
     /// A flat dot lying on a horizontal floor, seen from above and below.
     mutating func addFloorDot(center: SIMD3<Float>, radius: Float, material: UInt32) {
-        let ring = addRing(center: center, normal: SIMD3<Float>(1, 0, 0), binormal: SIMD3<Float>(0, 0, 1), radius: radius)
+        addDot(center: center, facing: SIMD3<Float>(0, 1, 0), radius: radius, material: material)
+    }
+
+    /// A flat dot in the plane with normal `facing`, seen from both sides.
+    mutating func addDot(center: SIMD3<Float>, facing: SIMD3<Float>, radius: Float, material: UInt32) {
+        let normal = Self.perpendicular(to: facing)
+        let binormal = simd_normalize(simd_cross(Self.unit(facing) ?? SIMD3<Float>(0, 1, 0), normal))
+        let ring = addRing(center: center, normal: normal, binormal: binormal, radius: radius)
         let centerIndex = UInt32(positions.count)
         positions.append(center)
         for side in 0..<Self.sides {

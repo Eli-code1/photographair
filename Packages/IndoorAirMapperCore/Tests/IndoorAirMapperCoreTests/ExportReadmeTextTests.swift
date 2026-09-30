@@ -107,7 +107,7 @@ final class ExportReadmeTextTests: XCTestCase {
     }
 
     func testExplainsEveryOptionalKeyOfTheAirflowEstimate() {
-        for key in ["driftStartIndex", "lengthMeters", "notEstimatedMarks", "gridArrows", "ventNotes"] {
+        for key in ["driftStartIndex", "lengthMeters", "notEstimatedMarks", "gridArrows", "ventNotes", "drawRings", "roomAirMixedLabelPosition"] {
             XCTAssertTrue(readme.contains(key), "README does not explain \(key)")
         }
         for kind in AirflowVentNoteKind.allCases {

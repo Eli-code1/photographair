@@ -2,9 +2,9 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 34. Air from a floor register under a desk rises to the underside of the top, spreads under it, and
-/// leaves through the sides that are open, never through a side closed by a wall. From there the general
-/// drift carries it through the room, and every return and exhaust it can reach gets its share.
+/// Task 34, changed by task 50. Air from a floor register under a desk rises to the underside of the top, and the
+/// fan ends there: the picture no longer draws it spreading out and on through the room. The vent then says that
+/// furniture covers it, and a return close by is still named.
 final class OpenSideAndOutletShareTests: XCTestCase {
     private let estimator = QualitativeAirflowEstimator()
 
@@ -58,42 +58,12 @@ final class OpenSideAndOutletShareTests: XCTestCase {
         }
     }
 
-    func testAirUnderTheDeskLeavesOnlyThroughItsOpenFront() throws {
-        let vents = try alcoveVents()
-        for detail in AirflowDetail.allCases {
-            let lines = try estimate(try alcoveRoom(), [vents.supply, vents.returnVent, vents.exhaust], detail: detail).streamlines
-            let sides = exits(of: lines, deskCenter: Self.deskCenter, deskSize: Self.deskSize)
-            XCTAssertFalse(sides.isEmpty, "\(detail): air leaves the space under the desk")
-            XCTAssertTrue(sides.allSatisfy { $0 == .front }, "\(detail): \(sides)")
-        }
-    }
-
-    func testEveryOutletGetsItsShareAndLessReachesOne() throws {
-        let vents = try alcoveVents()
-        let outlets = [vents.returnVent, vents.exhaust]
-        for detail in [AirflowDetail.normal, .more] {
-            let lines = try estimate(try alcoveRoom(), [vents.supply] + outlets, detail: detail).streamlines
-            let ends = lines.compactMap { outlet(of: $0, among: outlets) }
-            XCTAssertTrue(ends.contains(vents.returnVent.id), "\(detail): no pathway ends at the return")
-            XCTAssertTrue(ends.contains(vents.exhaust.id), "\(detail): no pathway ends at the exhaust")
-        }
-        let less = try estimate(try alcoveRoom(), [vents.supply] + outlets, detail: .less).streamlines
-        XCTAssertEqual(less.count, 1)
-        XCTAssertNotNil(less.first.flatMap { outlet(of: $0, among: outlets) })
-    }
-
-    func testAirReachesWellIntoTheMainRoom() throws {
-        let vents = try alcoveVents()
-        let lines = try estimate(try alcoveRoom(), [vents.supply, vents.returnVent, vents.exhaust], detail: .normal).streamlines
-        XCTAssertTrue(lines.contains { $0.points.contains { $0.z > Self.deskFront + 1.0 } })
-    }
-
-    func testCloseOutletIsNamedAndTheVentIsNotCalledCovered() throws {
+    func testCloseOutletIsNamedAndTheCoveredVentSaysSo() throws {
         let vents = try alcoveVents()
         let notes = try estimate(try alcoveRoom(), [vents.supply, vents.returnVent, vents.exhaust], detail: .normal).ventNotes ?? []
         let kinds = notes.filter { $0.hvacID == vents.supply.id }.map(\.kind)
         XCTAssertTrue(kinds.contains(.shortWayToOutlet), "\(kinds)")
-        XCTAssertFalse(kinds.contains(.coveredByFurniture), "\(kinds)")
+        XCTAssertTrue(kinds.contains(.coveredByFurniture), "\(kinds)")
     }
 
     func testFarOutletsGiveNoShortWayNote() throws {
@@ -102,37 +72,7 @@ final class OpenSideAndOutletShareTests: XCTestCase {
         XCTAssertFalse(notes.contains { $0.kind == .shortWayToOutlet })
     }
 
-    /// As in the owner's room, the exhaust hangs on the main room's wall beside the alcove, around the corner of
-    /// the alcove's side wall: the straight line to it runs through that wall. Drift goes around the corner.
-    func testDriftGoesAroundTheAlcoveCornerToAnExhaustBesideIt() throws {
-        let vents = try alcoveVents()
-        let exhaust = try AirflowTestRooms.vent(.exhaust, at: SIMD3(-1.6, 1.92, 0.01), surfaceNormal: SIMD3(0, 0, 1))
-        let space = try XCTUnwrap(AirflowSpace(geometry: try alcoveRoom()))
-        let route = try XCTUnwrap(AirflowDriftRoute(to: exhaust.transform.position, in: space))
-        let inAlcove = SIMD3<Float>(1.0, 0.7, -0.2)
-        XCTAssertNotEqual(space.withoutObstacles.trace(from: inAlcove, to: exhaust.transform.position), .clear, "the straight way runs through a wall")
-        XCTAssertGreaterThan(try XCTUnwrap(route.direction(from: inAlcove)).z, 0, "drift first moves out of the alcove")
-        for detail in [AirflowDetail.normal, .more] {
-            let lines = try estimate(try alcoveRoom(), [vents.supply, vents.returnVent, exhaust], detail: detail).streamlines
-            XCTAssertTrue(lines.contains { $0.termination == .reachedSink && simd_distance($0.points.last?.simd ?? .zero, exhaust.transform.position) <= AirflowConstants.sinkClampDistanceMeters + 1e-4 }, "\(detail)")
-        }
-    }
-
     // MARK: Other desks
-
-    func testFreeStandingDeskLetsAirOutOnMoreThanOneSide() throws {
-        let center = SIMD3<Float>(0, 0.38, 0)
-        let size = SIMD3<Float>(1.88, 0.76, 0.88)
-        let desk = try AirflowTestRooms.object("table", center: center, size: size)
-        let supply = try register(at: SIMD3(0, 0.013, 0))
-        let vents = [
-            supply,
-            try AirflowTestRooms.vent(.returnAir, at: SIMD3(3.9, 2, 0), surfaceNormal: SIMD3(-1, 0, 0)),
-        ]
-        let lines = try estimate(try AirflowTestRooms.standardRoom(objects: [desk]), vents, detail: .normal).streamlines
-        let sides = Set(exits(of: lines, deskCenter: center, deskSize: size).map { "\($0)" })
-        XCTAssertGreaterThan(sides.count, 1, "\(sides)")
-    }
 
     func testDeskClosedOnAllFourSidesKeepsItsAirAndSaysSo() throws {
         let center = SIMD3<Float>(0, 0.38, 0)

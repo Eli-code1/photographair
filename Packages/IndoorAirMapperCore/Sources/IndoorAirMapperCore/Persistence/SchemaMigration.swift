@@ -16,12 +16,14 @@ public enum SchemaMigration {
         }
     }
 
-    /// Version 1 is the only version so far. When version 2 exists, add a case that decodes the
-    /// version 1 shape and converts it, so studies saved by older builds stay readable.
+    /// Version 1 is the version of every file, and airflow.json also has version 2 (task 50, the fan picture).
+    /// Version 2 of airflow.json only adds optional keys and values, so both decode the same way, and a version 1
+    /// file keeps its own estimate. A newer version of any other file would need its own case.
     public static func decode<T: Decodable>(_ type: T.Type, from data: Data, file: String) throws -> T {
         let version = try schemaVersion(in: data, file: file)
+        let isAirflowTwo = version == AirflowDocument.currentSchemaVersion && T.self == AirflowDocument.self
         switch version {
-        case 1:
+        case 1, _ where isAirflowTwo:
             do {
                 return try JSONCoding.decoder().decode(T.self, from: data)
             } catch {

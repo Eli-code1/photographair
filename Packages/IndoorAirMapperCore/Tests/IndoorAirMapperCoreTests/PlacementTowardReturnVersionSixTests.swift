@@ -52,7 +52,13 @@ final class PlacementTowardReturnVersionSixTests: XCTestCase {
         XCTAssertEqual(p.towardReturn(nearestSinkMeters: 0.75, nearestSupplyMeters: 20, g).mark, .weak)
         XCTAssertEqual(p.towardReturn(nearestSinkMeters: 1.0, nearestSupplyMeters: 20, g).mark, .fits)
         XCTAssertEqual(p.towardReturn(nearestSinkMeters: 3.5, nearestSupplyMeters: 20, g).mark, .fits)
-        XCTAssertEqual(p.towardReturn(nearestSinkMeters: 5.0, nearestSupplyMeters: 20, g).mark, .fits)
+        // Task 50: from 4.0 m, where the share has fallen to half, the mark says weak.
+        XCTAssertEqual(g.returnFitsUpToMeters, 4.0)
+        XCTAssertEqual(p.towardReturn(nearestSinkMeters: 4.0, nearestSupplyMeters: 20, g).credit, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(p.towardReturn(nearestSinkMeters: 3.99, nearestSupplyMeters: 20, g).mark, .fits)
+        XCTAssertEqual(p.towardReturn(nearestSinkMeters: 4.0, nearestSupplyMeters: 20, g).mark, .weak)
+        XCTAssertEqual(p.towardReturn(nearestSinkMeters: 5.0, nearestSupplyMeters: 20, g).mark, .weak)
+        XCTAssertEqual(g.version, 6, "the mark changes, the ranking does not")
         XCTAssertEqual(p.towardReturn(nearestSinkMeters: 8.0, nearestSupplyMeters: 20, g).mark, .weak, "far from where the air leaves")
     }
 

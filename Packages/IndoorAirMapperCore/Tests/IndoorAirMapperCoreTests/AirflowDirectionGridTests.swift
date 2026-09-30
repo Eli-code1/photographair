@@ -17,7 +17,8 @@ final class AirflowDirectionGridTests: XCTestCase {
         let arrows = try XCTUnwrap(try estimate(room, try AirflowTestRooms.leftSupplyRightReturn()).gridArrows)
         let space = try XCTUnwrap(AirflowSpace(geometry: room))
 
-        XCTAssertGreaterThan(arrows.count, 20)
+        // Task 50: only where the one slot's fan reaches, so a handful instead of the whole room.
+        XCTAssertGreaterThan(arrows.count, 3)
         for arrow in arrows {
             XCTAssertEqual(simd_length(arrow.direction.simd), 1, accuracy: 1e-5)
             XCTAssertEqual(arrow.origin.y, 1.5, accuracy: 1e-5)

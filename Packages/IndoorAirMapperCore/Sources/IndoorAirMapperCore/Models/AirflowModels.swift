@@ -46,7 +46,12 @@ public struct AirflowProvenance: Codable, Equatable, Sendable {
     public var estimated: Bool
     public var measured: Bool
 
-    public init(method: String = "qualitativePotentialField", estimated: Bool = true, measured: Bool = false) {
+    /// Task 50: a fan per supply, a short draw per return or exhaust, the rest of the room mixed.
+    public static let fanAndDrawMethod = "qualitativeFanAndDraw"
+    /// Estimates before task 50: a source and sink field with pathways led on to a return. Still read.
+    public static let potentialFieldMethod = "qualitativePotentialField"
+
+    public init(method: String = AirflowProvenance.fanAndDrawMethod, estimated: Bool = true, measured: Bool = false) {
         self.method = method
         self.estimated = estimated
         self.measured = measured
@@ -120,6 +125,9 @@ public struct AirflowVentNote: Codable, Hashable, Sendable {
 
 public enum StreamlineTermination: String, Codable, Sendable {
     case reachedSink, hitWall, leftRoom, maximumLength, stagnated
+    /// Task 50: the supply's throw is spent. Estimates since then never end a line at a return or exhaust, so
+    /// `reachedSink` appears only in files written before.
+    case throwSpent
 }
 
 public struct AirflowStreamline: Codable, Hashable, Sendable {
@@ -144,6 +152,25 @@ public struct AirflowStreamline: Codable, Hashable, Sendable {
     }
 }
 
+/// Task 50: the dotted ring around a return or exhaust. It draws air only from about one grille width, so its
+/// arrows start on this ring and nothing of it is drawn beyond. A length in meters, never a flow.
+public struct AirflowDrawRing: Codable, Hashable, Sendable {
+    public var hvacID: UUID
+    /// The grille's center.
+    public var center: CodableVector3
+    /// Unit normal of the ring's plane: the grille's own direction into the room.
+    public var normal: CodableVector3
+    /// One grille width: the grille's longer side, at least `AirflowConstants.minimumSinkReachMeters`.
+    public var radiusMeters: Float
+
+    public init(hvacID: UUID, center: CodableVector3, normal: CodableVector3, radiusMeters: Float) {
+        self.hvacID = hvacID
+        self.center = center
+        self.normal = normal
+        self.radiusMeters = radiusMeters
+    }
+}
+
 public struct AirflowEstimate: Codable, Equatable, Sendable {
     public var label: String
     public var provenance: AirflowProvenance
@@ -157,6 +184,11 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     /// Points on the floor where the estimate has nothing to say: its influences cancel there, or a large closed
     /// body hides the place from every supply. Air may be still or mixed. Optional in airflow.json.
     public var notEstimatedMarks: [CodableVector3]?
+    /// Task 50: one ring per return or exhaust. Optional in airflow.json: older files have none.
+    public var drawRings: [AirflowDrawRing]?
+    /// Task 50: where the picture says once "Room air: mixed", near the middle of the free floor. Optional in
+    /// airflow.json: older files have none.
+    public var roomAirMixedLabelPosition: CodableVector3?
     public var generatedAt: Date
 
     public init(
@@ -167,8 +199,12 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         gridArrows: [AirflowGridArrow]? = nil,
         ventNotes: [AirflowVentNote]? = nil,
         notEstimatedMarks: [CodableVector3]? = nil,
+        drawRings: [AirflowDrawRing]? = nil,
+        roomAirMixedLabelPosition: CodableVector3? = nil,
         generatedAt: Date
     ) {
+        self.roomAirMixedLabelPosition = roomAirMixedLabelPosition
+        self.drawRings = drawRings
         self.ventNotes = ventNotes
         self.notEstimatedMarks = notEstimatedMarks
         self.label = label
@@ -180,16 +216,29 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     }
 }
 
+extension AirflowEstimate {
+    /// True for an estimate of task 50 and later, drawn as fans that fade out. An older one keeps its own picture.
+    public var isFanAndDraw: Bool { provenance.method == AirflowProvenance.fanAndDrawMethod }
+}
+
 /// Root of airflow.json
 public struct AirflowDocument: Codable, Equatable, Sendable {
+    /// Task 50: airflow.json is at version 2, the fan picture. Version 1 files are read as they are.
+    public static let currentSchemaVersion = 2
+
     public var schemaVersion: Int
     public var roomID: UUID
     public var settings: AirflowSettings
-    public var estimate: AirflowEstimate?
+    /// A new estimate in an older file raises the file to the current version, since it now holds the new picture.
+    public var estimate: AirflowEstimate? {
+        didSet {
+            if estimate?.isFanAndDraw == true { schemaVersion = max(schemaVersion, Self.currentSchemaVersion) }
+        }
+    }
 
     /// `AirflowDocument(roomID:)` gives default settings and no estimate.
     public init(
-        schemaVersion: Int = SchemaVersion.current,
+        schemaVersion: Int = AirflowDocument.currentSchemaVersion,
         roomID: UUID,
         settings: AirflowSettings = AirflowSettings(),
         estimate: AirflowEstimate? = nil

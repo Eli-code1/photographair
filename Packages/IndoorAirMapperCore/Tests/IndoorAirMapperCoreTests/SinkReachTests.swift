@@ -82,9 +82,4 @@ final class SinkReachTests: XCTestCase {
         XCTAssertTrue(estimate.streamlines.allSatisfy { $0.kind == .supplyDischarge })
     }
 
-    func testSupplyPathwaysStillEndAtTheReturn() throws {
-        let vents = try AirflowTestRooms.leftSupplyRightReturn()
-        let input = AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: vents, settings: AirflowSettings(detail: .normal), includeStreamlines: true)
-        XCTAssertTrue(try estimator.estimate(input).streamlines.contains { $0.termination == .reachedSink })
-    }
 }

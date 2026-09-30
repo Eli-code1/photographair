@@ -17,34 +17,55 @@ enum AirflowVents {
     /// Where a supply sends air. A user-chosen direction wins, then the discharge pattern (spec §41). The chosen
     /// direction comes through `VentDischargeDirections`, so a vent set to blow to two sides throws both ways.
     /// Empty for anything that is not a supply.
+    ///
+    /// Task 50: air from a vent in a ceiling runs along the ceiling first (the Coanda effect, CIBSE), so a four-way
+    /// or slot diffuser there leaves just below the ceiling plane, and a downward one at a steeper dip. A floor
+    /// register's air rises and a wall register's goes out level, both along the face's own direction.
     static func dischargeDirections(for vent: HVACAnnotation) -> [SIMD3<Float>] {
         guard vent.type == .supply else { return [] }
         let chosen = VentDischargeDirections.directions(for: vent)
         if !chosen.isEmpty { return chosen }
+        let face = AirflowVentFace(vent)
+        // Only a vent whose own surface faces down is taken to hang in a ceiling; without a surface nothing says so.
+        let inCeiling = (unit(vent.surfaceNormal?.simd)?.y ?? 0) < -AirflowConstants.ceilingFacingMinimum
         switch vent.dischargePattern {
-        case .downward:
-            return [down]
         case .fourWay:
-            return fourWayDirections(for: vent)
-        case .linear, .custom, .unknown:
+            return fourWayDirections(for: vent, tiltDegrees: AirflowConstants.ceilingThrowTiltDegrees)
+        case .downward:
+            // Choice (task 50): a downward diffuser in a ceiling spreads to all sides at a steeper dip than a
+            // four-way one. Elsewhere it throws straight down as before.
+            return inCeiling ? fourWayDirections(for: vent, tiltDegrees: AirflowConstants.ceilingDownwardTiltDegrees) : [down]
+        case .linear:
+            // Choice (task 50): a slot in a ceiling throws across its length to both sides, since nothing says which.
+            if inCeiling { return acrossSlotDirections(face) }
             // The surface normal only says which way the vent faces (spec §40). It is the best available guess
             // when the user has not chosen a direction, and straight down suits the common ceiling vent otherwise.
             return [unit(vent.surfaceNormal?.simd) ?? down]
+        case .custom, .unknown:
+            return [unit(vent.surfaceNormal?.simd) ?? down]
         }
+    }
+
+    /// The two throws of a ceiling slot: level across its longer side, just below the ceiling plane.
+    private static func acrossSlotDirections(_ face: AirflowVentFace) -> [SIMD3<Float>] {
+        let lengthAxis = face.halfSize.x >= face.halfSize.y ? face.axes.0 : face.axes.1
+        let across = unit(simd_cross(up, SIMD3(lengthAxis.x, 0, lengthAxis.z))) ?? SIMD3<Float>(0, 0, 1)
+        let tilt = AirflowConstants.ceilingThrowTiltDegrees * .pi / 180
+        return [across, -across].map { cos(tilt) * $0 + sin(tilt) * down }
     }
 
     /// The four throws of a four-way diffuser, along the vent's local +X, -X, +Y, -Y, just below the ceiling.
     /// The vent's local X axis is flattened onto the horizontal plane first, and the second pair is taken at a right
     /// angle to it about world up. For a ceiling vent posed like a RoomPlan surface (local Z facing down into the room)
     /// this is exactly local +-X and +-Y. For any other pose it still gives four readable throws along the ceiling.
-    private static func fourWayDirections(for vent: HVACAnnotation) -> [SIMD3<Float>] {
+    private static func fourWayDirections(for vent: HVACAnnotation, tiltDegrees: Float) -> [SIMD3<Float>] {
         let columns = vent.transform.simdMatrix.columns
         let localX = SIMD3<Float>(columns.0.x, columns.0.y, columns.0.z)
         let localY = SIMD3<Float>(columns.1.x, columns.1.y, columns.1.z)
         func horizontal(_ axis: SIMD3<Float>) -> SIMD3<Float>? { unit(SIMD3(axis.x, 0, axis.z)) }
         let first = horizontal(localX) ?? horizontal(localY) ?? SIMD3<Float>(1, 0, 0)
         let second = simd_normalize(simd_cross(up, first))
-        let tilt = AirflowConstants.ceilingThrowTiltDegrees * .pi / 180
+        let tilt = tiltDegrees * .pi / 180
         return [first, -first, second, -second].map { cos(tilt) * $0 + sin(tilt) * down }
     }
 
@@ -61,6 +82,13 @@ enum AirflowVents {
     static func sinkReach(of vent: HVACAnnotation) -> Float {
         let sides = [vent.widthMeters, vent.heightMeters].compactMap(AirflowVentFace.length)
         return max(sides.max() ?? 0, AirflowConstants.minimumSinkReachMeters)
+    }
+
+    /// The dotted ring of a return or exhaust (task 50), nil for any other vent.
+    static func drawRing(for vent: HVACAnnotation) -> AirflowDrawRing? {
+        guard isSink(vent) else { return nil }
+        let face = AirflowVentFace(vent)
+        return AirflowDrawRing(hvacID: vent.id, center: CodableVector3(face.center), normal: CodableVector3(face.normal), radiusMeters: sinkReach(of: vent))
     }
 
     /// Level 0 arrows (spec §58): one per supply throw starting at the vent, and short arrows into each return or

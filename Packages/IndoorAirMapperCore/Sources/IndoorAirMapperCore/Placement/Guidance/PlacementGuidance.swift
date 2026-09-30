@@ -36,6 +36,9 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
     /// and stays there beyond it.
     public var returnFarMeters: Double
     public var returnFarCredit: Double
+    /// From this distance the mark says weak (task 50): where the falling share has come down to half, what a weak
+    /// mark earns elsewhere. The ranking does not change.
+    public var returnFitsUpToMeters: Double
     /// Version 6: share earned between `returnWeakWithinMeters` and `returnPreferredFromMeters`.
     public var returnNearCredit: Double
     /// Version 6: share earned within `returnWeakWithinMeters` of the grille.
@@ -138,6 +141,7 @@ public struct PlacementGuidance: Codable, Equatable, Sendable {
         returnFullCreditUpToMeters: 2.0,
         returnFarMeters: 5.0,
         returnFarCredit: 0.25,
+        returnFitsUpToMeters: 4.0,
         returnNearCredit: 0.5,
         returnAtGrilleCredit: 0.25,
         returnSupplySideMaximumCredit: 0.5,

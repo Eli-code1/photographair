@@ -39,6 +39,12 @@ enum AirflowRenderer {
     private static let notEstimatedOpacity: Float = 0.5
     private static let notEstimatedDotRadius: Float = 0.018
     private static let notEstimatedDotSpacing: Float = 0.12
+    /// "Room air: mixed" on the picture: small, so it does not cover the room.
+    private static let roomAirMixedTextHeight: Float = 0.07
+    /// The dotted ring around a return or exhaust (task 50).
+    private static let drawRingDotRadius: Float = 0.012
+    private static let drawRingDotSpacing: Float = 0.08
+    private static let drawRingOpacity: Float = 0.8
 
     static func entities(for estimate: AirflowEstimate) -> [Entity] {
         var entities: [Entity] = []
@@ -60,9 +66,26 @@ enum AirflowRenderer {
         }
 
         let materials = pathwayMaterials(RenderStyle.airflow)
+        let fanMaterials: [any RealityKit.Material] = AirflowFanDrawing.stepOpacities.map { RenderStyle.unlit(RenderStyle.airflow, opacity: $0) }
         for streamline in estimate.streamlines {
-            guard sampled(streamline.points.map(\.simd)).count >= 2, let entity = pathwayEntity(streamline, materials: materials) else { continue }
+            guard sampled(streamline.points.map(\.simd)).count >= 2 else { continue }
+            // Task 50: the lines of the fan picture fade out. An older estimate keeps its own look.
+            let drawn = estimate.isFanAndDraw ? fanEntity(streamline, materials: fanMaterials) : pathwayEntity(streamline, materials: materials)
+            guard let entity = drawn else { continue }
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
+            entities.append(entity)
+        }
+        if let position = estimate.roomAirMixedLabelPosition?.simd, isFinite(position) {
+            // Task 50: once, near the middle of the free floor, the plain line that the rest of the room is mixed.
+            // The label keeps its own name, so the review turns it to face the screen like every other label.
+            let holder = Entity()
+            holder.name = "roomAirMixed"
+            holder.position = position
+            holder.addChild(RenderStyle.label(ReviewAirflowText.roomAirMixedLegend, textHeight: roomAirMixedTextHeight))
+            entities.append(holder)
+        }
+        if let rings = estimate.drawRings, let entity = drawRingEntity(rings) {
+            entity.name = "drawRings"
             entities.append(entity)
         }
         if let marks = estimate.notEstimatedMarks, let entity = notEstimatedEntity(marks) {
@@ -74,6 +97,28 @@ enum AirflowRenderer {
             entities.append(entity)
         }
         return entities
+    }
+
+    /// Task 50: every return's and exhaust's dotted ring in one mesh, in the grille's own plane, so its short
+    /// draw reads as "only from this close".
+    private static func drawRingEntity(_ rings: [AirflowDrawRing]) -> ModelEntity? {
+        var builder = AirflowMeshBuilder()
+        for ring in rings where isFinite(ring.center.simd) && ring.radiusMeters.isFinite && ring.radiusMeters > 0 {
+            let normal = ring.normal.simd
+            guard simd_length(normal) > 1e-4 else { continue }
+            let unit = simd_normalize(normal)
+            let reference = abs(unit.y) < 0.9 ? SIMD3<Float>(0, 1, 0) : SIMD3<Float>(1, 0, 0)
+            let u = simd_normalize(simd_cross(unit, reference))
+            let v = simd_cross(unit, u)
+            let count = max(12, Int((2 * .pi * ring.radiusMeters / drawRingDotSpacing).rounded()))
+            for index in 0..<count {
+                let angle = 2 * Float.pi * Float(index) / Float(count)
+                // A hair in front of the grille's surface, so the dots are not hidden in the wall or ceiling.
+                let center = ring.center.simd + unit * 0.01 + ring.radiusMeters * (cos(angle) * u + sin(angle) * v)
+                builder.addDot(center: center, facing: unit, radius: drawRingDotRadius, material: 0)
+            }
+        }
+        return builder.modelEntity(materials: [RenderStyle.unlit(RenderStyle.airflow, opacity: drawRingOpacity)])
     }
 
     /// All marks in one mesh, each a three by three patch of dots, so it reads as "nothing drawn here on purpose".
@@ -138,6 +183,29 @@ enum AirflowRenderer {
         if whole.count >= 2 {
             let last = whole[whole.count - 1]
             builder.addCone(tip: last, direction: last - whole[whole.count - 2], height: pathwayHeadHeight, radius: pathwayHeadRadius, material: drift.count >= 2 ? driftMaterial : streamMaterial)
+        }
+        return builder.modelEntity(materials: materials)
+    }
+
+    /// One fan line (task 50): a tube whose opacity falls in steps along its length, and arrow heads along its
+    /// first third only, so it shows the direction the air leaves in and claims no end.
+    private static func fanEntity(_ streamline: AirflowStreamline, materials: [any RealityKit.Material]) -> ModelEntity? {
+        let points = sampled(streamline.points.map(\.simd))
+        guard points.count >= 2 else { return nil }
+        var along: [Float] = [0]
+        for index in 1..<points.count { along.append(along[index - 1] + simd_distance(points[index - 1], points[index])) }
+        guard let total = along.last, total > 0 else { return nil }
+        var builder = AirflowMeshBuilder()
+        builder.addTube(through: points, radius: pathwayRadius) { segment in
+            UInt32(AirflowFanDrawing.step(atShare: (along[segment] + along[segment + 1]) / 2 / total))
+        }
+        for distance in AirflowFanDrawing.arrowHeadDistances(lineLength: total) {
+            guard let segment = along.indices.dropFirst().first(where: { along[$0] >= distance }) else { continue }
+            let a = points[segment - 1]
+            let b = points[segment]
+            let span = along[segment] - along[segment - 1]
+            let tip = span > 0 ? a + (b - a) * ((distance - along[segment - 1]) / span) : b
+            builder.addCone(tip: tip, direction: b - a, height: pathwayHeadHeight, radius: pathwayHeadRadius, material: UInt32(AirflowFanDrawing.step(atShare: distance / total)))
         }
         return builder.modelEntity(materials: materials)
     }

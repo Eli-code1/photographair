@@ -70,8 +70,8 @@ supply, where it enters. Since version 6 this is the reason that counts most in 
   - 0.5 to 1.0 m: half.
   - Closer than 0.5 m (at the grille): a quarter.
   - A spot nearer to a supply than to every return or exhaust gets at most half.
-- The mark in "Why here?" stays plain: "fits" on the return side from 1.0 to 5.0 m, "weak"
-  when closer, farther, or on the supply side. The share carries the degree.
+- The mark in "Why here?" stays plain: "fits" on the return side from 1.0 m, "weak" when
+  closer, on the supply side, or from 4.0 m, where its share has fallen to half (task 50).
 - When the room has several returns or exhausts, the nearest counts.
 - When the room has no marked return or exhaust: this principle is left out, and the text
   says so.

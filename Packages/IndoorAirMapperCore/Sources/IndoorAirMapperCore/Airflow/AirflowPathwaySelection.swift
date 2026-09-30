@@ -1,30 +1,19 @@
 import simd
 
-/// Which pathways are drawn when a vent has more than can be shown. The most telling come first: one that
-/// reaches a return or exhaust, then the longest. So a pathway that ends out of sight under furniture is never
-/// the only one shown for a vent while another one gets out.
+/// Which pathways are drawn when a vent has more than can be shown. The longest come first, so a pathway that
+/// ends out of sight under furniture is never the only one shown for a vent while another one gets out. Task 50:
+/// reaching a return no longer counts, since no pathway is led to one.
 enum AirflowPathwaySelection {
-    struct Rank: Comparable {
-        let reachesSink: Bool
-        let length: Float
-
-        static func < (lhs: Rank, rhs: Rank) -> Bool {
-            if lhs.reachesSink != rhs.reachesSink { return lhs.reachesSink }
-            return lhs.length > rhs.length
-        }
-    }
-
-    static func rank(_ line: AirflowStreamline) -> Rank {
+    static func length(_ line: AirflowStreamline) -> Float {
         let points = line.points.map(\.simd)
-        let length = zip(points, points.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }
-        return Rank(reachesSink: line.termination == .reachedSink, length: length)
+        return zip(points, points.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }
     }
 
-    /// Best first. Equal ranks keep their order, so the result is the same for the same input.
+    /// Best first. Equal lengths keep their order, so the result is the same for the same input.
     static func ranked(_ lines: [AirflowStreamline]) -> [AirflowStreamline] {
-        let ranks = lines.map(rank)
+        let lengths = lines.map(length)
         let order = lines.indices.sorted { (a: Int, b: Int) -> Bool in
-            ranks[a] == ranks[b] ? a < b : ranks[a] < ranks[b]
+            lengths[a] == lengths[b] ? a < b : lengths[a] > lengths[b]
         }
         return order.map { lines[$0] }
     }

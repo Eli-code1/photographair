@@ -94,7 +94,8 @@ final class QualitativeAirflowEstimatorTests: XCTestCase {
     }
 
     func testZeroUserDirectionFallsBackToPattern() throws {
-        let vent = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .downward, direction: SIMD3(0, 0, 0))
+        // Not in a ceiling (no surface), so a downward pattern throws straight down (task 50).
+        let vent = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .downward, direction: SIMD3(0, 0, 0), surfaceNormal: nil)
         XCTAssertEqual(try arrows(for: [vent]).map(\.direction), [CodableVector3(x: 0, y: -1, z: 0)])
     }
 

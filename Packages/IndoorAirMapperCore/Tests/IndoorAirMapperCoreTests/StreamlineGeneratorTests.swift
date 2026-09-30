@@ -66,32 +66,15 @@ final class StreamlineGeneratorTests: XCTestCase {
         let room = try AirflowTestRooms.standardRoom(objects: [cabinet])
         let result = streamlines(geometry: room, hvac: try AirflowTestRooms.leftSupplyRightReturn())
 
-        // The air stream meets the cabinet and spreads around it; since task 34b the drift carries the air on to
-        // the return. It never passes through the cabinet.
+        // The air stream meets the cabinet and never passes through it (task 50: it is not led on to the return).
         let streamline = try XCTUnwrap(result.first)
         let obstacle = try XCTUnwrap(AirflowObstacle(cabinet))
         XCTAssertFalse(streamline.points.contains { obstacle.contains($0.simd) })
         XCTAssertTrue(streamline.points.contains { abs($0.x + 0.3) < 0.01 }, "the pathway meets the cabinet's face")
-        XCTAssertEqual(streamline.termination, .reachedSink)
+        XCTAssertNotEqual(streamline.termination, .reachedSink)
     }
 
     // MARK: Sinks (spec §63)
-
-    func testStreamlineFromSupplyTwoMetersFromReturnReachesIt() throws {
-        let vents = [
-            try AirflowTestRooms.vent(.supply, at: SIMD3(-1, 2.5, 0), pattern: .linear, direction: SIMD3(1, 0, 0)),
-            try AirflowTestRooms.vent(.returnAir, at: SIMD3(1, 2.5, 0), surfaceNormal: SIMD3(-1, 0, 0)),
-        ]
-        let result = streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: vents)
-
-        XCTAssertEqual(result.count, 1)
-        let streamline = try XCTUnwrap(result.first)
-        XCTAssertEqual(streamline.termination, .reachedSink)
-        XCTAssertEqual(streamline.sourceHVACID, vents[0].id)
-        let last = try XCTUnwrap(streamline.points.last)
-        XCTAssertLessThanOrEqual(simd_distance(last.simd, vents[1].transform.position), AirflowConstants.sinkClampDistanceMeters)
-        assertWellFormed(result)
-    }
 
     // MARK: Supplies only and bounds
 
@@ -103,8 +86,9 @@ final class StreamlineGeneratorTests: XCTestCase {
         ]
         let result = streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: vents)
 
-        XCTAssertEqual(result.count, 6)
-        let allowed: Set<StreamlineTermination> = [.maximumLength, .hitWall, .stagnated]
+        // Task 50: the downward diffuser in the ceiling throws to four sides, the four-way to four, the wall slot one.
+        XCTAssertEqual(result.count, 9)
+        let allowed: Set<StreamlineTermination> = [.maximumLength, .hitWall, .stagnated, .throwSpent]
         for streamline in result {
             XCTAssertTrue(allowed.contains(streamline.termination), "\(streamline.termination)")
             for point in streamline.points {
@@ -114,11 +98,11 @@ final class StreamlineGeneratorTests: XCTestCase {
         assertWellFormed(result)
     }
 
-    func testSeedStartsOffsetAlongTheSupplyArrow() throws {
-        // At Less the one pathway is the best of the vent's bundle, so it starts at one of the bundle's seeds.
+    func testALineStartsOnItsVentsFace() throws {
+        // At Less a throw's one line is the middle of its fan, so it starts at one of the fan's seeds.
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-2, 3, 1), pattern: .downward)
         let first = try XCTUnwrap(streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: [supply]).first?.points.first).simd
-        let starts = AirflowPathwaySeeds.supplySeeds(for: supply).map { $0.facePoint + $0.direction * AirflowConstants.streamlineSeedOffsetMeters }
+        let starts = AirflowPathwaySeeds.supplySeeds(for: supply).map { $0.facePoint + AirflowVentFace(supply).normal * AirflowConstants.fanStartStandoffMeters }
         XCTAssertTrue(starts.contains { simd_distance($0, first) < 1e-5 })
     }
 
@@ -137,7 +121,8 @@ final class StreamlineGeneratorTests: XCTestCase {
         var input = try AirflowTestRooms.classroomInput()
         input.settings.detail = .less
         let result = StreamlineGenerator.streamlines(input: input, estimator: estimator)
-        XCTAssertEqual(result.count, 5)
+        // Task 50: one line per throw of the four-way and of the downward diffuser, both in the ceiling.
+        XCTAssertEqual(result.count, 8)
         assertWellFormed(result)
     }
 }

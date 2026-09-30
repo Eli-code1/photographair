@@ -259,9 +259,20 @@ struct ReviewAirflowLegend: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             if !isFolded {
-                // Task 27: the two ways a pathway is drawn.
+                // Task 50: a supply's fan, a return's dotted ring, and the room called mixed.
                 ReviewAirflowLegendRow(text: ReviewAirflowText.airStreamLegend, dashed: false)
-                ReviewAirflowLegendRow(text: ReviewAirflowText.driftLegend, dashed: true)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle()
+                        .stroke(Color(RenderStyle.airflow).opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [2, 2]))
+                        .frame(width: 14, height: 14)
+                        .frame(width: 24)
+                    Text(ReviewAirflowText.returnDrawLegend)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Text(ReviewAirflowText.roomAirMixedLegend)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     HStack(spacing: 3) {
                         ForEach(0..<3, id: \.self) { _ in

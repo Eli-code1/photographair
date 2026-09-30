@@ -62,6 +62,8 @@ final class AppMessagesTests: XCTestCase {
         .reviewOutsideTheRoomModel: .information,
         .reviewSamplerAboveItsSurface: .information,
         .reviewCannotBeRaised: .information,
+        // Task 50: the rest of the room is called mixed. Plain information.
+        .reviewRoomAirMixed: .information,
         // The vent candidates
         .ventsRoomModelMayNotLineUp: .shouldKnow,
         .ventMayNotBeAVent: .shouldKnow,

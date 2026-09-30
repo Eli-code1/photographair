@@ -16,7 +16,6 @@ struct AirflowField: Sendable {
 
     private let supplies: [Supply]
     private let sinkVents: [Sink]
-    var sinks: [SIMD3<Float>] { sinkVents.map(\.position) }
     /// Nil when there is no usable geometry. The field is then defined everywhere.
     private(set) var space: AirflowSpace?
 
@@ -45,47 +44,6 @@ struct AirflowField: Sendable {
         let length = simd_length(vector)
         guard length.isFinite, length >= AirflowConstants.stagnationThreshold else { return nil }
         return vector / length
-    }
-
-    /// How far into a supply's throw `point` lies: that supply's own relative influence there as a share of its
-    /// value at the vent, taking the strongest supply and throw. 1 at a vent, falling along the throw, and near
-    /// zero beside or behind it. Other vents do not change it, so the throw of each supply is its own.
-    func throwShare(at point: SIMD3<Float>) -> Float {
-        let peak = 1 + AirflowConstants.supplyAngularWeightFloor
-        var strongest: Float = 0
-        for supply in supplies {
-            let offset = point - supply.position
-            let distance = simd_length(offset)
-            let decay = Self.decay(distance)
-            for direction in supply.directions {
-                let alignment: Float = distance > AirflowConstants.degenerateLength ? max(0, simd_dot(direction, offset / distance)) : 1
-                strongest = max(strongest, decay * (alignment + AirflowConstants.supplyAngularWeightFloor) / peak)
-            }
-        }
-        return strongest
-    }
-
-    /// The direction of general drift at `point`: toward the returns and exhausts, the nearest pulling hardest,
-    /// because the air that comes into a room leaves there. Without any, drift keeps to the field direction.
-    /// With a `route`, drift follows the way through the room to that one return or exhaust: the pathways of a
-    /// room are shared between its outlets, so each pathway carries its share of the air to its own.
-    /// `straight` says the way to the route's target is already known to be clear, so it is not looked at again.
-    func driftDirection(at point: SIMD3<Float>, along route: AirflowDriftRoute? = nil, straight: Bool = false) -> SIMD3<Float>? {
-        guard !sinks.isEmpty else { return direction(at: point) }
-        guard SpatialMath.isFinite(point) else { return nil }
-        if let space, !space.isUsable(point) { return nil }
-        if let route { return straight ? AirflowVents.unit(route.target - point) : route.direction(from: point) }
-        var total = SIMD3<Float>(repeating: 0)
-        for sink in sinks {
-            let offset = sink - point
-            let distance = max(simd_length(offset), AirflowConstants.sinkClampDistanceMeters)
-            total += offset / (distance * distance * distance)
-        }
-        return AirflowVents.unit(total)
-    }
-
-    func isNearSink(_ point: SIMD3<Float>) -> Bool {
-        sinks.contains { simd_distance($0, point) <= AirflowConstants.sinkClampDistanceMeters }
     }
 
     private func influence(at point: SIMD3<Float>) -> SIMD3<Float> {
@@ -139,12 +97,20 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
         let pathways = input.includeStreamlines ? StreamlineGenerator.pathways(input: input, estimator: self) : StreamlineGenerator.Pathways()
         let streamlines = pathways.drawn
-        let gridArrows = input.settings.detail == .more ? AirflowDirectionGrid.arrows(field: field(for: input)) : nil
+        let gridArrows = input.settings.detail == .more
+            ? AirflowDirectionGrid.arrows(field: field(for: input)).map { AirflowRoomAirMixed.nearFans($0, streamlines: streamlines) }
+            : nil
         let ventNotes = AirflowVentPlacement.notes(input: input, moved: moved, traced: pathways.traced)
         let supplies = input.hvac.filter { $0.type == .supply }.map(\.transform.position)
         let notEstimatedMarks = AirflowNotEstimated.marks(field: field(for: input), supplies: supplies)
         AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines, \(gridArrows?.count ?? 0, privacy: .public) direction arrows")
-        return AirflowEstimate(arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: notEstimatedMarks, generatedAt: Date())
+        let rings = input.hvac.compactMap(AirflowVents.drawRing)
+        return AirflowEstimate(
+            arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: notEstimatedMarks,
+            drawRings: rings.isEmpty ? nil : rings,
+            roomAirMixedLabelPosition: input.hvac.isEmpty ? nil : field(for: input).space.flatMap(AirflowRoomAirMixed.labelPosition),
+            generatedAt: Date()
+        )
     }
 
     /// Unit direction of the estimated air movement at `point`, or nil outside the room, inside an obstacle,

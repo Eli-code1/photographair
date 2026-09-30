@@ -20,10 +20,10 @@ final class AirflowEstimateSafetyTests: XCTestCase {
     }
 
     func testEstimateJSONContainsNoSpeedFlowOrAirChangeTerms() throws {
-        var sawReachedSink = false
         for input in try sampleInputs() {
             let estimate = try estimator.estimate(input)
-            sawReachedSink = sawReachedSink || estimate.streamlines.contains { $0.termination == .reachedSink }
+            // Task 50: no pathway is led to a return or exhaust any more.
+            XCTAssertFalse(estimate.streamlines.contains { $0.termination == .reachedSink })
             let json = String(decoding: try JSONCoding.encoder().encode(estimate), as: UTF8.self).lowercased()
 
             for term in ["velocity", "speed", "cfm", "m/s"] {
@@ -34,7 +34,6 @@ final class AirflowEstimateSafetyTests: XCTestCase {
             XCTAssertNil(json.range(of: "(?<![a-z])ach(?![a-z])", options: .regularExpression), "estimate JSON contains \"ach\"")
             XCTAssertTrue(json.contains("\"estimated air movement\""))
         }
-        XCTAssertTrue(sawReachedSink, "the samples should cover a streamline that reaches a sink")
     }
 
     func testEveryStreamlineIsBoundedAndFinelySampled() throws {

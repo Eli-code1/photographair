@@ -121,12 +121,6 @@ struct AirflowSpace: Sendable {
         outline = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
     }
 
-    /// How much free floor `point` has around it, seen from above: the distance to the nearest wall or closed body.
-    func clearanceFromAbove(at point: SIMD3<Float>) -> Float {
-        let bodies = obstacles.filter(\.isClosedBody).map { $0.distanceFromAbove(to: point) }
-        return ([outline.distance(from: point)] + bodies).min() ?? .infinity
-    }
-
     /// Inside the room's walls seen from above, which the bounds box alone cannot say for a turned or L shaped room.
     func isInsideWalls(_ point: SIMD3<Float>) -> Bool {
         outline.contains(point)
@@ -141,16 +135,6 @@ struct AirflowSpace: Sendable {
                 && !obstacle.contains(source, tolerance: AirflowConstants.ventInsideObjectToleranceMeters)
                 && obstacle.entry(from: source, to: point) != nil
         }
-    }
-
-    /// The underside of the part of obstacle `index` over `point`, if any.
-    func underside(ofObstacle index: Int, over point: SIMD3<Float>) -> AirflowCoverUnderside? {
-        obstacles.indices.contains(index) ? obstacles[index].underside(over: point) : nil
-    }
-
-    /// The room with only its walls, floor, and closed bodies: what closes the side of a table.
-    var withClosedBodiesOnly: AirflowSpace {
-        ignoring(Set(obstacles.indices.filter { !obstacles[$0].isClosedBody }))
     }
 
     /// Indices of the obstacles with a solid part over `point`, such as a table top over a floor register.
