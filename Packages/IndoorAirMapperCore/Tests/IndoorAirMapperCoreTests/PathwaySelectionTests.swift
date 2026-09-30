@@ -13,27 +13,18 @@ final class PathwaySelectionTests: XCTestCase {
         AirflowStreamline(sourceHVACID: id, points: (0..<length).map { CodableVector3(x: Float($0) * 0.1, y: 1, z: Float(length)) }, termination: termination, kind: .supplyDischarge)
     }
 
-    func testLessKeepsOnePathwayPerThrowAndItIsTheBestOne() throws {
+    func testLessKeepsOneLinePerThrowTheMiddleOfItsFan() throws {
         let diffuser = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .fourWay)
         let returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(3.9, 1.5, 0), surfaceNormal: SIMD3(-1, 0, 0))
         let input = AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: [diffuser, returnVent], settings: AirflowSettings(detail: .less), includeStreamlines: true)
         let result = StreamlineGenerator.pathways(input: input, estimator: estimator)
-        XCTAssertEqual(result.drawn.filter { $0.sourceHVACID == diffuser.id }.count, 4, "one per throw")
-        XCTAssertGreaterThan(result.traced.count, result.drawn.count)
-        // Each kept pathway is the best of the bundle traced for its throw: none on the same side ranks above it.
-        func side(_ line: AirflowStreamline) -> SIMD3<Float> {
-            let offset = line.points[0].simd - diffuser.transform.position
-            return abs(offset.x) > abs(offset.z) ? SIMD3(offset.x > 0 ? 1 : -1, 0, 0) : SIMD3(0, 0, offset.z > 0 ? 1 : -1)
-        }
-        let drawnFromDiffuser = result.drawn.filter { $0.sourceHVACID == diffuser.id }
-        XCTAssertEqual(Set(drawnFromDiffuser.map { "\(side($0))" }).count, 4, "one on each side")
-        // The bundle as first traced comes first in `traced`; the drawn line is the longest of its throw.
-        let bundle = Array(result.traced.prefix(AirflowPathwaySeeds.supplySeeds(for: diffuser).count))
-        for kept in drawnFromDiffuser {
-            XCTAssertTrue(bundle.contains(kept), "the drawn line comes from the bundle")
-            let length = AirflowPathwaySelection.length(kept)
-            let sameThrow = bundle.filter { side($0) == side(kept) }
-            XCTAssertFalse(sameThrow.contains { AirflowPathwaySelection.length($0) > length })
+        let drawn = result.drawn.filter { $0.sourceHVACID == diffuser.id }
+        XCTAssertEqual(drawn.count, 4, "one per throw")
+        // Task 50: each is the middle line of its throw's fan, leaving along the throw itself.
+        let throwsOfVent = AirflowVents.dischargeDirections(for: diffuser)
+        for line in drawn {
+            let leaving = simd_normalize(line.points[1].simd - line.points[0].simd)
+            XCTAssertTrue(throwsOfVent.contains { simd_dot($0, leaving) > 0.9999 }, "\(leaving)")
         }
     }
 

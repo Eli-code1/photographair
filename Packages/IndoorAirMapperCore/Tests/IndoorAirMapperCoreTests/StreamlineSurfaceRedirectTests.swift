@@ -67,9 +67,8 @@ final class StreamlineSurfaceRedirectTests: XCTestCase {
     // MARK: Pathways
 
     func testPathwayMeetingASurfaceHeadOnStillEndsThere() throws {
-        // Straight down onto the floor with nothing pulling sideways: no direction along the floor is better than
-        // another. The bundle's center pathway leaves straight down.
-        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .downward)
+        // Straight down onto the floor: the fan's middle line leaves straight down and ends at the floor.
+        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .linear, direction: SIMD3(0, -1, 0))
         let result = StreamlineGenerator.streamlines(input: AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: [supply], settings: AirflowSettings(detail: .normal), includeStreamlines: true), estimator: estimator)
 
         let streamline = try XCTUnwrap(result.first { abs($0.points[0].x) < 1e-4 && abs($0.points[0].z) < 1e-4 })
@@ -79,7 +78,7 @@ final class StreamlineSurfaceRedirectTests: XCTestCase {
         XCTAssertEqual(last.y, 0, accuracy: 0.01)
     }
 
-    func testPathwayRunsOverATableAndNeverEntersIt() throws {
+    func testPathwayEndsOnATableAndNeverEntersIt() throws {
         let table = try AirflowTestRooms.object("table", center: SIMD3(1.5, 0.375, 0), size: SIMD3(1.6, 0.75, 0.8))
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .linear, direction: SIMD3(1, -2, 0))
         let input = AirflowInput(geometry: try AirflowTestRooms.standardRoom(objects: [table]), hvac: [supply], settings: AirflowSettings(detail: .normal), includeStreamlines: true)
@@ -91,9 +90,10 @@ final class StreamlineSurfaceRedirectTests: XCTestCase {
             XCTAssertFalse(streamline.points.contains { top.contains($0.simd) }, "a pathway went through the table top")
             assertWellFormed(streamline)
         }
-        // A pathway lands on the table top, runs off its far edge, and carries on to the wall.
+        // Task 50: a pathway that lands on the table top ends there.
         XCTAssertTrue(result.contains { line in
-            line.points.contains { abs($0.y - 0.75) < 0.01 && abs($0.x - 1.5) < 0.8 } && (line.points.last?.x ?? 0) > 2.3
+            guard let last = line.points.last else { return false }
+            return line.termination == .hitWall && abs(last.y - 0.75) < 0.01 && abs(last.x - 1.5) < 0.8
         })
     }
 

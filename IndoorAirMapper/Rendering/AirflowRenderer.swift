@@ -60,8 +60,12 @@ enum AirflowRenderer {
         }
 
         let materials = pathwayMaterials(RenderStyle.airflow)
+        let fanMaterials: [any RealityKit.Material] = AirflowFanDrawing.stepOpacities.map { RenderStyle.unlit(RenderStyle.airflow, opacity: $0) }
         for streamline in estimate.streamlines {
-            guard sampled(streamline.points.map(\.simd)).count >= 2, let entity = pathwayEntity(streamline, materials: materials) else { continue }
+            guard sampled(streamline.points.map(\.simd)).count >= 2 else { continue }
+            // Task 50: a line without general drift is a fan line; it fades out. Older files with drift keep their look.
+            let drawn = streamline.driftStartIndex == nil ? fanEntity(streamline, materials: fanMaterials) : pathwayEntity(streamline, materials: materials)
+            guard let entity = drawn else { continue }
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)
         }
@@ -138,6 +142,29 @@ enum AirflowRenderer {
         if whole.count >= 2 {
             let last = whole[whole.count - 1]
             builder.addCone(tip: last, direction: last - whole[whole.count - 2], height: pathwayHeadHeight, radius: pathwayHeadRadius, material: drift.count >= 2 ? driftMaterial : streamMaterial)
+        }
+        return builder.modelEntity(materials: materials)
+    }
+
+    /// One fan line (task 50): a tube whose opacity falls in steps along its length, and arrow heads along its
+    /// first third only, so it shows the direction the air leaves in and claims no end.
+    private static func fanEntity(_ streamline: AirflowStreamline, materials: [any RealityKit.Material]) -> ModelEntity? {
+        let points = sampled(streamline.points.map(\.simd))
+        guard points.count >= 2 else { return nil }
+        var along: [Float] = [0]
+        for index in 1..<points.count { along.append(along[index - 1] + simd_distance(points[index - 1], points[index])) }
+        guard let total = along.last, total > 0 else { return nil }
+        var builder = AirflowMeshBuilder()
+        builder.addTube(through: points, radius: pathwayRadius) { segment in
+            UInt32(AirflowFanDrawing.step(atShare: (along[segment] + along[segment + 1]) / 2 / total))
+        }
+        for distance in AirflowFanDrawing.arrowHeadDistances(lineLength: total) {
+            guard let segment = along.indices.dropFirst().first(where: { along[$0] >= distance }) else { continue }
+            let a = points[segment - 1]
+            let b = points[segment]
+            let span = along[segment] - along[segment - 1]
+            let tip = span > 0 ? a + (b - a) * ((distance - along[segment - 1]) / span) : b
+            builder.addCone(tip: tip, direction: b - a, height: pathwayHeadHeight, radius: pathwayHeadRadius, material: UInt32(AirflowFanDrawing.step(atShare: distance / total)))
         }
         return builder.modelEntity(materials: materials)
     }

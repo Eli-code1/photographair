@@ -86,7 +86,8 @@ final class StreamlineGeneratorTests: XCTestCase {
         ]
         let result = streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: vents)
 
-        XCTAssertEqual(result.count, 6)
+        // Task 50: the downward diffuser in the ceiling throws to four sides, the four-way to four, the wall slot one.
+        XCTAssertEqual(result.count, 9)
         let allowed: Set<StreamlineTermination> = [.maximumLength, .hitWall, .stagnated, .throwSpent]
         for streamline in result {
             XCTAssertTrue(allowed.contains(streamline.termination), "\(streamline.termination)")
@@ -97,11 +98,11 @@ final class StreamlineGeneratorTests: XCTestCase {
         assertWellFormed(result)
     }
 
-    func testSeedStartsOffsetAlongTheSupplyArrow() throws {
-        // At Less the one pathway is the best of the vent's bundle, so it starts at one of the bundle's seeds.
+    func testALineStartsOnItsVentsFace() throws {
+        // At Less a throw's one line is the middle of its fan, so it starts at one of the fan's seeds.
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-2, 3, 1), pattern: .downward)
         let first = try XCTUnwrap(streamlines(geometry: try AirflowTestRooms.standardRoom(), hvac: [supply]).first?.points.first).simd
-        let starts = AirflowPathwaySeeds.supplySeeds(for: supply).map { $0.facePoint + $0.direction * AirflowConstants.streamlineSeedOffsetMeters }
+        let starts = AirflowPathwaySeeds.supplySeeds(for: supply).map { $0.facePoint + AirflowVentFace(supply).normal * AirflowConstants.fanStartStandoffMeters }
         XCTAssertTrue(starts.contains { simd_distance($0, first) < 1e-5 })
     }
 
@@ -120,7 +121,8 @@ final class StreamlineGeneratorTests: XCTestCase {
         var input = try AirflowTestRooms.classroomInput()
         input.settings.detail = .less
         let result = StreamlineGenerator.streamlines(input: input, estimator: estimator)
-        XCTAssertEqual(result.count, 5)
+        // Task 50: one line per throw of the four-way and of the downward diffuser, both in the ceiling.
+        XCTAssertEqual(result.count, 8)
         assertWellFormed(result)
     }
 }

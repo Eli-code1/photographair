@@ -32,8 +32,9 @@ final class StreamlineBundleTests: XCTestCase {
         let less = StreamlineGenerator.streamlines(input: input(room, [supply], detail: .less), estimator: estimator)
         let normal = StreamlineGenerator.streamlines(input: input(room, [supply], detail: .normal), estimator: estimator)
 
-        XCTAssertEqual(less.count, 1)
-        XCTAssertEqual(normal.count, AirflowPathwaySeeds.pathwayCount(for: supply))
+        // Task 50: a downward diffuser in a ceiling throws to four sides; Less draws one line per throw.
+        XCTAssertEqual(less.count, AirflowVents.dischargeDirections(for: supply).count)
+        XCTAssertEqual(normal.count, AirflowPathwaySeeds.supplySeeds(for: supply).count)
         XCTAssertTrue(normal.allSatisfy { $0.sourceHVACID == supply.id })
         assertInsideStandardRoom(normal)
     }
@@ -43,7 +44,8 @@ final class StreamlineBundleTests: XCTestCase {
         let lines = StreamlineGenerator.streamlines(input: input(try AirflowTestRooms.standardRoom(), [supply], detail: .normal), estimator: estimator)
         let seeds = AirflowPathwaySeeds.supplySeeds(for: supply)
         XCTAssertEqual(lines.count, seeds.count)
-        let starts = seeds.map { $0.facePoint + $0.direction * AirflowConstants.streamlineSeedOffsetMeters }
+        // Task 50: a fan line starts on the face, a hair into the room.
+        let starts = seeds.map { $0.facePoint + AirflowVentFace(supply).normal * AirflowConstants.fanStartStandoffMeters }
         for line in lines {
             let first = try XCTUnwrap(line.points.first).simd
             XCTAssertTrue(starts.contains { simd_distance($0, first) < 1e-5 })
@@ -107,7 +109,7 @@ final class StreamlineBundleTests: XCTestCase {
                 vents.append(vent)
             }
         }
-        XCTAssertGreaterThan(vents.map(AirflowPathwaySeeds.supplySeeds).map(\.count).reduce(0, +), AirflowConstants.maximumPathwaysPerRoom)
+        XCTAssertGreaterThan(vents.map { AirflowPathwaySeeds.supplySeeds(for: $0).count }.reduce(0, +), AirflowConstants.maximumPathwaysPerRoom)
         let lines = StreamlineGenerator.streamlines(input: input(try AirflowTestRooms.standardRoom(), vents, detail: .normal), estimator: estimator)
         XCTAssertLessThanOrEqual(lines.count, AirflowConstants.maximumPathwaysPerRoom)
         // Thinned evenly: every vent keeps some of its bundle.

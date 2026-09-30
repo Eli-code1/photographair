@@ -84,7 +84,8 @@ final class AirflowPathwaySeedTests: XCTestCase {
     }
 
     func testDownwardVentFansAroundStraightDown() throws {
-        let vent = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .downward)
+        // On a wall, not in a ceiling: in a ceiling a downward diffuser spreads to all sides since task 50.
+        let vent = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .downward, surfaceNormal: SIMD3(1, 0, 0))
         let directions = AirflowPathwaySeeds.supplySeeds(for: vent).map(\.direction)
         let down = SIMD3<Float>(0, -1, 0)
         XCTAssertTrue(directions.allSatisfy { angleDegrees($0, down) <= AirflowConstants.fanHalfAngleDegrees + 0.01 })

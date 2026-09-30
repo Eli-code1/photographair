@@ -20,9 +20,10 @@ public enum AirflowConstants {
     /// A streamline that comes this close to a sink is considered to have reached it.
     public static let sinkClampDistanceMeters: Float = 0.30
     public static let streamlineStepMeters: Float = 0.10
-    public static let streamlineMaximumLengthMeters: Float = 15
-    /// Streamlines start this far out along a supply arrow so they begin inside the room, not on the vent's own surface.
-    public static let streamlineSeedOffsetMeters: Float = 0.25
+    /// A fan line starts on the vent's face, this far into the room, so it is never on the vent's own surface.
+    static let fanStartStandoffMeters: Float = 0.01
+    /// A fan line stopped before it got this far (aimed into its own wall) is not drawn.
+    static let fanMinimumLineMeters: Float = 0.1
     /// Below this summed relative influence the field has no meaningful direction.
     public static let stagnationThreshold: Float = 1e-4
     /// Objects at least this large on their longest side block air (spec §65). Chairs and small items are ignored.
@@ -46,21 +47,29 @@ public enum AirflowConstants {
     public static let maximumPathwaysPerRoom = 60
     /// Seeds lie within this share of the face's half width and half height, inside its edges.
     public static let seedFaceFraction: Float = 0.7
-    /// How far the outermost pathway of a one-direction fan opens from the vent's direction.
-    public static let fanHalfAngleDegrees: Float = 15
+    /// How far the outermost line of a fan opens from its throw: a jet spreads by about 20 to 24 degrees in all,
+    /// nearly whatever its flow (CIBSE), so about 11 degrees to each side (task 50).
+    public static let fanHalfAngleDegrees: Float = 11
+    /// A throw that rises or falls less than this share per unit length counts as level: its fan opens sideways.
+    static let levelThrowMaximumRise: Float = 0.7
+    /// A line stopped this close below the top of the room model has met the ceiling and follows it.
+    static let ceilingToleranceMeters: Float = 0.05
+    /// A vent whose face points down at least this much hangs in a ceiling.
+    static let ceilingFacingMinimum: Float = 0.7
+    /// Choice (task 50): a downward diffuser in a ceiling leaves this far below the ceiling plane, steeper than a
+    /// four-way or slot one.
+    public static let ceilingDownwardTiltDegrees: Float = 30
+    /// Choice (task 50): a fan line is this many times the longer side of its vent long, within the range. A scan
+    /// cannot see how far a real throw goes (that needs the flow rate), so the length only says "near the vent",
+    /// and the line fades out instead of claiming an end. A vent whose size is not known gets the shortest.
+    public static let throwLengthPerLongerSide: Float = 6
+    public static let throwLengthRangeMeters: ClosedRange<Float> = 1.0...4.0
     /// The smaller opening of the bundle for a vent whose discharge pattern is not known.
     public static let unknownPatternHalfAngleDegrees: Float = 5
-    /// A four-way ceiling diffuser sends its air along the ceiling (the Coanda effect, CIBSE), so its throws, its
-    /// arrows, and its pathways all leave this far below the ceiling plane. Real diffusers differ; this is one
-    /// readable average, not a measured angle.
+    /// A four-way or slot diffuser in a ceiling sends its air along the ceiling (the Coanda effect, CIBSE), so its
+    /// throws, its arrows, and its pathways all leave this far below the ceiling plane. Real diffusers differ; this
+    /// is one readable average, not a measured angle.
     public static let ceilingThrowTiltDegrees: Float = 10
-    /// Over this distance a bundle pathway turns from its own seed direction to the field direction. Without it
-    /// every pathway of a bundle would follow the same field and draw as parallel copies.
-    public static let throwBlendLengthMeters: Float = 1.0
-    /// A pathway is drawn while the supply's own relative influence there is at least this share of its value at
-    /// the vent, and ends after that (task 50: no general drift is drawn on). How far a real throw reaches depends
-    /// on the flow rate, which a scan cannot observe, so this is a picture choice.
-    public static let airStreamEndShare: Float = 0.15
     /// Pathways of one vent closer together than this read as one line.
     public static let bundleMinimumSeparationMeters: Float = 0.15
     /// A pathway that stays within the separation of an earlier pathway of its vent for more than this share of
@@ -100,17 +109,6 @@ public enum AirflowConstants {
         "television": .closedBody,
         "stairs": .closedBody,
     ]
-    /// Air that meets the underside of furniture spreads under it and leaves through a side that is open. A side
-    /// is closed when a wall or a closed body stands this close to it along most of its length.
-    public static let coverSideClosingDistanceMeters: Float = 0.15
-    /// Open sides this much farther away than the nearest one count as about as near, and share the pathways.
-    public static let coverSideTieMeters: Float = 0.3
-    /// A pathway counts as out from under the cover this far past its edge, and ends there.
-    public static let coverExitMarginMeters: Float = 0.2
-    /// A surface met from below counts as an underside when its normal points at least this far down.
-    static let undersideNormalMinimum: Float = 0.7
-    /// A pathway this close below a part's underside has met that part.
-    static let coverUndersideToleranceMeters: Float = 0.02
     /// A return or exhaust this close to a supply, along the floor, gives the note that part of the air may take
     /// a short way there.
     public static let shortWayDistanceMeters: Float = 1.5
@@ -146,12 +144,6 @@ extension AirflowConstants {
     static let wallStandoffMeters: Float = 0.001
     /// Keeps the standoff finite for a segment that runs almost parallel to the surface it touches.
     static let minimumApproachCosine: Float = 0.01
-    /// A pathway that meets a surface turns along it only when at least this share of its direction already runs
-    /// along the surface (about 3 degrees off head on). Below that no direction along the surface is better than
-    /// another, and picking one would invent a path.
-    static let surfaceRedirectMinimumTangent: Float = 0.05
-    /// A redirected pathway that comes back this close to a point it already passed is shuttling on the surface.
-    static let surfaceRevisitDistanceMeters: Float = 0.05
     /// RoomPlan places openings and doors a few centimeters off their parent wall's plane (wall thickness),
     /// so a passage this close behind a wall crossing still counts as the way through.
     static let passageCoplanarToleranceMeters: Float = 0.05

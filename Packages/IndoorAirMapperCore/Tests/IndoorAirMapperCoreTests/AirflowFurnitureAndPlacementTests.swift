@@ -104,7 +104,7 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
         }
     }
 
-    func testRegisterUnderATableLeavesSidewaysUnderTheTopAndNeverCrossesIt() throws {
+    func testRegisterUnderATableEndsAtTheTopAndNeverCrossesIt() throws {
         let register = try floorRegister()
         let table = try furniture("table")
         let result = try estimate(try room(objects: [table]), [register] + (try wallVents()))
@@ -117,23 +117,11 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
                 XCTAssertFalse(a.y < slabBottom && b.y > slabBottom + AirflowConstants.furnitureSlabThicknessMeters, "\(a) -> \(b) crosses the table top")
             }
         }
-        XCTAssertTrue(lines.contains { streamline in
-            streamline.points.contains { !underTable($0) && $0.y < slabBottom }
-        }, "air should spread out from under the table")
-        XCTAssertNil(result.ventNotes, "a table is not a closed body, so nothing needs saying")
+        // Task 50: the fan ends where the table top is in the way, so the picture says furniture covers the vent.
+        XCTAssertEqual(result.ventNotes?.map(\.kind), [.coveredByFurniture])
     }
 
     // MARK: The owner's room "Frog", second report
-
-    func testRegisterWhoseAirGetsOutFromUnderTheFurnitureHasNoCoveredNote() throws {
-        let table = try AirflowTestRooms.object("table", center: SIMD3(-3.55, Self.floorY + 0.38, 0), size: SIMD3(1.9, 0.76, 0.9))
-        var register = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.9, Self.floorY + 0.013, 0.1), pattern: .linear, surfaceNormal: SIMD3(0, 1, 0))
-        register.widthMeters = 0.8
-        register.heightMeters = 0.3
-        let returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(-4.49, 1.4, -0.45), surfaceNormal: SIMD3(1, 0, 0))
-        let result = try estimate(try room(objects: [table]), [register, returnVent], detail: .less)
-        XCTAssertFalse(result.ventNotes?.contains { $0.kind == .coveredByFurniture } ?? false)
-    }
 
     func testCoveredNoteReadsPlainly() {
         XCTAssertEqual(ReviewAirflowText.noteText(.coveredByFurniture), "The air from this supply is drawn only a short way, because furniture covers the vent.")
@@ -141,20 +129,19 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
 
     // MARK: Floor register chain
 
-    func testFloorRegisterPathwaysStayUnderTheTopOfTheRoomAndTurnAlongIt() throws {
+    func testFloorRegisterPathwaysStayUnderTheTopOfTheRoom() throws {
         let register = try floorRegister()
         // No sinks: straight up is all the field says, so pathways must end or turn at the top, never leave.
         var tilted = register
         tilted.surfaceNormal = CodableVector3(x: -0.3, y: 0.95, z: 0)
         let result = try estimate(try room(), [tilted])
         let lines = result.streamlines.filter { $0.sourceHVACID == register.id }
-        XCTAssertEqual(lines.count, AirflowConstants.pathwaysPerVentMinimum)
+        XCTAssertFalse(lines.isEmpty)
         let top = Self.floorY + 2.5
         for streamline in lines {
             XCTAssertNotEqual(streamline.termination, .leftRoom)
             XCTAssertTrue(streamline.points.allSatisfy { $0.y <= top + 1e-3 && $0.y >= Self.floorY - 1e-3 })
         }
-        XCTAssertTrue(lines.contains { $0.points.filter { abs($0.y - top) < 0.01 }.count >= 3 }, "a pathway should run along the top of the room")
     }
 
     // MARK: Vents just outside the room model

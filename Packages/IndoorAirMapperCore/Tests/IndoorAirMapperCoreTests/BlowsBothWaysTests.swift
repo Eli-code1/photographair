@@ -60,7 +60,7 @@ final class BlowsBothWaysTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(estimator.fieldDirection(at: SIMD3(-1.5, 2.6, 0), input: field)).x, 0)
     }
 
-    func testEachSideHasItsOwnAirStreamAndDrift() throws {
+    func testEachSideHasItsOwnLine() throws {
         var vents = [try slot(bothWays: true)]
         vents.append(try AirflowTestRooms.vent(.returnAir, at: SIMD3(3.9, 1, 2), surfaceNormal: SIMD3(-1, 0, 0)))
         let lines = try estimator.estimate(AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: vents, settings: AirflowSettings(detail: .less), includeStreamlines: true)).streamlines
@@ -68,14 +68,12 @@ final class BlowsBothWaysTests: XCTestCase {
         XCTAssertEqual(fromSupply.count, 2, "one per throw at Less")
         XCTAssertEqual(sides(of: fromSupply).positive, 1)
         XCTAssertEqual(sides(of: fromSupply).negative, 1)
-        // Each begins as an air stream of its own: its first points run away from the vent on its own side.
-        for line in fromSupply {
-            XCTAssertNotEqual(line.driftStartIndex, 0)
-        }
+        // Task 50: no general drift.
+        XCTAssertTrue(fromSupply.allSatisfy { $0.driftStartIndex == nil })
     }
 
     func testNoChosenDirectionBehavesAsBefore() throws {
-        var vent = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .downward)
+        var vent = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 3, 0), pattern: .downward, surfaceNormal: nil)
         vent.blowsBothWays = true
         XCTAssertEqual(AirflowVents.dischargeDirections(for: vent), [SIMD3(0, -1, 0)])
         vent.blowsBothWays = nil

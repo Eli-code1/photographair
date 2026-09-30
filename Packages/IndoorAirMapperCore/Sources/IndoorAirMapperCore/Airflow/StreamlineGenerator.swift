@@ -1,11 +1,13 @@
 import Foundation
 import simd
 
-/// Readable estimated pathways (spec §66): one per supply throw at the Less detail level, a bundle per supply
-/// at Normal and More.
+/// Readable estimated pathways (spec §66), since task 50 a fan of short lines per supply: one line per throw at
+/// the Less detail level, the whole fan at Normal and More.
 ///
-/// Each streamline follows the unit field direction in fixed steps, so point spacing says nothing about how fast
-/// air moves. It is a path, never a speed.
+/// A line leaves the vent's face along its seed direction in fixed steps and ends where its throw length is used
+/// up, or earlier at a wall, the floor, or large furniture. Along a ceiling it follows the ceiling to the wall.
+/// It is never led to a return or exhaust, and it never bends toward one: a return draws air only from about one
+/// grille width. Point spacing says nothing about how fast air moves. It is a path, never a speed.
 public enum StreamlineGenerator {
     /// Empty when there is no usable geometry, because without walls a pathway would run through them (spec §64).
     public static func streamlines(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> [AirflowStreamline] {
@@ -21,148 +23,96 @@ public enum StreamlineGenerator {
 
     static func pathways(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> Pathways {
         let input = AirflowVentPlacement.placed(input).input
-        let field = estimator.field(for: input)
-        guard let space = field.space else { return Pathways() }
-        let room = Room(field: field, space: space)
+        guard let space = estimator.field(for: input).space else { return Pathways() }
         var result = Pathways()
         var groups: [[AirflowStreamline]] = []
         for vent in input.hvac {
-            let around = room.around(vent)
-            let seeds = AirflowPathwaySeeds.supplySeeds(for: vent)
-            let traced = seeds.indices.compactMap { index -> Traced? in
-                trace(from: seeds[index], of: vent, choice: index, room: around).map { Traced(seed: seeds[index], line: $0) }
-            }
-            result.traced += traced.map(\.line)
-            guard !traced.isEmpty else { continue }
-            let kept: [AirflowStreamline]
-            switch input.settings.detail {
-            case .less:
-                // One pathway per throw, as ever, but the most telling of the bundle traced for it.
-                let throwIndices = Set(traced.map(\.seed.throwIndex)).sorted()
-                kept = throwIndices.compactMap { index in
-                    AirflowPathwaySelection.ranked(traced.filter { $0.seed.throwIndex == index }.map(\.line)).first
-                }
-            case .normal, .more:
-                kept = traced.map(\.line)
-            }
-            // Best first, so dropping copies and thinning keep the most telling pathway of the vent.
-            groups.append(AirflowPathwaySpread.spread(AirflowPathwaySelection.ranked(kept)))
+            let seeds = AirflowPathwaySeeds.supplySeeds(for: vent, perThrow: input.settings.detail == .less ? 1 : nil)
+            let ignored = space.obstacles(containingAnyOf: [vent.transform.position], tolerance: AirflowConstants.ventInsideObjectToleranceMeters)
+            let length = throwLengthMeters(of: vent)
+            let traced = seeds.compactMap { trace(from: $0, of: vent, length: length, space: space, ignoring: ignored) }
+            result.traced += traced
+            // Longest first, so dropping copies and thinning keep the most telling line of the vent.
+            if !traced.isEmpty { groups.append(AirflowPathwaySpread.spread(AirflowPathwaySelection.ranked(traced))) }
         }
         result.drawn = AirflowPathwaySelection.thinned(groups, toAtMost: AirflowConstants.maximumPathwaysPerRoom)
         return result
     }
 
-    private struct Traced {
-        let seed: AirflowPathwaySeed
-        let line: AirflowStreamline
+    /// How long a supply's fan lines are: `throwLengthPerLongerSide` times the longer side of the vent, within
+    /// `throwLengthRangeMeters`; the shortest when the size is not known. A choice for the picture, not a throw.
+    static func throwLengthMeters(of vent: HVACAnnotation) -> Float {
+        let range = AirflowConstants.throwLengthRangeMeters
+        guard let longer = [vent.widthMeters, vent.heightMeters].compactMap(AirflowVentFace.length).max() else { return range.lowerBound }
+        return min(max(longer * AirflowConstants.throwLengthPerLongerSide, range.lowerBound), range.upperBound)
     }
 
-    /// The field and room a pathway is traced through. A vent inside a piece of furniture's box (a floor register
-    /// under a sofa) sees that furniture removed until its air has left the box, because RoomPlan's one box per
-    /// object is not proof of a solid there. For every other vent the furniture stays an obstacle.
-    struct Room {
-        let field: AirflowField
-        let space: AirflowSpace
-        var ignored: Set<Int> = []
-
-        /// Same test as the estimate's "inside furniture" note, so the note and the drawing always agree.
-        func around(_ vent: HVACAnnotation) -> Room {
-            var copy = self
-            copy.ignored = space.obstacles(containingAnyOf: [vent.transform.position], tolerance: AirflowConstants.ventInsideObjectToleranceMeters)
-            return copy
-        }
-
-        /// The room as seen while the air is still inside the ignored boxes.
-        var start: (field: AirflowField, space: AirflowSpace) {
-            guard !ignored.isEmpty else { return (field, space) }
-            let open = space.ignoring(ignored)
-            return (field.replacingSpace(open), open)
-        }
+    /// The seed point counts toward the limit.
+    static var maximumPointCount: Int {
+        Int((AirflowConstants.throwLengthRangeMeters.upperBound / AirflowConstants.streamlineStepMeters).rounded(.up)) + 2
     }
 
-    /// The seed point counts toward the limit, so 15 m in 0.10 m steps gives at most 151 points.
-    static let maximumPointCount = Int((AirflowConstants.streamlineMaximumLengthMeters / AirflowConstants.streamlineStepMeters).rounded()) + 1
-
-    /// The pathway starts along its own seed direction and hands over to the field over `throwBlendLengthMeters`,
-    /// so the pathways of one bundle open as a fan instead of lying on top of each other.
-    private static func trace(from seedValue: AirflowPathwaySeed, of vent: HVACAnnotation, choice: Int, room: Room) -> AirflowStreamline? {
-        let seed = seedValue.facePoint + seedValue.direction * AirflowConstants.streamlineSeedOffsetMeters
-        let space = room.start.space
-        // A supply aimed into its own wall, or placed outside the scanned room, has no pathway to show. The way out
-        // is checked from the vent's center: a detected face is often tilted a few degrees against the simplified
-        // room model, so the edge of a floor register can dip below the model's floor while its air still rises.
-        guard space.isUsable(seed),
-              space.trace(from: vent.transform.position, to: seed, ignoringFirstMeters: AirflowConstants.mountingSurfaceToleranceMeters) == .clear
+    /// One fan line. A vent inside a piece of furniture's box (a floor register under a sofa) sees that furniture
+    /// removed until its air has left the box, because RoomPlan's one box per object is not proof of a solid there.
+    /// Nil when the line cannot start: a supply aimed into its own wall, or placed outside the scanned room.
+    static func trace(from seed: AirflowPathwaySeed, of vent: HVACAnnotation, length: Float, space room: AirflowSpace, ignoring ignored: Set<Int>) -> AirflowStreamline? {
+        var space = ignored.isEmpty ? room : room.ignoring(ignored)
+        var isIgnoringFurniture = !ignored.isEmpty
+        // The line starts on the face, a hair into the room, so a throw that heads into the ceiling it hangs on
+        // turns along that ceiling from the first step.
+        let face = AirflowVentFace(vent)
+        let start = seed.facePoint + face.normal * AirflowConstants.fanStartStandoffMeters
+        // The way out is checked from the vent's center: a detected face is often tilted a few degrees against the
+        // simplified room model, so the edge of a floor register can dip below the model's floor while its air rises.
+        guard space.isUsable(start),
+              space.trace(from: vent.transform.position, to: start, ignoringFirstMeters: AirflowConstants.mountingSurfaceToleranceMeters) == .clear
         else {
-            AppLog.airflow.debug("Skipped a streamline whose seed is not in usable room space")
+            AppLog.airflow.debug("Skipped a fan line whose start is not in usable room space")
             return nil
         }
-        return follow(from: seed, hvacID: seedValue.hvacID, throwDirection: seedValue.direction, choice: choice, room: room)
-    }
-
-    /// Task 50: a pathway is the supply's own air stream and nothing more. It ends where the throw is spent, and it
-    /// is never led on to a return or exhaust: a return draws air only from about one grille width, so a line from
-    /// the supply into it would claim a path nobody knows.
-    static func follow(from seed: SIMD3<Float>, hvacID: UUID, throwDirection: SIMD3<Float>, choice: Int, room: Room) -> AirflowStreamline {
-        var (field, space) = room.start
-        var isIgnoringFurniture = !room.ignored.isEmpty
-        var points = [seed]
-        var current = seed
+        var points = [start]
+        var current = start
+        var direction = seed.direction
         var travelled: Float = 0
-        var hasLeftCover = false
-        func finish(_ termination: StreamlineTermination) -> AirflowStreamline {
-            AirflowStreamline(sourceHVACID: hvacID, points: points.map(CodableVector3.init), termination: termination, kind: .supplyDischarge, driftStartIndex: nil)
+        func finish(_ termination: StreamlineTermination) -> AirflowStreamline? {
+            // A line that is stopped at once (a supply aimed into its own wall) says nothing, and is not drawn.
+            guard travelled >= AirflowConstants.fanMinimumLineMeters else { return nil }
+            return AirflowStreamline(sourceHVACID: seed.hvacID, points: points.map(CodableVector3.init), termination: termination, kind: .supplyDischarge, driftStartIndex: nil)
         }
-
-        while true {
-            // Once out of the furniture box it started in, the pathway meets that furniture like any other.
-            if isIgnoringFurniture, !room.space.isInside(current, anyOf: room.ignored) {
-                (field, space) = (room.field, room.space)
+        while travelled < length - AirflowConstants.degenerateLength {
+            guard points.count < maximumPointCount else { return finish(.maximumLength) }
+            if isIgnoringFurniture, !room.isInside(current, anyOf: ignored) {
+                space = room
                 isIgnoringFurniture = false
             }
-            if points.count >= maximumPointCount { return finish(.maximumLength) }
-            if field.throwShare(at: current) < AirflowConstants.airStreamEndShare { return finish(.throwSpent) }
-            guard var direction = field.supplyDirection(at: current) else { return finish(.stagnated) }
-            if travelled < AirflowConstants.throwBlendLengthMeters {
-                let own = 1 - travelled / AirflowConstants.throwBlendLengthMeters
-                direction = AirflowVents.unit(own * throwDirection + (1 - own) * direction) ?? direction
-            }
-            travelled += AirflowConstants.streamlineStepMeters
-            let next = current + direction * AirflowConstants.streamlineStepMeters
+            let step = min(AirflowConstants.streamlineStepMeters, length - travelled)
+            let next = current + direction * step
             switch space.trace(from: current, to: next) {
             case .clear:
                 points.append(next)
                 current = next
+                travelled += step
             case .blocked(let stop, let normal):
+                travelled += simd_distance(current, stop)
                 appendIfDistinct(stop, to: &points)
-                // Air stopped by the underside of furniture spreads under it and leaves through an open side, once.
-                if !hasLeftCover, normal.y < -AirflowConstants.undersideNormalMinimum,
-                   let cover = room.space.obstacles(covering: stop).subtracting(room.ignored).sorted().lazy
-                       .compactMap({ room.space.underside(ofObstacle: $0, over: stop) }).first {
-                    hasLeftCover = true
-                    switch AirflowCoverEscape.outcome(from: stop, under: cover, in: room.space, choice: choice) {
-                    case .closed:
-                        return finish(.hitWall)
-                    case .way(let way):
-                        switch leave(from: stop, by: way, space: space, points: &points) {
-                        case .moved:
-                            // Out from under the cover the throw is spent.
-                            return finish(.throwSpent)
-                        case .ended(let termination):
-                            return finish(termination)
-                        }
-                    }
-                }
-                switch redirect(from: stop, direction: direction, along: normal, space: space, points: &points) {
-                case .moved(let end):
-                    current = end
-                case .ended(let termination):
-                    return finish(termination)
-                }
+                current = stop
+                // The ceiling (the top of the room model) is followed to the wall; anything else ends the line.
+                let atCeiling = normal.y < -AirflowConstants.ceilingFacingMinimum
+                    && stop.y >= space.bounds.maximum.y - AirflowConstants.ceilingToleranceMeters
+                guard atCeiling, let level = AirflowVents.unit(SIMD3(direction.x, 0, direction.z)), abs(direction.y) < 1 - AirflowConstants.degenerateLength
+                else { return finish(.hitWall) }
+                direction = level
             case .leftRoom(let exit):
+                travelled += simd_distance(current, exit)
                 appendIfDistinct(exit, to: &points)
                 return finish(.leftRoom)
             }
         }
+        return finish(.throwSpent)
+    }
+
+    static func appendIfDistinct(_ point: SIMD3<Float>, to points: inout [SIMD3<Float>]) {
+        guard let last = points.last, simd_distance(last, point) > AirflowConstants.degenerateLength else { return }
+        points.append(point)
     }
 }

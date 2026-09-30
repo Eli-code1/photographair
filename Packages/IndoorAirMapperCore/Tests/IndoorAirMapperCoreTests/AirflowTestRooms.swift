@@ -112,7 +112,7 @@ enum AirflowTestRooms {
         let estimator = QualitativeAirflowEstimator()
         let traced = StreamlineGenerator.pathways(input: input, estimator: estimator).traced
         let seeds = input.hvac.map { AirflowPathwaySeeds.supplySeeds(for: $0).count }.reduce(0, +)
-        let maximumPoints = Int((AirflowConstants.streamlineMaximumLengthMeters / AirflowConstants.streamlineStepMeters).rounded()) + 1
+        let maximumPoints = StreamlineGenerator.maximumPointCount
         let space = try XCTUnwrap(input.geometry.flatMap(AirflowSpace.init))
         let positions = AirflowDirectionGrid.positions(from: space.bounds.minimum.x, to: space.bounds.maximum.x).count
             * AirflowDirectionGrid.positions(from: space.bounds.minimum.z, to: space.bounds.maximum.z).count

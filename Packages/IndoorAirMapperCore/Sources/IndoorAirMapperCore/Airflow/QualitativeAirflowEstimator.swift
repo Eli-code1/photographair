@@ -46,49 +46,7 @@ struct AirflowField: Sendable {
         return vector / length
     }
 
-    /// How far into a supply's throw `point` lies: that supply's own relative influence there as a share of its
-    /// value at the vent, taking the strongest supply and throw. 1 at a vent, falling along the throw, and near
-    /// zero beside or behind it. Other vents do not change it, so the throw of each supply is its own.
-    func throwShare(at point: SIMD3<Float>) -> Float {
-        let peak = 1 + AirflowConstants.supplyAngularWeightFloor
-        var strongest: Float = 0
-        for supply in supplies {
-            let offset = point - supply.position
-            let distance = simd_length(offset)
-            let decay = Self.decay(distance)
-            for direction in supply.directions {
-                let alignment: Float = distance > AirflowConstants.degenerateLength ? max(0, simd_dot(direction, offset / distance)) : 1
-                strongest = max(strongest, decay * (alignment + AirflowConstants.supplyAngularWeightFloor) / peak)
-            }
-        }
-        return strongest
-    }
-
-    /// The direction of the supplies' air alone at `point`, for the pathways: a return or exhaust draws only from
-    /// about one grille width, so it does not bend a supply's air stream toward itself (task 50). Nil where the
-    /// supplies cancel or the point is not usable.
-    func supplyDirection(at point: SIMD3<Float>) -> SIMD3<Float>? {
-        guard SpatialMath.isFinite(point) else { return nil }
-        if let space, !space.isUsable(point) { return nil }
-        let vector = supplyInfluence(at: point)
-        let length = simd_length(vector)
-        guard length.isFinite, length >= AirflowConstants.stagnationThreshold else { return nil }
-        return vector / length
-    }
-
     private func influence(at point: SIMD3<Float>) -> SIMD3<Float> {
-        var total = supplyInfluence(at: point)
-        for sink in sinkVents {
-            let offset = sink.position - point
-            let distance = simd_length(offset)
-            // Exactly at the grille the direction to it is undefined, so the sink adds nothing there (spec §63).
-            guard distance > AirflowConstants.degenerateLength else { continue }
-            total += (offset / distance) * Self.sinkDecay(distance: max(distance, AirflowConstants.sinkClampDistanceMeters), reach: sink.reach)
-        }
-        return total
-    }
-
-    private func supplyInfluence(at point: SIMD3<Float>) -> SIMD3<Float> {
         var total = SIMD3<Float>(repeating: 0)
         for supply in supplies {
             let offset = point - supply.position
@@ -101,6 +59,13 @@ struct AirflowField: Sendable {
                 let alignment: Float = distance > AirflowConstants.degenerateLength ? max(0, simd_dot(direction, offset / distance)) : 1
                 total += direction * decay * (alignment + AirflowConstants.supplyAngularWeightFloor) * share
             }
+        }
+        for sink in sinkVents {
+            let offset = sink.position - point
+            let distance = simd_length(offset)
+            // Exactly at the grille the direction to it is undefined, so the sink adds nothing there (spec §63).
+            guard distance > AirflowConstants.degenerateLength else { continue }
+            total += (offset / distance) * Self.sinkDecay(distance: max(distance, AirflowConstants.sinkClampDistanceMeters), reach: sink.reach)
         }
         return total
     }

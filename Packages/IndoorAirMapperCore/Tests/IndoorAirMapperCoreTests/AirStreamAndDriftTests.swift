@@ -12,15 +12,6 @@ final class AirStreamAndDriftTests: XCTestCase {
         StreamlineGenerator.streamlines(input: AirflowInput(geometry: geometry, hvac: hvac, settings: AirflowSettings(detail: detail), includeStreamlines: true), estimator: estimator)
     }
 
-    func testThrowShareIsOneAtTheVentAndFallsAlongTheThrow() throws {
-        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-3, 2.5, 0), pattern: .linear, direction: SIMD3(1, 0, 0))
-        let field = AirflowField(input: AirflowInput(hvac: [supply], includeStreamlines: true))
-        XCTAssertEqual(field.throwShare(at: SIMD3(-2.99, 2.5, 0)), 1, accuracy: 0.01)
-        XCTAssertGreaterThan(field.throwShare(at: SIMD3(-2, 2.5, 0)), field.throwShare(at: SIMD3(0, 2.5, 0)))
-        // Behind the vent there is no throw at all.
-        XCTAssertLessThan(field.throwShare(at: SIMD3(-3.5, 2.5, 0)), AirflowConstants.airStreamEndShare)
-    }
-
     func testPathwayThatEndsInsideItsThrowHasNoDrift() throws {
         // One meter from the far wall, straight at it.
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(3, 1.5, 0), pattern: .linear, direction: SIMD3(1, 0, 0), surfaceNormal: SIMD3(1, 0, 0))
