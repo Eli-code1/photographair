@@ -190,8 +190,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + [PendingPositionRefusal.takenWhileNotVerified, .otherRoom, .newScan].map(PendingPositionRule.message(for:))
         case .annotateUncertainPosition: return [AnnotateMarkingTexts.uncertainPositionNote]
         case .annotateLookingForTheEdges: return [VentOutlineTexts.findingHint]
-        case .annotateEdgesNotFound: return [VentOutlineTexts.notFoundMessage]
-        case .annotateOutlineHints: return [VentOutlineTexts.dragHint, VentOutlineTexts.measuredNote]
+        case .annotateEdgesNotFound: return [VentOutlineTexts.offeredMessage, VentOutlineTexts.notFoundMessage]
+        case .annotateOutlineHints: return [VentOutlineTexts.dragHint, VentOutlineTexts.measuredNote, VentOutlineTexts.setByYouNote]
 
         case .reviewAirflowNotShown: return [ReviewAirflowText.failureNote]
         case .reviewNoVents: return [ReviewAirflowText.noVentsNote]

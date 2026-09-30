@@ -54,8 +54,15 @@ extension DeviceSelfTest {
             model.place()
             _ = await wait(upTo: VentOutlineConstants.searchSeconds + 2) { model.mode != .findingOutline }
             let seconds = Date().timeIntervalSince(started)
-            if model.mode == .reviewingOutline, let outline = model.reviewedOutline {
-                emit(String(format: "ventOutline found width=%.3f height=%.3f seconds=%.2f frames=%d completedCorners=%d onScreen=%@",
+            if model.mode == .reviewingOutline, model.reviewedOutlineOrigin == .offered, let outline = model.reviewedOutline {
+                // Task 47: nothing found, an outline of the common size (or of the vent seen there) is offered.
+                emit(String(format: "ventOutline offered width=%.3f height=%.3f seconds=%.2f frames=%d completedCorners=%d onScreen=%@",
+                            outline.widthMeters, outline.heightMeters, seconds, model.lastOutlineSearchFrames ?? 0, completedCorners(of: model),
+                            model.outlineScreenCorners == nil ? "no" : "yes"))
+                model.cancelMode()
+            } else if model.mode == .reviewingOutline, let outline = model.reviewedOutline {
+                emit(String(format: "ventOutline found origin=%@ width=%.3f height=%.3f seconds=%.2f frames=%d completedCorners=%d onScreen=%@",
+                            model.reviewedOutlineOrigin == .seen ? "seen" : "search",
                             outline.widthMeters, outline.heightMeters, seconds, model.lastOutlineSearchFrames ?? 0, completedCorners(of: model),
                             model.outlineScreenCorners == nil ? "no" : "yes"))
                 model.cancelMode()

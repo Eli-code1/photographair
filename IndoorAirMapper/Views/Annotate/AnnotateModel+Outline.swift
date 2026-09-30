@@ -9,6 +9,9 @@ import simd
 protocol VentOutlineFinding: AnyObject {
     /// Nil when no outline that looks like a vent is found before `deadline`.
     func findOutline(around tap: RaycastHit, deadline: Date) async -> VentOutlineFinding.Result?
+    /// Task 47: an outline to pull into shape is offered when none is found. The form harness
+    /// turns it off for the tests that go straight to the form.
+    var offersOutlineWhenNotFound: Bool { get }
 }
 
 extension VentOutlineFinding {
@@ -22,7 +25,8 @@ struct VentOutlineFindingResult {
 }
 
 /// One-tap size: after the vent's center is placed, its outline is looked for, shown on the
-/// camera picture, and taken with "Looks right". Nothing is stored here: the vent is saved from
+/// camera picture, and taken with "Looks right". When none is found, one is offered to pull into
+/// shape (task 47). Nothing is stored here: the vent is saved from
 /// the form, with the frame check right before the write (task 12).
 extension AnnotateModel {
     /// Task 36's lookup of what the app saw here comes first. When it found a candidate whose
@@ -45,47 +49,64 @@ extension AnnotateModel {
             let camera = viewCamera?.position ?? hit.position + (hit.normal ?? SIMD3(0, 0, 1))
             if let seen = pendingHVAC?.seen,
                case .success(let outline) = VentOutlineMeasurement.measure(corners: VentOutlineMeasurement.corners(of: seen.candidate), tap: hit.position, cameraPosition: camera) {
-                showOutline(outline, tap: hit.position, isSeen: true)
+                showOutline(outline, tap: hit.position, origin: .seen)
                 return
             }
             let result = await outlineFinder.findOutline(around: hit, deadline: Date().addingTimeInterval(VentOutlineConstants.searchSeconds))
             guard !Task.isCancelled, mode == .findingOutline else { return }
             lastOutlineSearchFrames = result?.framesSearched ?? (outlineFinder as? VisionVentOutlineFinder)?.lastFrames
             if let result {
-                showOutline(result.outline, tap: hit.position, isSeen: false)
-            } else {
+                showOutline(result.outline, tap: hit.position, origin: .found)
+            } else if let offered = await offeredOutline(at: hit), !Task.isCancelled, mode == .findingOutline {
+                showOutline(offered, tap: hit.position, origin: .offered)
+            } else if !Task.isCancelled, mode == .findingOutline {
                 openVentForm(outlineNotFound: true)
             }
         }
     }
 
-    private func showOutline(_ outline: VentOutline, tap: SIMD3<Float>, isSeen: Bool) {
+    /// Task 47: nothing was found, so an outline is offered on the tapped surface, turned along
+    /// the nearest wall of the room model, of the size of the vent the app saw there or of a
+    /// common size. Nil when the finder offers none or no outline can be built.
+    private func offeredOutline(at hit: RaycastHit) async -> VentOutline? {
+        guard outlineFinder.offersOutlineWhenNotFound, let normal = hit.normal else { return nil }
+        let geometry = try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)
+        let camera = viewCamera?.position ?? hit.position + normal
+        return VentOutlineOffer.outline(
+            tap: hit.position, normal: normal, cameraPosition: camera, walls: geometry?.surfaces ?? [], seen: pendingHVAC?.seen?.candidate
+        )
+    }
+
+    private func showOutline(_ outline: VentOutline, tap: SIMD3<Float>, origin: VentOutlineOrigin) {
         reviewedOutline = outline
-        reviewedOutlineIsSeen = isSeen
+        reviewedOutlineOrigin = origin
         outlineTap = tap
         mode = .reviewingOutline
     }
 
-    /// "Looks right": the outline's size and edges go into the vent form, measured by the app.
+    /// "Looks right": the outline's size and edges go into the vent form, measured by the app
+    /// for a found outline, set by the user for one the app offered (task 47).
     /// The unchanged outline of a seen candidate takes task 36's way: its size, turn and picture.
     func acceptOutline() {
         guard let outline = reviewedOutline else { return }
-        if reviewedOutlineIsSeen, pendingHVAC?.seen != nil {
+        if reviewedOutlineOrigin == .seen, pendingHVAC?.seen != nil {
             pendingHVAC?.useSeen()
         } else {
-            pendingHVAC?.setOutline(outline)
+            pendingHVAC?.setOutline(outline, origin: reviewedOutlineOrigin)
         }
         reviewedOutline = nil
-        reviewedOutlineIsSeen = false
+        reviewedOutlineOrigin = .found
         openVentForm(outlineNotFound: false)
     }
 
-    /// "Set size myself": the form opens with the common sizes and the sliders.
+    /// "Set size myself": the form opens with the common sizes and the sliders. After an offered
+    /// outline it still says that the edges were not found.
     func declineOutline() {
+        let wasOffered = reviewedOutlineOrigin == .offered
         reviewedOutline = nil
-        reviewedOutlineIsSeen = false
+        reviewedOutlineOrigin = .found
         pendingHVAC?.setOutline(nil)
-        openVentForm(outlineNotFound: false)
+        openVentForm(outlineNotFound: wasOffered)
     }
 
     /// A corner handle was dragged to a point of the camera view. The corner moves on the outline's
@@ -95,7 +116,7 @@ extension AnnotateModel {
         let point = SIMD2<Float>(Float(screenPoint.x), Float(screenPoint.y))
         if case .success(let moved) = VentOutlineMeasurement.moving(outline, corner: index, toScreenPoint: point, camera: camera, tap: tap) {
             reviewedOutline = moved
-            reviewedOutlineIsSeen = false
+            if reviewedOutlineOrigin == .seen { reviewedOutlineOrigin = .found }
         }
     }
 
@@ -115,7 +136,7 @@ extension AnnotateModel {
         outlineSearch?.cancel()
         outlineSearch = nil
         reviewedOutline = nil
-        reviewedOutlineIsSeen = false
+        reviewedOutlineOrigin = .found
     }
 
     private func openVentForm(outlineNotFound: Bool) {

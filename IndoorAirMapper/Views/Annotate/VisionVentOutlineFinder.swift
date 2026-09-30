@@ -17,6 +17,7 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
     static let frameInterval: Duration = .milliseconds(120)
     /// Two outlines are the same when their centers and sizes differ by less than this.
     static let sameOutlineMeters: Float = 0.02
+    let offersOutlineWhenNotFound = true
 
     private let frameSource: any AnnotateFrameSource
     private let raycaster: any Raycasting

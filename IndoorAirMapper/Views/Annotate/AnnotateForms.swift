@@ -83,9 +83,16 @@ struct HVACPlacementForm: View {
                         if let outline = pending.outline {
                             LabeledContent("Size", value: VentOutlineTexts.size(widthMeters: outline.widthMeters, heightMeters: outline.heightMeters))
                                 .accessibilityIdentifier("annotate.hvac.measuredSize")
-                            Label(VentOutlineTexts.measuredNote, systemImage: "ruler")
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("annotate.hvac.sizeMeasured")
+                            if pending.outlineOrigin.sizeSource == .measuredByApp {
+                                Label(VentOutlineTexts.measuredNote, systemImage: "ruler")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("annotate.hvac.sizeMeasured")
+                            } else {
+                                // Task 47: an offered outline was pulled into shape by the user, not measured.
+                                Text(VentOutlineTexts.setByYouNote)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("annotate.hvac.sizeSetByYou")
+                            }
                         } else if let rectangle = pending.rectangle {
                             LabeledContent("Width", value: LocalizedNumberParser.formatMeters(rectangle.widthMeters))
                             LabeledContent("Height", value: LocalizedNumberParser.formatMeters(rectangle.heightMeters))

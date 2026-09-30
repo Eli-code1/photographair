@@ -159,6 +159,10 @@ public enum VentOutlineMeasurement {
 public enum VentOutlineTexts {
     public static let findingHint = "Looking for the edges of the vent. Hold the iPad still."
     public static let notFoundMessage = "The app could not find the edges. Pick a size or set it with the sliders."
+    /// Task 47: over an outline the app offers when it found none.
+    public static let offeredMessage = "The app could not find the edges. Pull the corners to the edges of the vent."
+    /// In the form, for the size of an offered outline taken with "Looks right".
+    public static let setByYouNote = "Set by you from the outline."
     public static let looksRightTitle = "Looks right"
     public static let setSizeMyselfTitle = "Set size myself"
     public static let measureByCornersTitle = "Measure by corners"
