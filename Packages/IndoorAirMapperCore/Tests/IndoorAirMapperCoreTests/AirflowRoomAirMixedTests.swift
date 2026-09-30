@@ -29,12 +29,13 @@ final class AirflowRoomAirMixedTests: XCTestCase {
     }
 
     func testFurnitureInTheMiddleMovesTheLineToFreeFloor() throws {
-        let sofa = try AirflowTestRooms.object("sofa", center: SIMD3(0, 0.5, 0), size: SIMD3(2.4, 1.0, 1.6))
-        let geometry = try AirflowTestRooms.standardRoom(objects: [sofa])
-        let result = try QualitativeAirflowEstimator().estimate(AirflowInput(geometry: geometry, hvac: try AirflowTestRooms.leftSupplyRightReturn(), includeStreamlines: true))
-        let position = try XCTUnwrap(result.roomAirMixedLabelPosition).simd
-        let obstacle = try XCTUnwrap(AirflowObstacle(sofa))
-        XCTAssertFalse(obstacle.contains(SIMD3(position.x, 0.5, position.z)), "not over the sofa")
+        for (category, height) in [("sofa", Float(1.0)), ("table", 0.75)] {
+            let piece = try AirflowTestRooms.object(category, center: SIMD3(0, height / 2, 0), size: SIMD3(2.4, height, 1.6))
+            let geometry = try AirflowTestRooms.standardRoom(objects: [piece])
+            let result = try QualitativeAirflowEstimator().estimate(AirflowInput(geometry: geometry, hvac: try AirflowTestRooms.leftSupplyRightReturn(), includeStreamlines: true))
+            let position = try XCTUnwrap(result.roomAirMixedLabelPosition).simd
+            XCTAssertFalse(abs(position.x) <= 1.2 && abs(position.z) <= 0.8, "\(category): not over it, seen from above")
+        }
     }
 
     func testNoVentsOrNoRoomGiveNoLine() throws {

@@ -5,7 +5,8 @@ import simd
 /// fan reaches.
 enum AirflowRoomAirMixed {
     /// The grid point on free floor nearest to the middle of the room, seen from above, at the label's height.
-    /// Free: inside the walls, and neither the floor spot nor the label is inside furniture. Nil when there is none.
+    /// Free: inside the walls, nothing over the floor spot (a table top counts), and the label not inside furniture.
+    /// Nil when there is none.
     static func labelPosition(in space: AirflowSpace) -> CodableVector3? {
         let minimum = space.bounds.minimum
         let maximum = space.bounds.maximum
@@ -16,7 +17,7 @@ enum AirflowRoomAirMixed {
             for z in AirflowDirectionGrid.positions(from: minimum.z, to: maximum.z) {
                 let label = SIMD3<Float>(x, height, z)
                 let floor = SIMD3<Float>(x, minimum.y + AirflowConstants.notEstimatedMarkHeightMeters, z)
-                guard space.isInsideWalls(label), space.isUsable(label), space.isUsable(floor) else { continue }
+                guard space.isInsideWalls(label), space.isUsable(label), space.isUsable(floor), space.obstacles(covering: floor).isEmpty else { continue }
                 let distance = simd_distance(SIMD2(x, z), middle)
                 if distance < (best?.distance ?? .infinity) { best = (label, distance) }
             }
