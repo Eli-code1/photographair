@@ -17,6 +17,11 @@ public enum HVACLikelyCandidateConstants {
     /// 0.27 false boxes per held-out picture, and two boxes of one spot are rarer by far.
     public static let minimumDetectorSightings = 2
     public static let minimumDetectorConfidence = 0.6
+    /// Task 67: the look a likely candidate has at least, when a look exists. The controller's
+    /// number (2026-10-11) from review C: in the owner's rooms every confirmed vent had a look of
+    /// 0.85 or more and the spike-real vent crops 0.57 or more; the round ceiling thing (0.45) and
+    /// the drum pedals (0.16) were outlined. The sure rule's number.
+    public static let minimumLook = 0.5
 }
 
 /// Task 58: which candidates get a dashed outline during the scan, next to the sure ones of task
@@ -24,10 +29,17 @@ public enum HVACLikelyCandidateConstants {
 /// the app is seeing the thing, with no word and no number.
 public enum HVACLikelyCandidateRule {
     /// Medium or higher, and seen `minimumSightings` times, or (task 60) seen by the detector as
-    /// `detectorSaysLikely` says, whatever the sightings.
+    /// `detectorSaysLikely` says, whatever the sightings. Task 67: with a look, a look of at least
+    /// `minimumLook`; without one (or one that is not a number) as before.
     public static func isLikely(_ candidate: HVACCandidate, level: HVACConfidenceLevel) -> Bool {
-        guard level == .medium || level == .high else { return false }
+        guard level == .medium || level == .high, looksLikeEnough(candidate) else { return false }
         return candidate.observationCount >= HVACLikelyCandidateConstants.minimumSightings || detectorSaysLikely(candidate)
+    }
+
+    /// Task 67: no look, or a look of at least `minimumLook`.
+    static func looksLikeEnough(_ candidate: HVACCandidate) -> Bool {
+        guard let look = candidate.ventLook, look.isFinite else { return true }
+        return look >= HVACLikelyCandidateConstants.minimumLook
     }
 
     /// Task 60: the detector saw it at least `minimumDetectorSightings` times with a best
