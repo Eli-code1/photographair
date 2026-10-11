@@ -2,7 +2,7 @@ import Foundation
 
 /// Task 59: the trained vent detector, a Create ML object detector of six classes trained on the
 /// owner's own synthetic pictures (docs/VENT-DETECTOR.md). It is a second source of candidate
-/// boxes next to the rectangle search, off by default (`FeatureFlags.ventDetector`): on the
+/// boxes next to the rectangle search, on by default since task 60 (`FeatureFlags.ventDetector`): on the
 /// synthetic set it finds 63 of 85 held-out vents (the rectangle search 24), on the owner's real
 /// crops it fires on 20 of 52 junk crops too (spike-createml-report.md). Its boxes are judged by the
 /// look and the rest of the scorer as every candidate is. Task 60: its best confidence gives points

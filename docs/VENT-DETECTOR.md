@@ -1,6 +1,6 @@
 # The trained vent detector in Indoor Air Mapper
 
-Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. The detector is off unless it is switched on in Settings, Diagnostics, "Trained vent detector". That switch and "Save scan pictures for the dataset" are kept across launches until they are switched off again.
+Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. From build 55 the detector is on by default, by the owner's decision (task 60); Settings, Diagnostics, "Trained vent detector" turns it off. That switch and "Save scan pictures for the dataset" (off by default) are kept across launches; a stored setting from before build 55 without the detector's key reads it as on.
 
 ## What the model is
 
@@ -25,13 +25,13 @@ The owner's synthetic set: rendered pictures of rooms with vents, boxed by eye (
 
 All numbers: spike-createml-report.md.
 
-## Why it is off by default
+## On by default, with a caution
 
-The detector has not been measured on real camera frames of the iPad. On the owner's real crops it fires on junk as often as on vents. Its boxes are only candidates: the look (MobileCLIP, docs/MOBILECLIP.md) and the rest of the scorer judge them as every candidate. Since task 60 the detector's best confidence for a candidate adds points of its own, by degree: none at 0.5, 20 at 0.9 or more, a straight line between (the controller's numbers from the spike, `HVACDetectorSettings`). It never takes points away: a candidate it never saw, such as a wall grille it misses, loses nothing.
+Until task 60 it was off by default. From build 55 it is on, by the owner's decision. The caution stands: the detector has not been measured on real camera frames of the iPad, and it was trained on synthetic pictures only. On the owner's real crops it fires on junk as often as on vents (the gap from synthetic to real pictures). Watch what it outlines in real rooms, and turn it off in Diagnostics if it outlines junk. Its boxes are only candidates: the look (MobileCLIP, docs/MOBILECLIP.md) and the rest of the scorer judge them as every candidate. Since task 60 the detector's best confidence for a candidate adds points of its own, by degree: none at 0.5, 20 at 0.9 or more, a straight line between (the controller's numbers from the spike, `HVACDetectorSettings`). It never takes points away: a candidate it never saw, such as a wall grille it misses, loses nothing.
 
 ## What the app does with it
 
-When the switch is on:
+When the switch is on (the default from build 55):
 
 - The model is loaded once, the first time a frame is analyzed, off the main thread (`VentDetectorModel`). A model that does not load is recorded once in the flight recorder; the app goes on with the rectangle search alone.
 - On every frame the rectangle search takes, in the same orientation, one `VNCoreMLRequest` runs with crop and scale `scaleFill`. Create ML trains on the whole picture stretched to 299 by 299, and the spike measured the model that way. The training pictures were about 4 by 3, as the iPad's camera image is (1920 by 1440), so the stretch is the one of training.

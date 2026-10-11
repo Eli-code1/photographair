@@ -14,8 +14,9 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
     /// proven on a device that the scan keeps working with it on.
     public var scanVentHighlights: Bool
     /// Task 59, Diagnostics only: the trained vent detector proposes candidate boxes next to the
-    /// rectangle search (`HVACDetectorSettings`). Off: on the owner's real pictures it was not yet
-    /// measured, and on his real crops it fired on junk too.
+    /// rectangle search (`HVACDetectorSettings`). Task 60: on by default, the owner's decision
+    /// ("Bring in the trained detector please!!"), though on his real crops it fired on junk too and
+    /// it was not yet measured on real camera images. The Diagnostics switch turns it off.
     public var ventDetector: Bool
     /// Task 59, Diagnostics only: a scan saves one camera picture every 2 seconds into the room
     /// folder for the owner's dataset (`DatasetFrames`). Off: it keeps camera images of the room.
@@ -29,7 +30,7 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
         worldMapPersistence: Bool = true,
         ventTypeSuggestion: Bool = true,
         scanVentHighlights: Bool = false,
-        ventDetector: Bool = false,
+        ventDetector: Bool = true,
         datasetFrameCapture: Bool = false
     ) {
         self.automaticHVACDetection = automaticHVACDetection

@@ -17,8 +17,10 @@ final class FeatureFlagSnapshotTests: XCTestCase {
 
     /// Task 59: the owner switches the picture saving on once and scans rooms over days, so both
     /// Diagnostics switches of the vent detector are kept across launches. A snapshot written
-    /// before they existed reads them as off. The outline switch stays unkept (gated by the device test).
-    func testTheVentDetectorSwitchesAreKeptAndAMissingKeyReadsAsOff() throws {
+    /// before they existed reads the picture saving as off. Task 60 (the owner: "Bring in the trained
+    /// detector please!!"): the detector is on by default, so a snapshot without its key reads it as
+    /// on, and a switch turned off stays off. The outline switch stays unkept (gated by the device test).
+    func testTheVentDetectorSwitchesAreKeptAndAMissingKeyReadsAsTheirDefault() throws {
         var flags = FeatureFlags.defaults
         flags.ventDetector = true
         flags.datasetFrameCapture = true
@@ -33,11 +35,16 @@ final class FeatureFlagSnapshotTests: XCTestCase {
         one.datasetFrameCapture = true
         let onlyPictures = FeatureFlagSnapshot.decode(try JSONCoding.encoder().encode(FeatureFlagSnapshot(flags: one)))
         XCTAssertEqual(onlyPictures?.flags.datasetFrameCapture, true)
-        XCTAssertEqual(onlyPictures?.flags.ventDetector, false)
+        XCTAssertEqual(onlyPictures?.flags.ventDetector, true, "on by default")
+
+        var off = FeatureFlags.defaults
+        off.ventDetector = false
+        let turnedOff = FeatureFlagSnapshot.decode(try JSONCoding.encoder().encode(FeatureFlagSnapshot(flags: off)))
+        XCTAssertEqual(turnedOff?.flags.ventDetector, false, "a switch turned off stays off")
 
         let older = #"{"schemaVersion": 1, "flags": {"automaticHVACDetection": true, "ventTypeSuggestion": true}, "developerDiagnostics": true}"#
         let read = try XCTUnwrap(FeatureFlagSnapshot.decode(Data(older.utf8)))
-        XCTAssertFalse(read.flags.ventDetector)
+        XCTAssertTrue(read.flags.ventDetector, "a snapshot without the key reads it as on")
         XCTAssertFalse(read.flags.datasetFrameCapture)
         XCTAssertTrue(read.developerDiagnostics)
     }
