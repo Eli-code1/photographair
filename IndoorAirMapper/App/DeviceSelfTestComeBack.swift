@@ -17,6 +17,12 @@
 //    many seconds the room was found, "comeBack held" when the frame was confirmed.
 // 6. A sampler is placed at the cross and saved. "comeBack verdict" compares its position with
 //    the one of step 2: they must agree within 5 cm.
+// 7. Task 64: the room is ended as the user ends it, and a new room is scanned with "Scan as
+//    New Room" (the room has samplers now), as the owner did after a come back (pull d). For 8 s
+//    "comeBack newScan tick" prints the tracking state, whether fresh camera pictures arrive,
+//    what the capture saw, and whether the configuration still carries a map. Then the scan is
+//    cancelled, and "comeBack newScan room" says what became of the new room.
+//    "comeBack newScan verdict PASS" needs normal tracking and fresh pictures during the capture.
 
 import CoreGraphics
 import Foundation
@@ -130,10 +136,69 @@ extension DeviceSelfTest {
         emit("comeBack verdict \(passes ? "PASS" : "FAIL") point1=\(SelfTestText.describe(first)) point2=\(SelfTestText.describe(second)) "
             + "distanceMeters=\(String(format: "%.3f", apart)) horizontalMeters=\(String(format: "%.3f", simd_length(SIMD2(difference.x, difference.z)))) "
             + "verticalMeters=\(String(format: "%.3f", difference.y)) toleranceMeters=\(Self.comeBackToleranceMeters)")
+        let newScanRan = try await scanAfterComingBack(projectID: project.id, roomID: roomID, controller: controller)
         instruction = "Done. You can put the iPad down."
+        if !newScanRan {
+            throw SelfTestFailure("the new scan after coming back did not run")
+        }
         if !passes {
             throw SelfTestFailure("the same point came out \(String(format: "%.3f", apart)) m apart")
         }
+    }
+
+    /// Task 64, step 7: a new room scanned after the come back. Returns true when the capture ran.
+    private func scanAfterComingBack(projectID: UUID, roomID: UUID, controller: RoomSessionController) async throws -> Bool {
+        let manager = environment.arSessionManager
+        controller.handle(.roomScreenDisappeared(roomIsStillOnNavigationPath: false), roomID: roomID)
+        emit("comeBack newScan roomEnded activeRoom=\(manager.activeRoomID?.uuidString ?? "none") "
+            + "mapInConfiguration=\(manager.runningConfigurationHasWorldMap) \(manager.sessionDescription)")
+        instruction = "Turn slowly to another part of the room and keep the iPad moving gently."
+        let model = ScanFlowModel(projectID: projectID, roomID: roomID, environment: environment)
+        try await present(model)
+        await model.prepare()
+        await model.scanAsNewRoom()
+        let newRoomID = model.roomID
+        emit("comeBack newScan scanAsNewRoom phase=\(SelfTestText.describe(model.phase)) newRoom=\(newRoomID != roomID)")
+        await model.start()
+        emit("comeBack newScan started phase=\(SelfTestText.describe(model.phase)) "
+            + "resetDroppedMap=\(manager.lastScanResetDroppedWorldMap.map { "\($0)" } ?? "noReset") "
+            + "mapInConfiguration=\(manager.runningConfigurationHasWorldMap) \(manager.sessionDescription)")
+        var trackingStates: [TrackingCondition] = []
+        var freshTicks = 0
+        var lastFrameTime = manager.session.currentFrame?.timestamp
+        for second in 1...8 {
+            try await Task.sleep(for: .seconds(1))
+            let tracking = manager.trackingCondition
+            if trackingStates.last != tracking { trackingStates.append(tracking) }
+            let frameTime = manager.session.currentFrame?.timestamp
+            let fresh = frameTime != nil && frameTime != lastFrameTime
+            if fresh { freshTicks += 1 }
+            lastFrameTime = frameTime
+            let coverage = model.captureCoverage
+            emit("comeBack newScan tick seconds=\(second) phase=\(SelfTestText.describe(model.phase)) tracking=\(tracking.rawValue) "
+                + "freshPicture=\(fresh) frameAge=\(manager.newestFrameAgeSeconds.map { String(format: "%.2f", $0) } ?? "none") "
+                + "captureStarted=\(model.captureHasStarted) roomData=\(model.captureHadRoomData) walls=\(coverage.wallSampleCount) "
+                + "directions=\(coverage.wallDirectionCount) floor=\(coverage.floorSampleCount) "
+                + "mapInConfiguration=\(manager.runningConfigurationHasWorldMap) "
+                + "warning=\"\(SelfTestText.oneLine(model.captureWarning(at: Date()) ?? "none"))\"")
+            if model.phase != .capturing { break }
+        }
+        let ran = trackingStates.contains(.normal) && freshTicks >= 4 && model.phase == .capturing
+        let phaseAtEnd = SelfTestText.describe(model.phase)
+        model.cancel()
+        dismissScanFlow()
+        try await Task.sleep(for: .seconds(1))
+        let rooms = try await store.roomSummaries(projectID: projectID)
+        let newRoom = rooms.first { $0.room.id == newRoomID }?.room
+        let original = rooms.first { $0.room.id == roomID }?.room
+        let samplers = try await store.loadAnnotations(projectID: projectID, roomID: roomID).samplers.count
+        emit("comeBack newScan room outcome=\(model.lastUnsavedScanOutcome?.rawValue ?? "none") newRoomKept=\(newRoom != nil) "
+            + "newRoomScanStatus=\(newRoom?.scanStatus.rawValue ?? "removed") roomData=\(model.captureHadRoomData) "
+            + "originalScanStatus=\(original?.scanStatus.rawValue ?? "missing") originalSamplers=\(samplers) "
+            + "rooms=\(rooms.map { "\"\($0.room.name)\"" }.joined(separator: ","))")
+        emit("comeBack newScan verdict \(ran ? "PASS" : "FAIL") trackingOnTheWay=\(trackingStates.map(\.rawValue).joined(separator: ">")) "
+            + "freshTicks=\(freshTicks)/8 phaseAtEnd=\(phaseAtEnd)")
+        return ran
     }
 
     /// Opens the annotation screen, waits until placing is open, and places a sampler at the cross.

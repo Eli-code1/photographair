@@ -101,6 +101,14 @@ final class ScanFlowModel {
     @ObservationIgnored private var positionCheckTask: Task<Void, Never>?
     /// The room that "Scan as New Room" was started from, nil for an ordinary scan.
     @ObservationIgnored private var rescanOrigin: (roomID: UUID, name: String)?
+    /// Task 64: true while the room was made by "Scan as New Room" of this flow and has no saved
+    /// scan yet. Such a room is removed again when its scan ends before any room data.
+    @ObservationIgnored private var roomWasCreatedForThisScan = false
+    /// Task 64: the running or last capture had room data (`ScanRules.captureHasRoomData`).
+    /// From that moment the previous scan of the room is gone.
+    @ObservationIgnored private(set) var captureHadRoomData = false
+    /// Task 64: what the end of a scan that saved nothing did with the room, for the self test.
+    @ObservationIgnored private(set) var lastUnsavedScanOutcome: ScanRules.UnsavedScanRoom?
     /// What the samples of the running capture cover so far.
     private(set) var captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
     /// For how long the iPad has had trouble knowing its place during the running capture.
@@ -241,6 +249,7 @@ final class ScanFlowModel {
             guard phase == .rescanBlocked else { return }
             rescanOrigin = (original.id, original.name)
             roomID = room.id
+            roomWasCreatedForThisScan = true
             replacesExistingScan = false
             phase = .guidance
             AppLog.scan.info("Created a new room for the rescan of an annotated room")
@@ -288,6 +297,8 @@ final class ScanFlowModel {
         findAgainHint = WorldMapCaptureHint()
         hasRecordedEndOfCapture = false
         samplesDuringCapture = []
+        captureHadRoomData = false
+        lastUnsavedScanOutcome = nil
         captureStartedAt = Date()
         phase = .capturing
 
@@ -319,39 +330,41 @@ final class ScanFlowModel {
 
     // MARK: - During the capture
 
-    /// Returns true when the previous scan was removed, which is the condition for saving a new one.
+    /// Returns true when the capture really started. The previous scan of the room is removed
+    /// only once the capture has room data (task 64): a capture that fails before, for example
+    /// one that never leaves "relocalizing", leaves the room as it was. `save` removes it for a
+    /// capture that delivered a result without that moment.
     private func runCapture(of service: any RoomCapturing) async -> Bool {
         let deadline = ContinuousClock.now + Self.captureStartTimeout
         while !service.hasStarted, phase == .capturing, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
         guard phase == .capturing, service.hasStarted else { return false }
-        do {
-            try await ScanResultSaver(store: store).beginNewScan(projectID: projectID, roomID: roomID, at: Date())
-        } catch {
-            AppLog.scan.error("The previous scan could not be removed: \(String(describing: error), privacy: .public)")
-            if phase == .capturing {
-                service.cancelCapture()
-                fail(with: error)
-            }
-            return false
-        }
-        guard phase == .capturing else { return true }
-        // Only now: the pipeline writes hvac-candidates.json, and `beginNewScan` has just
-        // deleted the file of the previous scan. Started earlier, its first candidates could
-        // be deleted with it.
-        if searchesForHVAC {
-            hvacPipeline.start(projectID: projectID, roomID: roomID)
-        }
-        // Task 59: camera pictures for the owner's dataset, only with the Diagnostics switch on.
+        let isSimulated = service is MockRoomCaptureService
+        var trackingHasBeenNormal = false
         var datasetFrames: DatasetFrameRecorder?
-        if savesDatasetFrames, let roomDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) {
-            datasetFrames = DatasetFrameRecorder(sessionManager: sessionManager, roomID: roomID, roomDirectory: roomDirectory, scanStartedAt: Date())
-        }
         defer { datasetFrames?.recordSummary() }
         // Walls that are seen during the walk must be part of the alignment check, not only
         // what the camera looks at when the scan ends.
         while phase == .capturing, !Task.isCancelled {
+            if !captureHadRoomData {
+                trackingHasBeenNormal = trackingHasBeenNormal || sessionManager.trackingCondition == .normal
+                if ScanRules.captureHasRoomData(trackingHasBeenNormal: trackingHasBeenNormal, captureIsSimulated: isSimulated) {
+                    guard await removePreviousScan(cancelling: service) else { return false }
+                    guard phase == .capturing else { return true }
+                    // Only now: the pipeline writes hvac-candidates.json, and `beginNewScan` has just
+                    // deleted the file of the previous scan. Started earlier, its first candidates could
+                    // be deleted with it.
+                    if searchesForHVAC {
+                        hvacPipeline.start(projectID: projectID, roomID: roomID)
+                    }
+                    // Task 59: camera pictures for the owner's dataset, only with the Diagnostics switch on.
+                    if savesDatasetFrames, let roomDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) {
+                        datasetFrames = DatasetFrameRecorder(sessionManager: sessionManager, roomID: roomID, roomDirectory: roomDirectory, scanStartedAt: Date())
+                    }
+                    guard phase == .capturing else { return true }
+                }
+            }
             let now = ProcessInfo.processInfo.systemUptime
             if collector.isDue(at: now) {
                 collector.add(gate.liveSamples().samples, at: now)
@@ -368,6 +381,24 @@ final class ScanFlowModel {
             try? await Task.sleep(for: .milliseconds(250))
         }
         return true
+    }
+
+    /// The moment the capture has room data: the files of the previous scan go, and the room
+    /// says "not scanned" until the new scan is saved. Returns false when that failed.
+    private func removePreviousScan(cancelling service: (any RoomCapturing)?) async -> Bool {
+        captureHadRoomData = true
+        AppLog.record("scan", "capture has room data, the previous scan of the room is removed")
+        do {
+            try await ScanResultSaver(store: store).beginNewScan(projectID: projectID, roomID: roomID, at: Date())
+            return true
+        } catch {
+            AppLog.scan.error("The previous scan could not be removed: \(String(describing: error), privacy: .public)")
+            if phase == .capturing || phase == .processing {
+                service?.cancelCapture()
+                fail(with: error)
+            }
+            return false
+        }
     }
 
     /// Task 47: the pitch of the camera, from the newest frame the session manager already
@@ -491,9 +522,11 @@ final class ScanFlowModel {
 
     /// Leaves the flow. A capture that has not started yet leaves the room exactly as it was,
     /// and the session too, unless this flow made a scan that was not accepted.
-    /// Once a capture runs, the previous scan of the room is already gone (see `beginNewScan`),
-    /// so the room is left without a scan. Once "Finish Room" was tapped the files of the scan
-    /// are being saved, and the flow cannot be left until that is done.
+    /// Task 64: a capture that runs leaves the room as it was until it has room data; from then
+    /// on the previous scan of the room is gone (see `beginNewScan`), so the room is left
+    /// without a scan. A room that "Scan as New Room" made is removed again when nothing of it
+    /// was captured (`settleRoomAfterUnsavedScan`). Once "Finish Room" was tapped the files of
+    /// the scan are being saved, and the flow cannot be left until that is done.
     func cancel() {
         cancelPositionCheck()
         switch phase {
@@ -503,12 +536,36 @@ final class ScanFlowModel {
             captureTask?.cancel()
             releaseSession()
             phase = .cancelled
+            settleRoomAfterUnsavedScan()
         case .starting, .guidance, .rescanBlocked, .preparing:
             // No capture runs. `start()` sees the phase and stops if it was on its way.
             releaseSessionIfThisFlowMustGiveItUp()
             phase = .cancelled
+            settleRoomAfterUnsavedScan()
         case .processing, .complete, .failed, .cancelled:
             break
+        }
+    }
+
+    /// Task 64: after a scan that saved nothing. A room that "Scan as New Room" made for it is
+    /// removed again when the capture had no room data (pull d: "Test (rescan)" and
+    /// "Test (rescan 2)" were left empty). Every other room stays (`ScanRules.roomAfterUnsavedScan`).
+    private func settleRoomAfterUnsavedScan() {
+        // A failure after a cancel, or the other way round, finds the room settled already.
+        guard lastUnsavedScanOutcome != .removeTheNewRoom else { return }
+        let outcome = ScanRules.roomAfterUnsavedScan(roomWasCreatedForThisScan: roomWasCreatedForThisScan, captureHadRoomData: captureHadRoomData)
+        lastUnsavedScanOutcome = outcome
+        AppLog.record("scan", "room after a scan that saved nothing: \(outcome.rawValue) createdForThisScan=\(roomWasCreatedForThisScan) roomData=\(captureHadRoomData)")
+        guard outcome == .removeTheNewRoom else { return }
+        roomWasCreatedForThisScan = false
+        let store = store, projectID = projectID, roomID = roomID
+        Task {
+            do {
+                try await store.deleteRoom(projectID: projectID, roomID: roomID)
+                AppLog.record("scan", "the new room of the scan was removed again room=\(roomID.uuidString)")
+            } catch {
+                AppLog.record("scan", "the new room of the scan could not be removed: \(String(describing: error).prefix(200))")
+            }
         }
     }
 
@@ -622,8 +679,16 @@ final class ScanFlowModel {
                 throw ScanError.roomProcessingFailed(reason: "the capture ended before it had really started")
             }
             guard phase == .processing else { return }
+            // A result is room data: a capture that ended before the moment of `runCapture`
+            // removes the previous scan here.
+            if !captureHadRoomData, ScanRules.removesPreviousScan(captureHasRoomData: false, captureDeliveredAResult: true) {
+                guard await removePreviousScan(cancelling: nil) else { return }
+                guard phase == .processing else { return }
+            }
             let saver = ScanResultSaver(store: store)
             let summary = try await saver.save(result, projectID: projectID, roomID: roomID, capturedAt: Date())
+            // The room has a scan now: it is no longer one that "Scan as New Room" made for nothing.
+            roomWasCreatedForThisScan = false
             guard phase == .processing else { return }
             lastSummary = summary
             sessionManager.runAnnotationConfiguration()
@@ -797,6 +862,7 @@ final class ScanFlowModel {
             releaseSessionIfThisFlowMustGiveItUp()
         }
         phase = .failed(message: Self.message(for: error))
+        settleRoomAfterUnsavedScan()
     }
 
     /// For every way out of the flow while no capture runs. A session that holds this room
