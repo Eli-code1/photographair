@@ -10,10 +10,13 @@ public enum HVACAnswerEntryBuilder {
         )
     }
 
-    public static func rejected(_ candidate: HVACCandidate, score: HVACCandidateScore, context: RoomSpatialContext, projectID: UUID, roomID: UUID, date: Date) -> HVACAnswerEntry {
-        HVACAnswerEntry(
+    /// `duringScan`: task 58, the X on the candidate's outline during the scan.
+    public static func rejected(_ candidate: HVACCandidate, score: HVACCandidateScore, context: RoomSpatialContext, projectID: UUID, roomID: UUID, date: Date, duringScan: Bool = false) -> HVACAnswerEntry {
+        var facts = facts(of: candidate, surface: score.surfaceContext, context: context)
+        facts.answeredDuringScan = duringScan
+        return HVACAnswerEntry(
             date: date, projectID: projectID, roomID: roomID, outcome: .rejected, assignedType: nil,
-            facts: facts(of: candidate, surface: score.surfaceContext, context: context), candidateID: candidate.id
+            facts: facts, candidateID: candidate.id
         )
     }
 

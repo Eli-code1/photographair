@@ -31,6 +31,30 @@ extension HVACDetectionPipeline {
         return (HVACCandidate.addingThumbnailFacts(to: shown, from: infos), memory[roomID]?.context ?? RoomSpatialContext())
     }
 
+    /// Task 58, the X on an outline during the scan: the candidate is rejected as the list's Reject
+    /// rejects it (the tracker lets it go, its spot is suppressed, an answer "rejected" is kept, now
+    /// with `answeredDuringScan`), so it is not outlined again in this scan and is not offered after
+    /// it. Its picture stays, and it is kept as dismissed, so "Bring Back" can offer it again.
+    /// Nothing is written to annotations.json during the capture.
+    func dismissDuringScan(_ candidate: HVACCandidate, roomID: UUID, context: RoomSpatialContext, at date: Date) async {
+        guard let room = currentRoom, room.roomID == roomID, var roomMemory = memory[roomID] else { return }
+        _ = roomMemory.tracker.reject(candidateID: candidate.id, at: date)
+        roomMemory.tracker.suppress(center: candidate.center.simd)
+        roomMemory.carried.removeAll { $0.id == candidate.id }
+        if !roomMemory.dismissed.contains(where: { $0.id == candidate.id }) { roomMemory.dismissed.append(candidate) }
+        memory[roomID] = roomMemory
+        publish(for: room)
+        saveCandidates(of: room)
+        let score = HVACCandidateScorer().score(candidate, context: context)
+        let entry = HVACAnswerEntryBuilder.rejected(candidate, score: score, context: context, projectID: room.projectID, roomID: roomID, date: date, duringScan: true)
+        switch await HVACAnswerRecording.record(entry, projectStore: store) {
+        case .recorded: diagnostics?.recordAnswer(succeeded: true, outcome: .rejected)
+        case .failed, .ventNotFound: diagnostics?.recordAnswer(succeeded: false, outcome: .rejected)
+        case .noAnswerStore: break
+        }
+        await saveTask?.value
+    }
+
     /// Stable candidates of the room: from this session's memory if there is any, else from the file.
     /// Task 33: every candidate the app knows for the room, of any status: those of this
     /// session's detection (also never shown ones) and the saved ones. A candidate that was seen

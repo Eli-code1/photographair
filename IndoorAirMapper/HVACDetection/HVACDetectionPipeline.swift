@@ -63,6 +63,9 @@ final class HVACDetectionPipeline {
         /// Task 56: the floor and ceiling of the room model of an earlier scan, for scoring the
         /// candidates outlined during a scan. Unknown in a room without one.
         var context = RoomSpatialContext()
+        /// Task 58: the candidates the user dismissed with the X on their outline during the scan,
+        /// as they were then. Not offered; listed after the scan under "Dismissed during the scan".
+        var dismissed: [HVACCandidate] = []
 
         var published: [HVACCandidate] { carried + tracker.stableCandidates }
 

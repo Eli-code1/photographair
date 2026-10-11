@@ -146,17 +146,18 @@ final class HVACVentLookTests: XCTestCase {
         XCTAssertEqual(after.schemaVersion, 2)
         XCTAssertEqual(after.entries.map(\.facts.ventLook), [nil, 0.91])
 
-        try Data(#"{"schemaVersion": 3, "entries": []}"#.utf8).write(to: url)
+        try Data(#"{"schemaVersion": 4, "entries": []}"#.utf8).write(to: url)
         do {
             _ = try await store.loadHVACAnswerLog()
             XCTFail("a newer file must be refused")
         } catch {
-            XCTAssertEqual(error as? PersistenceError, .unsupportedSchemaVersion(found: 3, file: HVACAnswerLog.fileName))
+            XCTAssertEqual(error as? PersistenceError, .unsupportedSchemaVersion(found: 4, file: HVACAnswerLog.fileName))
         }
     }
 
-    func testANewAnswersFileIsOfVersionTwo() {
-        XCTAssertEqual(HVACAnswerLog().schemaVersion, 2)
+    func testANewAnswersFileIsOfTheCurrentVersion() {
+        // Task 58 raised it to 3 (answered during the scan).
+        XCTAssertEqual(HVACAnswerLog().schemaVersion, 3)
         var log = HVACAnswerLog(schemaVersion: 1)
         log.append(HVACAnswerEntry(date: Date(timeIntervalSince1970: 0), projectID: UUID(), roomID: UUID(), outcome: .rejected,
                                    assignedType: nil, facts: HVACAnswerFacts(surfaceContext: .ceiling)))

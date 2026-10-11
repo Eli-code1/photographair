@@ -40,6 +40,10 @@ public struct VentHighlight: Equatable, Sendable {
 public enum VentHighlightPlanner {
     public static let maximumShown = 6
     public static let markedLabel = "Marked as a vent"
+    /// The outline's own label for VoiceOver (task 37).
+    public static let possibleLabel = "Possible vent"
+    /// Task 58: the X on an outline during the scan, for VoiceOver.
+    public static let dismissLabel = "Not a vent"
 
     public static func highlights(candidates: [HVACCandidate], camera: ViewCamera, marked: [UUID]) -> [VentHighlight] {
         let middle = camera.viewportSize / 2

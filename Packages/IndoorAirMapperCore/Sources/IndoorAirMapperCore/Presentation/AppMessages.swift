@@ -74,6 +74,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case annotateFindingTheRoom, annotateRoomNotFoundYet, annotateRoomNotFound
     case roomComeBack
 
+    // Task 58: the outlines during the scan, for VoiceOver only.
+    case captureVentOutline
+
     public var kind: MessageKind {
         switch self {
         // Nothing can go on without the user.
@@ -112,6 +115,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         case .annotateRoomNotFoundYet, .annotateRoomNotFound:
             return .shouldKnow
+        // Task 58.
+        case .captureVentOutline:
+            return .information
         }
     }
 
@@ -152,6 +158,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .annotationScreen
         case .roomComeBack:
             return .roomScreen
+        // Task 58.
+        case .captureVentOutline:
+            return .captureScreen
         }
     }
 
@@ -266,6 +275,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotateRoomNotFoundYet: return [RoomFindingTexts.notFoundYet]
         case .annotateRoomNotFound: return [RoomFindingTexts.notFound]
         case .roomComeBack: return [SessionLifetimeRules.comeBackNote]
+
+        // Task 58.
+        case .captureVentOutline:
+            return [VentHighlightPlanner.possibleLabel, VentHighlightPlanner.markedLabel, VentHighlightPlanner.dismissLabel]
         }
     }
 

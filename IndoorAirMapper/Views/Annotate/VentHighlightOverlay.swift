@@ -13,6 +13,10 @@ struct VentHighlightOverlay: View {
 
     let highlights: [VentHighlight]
     var style: Style = .annotation
+    /// Task 58: the insets of the view's safe area. The badges stay inside it.
+    var safeArea = EdgeInsets()
+    /// Task 58, during the scan: the X on an outline. Without it no badge is drawn.
+    var onDismiss: ((UUID) -> Void)?
     let onTap: (UUID) -> Void
 
     var body: some View {
@@ -27,9 +31,12 @@ struct VentHighlightOverlay: View {
                     .contentShape(shape)
                     .onTapGesture { onTap(highlight.candidateID) }
                     .accessibilityElement()
-                    .accessibilityLabel(highlight.isMarked ? VentHighlightPlanner.markedLabel : "Possible vent")
+                    .accessibilityLabel(highlight.isMarked ? VentHighlightPlanner.markedLabel : VentHighlightPlanner.possibleLabel)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("ventHighlight.\(highlight.candidateID.uuidString)")
+                if style == .scan, let onDismiss {
+                    badge(for: highlight, onDismiss: onDismiss)
+                }
                 if highlight.isMarked, style == .annotation {
                     Text(VentHighlightPlanner.markedLabel)
                         .font(.caption.weight(.semibold))
@@ -44,6 +51,39 @@ struct VentHighlightOverlay: View {
             }
         }
         .ignoresSafeArea()
+    }
+
+    /// Task 58: one round button on the outline's top right corner. The X rejects the candidate;
+    /// on a marked outline the check takes the mark back. No word on the screen.
+    private func badge(for highlight: VentHighlight, onDismiss: @escaping (UUID) -> Void) -> some View {
+        GeometryReader { geometry in
+            let safe = VentHighlightBadgeLayout.SafeArea(
+                minimum: SIMD2(Float(safeArea.leading), Float(safeArea.top)),
+                maximum: SIMD2(Float(geometry.size.width - safeArea.trailing), Float(geometry.size.height - safeArea.bottom))
+            )
+            let center = VentHighlightBadgeLayout.center(of: highlight, in: safe)
+            let badge = highlight.badge
+            Button {
+                switch badge {
+                case .dismiss: onDismiss(highlight.candidateID)
+                case .check: onTap(highlight.candidateID)
+                }
+            } label: {
+                Image(systemName: badge.symbolName)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(badge == .check ? Color.white : Color.teal)
+                    .frame(width: CGFloat(VentHighlightBadgeLayout.drawnDiameter), height: CGFloat(VentHighlightBadgeLayout.drawnDiameter))
+                    .background(Circle().fill(badge == .check ? Color.teal : Color.black.opacity(0.55)))
+                    .overlay(Circle().stroke(Color.teal, lineWidth: 1.5))
+                    .frame(width: CGFloat(VentHighlightBadgeLayout.hitDiameter), height: CGFloat(VentHighlightBadgeLayout.hitDiameter))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .opacity(highlight.isMarked ? 1 : max(highlight.opacity, 0.75))
+            .position(x: CGFloat(center.x), y: CGFloat(center.y))
+            .accessibilityLabel(badge.accessibilityLabel)
+            .accessibilityIdentifier("ventBadge.\(badge.rawValue).\(highlight.candidateID.uuidString)")
+        }
     }
 
     @ViewBuilder
