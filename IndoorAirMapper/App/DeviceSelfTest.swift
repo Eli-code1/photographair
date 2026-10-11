@@ -37,6 +37,7 @@
 //
 // Optional arguments: -selfTestCaptureSeconds 8, -selfTestShiftOrigin, -selfTestControls,
 // -selfTestMinimumAspectRatio 0.2 (hvac: the rectangle search with the setting before task 40),
+// -selfTestVentDetector (hvac: the trained vent detector switched on for the run, task 59),
 // -selfTestPauseCamera (reopenWalk only: the camera is switched off while the person walks, as
 // the build did in which the shifted frame was found), -putFrameBack (switches "put the frame
 // back" on, which is off otherwise), -selfTestShiftFrame (reopenWalk only, see DeviceSelfTestWalk.swift)

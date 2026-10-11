@@ -1,4 +1,6 @@
 import CoreML
+import CoreVideo
+import ImageIO
 import Foundation
 import IndoorAirMapperCore
 import Vision
@@ -106,5 +108,34 @@ final class VentDetectorModel: @unchecked Sendable {
 
     static func milliseconds(_ duration: Duration) -> Double {
         Double(duration.components.seconds) * 1000 + Double(duration.components.attoseconds) / 1e15
+    }
+}
+
+/// Task 59: the trained vent detector as a second source of candidate boxes, next to
+/// `RectangleHVACDetector`. One `VNCoreMLRequest` on the same analyzed frame the rectangle search
+/// takes, in the same orientation (`.up`, the sensor's own landscape image, which is how ARKit's
+/// normalized points are given).
+///
+/// Crop and scale: `.scaleFill`. Create ML trains an object detector on the whole picture stretched
+/// to the model's 299 by 299 input, and the spike measured the model through Vision with scale fill
+/// (spike-createml-report.md, src/detect.swift). The training pictures were about 4 by 3
+/// (1448 by 1086), as the iPad's camera image is (1920 by 1440), so the stretch is the same as in
+/// training. `.centerCrop` would cut off the sides of the frame, and `.scaleFit` would pad it, which
+/// training never saw.
+struct TrainedVentDetector: Sendable {
+    /// Nil when the model is not available (recorded once by `VentDetectorModel`): the frame then
+    /// has no boxes of the detector, and the rectangle search goes on alone.
+    func detect(pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) throws -> [HVACImageCandidate]? {
+        guard let model = VentDetectorModel.shared.visionModel(minimumConfidence: HVACDetectorSettings.minimumConfidence) else { return nil }
+        let request = VNCoreMLRequest(model: model)
+        request.imageCropAndScaleOption = .scaleFill
+        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
+        try handler.perform([request])
+        return (request.results as? [VNRecognizedObjectObservation] ?? []).compactMap { observation in
+            guard observation.confidence >= HVACDetectorSettings.minimumConfidence,
+                  let label = observation.labels.first?.identifier,
+                  let shape = HVACDetectorSettings.shape(forLabel: label) else { return nil }
+            return ImageCornerConversion.candidate(visionBoundingBox: observation.boundingBox, confidence: observation.confidence, shape: shape)
+        }
     }
 }

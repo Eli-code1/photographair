@@ -15,10 +15,18 @@ import os
 extension DeviceSelfTest {
     static let hvacObserveSeconds = 60.0
 
+    /// Task 59: switches "Trained vent detector" on for this run, as the Diagnostics switch does.
+    static let ventDetectorArgument = "-selfTestVentDetector"
+
     func runHVAC() async throws {
         let pipeline = environment.hvacPipeline
+        let ventDetectorBefore = environment.featureFlags.ventDetector
+        defer { environment.featureFlags.ventDetector = ventDetectorBefore }
+        if ProcessInfo.processInfo.arguments.contains(Self.ventDetectorArgument) {
+            environment.featureFlags.ventDetector = true
+        }
         emit("hvac featureFlag automaticHVACDetection=\(environment.featureFlags.automaticHVACDetection) "
-            + "trainingCapture=\(environment.featureFlags.hvacTrainingDataCapture)")
+            + "trainingCapture=\(environment.featureFlags.hvacTrainingDataCapture) ventDetector=\(environment.featureFlags.ventDetector)")
         pipeline.recordsCenterCheck = true
         defer { pipeline.recordsCenterCheck = false }
 
@@ -66,6 +74,13 @@ extension DeviceSelfTest {
         emit("hvac rectangles maximumObservations=\(RectangleDetectionSettings.maximumObservations) found=\(stats.rectanglesDetected) "
             + "droppedOnOpenings=\(stats.rectanglesDroppedOnOpenings) droppedBySize=\(stats.rectanglesDroppedBySize) "
             + "ms mean=\(Self.format(stats.detectionMilliseconds.mean)) max=\(Self.format(stats.detectionMilliseconds.maximum))")
+        // Task 59: per source, while the trained detector is switched on.
+        if environment.featureFlags.ventDetector {
+            emit(stats.rectangleSource.selfTestLine(.rectangle, modelLoadMilliseconds: nil))
+            emit(stats.detectorSource.selfTestLine(.detector, modelLoadMilliseconds: VentDetectorModel.shared.loadMilliseconds))
+            emit("hvac detectorModel available=\(!VentDetectorModel.shared.isUnavailable) "
+                + "minimumConfidence=\(HVACDetectorSettings.minimumConfidence) cropAndScale=scaleFill")
+        }
         emit("hvac detectionOffMainThread=\(stats.detectionsOnMainThread == 0) "
             + "detectionMs mean=\(Self.format(stats.detectionMilliseconds.mean)) max=\(Self.format(stats.detectionMilliseconds.maximum)) "
             + "raycastMsPerFrame mean=\(Self.format(stats.raycastMilliseconds.mean)) max=\(Self.format(stats.raycastMilliseconds.maximum)) "

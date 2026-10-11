@@ -19,6 +19,9 @@ public struct HVACWorldObservation: Equatable, Sendable {
     /// Which of the vent's two edges the image calls the width, and which end of it comes first,
     /// depends on where the camera stood. Nil when the corners gave no usable direction.
     public var widthDirection: SIMD3<Float>?
+    /// Task 59: as the image candidate it came from (`HVACImageCandidate.source`, `.shape`).
+    public var source: HVACCandidateSource = .rectangle
+    public var shape: HVACCandidateShape = .rectangle
 
     public init(
         center: SIMD3<Float>,

@@ -65,6 +65,9 @@ struct DiagnosticsView: View {
             Section("Trying out") {
                 Toggle(VentOutlineTexts.scanOverlayToggle, isOn: $environment.featureFlags.scanVentHighlights)
                     .accessibilityIdentifier("diagnostics.scanVentHighlights")
+                // Task 59: off by default. A second source of candidates, judged as every candidate is.
+                Toggle(HVACDetectorSettings.switchTitle, isOn: $environment.featureFlags.ventDetector)
+                    .accessibilityIdentifier("diagnostics.ventDetector")
             }
         }
         .accessibilityIdentifier("diagnostics.list")

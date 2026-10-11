@@ -46,11 +46,24 @@ struct AnalyzedRectangle: Sendable {
     var thumbnail: HVACCandidateThumbnail?
 }
 
+/// Task 59: what the trained vent detector did on one frame.
+struct HVACDetectorFrameResult: Sendable {
+    /// Boxes at or above the confidence, those dropped on openings included.
+    var found: Int
+    var droppedOnOpenings: Int
+    var milliseconds: Double
+}
+
 struct HVACFrameAnalysisResult: Sendable {
+    /// The rectangles of the rectangle search and, with the switch on, the boxes of the trained
+    /// detector (`HVACImageCandidate.source` says which), after the drop on openings.
     var rectangles: [AnalyzedRectangle]
     /// Task 57: rectangles of the frame on a window, a door, or an opening of the room model,
-    /// dropped before the pictures and the tracker.
+    /// dropped before the pictures and the tracker. Of the rectangle search only.
     var droppedOnOpenings = 0
+    /// Task 59: nil when the detector is switched off, or its model is not available.
+    var detector: HVACDetectorFrameResult?
+    /// The rectangle search's time.
     var detectionMilliseconds: Double
     var thumbnailMilliseconds: Double
     /// Evidence for spec §45 that Vision did not run on the main thread.
@@ -65,6 +78,7 @@ enum HVACFrameAnalysis {
     static func analyze(
         pixelBuffer: CVPixelBuffer,
         detector: any HVACDetecting,
+        ventDetector: TrainedVentDetector? = nil,
         keepsCrops: Bool,
         orientation: HVACThumbnailOrientation,
         camera: CapturedCamera?,
@@ -78,12 +92,37 @@ enum HVACFrameAnalysis {
         let elapsed = ContinuousClock.now - started
         let milliseconds = Self.milliseconds(elapsed)
         let gated = HVACRectangleGate.droppingOpenings(found, camera: camera, rules: rules)
-        let rectangles = sampleLuminance(of: pixelBuffer, for: gated.kept, keepsCrops: keepsCrops)
+        // Task 59: the trained detector on the same frame, in the same orientation. Its boxes go
+        // through the same drop on openings, the same pictures, and the same tracker.
+        var detectorResult: HVACDetectorFrameResult?
+        var kept = gated.kept
+        if let ventDetector {
+            let detectorStarted = ContinuousClock.now
+            // A failed request of the detector costs this frame its boxes, never the rectangles
+            // or the pipeline.
+            let boxes: [HVACImageCandidate]?
+            do {
+                boxes = try ventDetector.detect(pixelBuffer: pixelBuffer, orientation: .up)
+            } catch {
+                AppLog.hvac.error("The trained vent detector failed on a frame: \(String(describing: error), privacy: .public)")
+                boxes = nil
+            }
+            if let boxes {
+                let detectorMilliseconds = Self.milliseconds(ContinuousClock.now - detectorStarted)
+                let gatedBoxes = HVACRectangleGate.droppingOpenings(boxes, camera: camera, rules: rules)
+                kept += gatedBoxes.kept
+                detectorResult = HVACDetectorFrameResult(
+                    found: boxes.count, droppedOnOpenings: gatedBoxes.droppedOnOpenings, milliseconds: detectorMilliseconds
+                )
+            }
+        }
+        let rectangles = sampleLuminance(of: pixelBuffer, for: kept, keepsCrops: keepsCrops)
         let thumbnailStart = ContinuousClock.now
         let withThumbnails = addThumbnails(to: rectangles, from: pixelBuffer, orientation: orientation)
         return HVACFrameAnalysisResult(
             rectangles: withThumbnails,
             droppedOnOpenings: gated.droppedOnOpenings,
+            detector: detectorResult,
             detectionMilliseconds: milliseconds,
             thumbnailMilliseconds: Self.milliseconds(ContinuousClock.now - thumbnailStart),
             ranOnMainThread: ranOnMainThread

@@ -149,6 +149,13 @@ final class HVACDetectionPipeline {
         timerTask = nil
         isDetecting = false
         detectionStartedAt = nil
+        // Task 59: one line per scan with what the trained detector did, while it was on.
+        if stats.detectorSource.frames > 0 || featureFlags().ventDetector {
+            AppLog.record("hvac", HVACSourceStats.scanLine(
+                rectangles: stats.rectangleSource, detector: stats.detectorSource,
+                modelLoadMilliseconds: VentDetectorModel.shared.loadMilliseconds
+            ))
+        }
         // Always written when detection ends (the end of a scan), so the file holds the final list.
         if let currentRoom, saveSchedule.shouldSaveOnStop() || !(memory[currentRoom.roomID]?.published.isEmpty ?? true) {
             saveCandidates(of: currentRoom)
@@ -301,6 +308,8 @@ final class HVACDetectionPipeline {
         let timestamp = frame.timestamp
         let detector = detector
         let keepsCrops = featureFlags().hvacTrainingDataCapture
+        // Task 59: the switch is read per frame, so it takes effect on the next frame.
+        let ventDetector = featureFlags().ventDetector ? TrainedVentDetector() : nil
         let camera = frame.camera.transform
         let orientation = HVACThumbnailOrientation.upright(
             cameraRightInWorld: SIMD3<Float>(camera.columns.0.x, camera.columns.0.y, camera.columns.0.z),
@@ -318,7 +327,7 @@ final class HVACDetectionPipeline {
         Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
                 try await HVACFrameAnalysis.analyze(
-                    pixelBuffer: handoff.pixelBuffer, detector: detector, keepsCrops: keepsCrops, orientation: orientation,
+                    pixelBuffer: handoff.pixelBuffer, detector: detector, ventDetector: ventDetector, keepsCrops: keepsCrops, orientation: orientation,
                     camera: capturedCamera, rules: rules
                 )
             }.result
@@ -344,8 +353,16 @@ final class HVACDetectionPipeline {
         }
         stats.detectionMilliseconds.add(result.detectionMilliseconds)
         stats.thumbnailMilliseconds.add(result.thumbnailMilliseconds)
-        stats.rectanglesDetected += result.rectangles.count + result.droppedOnOpenings
+        let keptRectangles = result.rectangles.filter { $0.candidate.source == .rectangle }.count
+        stats.rectanglesDetected += keptRectangles + result.droppedOnOpenings
         stats.rectanglesDroppedOnOpenings += result.droppedOnOpenings
+        stats.rectangleSource.addFrame(
+            found: keptRectangles + result.droppedOnOpenings, droppedOnOpenings: result.droppedOnOpenings,
+            milliseconds: result.detectionMilliseconds
+        )
+        if let detector = result.detector {
+            stats.detectorSource.addFrame(found: detector.found, droppedOnOpenings: detector.droppedOnOpenings, milliseconds: detector.milliseconds)
+        }
         if result.ranOnMainThread { stats.detectionsOnMainThread += 1 }
 
         // Checked again before anything reaches the tracker: the frame of the scan may have been
@@ -361,12 +378,24 @@ final class HVACDetectionPipeline {
             // inside the tracker's merge distance.
             guard let observation = observe(rectangle.candidate, cameraPosition: cameraPosition, timestamp: timestamp) else { continue }
             // Task 57: a window or door frame by its size takes no tracker slot.
+            // Task 59: the boxes of the detector too.
+            let isDetectorBox = rectangle.candidate.source == .detector
             if HVACRectangleGate.isWindowOrDoorFrameBySize(observation) {
-                stats.rectanglesDroppedBySize += 1
+                if isDetectorBox {
+                    stats.detectorSource.droppedBySize += 1
+                } else {
+                    stats.rectanglesDroppedBySize += 1
+                    stats.rectangleSource.droppedBySize += 1
+                }
                 continue
             }
             roomMemory.tracker.ingest(observation)
             stats.observationsIngested += 1
+            if isDetectorBox {
+                stats.detectorSource.ingested += 1
+            } else {
+                stats.rectangleSource.ingested += 1
+            }
             if let crop = rectangle.crop {
                 crops.store(crop, observationCenter: observation.center, candidates: roomMemory.tracker.candidates)
             }
@@ -392,13 +421,16 @@ final class HVACDetectionPipeline {
             hits.append(hit.position)
         }
         stats.rectanglesWithFourCornerHits += 1
-        let observation = WorldRectangleEstimator.estimate(
+        var observation = WorldRectangleEstimator.estimate(
             corners: hits,
             cameraPosition: cameraPosition,
             visionConfidence: candidate.visionConfidence,
             grilleScore: candidate.grilleScore,
             timestamp: timestamp
         )
+        // Task 59: which search saw it, and the shape it was seen as, go with it to the tracker.
+        observation?.source = candidate.source
+        observation?.shape = candidate.shape
         if recordsCenterCheck, let observation, let center = ImageCornerConversion.center(of: candidate) {
             recordCenterCheck(center: center, observedCenter: observation.center)
         }
