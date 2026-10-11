@@ -79,6 +79,8 @@ final class AppMessagesTests: XCTestCase {
         .ventConfidence: .information,
         .ventWhy: .information,
         .ventSuggestionShortReason: .information,
+        // Task 61: the suggestion says plainly that it cannot tell the type.
+        .ventSuggestionCannotTell: .information,
         // The export
         .exportFailed: .mustAct,
         .exportCheckFailed: .mustAct,
