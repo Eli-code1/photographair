@@ -177,13 +177,20 @@ iPad had slept between two rooms, the camera view of the annotation screen was b
 brightness of 0.000 in every tick) while the session delivered frames 0.05 s old with
 tracking normal, until the app was started again. The cause is not known.
 
-The screen notices it by itself: when the first 3 ticks of a camera view read under 0.02
+The screen notices it by itself: when 3 ticks in a row of a camera view read under 0.02
 while the camera delivers fresh frames (`CameraPictureWatch` in the package), the recording
 gets one line "CAMERA VIEW BLACK" with what the app went through before (`AppLifeRecord`),
 and the screen can draw the camera image of the session's frames itself
 (`OwnCameraPicture`, `OwnCameraPictureSwitch`). The switch is silent. The kept view of the
 room remembers that it was black, so the next opening draws its own picture at once. What is
 added to the view for it is taken back when the screen closes.
+
+The view ticks every second while the watch has no verdict, every 3 s while the picture is
+fine, and every 10 s once it is black (`CameraPictureWatch.secondsToNextTick`). A fine picture is
+not final: one live black tick makes the watch watch again at one tick a second, so a picture
+that turns black later in the same opening is replaced within about 5 s. Found on the owner's
+iPad on 2026-10-11 (build 57): the picture went black as a sheet opened over the screen, after
+the first ticks had found it fine, and stayed black until the screen closed.
 
 Raycasts, placing, the position check, the vent outline search and the photos read the
 session and its frames, never the picture, so they work the same with either picture.

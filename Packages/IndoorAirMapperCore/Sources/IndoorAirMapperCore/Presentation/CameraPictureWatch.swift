@@ -9,9 +9,11 @@ import Foundation
 /// not known. The watch does not depend on it.
 ///
 /// Only ticks count in which the camera delivers fresh frames and the view could be read: a
-/// camera that stalls makes any picture black, a picture drawn by the app too. Once given, the
-/// verdict stays until `watchAgain()`: a fine picture can turn black later in the same opening
-/// (review A, M6), a black one stays black.
+/// camera that stalls makes any picture black, a picture drawn by the app too. A black verdict
+/// stays: the app already draws its own picture. A fine one does not: a fine picture can turn
+/// black later in the same opening (review A, M6; field finding 22, where the picture went black
+/// as a sheet opened). One live black tick while fine makes the watch watch again, and 3 black
+/// ticks in a row make the picture black (task 63). `watchAgain()` does the same from outside.
 public struct CameraPictureWatch: Equatable, Sendable {
     /// A picture darker than this is black. A dark room still reads well above it.
     public static let blackBelow = 0.02
@@ -60,8 +62,14 @@ public struct CameraPictureWatch: Equatable, Sendable {
 
     /// Returns the verdict when this tick made it, nil when nothing changed.
     public mutating func observe(brightness: Double?, cameraIsLive: Bool) -> Verdict? {
-        guard verdict == .watching, cameraIsLive, let brightness, brightness.isFinite else { return nil }
+        guard verdict != .black, cameraIsLive, let brightness, brightness.isFinite else { return nil }
+        if verdict == .fine {
+            guard brightness < Self.blackBelow else { return nil }
+            verdict = .watching
+            blackTicks = 0
+        }
         if brightness >= Self.blackBelow {
+            blackTicks = 0
             verdict = .fine
             return .fine
         }
