@@ -8,7 +8,7 @@ Task 59. Indoor Air Mapper (published as PhotographAir) is a university research
 - Size: 7.2 MB as a file, 7.4 MB compiled in the app, about 6.0 MB compressed. The app's download grows by about 6 MB, its size on the iPad by about 7.4 MB.
 - Input: a color picture of 299 by 299. Output: boxes with one of six labels, which are the candidate's shape: `square` (square ceiling diffuser), `round` (round diffuser), `slot` (slot diffuser), `floor` (floor register), `wall` (wall grille), `fan` (bathroom fan).
 - It needs iOS 14 (Core ML specification 5). The app needs iPadOS 18, so every supported iPad runs it.
-- The spike's file `six-tl-500.mlmodel`, unchanged (SHA-256 `932ff8276b5528412f5c353140424fa43b636285d5b82e435690ada5f61f3ce8`).
+- From build 57 the file is the second model, `six-v2.mlmodel` of spike createml-2, unchanged (SHA-256 `628604fe37d3559e0766c546acf3e29969e0fd85fdd1dcb12e4a6dc1d456cef9`, 7,246,261 bytes). Builds 54 to 56 carried the first model, `six-tl-500.mlmodel` (SHA-256 `932ff8276b5528412f5c353140424fa43b636285d5b82e435690ada5f61f3ce8`). Same input, same six classes, so the app code did not change.
 
 ## License
 
@@ -16,9 +16,23 @@ The model was trained by the project on the owner's own synthetic pictures. No t
 
 ## What it was trained on
 
-The owner's synthetic set: rendered pictures of rooms with vents, boxed by eye (boxes.json of the spikes, 144 pictures, 158 vents). The pictures and boxes are not in the repository or the app.
+The owner's synthetic set: rendered pictures of rooms with vents, boxed by eye (boxes.json of the spikes). The pictures and boxes are not in the repository or the app.
 
-- **Split r1, the shipped model:** schools, hotels, and bedrooms held out. Trained on 101 pictures with 98 vents of the six shapes (square 30, round 25, slot 15, floor 13, wall 10, fan 5). Every picture of a room kind is on one side only.
+### The second model, six-v2 (build 57 and later)
+
+Trained on all 368 boxed pictures of the set as of 2026-10-11 10:33 (414 vents boxed: square 93, wall grille 69, round 63, slot 61, floor register 50, bathroom fan 15, other 63; 351 boxes of the six shapes went into the training, "other" and duct boxes left out), 1000 iterations of Create ML transfer learning, no held-out side in the shipped run, 1465 s on the M1. The number of iterations was chosen on two held-out splits by room kind:
+
+- **r1, schools, hotels and bedrooms held out (117 pictures, 130 vents):** found at IoU 0.5 the first model 62, six-v2 82; false boxes per picture 0.14 against 0.15; the right label on 79 of 80 found.
+- **r2, homes held out (115 pictures, 106 vents):** first model 68 (it had trained on 49 of these pictures), six-v2 81; false 0.02 against 0.10. On the 66 home pictures nobody trained on: 31 against 46.
+- Where it gains: wall grilles (r1 9 to 17), floor registers (5 to 13), slots (7 to 10). Fans are its weakest label (few in the set).
+- **The owner's 77 real crops at confidence 0.5:** vent crops with a box 8 of 15 to 11 of 15; junk crops with a box 15 of 52 to 10 of 52; framed pictures 4 of 7 to 0 of 7.
+- Still untested on real camera frames of the iPad. Numbers: spike-createml-2-report.md.
+
+### The first model, six-tl-500 (builds 54 to 56)
+
+The set then: 144 pictures, 158 vents.
+
+- **Split r1, the shipped model of build 54:** schools, hotels, and bedrooms held out. Trained on 101 pictures with 98 vents of the six shapes (square 30, round 25, slot 15, floor 13, wall 10, fan 5). Every picture of a room kind is on one side only.
 - **Held-out pictures (both splits of the spike, 92 pictures, 85 vents, confidence 0.5, the one-class model of the same recipe):** 63 found at IoU 0.5, against 24 by the rectangle search, with 0.27 false boxes per picture (the rectangle search: 5.7). Round diffusers 17 of 21 (rectangle search 5). The six-class model finds as many on split r1 (29 of 43) with fewer false boxes, and the right label on 25 of the 29.
 - **The owner's 77 real crops:** at confidence 0.5 it fires on 9 of 15 vent crops and on 20 of 52 junk crops (a ring light, round smoke detectors, outlets, blinds, framed pictures). The crops are cut-outs, not camera frames, so this is a weak test, but the gap between synthetic and real pictures is open.
 - **Speed on the Mac (M1):** 8 ms per picture through Vision. Not measured on an iPad.
