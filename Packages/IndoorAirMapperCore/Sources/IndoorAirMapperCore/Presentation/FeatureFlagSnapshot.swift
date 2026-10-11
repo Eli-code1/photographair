@@ -21,6 +21,9 @@ extension FeatureFlagSnapshot: Codable {
 
     private enum FlagsCodingKeys: String, CodingKey {
         case automaticHVACDetection, qualitativeAirflow, airflowStreamlines, hvacTrainingDataCapture, worldMapPersistence, ventTypeSuggestion
+        // Task 59: kept across launches. The owner switches the picture saving on once and scans
+        // rooms over days. `scanVentHighlights` is not kept: it is gated by the device test.
+        case ventDetector, datasetFrameCapture
     }
 
     /// A missing individual flag inside `flags`, or a missing `developerDiagnostics`, falls back to
@@ -50,6 +53,8 @@ extension FeatureFlagSnapshot: Codable {
         // the build that wrote it (false before task 53), never a choice. It is not read.
         _ = try flagsContainer.decodeIfPresent(Bool.self, forKey: .worldMapPersistence)
         flags.ventTypeSuggestion = try flagsContainer.decodeIfPresent(Bool.self, forKey: .ventTypeSuggestion) ?? flags.ventTypeSuggestion
+        flags.ventDetector = try flagsContainer.decodeIfPresent(Bool.self, forKey: .ventDetector) ?? flags.ventDetector
+        flags.datasetFrameCapture = try flagsContainer.decodeIfPresent(Bool.self, forKey: .datasetFrameCapture) ?? flags.datasetFrameCapture
         self.flags = flags
         self.developerDiagnostics = try container.decodeIfPresent(Bool.self, forKey: .developerDiagnostics) ?? false
     }
@@ -64,6 +69,8 @@ extension FeatureFlagSnapshot: Codable {
         try flagsContainer.encode(flags.hvacTrainingDataCapture, forKey: .hvacTrainingDataCapture)
         try flagsContainer.encode(flags.worldMapPersistence, forKey: .worldMapPersistence)
         try flagsContainer.encode(flags.ventTypeSuggestion, forKey: .ventTypeSuggestion)
+        try flagsContainer.encode(flags.ventDetector, forKey: .ventDetector)
+        try flagsContainer.encode(flags.datasetFrameCapture, forKey: .datasetFrameCapture)
         try container.encode(developerDiagnostics, forKey: .developerDiagnostics)
     }
 }

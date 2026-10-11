@@ -15,6 +15,33 @@ final class FeatureFlagSnapshotTests: XCTestCase {
         XCTAssertEqual(decoded, snapshot)
     }
 
+    /// Task 59: the owner switches the picture saving on once and scans rooms over days, so both
+    /// Diagnostics switches of the vent detector are kept across launches. A snapshot written
+    /// before they existed reads them as off. The outline switch stays unkept (gated by the device test).
+    func testTheVentDetectorSwitchesAreKeptAndAMissingKeyReadsAsOff() throws {
+        var flags = FeatureFlags.defaults
+        flags.ventDetector = true
+        flags.datasetFrameCapture = true
+        flags.scanVentHighlights = true
+        let data = try JSONCoding.encoder().encode(FeatureFlagSnapshot(flags: flags, developerDiagnostics: false))
+        let decoded = try XCTUnwrap(FeatureFlagSnapshot.decode(data))
+        XCTAssertTrue(decoded.flags.ventDetector)
+        XCTAssertTrue(decoded.flags.datasetFrameCapture)
+        XCTAssertFalse(decoded.flags.scanVentHighlights, "the outline switch is not kept")
+
+        var one = FeatureFlags.defaults
+        one.datasetFrameCapture = true
+        let onlyPictures = FeatureFlagSnapshot.decode(try JSONCoding.encoder().encode(FeatureFlagSnapshot(flags: one)))
+        XCTAssertEqual(onlyPictures?.flags.datasetFrameCapture, true)
+        XCTAssertEqual(onlyPictures?.flags.ventDetector, false)
+
+        let older = #"{"schemaVersion": 1, "flags": {"automaticHVACDetection": true, "ventTypeSuggestion": true}, "developerDiagnostics": true}"#
+        let read = try XCTUnwrap(FeatureFlagSnapshot.decode(Data(older.utf8)))
+        XCTAssertFalse(read.flags.ventDetector)
+        XCTAssertFalse(read.flags.datasetFrameCapture)
+        XCTAssertTrue(read.developerDiagnostics)
+    }
+
     func testMissingFlagKeyDecodesAtItsDefaultWhileOthersKeepTheirStoredValue() {
         let json = """
         {

@@ -1,6 +1,6 @@
 # The trained vent detector in Indoor Air Mapper
 
-Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. The detector is off unless it is switched on in Settings, Diagnostics, "Trained vent detector".
+Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. The detector is off unless it is switched on in Settings, Diagnostics, "Trained vent detector". That switch and "Save scan pictures for the dataset" are kept across launches until they are switched off again.
 
 ## What the model is
 
