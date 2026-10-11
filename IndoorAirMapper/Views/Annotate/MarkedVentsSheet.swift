@@ -24,8 +24,10 @@ struct MarkedVentsSheet: View {
         NavigationStack {
             List {
                 if let review, review.confirmIsBlocked {
+                    // What the user should know before confirming: a calm line, as in the
+                    // candidate review (task 39, `AppMessage.ventsRoomModelMayNotLineUp`).
                     Text(HVACCandidateText.alignmentWarning)
-                        .foregroundStyle(.orange)
+                        .font(.callout)
                 }
                 ForEach(rows) { row in
                     Button {
