@@ -252,9 +252,9 @@ enum ExportReadme {
                                       model. Its pathways start at the edge of the furniture.
                 coveredByFurniture    A supply with furniture over it. Every pathway from it
                                       ends under that furniture, so it is drawn a short way.
-                shortWayToOutlet      A return or exhaust within 1.5 m of the supply, along the
-                                      floor. Part of its air may go there without passing
-                                      through the room.
+                shortWayToOutlet      A return or exhaust within 1.5 m of the supply, in a
+                                      straight line with the height in it. Part of its air may
+                                      go there without passing through the room.
 
             PROVENANCE
 

@@ -109,7 +109,8 @@ public enum AirflowVentNoteKind: String, Codable, Sendable, CaseIterable {
     case insideFurniture
     /// A supply under furniture whose every pathway ends still under it: its air is drawn only a short way.
     case coveredByFurniture
-    /// A return or exhaust close to the supply, measured along the floor: part of its air may go there directly.
+    /// A return or exhaust within 1.5 m of the supply, the straight distance with the height in it (task 68):
+    /// part of its air may go there directly.
     case shortWayToOutlet
 }
 

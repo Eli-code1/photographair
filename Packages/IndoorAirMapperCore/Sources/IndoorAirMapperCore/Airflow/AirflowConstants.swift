@@ -132,8 +132,8 @@ public enum AirflowConstants {
         "television": .closedBody,
         "stairs": .closedBody,
     ]
-    /// A return or exhaust this close to a supply, along the floor, gives the note that part of the air may take
-    /// a short way there.
+    /// A return or exhaust this close to a supply, the straight distance with the height in it (task 68), gives
+    /// the note that part of the air may take a short way there.
     public static let shortWayDistanceMeters: Float = 1.5
     /// Thickness of a table top, and of a chair's seat and back, below the top of the part.
     public static let furnitureSlabThicknessMeters: Float = 0.05
