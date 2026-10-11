@@ -24,6 +24,9 @@ public enum HVACCandidateSetAsideReason: String, Codable, Sendable, CaseIterable
     case notSeenEnough
     /// Task 41: a tile of the ceiling with a smaller candidate inside it, which is offered instead.
     case ceilingTileAroundAnother
+    /// Task 65: within `HVACConfirmedVentJoin.radiusMeters` of a vent that was confirmed or placed:
+    /// the same vent seen again (`HVACConfirmedVentJoin`).
+    case joinedWithConfirmedVent
 }
 
 /// The surface of the room model a kept candidate is in.

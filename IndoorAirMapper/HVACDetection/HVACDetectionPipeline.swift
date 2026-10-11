@@ -66,8 +66,15 @@ final class HVACDetectionPipeline {
         /// Task 58: the candidates the user dismissed with the X on their outline during the scan,
         /// as they were then. Not offered; listed after the scan under "Dismissed during the scan".
         var dismissed: [HVACCandidate] = []
+        /// Task 65: where the room's saved vents are, confirmed or placed by hand. Listed
+        /// candidates this near to one are joined with it (`HVACConfirmedVentJoin`).
+        var ventCenters: [SIMD3<Float>] = []
 
-        var published: [HVACCandidate] { carried + tracker.stableCandidates }
+        /// What the tracker and the file list, before the join with the saved vents.
+        var listed: [HVACCandidate] { carried + tracker.stableCandidates }
+        /// Task 65: without the candidates of a vent that was confirmed or placed.
+        var published: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, ventCenters: ventCenters).kept }
+        var joinedWithConfirmedVent: [HVACCandidate] { HVACConfirmedVentJoin.split(listed, ventCenters: ventCenters).joined }
 
         /// Task 36: what the file keeps. The candidates the rules set aside and those that never
         /// became stable are kept as seen but not shown, each once, with the reason.
@@ -76,7 +83,8 @@ final class HVACDetectionPipeline {
                 published: published,
                 notStable: tracker.candidates.filter { $0.status != .stable },
                 carriedUnshown: carriedUnshown,
-                rules: rules
+                rules: rules,
+                joinedWithConfirmedVent: joinedWithConfirmedVent
             )
         }
     }
@@ -245,7 +253,8 @@ final class HVACDetectionPipeline {
         memory[room.roomID] = RoomMemory(
             tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [],
             carriedUnshown: saved?.unshownCandidates ?? [], rules: HVACCandidateRoomRules(geometry: geometry),
-            context: geometry?.spatialContext ?? RoomSpatialContext(), dismissed: dismissed
+            context: geometry?.spatialContext ?? RoomSpatialContext(), dismissed: dismissed,
+            ventCenters: annotations.hvac.map(\.transform.position)
         )
         stableCandidates = memory[room.roomID]?.published ?? []
         return true
