@@ -42,8 +42,14 @@ struct AnnotateARView: UIViewRepresentable {
 
     static func dismantleUIView(_ container: CameraPictureContainer, coordinator: Coordinator) {
         AppLog.record("annotate", "camera view removed \(coordinator.model.sessionManager.sessionDescription)")
-        coordinator.detach()
-        coordinator.model.sessionManager.cameraViewWasClosed(container.arView)
+        // SwiftUI may make the next screen before it removes this one. The kept view is then in
+        // the next screen's container already, and what is set on it now is the next screen's:
+        // its background is not restored and the view is not emptied (review A, M11).
+        let isStillHere = container.arView.superview === container
+        coordinator.detach(restoringTheView: isStillHere)
+        if isStillHere {
+            coordinator.model.sessionManager.cameraViewWasClosed(container.arView)
+        }
     }
 
     @MainActor
@@ -209,8 +215,8 @@ struct AnnotateARView: UIViewRepresentable {
             }
         }
 
-        func detach() {
-            pictureSwitch.remove()
+        func detach(restoringTheView: Bool = true) {
+            if restoringTheView { pictureSwitch.remove() }
             livenessTask?.cancel()
             livenessTask = nil
             if let activeObserver {
