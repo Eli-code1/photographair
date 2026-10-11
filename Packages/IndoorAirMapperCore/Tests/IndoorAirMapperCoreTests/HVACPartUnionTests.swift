@@ -82,7 +82,8 @@ final class HVACPartUnionTests: XCTestCase {
         XCTAssertEqual(register.widthMeters, 0.32, accuracy: 0.005)
         XCTAssertEqual(register.heightMeters, 0.07, accuracy: 0.011)
         XCTAssertEqual(register.center.x, 0.5, accuracy: 0.005)
-        XCTAssertEqual(register.observationCount, 80)
+        // Task 55 (review B, minor 7): its own sightings, not those of both halves.
+        XCTAssertEqual(register.observationCount, 50)
         XCTAssertEqual(selection.setAside, [HVACSetAsideCandidate(candidate: right, reason: .partOfAnother)])
     }
 

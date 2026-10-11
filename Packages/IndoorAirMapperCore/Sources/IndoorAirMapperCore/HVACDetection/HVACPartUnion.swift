@@ -137,7 +137,8 @@ extension HVACCandidate {
         copy.widthMeters = union.longSide
         copy.heightMeters = union.shortSide
         copy.widthDirection = CodableVector3(union.longAxis)
-        copy.observationCount = union.weight
+        // Task 55 (review B, minor 7): its own sightings. A register seen as two halves was not
+        // seen twice as often.
         return copy
     }
 }
