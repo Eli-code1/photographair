@@ -89,11 +89,15 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
         set { storedSeenByDetector = newValue > 0 ? newValue : nil }
     }
     private var storedSeenByDetector: Int?
+    /// Task 60: the best confidence the trained detector gave any of its boxes of this candidate,
+    /// 0 to 1 (`HVACDetectorSettings.minimumConfidence` or more). Nil when the detector never saw
+    /// it, and in files written before; it is then not written.
+    public var detectorConfidence: Double?
 
     private enum CodingKeys: String, CodingKey {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
-        case ventLook, ventLookRevision
+        case ventLook, ventLookRevision, detectorConfidence
         case storedShape = "shape"
         case storedSource = "source"
         case storedSeenByDetector = "seenByDetector"

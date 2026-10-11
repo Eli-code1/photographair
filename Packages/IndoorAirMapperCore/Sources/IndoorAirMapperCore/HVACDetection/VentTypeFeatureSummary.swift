@@ -52,6 +52,9 @@ public struct VentFeatureSummary: Equatable, Sendable {
     public private(set) var recognizedText: [String]
     /// Already saved vents in the room, nearest first.
     public var otherVents: [NearbyVent]
+    /// Task 60: the label the trained vent detector gave the candidate most often
+    /// (`HVACCandidate.shape`). Nil when the detector never saw it; a rectangle counts as no label.
+    public var detectedShape: HVACCandidateShape?
 
     public init(
         surfaceContext: HVACSurfaceContext,
@@ -112,6 +115,28 @@ public struct VentFeatureSummary: Equatable, Sendable {
             recognizedText: recognizedText,
             otherVents: Array(nearby.prefix(VentTypeRuleConstants.maximumNearbyVents))
         )
+        if candidate.seenByDetector > 0, candidate.shape != .rectangle {
+            detectedShape = candidate.shape
+        }
+    }
+
+    /// Task 60: the detector's label, or nil for none and for a rectangle.
+    var detectorLabel: HVACCandidateShape? {
+        guard let detectedShape, detectedShape != .rectangle else { return nil }
+        return detectedShape
+    }
+
+    /// Task 60: what the detector's label names, in a few words.
+    static func shapeWords(_ shape: HVACCandidateShape) -> String {
+        switch shape {
+        case .square: return "a square ceiling diffuser"
+        case .round: return "a round diffuser"
+        case .slot: return "a slot diffuser"
+        case .floor: return "a floor register"
+        case .wall: return "a wall grille"
+        case .fan: return "a bathroom fan"
+        case .rectangle: return "a rectangle"
+        }
     }
 
     /// Text recognized in a camera image can be anything, so it is flattened to one short line and
@@ -155,6 +180,9 @@ public struct VentFeatureSummary: Equatable, Sendable {
             lines.append("Grille-like stripes inside the rectangle: \(strength.rawValue).")
         } else {
             lines.append("Grille-like stripes inside the rectangle: not known.")
+        }
+        if let label = detectorLabel {
+            lines.append("Vent detector: \(Self.shapeWords(label)).")
         }
         if imageLabels.isEmpty {
             lines.append("What the image looks like: no labels.")

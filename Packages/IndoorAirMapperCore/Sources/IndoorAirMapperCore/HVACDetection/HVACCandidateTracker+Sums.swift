@@ -138,6 +138,8 @@ extension HVACCandidateTracker {
         /// Task 59: how often each shape other than a rectangle was seen, in the order first seen.
         /// At most the six labels of the detector.
         var shapeCounts: [(shape: HVACCandidateShape, count: Int)]
+        /// Task 60: the best confidence of the detector's boxes; nil while it saw none.
+        var bestDetectorConfidence: Float?
 
         /// The shape seen most often, the first of those seen equally often; a rectangle when no
         /// sighting gave another shape.
@@ -150,7 +152,12 @@ extension HVACCandidateTracker {
         }
 
         mutating func countSourceAndShape(of observation: HVACWorldObservation) {
-            if observation.source == .detector { detectorSightings += 1 }
+            if observation.source == .detector {
+                detectorSightings += 1
+                if observation.visionConfidence.isFinite {
+                    bestDetectorConfidence = max(bestDetectorConfidence ?? observation.visionConfidence, observation.visionConfidence)
+                }
+            }
             guard observation.shape != .rectangle else { return }
             if let index = shapeCounts.firstIndex(where: { $0.shape == observation.shape }) {
                 shapeCounts[index].count += 1
@@ -259,6 +266,7 @@ extension HVACCandidateTracker {
             source = observation.source
             detectorSightings = 0
             shapeCounts = []
+            bestDetectorConfidence = nil
             countSourceAndShape(of: observation)
         }
 
@@ -346,6 +354,7 @@ extension HVACCandidateTracker {
             candidate.source = source
             candidate.seenByDetector = detectorSightings
             candidate.shape = shape
+            candidate.detectorConfidence = bestDetectorConfidence.map { Double($0) }
             return candidate
         }
 

@@ -63,6 +63,9 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     /// detection never saw.
     public var source: HVACCandidateSource?
     public var seenByDetector: Int?
+    /// Task 60: the detector's best confidence for the candidate, 0 to 1. Nil in older entries and
+    /// when the detector never saw it.
+    public var detectorConfidence: Double?
     /// Task 58: true for a candidate the user dismissed with the X on its outline during the scan.
     /// False when absent, so older files read as before.
     public var answeredDuringScan: Bool = false
@@ -90,7 +93,7 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case surfaceContext, heightAboveFloorMeters, widthMeters, heightMeters, grilleScore, observationCount
         case positionSpreadMeters, planeFitErrorMeters, colorfulness, hasFrame, visionLabels, featurePrint, ventLook, shape
-        case source, seenByDetector, answeredDuringScan
+        case source, seenByDetector, detectorConfidence, answeredDuringScan
     }
 
     public init(from decoder: Decoder) throws {
@@ -111,6 +114,7 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
         shape = try container.decodeIfPresent(HVACCandidateShape.self, forKey: .shape)
         source = try container.decodeIfPresent(HVACCandidateSource.self, forKey: .source)
         seenByDetector = try container.decodeIfPresent(Int.self, forKey: .seenByDetector)
+        detectorConfidence = try container.decodeIfPresent(Double.self, forKey: .detectorConfidence)
         answeredDuringScan = try container.decodeIfPresent(Bool.self, forKey: .answeredDuringScan) ?? false
     }
 

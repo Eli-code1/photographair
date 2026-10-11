@@ -80,7 +80,8 @@ enum ExportReadme {
                                   detector: square, round, slot, floor, wall, or fan), source,
                                   rectangle or detector, the search that saw it first,
                                   seenByDetector, how many sightings were boxes of the
-                                  detector, the labels Apple's image
+                                  detector, detectorConfidence, its best confidence, 0 to 1,
+                                  the labels Apple's image
                                   recognition gave its picture, and ventLook, how much the
                                   picture looked like an air vent to Apple's MobileCLIP model,
                                   from 0 to 1). answeredDuringScan is true for a candidate

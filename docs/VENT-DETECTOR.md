@@ -27,7 +27,7 @@ All numbers: spike-createml-report.md.
 
 ## Why it is off by default
 
-The detector has not been measured on real camera frames of the iPad. On the owner's real crops it fires on junk as often as on vents. Its boxes are only candidates: the look (MobileCLIP, docs/MOBILECLIP.md) and the rest of the scorer judge them as every candidate, and the detector adds no points of its own. Points for "seen by the detector" wait until it is measured on real frames.
+The detector has not been measured on real camera frames of the iPad. On the owner's real crops it fires on junk as often as on vents. Its boxes are only candidates: the look (MobileCLIP, docs/MOBILECLIP.md) and the rest of the scorer judge them as every candidate. Since task 60 the detector's best confidence for a candidate adds points of its own, by degree: none at 0.5, 20 at 0.9 or more, a straight line between (the controller's numbers from the spike, `HVACDetectorSettings`). It never takes points away: a candidate it never saw, such as a wall grille it misses, loses nothing.
 
 ## What the app does with it
 
@@ -40,7 +40,8 @@ When the switch is on:
 - The tracker joins a box with a rectangle of the same spot (task 36's rule). A candidate keeps the source of its first sighting, counts the detector's sightings (`seenByDetector`), and takes the label the detector gave most often as its shape.
 - The flight recorder gets one line when detection stops: `vent detector scan frames=... found=... dropped=... ingested=... ms mean=... max=... modelLoadMs=...; rectangles ...`.
 - The device self test `hvac`, with `-selfTestVentDetector` to switch the detector on for the run, prints one line per source: `hvac source=rectangle ...` and `hvac source=detector ... modelLoadMs=...`.
-- `hvac-candidates.json` and the exported answers carry `shape`, `source`, and `seenByDetector` (docs/EXPORT-FORMAT.md).
+- `hvac-candidates.json` and the exported answers carry `shape`, `source`, `seenByDetector`, and since task 60 `detectorConfidence`, the best confidence of its boxes (docs/EXPORT-FORMAT.md).
+- Task 60: the detector's label feeds the vent type suggestion of the built-in rules: square, round, and slot suggest a supply diffuser; floor and wall a supply register on the floor and a return on a wall or the ceiling (by the label when the surface is not known); fan an exhaust. Without a label the rules go by the rectangle's sides, as before.
 
 Nothing else changes: the candidate screens, the outlines during the scan, and the scoring are as before.
 

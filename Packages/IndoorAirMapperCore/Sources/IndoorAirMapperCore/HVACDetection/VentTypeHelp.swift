@@ -97,6 +97,9 @@ extension VentSuggestionText {
         case .furnitureHeightSurface: parts.append("on a surface at furniture height")
         case .unknown: break
         }
+        if let label = features.detectorLabel {
+            parts.append("seen by the vent detector as \(VentFeatureSummary.shapeWords(label))")
+        }
         if let width = features.widthMeters, let height = features.heightMeters,
            let aspect = VentTypeRules.aspectRatio(width: width, height: height) {
             if aspect <= VentTypeRuleConstants.squareAspectRange.upperBound {
