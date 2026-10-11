@@ -8,6 +8,7 @@ enum AppRoute: Hashable {
     case hvacCandidates(projectID: UUID, roomID: UUID)
     case export(projectID: UUID)
     case settings
+    case releaseNotes
 }
 
 /// Owns the navigation path so a screen can open another one after async work, for example

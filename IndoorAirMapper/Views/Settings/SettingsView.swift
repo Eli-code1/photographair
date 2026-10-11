@@ -93,6 +93,11 @@ struct SettingsView: View {
                     Label(AcknowledgementsText.title, systemImage: "doc.text")
                 }
                 .accessibilityIdentifier("settings.acknowledgementsLink")
+                // Task 69: what changed in each build.
+                NavigationLink(value: AppRoute.releaseNotes) {
+                    Label(ReleaseNotesText.title, systemImage: "list.bullet.rectangle")
+                }
+                .accessibilityIdentifier("settings.releaseNotesLink")
             }
         }
         .navigationTitle("Settings")
