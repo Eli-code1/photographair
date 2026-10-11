@@ -498,16 +498,20 @@ final class AnnotateModel {
 
     /// Choosing another tool during the size step abandons the vent that was being measured.
     private func leaveVentSizeStep() {
-        if mode == .findingOutline || mode == .reviewingOutline {
-            cancelOutline()
-            pendingHVAC = nil
-            mode = .idle
-            return
-        }
+        if abandonOutlineStep() { return }
         guard case .measuringVentSize = mode else { return }
         pendingHVAC = nil
         mode = .idle
         markerRevision += 1
+    }
+
+    /// The outline search or review is left with the vent it was for. False when neither runs.
+    private func abandonOutlineStep() -> Bool {
+        guard mode == .findingOutline || mode == .reviewingOutline else { return false }
+        cancelOutline()
+        pendingHVAC = nil
+        mode = .idle
+        return true
     }
 
     /// "Aim Again" in a form whose save was refused: close the form, keep what was typed, and
@@ -528,10 +532,7 @@ final class AnnotateModel {
     }
 
     func cancelMode() {
-        if mode == .findingOutline || mode == .reviewingOutline {
-            cancelOutline()
-            pendingHVAC = nil
-            mode = .idle
+        if abandonOutlineStep() {
             markerRevision += 1
             return
         }

@@ -21,6 +21,11 @@ final class ScanVentHighlights {
     @ObservationIgnored private var task: Task<Void, Never>?
     /// The size of the overlay, which covers RoomPlan's capture view exactly.
     @ObservationIgnored var viewportSize: CGSize = .zero
+    /// About 15 times a second: the outlines follow the camera without a redraw at every frame.
+    private static let refreshInterval: Duration = .milliseconds(66)
+    /// The near and far planes only shape the projection matrix; the field of view comes from it.
+    private static let projectionNearMeters: CGFloat = 0.01
+    private static let projectionFarMeters: CGFloat = 100
 
     init(sessionManager: ARSessionManager, pipeline: HVACDetectionPipeline, roomID: @escaping () -> UUID) {
         self.sessionManager = sessionManager
@@ -36,7 +41,7 @@ final class ScanVentHighlights {
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.refresh()
-                try? await Task.sleep(for: .milliseconds(66))
+                try? await Task.sleep(for: Self.refreshInterval)
             }
         }
     }
@@ -60,7 +65,7 @@ final class ScanVentHighlights {
               let frame = sessionManager.currentFrameWhileRunning,
               let orientation = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.interfaceOrientation }).first
         else { return }
-        let projection = frame.camera.projectionMatrix(for: orientation, viewportSize: viewportSize, zNear: 0.01, zFar: 100)
+        let projection = frame.camera.projectionMatrix(for: orientation, viewportSize: viewportSize, zNear: Self.projectionNearMeters, zFar: Self.projectionFarMeters)
         let yScale = projection.columns.1.y
         guard yScale.isFinite, yScale > 0 else { return }
         let camera = ViewCamera(
