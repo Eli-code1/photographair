@@ -48,6 +48,9 @@ struct AnalyzedRectangle: Sendable {
 
 struct HVACFrameAnalysisResult: Sendable {
     var rectangles: [AnalyzedRectangle]
+    /// Task 57: rectangles of the frame on a window, a door, or an opening of the room model,
+    /// dropped before the pictures and the tracker.
+    var droppedOnOpenings = 0
     var detectionMilliseconds: Double
     var thumbnailMilliseconds: Double
     /// Evidence for spec §45 that Vision did not run on the main thread.
@@ -63,20 +66,24 @@ enum HVACFrameAnalysis {
         pixelBuffer: CVPixelBuffer,
         detector: any HVACDetecting,
         keepsCrops: Bool,
-        orientation: HVACThumbnailOrientation
+        orientation: HVACThumbnailOrientation,
+        camera: CapturedCamera?,
+        rules: HVACCandidateRoomRules?
     ) async throws -> HVACFrameAnalysisResult {
         let ranOnMainThread = pthread_main_np() != 0
         let started = ContinuousClock.now
         // The captured image is in the sensor's native landscape orientation, and ARKit's
         // normalized image points are in that same orientation, so Vision gets it unrotated.
-        let candidates = try await detector.detect(pixelBuffer: pixelBuffer, orientation: .up)
+        let found = try await detector.detect(pixelBuffer: pixelBuffer, orientation: .up)
         let elapsed = ContinuousClock.now - started
         let milliseconds = Self.milliseconds(elapsed)
-        let rectangles = sampleLuminance(of: pixelBuffer, for: candidates, keepsCrops: keepsCrops)
+        let gated = HVACRectangleGate.droppingOpenings(found, camera: camera, rules: rules)
+        let rectangles = sampleLuminance(of: pixelBuffer, for: gated.kept, keepsCrops: keepsCrops)
         let thumbnailStart = ContinuousClock.now
         let withThumbnails = addThumbnails(to: rectangles, from: pixelBuffer, orientation: orientation)
         return HVACFrameAnalysisResult(
             rectangles: withThumbnails,
+            droppedOnOpenings: gated.droppedOnOpenings,
             detectionMilliseconds: milliseconds,
             thumbnailMilliseconds: Self.milliseconds(ContinuousClock.now - thumbnailStart),
             ranOnMainThread: ranOnMainThread

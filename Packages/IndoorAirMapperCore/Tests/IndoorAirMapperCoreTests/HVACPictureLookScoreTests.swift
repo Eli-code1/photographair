@@ -37,13 +37,14 @@ final class HVACPictureLookScoreTests: XCTestCase {
         XCTAssertEqual(look, 0.5, accuracy: 1e-9)
     }
 
-    /// Softmax at 100 over cosines, the vent prompts summed, worked out by hand for a mixed case.
-    func testTheLookIsTheSoftmaxAtOneHundredOfTheCosinesWithTheVentPromptsSummed() throws {
+    /// Task 57: softmax at 50 over cosines, the vent prompts summed, worked out by hand for a mixed case.
+    func testTheLookIsTheSoftmaxAtFiftyOfTheCosinesWithTheVentPromptsSummed() throws {
+        XCTAssertEqual(HVACPictureLookScoreConstants.temperature, 50)
         // Cosines with the four prompts: 0.6, 0.0, 0.8, 0.0.
         let look = try XCTUnwrap(HVACPictureLookScore.ventLook(embedding: [3, 0, 4, 0], prompts: prompts))
-        let vent = exp(60.0) + exp(0.0), all = vent + exp(80.0) + exp(0.0)
+        let vent = exp(30.0) + exp(0.0), all = vent + exp(40.0) + exp(0.0)
         XCTAssertEqual(look, vent / all, accuracy: 1e-12)
-        XCTAssertLessThan(look, 1e-8)
+        XCTAssertLessThan(look, 1e-4)
         // Only the direction counts: a picture's numbers need not have length 1.
         XCTAssertEqual(HVACPictureLookScore.ventLook(embedding: [30, 0, 40, 0], prompts: prompts) ?? -1, look, accuracy: 1e-12)
     }
@@ -77,7 +78,8 @@ final class HVACPictureLookScoreTests: XCTestCase {
 
     /// The file the app ships was made from the prompt list of Scripts/MobileCLIPPrompts, in its
     /// order, and every vector has 512 numbers of length 1. Adding a prompt without rerunning the
-    /// Mac program fails here.
+    /// Mac program fails here. Task 57: four look-alikes with slots or louvers are among the
+    /// others, and the revision names the prompt list, so the looks of before are made again.
     func testTheShippedPromptVectorsAreThoseOfThePromptList() throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -88,24 +90,38 @@ final class HVACPictureLookScoreTests: XCTestCase {
         XCTAssertEqual(shipped.prompts.filter { $0.promptClass == .vent }.map(\.text), list.vent)
         XCTAssertEqual(shipped.prompts.filter { $0.promptClass == .notAVent }.map(\.text), list.notAVent)
         XCTAssertEqual(list.vent.count, 11)
-        XCTAssertEqual(list.notAVent.count, 19)
+        XCTAssertEqual(list.notAVent.count, 23)
+        XCTAssertEqual(Array(list.notAVent.suffix(4)), [
+            "a photo of a fluorescent troffer light with louvers in a ceiling", "a photo of a linear ceiling light",
+            "a photo of a ceiling speaker", "a photo of a paper towel dispenser",
+        ])
+        XCTAssertTrue(shipped.revision.hasPrefix("text-8e8d5454f104-prompts-"), shipped.revision)
+        XCTAssertNotEqual(shipped.revision, "text-8e8d5454f104", "the revision of the 30 prompts at 100")
         for prompt in shipped.prompts {
             XCTAssertEqual(prompt.vector.count, 512, prompt.text)
             XCTAssertEqual(prompt.vector.reduce(0) { $0 + Double($1) * Double($1) }, 1, accuracy: 1e-4, prompt.text)
         }
     }
 
-    // MARK: - Points by degree (the numbers of the measurement, spike-mobileclip-report.md)
+    // MARK: - Points by degree (task 57, measured at 50 on the owner's 77 crops and the synthetic set)
 
     func testPointsByDegreeForAndAgainst() {
-        // One mapping with 0.30 as its zero: against below it, for above it, never both.
+        // One mapping with 0.55 as its zero: against below it, for above it, never both.
         XCTAssertEqual(HVACPictureLookScore.points(0.0), -25)
-        XCTAssertEqual(HVACPictureLookScore.points(0.05), -25)
-        XCTAssertEqual(HVACPictureLookScore.points(0.2), -10)
-        XCTAssertEqual(HVACPictureLookScore.points(0.3), 0)
-        XCTAssertEqual(HVACPictureLookScore.points(0.5), 13, "12.5, rounded as the scorer rounds")
-        XCTAssertEqual(HVACPictureLookScore.points(0.7), 25)
+        XCTAssertEqual(HVACPictureLookScore.points(0.19), -25)
+        XCTAssertEqual(HVACPictureLookScore.points(0.28), -19, "18.75 against")
+        XCTAssertEqual(HVACPictureLookScore.points(0.55), 0)
+        XCTAssertEqual(HVACPictureLookScore.points(0.65), 7, "6.58 for")
+        XCTAssertEqual(HVACPictureLookScore.points(0.835), 19, "18.75, rounded as the scorer rounds")
+        XCTAssertEqual(HVACPictureLookScore.points(0.93), 25)
         XCTAssertEqual(HVACPictureLookScore.points(1.0), 25)
+    }
+
+    func testTheThresholdsAreThoseOfTheMeasureAtFifty() {
+        XCTAssertEqual(HVACPictureLookScoreConstants.lookForNoPoints, 0.55)
+        XCTAssertEqual(HVACPictureLookScoreConstants.lookForAllPointsFor, 0.93)
+        XCTAssertEqual(HVACPictureLookScoreConstants.lookForAllPointsAgainst, 0.19)
+        XCTAssertEqual(HVACPictureLookScoreConstants.points, 25)
     }
 
     func testNoPointsWithoutALook() {

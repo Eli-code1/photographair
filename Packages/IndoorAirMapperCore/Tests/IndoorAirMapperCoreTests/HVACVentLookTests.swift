@@ -21,8 +21,8 @@ final class HVACVentLookTests: XCTestCase {
     func testTheLookGivesPointsForAndAgainstByDegree() {
         let scorer = HVACCandidateScorer()
         XCTAssertEqual(scorer.score(onWall(look: 0.96), context: room).components["looksLikeAVent"], 25)
-        XCTAssertEqual(scorer.score(onWall(look: 0.5), context: room).components["looksLikeAVent"], 13)
-        XCTAssertNil(scorer.score(onWall(look: 0.3), context: room).components["looksLikeAVent"], "0.30 is the zero")
+        XCTAssertEqual(scorer.score(onWall(look: 0.835), context: room).components["looksLikeAVent"], 19)
+        XCTAssertNil(scorer.score(onWall(look: 0.55), context: room).components["looksLikeAVent"], "0.55 is the zero")
         XCTAssertEqual(scorer.score(onWall(look: 0.02), context: room).components["looksLikeAVent"], -25)
         XCTAssertNil(scorer.score(onWall(look: nil), context: room).components["looksLikeAVent"], "no look, the ranking of before")
         let before = scorer.score(onWall(look: nil), context: room).total
@@ -171,10 +171,10 @@ final class HVACVentLookTests: XCTestCase {
             return HVACCandidateText.look(of: candidate, score: HVACCandidateScorer().score(candidate, context: room))
         }
         XCTAssertEqual(lines(0.96), ["Looks like an air vent."])
-        XCTAssertEqual(lines(0.5), ["Looks like an air vent."])
-        XCTAssertEqual(lines(0.45), [], "9 points say nothing")
-        XCTAssertEqual(lines(0.3), [], "a few points either way say nothing")
-        XCTAssertEqual(lines(0.15), ["Does not look like an air vent."])
+        XCTAssertEqual(lines(0.8), ["Looks like an air vent."])
+        XCTAssertEqual(lines(0.7), [], "10 points say nothing")
+        XCTAssertEqual(lines(0.55), [], "a few points either way say nothing")
+        XCTAssertEqual(lines(0.3), ["Does not look like an air vent."])
         XCTAssertEqual(lines(0.0), ["Does not look like an air vent."])
         XCTAssertEqual(lines(nil), [])
     }

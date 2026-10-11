@@ -10,6 +10,12 @@ public enum HVACCandidateStatus: String, Codable, Sendable {
     case seenNotShown
 }
 
+/// Task 57: which finder saw a candidate. Only the rectangle search exists today; `round` is for
+/// a finder of round diffusers to come (Vision's contours could not outline one, task-57-report.md).
+public enum HVACCandidateShape: String, Codable, Sendable, CaseIterable {
+    case rectangle, round
+}
+
 /// A possible HVAC feature built from several camera observations. All values are running means in world space.
 public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
@@ -51,11 +57,20 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// The revision of the prompt vectors that made `ventLook` (`HVACLookPrompts.revision`). Nil in
     /// files written before it was kept.
     public var ventLookRevision: String?
+    /// Task 57: which finder saw it, rectangle or round (`HVACCandidateShape`). The file says
+    /// `shape` for a round one; without it, as in files written before, it is a rectangle, the
+    /// only finder there is. Kept so, a rectangle read from any file equals one made here.
+    public var shape: HVACCandidateShape {
+        get { storedShape ?? .rectangle }
+        set { storedShape = newValue == .rectangle ? nil : newValue }
+    }
+    private var storedShape: HVACCandidateShape?
 
     private enum CodingKeys: String, CodingKey {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
         case ventLook, ventLookRevision
+        case storedShape = "shape"
     }
 
     public init(

@@ -26,7 +26,11 @@ enum RectangleDetectionSettings {
     }()
     static let maximumAspectRatio: Float = 1.0
     static let minimumSize: Float = 0.05
-    static let maximumObservations = 8
+    /// Task 57: 24, was 8. On the owner's synthetic pictures the 8 went to windows, door frames,
+    /// and cabinet doors first, and only 24 of 63 vents were found (spike-mobileclip-dataset-report.md).
+    /// Rectangles on the room model's windows and doors are now dropped before they take a picture
+    /// slot or a tracker slot (`HVACRectangleGate`). The cost per frame is measured by the self test `hvac`.
+    static let maximumObservations = 24
     static let minimumConfidence: Float = 0.6
     static let quadratureToleranceDegrees: Float = 20
 }

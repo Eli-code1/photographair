@@ -61,6 +61,11 @@ extension DeviceSelfTest {
         }
         emit("hvac shapes minimumAspectRatio=\(RectangleDetectionSettings.minimumAspectRatio) "
             + "rectanglesPerAnalyzedFrame=\(Self.format(stats.framesAnalyzed > 0 ? Double(stats.rectanglesDetected) / Double(stats.framesAnalyzed) : nil))")
+        // Task 57: up to 24 rectangles per frame; those on the room model's windows and doors, and
+        // window or door frames by their size, are dropped before the tracker.
+        emit("hvac rectangles maximumObservations=\(RectangleDetectionSettings.maximumObservations) found=\(stats.rectanglesDetected) "
+            + "droppedOnOpenings=\(stats.rectanglesDroppedOnOpenings) droppedBySize=\(stats.rectanglesDroppedBySize) "
+            + "ms mean=\(Self.format(stats.detectionMilliseconds.mean)) max=\(Self.format(stats.detectionMilliseconds.maximum))")
         emit("hvac detectionOffMainThread=\(stats.detectionsOnMainThread == 0) "
             + "detectionMs mean=\(Self.format(stats.detectionMilliseconds.mean)) max=\(Self.format(stats.detectionMilliseconds.maximum)) "
             + "raycastMsPerFrame mean=\(Self.format(stats.raycastMilliseconds.mean)) max=\(Self.format(stats.raycastMilliseconds.maximum)) "

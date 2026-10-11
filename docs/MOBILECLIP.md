@@ -6,18 +6,20 @@ Task 52. Indoor Air Mapper (published as PhotographAir) is a university research
 
 The vent detection keeps one small picture per candidate (task 18). Once per picture, off the main thread, the app gives the center square of that picture, at 256 by 256, to the image model. The model returns 512 numbers.
 
-The app compares those numbers with the numbers of 30 short texts, the prompts:
+The app compares those numbers with the numbers of 34 short texts, the prompts:
 
 - 11 prompts describe vents, for example "a photo of a floor register".
-- 19 prompts describe other things, for example "a photo of a framed picture on a wall".
+- 23 prompts describe other things, for example "a photo of a framed picture on a wall". Four of them (task 57) are look-alikes with slots or louvers: a troffer light, a linear ceiling light, a ceiling speaker, a paper towel dispenser.
 
-The comparison works as CLIP does: the cosine with every prompt, a softmax at a temperature of 100, and the shares of the vent prompts summed. The result is the look, a number from 0 to 1 (`HVACPictureLookScore` in the package).
+The comparison works as CLIP does: the cosine with every prompt, a softmax at a temperature of 50 (task 57; CLIP's own is 100), and the shares of the vent prompts summed. The result is the look, a number from 0 to 1 (`HVACPictureLookScore` in the package).
 
 The look adds points to the candidate's score, `looksLikeAVent` in the score's components:
 
-- No points at a look of 0.30.
-- Above it, points for rise evenly to 25 at 0.70 and above.
-- Below it, points against rise evenly to 25 at 0.05 and below.
+- No points at a look of 0.55.
+- Above it, points for rise evenly to 25 at 0.93 and above.
+- Below it, points against rise evenly to 25 at 0.19 and below.
+
+Task 57 set these numbers at the temperature of 50, on the owner's 77 candidate pictures and on the synthetic set of 35 pictures: the zero where vents and junk separate best, all points against at the junk median, all points for at the vent median (task-57-report.md).
 
 Nothing else is removed by the look. The rest still counts as before: the location, the size, the grille, the labels and colors of tasks 40 and 41, and the likeness to the user's answers.
 
@@ -34,7 +36,7 @@ The device self test `hvac` prints the milliseconds per picture and the load tim
 ## What ships in the app
 
 - `IndoorAirMapper/Resources/mobileclip_s2_image.mlpackage`: Apple's MobileCLIP-S2 image model, unchanged, 71.7 MB. Xcode compiles it into the app.
-- `IndoorAirMapper/Resources/MobileCLIPPrompts.json`: the prompt texts, their class (`vent` or `notAVent`), and their 512 numbers each, of length 1. It also gives the model name and the revision of the text model they came from.
+- `IndoorAirMapper/Resources/MobileCLIPPrompts.json`: the prompt texts, their class (`vent` or `notAVent`), and their 512 numbers each, of length 1. It also gives the model name and the revision: the text model they came from and the prompt list (`text-<12 hex digits of the weights>-prompts-<8 hex digits of the list>`). A new list is a new revision, so the stored looks are made again.
 - `IndoorAirMapper/Resources/MobileCLIP-LICENSE_MODELS.txt` and `MobileCLIP-LICENSE.txt`: the two license texts that Settings shows.
 
 ## What does not ship
@@ -77,4 +79,4 @@ Needed after any change to `Scripts/MobileCLIPPrompts/prompts.json`. A package t
 
    The third argument is the folder with `clip-vocab.json` and `clip-merges.txt`. The program takes a few seconds.
 
-4. Run the package tests, and measure again before shipping. The points of the look were set on 77 pictures of two buildings (spike of 2026-10-10). A new prompt can move real vents, as "a photo of a smoke detector" did with one ceiling vent there.
+4. Run the package tests, and measure again before shipping. The points of the look were set on 77 pictures of two buildings and the synthetic set (task 57). A change of the temperature alone does not change the revision: change the prompt list or the revision with it, or the stored looks stay those of the old temperature. A new prompt can move real vents, as "a photo of a smoke detector" did with one ceiling vent there.

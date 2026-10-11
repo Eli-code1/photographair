@@ -11,6 +11,10 @@ struct HVACPipelineStats: Equatable {
     /// Analyzed frames whose results were dropped because positions could no longer be determined when they came back.
     var resultsDroppedAfterDetection = 0
     var rectanglesDetected = 0
+    /// Task 57: dropped before the pictures and the tracker, on a window, a door, or an opening of
+    /// the room model, and as a window or door frame by their size.
+    var rectanglesDroppedOnOpenings = 0
+    var rectanglesDroppedBySize = 0
     var rectanglesWithFourCornerHits = 0
     var observationsIngested = 0
     /// Detections that ran on the main thread. Must stay 0 (spec §45).

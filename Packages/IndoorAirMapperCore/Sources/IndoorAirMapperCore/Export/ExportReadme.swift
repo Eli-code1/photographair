@@ -75,10 +75,11 @@ enum ExportReadme {
                                   candidate confirmed or rejected, and each vent added by hand, with
                                   the date, the room, the type given, and what the app knew about the
                                   thing (surface, height above the floor, size, grille pattern,
-                                  number of sightings, position spread, plane fit, the labels
-                                  Apple's image recognition gave its picture, and ventLook, how
-                                  much the picture looked like an air vent to Apple's MobileCLIP
-                                  model, from 0 to 1). For a vent added
+                                  number of sightings, position spread, plane fit, the shape,
+                                  round or rectangle, the app saw it as, the labels Apple's image
+                                  recognition gave its picture, and ventLook, how much the
+                                  picture looked like an air vent to Apple's MobileCLIP model,
+                                  from 0 to 1). For a vent added
                                   by hand it says why the app had not offered it, or that the app
                                   never saw it. The app learns from these answers on the iPad only.
                                   countsFrom is the date from which it does ("Forget what was
