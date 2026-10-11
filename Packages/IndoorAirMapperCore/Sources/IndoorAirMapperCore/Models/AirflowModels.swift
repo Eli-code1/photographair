@@ -236,8 +236,10 @@ extension AirflowEstimate {
 
 /// Root of airflow.json
 public struct AirflowDocument: Codable, Equatable, Sendable, SchemaVersionedDocument {
-    /// Task 50: airflow.json is at version 2, the fan picture. Version 1 files are read as they are.
-    public static let currentSchemaVersion = 2
+    /// Task 50: airflow.json version 2, the fan picture. Task 68: version 3, where only walls hide a place
+    /// (`lessSurePoints`, `roomNotEstimated`), a floor register at the foot of a wall bends into the room, and
+    /// the short-way note counts the height. Older files are read as they are and worked out again on open.
+    public static let currentSchemaVersion = 3
 
     public var schemaVersion: Int
     public var roomID: UUID
