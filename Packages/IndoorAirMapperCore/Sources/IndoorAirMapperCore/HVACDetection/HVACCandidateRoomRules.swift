@@ -145,6 +145,8 @@ public struct HVACCandidateRoomRules: Sendable {
               simd_normalize(normal).y >= HVACDetectionConstants.floorRegisterMinimumUpwardNormal,
               center.y - floorY <= HVACDetectionConstants.floorRegisterHeightMeters else { return false }
         return walls.contains { Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.floorRegisterWallDistanceMeters }
+    }
+
     /// Task 67: on a wall (the normal within `behindFurnitureMaximumDegreesFromLevel` of level) and
     /// with its center within `behindFurnitureWallDistanceMeters` of a wall of the room model.
     private func isOnAWallBehindFurniture(_ center: SIMD3<Float>, normal: SIMD3<Float>) -> Bool {
