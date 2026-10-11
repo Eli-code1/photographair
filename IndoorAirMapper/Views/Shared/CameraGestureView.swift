@@ -199,7 +199,7 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
 
     /// The pinch and the pan are counted from the first of the two-finger recognizers to begin.
     private func startTwoFingerGestureIfFirst(_ recognizer: UIGestureRecognizer) {
-        let others = [twoFingerRecognizer, pinchRecognizer, turnRecognizer].filter { $0 !== recognizer }
+        let others = ([twoFingerRecognizer, pinchRecognizer, turnRecognizer] as [UIGestureRecognizer]).filter { $0 !== recognizer }
         guard !others.contains(where: { $0.state == .began || $0.state == .changed }) else { return }
         pinchScaleSinceStart = 1
         panSinceStart = .zero
