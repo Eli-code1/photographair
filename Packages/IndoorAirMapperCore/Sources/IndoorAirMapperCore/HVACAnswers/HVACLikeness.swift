@@ -91,9 +91,16 @@ extension HVACAnswerLog {
     /// The answers themselves always stay. This bounds the size of the file.
     public mutating func append(_ entry: HVACAnswerEntry) {
         entries.append(entry)
+        // Task 55 (review B, minor 8): only the entries the likeness reads use a place. A rejection
+        // taken back, or an answer before "forget", is no reference.
+        let references = Set(effectiveEntries.map(\.id))
         var keptFor = 0
         var keptAgainst = 0
         for index in entries.indices.reversed() where entries[index].facts.featurePrint != nil {
+            guard references.contains(entries[index].id) else {
+                entries[index].facts.featurePrint = nil
+                continue
+            }
             let keeps: Bool
             switch entries[index].outcome {
             case .confirmed:
