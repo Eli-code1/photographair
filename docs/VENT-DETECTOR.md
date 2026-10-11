@@ -62,6 +62,7 @@ Task 60, the outlines during the scan follow the detector:
 
 - A candidate is likely (the dashed outline of task 58) also when the detector saw it 2 or more times with a best confidence of 0.6 or more, whatever its sightings, as long as its score is medium or higher. Such a candidate is outlined while it is still being seen, before it is stable; the list after the scan offers the stable candidates, as before. The sure rule (the solid outline) is unchanged: the look still decides it.
 - The folded Why of a candidate says "Seen by the vent detector" when the detector's points are among its three strongest reasons.
+- Task 67 (review C: the owner's drum pedals were a floor register to the detector 26 times at 0.98, with a look of 0.16): when a candidate's picture has a look (MobileCLIP), a likely outline needs a look of 0.5 or more, the detector's 2-sightings rule too, and the detector's points do not count under a look of 0.3. Without a look all is as before.
 - The self test `scanOverlay` prints `scanOverlay overlay=on outlinedBySource detector=.. rectanglesOnly=..` per run; `hvac` prints `hvac detectorPoints candidates=.. seenByDetector=.. given=.. total=.. max=..`.
 
 ## Scan pictures for the dataset

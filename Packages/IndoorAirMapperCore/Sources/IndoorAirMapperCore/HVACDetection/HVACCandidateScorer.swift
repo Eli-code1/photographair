@@ -66,8 +66,9 @@ public struct HVACCandidateScorer: Sendable {
         }
 
         // Task 60: the trained detector's best confidence, by degree, only for. A candidate it never
-        // saw (the detector off, or a wall grille it misses) loses nothing.
-        let detector = Self.detectorPoints(candidate.detectorConfidence)
+        // saw (the detector off, or a wall grille it misses) loses nothing. Task 67: nothing when
+        // the look is against it (under `HVACDetectorSettings.minimumLookForPoints`).
+        let detector = Self.detectorPoints(candidate.detectorConfidence, look: candidate.ventLook)
         if detector > 0 {
             components["ventDetector"] = detector
         }
@@ -120,8 +121,10 @@ public struct HVACCandidateScorer: Sendable {
 
     /// Task 60: nothing at `HVACDetectorSettings.confidenceForNoPoints`, all points at
     /// `confidenceForAllPoints`, straight in between; nothing without a confidence.
-    static func detectorPoints(_ confidence: Double?) -> Int {
+    /// Task 67: nothing when a look exists and is under `minimumLookForPoints`.
+    static func detectorPoints(_ confidence: Double?, look: Double? = nil) -> Int {
         guard let confidence else { return 0 }
+        if let look, look.isFinite, look < HVACDetectorSettings.minimumLookForPoints { return 0 }
         return HVACPointsByDegree.points(
             confidence, none: HVACDetectorSettings.confidenceForNoPoints,
             all: HVACDetectorSettings.confidenceForAllPoints, points: HVACDetectorSettings.detectorPoints

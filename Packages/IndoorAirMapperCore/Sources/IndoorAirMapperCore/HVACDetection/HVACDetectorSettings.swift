@@ -23,6 +23,11 @@ public enum HVACDetectorSettings {
     public static let confidenceForNoPoints = 0.5
     public static let confidenceForAllPoints = 0.9
     public static let detectorPoints = 20
+    /// Task 67: the detector's points do not count when the candidate's look is under this. The
+    /// controller's number (2026-10-11) from review C: the drum pedals were a floor register to the
+    /// detector 26 times at 0.98 with a look of 0.16; every confirmed vent there had 0.85 or more.
+    /// Without a look the points count as before.
+    public static let minimumLookForPoints = 0.3
 
     /// The model's six labels, in the order the brief names them. The model's own order is
     /// alphabetical; only the words count.

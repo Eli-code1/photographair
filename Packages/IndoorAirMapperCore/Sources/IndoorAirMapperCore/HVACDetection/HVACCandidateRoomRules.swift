@@ -40,10 +40,13 @@ public enum HVACRoomSurfaceID: Hashable, Sendable {
 public struct HVACCandidatePlace: Equatable, Sendable {
     public var surface: HVACRoomSurfaceID
     public var normal: CodableVector3
+    /// Task 67: kept on its wall although a furniture box reaches it (a wall vent behind a sofa).
+    public var isBehindFurniture: Bool
 
-    public init(surface: HVACRoomSurfaceID, normal: CodableVector3) {
+    public init(surface: HVACRoomSurfaceID, normal: CodableVector3, isBehindFurniture: Bool = false) {
         self.surface = surface
         self.normal = normal
+        self.isBehindFurniture = isBehindFurniture
     }
 }
 
@@ -61,6 +64,10 @@ public enum HVACCandidateRoomVerdict: Equatable, Sendable {
 ///    Stairs are not furniture: a vent can be in the wall beside them.
 /// 3a. Task 65: normal pointing up, within `floorRegisterHeightMeters` of the floor and
 ///    `floorRegisterWallDistanceMeters` of a wall: a floor register at the wall's foot, on the floor.
+///    Task 67: not a candidate on a wall (its normal within `behindFurnitureMaximumDegreesFromLevel`
+///    of level) whose center is within `behindFurnitureWallDistanceMeters` of a wall: a wall vent
+///    behind a sofa whose box reaches the wall. It goes on to the rules below, marked
+///    `isBehindFurniture`.
 /// 3. Within `floorNormalUntrustedHeightMeters` of the floor: on the floor, whatever the measured
 ///    normal says, or on the foot of a wall when it is at a wall and faces into the room from it.
 ///    It takes the normal of that surface.
@@ -101,7 +108,10 @@ public struct HVACCandidateRoomRules: Sendable {
         if openings.contains(where: { Self.liesOn($0, center) }) {
             return .setAside(.onWindowOrDoor)
         }
-        if furniture.contains(where: { Self.distance(from: center, toBox: $0) <= HVACDetectionConstants.furnitureMarginMeters }) {
+        let isInFurniture = furniture.contains { Self.distance(from: center, toBox: $0) <= HVACDetectionConstants.furnitureMarginMeters }
+        // Task 67: a wall vent behind a sofa stays, although the sofa's box reaches the wall.
+        let isBehindFurniture = isInFurniture && isOnAWallBehindFurniture(center, normal: normal)
+        if isInFurniture, !isBehindFurniture {
             return .setAside(.onFurniture)
         }
 
@@ -112,17 +122,17 @@ public struct HVACCandidateRoomRules: Sendable {
         let facingWall = nearestWall(to: center, facing: normal)
         if center.y - floorY <= HVACDetectionConstants.floorNormalUntrustedHeightMeters {
             if let facingWall {
-                return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: CodableVector3(facingWall.normal)))
+                return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: CodableVector3(facingWall.normal), isBehindFurniture: isBehindFurniture))
             }
-            return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0)))
+            return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0), isBehindFurniture: isBehindFurniture))
         }
 
         let isAtCeiling = abs(ceilingY - center.y) <= HVACDetectionConstants.roomSurfaceDistanceMeters
         if isAtCeiling, simd_length(normal) > .ulpOfOne, -simd_normalize(normal).y >= Self.facingCosine {
-            return .kept(HVACCandidatePlace(surface: .ceiling, normal: candidate.normal))
+            return .kept(HVACCandidatePlace(surface: .ceiling, normal: candidate.normal, isBehindFurniture: isBehindFurniture))
         }
         if let facingWall {
-            return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: candidate.normal))
+            return .kept(HVACCandidatePlace(surface: .wall(facingWall.wall.id), normal: candidate.normal, isBehindFurniture: isBehindFurniture))
         }
         let isAtAWall = walls.contains { Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.roomSurfaceDistanceMeters }
         return .setAside(isAtAWall || isAtCeiling ? .facesAwayFromItsSurface : .notOnARoomSurface)
@@ -135,6 +145,13 @@ public struct HVACCandidateRoomRules: Sendable {
               simd_normalize(normal).y >= HVACDetectionConstants.floorRegisterMinimumUpwardNormal,
               center.y - floorY <= HVACDetectionConstants.floorRegisterHeightMeters else { return false }
         return walls.contains { Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.floorRegisterWallDistanceMeters }
+    /// Task 67: on a wall (the normal within `behindFurnitureMaximumDegreesFromLevel` of level) and
+    /// with its center within `behindFurnitureWallDistanceMeters` of a wall of the room model.
+    private func isOnAWallBehindFurniture(_ center: SIMD3<Float>, normal: SIMD3<Float>) -> Bool {
+        guard simd_length(normal) > .ulpOfOne else { return false }
+        let limit = sin(HVACDetectionConstants.behindFurnitureMaximumDegreesFromLevel * .pi / 180)
+        guard abs(simd_normalize(normal).y) <= limit else { return false }
+        return walls.contains { Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.behindFurnitureWallDistanceMeters }
     }
 
     /// Task 57: whether the room model, seen along this ray, shows a window, a door, or an opening
