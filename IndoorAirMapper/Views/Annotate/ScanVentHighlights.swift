@@ -4,8 +4,8 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// The owner's idea during the scan (task 37): the candidates the detection finds while RoomPlan
-/// captures are drawn over RoomPlan's capture view, from the camera pose of the newest frame. A
+/// The owner's idea during the scan (task 37): the candidates the detection is sure of (task 56)
+/// while RoomPlan captures are drawn over RoomPlan's capture view, from the camera pose of the newest frame. A
 /// tap marks one; the scan goes on. After the scan the completion screen offers the marked ones.
 ///
 /// Nothing is stored here. A marked candidate becomes a vent only in the confirm sheet after the
@@ -21,6 +21,10 @@ final class ScanVentHighlights {
     @ObservationIgnored private var task: Task<Void, Never>?
     /// The size of the overlay, which covers RoomPlan's capture view exactly.
     @ObservationIgnored var viewportSize: CGSize = .zero
+    #if DEBUG
+    /// The candidates outlined now, for the `scanOverlay` self test (task 56).
+    @ObservationIgnored private(set) var outlinedCandidates: [HVACCandidate] = []
+    #endif
 
     init(sessionManager: ARSessionManager, pipeline: HVACDetectionPipeline, roomID: @escaping () -> UUID) {
         self.sessionManager = sessionManager
@@ -63,10 +67,15 @@ final class ScanVentHighlights {
             verticalFOVRadians: 2 * atan(1 / yScale),
             viewportSize: SIMD2(Float(viewportSize.width), Float(viewportSize.height))
         )
-        // Only the candidates task 36 offers.
-        let candidates = pipeline.shownCandidates(for: roomID())
-        let next = VentHighlightPlanner.highlights(candidates: candidates, camera: camera, marked: markedIDs)
-        if next != highlights { highlights = next }
+        // Task 56: of the candidates task 36 offers, only those the app is sure of.
+        let scan = pipeline.scanCandidates(for: roomID())
+        let next = VentHighlightPlanner.sureHighlights(candidates: scan.candidates, context: scan.context, camera: camera, marked: markedIDs)
+        if next != highlights {
+            highlights = next
+            #if DEBUG
+            outlinedCandidates = scan.candidates.filter { candidate in next.contains { $0.candidateID == candidate.id } }
+            #endif
+        }
     }
 }
 
@@ -76,7 +85,7 @@ struct ScanVentHighlightLayer: View {
 
     var body: some View {
         GeometryReader { geometry in
-            VentHighlightOverlay(highlights: highlights.highlights) { highlights.tap($0) }
+            VentHighlightOverlay(highlights: highlights.highlights, style: .scan) { highlights.tap($0) }
                 .onAppear {
                     highlights.viewportSize = geometry.size
                     highlights.start()
