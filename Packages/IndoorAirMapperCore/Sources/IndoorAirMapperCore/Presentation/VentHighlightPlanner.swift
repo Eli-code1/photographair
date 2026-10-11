@@ -32,6 +32,20 @@ public enum VentHighlightPlanner {
         return Array(shown.sorted { simd_distance($0.center, middle) < simd_distance($1.center, middle) }.prefix(maximumShown))
     }
 
+    /// Task 56, during the scan: only the candidates the app is sure of (`HVACSureCandidateRule`).
+    /// A marked one stays drawn when it stops being sure, so its mark can still be taken back.
+    public static func sureHighlights(
+        candidates: [HVACCandidate],
+        context: RoomSpatialContext,
+        scorer: HVACCandidateScorer = HVACCandidateScorer(),
+        camera: ViewCamera,
+        marked: [UUID]
+    ) -> [VentHighlight] {
+        let sure = Set(HVACSureCandidateRule.sure(candidates, context: context, scorer: scorer).map(\.id))
+        let drawn = candidates.filter { sure.contains($0.id) || marked.contains($0.id) }
+        return highlights(candidates: drawn, camera: camera, marked: marked)
+    }
+
     /// The outline under a tap, the nearest one when outlines overlap.
     public static func highlight(at point: SIMD2<Float>, in highlights: [VentHighlight]) -> VentHighlight? {
         highlights

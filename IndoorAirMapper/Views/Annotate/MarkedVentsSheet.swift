@@ -39,8 +39,8 @@ struct MarkedVentsSheet: View {
                                 Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 8))
                             }
                             VStack(alignment: .leading) {
-                                Text(row.contextText)
-                                Text(row.sizeText).foregroundStyle(.secondary)
+                                Text(row.placeAndSizeText)
+                                Text(row.confidenceText).foregroundStyle(.secondary)
                             }
                         }
                     }

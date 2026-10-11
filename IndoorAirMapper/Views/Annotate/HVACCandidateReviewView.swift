@@ -241,32 +241,15 @@ private struct HVACCandidateRowView: View {
                     .accessibilityIdentifier("hvacReview.number.\(row.number)")
             }
             VStack(alignment: .leading, spacing: 6) {
-                // Task 35: two short lines, where it is and how big it is. Each part stays its own
-                // text, so VoiceOver reads them as before.
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(row.contextText).font(.headline)
-                    if let height = row.heightText {
-                        Text(height)
-                    }
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(row.sizeText)
-                    Text(row.confidenceText).foregroundStyle(.secondary)
-                }
-                .font(.callout)
-                if let note = row.note {
-                    // For information: no warning sign and no color (task 39).
-                    Label(note, systemImage: row.rejectedBefore != nil ? "hand.thumbsdown" : "info.circle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("hvacReview.note.\(row.number)")
-                }
-                // Task 33: why the answers so far make this more or less likely, in words.
-                ForEach(row.reasons, id: \.self) { reason in
-                    Label(reason, systemImage: "person.fill.checkmark")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                // Task 56: two lines and nothing more. Where and how big, and one word of
+                // confidence (or "Rejected before"). Why is one tap away, in Show in Room.
+                Text(row.placeAndSizeText)
+                    .font(.headline)
+                    .accessibilityIdentifier("hvacReview.place.\(row.number)")
+                Text(row.secondLineText)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(row.rejectedBefore != nil ? "hvacReview.note.\(row.number)" : "hvacReview.confidence.\(row.number)")
                 if row.rejectedBefore != nil {
                     HStack {
                         Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {

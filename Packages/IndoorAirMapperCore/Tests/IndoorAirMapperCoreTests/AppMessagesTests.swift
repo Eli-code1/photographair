@@ -74,12 +74,11 @@ final class AppMessagesTests: XCTestCase {
         .ventsCouldNotBeLoadedOrSaved: .mustAct,
         .ventsDetectionStopped: .information,
         .ventAnswerNotKept: .information,
-        // Task 41: what the picture looks like, one plain line each in the Details.
-        .ventLooksLikeAPicture: .information,
-        .ventLooksLikeAConfirmedVent: .information,
-        // Task 52: what MobileCLIP makes of the picture, one plain line in the Details.
-        .ventLooksLikeAnAirVent: .information,
-        .ventDoesNotLookLikeAnAirVent: .information,
+        // Task 56: one word of confidence in the row, the reasons folded under "Why", and the
+        // suggestion's one short line in the confirm sheet.
+        .ventConfidence: .information,
+        .ventWhy: .information,
+        .ventSuggestionShortReason: .information,
         // The export
         .exportFailed: .mustAct,
         .exportCheckFailed: .mustAct,
@@ -157,8 +156,9 @@ final class AppMessagesTests: XCTestCase {
         XCTAssertEqual(AppMessage.ventsRoomModelMayNotLineUp.texts, [HVACCandidateText.alignmentWarning])
         XCTAssertEqual(AppMessage.reviewVentNote.texts.count, AirflowVentNoteKind.allCases.count)
         XCTAssertEqual(AppMessage.exportUserWentOn.texts.first, ExportCheckNames.alignmentOverridden)
-        XCTAssertEqual(AppMessage.ventLooksLikeAPicture.texts, [HVACCandidateText.looksLikeAPicture])
-        XCTAssertEqual(AppMessage.ventLooksLikeAConfirmedVent.texts, [HVACCandidateText.looksLikeAConfirmedVent])
+        XCTAssertEqual(AppMessage.ventWhy.texts, [HVACCandidateWhy.title] + HVACCandidateWhy.allReasons)
+        XCTAssertEqual(AppMessage.ventConfidence.texts, ["Likely", "Possible", "Unlikely"])
+        XCTAssertEqual(AppMessage.ventSuggestionShortReason.texts.count, 1)
     }
 
     // MARK: - The capture screen

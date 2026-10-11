@@ -197,16 +197,14 @@ struct HVACCandidateRoomView: View {
                     Text(HVACCandidateText.candidateTitle(row.number))
                         .font(.headline)
                         .accessibilityIdentifier("hvacRoom.highlighted")
-                    Text([row.contextText, row.heightText, row.sizeText].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
-                    Text(row.note.map { "\(row.confidenceText) · \($0)" } ?? row.confidenceText)
+                    // Task 56: the two lines of the row, and the reasons folded under "Why".
+                    Text(row.placeAndSizeText).font(.subheadline)
+                    Text(row.secondLineText)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    ForEach(row.reasons, id: \.self) { reason in
-                        Text(reason).font(.footnote).foregroundStyle(.secondary)
-                    }
-                    // Task 41: what the picture looks like, information (task 39): a plain line.
-                    ForEach(row.lookTexts, id: \.self) { line in
-                        Text(line).font(.footnote).foregroundStyle(.secondary)
+                    if !row.whyReasons.isEmpty {
+                        HVACCandidateWhyGroup(reasons: row.whyReasons)
+                            .id(row.id)
                     }
                 }
                 Spacer()
@@ -251,6 +249,39 @@ struct HVACCandidateRoomView: View {
                     .background(.background, in: RoundedRectangle(cornerRadius: 6))
                     .offset(y: -40)
                     .accessibilityIdentifier("hvacRoom.error")
+            }
+        }
+    }
+}
+
+/// Task 56: the strongest reasons for and against, closed until tapped. Information only.
+private struct HVACCandidateWhyGroup: View {
+    let reasons: [String]
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                isExpanded.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(HVACCandidateWhy.title)
+                    Image(systemName: "chevron.right")
+                        .imageScale(.small)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+                .font(.footnote)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+            .accessibilityLabel(HVACCandidateWhy.title)
+            .accessibilityValue(isExpanded ? "open" : "closed")
+            .accessibilityIdentifier("hvacRoom.why")
+            if isExpanded {
+                ForEach(reasons, id: \.self) { reason in
+                    Text(reason).font(.footnote).foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("hvacRoom.whyReason")
             }
         }
     }

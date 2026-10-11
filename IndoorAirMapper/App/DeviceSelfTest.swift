@@ -23,6 +23,8 @@
 //   annotate        one room, then live AR annotation: two samplers, a supply vent, a measurement, a photo
 //   ventOutline     one short scan, then five one-tap vent outline searches at the middle of the picture (needs a person aiming at a vent)
 //   hvac            one short scan, then 60 seconds of automatic HVAC detection (DeviceSelfTestHVAC.swift)
+//   scanOverlay     NEEDS A PERSON who scans. Two scans of 20 s, the outlines of sure vents over RoomPlan's
+//                   view on, then off, and the two compared (DeviceSelfTestScanOverlay.swift)
 //   reopenWalk      NEEDS A PERSON who holds the iPad. Scan, place a point at the cross, close
 //                   annotation, walk two steps away and back, open annotation, place a point at
 //                   the same spot. Both points must agree, or the second must be refused.
@@ -70,7 +72,7 @@ final class DeviceSelfTest {
     enum Mode: String {
         case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, annotate, hvac
         case reopenWalk, placement, blackScreen, ventOutline, ownPicture
-        case comeBack
+        case comeBack, scanOverlay
     }
 
     static let captureSeconds = 15.0
@@ -180,6 +182,7 @@ final class DeviceSelfTest {
             case .blackScreen: try await runBlackScreen()
             case .ownPicture: try await runOwnPicture()
             case .comeBack: try await runComeBack()
+            case .scanOverlay: try await runScanOverlay()
             }
             failure = nil
         } catch let error as SelfTestFailure {

@@ -32,9 +32,11 @@ final class HVACCandidateListBuilderTests: XCTestCase {
     func testRowTextsForACeilingVent() throws {
         let list = HVACCandidateListBuilder.build(candidates: [ceilingVent], context: room, annotations: noAnnotations, locale: english)
         let row = try XCTUnwrap(list.likely.first)
+        // Task 56: two lines, where and how big, and one word.
         XCTAssertEqual(row.contextText, "Ceiling")
-        XCTAssertEqual(row.sizeText, "Approx. 0.61 × 0.61 m")
-        XCTAssertEqual(row.confidenceText, "Candidate confidence: high")
+        XCTAssertEqual(row.placeAndSizeText, "Ceiling, 0.61 by 0.61 m")
+        XCTAssertEqual(row.confidenceText, "Likely")
+        XCTAssertEqual(row.secondLineText, "Likely")
         XCTAssertEqual(row.score.level, .high)
         XCTAssertEqual(list.headline, "Possible features detected: 1")
     }
@@ -43,10 +45,11 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         let list = HVACCandidateListBuilder.build(candidates: [tableTop, upperWallGrille, ceilingVent], context: room, annotations: noAnnotations, locale: english)
         XCTAssertEqual(list.likely.map(\.id), [ceilingVent.id, upperWallGrille.id], "higher score first")
         XCTAssertEqual(list.likely.last?.contextText, "Upper wall")
-        XCTAssertEqual(list.likely.last?.confidenceText, "Candidate confidence: medium")
+        XCTAssertEqual(list.likely.last?.confidenceText, "Possible")
+        XCTAssertEqual(list.likely.last?.placeAndSizeText, "Upper wall, 0.84 by 0.25 m")
         XCTAssertEqual(list.lessLikely.map(\.id), [tableTop.id])
         XCTAssertEqual(list.lessLikely.map(\.contextText), ["Furniture height surface"])
-        XCTAssertEqual(list.lessLikely.first?.confidenceText, "Candidate confidence: low")
+        XCTAssertEqual(list.lessLikely.first?.confidenceText, "Unlikely")
         XCTAssertEqual(list.count, 3)
         XCTAssertEqual(list.headline, "Possible features detected: 3")
     }
@@ -70,10 +73,25 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         let list = HVACCandidateListBuilder.build(candidates: [ceilingVent], context: RoomSpatialContext(), annotations: noAnnotations, locale: english)
         let row = try XCTUnwrap((list.likely + list.lessLikely).first)
         XCTAssertEqual(row.contextText, "Location unknown")
+        XCTAssertEqual(row.placeAndSizeText, "Location unknown, 0.61 by 0.61 m")
     }
 
     func testSizeUsesTheLocaleForDisplay() {
-        XCTAssertEqual(HVACCandidateText.size(widthMeters: 0.61, heightMeters: 0.254, locale: Locale(identifier: "de_DE")), "Approx. 0,61 × 0,25 m")
+        XCTAssertEqual(HVACCandidateText.placeAndSize(.ceiling, widthMeters: 0.61, heightMeters: 0.254, locale: Locale(identifier: "de_DE")), "Ceiling, 0,61 by 0,25 m")
+    }
+
+    /// Task 56: at most two decimals, at least one, so a 0.6 m diffuser reads "0.6" and a 0.07 m
+    /// register keeps its centimeters.
+    func testTheSizeIsShort() {
+        XCTAssertEqual(HVACCandidateText.placeAndSize(.ceiling, widthMeters: 0.6, heightMeters: 0.6, locale: english), "Ceiling, 0.6 by 0.6 m")
+        XCTAssertEqual(HVACCandidateText.placeAndSize(.floor, widthMeters: 0.31, heightMeters: 0.07, locale: english), "Floor, 0.31 by 0.07 m")
+        XCTAssertEqual(HVACCandidateText.placeAndSize(.upperWall, widthMeters: 1.0, heightMeters: 0.254, locale: english), "Upper wall, 1.0 by 0.25 m")
+    }
+
+    func testTheConfidenceIsOneWord() {
+        XCTAssertEqual(HVACCandidateText.confidence(.high), "Likely")
+        XCTAssertEqual(HVACCandidateText.confidence(.medium), "Possible")
+        XCTAssertEqual(HVACCandidateText.confidence(.low), "Unlikely")
     }
 
     /// Spec §31: never a percent or a probability.
@@ -241,22 +259,6 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         XCTAssertEqual(HVACCandidateText.candidateTitle(3), "Candidate 3")
     }
 
-    // MARK: Where it is, in plain words
-
-    func testHeightAboveTheFloorIsSaidInPlainWords() throws {
-        let list = HVACCandidateListBuilder.build(candidates: [upperWallGrille], context: room, annotations: noAnnotations, locale: english)
-        XCTAssertEqual(try XCTUnwrap(list.likely.first).heightText, "About 2.4 m above the floor")
-        XCTAssertEqual(HVACCandidateText.heightAboveFloor(centerY: 0.749, floorY: 0, locale: english), "About 0.7 m above the floor")
-        XCTAssertEqual(HVACCandidateText.heightAboveFloor(centerY: 1.26, floorY: 0, locale: Locale(identifier: "de_DE")), "About 1,3 m above the floor")
-    }
-
-    func testHeightTextWithoutAFloorOrBelowItIsLeftOut() throws {
-        XCTAssertNil(HVACCandidateText.heightAboveFloor(centerY: 1.2, floorY: nil, locale: english))
-        XCTAssertEqual(HVACCandidateText.heightAboveFloor(centerY: -0.02, floorY: 0, locale: english), "At floor level")
-        XCTAssertNil(HVACCandidateText.heightAboveFloor(centerY: .nan, floorY: 0, locale: english))
-        let list = HVACCandidateListBuilder.build(candidates: [ceilingVent], context: RoomSpatialContext(), annotations: noAnnotations, locale: english)
-        XCTAssertNil(try XCTUnwrap(list.likely.first ?? list.lessLikely.first).heightText)
-    }
 }
 
 // MARK: - Task 33: the room remembers
@@ -331,7 +333,8 @@ extension HVACCandidateListBuilderTests {
         let scorer = HVACCandidateScorer(answers: HVACAnswerModel(log: HVACAnswerLog(entries: entries)))
         let list = HVACCandidateListBuilder.build(candidates: [ceilingVent], context: room, annotations: RoomAnnotations(roomID: UUID()), scorer: scorer, locale: english)
         let row = try XCTUnwrap((list.likely + list.lessLikely).first)
-        XCTAssertEqual(row.reasons, ["0 of your 5 answers about things on the ceiling were vents."])
+        // Task 56: no sentence in the row; what was learned is one short reason under "Why".
         XCTAssertNotNil(row.score.components["learnedFromAnswers"])
+        XCTAssertTrue(row.whyReasons.contains("Unlike your earlier answers"), "\(row.whyReasons)")
     }
 }

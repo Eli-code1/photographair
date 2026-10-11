@@ -6,36 +6,36 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var candidate: HVACCandidate
     public var score: HVACCandidateScore
     public var contextText: String
-    public var sizeText: String
+    /// Task 56, the first line of the row: "Ceiling, 0.6 by 0.6 m".
+    public var placeAndSizeText: String
+    /// One word: "Likely", "Possible", "Unlikely".
     public var confidenceText: String
     /// The candidate's number on this screen, in the list, the pictures, and the 3D view.
     public var number: Int
-    /// For example "Position was unsteady". Nil when there is nothing to add.
+    /// "Rejected before". Nil when there is nothing to add.
     public var note: String?
-    /// "About 2.4 m above the floor". Nil when the room has no floor height.
-    public var heightText: String?
     /// Task 33: the rejection this row is, when the user rejected the thing before. Such a row is
     /// listed under "Less likely", is not counted as a possible vent, and can be brought back.
     public var rejectedBefore: UUID?
-    /// Task 33: what was learned from the user's answers about things like this one, in words.
-    public var reasons: [String]
-    /// Task 41: what the picture looks like, one plain line each, for the Details of the candidate
-    /// only. The row in the list keeps its two lines.
-    public var lookTexts: [String]
+    /// Task 56: the strongest reasons for and against, folded under "Why" in the details only
+    /// (`HVACCandidateWhy`). The pictures' facts, the answers, and the look of tasks 33, 40, 41
+    /// and 52 speak here through their points.
+    public var whyReasons: [String]
     public var id: UUID { candidate.id }
 
-    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, sizeText: String, confidenceText: String, number: Int = 0, note: String? = nil, heightText: String? = nil, rejectedBefore: UUID? = nil, reasons: [String] = [], lookTexts: [String] = []) {
+    /// The second line of the row: the one word, or "Rejected before" for such a row.
+    public var secondLineText: String { note ?? confidenceText }
+
+    public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, placeAndSizeText: String, confidenceText: String, number: Int = 0, note: String? = nil, rejectedBefore: UUID? = nil, whyReasons: [String] = []) {
         self.candidate = candidate
         self.score = score
         self.contextText = contextText
-        self.sizeText = sizeText
+        self.placeAndSizeText = placeAndSizeText
         self.confidenceText = confidenceText
         self.number = number
         self.note = note
-        self.heightText = heightText
         self.rejectedBefore = rejectedBefore
-        self.reasons = reasons
-        self.lookTexts = lookTexts
+        self.whyReasons = whyReasons
     }
 }
 
@@ -153,22 +153,17 @@ public enum HVACCandidateListBuilder {
                 // seen in parts and read unsteady; the note worried about a vent that was there,
                 // and a calm row has two lines.
                 let note = entry.rejection != nil ? HVACAnswerText.rejectedBeforeNote : nil
-                let reasons = scorer.answers?.reasons(
-                    surface: score.surfaceContext,
-                    longerSide: Double(max(candidate.widthMeters, candidate.heightMeters)),
-                    grilleScore: candidate.meanGrilleScore
-                ) ?? []
                 return HVACCandidateRow(
                     candidate: candidate,
                     score: score,
                     contextText: HVACCandidateText.context(score.surfaceContext),
-                    sizeText: HVACCandidateText.size(widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters), locale: locale),
+                    placeAndSizeText: HVACCandidateText.placeAndSize(
+                        score.surfaceContext, widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters), locale: locale
+                    ),
                     confidenceText: HVACCandidateText.confidence(score.level),
                     note: note,
-                    heightText: HVACCandidateText.heightAboveFloor(centerY: candidate.center.y, floorY: context.floorY, locale: locale),
                     rejectedBefore: entry.rejection,
-                    reasons: reasons,
-                    lookTexts: HVACCandidateText.look(of: candidate, score: score)
+                    whyReasons: HVACCandidateWhy.reasons(for: score)
                 )
             }
             .sorted(by: isListedBefore)
@@ -285,60 +280,29 @@ public enum HVACCandidateText {
         }
     }
 
-    /// Display only, so the device's decimal separator is used. Files always use "." (spec §80).
-    public static func size(widthMeters: Double, heightMeters: Double, locale: Locale = .current) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = false
-        formatter.minimumFractionDigits = 2
-        formatter.maximumFractionDigits = 2
-        let width = formatter.string(from: NSNumber(value: widthMeters)) ?? String(format: "%.2f", widthMeters)
-        let height = formatter.string(from: NSNumber(value: heightMeters)) ?? String(format: "%.2f", heightMeters)
-        return "Approx. \(width) × \(height) m"
-    }
-
-    /// Below this a candidate is said to be at floor level rather than "0.0 m above".
-    public static let floorLevelMeters: Float = 0.05
-
-    /// Display only, one decimal, with the device's decimal separator. Nil without a floor height.
-    public static func heightAboveFloor(centerY: Float, floorY: Float?, locale: Locale = .current) -> String? {
-        guard let floorY, centerY.isFinite, floorY.isFinite else { return nil }
-        let height = centerY - floorY
-        guard height >= floorLevelMeters else { return "At floor level" }
+    /// Task 56, the first line of a row: where and how big. Display only, so the device's decimal
+    /// separator is used; files always use "." (spec §80). At most two decimals and at least one, so
+    /// a 0.6 m diffuser reads "0.6" and a 0.07 m register keeps its centimeters.
+    public static func placeAndSize(_ place: HVACSurfaceContext, widthMeters: Double, heightMeters: Double, locale: Locale = .current) -> String {
         let formatter = NumberFormatter()
         formatter.locale = locale
         formatter.numberStyle = .decimal
         formatter.usesGroupingSeparator = false
         formatter.minimumFractionDigits = 1
-        formatter.maximumFractionDigits = 1
-        let text = formatter.string(from: NSNumber(value: Double(height))) ?? String(format: "%.1f", Double(height))
-        return "About \(text) m above the floor"
+        formatter.maximumFractionDigits = 2
+        let width = formatter.string(from: NSNumber(value: widthMeters)) ?? String(format: "%.2f", widthMeters)
+        let height = formatter.string(from: NSNumber(value: heightMeters)) ?? String(format: "%.2f", heightMeters)
+        return "\(context(place)), \(width) by \(height) m"
     }
 
-    /// Task 41, information (task 39): one plain line each in the Details of a candidate.
-    public static let looksLikeAPicture = "Looks like a picture"
-    public static let looksLikeAConfirmedVent = "Looks like a vent you confirmed"
-    /// Task 52, information: what MobileCLIP makes of the picture, when its look gives at least half
-    /// its points one way. A few points either way say nothing.
-    public static let looksLikeAnAirVent = "Looks like an air vent."
-    public static let doesNotLookLikeAnAirVent = "Does not look like an air vent."
+    /// Spec §31: a level, never a number. Task 56: one word.
+    public static let confidenceWords = ["Likely", "Possible", "Unlikely"]
 
-    /// What the picture looks like: Apple's labels speak against a vent, the likeness to the
-    /// vents the user confirmed counts for one, and MobileCLIP's look (task 52).
-    public static func look(of candidate: HVACCandidate, score: HVACCandidateScore) -> [String] {
-        var lines: [String] = []
-        if HVACPictureLook.pointsAgainst(candidate.visionLabels) > 0 { lines.append(looksLikeAPicture) }
-        if (score.components["likenessToAnswers"] ?? 0) > 0 { lines.append(looksLikeAConfirmedVent) }
-        let ventLook = HVACPictureLookScore.points(candidate.ventLook)
-        let half = (HVACPictureLookScoreConstants.points + 1) / 2
-        if ventLook >= half { lines.append(looksLikeAnAirVent) }
-        if ventLook <= -half { lines.append(doesNotLookLikeAnAirVent) }
-        return lines
-    }
-
-    /// Spec §31: a level, never a number.
     public static func confidence(_ level: HVACConfidenceLevel) -> String {
-        "Candidate confidence: \(level.rawValue)"
+        switch level {
+        case .high: return confidenceWords[0]
+        case .medium: return confidenceWords[1]
+        case .low: return confidenceWords[2]
+        }
     }
 }

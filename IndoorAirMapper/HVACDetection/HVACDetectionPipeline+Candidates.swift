@@ -22,6 +22,15 @@ extension HVACDetectionPipeline {
         return HVACCandidateSelection.select(roomMemory.published, rules: roomMemory.rules).kept
     }
 
+    /// Task 56, during the scan: the candidates task 36 offers, each with the facts of its picture
+    /// as far as they are made yet (the look of task 52 once a save has judged the picture), and
+    /// what is known of the room's floor and ceiling. Read 15 times a second, never stored.
+    func scanCandidates(for roomID: UUID) -> (candidates: [HVACCandidate], context: RoomSpatialContext) {
+        let shown = shownCandidates(for: roomID)
+        let infos = shown.compactMap { writtenThumbnailInfos[$0.id].map(withLook) }
+        return (HVACCandidate.addingThumbnailFacts(to: shown, from: infos), memory[roomID]?.context ?? RoomSpatialContext())
+    }
+
     /// Stable candidates of the room: from this session's memory if there is any, else from the file.
     /// Task 33: every candidate the app knows for the room, of any status: those of this
     /// session's detection (also never shown ones) and the saved ones. A candidate that was seen

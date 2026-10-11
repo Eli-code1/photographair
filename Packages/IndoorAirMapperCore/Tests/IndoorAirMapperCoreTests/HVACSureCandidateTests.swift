@@ -1,0 +1,77 @@
+import XCTest
+import simd
+@testable import IndoorAirMapperCore
+
+/// Task 56: the candidates the app is sure of, outlined during the scan.
+final class HVACSureCandidateTests: XCTestCase {
+    private let room = RoomSpatialContext(floorY: 0, ceilingY: 2.7)
+
+    private func vent(_ x: Float = 0, sightings: Int = 36, look: Double? = nil, id: UUID = UUID()) -> HVACCandidate {
+        var candidate = HVACCandidate(
+            id: id, center: CodableVector3(x: x, y: 2.7, z: 0), normal: CodableVector3(x: 0, y: -1, z: 0),
+            widthMeters: 0.6, heightMeters: 0.6, observationCount: sightings, positionSpreadMeters: 0.02,
+            meanPlaneFitErrorMeters: 0.005, meanGrilleScore: 0.5, firstSeen: 0, lastSeen: 1, status: .stable,
+            widthDirection: CodableVector3(x: 1, y: 0, z: 0)
+        )
+        candidate.ventLook = look
+        return candidate
+    }
+
+    func testTheNumbersAreTheControllersChoice() {
+        XCTAssertEqual(HVACSureCandidateConstants.minimumSightingsWithLook, 8)
+        XCTAssertEqual(HVACSureCandidateConstants.minimumLook, 0.5)
+        XCTAssertEqual(HVACSureCandidateConstants.minimumSightingsWithoutLook, 12)
+    }
+
+    func testOnlyHighConfidenceIsSure() {
+        XCTAssertTrue(HVACSureCandidateRule.isSure(vent(look: 1.0), level: .high))
+        XCTAssertFalse(HVACSureCandidateRule.isSure(vent(look: 1.0), level: .medium), "the register of Test, but only medium")
+        XCTAssertFalse(HVACSureCandidateRule.isSure(vent(look: 1.0), level: .low))
+    }
+
+    func testWithALookEightSightingsAndALookOfHalf() {
+        XCTAssertTrue(HVACSureCandidateRule.isSure(vent(sightings: 8, look: 0.5), level: .high))
+        XCTAssertFalse(HVACSureCandidateRule.isSure(vent(sightings: 7, look: 0.5), level: .high), "seen too few times")
+        XCTAssertFalse(HVACSureCandidateRule.isSure(vent(sightings: 36, look: 0.49), level: .high), "does not look enough like a vent")
+        XCTAssertFalse(HVACSureCandidateRule.isSure(vent(sightings: 36, look: 0.0), level: .high), "a picture")
+    }
+
+    func testWithoutALookTwelveSightings() {
+        XCTAssertTrue(HVACSureCandidateRule.isSure(vent(sightings: 12), level: .high))
+        XCTAssertFalse(HVACSureCandidateRule.isSure(vent(sightings: 11), level: .high))
+        XCTAssertFalse(HVACSureCandidateRule.isSure(vent(sightings: 11, look: .nan), level: .high), "a look that is no number is no look")
+        XCTAssertTrue(HVACSureCandidateRule.isSure(vent(sightings: 12, look: .infinity), level: .high))
+    }
+
+    func testTheRoomsCandidatesAreScoredAndOnlyTheSureOnesStay() {
+        let register = vent(0, sightings: 36, look: 1.0)
+        let picture = vent(1, sightings: 36, look: 0.0)
+        let seenOnce = vent(2, sightings: 5, look: 1.0)
+        let sure = HVACSureCandidateRule.sure([register, picture, seenOnce], context: room)
+        XCTAssertEqual(sure.map(\.id), [register.id])
+    }
+
+    // MARK: - The planner draws only the sure ones
+
+    /// Low in the room, looking straight up at the ceiling.
+    private let camera = ViewCamera.looking(from: SIMD3(0, 0.2, 0), at: SIMD3(0, 2.7, 0), verticalFOVRadians: 70 * .pi / 180, viewportSize: SIMD2(820, 1180))
+
+    func testThePlannerOutlinesOnlySureCandidates() {
+        let sure = vent(0, sightings: 36, look: 1.0)
+        let unsure = vent(0.8, sightings: 36, look: 0.1)
+        let highlights = VentHighlightPlanner.sureHighlights(candidates: [sure, unsure], context: room, camera: camera, marked: [])
+        XCTAssertEqual(highlights.map(\.candidateID), [sure.id])
+    }
+
+    func testAtMostFourSureOnes() {
+        let candidates = [0, 0.7, -0.7, 0.35, -0.35, 1.0].map { vent(Float($0), sightings: 36, look: 1.0) }
+        XCTAssertEqual(VentHighlightPlanner.sureHighlights(candidates: candidates, context: room, camera: camera, marked: []).count, 4)
+    }
+
+    func testAMarkedCandidateStaysDrawnSoItsMarkCanBeTakenBack() {
+        let marked = vent(0.8, sightings: 36, look: 0.1)
+        let highlights = VentHighlightPlanner.sureHighlights(candidates: [marked], context: room, camera: camera, marked: [marked.id])
+        XCTAssertEqual(highlights.map(\.candidateID), [marked.id])
+        XCTAssertEqual(highlights.first?.isMarked, true)
+    }
+}

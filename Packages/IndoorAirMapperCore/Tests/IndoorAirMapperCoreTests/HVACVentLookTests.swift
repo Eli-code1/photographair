@@ -165,26 +165,16 @@ final class HVACVentLookTests: XCTestCase {
 
     // MARK: - The details
 
-    func testTheDetailsSayPlainlyWhetherThePictureLooksLikeAnAirVent() {
-        func lines(_ look: Double?) -> [String] {
+    /// Task 56: the look is a reason under "Why" by its points, like any other: 25 for or against
+    /// is among the strongest of this candidate, a few points are not.
+    func testTheLookIsAReasonUnderWhyByItsPoints() {
+        func reasons(_ look: Double?) -> [String] {
             let candidate = onWall(look: look)
-            return HVACCandidateText.look(of: candidate, score: HVACCandidateScorer().score(candidate, context: room))
+            return HVACCandidateWhy.reasons(for: HVACCandidateScorer().score(candidate, context: room))
         }
-        XCTAssertEqual(lines(0.96), ["Looks like an air vent."])
-        XCTAssertEqual(lines(0.8), ["Looks like an air vent."])
-        XCTAssertEqual(lines(0.7), [], "10 points say nothing")
-        XCTAssertEqual(lines(0.55), [], "a few points either way say nothing")
-        XCTAssertEqual(lines(0.3), ["Does not look like an air vent."])
-        XCTAssertEqual(lines(0.0), ["Does not look like an air vent."])
-        XCTAssertEqual(lines(nil), [])
-    }
-
-    func testTheTwoLinesAreInformationAmongTheVentCandidates() {
-        XCTAssertEqual(AppMessage.ventLooksLikeAnAirVent.texts, ["Looks like an air vent."])
-        XCTAssertEqual(AppMessage.ventDoesNotLookLikeAnAirVent.texts, ["Does not look like an air vent."])
-        for message in [AppMessage.ventLooksLikeAnAirVent, .ventDoesNotLookLikeAnAirVent] {
-            XCTAssertEqual(message.kind, .information)
-            XCTAssertEqual(message.place, .ventCandidates)
-        }
+        XCTAssertTrue(reasons(0.96).contains("Looks like an air vent"), "\(reasons(0.96))")
+        XCTAssertTrue(reasons(0.0).contains("Unlike an air vent"), "\(reasons(0.0))")
+        XCTAssertFalse(reasons(0.32).contains("Looks like an air vent"), "1 point says nothing")
+        XCTAssertFalse(reasons(nil).contains { $0.contains("air vent") })
     }
 }

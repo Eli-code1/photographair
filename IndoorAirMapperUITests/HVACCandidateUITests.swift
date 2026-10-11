@@ -45,10 +45,10 @@ final class HVACCandidateUITests: XCTestCase {
     func testSeededCandidatesAreListedWithContextSizeAndConfidence() {
         let app = openReview(seedingCandidates: true)
         XCTAssertTrue(app.staticTexts["Possible features detected: 3"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Approx. 0.61 × 0.61 m"].exists)
-        XCTAssertTrue(app.staticTexts["Approx. 0.84 × 0.25 m"].exists)
-        XCTAssertTrue(app.staticTexts["Ceiling"].exists, "the test room has the demo geometry")
-        let confidence = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence: ")).firstMatch
+        // Task 56: "Ceiling, 0.61 by 0.61 m" and one word. The test room has the demo geometry.
+        XCTAssertTrue(app.staticTexts["Ceiling, 0.61 by 0.61 m"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", ", 0.84 by 0.25 m")).firstMatch.exists)
+        let confidence = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Likely", "Possible", "Unlikely"])).firstMatch
         XCTAssertTrue(confidence.exists)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "%")).firstMatch.exists)
         XCTAssertTrue(element("hvacReview.addMissedFeatureButton", in: app).exists)

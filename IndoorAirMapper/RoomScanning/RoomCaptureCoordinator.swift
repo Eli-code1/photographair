@@ -53,6 +53,14 @@ final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptu
         continuation.yield(.ended(error: error))
     }
 
+    #if DEBUG
+    /// Task 56, the `scanOverlay` self test: which coaching states RoomPlan gave. Debug builds only,
+    /// so a release build answers no more of RoomPlan's calls than before.
+    func captureSession(_ session: RoomCaptureSession, didProvide instruction: RoomCaptureSession.Instruction) {
+        RoomPlanInstructionLog.record(String(describing: instruction))
+    }
+    #endif
+
     // MARK: - RoomCaptureViewDelegate
 
     /// Returning true tells RoomCaptureView to process the raw scan and then call `captureView(didPresent:error:)`.
@@ -76,3 +84,22 @@ final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptu
         }
     }
 }
+
+#if DEBUG
+/// How often RoomPlan gave each coaching state since the last reset (task 56, self test only).
+enum RoomPlanInstructionLog {
+    private static let counts = OSAllocatedUnfairLock(initialState: [String: Int]())
+
+    static func record(_ instruction: String) {
+        counts.withLock { $0[instruction, default: 0] += 1 }
+    }
+
+    /// The counts so far, and a fresh start.
+    static func take() -> [String: Int] {
+        counts.withLock { current in
+            defer { current = [:] }
+            return current
+        }
+    }
+}
+#endif

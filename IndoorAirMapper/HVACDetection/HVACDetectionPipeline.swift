@@ -60,6 +60,9 @@ final class HVACDetectionPipeline {
         var carriedUnshown: [HVACCandidate] = []
         /// Task 36: the rules of the room model. Nil for a room without one.
         var rules: HVACCandidateRoomRules?
+        /// Task 56: the floor and ceiling of the room model of an earlier scan, for scoring the
+        /// candidates outlined during a scan. Unknown in a room without one.
+        var context = RoomSpatialContext()
 
         var published: [HVACCandidate] { carried + tracker.stableCandidates }
 
@@ -229,7 +232,8 @@ final class HVACDetectionPipeline {
         )
         memory[room.roomID] = RoomMemory(
             tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [],
-            carriedUnshown: saved?.unshownCandidates ?? [], rules: HVACCandidateRoomRules(geometry: geometry)
+            carriedUnshown: saved?.unshownCandidates ?? [], rules: HVACCandidateRoomRules(geometry: geometry),
+            context: geometry?.spatialContext ?? RoomSpatialContext()
         )
         stableCandidates = memory[room.roomID]?.published ?? []
         return true

@@ -46,7 +46,12 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertTrue(element("hvacReview.picture.2", in: app).exists)
         XCTAssertFalse(element("hvacReview.picture.3", in: app).exists)
         XCTAssertTrue(app.staticTexts["No picture was saved for this candidate."].exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "m above the floor")).firstMatch.exists, "height in plain words")
+        // Task 56: two lines, where and how big, and one word.
+        let place = element("hvacReview.place.1", in: app)
+        XCTAssertTrue(place.exists)
+        XCTAssertNotNil(place.label.range(of: #"^[A-Z][a-z ]+, \d+[.,]\d+ by \d+[.,]\d+ m$"#, options: .regularExpression), place.label)
+        XCTAssertTrue(["Likely", "Possible", "Unlikely"].contains(element("hvacReview.confidence.1", in: app).label))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "m above the floor")).firstMatch.exists, "no third line")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "%")).firstMatch.exists, "never a percent")
         attachScreenshot("task18-review-rows", of: app)
     }
@@ -94,6 +99,36 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Possible features detected: 2"].waitForExistence(timeout: 5))
         XCTAssertTrue(element("hvacReview.number.3", in: app).exists, "numbers do not shift after a decision")
         XCTAssertFalse(element("hvacReview.number.2", in: app).exists)
+    }
+
+    /// Task 56: the list says little; the details fold the reasons under "Why", closed at first.
+    func testTheDetailsFoldTheReasonsUnderWhy() {
+        let app = openReview()
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(element("hvacReview.place.1", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence")).firstMatch.exists)
+        attachScreenshot("t56-list", of: app)
+        element("hvacReview.showInRoom.1", in: app).tap()
+        XCTAssertTrue(element("hvacRoom.highlighted", in: app).waitForExistence(timeout: 10))
+        let why = element("hvacRoom.why", in: app)
+        XCTAssertTrue(why.waitForExistence(timeout: 5))
+        XCTAssertEqual(why.value as? String, "closed")
+        XCTAssertFalse(element("hvacRoom.whyReason", in: app).exists, "closed at first")
+        sleep(1)
+        attachScreenshot("t56-details-why-closed", of: app)
+        why.tap()
+        XCTAssertTrue(element("hvacRoom.whyReason", in: app).waitForExistence(timeout: 5))
+        let reasons = app.descendants(matching: .any).matching(identifier: "hvacRoom.whyReason")
+        XCTAssertLessThanOrEqual(reasons.count, 3, "at most three reasons")
+        sleep(1)
+        attachScreenshot("t56-details-why-open", of: app)
+        element("hvacRoom.confirmButton", in: app).tap()
+        XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence")).firstMatch.exists)
+        XCTAssertTrue(element("hvacConfirm.placeAndSize", in: app).exists)
+        sleep(1)
+        attachScreenshot("t56-confirm-sheet", of: app)
+        element("hvacConfirm.cancelButton", in: app).tap()
     }
 
     func testShowInRoomOpensAndClosesFiveTimes() {
