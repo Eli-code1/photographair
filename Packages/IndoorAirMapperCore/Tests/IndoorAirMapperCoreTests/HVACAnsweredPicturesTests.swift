@@ -94,6 +94,16 @@ final class HVACAnsweredPicturesTests: ExportServiceTestCase {
         XCTAssertNil(HVACAnsweredPictures.keptCount(inRoomDirectory: roomDirectory), "no folder, no line")
     }
 
+    /// Point 2: the room screen's line under the dataset pictures line, when the folder exists.
+    func testTheRoomScreenLine() {
+        XCTAssertEqual(HVACAnsweredPictures.keptLine(count: 5), "5 answered vent pictures kept.")
+        XCTAssertEqual(HVACAnsweredPictures.keptLine(count: 1), "1 answered vent picture kept.")
+        XCTAssertEqual(HVACAnsweredPictures.keptLine(count: 0), "0 answered vent pictures kept.")
+        XCTAssertEqual(AppMessage.roomAnsweredPictures.kind, .information)
+        XCTAssertEqual(AppMessage.roomAnsweredPictures.place, .roomScreen)
+        XCTAssertEqual(AppMessage.roomAnsweredPictures.texts, [HVACAnsweredPictures.keptLine(count: 12)])
+    }
+
     func testTheFlightRecorderLine() {
         let answer = entry(.confirmed)
         let candidate = answer.candidateID!.uuidString

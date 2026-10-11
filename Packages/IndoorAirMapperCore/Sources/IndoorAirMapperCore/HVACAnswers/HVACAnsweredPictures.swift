@@ -70,6 +70,11 @@ public enum HVACAnsweredPictures {
         return names.filter { $0.hasSuffix("." + imageExtension) && stems.contains(String($0.dropLast(imageExtension.count + 1))) }.count
     }
 
+    /// The room screen's line, when the folder exists.
+    public static func keptLine(count: Int) -> String {
+        "\(count) answered vent \(count == 1 ? "picture" : "pictures") kept."
+    }
+
     /// The flight recorder's line: ids and the outcome only, never the picture.
     public static func recordLine(_ result: KeepResult, entry: HVACAnswerEntry) -> String {
         let what = result == .kept ? "kept" : "none to keep (\(result.rawValue))"
