@@ -206,9 +206,10 @@ struct HVACCandidateReviewView: View {
                     .padding(.vertical, 4)
                 }
             } label: {
+                // On the label: on the group it would name every row inside it too.
                 Text("\(HVACCandidateText.dismissedSection) (\(model.list.dismissed.count))")
+                    .accessibilityIdentifier("hvacReview.dismissed")
             }
-            .accessibilityIdentifier("hvacReview.dismissed")
         }
     }
 
