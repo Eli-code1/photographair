@@ -201,21 +201,22 @@ final class HVACCandidateLookTextTests: XCTestCase {
         return (list.likely + list.lessLikely).first
     }
 
-    func testAPictureSaysSoInItsDetails() {
-        XCTAssertEqual(row(candidate(labels: [HVACVisionLabel(identifier: "frame", confidence: 0.8)]))?.lookTexts, [HVACCandidateText.looksLikeAPicture])
-        XCTAssertEqual(row(candidate())?.lookTexts, [])
+    /// Task 56: what the picture looks like is one short reason under "Why", when it is among the
+    /// strongest.
+    func testAPictureSaysSoUnderWhy() {
+        XCTAssertTrue(row(candidate(labels: [HVACVisionLabel(identifier: "frame", confidence: 0.8)]))?.whyReasons.contains(HVACCandidateWhy.looksLikeAPicture) == true)
+        XCTAssertEqual(row(candidate())?.whyReasons.contains(HVACCandidateWhy.looksLikeAPicture), false)
     }
 
-    func testALikenessToConfirmedVentsSaysSoInItsDetails() {
-        XCTAssertEqual(row(candidate(print: unit(1, 0.01)), answers: answers)?.lookTexts, [HVACCandidateText.looksLikeAConfirmedVent])
-        XCTAssertEqual(row(candidate(print: unit(-1, 0.01)), answers: answers)?.lookTexts, [], "only the likeness to vents is said")
-        XCTAssertEqual(row(candidate(print: unit(1, 0.01)))?.lookTexts, [])
+    func testALikenessToConfirmedVentsSaysSoUnderWhy() {
+        XCTAssertTrue(row(candidate(print: unit(1, 0.01)), answers: answers)?.whyReasons.contains(HVACCandidateWhy.likeAVentYouConfirmed) == true)
+        XCTAssertEqual(row(candidate(print: unit(1, 0.01)))?.whyReasons.contains(HVACCandidateWhy.likeAVentYouConfirmed), false)
     }
 
-    func testTheLinesArePlainAndCalm() {
-        XCTAssertEqual(HVACCandidateText.looksLikeAPicture, "Looks like a picture")
-        XCTAssertEqual(HVACCandidateText.looksLikeAConfirmedVent, "Looks like a vent you confirmed")
-        XCTAssertEqual(AppMessage.ventLooksLikeAPicture.kind, .information)
-        XCTAssertEqual(AppMessage.ventLooksLikeAConfirmedVent.place, .ventCandidates)
+    func testTheReasonsArePlainAndCalm() {
+        XCTAssertEqual(HVACCandidateWhy.looksLikeAPicture, "Looks like a picture")
+        XCTAssertEqual(HVACCandidateWhy.likeAVentYouConfirmed, "Like a vent you confirmed")
+        XCTAssertEqual(AppMessage.ventWhy.kind, .information)
+        XCTAssertEqual(AppMessage.ventWhy.place, .ventCandidates)
     }
 }

@@ -59,8 +59,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case reviewSamplerAboveItsSurface, reviewCannotBeRaised, reviewRoomAirMixed, reviewOutsideTheWalls, reviewChairsDrawnFaint
 
     case ventsRoomModelMayNotLineUp, ventMayNotBeAVent, ventRejectedBefore, ventsCouldNotBeLoadedOrSaved
-    case ventsDetectionStopped, ventAnswerNotKept, ventLooksLikeAPicture, ventLooksLikeAConfirmedVent
-    case ventLooksLikeAnAirVent, ventDoesNotLookLikeAnAirVent
+    case ventsDetectionStopped, ventAnswerNotKept, ventConfidence, ventWhy, ventSuggestionShortReason
 
     case exportFailed, exportCheckFailed, exportRoomsLeftOut, exportNoCheckOfTheScan, exportUserWentOn
     case exportFailsTodaysCheck, exportCheckedByAnOlderRule, exportNotesOfTheScan
@@ -98,8 +97,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint,
-             .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventLooksLikeAPicture, .ventLooksLikeAConfirmedVent,
-             .ventLooksLikeAnAirVent, .ventDoesNotLookLikeAnAirVent,
+             .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventWhy, .ventSuggestionShortReason,
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
              .statusCameraNotAskedYet, .settingsAcknowledgements:
@@ -128,8 +126,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint:
             return .review
         case .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventRejectedBefore, .ventsCouldNotBeLoadedOrSaved,
-             .ventsDetectionStopped, .ventAnswerNotKept, .ventLooksLikeAPicture, .ventLooksLikeAConfirmedVent,
-             .ventLooksLikeAnAirVent, .ventDoesNotLookLikeAnAirVent:
+             .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventWhy, .ventSuggestionShortReason:
             return .ventCandidates
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
              .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
@@ -215,10 +212,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventsCouldNotBeLoadedOrSaved: return [HVACCandidateText.loadFailedMessage, HVACCandidateText.saveFailedMessage]
         case .ventsDetectionStopped: return [HVACCandidateText.detectionStoppedMessage, HVACCandidateText.detectionPausedMessage]
         case .ventAnswerNotKept: return [HVACAnswerText.recordFailed]
-        case .ventLooksLikeAPicture: return [HVACCandidateText.looksLikeAPicture]
-        case .ventLooksLikeAConfirmedVent: return [HVACCandidateText.looksLikeAConfirmedVent]
-        case .ventLooksLikeAnAirVent: return [HVACCandidateText.looksLikeAnAirVent]
-        case .ventDoesNotLookLikeAnAirVent: return [HVACCandidateText.doesNotLookLikeAnAirVent]
+        case .ventConfidence: return [HVACConfidenceLevel.high, .medium, .low].map(HVACCandidateText.confidence)
+        case .ventWhy: return [HVACCandidateWhy.title] + HVACCandidateWhy.allReasons
+        case .ventSuggestionShortReason:
+            return [VentFeatureSummary(surfaceContext: .ceiling, widthMeters: 0.6, heightMeters: 0.6)].compactMap(VentSuggestionText.shortSuggestedBecause)
 
         case .exportFailed:
             return [ExportError.failedToExportRoom(roomName: "Example"), .failedToCreateArchive(reason: "the disk is full")]

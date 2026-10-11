@@ -197,16 +197,14 @@ struct HVACCandidateRoomView: View {
                     Text(HVACCandidateText.candidateTitle(row.number))
                         .font(.headline)
                         .accessibilityIdentifier("hvacRoom.highlighted")
-                    Text([row.contextText, row.heightText, row.sizeText].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
-                    Text(row.note.map { "\(row.confidenceText) · \($0)" } ?? row.confidenceText)
+                    // Task 56: the two lines of the row, and the reasons folded under "Why".
+                    Text(row.placeAndSizeText).font(.subheadline)
+                    Text(row.secondLineText)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    ForEach(row.reasons, id: \.self) { reason in
-                        Text(reason).font(.footnote).foregroundStyle(.secondary)
-                    }
-                    // Task 41: what the picture looks like, information (task 39): a plain line.
-                    ForEach(row.lookTexts, id: \.self) { line in
-                        Text(line).font(.footnote).foregroundStyle(.secondary)
+                    if !row.whyReasons.isEmpty {
+                        HVACCandidateWhyGroup(reasons: row.whyReasons)
+                            .id(row.id)
                     }
                 }
                 Spacer()
@@ -253,5 +251,27 @@ struct HVACCandidateRoomView: View {
                     .accessibilityIdentifier("hvacRoom.error")
             }
         }
+    }
+}
+
+/// Task 56: the strongest reasons for and against, closed until tapped. Information only.
+private struct HVACCandidateWhyGroup: View {
+    let reasons: [String]
+    @State private var isExpanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isExpanded) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(reasons, id: \.self) { reason in
+                    Text(reason).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, 2)
+            .accessibilityIdentifier("hvacRoom.whyReasons")
+        } label: {
+            Text(HVACCandidateWhy.title).font(.footnote)
+        }
+        .frame(maxWidth: 260, alignment: .leading)
+        .accessibilityIdentifier("hvacRoom.why")
     }
 }

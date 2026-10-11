@@ -72,6 +72,22 @@ extension VentSuggestionText {
     /// One line built only from measured features, never from model text, so it always says what
     /// the suggestion was actually based on. Words only, no numbers. Nil when nothing was measured.
     public static func suggestedBecause(_ features: VentFeatureSummary) -> String? {
+        let parts = becauseParts(features)
+        guard !parts.isEmpty else { return nil }
+        return "Suggested because: " + parts.joined(separator: ", ")
+    }
+
+    /// Task 56: the confirm sheet says why in one short line, the first facts only. The full line
+    /// stays in the vent suggestion test of Settings.
+    public static let shortBecauseParts = 2
+
+    public static func shortSuggestedBecause(_ features: VentFeatureSummary) -> String? {
+        let parts = becauseParts(features).prefix(shortBecauseParts)
+        guard !parts.isEmpty else { return nil }
+        return "Suggested because: " + parts.joined(separator: ", ")
+    }
+
+    private static func becauseParts(_ features: VentFeatureSummary) -> [String] {
         var parts: [String] = []
         switch features.surfaceContext {
         case .ceiling: parts.append("on the ceiling")
@@ -111,7 +127,6 @@ extension VentSuggestionText {
         for vent in features.otherVents where vent.distanceMeters <= VentTypeRuleConstants.nearbySameTypeRadiusMeters {
             parts.append("a \(VentFeatureSummary.typeWords(vent.type)) vent saved nearby")
         }
-        guard !parts.isEmpty else { return nil }
-        return "Suggested because: " + parts.joined(separator: ", ")
+        return parts
     }
 }

@@ -71,17 +71,13 @@ struct HVACCandidateConfirmSheet: View {
                             .accessibilityLabel("Picture the app took of it")
                             .accessibilityIdentifier("hvacConfirm.picture")
                     }
-                    LabeledContent("Location", value: row.contextText)
-                    Text(row.sizeText)
-                    Text(row.confidenceText)
-                    // Task 41: what the picture looks like, information (task 39): a plain line.
-                    ForEach(row.lookTexts, id: \.self) { line in
-                        Text(line).foregroundStyle(.secondary).accessibilityIdentifier("hvacConfirm.look")
-                    }
+                    // Task 56: the picture and the size; the type choices below.
+                    Text(row.placeAndSizeText)
+                        .accessibilityIdentifier("hvacConfirm.placeAndSize")
                 }
                 Section(HVACCandidateText.confirmQuestion) {
                     // Includes the "How to tell" button.
-                    VentTypeSuggestionRow(suggestion: suggestionState.suggestion, features: suggestionState.features, isLoading: suggestionState.isLoading)
+                    VentTypeSuggestionRow(suggestion: suggestionState.suggestion, features: suggestionState.features, isLoading: suggestionState.isLoading, isShort: true)
                     Picker(HVACCandidateText.confirmQuestion, selection: typeSelection) {
                         ForEach(HVACCandidateText.typeChoices, id: \.value) { choice in
                             Text(choice.title).tag(choice.value)
