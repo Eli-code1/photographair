@@ -55,6 +55,9 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     /// Task 52: how much the picture looked like an air vent to MobileCLIP, 0 to 1. Nil in older
     /// entries and without a model.
     public var ventLook: Double?
+    /// Task 57: the shape the detection saw, rectangle or round. Nil in older entries and for a
+    /// vent the detection never saw.
+    public var shape: HVACCandidateShape?
 
     public init(
         surfaceContext: HVACSurfaceContext,
