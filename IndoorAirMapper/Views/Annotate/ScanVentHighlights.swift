@@ -53,9 +53,11 @@ final class ScanVentHighlights {
     }
 
     /// The camera of the view on screen from the newest frame. The frame is used only here.
+    /// Through `currentFrameWhileRunning` (rule 8a): a camera that stalls gives no outlines, not
+    /// outlines frozen on an old pose (review A, M7).
     private func refresh() {
         guard viewportSize.width > 0, viewportSize.height > 0,
-              let frame = sessionManager.session.currentFrame,
+              let frame = sessionManager.currentFrameWhileRunning,
               let orientation = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.interfaceOrientation }).first
         else { return }
         let projection = frame.camera.projectionMatrix(for: orientation, viewportSize: viewportSize, zNear: 0.01, zFar: 100)
