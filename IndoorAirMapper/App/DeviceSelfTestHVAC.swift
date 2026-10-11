@@ -81,6 +81,10 @@ extension DeviceSelfTest {
             emit("hvac detectorModel available=\(!VentDetectorModel.shared.isUnavailable) "
                 + "minimumConfidence=\(HVACDetectorSettings.minimumConfidence) cropAndScale=scaleFill")
         }
+        // Task 60: the points the trained detector's best confidence gave the room's candidates.
+        emit(HVACOutlineSources.detectorPointsLine(
+            candidates: pipeline.memory[roomID]?.tracker.candidates ?? [], context: pipeline.memory[roomID]?.context ?? RoomSpatialContext()
+        ))
         emit("hvac detectionOffMainThread=\(stats.detectionsOnMainThread == 0) "
             + "detectionMs mean=\(Self.format(stats.detectionMilliseconds.mean)) max=\(Self.format(stats.detectionMilliseconds.maximum)) "
             + "raycastMsPerFrame mean=\(Self.format(stats.raycastMilliseconds.mean)) max=\(Self.format(stats.raycastMilliseconds.maximum)) "

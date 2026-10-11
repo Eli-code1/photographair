@@ -11,15 +11,38 @@ public enum HVACLikelyCandidateConstants {
     public static let faintestOpacity = 0.5
     /// From this many sightings on the outline is fully drawn: the sure rule's number.
     public static let fullOpacitySightings = HVACSureCandidateConstants.minimumSightingsWithLook
+    /// Task 60: the trained detector saw it at least this many times, with a best confidence of
+    /// at least `minimumDetectorConfidence`; then it is likely whatever its sightings. The
+    /// controller's numbers (2026-10-11) from the spike, not a measurement: at 0.5 the detector gave
+    /// 0.27 false boxes per held-out picture, and two boxes of one spot are rarer by far.
+    public static let minimumDetectorSightings = 2
+    public static let minimumDetectorConfidence = 0.6
 }
 
 /// Task 58: which candidates get a dashed outline during the scan, next to the sure ones of task
 /// 56. The outline grows clearer with the sightings: that is the only sign on the scan screen that
 /// the app is seeing the thing, with no word and no number.
 public enum HVACLikelyCandidateRule {
+    /// Medium or higher, and seen `minimumSightings` times, or (task 60) seen by the detector as
+    /// `detectorSaysLikely` says, whatever the sightings.
     public static func isLikely(_ candidate: HVACCandidate, level: HVACConfidenceLevel) -> Bool {
         guard level == .medium || level == .high else { return false }
-        return candidate.observationCount >= HVACLikelyCandidateConstants.minimumSightings
+        return candidate.observationCount >= HVACLikelyCandidateConstants.minimumSightings || detectorSaysLikely(candidate)
+    }
+
+    /// Task 60: the detector saw it at least `minimumDetectorSightings` times with a best
+    /// confidence of `minimumDetectorConfidence` or more.
+    public static func detectorSaysLikely(_ candidate: HVACCandidate) -> Bool {
+        guard let confidence = candidate.detectorConfidence, confidence.isFinite else { return false }
+        return candidate.seenByDetector >= HVACLikelyCandidateConstants.minimumDetectorSightings
+            && confidence >= HVACLikelyCandidateConstants.minimumDetectorConfidence
+    }
+
+    /// Task 60: the tracked candidates that are not stable yet but that the detector says are
+    /// likely, in their order. The scan's outlines take them next to the stable ones, which alone
+    /// are offered after the scan as before; the score still decides whether they are drawn.
+    public static func earlyDetectorCandidates(_ tracked: [HVACCandidate]) -> [HVACCandidate] {
+        tracked.filter { $0.status != .stable && detectorSaysLikely($0) }
     }
 
     /// From `faintestOpacity` at `minimumSightings` to 1 at `fullOpacitySightings`, in a straight line.
@@ -28,5 +51,21 @@ public enum HVACLikelyCandidateRule {
         let high = Double(HVACLikelyCandidateConstants.fullOpacitySightings)
         let share = min(max((Double(sightings) - low) / (high - low), 0), 1)
         return HVACLikelyCandidateConstants.faintestOpacity + (1 - HVACLikelyCandidateConstants.faintestOpacity) * share
+    }
+}
+
+/// Task 60: the self tests' lines about the detector. `scanOverlay`: of the candidates outlined in a
+/// run, how many the detector saw (at least once) and how many only the rectangle search saw.
+/// `hvac`: the detector's points given to the room's candidates.
+public enum HVACOutlineSources {
+    public static func line(label: String, outlined: [HVACCandidate]) -> String {
+        let detector = outlined.filter { $0.seenByDetector > 0 }.count
+        return "scanOverlay overlay=\(label) outlinedBySource detector=\(detector) rectanglesOnly=\(outlined.count - detector)"
+    }
+
+    public static func detectorPointsLine(candidates: [HVACCandidate], context: RoomSpatialContext, scorer: HVACCandidateScorer = HVACCandidateScorer()) -> String {
+        let points = candidates.map { scorer.score($0, context: context).components["ventDetector"] ?? 0 }
+        return "hvac detectorPoints candidates=\(candidates.count) seenByDetector=\(candidates.filter { $0.seenByDetector > 0 }.count) "
+            + "given=\(points.filter { $0 > 0 }.count) total=\(points.reduce(0, +)) max=\(points.max() ?? 0)"
     }
 }

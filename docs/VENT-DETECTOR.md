@@ -43,7 +43,11 @@ When the switch is on:
 - `hvac-candidates.json` and the exported answers carry `shape`, `source`, `seenByDetector`, and since task 60 `detectorConfidence`, the best confidence of its boxes (docs/EXPORT-FORMAT.md).
 - Task 60: the detector's label feeds the vent type suggestion of the built-in rules: square, round, and slot suggest a supply diffuser; floor and wall a supply register on the floor and a return on a wall or the ceiling (by the label when the surface is not known); fan an exhaust. Without a label the rules go by the rectangle's sides, as before.
 
-Nothing else changes: the candidate screens, the outlines during the scan, and the scoring are as before.
+Task 60, the outlines during the scan follow the detector:
+
+- A candidate is likely (the dashed outline of task 58) also when the detector saw it 2 or more times with a best confidence of 0.6 or more, whatever its sightings, as long as its score is medium or higher. Such a candidate is outlined while it is still being seen, before it is stable; the list after the scan offers the stable candidates, as before. The sure rule (the solid outline) is unchanged: the look still decides it.
+- The folded Why of a candidate says "Seen by the vent detector" when the detector's points are among its three strongest reasons.
+- The self test `scanOverlay` prints `scanOverlay overlay=on outlinedBySource detector=.. rectanglesOnly=..` per run; `hvac` prints `hvac detectorPoints candidates=.. seenByDetector=.. given=.. total=.. max=..`.
 
 ## Scan pictures for the dataset
 
