@@ -10,10 +10,19 @@ public enum HVACCandidateStatus: String, Codable, Sendable {
     case seenNotShown
 }
 
-/// Task 57: which finder saw a candidate. Only the rectangle search exists today; `round` is for
-/// a finder of round diffusers to come (Vision's contours could not outline one, task-57-report.md).
+/// Task 57: the shape a candidate was seen as. The rectangle search sees a rectangle. Task 59: the
+/// trained vent detector (`HVACDetectorSettings`) gives one of its six labels: a square ceiling
+/// diffuser, a round diffuser, a slot diffuser, a floor register, a wall grille, a bathroom fan.
+/// `round` was first kept by task 57 for a finder of round diffusers; the detector's round label
+/// is the same word.
 public enum HVACCandidateShape: String, Codable, Sendable, CaseIterable {
-    case rectangle, round
+    case rectangle, round, square, slot, floor, wall, fan
+}
+
+/// Task 59: which search proposed a candidate first. Absent in a file, as in files written
+/// before, it is the rectangle search.
+public enum HVACCandidateSource: String, Codable, Sendable, CaseIterable {
+    case rectangle, detector
 }
 
 /// A possible HVAC feature built from several camera observations. All values are running means in world space.
@@ -57,20 +66,37 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// The revision of the prompt vectors that made `ventLook` (`HVACLookPrompts.revision`). Nil in
     /// files written before it was kept.
     public var ventLookRevision: String?
-    /// Task 57: which finder saw it, rectangle or round (`HVACCandidateShape`). The file says
-    /// `shape` for a round one; without it, as in files written before, it is a rectangle, the
-    /// only finder there is. Kept so, a rectangle read from any file equals one made here.
+    /// Task 57: the shape it was seen as (`HVACCandidateShape`). The file says `shape` for any
+    /// shape but a rectangle; without it, as in files written before, it is a rectangle. Kept so,
+    /// a rectangle read from any file equals one made here. Task 59: the label the trained
+    /// detector gave most often, rectangle when the detector never saw it.
     public var shape: HVACCandidateShape {
         get { storedShape ?? .rectangle }
         set { storedShape = newValue == .rectangle ? nil : newValue }
     }
     private var storedShape: HVACCandidateShape?
+    /// Task 59: the search that saw it first (`HVACCandidateSource`). Written only for the
+    /// detector; absent, as in files written before, it is the rectangle search.
+    public var source: HVACCandidateSource {
+        get { storedSource ?? .rectangle }
+        set { storedSource = newValue == .rectangle ? nil : newValue }
+    }
+    private var storedSource: HVACCandidateSource?
+    /// Task 59: how many of the `observationCount` sightings were boxes of the trained detector.
+    /// Written only when there was one; absent, as in files written before, it is 0.
+    public var seenByDetector: Int {
+        get { storedSeenByDetector ?? 0 }
+        set { storedSeenByDetector = newValue > 0 ? newValue : nil }
+    }
+    private var storedSeenByDetector: Int?
 
     private enum CodingKeys: String, CodingKey {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
         case ventLook, ventLookRevision
         case storedShape = "shape"
+        case storedSource = "source"
+        case storedSeenByDetector = "seenByDetector"
     }
 
     public init(

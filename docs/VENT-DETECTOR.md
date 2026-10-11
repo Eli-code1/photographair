@@ -1,0 +1,93 @@
+# The trained vent detector in Indoor Air Mapper
+
+Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. The detector is off unless it is switched on in Settings, Diagnostics, "Trained vent detector". That switch and "Save scan pictures for the dataset" are kept across launches until they are switched off again.
+
+## What the model is
+
+- `IndoorAirMapper/Resources/VentDetector.mlmodel`: a Create ML object detector, transfer learning on Vision's object print (revision 1), 500 iterations. Xcode compiles it into the app as `VentDetector.mlmodelc`.
+- Size: 7.2 MB as a file, 7.4 MB compiled in the app, about 6.0 MB compressed. The app's download grows by about 6 MB, its size on the iPad by about 7.4 MB.
+- Input: a color picture of 299 by 299. Output: boxes with one of six labels, which are the candidate's shape: `square` (square ceiling diffuser), `round` (round diffuser), `slot` (slot diffuser), `floor` (floor register), `wall` (wall grille), `fan` (bathroom fan).
+- It needs iOS 14 (Core ML specification 5). The app needs iPadOS 18, so every supported iPad runs it.
+- The spike's file `six-tl-500.mlmodel`, unchanged (SHA-256 `932ff8276b5528412f5c353140424fa43b636285d5b82e435690ada5f61f3ce8`).
+
+## License
+
+The model was trained by the project on the owner's own synthetic pictures. No third-party model, weights, or pictures are in it, and no third-party license applies to it. Create ML's object print is part of Apple's operating system and is not shipped in the file. The file holds no picture.
+
+## What it was trained on
+
+The owner's synthetic set: rendered pictures of rooms with vents, boxed by eye (boxes.json of the spikes, 144 pictures, 158 vents). The pictures and boxes are not in the repository or the app.
+
+- **Split r1, the shipped model:** schools, hotels, and bedrooms held out. Trained on 101 pictures with 98 vents of the six shapes (square 30, round 25, slot 15, floor 13, wall 10, fan 5). Every picture of a room kind is on one side only.
+- **Held-out pictures (both splits of the spike, 92 pictures, 85 vents, confidence 0.5, the one-class model of the same recipe):** 63 found at IoU 0.5, against 24 by the rectangle search, with 0.27 false boxes per picture (the rectangle search: 5.7). Round diffusers 17 of 21 (rectangle search 5). The six-class model finds as many on split r1 (29 of 43) with fewer false boxes, and the right label on 25 of the 29.
+- **The owner's 77 real crops:** at confidence 0.5 it fires on 9 of 15 vent crops and on 20 of 52 junk crops (a ring light, round smoke detectors, outlets, blinds, framed pictures). The crops are cut-outs, not camera frames, so this is a weak test, but the gap between synthetic and real pictures is open.
+- **Speed on the Mac (M1):** 8 ms per picture through Vision. Not measured on an iPad.
+
+All numbers: spike-createml-report.md.
+
+## Why it is off by default
+
+The detector has not been measured on real camera frames of the iPad. On the owner's real crops it fires on junk as often as on vents. Its boxes are only candidates: the look (MobileCLIP, docs/MOBILECLIP.md) and the rest of the scorer judge them as every candidate, and the detector adds no points of its own. Points for "seen by the detector" wait until it is measured on real frames.
+
+## What the app does with it
+
+When the switch is on:
+
+- The model is loaded once, the first time a frame is analyzed, off the main thread (`VentDetectorModel`). A model that does not load is recorded once in the flight recorder; the app goes on with the rectangle search alone.
+- On every frame the rectangle search takes, in the same orientation, one `VNCoreMLRequest` runs with crop and scale `scaleFill`. Create ML trains on the whole picture stretched to 299 by 299, and the spike measured the model that way. The training pictures were about 4 by 3, as the iPad's camera image is (1920 by 1440), so the stretch is the one of training.
+- Boxes at confidence 0.5 or more are kept (`HVACDetectorSettings`). Each box becomes a candidate like a rectangle: its four corners in the image, the four corner raycasts and the plane through them, the shape of its label, and the source `detector`.
+- The drop on windows, doors, and openings and the drop by size (task 57) apply to its boxes too.
+- The tracker joins a box with a rectangle of the same spot (task 36's rule). A candidate keeps the source of its first sighting, counts the detector's sightings (`seenByDetector`), and takes the label the detector gave most often as its shape.
+- The flight recorder gets one line when detection stops: `vent detector scan frames=... found=... dropped=... ingested=... ms mean=... max=... modelLoadMs=...; rectangles ...`.
+- The device self test `hvac`, with `-selfTestVentDetector` to switch the detector on for the run, prints one line per source: `hvac source=rectangle ...` and `hvac source=detector ... modelLoadMs=...`.
+- `hvac-candidates.json` and the exported answers carry `shape`, `source`, and `seenByDetector` (docs/EXPORT-FORMAT.md).
+
+Nothing else changes: the candidate screens, the outlines during the scan, and the scoring are as before.
+
+## Scan pictures for the dataset
+
+Settings, Diagnostics, "Save scan pictures for the dataset" (off by default). While it is on, a scan saves one camera picture every 2 seconds, at most 150 per scan:
+
+- into the room folder, `rooms/<room-id>/dataset-frames/frame-0001.jpg`, `frame-0001.json`, and so on; a later scan of the room goes on with the next number;
+- the camera image at its own size (1920 by 1440 on the iPads of the project, in the camera's own landscape orientation, not turned), JPEG quality 0.85, nothing of the detection drawn on it;
+- the sidecar: `frameTimestamp` (the camera image's time), `savedAt`, `scanStartedAt`, `cameraTransform` (camera to world in the frame of the scan, 16 numbers column major; null while the frame of the scan was not verified), `intrinsics` (9 numbers column major), `imageWidth`, `imageHeight`.
+
+Space: about 0.6 MB per picture (synthetic pictures at that size and quality: 0.44 to 1.0 MB), so about 90 MB for 150 pictures, up to about 150 MB. A scan of 5 minutes reaches the 150.
+
+The room screen says "N scan pictures saved for the dataset." when the folder exists. The export does not include the pictures and its README does not name them: they are the owner's raw pictures of the rooms. The controller pulls them from the iPad with the room's files, as the device data pulls are done today. Deleting the room deletes them.
+
+## How to measure on real frames
+
+1. Switch on "Save scan pictures for the dataset" (and, to compare in the app, "Trained vent detector"), and scan the rooms.
+2. Pull the room folders from the iPad and copy each `dataset-frames/` out of the repository.
+3. Box the vents by hand in Create ML's annotation format (see `Scripts/VentDetector/train.swift`), with the six labels; a frame with no vent keeps an empty list. Note the look-alikes too, as the spikes did.
+4. Run the detector on the frames, as the app does:
+
+   ```
+   swiftc -O -o /tmp/detect-vents Scripts/VentDetector/detect.swift
+   /tmp/detect-vents IndoorAirMapper/Resources/VentDetector.mlmodel <dataset-frames folder> <out.json> <annotations.json> 0.5
+   ```
+
+   It prints the vents found at IoU 0.5 (and with the right label) and the false boxes per picture. On the spike's held-out split r1 it gives 27 of the 36 vents of the six shapes, 24 with the right label, 0.26 false boxes per picture.
+5. Compare with the rectangle search on the same frames, and with what the app offered in those rooms (`hvac-candidates.json`, `source` and `seenByDetector`).
+
+## How to train again
+
+The data is never in the repository. Keep the pictures and the annotation files outside it.
+
+```
+swiftc -O -o /tmp/train-vent-detector Scripts/VentDetector/train.swift
+/tmp/train-vent-detector <images folder> <annotations.json> 500 <out.mlmodel>
+```
+
+- Split by room kind, never by picture, so the held-out side is rooms the model has not seen; measure on the held-out side with `detect.swift`.
+- 500 iterations take about 14 minutes on an M1. The spike's run at 1000 was no better on held-out pictures and worse on the real junk.
+- Run it through the lock script of the Mac (`with-sim-lock.sh`), at a load under 30, like any heavy job.
+- Add the real frames of point 3 to the training side once they are boxed: that is what closes the gap between synthetic and real pictures.
+- Replace `IndoorAirMapper/Resources/VentDetector.mlmodel` with the new file (same name, same six labels), say the new numbers here, and measure on the iPad before the switch goes on by default.
+
+## What only the iPad can show
+
+- The cost per frame on the A12Z (iPad Pro 11-inch, 2nd generation) and on the M1 iPad, and the load time (self test `hvac` with `-selfTestVentDetector`).
+- Whether Vision's scaling of the 1920 by 1440 camera image gives the boxes the Mac gives; a frame of an iPad held upright reaches the model turned a quarter, as the rectangle search gets it.
+- What it finds in the owner's rooms, and how often its boxes are joined with rectangles.

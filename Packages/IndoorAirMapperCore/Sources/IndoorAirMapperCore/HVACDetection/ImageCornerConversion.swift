@@ -41,6 +41,23 @@ public enum ImageCornerConversion {
         )
     }
 
+    /// Task 59: a box of the trained vent detector (`VNRecognizedObjectObservation.boundingBox`,
+    /// normalized, origin at the bottom left) as an image candidate: the four corners of the box,
+    /// source `detector`, the shape of its label. Refused as a rectangle of Vision is.
+    public static func candidate(visionBoundingBox box: CGRect, confidence: Float, shape: HVACCandidateShape) -> HVACImageCandidate? {
+        guard box.minX.isFinite, box.minY.isFinite, box.width.isFinite, box.height.isFinite, box.width > 0, box.height > 0 else { return nil }
+        guard var made = candidate(
+            visionTopLeft: CGPoint(x: box.minX, y: box.maxY),
+            visionTopRight: CGPoint(x: box.maxX, y: box.maxY),
+            visionBottomRight: CGPoint(x: box.maxX, y: box.minY),
+            visionBottomLeft: CGPoint(x: box.minX, y: box.minY),
+            confidence: confidence
+        ) else { return nil }
+        made.source = .detector
+        made.shape = shape
+        return made
+    }
+
     /// Top left, top right, bottom right, bottom left: the order `WorldRectangleEstimator` expects.
     public static func corners(of candidate: HVACImageCandidate) -> [CGPoint] {
         [candidate.topLeft, candidate.topRight, candidate.bottomRight, candidate.bottomLeft]

@@ -106,6 +106,8 @@ final class AppMessagesTests: XCTestCase {
         .captureVentOutline: .information,
         // Task 58: the folded group of the list after the scan.
         .ventsDismissedDuringScan: .information,
+        // Task 59: how many scan pictures the room keeps for the owner's dataset.
+        .roomDatasetPictures: .information,
     ]
 
     func testEveryMessageHasItsKind() {

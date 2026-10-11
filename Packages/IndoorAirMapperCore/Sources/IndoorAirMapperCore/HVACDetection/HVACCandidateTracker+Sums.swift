@@ -131,6 +131,33 @@ extension HVACCandidateTracker {
         var firstSeen: TimeInterval
         var lastSeen: TimeInterval
         var status: HVACCandidateStatus
+        /// Task 59: the search of the first sighting, kept.
+        var source: HVACCandidateSource
+        /// Task 59: the sightings that were boxes of the trained detector.
+        var detectorSightings: Int
+        /// Task 59: how often each shape other than a rectangle was seen, in the order first seen.
+        /// At most the six labels of the detector.
+        var shapeCounts: [(shape: HVACCandidateShape, count: Int)]
+
+        /// The shape seen most often, the first of those seen equally often; a rectangle when no
+        /// sighting gave another shape.
+        var shape: HVACCandidateShape {
+            var best: (shape: HVACCandidateShape, count: Int)?
+            for entry in shapeCounts where entry.count > (best?.count ?? 0) {
+                best = entry
+            }
+            return best?.shape ?? .rectangle
+        }
+
+        mutating func countSourceAndShape(of observation: HVACWorldObservation) {
+            if observation.source == .detector { detectorSightings += 1 }
+            guard observation.shape != .rectangle else { return }
+            if let index = shapeCounts.firstIndex(where: { $0.shape == observation.shape }) {
+                shapeCounts[index].count += 1
+            } else {
+                shapeCounts.append((observation.shape, 1))
+            }
+        }
 
         var meanCenter: SIMD3<Float> {
             centerSum / Float(observationCount)
@@ -229,6 +256,10 @@ extension HVACCandidateTracker {
             firstSeen = observation.timestamp
             lastSeen = observation.timestamp
             status = .tracking
+            source = observation.source
+            detectorSightings = 0
+            shapeCounts = []
+            countSourceAndShape(of: observation)
         }
 
         mutating func absorb(_ observation: HVACWorldObservation) {
@@ -253,6 +284,7 @@ extension HVACCandidateTracker {
             }
 
             observationCount += 1
+            countSourceAndShape(of: observation)
             centerSum += observation.center
             normalSum += observation.normal
             planeFitErrorSum += observation.planeFitErrorMeters
@@ -296,7 +328,7 @@ extension HVACCandidateTracker {
         }
 
         func toCandidate() -> HVACCandidate {
-            HVACCandidate(
+            var candidate = HVACCandidate(
                 id: id,
                 center: CodableVector3(representativeCenter),
                 normal: CodableVector3(meanNormal),
@@ -311,6 +343,10 @@ extension HVACCandidateTracker {
                 status: status,
                 widthDirection: meanWidthDirection.map(CodableVector3.init)
             )
+            candidate.source = source
+            candidate.seenByDetector = detectorSightings
+            candidate.shape = shape
+            return candidate
         }
 
         /// Nil for a direction that is missing, not finite, or has no part in the plane. Such a

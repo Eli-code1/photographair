@@ -15,6 +15,11 @@ struct HVACPipelineStats: Equatable {
     /// the room model, and as a window or door frame by their size.
     var rectanglesDroppedOnOpenings = 0
     var rectanglesDroppedBySize = 0
+    /// Task 59: per source, the rectangle search and the trained vent detector: frames, found,
+    /// dropped on openings and by size, ingested, and milliseconds. `rectanglesDetected` and the
+    /// two drops above stay those of the rectangle search; the counts below this line count both.
+    var rectangleSource = HVACSourceStats()
+    var detectorSource = HVACSourceStats()
     var rectanglesWithFourCornerHits = 0
     var observationsIngested = 0
     /// Detections that ran on the main thread. Must stay 0 (spec §45).

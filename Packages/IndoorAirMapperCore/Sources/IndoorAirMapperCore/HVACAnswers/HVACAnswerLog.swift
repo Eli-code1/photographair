@@ -58,6 +58,11 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     /// Task 57: the shape the detection saw, rectangle or round. Nil in older entries and for a
     /// vent the detection never saw.
     public var shape: HVACCandidateShape?
+    /// Task 59: the search that saw the candidate first, rectangle or detector, and how many of
+    /// its sightings were boxes of the trained detector. Nil in older entries and for a vent the
+    /// detection never saw.
+    public var source: HVACCandidateSource?
+    public var seenByDetector: Int?
     /// Task 58: true for a candidate the user dismissed with the X on its outline during the scan.
     /// False when absent, so older files read as before.
     public var answeredDuringScan: Bool = false
@@ -85,7 +90,7 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case surfaceContext, heightAboveFloorMeters, widthMeters, heightMeters, grilleScore, observationCount
         case positionSpreadMeters, planeFitErrorMeters, colorfulness, hasFrame, visionLabels, featurePrint, ventLook, shape
-        case answeredDuringScan
+        case source, seenByDetector, answeredDuringScan
     }
 
     public init(from decoder: Decoder) throws {
@@ -104,6 +109,8 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
         featurePrint = try container.decodeIfPresent(HVACFeaturePrint.self, forKey: .featurePrint)
         ventLook = try container.decodeIfPresent(Double.self, forKey: .ventLook)
         shape = try container.decodeIfPresent(HVACCandidateShape.self, forKey: .shape)
+        source = try container.decodeIfPresent(HVACCandidateSource.self, forKey: .source)
+        seenByDetector = try container.decodeIfPresent(Int.self, forKey: .seenByDetector)
         answeredDuringScan = try container.decodeIfPresent(Bool.self, forKey: .answeredDuringScan) ?? false
     }
 

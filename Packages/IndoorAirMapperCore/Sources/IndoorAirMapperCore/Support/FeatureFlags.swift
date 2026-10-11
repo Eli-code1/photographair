@@ -13,6 +13,13 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
     /// Diagnostics only: outlines of seen vents drawn over the RoomPlan scan. Off until it is
     /// proven on a device that the scan keeps working with it on.
     public var scanVentHighlights: Bool
+    /// Task 59, Diagnostics only: the trained vent detector proposes candidate boxes next to the
+    /// rectangle search (`HVACDetectorSettings`). Off: on the owner's real pictures it was not yet
+    /// measured, and on his real crops it fired on junk too.
+    public var ventDetector: Bool
+    /// Task 59, Diagnostics only: a scan saves one camera picture every 2 seconds into the room
+    /// folder for the owner's dataset (`DatasetFrames`). Off: it keeps camera images of the room.
+    public var datasetFrameCapture: Bool
 
     public init(
         automaticHVACDetection: Bool = true,
@@ -21,7 +28,9 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
         hvacTrainingDataCapture: Bool = false,
         worldMapPersistence: Bool = true,
         ventTypeSuggestion: Bool = true,
-        scanVentHighlights: Bool = false
+        scanVentHighlights: Bool = false,
+        ventDetector: Bool = false,
+        datasetFrameCapture: Bool = false
     ) {
         self.automaticHVACDetection = automaticHVACDetection
         self.qualitativeAirflow = qualitativeAirflow
@@ -30,6 +39,8 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
         self.worldMapPersistence = worldMapPersistence
         self.ventTypeSuggestion = ventTypeSuggestion
         self.scanVentHighlights = scanVentHighlights
+        self.ventDetector = ventDetector
+        self.datasetFrameCapture = datasetFrameCapture
     }
 
     public static let defaults = FeatureFlags()
@@ -38,9 +49,10 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
 extension FeatureFlags {
     private enum CodingKeys: String, CodingKey {
         case automaticHVACDetection, qualitativeAirflow, airflowStreamlines, hvacTrainingDataCapture, worldMapPersistence, ventTypeSuggestion, scanVentHighlights
+        case ventDetector, datasetFrameCapture
     }
 
-    /// Only `ventTypeSuggestion` and `scanVentHighlights` may be missing: it was added after the bare-flags format was
+    /// Only `ventTypeSuggestion`, `scanVentHighlights`, `ventDetector`, and `datasetFrameCapture` may be missing: it was added after the bare-flags format was
     /// written to devices, and a missing key must not fail the whole decode (which would reset
     /// every other stored flag, see `FeatureFlagSnapshot.decodeLegacyFlags`).
     public init(from decoder: Decoder) throws {
@@ -52,7 +64,9 @@ extension FeatureFlags {
             hvacTrainingDataCapture: try container.decode(Bool.self, forKey: .hvacTrainingDataCapture),
             worldMapPersistence: try container.decode(Bool.self, forKey: .worldMapPersistence),
             ventTypeSuggestion: try container.decodeIfPresent(Bool.self, forKey: .ventTypeSuggestion) ?? FeatureFlags.defaults.ventTypeSuggestion,
-            scanVentHighlights: try container.decodeIfPresent(Bool.self, forKey: .scanVentHighlights) ?? FeatureFlags.defaults.scanVentHighlights
+            scanVentHighlights: try container.decodeIfPresent(Bool.self, forKey: .scanVentHighlights) ?? FeatureFlags.defaults.scanVentHighlights,
+            ventDetector: try container.decodeIfPresent(Bool.self, forKey: .ventDetector) ?? FeatureFlags.defaults.ventDetector,
+            datasetFrameCapture: try container.decodeIfPresent(Bool.self, forKey: .datasetFrameCapture) ?? FeatureFlags.defaults.datasetFrameCapture
         )
     }
 }

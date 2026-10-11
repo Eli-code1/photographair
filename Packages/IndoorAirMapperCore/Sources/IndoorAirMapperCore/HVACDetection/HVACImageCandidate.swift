@@ -11,6 +11,10 @@ public struct HVACImageCandidate: Equatable, Sendable {
     public var bottomLeft: CGPoint
     public var visionConfidence: Float
     public var grilleScore: Double?
+    /// Task 59: the search that found it, and the shape it was seen as: a rectangle of the
+    /// rectangle search, or a box of the trained detector with the shape of its label.
+    public var source: HVACCandidateSource = .rectangle
+    public var shape: HVACCandidateShape = .rectangle
 
     public init(
         topLeft: CGPoint,

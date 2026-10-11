@@ -78,6 +78,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case captureVentOutline
     case ventsDismissedDuringScan
 
+    // Task 59: the scan pictures saved for the owner's dataset.
+    case roomDatasetPictures
+
     public var kind: MessageKind {
         switch self {
         // Nothing can go on without the user.
@@ -118,6 +121,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .shouldKnow
         // Task 58.
         case .captureVentOutline, .ventsDismissedDuringScan:
+            return .information
+        // Task 59.
+        case .roomDatasetPictures:
             return .information
         }
     }
@@ -164,6 +170,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .captureScreen
         case .ventsDismissedDuringScan:
             return .ventCandidates
+        // Task 59.
+        case .roomDatasetPictures:
+            return .roomScreen
         }
     }
 
@@ -283,6 +292,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .captureVentOutline:
             return [VentHighlightPlanner.possibleLabel, VentHighlightPlanner.markedLabel, VentHighlightPlanner.dismissLabel]
         case .ventsDismissedDuringScan: return [HVACCandidateText.dismissedSection, HVACAnswerText.bringBack]
+
+        // Task 59.
+        case .roomDatasetPictures: return [DatasetFrames.savedLine(count: 12)]
         }
     }
 

@@ -75,8 +75,12 @@ enum ExportReadme {
                                   candidate confirmed or rejected, and each vent added by hand, with
                                   the date, the room, the type given, and what the app knew about the
                                   thing (surface, height above the floor, size, grille pattern,
-                                  number of sightings, position spread, plane fit, the shape,
-                                  round or rectangle, the app saw it as, the labels Apple's image
+                                  number of sightings, position spread, plane fit, the shape
+                                  the app saw it as (rectangle, or the label of the trained vent
+                                  detector: square, round, slot, floor, wall, or fan), source,
+                                  rectangle or detector, the search that saw it first,
+                                  seenByDetector, how many sightings were boxes of the
+                                  detector, the labels Apple's image
                                   recognition gave its picture, and ventLook, how much the
                                   picture looked like an air vent to Apple's MobileCLIP model,
                                   from 0 to 1). answeredDuringScan is true for a candidate

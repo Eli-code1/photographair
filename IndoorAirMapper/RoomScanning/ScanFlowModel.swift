@@ -71,6 +71,8 @@ final class ScanFlowModel {
     let searchesForHVAC: Bool
     /// Task 53: the scan saves ARKit's map of the room (`FeatureFlags.worldMapPersistence`).
     let savesWorldMap: Bool
+    /// Task 59: the Diagnostics switch "Save scan pictures for the dataset", read when the flow opens.
+    let savesDatasetFrames: Bool
 
     private(set) var phase: Phase {
         didSet { AppLog.record("scan", "phase \(String(describing: phase).prefix(24)) \(sessionManager.sessionDescription)") }
@@ -138,6 +140,7 @@ final class ScanFlowModel {
         hvacPipeline: HVACDetectionPipeline,
         searchesForHVAC: Bool,
         savesWorldMap: Bool = true,
+        savesDatasetFrames: Bool = false,
         makeCaptureService: @escaping () -> (any RoomCapturing)?
     ) {
         self.projectID = projectID
@@ -150,6 +153,7 @@ final class ScanFlowModel {
         self.hvacPipeline = hvacPipeline
         self.searchesForHVAC = searchesForHVAC
         self.savesWorldMap = savesWorldMap
+        self.savesDatasetFrames = savesDatasetFrames
         self.makeCaptureService = makeCaptureService
         captureService = makeCaptureService()
         phase = captureService == nil ? .failed(message: Self.message(for: ScanError.unsupportedDevice)) : .preparing
@@ -168,6 +172,7 @@ final class ScanFlowModel {
             hvacPipeline: environment.hvacPipeline,
             searchesForHVAC: environment.featureFlags.automaticHVACDetection,
             savesWorldMap: environment.featureFlags.worldMapPersistence,
+            savesDatasetFrames: environment.featureFlags.datasetFrameCapture,
             makeCaptureService: {
                 Self.makeCaptureService(
                     isLiDARSupported: isLiDARSupported,
@@ -338,6 +343,12 @@ final class ScanFlowModel {
         if searchesForHVAC {
             hvacPipeline.start(projectID: projectID, roomID: roomID)
         }
+        // Task 59: camera pictures for the owner's dataset, only with the Diagnostics switch on.
+        var datasetFrames: DatasetFrameRecorder?
+        if savesDatasetFrames, let roomDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) {
+            datasetFrames = DatasetFrameRecorder(sessionManager: sessionManager, roomID: roomID, roomDirectory: roomDirectory, scanStartedAt: Date())
+        }
+        defer { datasetFrames?.recordSummary() }
         // Walls that are seen during the walk must be part of the alignment check, not only
         // what the camera looks at when the scan ends.
         while phase == .capturing, !Task.isCancelled {
@@ -350,6 +361,7 @@ final class ScanFlowModel {
                     captureCoverage = coverage
                 }
             }
+            datasetFrames?.tick()
             watchPitchDuringCapture()
             watchMappingDuringCapture()
             watchTrackingDuringCapture(at: now)

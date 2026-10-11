@@ -47,7 +47,9 @@ final class HVACCandidateShapeTests: XCTestCase {
         let older = try JSONCoding.decoder().decode(HVACAnswerFacts.self, from: Data(#"{"surfaceContext":"ceiling"}"#.utf8))
         XCTAssertNil(older.shape, "an older answer does not say")
         let readme = ExportReadme.text(projectName: "Test", appVersion: "1", exportedAt: Date(timeIntervalSince1970: 0))
-        XCTAssertTrue(readme.contains("the shape,"), readme)
-        XCTAssertTrue(readme.contains("round or rectangle"))
+        // Task 59: the README names every shape, the detector's labels too.
+        XCTAssertTrue(readme.contains("the shape"), readme)
+        XCTAssertTrue(readme.contains("rectangle, or the label of the trained vent"))
+        XCTAssertTrue(readme.contains("square, round, slot, floor, wall, or fan"))
     }
 }
