@@ -34,20 +34,7 @@ public enum HVACPartUnion {
     /// Indices of the parts that are one, each group once; a part alone is a group of one.
     /// `canJoin` is asked for each pair that lies in a row: false keeps that pair apart.
     public static func groups(_ parts: [HVACRectanglePart], canJoin: (Int, Int) -> Bool = { _, _ in true }) -> [[Int]] {
-        var root = Array(parts.indices)
-        func find(_ index: Int) -> Int {
-            var current = index
-            while root[current] != current { current = root[current] }
-            return current
-        }
-        for first in parts.indices {
-            for second in parts.indices where second > first && belongTogether(parts[first], parts[second]) && canJoin(first, second) {
-                root[find(second)] = find(first)
-            }
-        }
-        var result: [Int: [Int]] = [:]
-        for index in parts.indices { result[find(index), default: []].append(index) }
-        return result.values.map { $0.sorted() }.sorted { $0[0] < $1[0] }
+        HVACConnectedGroups.groups(count: parts.count) { belongTogether(parts[$0], parts[$1]) && canJoin($0, $1) }
     }
 
     /// One rectangle around all of `parts`, measured along the long axis of the part seen most often.

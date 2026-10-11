@@ -20,20 +20,7 @@ public enum HVACSlotUnion {
 
     /// Indices of the parts that are one, each group once; a part alone is a group of one.
     public static func groups(_ parts: [HVACRectanglePart]) -> [[Int]] {
-        var root = Array(parts.indices)
-        func find(_ index: Int) -> Int {
-            var current = index
-            while root[current] != current { current = root[current] }
-            return current
-        }
-        for first in parts.indices {
-            for second in parts.indices where second > first && lieSideBySide(parts[first], parts[second]) {
-                root[find(second)] = find(first)
-            }
-        }
-        var result: [Int: [Int]] = [:]
-        for index in parts.indices { result[find(index), default: []].append(index) }
-        return result.values.map { $0.sorted() }.sorted { $0[0] < $1[0] }
+        HVACConnectedGroups.groups(count: parts.count) { lieSideBySide(parts[$0], parts[$1]) }
     }
 
     /// One rectangle around all of `parts`, along the long axis of the longest.
