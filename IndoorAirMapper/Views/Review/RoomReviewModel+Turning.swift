@@ -43,10 +43,10 @@ extension RoomReviewModel {
     func endHandTurn() async {
         handTurnStartYaw = nil
         let radians = selectedTurnPreviewRadians
-        guard placementSession == nil, radians != 0, let sampler = turnableSelectedSampler else {
-            selectedTurnPreviewRadians = 0
-            return
-        }
+        // Cleared before the save: the rebuilt scene shows the saved turn, and the preview would
+        // turn it twice. A turn begun during the save keeps its own preview.
+        selectedTurnPreviewRadians = 0
+        guard placementSession == nil, radians != 0, let sampler = turnableSelectedSampler else { return }
         _ = await performEdit {
             try await editor.moveSampler(
                 id: sampler.id,
@@ -56,8 +56,6 @@ extension RoomReviewModel {
                 now: Date()
             )
         }
-        // The rebuilt scene shows the saved turn; the preview would turn it twice.
-        selectedTurnPreviewRadians = 0
     }
 
     /// Task 55: the fingers lifted without a clear turn (a zoom, a pan), or the touch was
