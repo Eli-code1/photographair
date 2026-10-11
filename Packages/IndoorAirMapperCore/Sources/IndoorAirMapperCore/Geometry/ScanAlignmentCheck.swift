@@ -1000,7 +1000,10 @@ public enum ScanAlignmentCheck {
         let vertical = samples.filter { $0.isOnVerticalSurface == true }
         let upFacing = samples.filter { $0.isOnUpFacingSurface == true }
         let floor = floorTest(upFacing, geometry: geometry, rule: rule)
-        // A floor that moved since the scan is serious by itself, with its own reason.
+        // A floor that does not match the room model is serious by itself, with its own
+        // reason, and then no wall is excused as cluttered. A position check compares the floor
+        // with the floor of the scan instead and never gives `doesNotAgree`: a floor that moved
+        // since the scan is `changedSinceTheScan`, which `combined` reports before the walls.
         let floorDisagrees = floor.outcome == .doesNotAgree
         let walls = wallTest(vertical, geometry: geometry, rule: rule, floorDisagrees: floorDisagrees)
 
