@@ -179,4 +179,30 @@ final class CameraPictureWatchTests: XCTestCase {
         XCTAssertNil(watch.observe(brightness: 0.5, cameraIsLive: true))
         XCTAssertEqual(watch.verdict, .fine)
     }
+
+    // Task 63: the recorder says when the picture is found fine again after it was watched again.
+
+    func testTheFirstFineVerdictIsNotFoundAgain() {
+        var watch = CameraPictureWatch()
+        XCTAssertFalse(watch.isFoundFineAgain)
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        XCTAssertFalse(watch.isFoundFineAgain)
+    }
+
+    func testAFinePictureAfterWatchAgainIsFoundFineAgain() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        watch.watchAgain()
+        XCTAssertFalse(watch.isFoundFineAgain, "no verdict yet")
+        XCTAssertEqual(watch.observe(brightness: 0.4, cameraIsLive: true), .fine)
+        XCTAssertTrue(watch.isFoundFineAgain)
+    }
+
+    func testAFinePictureAfterABlackTickIsFoundFineAgain() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        XCTAssertEqual(watch.observe(brightness: 0.4, cameraIsLive: true), .fine)
+        XCTAssertTrue(watch.isFoundFineAgain)
+    }
 }

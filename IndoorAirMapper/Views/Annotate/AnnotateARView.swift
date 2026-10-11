@@ -203,7 +203,15 @@ struct AnnotateARView: UIViewRepresentable {
                         "camera view tick=\(tick) drawn=\(updates) brightness=\(text) picture=\(self.pictureSwitch.recordName)\(seen) "
                             + "inWindow=\(window) size=\(size) sameSession=\(arView.session === manager.session) \(manager.sessionDescription)"
                     )
-                    if self.pictureWatch.observe(brightness: brightness, cameraIsLive: manager.isCameraLive) == .black {
+                    let newVerdict = self.pictureWatch.observe(brightness: brightness, cameraIsLive: manager.isCameraLive)
+                    if newVerdict == .fine, self.pictureWatch.isFoundFineAgain {
+                        AppLog.record(
+                            "annotate",
+                            "CAMERA VIEW FINE AGAIN: tick=\(tick) brightness=\(text) picture=\(self.pictureSwitch.recordName) "
+                                + "\(manager.sessionDescription)"
+                        )
+                    }
+                    if newVerdict == .black {
                         AppLog.record(
                             "annotate",
                             "CAMERA VIEW BLACK: \(CameraPictureWatch.ticksToJudge) ticks under "
@@ -213,6 +221,13 @@ struct AnnotateARView: UIViewRepresentable {
                         )
                         manager.cameraViewWasFoundBlack(arView)
                         self.showPictureTheWatchAsksFor()
+                        // Says whether the own picture now replaces the black one (it does not
+                        // when a debug build switched it off with -ownPictureWay none).
+                        AppLog.record(
+                            "annotate",
+                            (self.pictureSwitch.isDrawing ? "OWN CAMERA PICTURE DRAWN: " : "OWN CAMERA PICTURE NOT DRAWN: ")
+                                + "tick=\(tick) brightness=\(text) picture=\(self.pictureSwitch.recordName)"
+                        )
                     }
                 }
             }

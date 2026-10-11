@@ -47,6 +47,13 @@ public struct CameraPictureWatch: Equatable, Sendable {
 
     public private(set) var verdict: Verdict
     private var blackTicks = 0
+    private var timesFoundFine = 0
+
+    /// The picture is fine, and was fine before it was watched again (after `watchAgain()` or a
+    /// black tick). The flight recorder writes a line when this tick made it so.
+    public var isFoundFineAgain: Bool {
+        verdict == .fine && timesFoundFine > 1
+    }
 
     /// `knownBlack`: the view was found black before, at an earlier opening of the screen.
     public init(knownBlack: Bool = false) {
@@ -70,6 +77,7 @@ public struct CameraPictureWatch: Equatable, Sendable {
         }
         if brightness >= Self.blackBelow {
             blackTicks = 0
+            timesFoundFine += 1
             verdict = .fine
             return .fine
         }
