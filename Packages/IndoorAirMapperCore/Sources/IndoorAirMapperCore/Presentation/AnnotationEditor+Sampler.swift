@@ -24,7 +24,7 @@ extension AnnotationEditor {
                 notes: Self.nilIfBlank(values.notes),
                 createdAt: now,
                 updatedAt: now,
-                provenance: provenance
+                provenance: markedForTheVisit(provenance)
             )
             annotations.samplers.append(sampler)
             try await persist(annotations)
@@ -66,6 +66,7 @@ extension AnnotationEditor {
             sampler.transform = transform
             sampler.provenance.placementMethod = placementMethod
             sampler.provenance.trackingQualityAtPlacement = trackingQuality
+            sampler.provenance = markedForTheVisit(sampler.provenance)
             sampler.updatedAt = now
             annotations.samplers[index] = sampler
             try await persist(annotations)

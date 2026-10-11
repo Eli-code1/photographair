@@ -528,6 +528,7 @@ Every sampler, vent, measurement, and reference point has a `provenance` with ex
 | | `notApplicable` | Detection does not apply. |
 | `estimated` | `true` or `false` | Whether the value is an estimate. |
 | `trackingQualityAtPlacement` | `normal`, `limited`, `notAvailable`, `unknown` | The quality of AR tracking when the position was taken. |
+| `placedAfterRelocalization` | `true` or missing | `true` when the position was taken in AR on a later visit, in a session that was started from `world-map.arworldmap` after the app found the room again (task 53). The position is in the coordinate frame of the scan like every other. Missing for positions placed after the scan, typed in, or tapped on the room model. |
 | `facing` (samplers, optional) | `suggested`, `suggestedThenTurnedByUser`, `setByUser` | Who chose the way the sampler faces. The facing itself is in `transform`: its third column (local +Z) is the front, turned about the vertical axis. When `facing` is present the facing is set, even if the transform has no rotation (it then faces +Z). |
 
 Three related values are not inside `provenance`:

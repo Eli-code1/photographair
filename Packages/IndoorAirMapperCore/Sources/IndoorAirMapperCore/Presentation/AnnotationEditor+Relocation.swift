@@ -17,6 +17,7 @@ extension AnnotationEditor {
             sampler.surfaceNormal = surfaceNormal.map(CodableVector3.init)
             sampler.provenance.placementMethod = placementMethod
             sampler.provenance.trackingQualityAtPlacement = trackingQuality
+            sampler.provenance = markedForTheVisit(sampler.provenance)
             sampler.updatedAt = now
             annotations.samplers[index] = sampler
             try await persist(annotations)
@@ -41,6 +42,7 @@ extension AnnotationEditor {
             }
             hvac.provenance.placementMethod = placementMethod
             hvac.provenance.trackingQualityAtPlacement = trackingQuality
+            hvac.provenance = markedForTheVisit(hvac.provenance)
             hvac.updatedAt = now
             annotations.hvac[index] = hvac
             try await persist(annotations)

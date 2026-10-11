@@ -65,7 +65,7 @@ extension AnnotationEditor {
                 notes: Self.nilIfBlank(notes),
                 createdAt: now,
                 updatedAt: now,
-                provenance: provenance,
+                provenance: markedForTheVisit(provenance),
                 referencePhotoID: photo?.id,
                 // Without a stated source, a size of a vent placed by hand came from the app's own
                 // measuring: the corner taps, the outline (task 37), or the candidate the app saw
@@ -228,6 +228,7 @@ extension AnnotationEditor {
             hvac.transform = transform
             hvac.provenance.placementMethod = placementMethod
             hvac.provenance.trackingQualityAtPlacement = trackingQuality
+            hvac.provenance = markedForTheVisit(hvac.provenance)
             hvac.updatedAt = now
             annotations.hvac[index] = hvac
             try await persist(annotations)

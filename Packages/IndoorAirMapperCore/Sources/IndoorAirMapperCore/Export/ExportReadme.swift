@@ -293,6 +293,7 @@ enum ExportReadme {
             estimated              true when the value is an estimate rather than an observation.
             trackingQualityAtPlacement  AR tracking quality when the position was taken: normal,
                                    limited, notAvailable, or unknown.
+            placedAfterRelocalization  true when placed in AR after the app found the room again.
             facing                 For a sampler: who chose the way it faces (suggested,
                                    suggestedThenTurnedByUser, setByUser), or missing.
                                    The facing is in the transform: its third column is the front.

@@ -48,6 +48,10 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
     public var suggestion: PlacementSuggestionRecord?
     /// For a sampler: who chose its facing. Optional, so files written before it existed still decode.
     public var facing: SamplerFacingSource?
+    /// Task 53: true when the position was taken in AR in a session that was started from the
+    /// map saved with the scan, after the app found the room again. The position is in the frame
+    /// of the scan like any other. Nil otherwise, and in files written before it existed.
+    public var placedAfterRelocalization: Bool?
 
     public init(
         placementMethod: PlacementMethod,
@@ -56,7 +60,8 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         estimated: Bool,
         trackingQualityAtPlacement: TrackingQuality = .unknown,
         suggestion: PlacementSuggestionRecord? = nil,
-        facing: SamplerFacingSource? = nil
+        facing: SamplerFacingSource? = nil,
+        placedAfterRelocalization: Bool? = nil
     ) {
         self.placementMethod = placementMethod
         self.classificationMethod = classificationMethod
@@ -65,5 +70,6 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         self.trackingQualityAtPlacement = trackingQualityAtPlacement
         self.suggestion = suggestion
         self.facing = facing
+        self.placedAfterRelocalization = placedAfterRelocalization
     }
 }

@@ -24,6 +24,7 @@ extension AnnotateModel {
         logFrame("come back started=\(started)")
         guard started else { return }
         roomFinding = RoomFinding()
+        await markPlacementsOfThisVisit()
     }
 
     /// "Keep Looking".
@@ -54,6 +55,12 @@ extension AnnotateModel {
             self.logFrame("come back: after the position check step=\(step.rawValue) "
                 + "check=\(self.sessionManager.lastFrameVerificationOutcome?.rawValue ?? "notRun") placingOpen=\(self.isPlacementAllowedNow)")
         }
+    }
+
+    /// Positions placed in AR in a session that was started from the saved map say so in their
+    /// provenance (`placedAfterRelocalization`).
+    func markPlacementsOfThisVisit() async {
+        await editor.setPlacesAfterRelocalization(frameSource.cameBackFromTheSavedMap(for: roomID))
     }
 
     /// The screen closes while ARKit still looks: the visit ends, so the room screen does not

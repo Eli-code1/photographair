@@ -366,7 +366,8 @@ private struct HarnessFrameControls: View {
             + "marked=\(model.markedCandidateIDs.count) highlights=\(model.highlights.count) "
             + "lastHVACSize=\(annotations.hvac.last.flatMap { hvac in hvac.widthMeters.map { String(format: "%.0fx%.0f:%@", $0 * 100, (hvac.heightMeters ?? 0) * 100, hvac.sizeSource?.rawValue ?? "none") } } ?? "none") "
             + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.items.joined(separator: "|")) "
-            + "finding=\(model.roomFinding?.phase.rawValue ?? "none") visitEnded=\(frameSource.visitEnded)"
+            + "finding=\(model.roomFinding?.phase.rawValue ?? "none") visitEnded=\(frameSource.visitEnded) "
+            + "afterComingBack=\(annotations.samplers.last?.provenance.placedAfterRelocalization.map { "\($0)" } ?? "none")"
     }
 
     private func button(_ identifier: String, _ title: String, action: @escaping () -> Void) -> some View {

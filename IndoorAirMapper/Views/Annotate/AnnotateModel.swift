@@ -349,6 +349,7 @@ final class AnnotateModel {
             return
         }
         guard isRoomActive else { return }
+        await markPlacementsOfThisVisit()
         resumeCandidateDetection()
         await openPlacing()
     }
