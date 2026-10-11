@@ -181,9 +181,13 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     /// Plain reasons for vents the picture treats specially, so a room with vents and no pathways always says
     /// why. Optional in airflow.json.
     public var ventNotes: [AirflowVentNote]?
-    /// Points on the floor where the estimate has nothing to say: its influences cancel there, or a large closed
-    /// body hides the place from every supply. Air may be still or mixed. Optional in airflow.json.
+    /// Points on the floor where the estimate has nothing to say: its influences cancel there, or walls hide the
+    /// place from every supply's air (task 68: furniture no longer does). Air may be still or mixed. Optional in airflow.json.
     public var notEstimatedMarks: [CodableVector3]?
+    /// Task 68: points on the floor, on the same grid, where furniture lies on every straight line from a
+    /// supply's air. Air goes around furniture, so these are estimated, one step less sure, and get no mark.
+    /// Not drawn. Optional in airflow.json: older files have none.
+    public var lessSurePoints: [CodableVector3]?
     /// Task 50: one ring per return or exhaust. Optional in airflow.json: older files have none.
     public var drawRings: [AirflowDrawRing]?
     /// Task 50: where the picture says once "Room air: mixed", near the middle of the free floor. Optional in
@@ -199,6 +203,7 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         gridArrows: [AirflowGridArrow]? = nil,
         ventNotes: [AirflowVentNote]? = nil,
         notEstimatedMarks: [CodableVector3]? = nil,
+        lessSurePoints: [CodableVector3]? = nil,
         drawRings: [AirflowDrawRing]? = nil,
         roomAirMixedLabelPosition: CodableVector3? = nil,
         generatedAt: Date
@@ -207,6 +212,7 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         self.drawRings = drawRings
         self.ventNotes = ventNotes
         self.notEstimatedMarks = notEstimatedMarks
+        self.lessSurePoints = lessSurePoints
         self.label = label
         self.provenance = provenance
         self.arrows = arrows

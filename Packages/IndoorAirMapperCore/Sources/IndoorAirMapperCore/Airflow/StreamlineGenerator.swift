@@ -27,7 +27,10 @@ public enum StreamlineGenerator {
         var result = Pathways()
         var groups: [[AirflowStreamline]] = []
         for vent in input.hvac {
-            let seeds = AirflowPathwaySeeds.supplySeeds(for: vent, perThrow: input.settings.detail == .less ? 1 : nil)
+            var seeds = AirflowPathwaySeeds.supplySeeds(for: vent, perThrow: input.settings.detail == .less ? 1 : nil)
+            if let into = AirflowWallFootRegister.intoRoom(for: vent, space: space) {
+                seeds = AirflowWallFootRegister.bent(seeds, into: into)
+            }
             let ignored = space.obstacles(containingAnyOf: [vent.transform.position], tolerance: AirflowConstants.ventInsideObjectToleranceMeters)
             let length = throwLengthMeters(of: vent)
             let traced = seeds.compactMap { trace(from: $0, of: vent, length: length, space: space, ignoring: ignored) }
@@ -74,6 +77,8 @@ public enum StreamlineGenerator {
         var current = start
         var direction = seed.direction
         var travelled: Float = 0
+        // A line along the ceiling stops bending: it follows the ceiling from there.
+        var bend = seed.bend
         func finish(_ termination: StreamlineTermination) -> AirflowStreamline? {
             // A line that is stopped at once (a supply aimed into its own wall) says nothing, and is not drawn.
             guard travelled >= AirflowConstants.fanMinimumLineMeters else { return nil }
@@ -85,6 +90,7 @@ public enum StreamlineGenerator {
                 space = room
                 isIgnoringFurniture = false
             }
+            if let bend { direction = bend.direction(afterMeters: travelled) }
             let step = min(AirflowConstants.streamlineStepMeters, length - travelled)
             let next = current + direction * step
             switch space.trace(from: current, to: next) {
@@ -104,6 +110,7 @@ public enum StreamlineGenerator {
                 guard atCeiling, let level = AirflowVents.unit(SIMD3(direction.x, 0, direction.z)), abs(direction.y) < 1 - AirflowConstants.degenerateLength
                 else { return finish(.hitWall) }
                 direction = level
+                bend = nil
             case .leftRoom(let exit):
                 travelled += simd_distance(current, exit)
                 appendIfDistinct(exit, to: &points)

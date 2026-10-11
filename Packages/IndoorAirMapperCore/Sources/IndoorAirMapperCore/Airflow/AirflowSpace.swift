@@ -88,6 +88,8 @@ struct AirflowSpace: Sendable {
     private let barriers: [[SIMD3<Float>]]
     private let passages: [[SIMD3<Float>]]
     private let outline: AirflowWallOutline
+    /// The middle of the floor inside the walls, seen from above (x, z). Nil without walls to tell inside.
+    let floorMiddle: SIMD2<Float>?
 
     /// Nil when there are no surfaces or they enclose no volume (for example a floor alone).
     init?(geometry: RoomGeometry) {
@@ -119,6 +121,20 @@ struct AirflowSpace: Sendable {
         self.barriers = barriers
         self.passages = passages
         outline = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
+        floorMiddle = outline.floorMiddle(in: bounds)
+    }
+
+    /// The nearest wall's foot seen from above, and the level unit direction from it toward `point`.
+    func nearestWallFoot(from point: SIMD3<Float>) -> (distance: Float, towardPoint: SIMD2<Float>?)? {
+        outline.nearestFoot(from: point)
+    }
+
+    /// Task 68: true when the straight line from `source` to `point` runs through a wall, the floor, a closed
+    /// door or window, or out of the room. Only these hide a place from a supply's air; furniture does not
+    /// (`isHiddenByClosedBody` makes the estimate there a step less sure instead). Crossings within the mounting
+    /// tolerance of `source` are the surface a vent sits on.
+    func isBehindAWall(_ point: SIMD3<Float>, from source: SIMD3<Float>) -> Bool {
+        withoutObstacles.trace(from: source, to: point, ignoringFirstMeters: AirflowConstants.mountingSurfaceToleranceMeters) != .clear
     }
 
     /// Inside the room's walls seen from above, which the bounds box alone cannot say for a turned or L shaped room.
@@ -126,13 +142,13 @@ struct AirflowSpace: Sendable {
         outline.contains(point)
     }
 
-    /// True when the straight line from `source` to `point` runs through a closed body (a cabinet, a sofa), so
-    /// the estimate has nothing to say about `point` from that source. A body that holds the source itself is
-    /// not in the way, since the vent's air leaves it.
-    func isHiddenByClosedBody(_ point: SIMD3<Float>, from source: SIMD3<Float>) -> Bool {
+    /// True when the straight line from `source` to `point` runs through a closed body (a cabinet, a sofa). Since
+    /// task 68 this makes the estimate at `point` a step less sure, never unestimated: air goes around furniture.
+    /// A body that holds the source itself (within `sourceTolerance`) is not in the way, since the vent's air leaves it.
+    func isHiddenByClosedBody(_ point: SIMD3<Float>, from source: SIMD3<Float>, sourceTolerance: Float = AirflowConstants.ventInsideObjectToleranceMeters) -> Bool {
         obstacles.contains { obstacle in
             obstacle.isClosedBody
-                && !obstacle.contains(source, tolerance: AirflowConstants.ventInsideObjectToleranceMeters)
+                && !obstacle.contains(source, tolerance: sourceTolerance)
                 && obstacle.entry(from: source, to: point) != nil
         }
     }

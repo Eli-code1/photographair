@@ -87,6 +87,24 @@ public enum AirflowConstants {
     public static let directionArrowLengthMeters: Float = 0.3
     /// "Not estimated here" marks lie this far above the floor, on the same grid as the direction arrows.
     public static let notEstimatedMarkHeightMeters: Float = 0.005
+    /// Task 68: a place is hidden from a supply only when walls stand between it and every place the supply's
+    /// air is: its grille and a point every this many steps (half a meter) along each fan line, and the line's end.
+    static let airPlaceEveryPoints = 5
+
+    // MARK: A floor register at the foot of a wall (task 68)
+
+    /// A supply whose throw rises, with its center within these distances of a wall (seen from above) and of the
+    /// floor, is a floor register at the foot of a wall. The same numbers as task 65's near-floor rule of the
+    /// detector, which gives such a register the floor's direction.
+    public static let wallFootWallDistanceMeters: Float = 0.20
+    public static let wallFootFloorDistanceMeters: Float = 0.25
+    /// Choice (task 68): the air of such a register leaves upward and, over this length of its line, bends into
+    /// the room until it leans this far off the vertical. Its fan then rises and spreads out into the room in
+    /// depth instead of lying flat against the wall. A picture choice; a scan cannot see how warm the air is.
+    public static let wallFootBendMeters: Float = 0.5
+    public static let wallFootLeanDegrees: Float = 45
+    /// The middle of the floor, toward which a wall-foot register's air bends, is found on a grid this fine.
+    static let floorMiddleGridMeters: Float = 0.25
 
     // MARK: Furniture and vent placement
 

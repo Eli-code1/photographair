@@ -9,6 +9,8 @@ struct AirflowPathwaySeed: Equatable, Sendable {
     var direction: SIMD3<Float>
     /// Which throw of its vent the seed belongs to: 0 for a one-direction fan, 0...3 for a four-way diffuser.
     var throwIndex = 0
+    /// Task 68: set for the fan of a floor register at the foot of a wall, whose lines bend into the room.
+    var bend: AirflowPathwayBend?
 }
 
 /// Task 50: every supply's air is drawn as a fan of lines that leaves its face along each of its throws and opens

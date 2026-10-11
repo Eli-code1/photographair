@@ -40,12 +40,44 @@ struct AirflowWallOutline: Sendable {
 
     /// Distance seen from above from `point` to the nearest wall; infinity when there are no walls.
     func distance(from point: SIMD3<Float>) -> Float {
+        nearestFoot(from: point)?.distance ?? .infinity
+    }
+
+    /// The nearest wall's foot seen from above: how far it is, and the level unit direction from it to `point`,
+    /// which is the wall's side toward the room when `point` is in the room. The direction is nil when `point`
+    /// lies on the foot itself. Nil when there are no walls.
+    func nearestFoot(from point: SIMD3<Float>) -> (distance: Float, towardPoint: SIMD2<Float>?)? {
         let flat = SIMD2(point.x, point.z)
-        return segments.map { a, b in
+        let nearest = segments.map { a, b -> SIMD2<Float> in
             let along = b - a
             let share = min(1, max(0, simd_dot(flat - a, along) / simd_length_squared(along)))
-            return simd_distance(flat, a + share * along)
-        }.min() ?? .infinity
+            return a + share * along
+        }.min { simd_distance(flat, $0) < simd_distance(flat, $1) }
+        guard let nearest else { return nil }
+        let distance = simd_distance(flat, nearest)
+        return (distance, distance > AirflowConstants.degenerateLength ? (flat - nearest) / distance : nil)
+    }
+
+    /// The middle of the floor inside the walls, seen from above: the mean of the points of a fine grid over
+    /// `bounds` that lie inside. For an L shaped room it lies where most of the floor is, not in the cut corner.
+    /// Nil when no point of the grid is inside.
+    func floorMiddle(in bounds: AirflowBox) -> SIMD2<Float>? {
+        let step = AirflowConstants.floorMiddleGridMeters
+        var sum = SIMD2<Float>(repeating: 0)
+        var count = 0
+        var x = bounds.minimum.x + step / 2
+        while x < bounds.maximum.x {
+            var z = bounds.minimum.z + step / 2
+            while z < bounds.maximum.z {
+                if contains(SIMD3(x, bounds.minimum.y, z)) {
+                    sum += SIMD2(x, z)
+                    count += 1
+                }
+                z += step
+            }
+            x += step
+        }
+        return count > 0 ? sum / Float(count) : nil
     }
 
     private static func ray(from origin: SIMD2<Float>, along direction: SIMD2<Float>, crosses segment: (SIMD2<Float>, SIMD2<Float>)) -> Bool {

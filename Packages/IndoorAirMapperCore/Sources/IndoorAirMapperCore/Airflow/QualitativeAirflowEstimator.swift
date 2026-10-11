@@ -27,12 +27,17 @@ struct AirflowField: Sendable {
     }
 
     init(input: AirflowInput) {
+        let space = input.geometry.flatMap(AirflowSpace.init)
         supplies = input.hvac.compactMap { vent in
+            // Task 68: a floor register at the foot of a wall sends its air up and into the room, as its fan does.
+            if let space, let into = AirflowWallFootRegister.intoRoom(for: vent, space: space) {
+                return Supply(position: vent.transform.position, directions: [AirflowWallFootRegister.axis(into: into)])
+            }
             let directions = AirflowVents.dischargeDirections(for: vent)
             return directions.isEmpty ? nil : Supply(position: vent.transform.position, directions: directions)
         }
         sinkVents = input.hvac.filter(AirflowVents.isSink).map { Sink(position: $0.transform.position, reach: AirflowVents.sinkReach(of: $0)) }
-        space = input.geometry.flatMap(AirflowSpace.init)
+        self.space = space
     }
 
     /// Unit direction at `point`, or nil where air has no meaningful direction: outside the room, inside an obstacle,
@@ -95,18 +100,23 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         // Vents just outside the simplified room model are taken onto its surfaces, for the estimate only.
         let (input, moved) = AirflowVentPlacement.placed(input)
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
-        let pathways = input.includeStreamlines ? StreamlineGenerator.pathways(input: input, estimator: self) : StreamlineGenerator.Pathways()
+        // Task 68: the fan lines are traced even when they are not drawn, because where a supply's air is decides
+        // which places walls hide from it.
+        let fans = StreamlineGenerator.pathways(input: input, estimator: self)
+        let pathways = input.includeStreamlines ? fans : StreamlineGenerator.Pathways()
         let streamlines = pathways.drawn
         let gridArrows = input.settings.detail == .more
             ? AirflowDirectionGrid.arrows(field: field(for: input)).map { AirflowRoomAirMixed.nearFans($0, streamlines: streamlines) }
             : nil
         let ventNotes = AirflowVentPlacement.notes(input: input, moved: moved, traced: pathways.traced)
-        let supplies = input.hvac.filter { $0.type == .supply }.map(\.transform.position)
-        let notEstimatedMarks = AirflowNotEstimated.marks(field: field(for: input), supplies: supplies)
+        let sources = input.hvac.filter { $0.type == .supply }.map { vent in
+            AirflowNotEstimated.SupplyAir(grille: vent.transform.position, alongFan: AirflowNotEstimated.airPlaces(of: fans.traced.filter { $0.sourceHVACID == vent.id }))
+        }
+        let places = AirflowNotEstimated.places(field: field(for: input), sources: sources)
         AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines, \(gridArrows?.count ?? 0, privacy: .public) direction arrows")
         let rings = input.hvac.compactMap(AirflowVents.drawRing)
         return AirflowEstimate(
-            arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: notEstimatedMarks,
+            arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: places?.marks, lessSurePoints: places?.lessSure,
             drawRings: rings.isEmpty ? nil : rings,
             roomAirMixedLabelPosition: input.hvac.isEmpty ? nil : field(for: input).space.flatMap {
                 AirflowRoomAirMixed.labelPosition(in: $0, streamlines: streamlines, rings: rings)

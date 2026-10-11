@@ -102,15 +102,8 @@ final class NotEstimatedAndOutlineTests: XCTestCase {
         }
     }
 
-    func testBehindALargeClosedBodyIsNotEstimated() throws {
-        // A tall storage wall across most of the room, with the only supply on one side of it.
-        let storage = try AirflowTestRooms.object("storage", center: SIMD3(0, 1.2, 0), size: SIMD3(0.5, 2.4, 5.0))
-        let room = try AirflowTestRooms.standardRoom(objects: [storage])
-        let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.9, 1.5, 0), pattern: .linear, direction: SIMD3(1, 0, 0), surfaceNormal: SIMD3(1, 0, 0))
-        let marks = try XCTUnwrap(try moreEstimate(room, [supply]).notEstimatedMarks)
-        XCTAssertTrue(marks.contains { $0.x > 1 && abs($0.z) < 1.5 }, "the space right behind the storage is marked")
-        XCTAssertFalse(marks.contains { $0.x < -1 && abs($0.z) < 1.5 }, "in front of it the supply's air is estimated")
-    }
+    // Task 68: furniture on the line makes a place a step less sure and no longer marks it; walls still do
+    // (AirflowMomRoomTests.testFurnitureOnTheLineMakesAPlaceLessSureAndAWallStillHidesIt).
 
     func testWhereTheEstimateSpeaksThereIsNoMark() throws {
         let vents = try AirflowTestRooms.leftSupplyRightReturn()
