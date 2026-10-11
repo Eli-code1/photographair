@@ -68,6 +68,10 @@ struct DiagnosticsView: View {
                 // Task 59: off by default. A second source of candidates, judged as every candidate is.
                 Toggle(HVACDetectorSettings.switchTitle, isOn: $environment.featureFlags.ventDetector)
                     .accessibilityIdentifier("diagnostics.ventDetector")
+                // Task 59: off by default. Keeps camera pictures of the scans in the room folder,
+                // never exported.
+                Toggle(DatasetFrames.switchTitle, isOn: $environment.featureFlags.datasetFrameCapture)
+                    .accessibilityIdentifier("diagnostics.datasetFrameCapture")
             }
         }
         .accessibilityIdentifier("diagnostics.list")

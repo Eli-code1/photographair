@@ -39,6 +39,8 @@ struct RoomDetailView: View {
     @State private var hasWorldMap = false
     /// Task 53: "Scan Again" on the annotation screen, when the room was not found.
     @State private var scansAfterAnnotation = false
+    /// Task 59: the scan pictures the room keeps for the owner's dataset, nil without the folder.
+    @State private var datasetPictureCount: Int?
 
     var body: some View {
         Form {
@@ -141,6 +143,13 @@ struct RoomDetailView: View {
                 Label("Review in 3D", systemImage: "cube")
             }
             .accessibilityIdentifier("room.reviewButton")
+            // Task 59: information, only when the room has the folder.
+            if let datasetPictureCount {
+                Text(DatasetFrames.savedLine(count: datasetPictureCount))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("room.datasetPictures")
+            }
             ForEach(duplicateSamplerLines, id: \.self) { line in
                 NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
                     Text(line)
@@ -209,6 +218,10 @@ struct RoomDetailView: View {
             )
             olderScanNote = await RoomSessionController(environment: environment).olderScanNote(projectID: projectID, roomID: roomID)
             hasWorldMap = await WorldMapFiles.read(store: store, projectID: projectID, roomID: roomID) != nil
+            let roomDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID)
+            datasetPictureCount = await Task.detached(priority: .utility) {
+                roomDirectory.flatMap { DatasetFrames.savedCount(inRoomDirectory: $0) }
+            }.value
         } catch {
             errorMessage = error.localizedDescription
         }
