@@ -112,6 +112,9 @@ final class AppMessagesTests: XCTestCase {
         .roomDatasetPictures: .information,
         // Task 62: how many pictures of answered candidates the room keeps.
         .roomAnsweredPictures: .information,
+        // Task 69: the release notes page and the line about a new build.
+        .settingsReleaseNotes: .information,
+        .releaseNotesNewInBuild: .information,
     ]
 
     func testEveryMessageHasItsKind() {

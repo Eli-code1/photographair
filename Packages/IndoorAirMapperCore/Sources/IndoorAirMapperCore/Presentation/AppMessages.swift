@@ -84,6 +84,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 62: the pictures of answered candidates kept for the owner's dataset.
     case roomAnsweredPictures
 
+    // Task 69: the release notes page, and the one line about a new build on the first screen.
+    case settingsReleaseNotes, releaseNotesNewInBuild
+
     public var kind: MessageKind {
         switch self {
         // Nothing can go on without the user.
@@ -131,6 +134,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 62.
         case .roomAnsweredPictures:
             return .information
+        // Task 69.
+        case .settingsReleaseNotes, .releaseNotesNewInBuild:
+            return .information
         }
     }
 
@@ -160,9 +166,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
              .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
             return .export
-        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements:
+        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements, .settingsReleaseNotes:
             return .settings
-        case .deviceCannotScan:
+        case .deviceCannotScan, .releaseNotesNewInBuild:
             return .firstScreen
         // Task 53.
         case .captureFindAgainLater:
@@ -308,6 +314,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         // Task 62.
         case .roomAnsweredPictures: return [HVACAnsweredPictures.keptLine(count: 12)]
+
+        // Task 69.
+        case .settingsReleaseNotes: return [ReleaseNotesText.title]
+        case .releaseNotesNewInBuild: return [ReleaseNotesText.newInBuild(build: 59, title: "Vents are easier to confirm and to type")]
         }
     }
 
