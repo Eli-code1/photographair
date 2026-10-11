@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// The owner's idea during the scan (task 37): the candidates the detection is sure of (task 56)
-/// while RoomPlan captures are drawn over RoomPlan's capture view, from the camera pose of the newest frame. A
+/// and those that are likely (task 58, dashed) while RoomPlan captures are drawn over RoomPlan's capture view, from the camera pose of the newest frame. A
 /// tap marks one; the scan goes on. After the scan the completion screen offers the marked ones.
 ///
 /// Nothing is stored here. A marked candidate becomes a vent only in the confirm sheet after the
@@ -85,9 +85,10 @@ final class ScanVentHighlights {
             verticalFOVRadians: 2 * atan(1 / yScale),
             viewportSize: SIMD2(Float(viewportSize.width), Float(viewportSize.height))
         )
-        // Task 56: of the candidates task 36 offers, only those the app is sure of.
+        // Task 56: of the candidates task 36 offers, those the app is sure of, and since task 58
+        // the likely ones after them.
         let scan = pipeline.scanCandidates(for: roomID())
-        let next = VentHighlightPlanner.sureHighlights(candidates: scan.candidates, context: scan.context, camera: camera, marked: markedIDs)
+        let next = VentHighlightPlanner.scanHighlights(candidates: scan.candidates, context: scan.context, camera: camera, marked: markedIDs)
         if next != highlights {
             highlights = next
             #if DEBUG

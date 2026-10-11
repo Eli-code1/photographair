@@ -5,7 +5,8 @@ import SwiftUI
 /// touches; everything else goes to the view underneath. A tap marks one: solid, with a label.
 struct VentHighlightOverlay: View {
     /// Task 56: over RoomPlan's view during the scan only a thin teal outline, no label, no text,
-    /// so RoomPlan's own coaching stays the only thing to read there.
+    /// so RoomPlan's own coaching stays the only thing to read there. Task 58: a likely one is
+    /// dashed, its opacity from the planner.
     enum Style {
         case annotation, scan
     }
@@ -55,9 +56,13 @@ struct VentHighlightOverlay: View {
                 .shadow(color: .black.opacity(0.6), radius: 2)
         case .scan:
             // A marked one is filled lightly, so the tap is seen without a word on the screen.
+            // Task 58: a likely one is dashed, and clearer the more often it was seen. A marked
+            // one is drawn solid whatever it was.
+            let dash: [CGFloat] = highlight.style == .likely && !highlight.isMarked ? [6, 5] : []
             shape
                 .fill(Color.teal.opacity(highlight.isMarked ? 0.3 : 0))
-                .overlay(shape.stroke(Color.teal, lineWidth: highlight.isMarked ? 3 : 1.5))
+                .overlay(shape.stroke(Color.teal, style: StrokeStyle(lineWidth: highlight.isMarked ? 3 : 1.5, dash: dash)))
+                .opacity(highlight.isMarked ? 1 : highlight.opacity)
         }
     }
 }
