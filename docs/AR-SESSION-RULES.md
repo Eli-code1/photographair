@@ -114,7 +114,11 @@ and the real floor agree with the saved room model (rule 11).
    Read `session.currentFrame` on a timer, use the frame inside one function, and never keep an
    `ARFrame`.
    The delegate of the session is `AppLifeRecorder`. It records interruptions and failures
-   for the flight recorder and does nothing else. Do not set another delegate.
+   for the flight recorder and does nothing else. Do not set another delegate. When RoomPlan
+   sets one for a scan, the recorder wraps it at the next run of the session or reading of the
+   session manager (`AppLifeRecorder.listen(to:)`, `SessionListening` in the package): every
+   call goes on to RoomPlan's delegate unchanged. The callbacks may come on any queue, so the
+   recorder makes its record on the main actor with a `Task`.
 9. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
 10. **A room is never scanned again in place once it has annotations.** `ScanFlowView` enforces
    this (`ScanRules.canRescanInPlace`). Do not work around it.

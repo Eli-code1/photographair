@@ -679,6 +679,7 @@ final class ARSessionManager {
     /// After every run of the session, by the app or by RoomPlan: frames from before say
     /// nothing, and the run moves the world origin, which is no jump of the camera.
     private func sessionWasRun() {
+        lifeRecorder.listen(to: session)
         lastRunTime = ProcessInfo.processInfo.systemUptime
         freshFramesSeenSinceLastRun = false
         cameraStoppedByItself = false
@@ -883,6 +884,8 @@ final class ARSessionManager {
         }
         observeFrameGeneration()
         if now >= nextFullReadingTime || worldFrameState == .restoring {
+            // RoomPlan may have taken the delegate since the last reading (review A, M1).
+            lifeRecorder.listen(to: session)
             watchCameraLiveness()
             let status = ARSessionStatus.read(frame: currentFrameWhileRunning)
             apply(status)
