@@ -23,6 +23,8 @@ final class AppLifeRecorder: NSObject {
     private var observers: [any NSObjectProtocol] = []
     /// The session holds its delegate weakly.
     private var wrapper: ForwardingSessionDelegate?
+    /// Records main thread hitches while the app is active (point 7 of task 54).
+    private let watchdog = MainThreadWatchdog()
 
     init(session: ARSession) {
         life = AppLifeRecord(launch: Self.now())
@@ -30,6 +32,7 @@ final class AppLifeRecorder: NSObject {
         observeTheApp()
         listen(to: session)
         noteThermalState()
+        watchdog.start()
     }
 
     /// Takes the place of the delegate when it is empty, wraps another one, and leaves itself or
@@ -94,12 +97,24 @@ final class AppLifeRecorder: NSObject {
         ]
         observers = events.map { name, event in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.note(event) }
+                MainActor.assumeIsolated {
+                    self?.note(event)
+                    self?.followTheWatchdog(event)
+                }
             }
         }
         observers.append(center.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.noteThermalState() }
         })
+    }
+
+    /// The watchdog runs while the app is active, so a ping held through the background is no hitch.
+    private func followTheWatchdog(_ event: AppLifeRecord.Event) {
+        switch event {
+        case .active: watchdog.start()
+        case .inactive, .background: watchdog.stop()
+        default: break
+        }
     }
 
     private func noteThermalState() {

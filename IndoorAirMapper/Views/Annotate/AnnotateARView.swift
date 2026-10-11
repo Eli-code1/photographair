@@ -27,6 +27,7 @@ struct AnnotateARView: UIViewRepresentable {
         // and keeps it, because the session stops when its last camera view is released.
         // Everything that is added to it here is removed in `detach()`. The container is of
         // this screen: under the view it has the place for the app's own picture.
+        AppLog.step("annotation screen opened")
         let arView = model.sessionManager.cameraViewForAnnotation()
         let container = CameraPictureContainer(arView: arView)
         context.coordinator.attach(to: arView, in: container)

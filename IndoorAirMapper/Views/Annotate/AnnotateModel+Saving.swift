@@ -26,6 +26,7 @@ extension AnnotateModel {
     /// without one it keeps the plane-aligned pose and no size.
     func saveHVAC() async -> Bool {
         guard let pending = pendingHVAC else { return false }
+        AppLog.step("vent saved")
         let blowing = pending.direction.storedValues.forType(pending.type)
         let size = pending.sizeToSave
         let saved = await performPlacementSave(token: aimToken, feedback: .hvac(pending.type)) {

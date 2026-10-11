@@ -8,6 +8,7 @@ extension HVACDetectionPipeline {
     func makeLooks(for pictures: [(candidateID: UUID, quality: Float, jpeg: Data)]) async {
         let missing = pictures.filter { looks[$0.candidateID]?.quality != $0.quality }
         guard !missing.isEmpty else { return }
+        AppLog.step("look of candidates")
         let results = await Task.detached(priority: .utility) {
             missing.map { (candidateID: $0.candidateID, quality: $0.quality, result: HVACPictureLookAnalyzer.analyze(jpeg: $0.jpeg)) }
         }.value

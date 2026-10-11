@@ -41,6 +41,7 @@ extension AnnotateModel {
             return
         }
         mode = .findingOutline
+        AppLog.step("outline search")
         outlineSearch?.cancel()
         outlineSearch = Task { [weak self] in
             guard let self else { return }
