@@ -145,6 +145,8 @@ public enum HVACCandidateListBuilder {
             .filter { !HVACRoomMemory.isNearSavedVent($0, in: annotations) }
         let selection = HVACCandidateSelection.select(unresolved, rules: rules)
         let listable = selection.kept
+        // Task 67: the wall vents kept behind furniture, for their Why.
+        var behindFurniture = selection.behindFurniture
         var matchedRejections = Set<UUID>()
         var entries: [(candidate: HVACCandidate, rejection: UUID?)] = listable.map { candidate in
             let rejection = HVACRoomMemory.rejection(near: candidate, in: annotations, roomScanCompletedAt: roomScanCompletedAt)
@@ -156,7 +158,9 @@ public enum HVACCandidateListBuilder {
             guard rejection.isComparable(withScanCompletedAt: roomScanCompletedAt), let recorded = rejection.candidate,
                   !listedIDs.contains(recorded.id), isFinite(recorded),
                   !HVACRoomMemory.isNearSavedVent(recorded, in: annotations),
-                  var snapshot = HVACCandidateSelection.select([recorded], rules: rules).kept.first else { continue }
+                  case let reselected = HVACCandidateSelection.select([recorded], rules: rules),
+                  var snapshot = reselected.kept.first else { continue }
+            behindFurniture.formUnion(reselected.behindFurniture)
             snapshot.status = .stable
             entries.append((snapshot, rejection.id))
         }
@@ -176,7 +180,7 @@ public enum HVACCandidateListBuilder {
                 confidenceText: HVACCandidateText.confidence(score.level),
                 note: note,
                 rejectedBefore: rejection,
-                whyReasons: HVACCandidateWhy.reasons(for: score)
+                whyReasons: HVACCandidateWhy.reasons(for: score, isBehindFurniture: behindFurniture.contains(candidate.id))
             )
         }
         let rows = entries

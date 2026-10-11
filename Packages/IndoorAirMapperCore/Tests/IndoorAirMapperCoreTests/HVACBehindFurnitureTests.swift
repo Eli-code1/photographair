@@ -44,9 +44,8 @@ final class HVACBehindFurnitureTests: XCTestCase {
         )
     }
 
-    private var futonReturn: HVACCandidate {
-        candidate(at: SIMD3(0.5, 0.11, Self.wallZ + 0.002), normal: normal(degreesUp: 19.5, degreesBeside: 2.7))
-    }
+    /// One candidate per test, so its id stays the same.
+    private lazy var futonReturn = candidate(at: SIMD3(0.5, 0.11, Self.wallZ + 0.002), normal: normal(degreesUp: 19.5, degreesBeside: 2.7))
 
     func testTheNumbersAreTheControllers() {
         XCTAssertEqual(HVACDetectionConstants.behindFurnitureWallDistanceMeters, 0.15)
@@ -99,5 +98,36 @@ final class HVACBehindFurnitureTests: XCTestCase {
     func testTheDressersFrontIsStillOut() throws {
         let drawer = candidate(at: SIMD3(1.49, 0.5, 0.1), normal: SIMD3(-1, 0, 0))
         XCTAssertEqual(try rules().verdict(for: drawer), .setAside(.onFurniture))
+    }
+
+    func testTheSelectionAndTheListKeepTheReturnAndSayBehindFurniture() throws {
+        let geometry = try room()
+        let selection = HVACCandidateSelection.select([futonReturn], geometry: geometry)
+        XCTAssertEqual(selection.kept.map(\.id), [futonReturn.id])
+        XCTAssertEqual(selection.behindFurniture, [futonReturn.id])
+        let list = HVACCandidateListBuilder.build(
+            candidates: [futonReturn], context: geometry.spatialContext, annotations: RoomAnnotations(roomID: UUID()),
+            geometry: geometry, locale: Locale(identifier: "en_US")
+        )
+        let row = try XCTUnwrap(list.row(for: futonReturn.id))
+        XCTAssertEqual(row.whyReasons.first, HVACCandidateWhy.behindFurniture)
+        XCTAssertLessThanOrEqual(row.whyReasons.count, HVACCandidateWhy.maximumReasons)
+    }
+
+    func testAnotherRowDoesNotSayBehindFurniture() throws {
+        let geometry = try room(furniture: [])
+        let list = HVACCandidateListBuilder.build(
+            candidates: [futonReturn], context: geometry.spatialContext, annotations: RoomAnnotations(roomID: UUID()),
+            geometry: geometry, locale: Locale(identifier: "en_US")
+        )
+        let row = try XCTUnwrap(list.row(for: futonReturn.id))
+        XCTAssertFalse(row.whyReasons.contains(HVACCandidateWhy.behindFurniture))
+    }
+
+    func testBehindFurnitureIsShortInformation() {
+        XCTAssertEqual(HVACCandidateWhy.behindFurniture, "Behind furniture")
+        XCTAssertTrue(HVACCandidateWhy.allReasons.contains(HVACCandidateWhy.behindFurniture))
+        XCTAssertTrue(AppMessage.ventWhy.texts.contains(HVACCandidateWhy.behindFurniture))
+        XCTAssertEqual(AppMessage.ventWhy.kind, .information)
     }
 }

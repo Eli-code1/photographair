@@ -33,16 +33,26 @@ public enum HVACCandidateWhy {
     public static let unlikeVentsYouConfirmed = "Unlike vents you confirmed"
     /// Task 60: the trained detector's points (`ventDetector`), only ever for.
     public static let seenByTheVentDetector = "Seen by the vent detector"
+    /// Task 67: kept on its wall although a furniture box reaches it.
+    public static let behindFurniture = "Behind furniture"
 
     /// Every reason a candidate can show, for the message table.
     public static let allReasons = [
         steady, seenOften, onTheCeiling, highInAWall, atPictureHeight, onTheFloor, onFurniture, ventSized, grilleSeen,
         looksLikeAPicture, manyColors, framed, looksLikeAnAirVent, unlikeAnAirVent, flat, verySmall, ceilingTile,
         likeYourAnswers, unlikeYourAnswers, likeAVentYouConfirmed, unlikeVentsYouConfirmed, seenByTheVentDetector,
+        behindFurniture,
     ]
 
     /// The strongest reasons first; ties go to the component's name, so the order never jumps.
     /// Every rectangle gets the points of `rectangleDetection`, so it says nothing about this one.
+    /// Task 67: a wall vent the furniture rule let through (`HVACCandidatePlace.isBehindFurniture`)
+    /// says "Behind furniture" first, then its strongest reasons, three lines in all.
+    public static func reasons(for score: HVACCandidateScore, isBehindFurniture: Bool = false) -> [String] {
+        guard isBehindFurniture else { return reasons(for: score) }
+        return [behindFurniture] + reasons(for: score).filter { $0 != behindFurniture }.prefix(maximumReasons - 1)
+    }
+
     public static func reasons(for score: HVACCandidateScore) -> [String] {
         let ranked = score.components
             .filter { $0.value != 0 }

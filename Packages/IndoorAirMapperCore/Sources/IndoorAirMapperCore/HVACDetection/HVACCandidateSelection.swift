@@ -37,10 +37,14 @@ public struct HVACCandidateSelection: Equatable, Sendable {
     /// In the order they came.
     public var kept: [HVACCandidate]
     public var setAside: [HVACSetAsideCandidate]
+    /// Task 67: the kept candidates that the furniture rule let through as wall vents behind
+    /// furniture (`HVACCandidatePlace.isBehindFurniture`).
+    public var behindFurniture: Set<UUID>
 
-    public init(kept: [HVACCandidate] = [], setAside: [HVACSetAsideCandidate] = []) {
+    public init(kept: [HVACCandidate] = [], setAside: [HVACSetAsideCandidate] = [], behindFurniture: Set<UUID> = []) {
         self.kept = kept
         self.setAside = setAside
+        self.behindFurniture = behindFurniture
     }
 
     public static func select(_ candidates: [HVACCandidate], geometry: RoomGeometry?) -> HVACCandidateSelection {
@@ -50,6 +54,7 @@ public struct HVACCandidateSelection: Equatable, Sendable {
     public static func select(_ candidates: [HVACCandidate], rules: HVACCandidateRoomRules?) -> HVACCandidateSelection {
         var result = HVACCandidateSelection()
         var placed: [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)] = []
+        var behindFurniture = Set<UUID>()
         for candidate in candidates {
             if HVACCandidateRoomRules.isTooSmall(candidate)
                 || min(candidate.widthMeters, candidate.heightMeters) < HVACDetectionConstants.minimumShorterSideMeters {
@@ -68,6 +73,7 @@ public struct HVACCandidateSelection: Equatable, Sendable {
             case .setAside(let reason):
                 result.setAside.append(HVACSetAsideCandidate(candidate: candidate, reason: reason))
             case .kept(let place):
+                if place.isBehindFurniture { behindFurniture.insert(candidate.id) }
                 var onItsSurface = candidate
                 onItsSurface.normal = place.normal
                 placed.append((onItsSurface, place.surface))
@@ -109,6 +115,7 @@ public struct HVACCandidateSelection: Equatable, Sendable {
                 result.kept.append(placed[index].candidate)
             }
         }
+        result.behindFurniture = behindFurniture.intersection(result.kept.map(\.id))
         return result
     }
 
