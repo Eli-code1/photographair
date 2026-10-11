@@ -228,9 +228,59 @@ What this means for a screen:
 - Calling `ScanAlignmentGate.prepareForPlacement` after `waitForWorldFrame()` returned true
   still works, but it does not confirm the position. `waitForWorldFrame()` returns false while
   the frame is unverified.
-- A session that has ended does not come back. The room screen then says: "AR placement was
-  available right after the scan. You can still edit annotations and type positions in Review
-  in 3D. To place in AR again, scan the room as a new room."
+- A session that has ended does not come back, unless the room has the map of its scan (see
+  "Coming back to a room"). The room screen then says the note of `SessionLifetimeRules`
+  (`sessionEndedNote` without a map, `comeBackNote` with one).
+
+## Coming back to a room (task 53)
+
+A session that was switched off does not find its place again by itself (measured: 30 s in
+"relocalizing", three times). ARKit can do it with a map, so every scan saves the map of its
+session next to the room (`world-map.arworldmap`, an archived `ARWorldMap`, and `world-map.json`
+with its mapping status, size, and anchors; `WorldMapFiles` and `WorldMapRecord` in the
+package). The map is taken at the end of the scan, after the room model was saved and the frame
+was put back onto the marker, and before the capture is let go
+(`ARSessionManager.takeWorldMap(for:)`). The marker is an anchor of the session, so the map
+carries it, and with it the origin of the scan. The map is saved whatever the mapping status
+is; the record says it, and during the scan the capture hint says once "Move a little more so
+the app can find this room again later." when the scan could be finished and the map is still
+weak (`WorldMapCaptureHint`, information, never blocks finishing). A rescan replaces both
+files. Rooms without the files work as before.
+
+A room with the map can come back (`SessionLifetimeRules.canComeBack`): "Annotate in AR" is
+offered again on the room screen, and its note says "AR placing opens again when the app finds
+the room. Open Annotate in AR and look around."
+
+What happens then, in this order:
+
+1. The annotation screen calls `RoomSessionController.beginComeBack`, which runs the session
+   with the annotation configuration and `initialWorldMap`, with `.resetTracking` and
+   `.removeExistingAnchors` (`ARSessionManager.beginComeBack`). This is the one other place,
+   besides the start of a scan, where the session is reset on purpose. The session holds the
+   room, and the state of the frame is `notEstablished`: nothing can be placed.
+2. The screen shows the camera and one calm line, "Look around the room slowly, the way you did
+   when you scanned it." (`RoomFinding`). ARKit reports "relocalizing" until it has matched the
+   map.
+3. The room is found when tracking is normal AND the marker of the map is in the frame
+   (`RoomFinding.isMatched`). The marker of the map becomes the marker of the session, and the
+   state machine gets `.cameBackFromTheSavedMap`: the origin is put onto the marker as after a
+   run of the configuration, and after 15 stable readings the frame is `unverified`, because
+   the marker moves with the map. Then `prepareForPlacing` runs the position check against the
+   saved room model, as after an interruption, and the alignment gate decides. When it passes,
+   the screen is the same as after a scan. Three rejected checks close placing for this visit
+   with the existing line and "Open 3D Review".
+4. After 60 s without a match the line becomes "The app could not find this room yet. Keep
+   looking around, or place in the 3D review instead." with "Keep Looking" and "Open 3D Review".
+   After 180 s in all only "Open 3D Review" and "Scan Again" are offered.
+5. Closing the screen before the room was found ends the visit
+   (`.annotationClosedBeforeTheRoomWasFound`). Once found, the session lives by the table
+   above, like the session of a scan.
+
+Positions placed in such a visit are stored in the frame of the scan like any other, and their
+provenance says `placedAfterRelocalization: true`.
+
+Only the iPad can show whether ARKit finds the room, how long it takes, and how far a point
+placed after coming back lies from the same point placed after the scan (self test `comeBack`).
 
 ## Position accuracy
 

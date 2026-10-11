@@ -16,6 +16,8 @@ struct RoomSessionRows: View {
     /// (`ScanRules.olderScanNote`), nil for nothing. Shown whether or not the session holds
     /// the room.
     var olderScanNote: String?
+    /// Task 53: the room has the map of its scan, so "Annotate in AR" can find it again.
+    var canComeBack = false
     let onEndSession: () -> Void
 
     var body: some View {
@@ -27,12 +29,13 @@ struct RoomSessionRows: View {
         if let note = SessionLifetimeRules.roomNote(
             scanStatus: scanStatus,
             geometrySource: geometrySource,
-            sessionHoldsThisRoom: sessionHoldsThisRoom
+            sessionHoldsThisRoom: sessionHoldsThisRoom,
+            canComeBack: canComeBack
         ) {
             Text(note)
                 .font(.callout)
                 .foregroundStyle(sessionHoldsThisRoom ? .primary : .secondary)
-                .accessibilityIdentifier(sessionHoldsThisRoom ? "room.sessionActiveNote" : "room.sessionEndedNote")
+                .accessibilityIdentifier(sessionHoldsThisRoom ? "room.sessionActiveNote" : canComeBack ? "room.comeBackNote" : "room.sessionEndedNote")
             if sessionHoldsThisRoom {
                 if let frameMessage {
                     Text(frameMessage)

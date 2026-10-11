@@ -69,6 +69,8 @@ final class ScanFlowModel {
     /// The room being scanned. Changes when the user chooses "Scan as New Room".
     private(set) var roomID: UUID
     let searchesForHVAC: Bool
+    /// Task 53: the scan saves ARKit's map of the room (`FeatureFlags.worldMapPersistence`).
+    let savesWorldMap: Bool
 
     private(set) var phase: Phase {
         didSet { AppLog.record("scan", "phase \(String(describing: phase).prefix(24)) \(sessionManager.sessionDescription)") }
@@ -105,6 +107,8 @@ final class ScanFlowModel {
     @ObservationIgnored private var captureRecord = ScanCaptureRecord()
     /// Task 47: asks once to look up at the ceiling while vents are searched.
     @ObservationIgnored private var lookUpReminder = ScanLookUpReminder(searchesForVents: false)
+    /// Task 53: says once to move a little more while the map of the room is still weak.
+    @ObservationIgnored private var findAgainHint = WorldMapCaptureHint()
     @ObservationIgnored private var hasRecordedEndOfCapture = false
     /// True after "Scan Again": this flow made a scan that the user did not accept, and the
     /// session still holds its frame. See `ScanRules.releasesSessionWhenLeaving`.
@@ -133,6 +137,7 @@ final class ScanFlowModel {
         sampler: any ScanSampling,
         hvacPipeline: HVACDetectionPipeline,
         searchesForHVAC: Bool,
+        savesWorldMap: Bool = true,
         makeCaptureService: @escaping () -> (any RoomCapturing)?
     ) {
         self.projectID = projectID
@@ -144,6 +149,7 @@ final class ScanFlowModel {
         roomSession = RoomSessionController(store: store, sessionManager: sessionManager, hvacPipeline: hvacPipeline, gate: gate)
         self.hvacPipeline = hvacPipeline
         self.searchesForHVAC = searchesForHVAC
+        self.savesWorldMap = savesWorldMap
         self.makeCaptureService = makeCaptureService
         captureService = makeCaptureService()
         phase = captureService == nil ? .failed(message: Self.message(for: ScanError.unsupportedDevice)) : .preparing
@@ -161,6 +167,7 @@ final class ScanFlowModel {
             sampler: DepthSampler(sessionManager: sessionManager),
             hvacPipeline: environment.hvacPipeline,
             searchesForHVAC: environment.featureFlags.automaticHVACDetection,
+            savesWorldMap: environment.featureFlags.worldMapPersistence,
             makeCaptureService: {
                 Self.makeCaptureService(
                     isLiDARSupported: isLiDARSupported,
@@ -273,6 +280,7 @@ final class ScanFlowModel {
         captureWatch.reset()
         captureRecord = ScanCaptureRecord()
         lookUpReminder = ScanLookUpReminder(searchesForVents: searchesForHVAC)
+        findAgainHint = WorldMapCaptureHint()
         hasRecordedEndOfCapture = false
         samplesDuringCapture = []
         captureStartedAt = Date()
@@ -343,6 +351,7 @@ final class ScanFlowModel {
                 }
             }
             watchPitchDuringCapture()
+            watchMappingDuringCapture()
             watchTrackingDuringCapture(at: now)
             try? await Task.sleep(for: .milliseconds(250))
         }
@@ -355,6 +364,16 @@ final class ScanFlowModel {
         guard let captureStartedAt else { return }
         let pitch = sessionManager.currentFrameWhileRunning.flatMap { ScanLookUpReminder.pitchDegrees(cameraToWorld: $0.camera.transform) }
         lookUpReminder.observe(pitchDegrees: pitch, elapsedSeconds: Date().timeIntervalSince(captureStartedAt))
+    }
+
+    /// Task 53: the mapping status of the newest reading, for the hint about the map.
+    private func watchMappingDuringCapture() {
+        guard savesWorldMap, let captureStartedAt, let status = sessionManager.recentWorldMapping.last else { return }
+        let wasShown = findAgainHint.shownSinceSeconds != nil
+        findAgainHint.observe(status: status, elapsedSeconds: Date().timeIntervalSince(captureStartedAt))
+        if !wasShown, findAgainHint.shownSinceSeconds != nil {
+            AppLog.record("scan", "capture hint for the map of the room: status=\(status.rawValue)")
+        }
     }
 
     private func watchTrackingDuringCapture(at now: TimeInterval) {
@@ -418,7 +437,8 @@ final class ScanFlowModel {
     func captureWarning(at date: Date) -> String? {
         let elapsed = captureStartedAt.map { date.timeIntervalSince($0) } ?? 0
         let shown = phase == .capturing && lookUpReminder.isShown(elapsedSeconds: elapsed)
-        return ScanCaptureAdvice.captureHint(for: captureProblems(at: date), lookUpReminderIsShown: shown)
+        let mapHint = phase == .capturing && findAgainHint.isShown(elapsedSeconds: elapsed)
+        return ScanCaptureAdvice.captureHint(for: captureProblems(at: date), lookUpReminderIsShown: shown, findAgainHintIsShown: mapHint)
     }
 
     /// True when what the capture screen says now must be acted on now (`AppMessage`).
@@ -610,6 +630,10 @@ final class ScanFlowModel {
             var warnings = Self.warnings(for: summary)
             let alignment = await gate.record(alignmentDocument(for: summary, frameKept: frameKept), projectID: projectID)
             guard phase == .processing else { return }
+            // Task 53: the map is taken while the capture is still alive, as the scan left it,
+            // with the marker on the origin of the scan.
+            await saveWorldMap()
+            guard phase == .processing else { return }
             // RoomPlan's capture view keeps the camera picture to itself: a camera view that is
             // made while it is alive draws black. Measured on an iPad Pro (M4) with iPadOS 26.5
             // on 2026-09-28: black in 6 of 6 rounds with the capture view alive, a picture in
@@ -642,6 +666,17 @@ final class ScanFlowModel {
             AppLog.scan.info("Room scan saved with \(summary.geometry.surfaces.count, privacy: .public) surfaces and \(summary.geometry.objects.count, privacy: .public) objects")
         } catch {
             fail(with: error)
+        }
+    }
+
+    /// Task 53: saves ARKit's map of the room next to the scan. A scan without a map is a scan
+    /// as before: "Annotate in AR" is then available only until the session of the room ends.
+    private func saveWorldMap() async {
+        guard savesWorldMap, let taken = await sessionManager.takeWorldMap(for: roomID) else { return }
+        do {
+            try await WorldMapFiles.save(mapData: taken.data, record: taken.record, store: store, projectID: projectID)
+        } catch {
+            AppLog.record("scan", "the world map could not be saved: \(String(describing: error).prefix(200))")
         }
     }
 

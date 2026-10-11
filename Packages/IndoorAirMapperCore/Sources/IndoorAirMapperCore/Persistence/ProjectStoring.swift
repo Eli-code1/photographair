@@ -5,15 +5,18 @@ public enum RoomArtifact: String, Sendable, CaseIterable {
     case capturedRoom, capturedRoomData, usdz, worldMap, hvacCandidates
     /// Result of the check that the room model lines up with positions from the camera.
     case scanAlignment
+    /// Task 53: what is known about the world map of the room (`WorldMapRecord`).
+    case worldMapRecord
 
     public var fileName: String {
         switch self {
         case .capturedRoom: return "captured-room.json"
         case .capturedRoomData: return "captured-room-data.json"
         case .usdz: return "room.usdz"
-        case .worldMap: return "world-map.data"
+        case .worldMap: return "world-map.arworldmap"
         case .hvacCandidates: return "hvac-candidates.json"
         case .scanAlignment: return "scan-alignment.json"
+        case .worldMapRecord: return "world-map.json"
         }
     }
 }

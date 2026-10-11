@@ -33,7 +33,8 @@ final class FeatureFlagSnapshotTests: XCTestCase {
         XCTAssertEqual(decoded?.flags.automaticHVACDetection, false)
         XCTAssertEqual(decoded?.flags.qualitativeAirflow, false)
         XCTAssertEqual(decoded?.flags.hvacTrainingDataCapture, true)
-        XCTAssertEqual(decoded?.flags.worldMapPersistence, false)
+        // Task 53: a stored worldMapPersistence is the old default, never a choice (no switch).
+        XCTAssertEqual(decoded?.flags.worldMapPersistence, FeatureFlags.defaults.worldMapPersistence)
     }
 
     func testExtraUnknownKeyStillDecodes() {

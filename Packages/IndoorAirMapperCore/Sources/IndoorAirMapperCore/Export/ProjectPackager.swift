@@ -20,10 +20,12 @@ struct ProjectPackager: Sendable {
     let appVersion: String
     let exportedAt: Date
 
-    /// Copied as they are when present. The world map and HVAC candidate cache are device-only
-    /// working files, not part of the scientific record. scan-alignment.json is part of it: it
-    /// says whether the positions of a room can be trusted to line up with its room model.
-    private static let copiedArtifacts: [RoomArtifact] = [.usdz, .capturedRoom, .capturedRoomData, .scanAlignment]
+    /// Copied as they are when present. The HVAC candidate cache is a device-only working file,
+    /// not part of the scientific record. scan-alignment.json is part of it: it says whether the
+    /// positions of a room can be trusted to line up with its room model. The world map and its
+    /// record are part of it since task 53: positions placed on a later visit were put into the
+    /// frame of the scan with that map.
+    private static let copiedArtifacts: [RoomArtifact] = [.usdz, .capturedRoom, .capturedRoomData, .scanAlignment, .worldMap, .worldMapRecord]
     private static let skippedRoomReason = "The project lists this room, but its room.json is missing or could not be read, so it was left out of this export."
 
     func stage(projectID: UUID, into directory: URL) async throws -> PackagedProject {
@@ -112,6 +114,7 @@ struct ProjectPackager: Sendable {
         }
 
         var alignment: ScanAlignmentDocument?
+        var worldMap: WorldMapRecord?
         for kind in Self.copiedArtifacts {
             guard let source = await store.artifactURL(kind, projectID: projectID, roomID: room.id) else { continue }
             guard let data = readPlainly(source) else {
@@ -122,6 +125,9 @@ struct ProjectPackager: Sendable {
             if kind == .scanAlignment {
                 // A file that cannot be read stays in the archive, and validation reports it.
                 alignment = try? JSONCoding.decoder().decode(ScanAlignmentDocument.self, from: data)
+            }
+            if kind == .worldMapRecord {
+                worldMap = (try? JSONCoding.decoder().decode(WorldMapRecord.self, from: data)).flatMap { $0.roomID == room.id ? $0 : nil }
             }
         }
         await copyPhotos(annotations.photos, room: room, projectID: projectID, into: directory)
@@ -145,7 +151,10 @@ struct ProjectPackager: Sendable {
             // are worth by the rule of today.
             alignmentVerdictByCurrentRule: alignment.map { ScanAlignmentCheck.verdictToday(of: $0.result) },
             alignmentRuleVersion: alignment?.result.ruleVersion,
-            alignmentFindingKind: alignment.flatMap { ScanFindings.kindToday(of: $0.result, notChecked: $0.notChecked) }
+            alignmentFindingKind: alignment.flatMap { ScanFindings.kindToday(of: $0.result, notChecked: $0.notChecked) },
+            // The size is the one of the copied file, the status the one the record says.
+            worldMapStatus: files.contains { $0.path == RoomArtifact.worldMap.fileName } ? worldMap?.mappingStatus : nil,
+            worldMapBytes: files.first { $0.path == RoomArtifact.worldMap.fileName }?.bytes
         )
         let expectation = ExportExpectedRoom(
             folderName: folderName,

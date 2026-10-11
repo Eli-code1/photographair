@@ -24,6 +24,9 @@ public actor AnnotationEditor {
     let projectID: UUID
     let roomID: UUID
     private var loaded: RoomAnnotations?
+    /// Task 53: true while the AR session of the room was started from the map saved with its
+    /// scan. Positions placed in AR then say so in their provenance (`markedForTheVisit`).
+    public private(set) var placesAfterRelocalization = false
 
     // The exclusive-access gate: `isEditing` is true while some edit's body is running, and
     // `gateWaiters` holds the continuations for edits that arrived while it was busy, in arrival
@@ -35,6 +38,18 @@ public actor AnnotationEditor {
         self.store = store
         self.projectID = projectID
         self.roomID = roomID
+    }
+
+    public func setPlacesAfterRelocalization(_ value: Bool) {
+        placesAfterRelocalization = value
+    }
+
+    /// The provenance as it is stored for a position taken now: an AR position of a visit that
+    /// came back with the saved map says so, every other position does not.
+    func markedForTheVisit(_ provenance: AnnotationProvenance) -> AnnotationProvenance {
+        var marked = provenance
+        marked.placedAfterRelocalization = placesAfterRelocalization && provenance.placementMethod == .lidarRaycast ? true : nil
+        return marked
     }
 
     @discardableResult

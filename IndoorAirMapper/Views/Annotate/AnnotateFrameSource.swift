@@ -28,6 +28,23 @@ protocol AnnotateFrameSource: AnyObject {
     var frameGeneration: FrameGenerationState { get }
     /// The camera image and its pose from ONE frame; the pose is nil while not verified.
     func captureFrame(for roomID: UUID) -> AnnotateFrameCapture?
+
+    // Task 53: coming back to a room with the map saved with its scan.
+    /// Starts the session from the saved map. False when the room has no map that can be read.
+    func startComingBack(projectID: UUID, roomID: UUID) async -> Bool
+    /// How the search for the room stands, nil when the session was not started from the map.
+    func roomFindingReading(for roomID: UUID) -> RoomFindingReading?
+    /// The screen closed before ARKit found the room: the visit ends.
+    func endVisitBeforeTheRoomWasFound(roomID: UUID)
+    /// True when the session of `roomID` was started from its saved map on this visit.
+    func cameBackFromTheSavedMap(for roomID: UUID) -> Bool
+}
+
+/// One look at the search for the room (task 53).
+struct RoomFindingReading: Equatable {
+    var secondsSinceStart: TimeInterval
+    /// ARKit knows its place again and the marker of the map is back (`RoomFinding.isMatched`).
+    var isFound: Bool
 }
 
 /// One frame's camera image with its pose, taken out of the frame so the frame is released.
@@ -108,5 +125,23 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     func prepareForPlacing(projectID: UUID, roomID: UUID) async -> String? {
         await RoomSessionController(environment: environment).prepareForPlacing(projectID: projectID, roomID: roomID)
+    }
+
+    func startComingBack(projectID: UUID, roomID: UUID) async -> Bool {
+        await RoomSessionController(environment: environment).beginComeBack(projectID: projectID, roomID: roomID)
+    }
+
+    func roomFindingReading(for roomID: UUID) -> RoomFindingReading? {
+        guard sessionManager.cameBackFromTheSavedMap(for: roomID), let seconds = sessionManager.comeBackSeconds else { return nil }
+        return RoomFindingReading(secondsSinceStart: seconds, isFound: !sessionManager.isFindingRoom(roomID))
+    }
+
+    func endVisitBeforeTheRoomWasFound(roomID: UUID) {
+        guard sessionManager.isFindingRoom(roomID) else { return }
+        RoomSessionController(environment: environment).handle(.annotationClosedBeforeTheRoomWasFound, roomID: roomID)
+    }
+
+    func cameBackFromTheSavedMap(for roomID: UUID) -> Bool {
+        sessionManager.cameBackFromTheSavedMap(for: roomID)
     }
 }

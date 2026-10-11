@@ -42,7 +42,7 @@ final class FileDurabilityTests: XCTestCase {
     }
 
     private let smallFilesThatCostWork = ["project.json", "room.json", "annotations.json", "opening-states.json", "scan-alignment.json", "room-geometry.json"]
-    private let filesThatCanBeMadeAgain = ["room.usdz", "captured-room.json", "captured-room-data.json", "world-map.data", "001.heic", "candidate-0001.jpg", "airflow.json", "manifest.json", "hvac-candidates.json"]
+    private let filesThatCanBeMadeAgain = ["room.usdz", "captured-room.json", "captured-room-data.json", "world-map.arworldmap", "001.heic", "candidate-0001.jpg", "airflow.json", "manifest.json", "hvac-candidates.json"]
 
     func testTheKindOfFileDecides() {
         for name in smallFilesThatCostWork {

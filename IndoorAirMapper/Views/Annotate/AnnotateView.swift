@@ -9,14 +9,19 @@ struct AnnotateView: View {
 
     let projectID: UUID
     let roomID: UUID
+    /// Task 53: "Scan Again" when the room was not found. The room screen opens the scan flow.
+    var onScanAgain: () -> Void = {}
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @Environment(AppRouter.self) private var router
     @State private var model: AnnotateModel?
+    /// Task 53: true once it is known whether the room can be found again with its saved map.
+    @State private var hasLookedForTheMap = false
 
-    init(projectID: UUID, roomID: UUID) {
+    init(projectID: UUID, roomID: UUID, onScanAgain: @escaping () -> Void = {}) {
         self.projectID = projectID
         self.roomID = roomID
+        self.onScanAgain = onScanAgain
     }
 
     #if DEBUG
@@ -30,22 +35,42 @@ struct AnnotateView: View {
 
     var body: some View {
         Group {
-            if !(model?.isRoomActive ?? sessionHoldsRoom) {
-                notAvailable
-            } else if let model {
-                AnnotateScreen(model: model, session: environment.arSessionManager, onClose: close, onOpenReview: openReview)
-            } else {
+            if let model, model.isRoomActive || model.isFindingRoom {
+                AnnotateScreen(model: model, session: environment.arSessionManager, onClose: close, onOpenReview: openReview, onScanAgain: scanAgain)
+            } else if model == nil, sessionHoldsRoom || !hasLookedForTheMap {
                 ProgressView()
+            } else if let model, model.comesBack, model.isPreparing {
+                ProgressView()
+            } else {
+                notAvailable
             }
         }
         .task {
-            guard sessionHoldsRoom else { return }
-            let current = model ?? AnnotateModel(projectID: projectID, roomID: roomID, environment: environment)
-            model = current
             environment.diagnostics.currentProjectID = projectID
             environment.diagnostics.currentRoomID = roomID
+            if let model {
+                await model.prepare()
+                return
+            }
+            // Task 53: a room whose session has ended is found again with its saved map.
+            let mapIsThere = sessionHoldsRoom ? false : await canComeBack()
+            let comesBack = !sessionHoldsRoom && mapIsThere
+            hasLookedForTheMap = true
+            guard sessionHoldsRoom || comesBack else { return }
+            let current = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment, comesBack: comesBack)
+            model = current
             await current.prepare()
         }
+    }
+
+    private func canComeBack() async -> Bool {
+        guard environment.isLiDARSupported, environment.featureFlags.worldMapPersistence else { return false }
+        return await WorldMapFiles.read(store: environment.projectStore, projectID: projectID, roomID: roomID) != nil
+    }
+
+    private func scanAgain() {
+        close()
+        onScanAgain()
     }
 
     /// Through the same frame source the screen's model uses, so the room check has one place.
@@ -87,6 +112,8 @@ struct AnnotateScreen: View {
     let session: ARSessionManager
     let onClose: () -> Void
     let onOpenReview: () -> Void
+    /// Task 53: "Scan Again" when the room was not found.
+    var onScanAgain: () -> Void = {}
     /// False only in the DEBUG form harness: the simulator has no camera for the AR view.
     var showsCamera = true
     @State private var presentedSheet: AnnotateModel.Sheet?
@@ -124,14 +151,21 @@ struct AnnotateScreen: View {
                         .accessibilityIdentifier("annotate.done")
                     Spacer()
                     VStack(spacing: 8) {
-                        AnnotateStatusBanner(model: model, onOpenReview: onOpenReview)
-                        AnnotateSaveStatus(model: model)
+                        if model.isFindingRoom, let finding = model.roomFinding {
+                            RoomFindingBanner(finding: finding, onKeepLooking: model.keepLooking, onOpenReview: onOpenReview, onScanAgain: onScanAgain)
+                        } else {
+                            AnnotateStatusBanner(model: model, onOpenReview: onOpenReview)
+                            AnnotateSaveStatus(model: model)
+                        }
                     }
                     Spacer()
                 }
                 Spacer()
                 AnnotateSelectionPanel(model: model)
-                if model.mode == .reviewingOutline {
+                if model.isFindingRoom {
+                    // Task 53: nothing to place yet. The camera and the one line are all.
+                    EmptyView()
+                } else if model.mode == .reviewingOutline {
                     // Calm: the outline, its size, and two buttons.
                     VentOutlineButtons(model: model)
                 } else {

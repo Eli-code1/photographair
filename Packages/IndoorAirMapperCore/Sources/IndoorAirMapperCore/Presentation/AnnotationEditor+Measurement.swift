@@ -29,7 +29,7 @@ extension AnnotationEditor {
                 pointA: CodableVector3(pointA),
                 pointB: CodableVector3(pointB),
                 createdAt: now,
-                provenance: provenance
+                provenance: markedForTheVisit(provenance)
             )
             annotations.measurements.append(measurement)
             try await persist(annotations)
@@ -68,7 +68,7 @@ extension AnnotationEditor {
                 label: trimmedLabel,
                 transform: transform,
                 createdAt: now,
-                provenance: provenance
+                provenance: markedForTheVisit(provenance)
             )
             annotations.referencePoints.append(referencePoint)
             try await persist(annotations)

@@ -27,6 +27,7 @@ The two 3D exports are described at the end, under "The 3D model exports".
 | `airflow.json` | `estimate` | No estimate was generated for the room. |
 | `manifest.json` | `geometrySource` of a room | The room has no geometry yet. |
 | `manifest.json` | `alignmentVerdict`, `alignmentVerdictByCurrentRule`, and `alignmentRuleVersion` of a room | The room has no `scan-alignment.json`. |
+| `manifest.json` | `worldMapStatus` and `worldMapBytes` of a room | The room has no `world-map.arworldmap` (every room scanned before task 53). `worldMapStatus` alone is `null` when `world-map.json` is missing or cannot be read. |
 
 ## Coordinate system
 
@@ -82,6 +83,8 @@ IndoorAirMapper-<ProjectName>/
         ├── captured-room.json          (when RoomPlan produced one)
         ├── captured-room-data.json     (when RoomPlan produced one, often absent)
         ├── scan-alignment.json         (when the scan was checked)
+        ├── world-map.arworldmap        (when the scan saved ARKit's map of the room)
+        ├── world-map.json              (with world-map.arworldmap)
         ├── photos/                     (when photos were taken)
         └── training/                   (only when training data capture was turned on)
 ```
@@ -135,6 +138,8 @@ An entry of `rooms`:
 | | With `"small"` the walls agree and the room can be used as it is, also when a verdict says `"suspect"`. |
 | `alignmentUserOverride` | `true` when the verdict was suspect and the user went on anyway. |
 | `alignmentAcknowledgedUnchecked` | `true` when the check could not be made and the user went on. |
+| `worldMapStatus` | The mapping status of `world-map.arworldmap` when it was saved: `"mapped"`, `"extending"`, `"limited"`, `"notAvailable"`, or `null`. With `"limited"` or `"notAvailable"` the app may not find the room again. |
+| `worldMapBytes` | The size of `world-map.arworldmap`, or `null` without it. |
 
 ### `project.json`
 
@@ -383,6 +388,23 @@ An object is a box centered on its `transform`: `id`, `category` (a name from Ro
 
 `doorIsOpen` is what the scan saw and is never changed afterwards. The state of a door now is in `opening-states.json`.
 
+### `world-map.arworldmap` and `world-map.json`
+
+Present for rooms scanned since task 53. `world-map.arworldmap` is ARKit's map of the room as it was at the end of the scan, an `ARWorldMap` archived with `NSKeyedArchiver` (secure coding). It holds the anchor that marks the origin of the scan. "Annotate in AR" on a later visit starts the AR session from it, so ARKit can find the room again and the positions placed then are in the coordinate frame of the scan. Before anything is placed, the position is confirmed against the room model, as after an interruption. Only ARKit on an iPad can read the file. A new scan of the room replaces both files.
+
+`world-map.json`:
+
+| Key | Meaning |
+|---|---|
+| `schemaVersion` | `1`. |
+| `roomID` | The room. |
+| `savedAt` | When the map was saved. |
+| `mappingStatus` | The weakest mapping status of the last camera frames before the map was taken: `"mapped"`, `"extending"`, `"limited"`, `"notAvailable"`. The map is saved whatever it is. |
+| `bytes` | The size of `world-map.arworldmap`. |
+| `anchorCount` | The anchors in the map. |
+| `includesTheMarker` | `true` when the anchor on the origin of the scan is in the map. |
+| `secondsToGetTheMap` | How long ARKit took to hand the map over. |
+
 ### `scan-alignment.json`
 
 Present when the scan was checked. The room model comes from RoomPlan, and the positions of samplers and vents come from LiDAR raycasts of the AR session. Both should be in the same coordinate frame, but a scan can come out with its room model turned against the positions. So after every scan the app takes positions on the walls and the floor with the depth sensor and compares them with the room model. The floor is compared when at least 20 positions on it were seen. A file of an earlier version of the app can have a verdict `"suspect"` for the floor from fewer positions than that. Such a verdict says little.
@@ -506,6 +528,7 @@ Every sampler, vent, measurement, and reference point has a `provenance` with ex
 | | `notApplicable` | Detection does not apply. |
 | `estimated` | `true` or `false` | Whether the value is an estimate. |
 | `trackingQualityAtPlacement` | `normal`, `limited`, `notAvailable`, `unknown` | The quality of AR tracking when the position was taken. |
+| `placedAfterRelocalization` | `true` or missing | `true` when the position was taken in AR on a later visit, in a session that was started from `world-map.arworldmap` after the app found the room again (task 53). The position is in the coordinate frame of the scan like every other. Missing for positions placed after the scan, typed in, or tapped on the room model. |
 | `facing` (samplers, optional) | `suggested`, `suggestedThenTurnedByUser`, `setByUser` | Who chose the way the sampler faces. The facing itself is in `transform`: its third column (local +Z) is the front, turned about the vertical axis. When `facing` is present the facing is set, even if the transform has no rotation (it then faces +Z). |
 
 Three related values are not inside `provenance`:

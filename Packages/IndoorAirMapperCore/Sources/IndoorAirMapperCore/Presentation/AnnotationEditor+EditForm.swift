@@ -22,6 +22,7 @@ extension AnnotationEditor {
                 sampler.transform = moved
                 sampler.provenance.placementMethod = .manualEntry
                 sampler.provenance.trackingQualityAtPlacement = .notAvailable
+                sampler.provenance.placedAfterRelocalization = nil
             }
             guard sampler != original else { return }
             sampler.updatedAt = now
@@ -41,6 +42,7 @@ extension AnnotationEditor {
                 updated.transform = moved
                 updated.provenance.placementMethod = .manualEntry
                 updated.provenance.trackingQualityAtPlacement = .notAvailable
+                updated.provenance.placedAfterRelocalization = nil
             }
             guard updated != original else { return }
             updated.createdAt = original.createdAt

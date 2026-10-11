@@ -151,12 +151,18 @@ public struct ExportManifestRoom: Codable, Equatable, Sendable {
     /// small (the scan can be used as it is) or serious. Null when it found nothing, and
     /// without the file.
     public var alignmentFindingKind: ScanFindingKind?
+    /// Task 53: the mapping status of world-map.arworldmap (`WorldMapRecord`), null when the
+    /// room has no map or its world-map.json cannot be read.
+    public var worldMapStatus: WorldMappingStatus?
+    /// The size of world-map.arworldmap in bytes, null when the room has no map.
+    public var worldMapBytes: Int?
 
     private enum CodingKeys: String, CodingKey {
         case roomID, roomName, folder, files, hasUSDZ, geometrySource, samplerCount, hvacCount, photoCount
         case alignmentVerdict, alignmentUserOverride, alignmentAcknowledgedUnchecked
         case alignmentVerdictByCurrentRule, alignmentRuleVersion, alignmentCurrentRuleVersion
         case alignmentFindingKind
+        case worldMapStatus, worldMapBytes
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -178,6 +184,9 @@ public struct ExportManifestRoom: Codable, Equatable, Sendable {
         try container.encode(alignmentRuleVersion, forKey: .alignmentRuleVersion)
         try container.encode(alignmentCurrentRuleVersion, forKey: .alignmentCurrentRuleVersion)
         try container.encode(alignmentFindingKind, forKey: .alignmentFindingKind)
+        // Written also when null, so a reader sees that the room has no map.
+        try container.encode(worldMapStatus, forKey: .worldMapStatus)
+        try container.encode(worldMapBytes, forKey: .worldMapBytes)
     }
 }
 

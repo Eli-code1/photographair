@@ -17,11 +17,14 @@ struct ARSessionStatus: Equatable {
     var trackingCondition: TrackingCondition
     var meshAnchorCount: Int
     var worldMappingDescription: String
+    /// The same for the package (task 53), nil without a frame.
+    var worldMapping: WorldMappingStatus?
 
     static let notRunning = ARSessionStatus(
         trackingCondition: .noFrame,
         meshAnchorCount: 0,
-        worldMappingDescription: noFrameDescription
+        worldMappingDescription: noFrameDescription,
+        worldMapping: nil
     )
 
     var trackingQuality: TrackingQuality {
@@ -36,7 +39,8 @@ struct ARSessionStatus: Equatable {
         return ARSessionStatus(
             trackingCondition: condition(of: frame.camera.trackingState),
             meshAnchorCount: frame.anchors.reduce(0) { $1 is ARMeshAnchor ? $0 + 1 : $0 },
-            worldMappingDescription: description(of: frame.worldMappingStatus)
+            worldMappingDescription: description(of: frame.worldMappingStatus),
+            worldMapping: mapping(of: frame.worldMappingStatus)
         )
     }
 
@@ -64,6 +68,16 @@ struct ARSessionStatus: Equatable {
 
     static func quality(of state: ARCamera.TrackingState) -> TrackingQuality {
         condition(of: state).quality
+    }
+
+    static func mapping(of status: ARFrame.WorldMappingStatus) -> WorldMappingStatus {
+        switch status {
+        case .notAvailable: return .notAvailable
+        case .limited: return .limited
+        case .extending: return .extending
+        case .mapped: return .mapped
+        @unknown default: return .notAvailable
+        }
     }
 
     static func description(of status: ARFrame.WorldMappingStatus) -> String {

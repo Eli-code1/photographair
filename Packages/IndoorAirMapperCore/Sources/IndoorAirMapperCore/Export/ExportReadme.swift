@@ -127,6 +127,12 @@ enum ExportReadme {
               captured-room-data.json  Raw RoomPlan capture data, when present.
               scan-alignment.json Result of the check that the room model lines up with positions
                                   from the camera, when present (see SCAN ALIGNMENT).
+              world-map.arworldmap  ARKit's map of the room from the scan (an archived ARWorldMap),
+                                  when present. The app uses it to find the room again on a later
+                                  visit. Only ARKit can read it.
+              world-map.json      The mapping status of that map (mapped, extending, limited,
+                                  notAvailable), its size, and its number of anchors. limited
+                                  and notAvailable: the room may not be found again.
               photos/             Reference photographs. annotations.json refers to them by path, for
                                   example photos/001.heic.
               training/           Optional HVAC detection training images with their metadata, only
@@ -289,6 +295,7 @@ enum ExportReadme {
             estimated              true when the value is an estimate rather than an observation.
             trackingQualityAtPlacement  AR tracking quality when the position was taken: normal,
                                    limited, notAvailable, or unknown.
+            placedAfterRelocalization  true when placed in AR after the app found the room again.
             facing                 For a sampler: who chose the way it faces (suggested,
                                    suggestedThenTurnedByUser, setByUser), or missing.
                                    The facing is in the transform: its third column is the front.
