@@ -68,6 +68,8 @@ extension HVACDetectionPipeline {
         saveCandidates(of: room)
         let score = HVACCandidateScorer().score(candidate, context: context)
         let entry = HVACAnswerEntryBuilder.rejected(candidate, score: score, context: context, projectID: room.projectID, roomID: roomID, date: date, duringScan: true)
+        // Task 62: the picture stays while the candidate is dismissed, but not after the next scan.
+        await keepAnsweredPicture(of: entry)
         switch await HVACAnswerRecording.record(entry, projectStore: store) {
         case .recorded: diagnostics?.recordAnswer(succeeded: true, outcome: .rejected)
         case .failed, .ventNotFound: diagnostics?.recordAnswer(succeeded: false, outcome: .rejected)

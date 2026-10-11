@@ -43,6 +43,36 @@ final class HVACAnswerRecordingTests: XCTestCase {
         XCTAssertEqual(entry.hiddenReason, .tooFewSightings)
     }
 
+    /// Task 62: both ways of adding a vent by hand from a candidate hand over the answer they write,
+    /// before it is written, so the candidate's picture is kept under that answer's id.
+    func testTheHandAddedAnswersAreHandedOverToKeepThePicture() async throws {
+        let (store, projectID, roomID, editor) = try await makeRoom()
+        let handedOver = HandedOver()
+        let vent = try await addVent(editor, at: SIMD3(1, 2.9, 0))
+        let hidden = candidate(at: SIMD3(1.2, 2.9, 0), status: .tracking, observations: 2)
+        let added = await HVACAnswerRecording.recordAddedByHand(
+            .id(vent.id), knownCandidates: [hidden], store: store, projectID: projectID, roomID: roomID, date: date,
+            keepingPicture: { await handedOver.add($0) }
+        )
+        let seen = candidate(at: SIMD3(0.5, 0.07, -1.4), status: .seenNotShown)
+        let used = await HVACAnswerRecording.recordUsedSeenCandidate(
+            seen, type: .supply, store: store, projectID: projectID, roomID: roomID, date: date,
+            keepingPicture: { await handedOver.add($0) }
+        )
+        XCTAssertEqual(added, .recorded)
+        XCTAssertEqual(used, .recorded)
+        let log = try await store.loadHVACAnswerLog()
+        let entries = await handedOver.entries
+        XCTAssertEqual(entries, log.entries, "the same answers, ids and all")
+        XCTAssertEqual(entries.map(\.candidateID), [hidden.id, seen.id])
+        XCTAssertTrue(entries.allSatisfy(HVACAnsweredPictures.keepsPicture(for:)))
+    }
+
+    private actor HandedOver {
+        var entries: [HVACAnswerEntry] = []
+        func add(_ entry: HVACAnswerEntry) { entries.append(entry) }
+    }
+
     /// AR knows the transform it saved.
     func testAVentAddedByHandByTransformIsFound() async throws {
         let (store, projectID, roomID, editor) = try await makeRoom()

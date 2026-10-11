@@ -196,8 +196,11 @@ final class HVACCandidateReviewModel {
             errorMessage = HVACCandidateText.saveFailedMessage
             return false
         }
+        let entry = HVACAnswerEntryBuilder.confirmed(row.candidate, score: row.score, type: type, context: spatialContext, projectID: projectID, roomID: roomID, date: now)
+        // Task 62: before the candidate's own picture goes away with it.
+        await pipeline.keepAnsweredPicture(of: entry)
         await pipeline.resolve(row, as: .confirmed(type), projectID: projectID, roomID: roomID, at: now)
-        await answers.record(HVACAnswerEntryBuilder.confirmed(row.candidate, score: row.score, type: type, context: spatialContext, projectID: projectID, roomID: roomID, date: now))
+        await answers.record(entry)
         await removeFromList(row.id)
         return true
     }
@@ -218,8 +221,11 @@ final class HVACCandidateReviewModel {
             errorMessage = HVACCandidateText.saveFailedMessage
             return false
         }
+        let entry = HVACAnswerEntryBuilder.rejected(row.candidate, score: row.score, context: spatialContext, projectID: projectID, roomID: roomID, date: now)
+        // Task 62: before the candidate's own picture goes away with it.
+        await pipeline.keepAnsweredPicture(of: entry)
         await pipeline.resolve(row, as: .rejected, projectID: projectID, roomID: roomID, at: now)
-        await answers.record(HVACAnswerEntryBuilder.rejected(row.candidate, score: row.score, context: spatialContext, projectID: projectID, roomID: roomID, date: now))
+        await answers.record(entry)
         await removeFromList(row.id)
         return true
     }
