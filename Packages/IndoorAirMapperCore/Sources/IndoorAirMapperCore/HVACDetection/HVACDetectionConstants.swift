@@ -78,6 +78,10 @@ public enum HVACDetectionConstants {
     public static let partAxisAngleDegrees: Float = 15
     public static let partAcrossToleranceShare: Float = 1.0 / 3.0
     public static let partOffPlaneToleranceMeters: Float = 0.02
+    /// Task 55 (review B, I1 and I2), THE CONTROLLER'S CHOICE: from this mean grille score on a
+    /// candidate has grille structure. A tile without it is set aside only for a smaller candidate
+    /// with it, and only parts with it join in a row past the size limit or at the size of a tile.
+    public static let grilleStructureMinimumScore: Double = 0.3
     /// Sightings of one size whose centers lie this near each other are at one spot of a candidate.
     public static let partSpotRadiusMeters: Float = 0.04
     public static let maximumPartSpots = 6

@@ -20,9 +20,11 @@ public struct HVACSetAsideCandidate: Equatable, Sendable {
 ///    With or without a room model.
 /// 2. The room model (`HVACCandidateRoomRules`), when the room has one. A kept candidate takes the
 ///    normal of its place: near the floor that is the floor's or the wall's normal.
-/// 3. Task 41: a tile of the ceiling (`HVACCeilingTile`) with a smaller candidate inside it is set
-///    aside as `ceilingTileAroundAnother`: the smaller one is the vent. Before the parts, so the
-///    tile around a slot does not join the tiles beside it.
+/// 3. Task 41: a tile of the ceiling (`HVACCeilingTile`) without grille structure with a smaller
+///    candidate with grille structure inside it is set aside as `ceilingTileAroundAnother`: the
+///    smaller one is the vent. A tile with grille structure is the vent itself, and what lies
+///    inside it is set aside as `partOfAnother` (task 55). Before the parts, so the tile around a
+///    slot does not join the tiles beside it.
 /// 4. Parts that belong together (task 40, `HVACPartUnion`): candidates in one line on the same
 ///    surface are one, the one seen most often, with the size of their union and all their
 ///    sightings. The others are set aside as `partOfAnother`.
@@ -100,19 +102,45 @@ public struct HVACCandidateSelection: Equatable, Sendable {
         return result
     }
 
+    /// Task 55 (review B, I1): a lay-in square diffuser shows its frame and its core, one inside the
+    /// other. A tile without grille structure around a smaller candidate with it is the tile around
+    /// a vent and is set aside; a larger one with grille structure is the vent, and what lies inside
+    /// it is its part. Two plain ones both stay; the tile loses its points in the score.
     private static func setAsideTilesAroundOthers(
         _ placed: [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)],
         setAside: inout [HVACSetAsideCandidate],
         originals: [HVACCandidate]
     ) -> [(candidate: HVACCandidate, surface: HVACRoomSurfaceID?)] {
-        placed.filter { entry in
+        var tiles = Set<UUID>()
+        var parts = Set<UUID>()
+        for entry in placed {
             let isCeiling = entry.surface.map { $0 == .ceiling } ?? (entry.candidate.normal.y < -facingCosine)
-            guard isCeiling, HVACCeilingTile.hasTileSides(entry.candidate),
-                  placed.contains(where: { isSameSurface($0, entry) && HVACCeilingTile.contains(entry.candidate, $0.candidate) }) else { return true }
-            let original = originals.first { $0.id == entry.candidate.id } ?? entry.candidate
-            setAside.append(HVACSetAsideCandidate(candidate: original, reason: .ceilingTileAroundAnother))
+            guard isCeiling, HVACCeilingTile.hasTileSides(entry.candidate) else { continue }
+            let inside = placed.filter { isSameSurface($0, entry) && HVACCeilingTile.contains(entry.candidate, $0.candidate) }
+            if hasGrilleStructure(entry.candidate) {
+                parts.formUnion(inside.map(\.candidate.id))
+            } else if inside.contains(where: { hasGrilleStructure($0.candidate) }) {
+                tiles.insert(entry.candidate.id)
+            }
+        }
+        return placed.filter { entry in
+            let id = entry.candidate.id
+            let reason: HVACCandidateSetAsideReason
+            if tiles.contains(id) {
+                reason = .ceilingTileAroundAnother
+            } else if parts.contains(id) {
+                reason = .partOfAnother
+            } else {
+                return true
+            }
+            let original = originals.first { $0.id == id } ?? entry.candidate
+            setAside.append(HVACSetAsideCandidate(candidate: original, reason: reason))
             return false
         }
+    }
+
+    static func hasGrilleStructure(_ candidate: HVACCandidate) -> Bool {
+        (candidate.meanGrilleScore.flatMap { $0.isFinite ? $0 : nil } ?? 0) >= HVACDetectionConstants.grilleStructureMinimumScore
     }
 
     private static func joinParts(
