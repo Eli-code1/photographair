@@ -1,0 +1,179 @@
+#if DEBUG
+// Debug builds only. The `comeBack` mode of the device self test (task 53):
+//
+//   xcrun devicectl device process launch --console --device <id> -- <bundle id> -deviceSelfTest comeBack -selfTestPauseSeconds 20
+//
+// 1. A room is scanned for 13 s. The map of the scan is saved with it (the line "comeBack map").
+// 2. A sampler is placed at the cross through the annotation screen ("comeBack point1").
+// 3. The room is ended as the user ends it: Done, then the room screen is left (endRoom, which
+//    pauses the session).
+// 4. The test waits -selfTestPauseSeconds (default 20). The person may lock the iPad, or carry
+//    it away and back. For the comparison of step 6 the iPad must stand at the same spot again,
+//    still, with the cross on the same point.
+// 5. "Annotate in AR" of that room: the annotation screen starts the session from the saved map.
+//    Once a second ("comeBack tick") the test prints the tracking state, the mapping status,
+//    whether the marker came back and how far it is from the origin, the state of the frame,
+//    the position check, and whether placing is open. The line "comeBack found" says after how
+//    many seconds the room was found, "comeBack held" when the frame was confirmed.
+// 6. A sampler is placed at the cross and saved. "comeBack verdict" compares its position with
+//    the one of step 2: they must agree within 5 cm.
+
+import CoreGraphics
+import Foundation
+import IndoorAirMapperCore
+import simd
+
+extension DeviceSelfTest {
+    static let comeBackDefaultPauseSeconds = 20
+    static let comeBackToleranceMeters: Float = 0.05
+    /// A little longer than the time after which the screen offers only the ways out.
+    static let comeBackLongestSeconds = RoomFinding.giveUpAfterSeconds + 15
+
+    func runComeBack() async throws {
+        let manager = environment.arSessionManager
+        let controller = RoomSessionController(environment: environment)
+        let project = try await makeProject()
+        instruction = "Hold the iPad still, pointed at the room, with the cross on a fixed point."
+        let scan = try await scanRoom(named: "Come Back Room", in: project, captureSeconds: 13)
+        guard case .complete(let completion) = scan.model.phase else {
+            throw SelfTestFailure("the scan did not complete, phase=\(SelfTestText.describe(scan.model.phase))")
+        }
+        let roomID = scan.model.roomID
+        if completion.placementBlockMessage != nil {
+            // The alignment of the scan is not what this mode is about.
+            let unlocked = await scan.model.recordChoiceToContinue()
+            emit("comeBack choiceToContinue unlocked=\(unlocked)")
+        }
+        let onDisk = await WorldMapFiles.read(store: store, projectID: project.id, roomID: roomID)
+        emit("comeBack map saved=\(onDisk != nil) status=\(onDisk?.record?.mappingStatus.rawValue ?? "none") "
+            + "bytes=\(onDisk?.record?.bytes ?? -1) anchors=\(onDisk?.record?.anchorCount ?? -1) "
+            + "marker=\(onDisk?.record?.includesTheMarker ?? false) secondsToGetTheMap=\(onDisk?.record.map { String(format: "%.2f", $0.secondsToGetTheMap) } ?? "none")")
+        guard onDisk != nil else { throw SelfTestFailure("the scan saved no world map") }
+
+        // 2. The point right after the scan.
+        let first = try await placeSamplerAtTheCross("COMEBACK-SCAN", projectID: project.id, roomID: roomID, comesBack: false)
+        scan.model.closeAfterCompletion()
+        dismissScanFlow()
+
+        // 3. Done, then the room screen is left.
+        controller.handle(.roomScreenDisappeared(roomIsStillOnNavigationPath: false), roomID: roomID)
+        emit("comeBack roomEnded activeRoom=\(manager.activeRoomID?.uuidString ?? "none") canComeBack="
+            + "\(SessionLifetimeRules.canComeBack(scanStatus: .complete, geometrySource: .roomPlan, hasWorldMap: true)) "
+            + "note=\"\(SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: false, canComeBack: true) ?? "none")\" "
+            + "\(manager.sessionDescription)")
+
+        // 4. The wait.
+        let requested = UserDefaults.standard.integer(forKey: Self.pauseSecondsKey)
+        let pause = requested > 0 ? requested : Self.comeBackDefaultPauseSeconds
+        instruction = "You can lock the iPad or carry it away. Before the time is over, bring it back to the same spot with the cross on the same point, and hold it still."
+        emit("comeBack pause seconds=\(pause)")
+        for left in stride(from: pause, to: 0, by: -1) {
+            countdown = left
+            try await Task.sleep(for: .seconds(1))
+        }
+        countdown = nil
+        instruction = "Look around the room slowly, then aim the cross at the same point again and hold still."
+
+        // 5. "Annotate in AR".
+        let model = AnnotateModel(projectID: project.id, roomID: roomID, environment: environment, comesBack: true)
+        annotation = model
+        let opened = ProcessInfo.processInfo.systemUptime
+        var heldAfter: Double?
+        var foundReported = false
+        var lastLine = ""
+        while ProcessInfo.processInfo.systemUptime - opened < Self.comeBackLongestSeconds {
+            try await Task.sleep(for: .seconds(1))
+            let seconds = ProcessInfo.processInfo.systemUptime - opened
+            let phase = model.roomFinding?.phase
+            if let found = manager.comeBackFoundAfterSeconds, !foundReported {
+                foundReported = true
+                emit("comeBack found afterSeconds=\(String(format: "%.1f", found)) trackingOnTheWay="
+                    + "\(manager.comeBackTrackingStates.map(\.rawValue).joined(separator: ">"))")
+            }
+            if heldAfter == nil, manager.isFrameVerified(for: roomID) {
+                heldAfter = seconds
+                emit("comeBack held afterSeconds=\(String(format: "%.1f", seconds))")
+            }
+            let deviation = manager.lastMarkerDeviation
+            let line = "comeBack tick seconds=\(Int(seconds)) phase=\(phase?.rawValue ?? "none") "
+                + "tracking=\(manager.trackingCondition.rawValue) mapping=\(manager.worldMappingStatusDescription) "
+                + "markerBack=\(manager.comeBackMarkerSeen) markerOffMeters=\(deviation.map { String(format: "%.4f", $0.positionMeters) } ?? "none") "
+                + "markerOffDegrees=\(deviation.map { String(format: "%.3f", $0.yawDegrees) } ?? "none") "
+                + "frame=\(manager.worldFrameState.rawValue) checking=\(manager.isVerifyingFrame) "
+                + "check=\(manager.lastFrameVerificationOutcome?.rawValue ?? "notRun") givenUp=\(manager.hasGivenUpOnFrame) "
+                + "placingOpen=\(model.isPlacementAllowedNow) line=\"\(SelfTestText.oneLine(model.placementStatusMessage ?? "none"))\""
+            emit(line)
+            lastLine = line
+            if model.isPlacementAllowedNow || manager.hasGivenUpOnFrame || phase == .notFound { break }
+        }
+        if let check = manager.lastFrameVerification {
+            emit("comeBack check outcome=\(manager.lastFrameVerificationOutcome?.rawValue ?? "notRun") sources=\"\(check.sourceDescription)\" "
+                + "verdict=\(check.verdict.rawValue) walls=\(check.agreeingCount)/\(check.sampleCount) floorSamples=\(check.floorSampleCount)")
+        }
+        guard model.isPlacementAllowedNow else {
+            model.close()
+            annotation = nil
+            throw SelfTestFailure("placing did not open after coming back; last: \(lastLine)")
+        }
+
+        // 6. The point after coming back.
+        let second = try await placeSampler("COMEBACK-VISIT", in: model)
+        model.close()
+        annotation = nil
+        let stored = try await store.loadAnnotations(projectID: project.id, roomID: roomID).samplers
+        let visit = stored.first { $0.samplerID == "COMEBACK-VISIT" }
+        emit("comeBack provenance scan=\(stored.first { $0.samplerID == "COMEBACK-SCAN" }?.provenance.placedAfterRelocalization.map { "\($0)" } ?? "none") "
+            + "visit=\(visit?.provenance.placedAfterRelocalization.map { "\($0)" } ?? "none")")
+        let apart = simd_distance(first, second)
+        let difference = second - first
+        let passes = apart <= Self.comeBackToleranceMeters
+        emit("comeBack verdict \(passes ? "PASS" : "FAIL") point1=\(SelfTestText.describe(first)) point2=\(SelfTestText.describe(second)) "
+            + "distanceMeters=\(String(format: "%.3f", apart)) horizontalMeters=\(String(format: "%.3f", simd_length(SIMD2(difference.x, difference.z)))) "
+            + "verticalMeters=\(String(format: "%.3f", difference.y)) toleranceMeters=\(Self.comeBackToleranceMeters)")
+        instruction = "Done. You can put the iPad down."
+        if !passes {
+            throw SelfTestFailure("the same point came out \(String(format: "%.3f", apart)) m apart")
+        }
+    }
+
+    /// Opens the annotation screen, waits until placing is open, and places a sampler at the cross.
+    private func placeSamplerAtTheCross(_ samplerID: String, projectID: UUID, roomID: UUID, comesBack: Bool) async throws -> SIMD3<Float> {
+        let model = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment, comesBack: comesBack)
+        annotation = model
+        let ready = await wait(upTo: 30) { !model.isPreparing && model.isPlacementAllowedNow }
+        emit("comeBack annotationOpened sampler=\(samplerID) ready=\(ready) status=\"\(SelfTestText.oneLine(model.placementStatusMessage ?? "none"))\"")
+        guard ready else {
+            model.close()
+            annotation = nil
+            throw SelfTestFailure("placing did not open for \(samplerID)")
+        }
+        let position = try await placeSampler(samplerID, in: model)
+        model.close()
+        annotation = nil
+        return position
+    }
+
+    /// Place at the cross, then Save, the way the buttons do. Returns the saved position.
+    private func placeSampler(_ samplerID: String, in model: AnnotateModel) async throws -> SIMD3<Float> {
+        for _ in 1...5 {
+            model.message = nil
+            model.choose(.sampler)
+            model.place()
+            if await wait(upTo: 2, until: { model.sheet == .samplerForm }) { break }
+            emit("comeBack placeRefused sampler=\(samplerID) message=\"\(SelfTestText.oneLine(model.message ?? "none"))\"")
+            model.cancelMode()
+        }
+        guard model.sheet == .samplerForm, let hit = model.pendingSampler?.hit else {
+            throw SelfTestFailure("\(samplerID) could not be placed")
+        }
+        model.pendingSampler?.values.samplerID = samplerID
+        model.pendingSampler?.values.samplerType = "Apollo"
+        let saved = await model.saveSampler()
+        if saved { model.sheet = nil }
+        emit("comeBack point sampler=\(samplerID) saved=\(saved) position=\(SelfTestText.describe(hit.position)) tracking=\(hit.trackingQuality.rawValue)")
+        guard saved else { throw SelfTestFailure("\(samplerID) could not be saved: \(model.message ?? "no message")") }
+        try await Task.sleep(for: .milliseconds(800))
+        return hit.position
+    }
+}
+#endif

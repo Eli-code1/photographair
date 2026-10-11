@@ -1,0 +1,91 @@
+import XCTest
+
+/// Task 53: the annotation screen while the app finds a room again with the map saved with its
+/// scan. The simulator has no ARKit that can do that, so the DEBUG form harness plays the
+/// search (`-annotateFormHarness`: "Come Back", "+60 s", "Found"). What ARKit does on the iPad
+/// is the device self test `comeBack`.
+@MainActor
+final class RoomFindingUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-annotateFormHarness"]
+        app.launch()
+        XCTAssertTrue(element("harness.samplerForm").waitForExistence(timeout: 15))
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func readout() -> [String: String] {
+        var values: [String: String] = [:]
+        for pair in element("harness.readout").label.split(separator: " ") {
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            if parts.count == 2 { values[String(parts[0])] = String(parts[1]) }
+        }
+        return values
+    }
+
+    private func waitForLine(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let status = element("annotate.findingRoom")
+        let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text), object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 5), .completed, "the line is \"\(status.label)\"", file: file, line: line)
+    }
+
+    private func waitForReadout(_ key: String, _ value: String, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline, readout()[key] != value {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertEqual(readout()[key], value, key, file: file, line: line)
+    }
+
+    func testTheSearchSaysOneCalmLineThenAsksThenOffersOnlyTheWaysOut() {
+        element("harness.comeBack").tap()
+        waitForLine("Look around the room slowly, the way you did when you scanned it.")
+        XCTAssertTrue(element("annotate.findingRoomProgress").exists)
+        XCTAssertFalse(element("annotate.findingRoom.keepLooking").exists)
+        XCTAssertFalse(element("annotate.tool.sampler").exists, "nothing to place while the app looks")
+
+        element("harness.findingPlus60").tap()
+        waitForLine("The app could not find this room yet. Keep looking around, or place in the 3D review instead.")
+        XCTAssertEqual(element("annotate.findingRoom.keepLooking").label, "Keep Looking")
+        XCTAssertEqual(element("annotate.findingRoom.openReview").label, "Open 3D Review")
+        XCTAssertFalse(element("annotate.findingRoom.scanAgain").exists)
+
+        element("annotate.findingRoom.keepLooking").tap()
+        waitForLine("Look around the room slowly, the way you did when you scanned it.")
+
+        element("harness.findingPlus60").tap()
+        element("harness.findingPlus60").tap()
+        waitForLine("The app could not find this room. Place in the 3D review, or scan the room again.")
+        XCTAssertEqual(element("annotate.findingRoom.openReview").label, "Open 3D Review")
+        XCTAssertEqual(element("annotate.findingRoom.scanAgain").label, "Scan Again")
+        XCTAssertFalse(element("annotate.findingRoom.keepLooking").exists)
+        XCTAssertEqual(readout()["finding"], "notFound")
+
+        element("annotate.findingRoom.openReview").tap()
+        waitForReadout("events", "openReview")
+    }
+
+    func testWhenTheRoomIsFoundPlacingOpensAndTheSamplerSaysItWasPlacedAfterComingBack() {
+        element("harness.comeBack").tap()
+        waitForLine("Look around the room slowly, the way you did when you scanned it.")
+        element("harness.roomFound").tap()
+        waitForReadout("finding", "found")
+        waitForReadout("markersShown", "true")
+        XCTAssertFalse(element("annotate.findingRoom").exists, "the screen of placing takes over")
+        element("harness.saveSamplerNow").tap()
+        waitForReadout("afterComingBack", "true")
+    }
+
+    func testClosingTheScreenBeforeTheRoomWasFoundEndsTheVisit() {
+        element("harness.comeBack").tap()
+        waitForLine("Look around the room slowly, the way you did when you scanned it.")
+        element("annotate.done").tap()
+        waitForReadout("visitEnded", "true")
+    }
+}

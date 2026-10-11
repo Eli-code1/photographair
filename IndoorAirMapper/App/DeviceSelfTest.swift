@@ -27,6 +27,9 @@
 //                   annotation, walk two steps away and back, open annotation, place a point at
 //                   the same spot. Both points must agree, or the second must be refused.
 //                   See DeviceSelfTestWalk.swift.
+//   comeBack        scan, place at the cross, end the room, wait -selfTestPauseSeconds (20), open
+//                   Annotate in AR from the saved map, place at the cross again: the two must
+//                   agree within 5 cm (DeviceSelfTestComeBack.swift)
 //   placement       no scanning: runs the placement advisor with the on-device model on every saved room, twice
 //                   per sampler type (DeviceSelfTestPlacement.swift)
 //
@@ -67,6 +70,7 @@ final class DeviceSelfTest {
     enum Mode: String {
         case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, annotate, hvac
         case reopenWalk, placement, blackScreen, ventOutline, ownPicture
+        case comeBack
     }
 
     static let captureSeconds = 15.0
@@ -175,6 +179,7 @@ final class DeviceSelfTest {
             case .placement: try await runPlacement()
             case .blackScreen: try await runBlackScreen()
             case .ownPicture: try await runOwnPicture()
+            case .comeBack: try await runComeBack()
             }
             failure = nil
         } catch let error as SelfTestFailure {

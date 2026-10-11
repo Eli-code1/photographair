@@ -43,6 +43,29 @@ final class AnnotateUITests: XCTestCase {
         saveScreenshot("room-screen")
     }
 
+    /// Task 53: a room with the map of its scan offers "Annotate in AR" again although no
+    /// session holds it. The simulator has neither LiDAR nor files in the in-memory store, so
+    /// `-uiTestingRoomCanComeBack` tells the room screen. The annotation screen then finds no
+    /// map in the store and says what it says for a room without one.
+    func testARoomThatCanComeBackOffersAnnotateInARAgain() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingRoomCanComeBack"]
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.Classroom 101", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        let annotate = element("room.annotateButton", in: app)
+        XCTAssertTrue(annotate.waitForExistence(timeout: 10))
+        saveScreenshot("room-screen-come-back")
+        annotate.tap()
+        XCTAssertTrue(element("annotate.notAvailable", in: app).waitForExistence(timeout: 10))
+        element("annotate.close", in: app).tap()
+        XCTAssertTrue(element("room.reviewButton", in: app).waitForExistence(timeout: 10))
+    }
+
     func testRoomFormHasRoomNumberButNoBuildingOrFloor() {
         let app = openDemoRoom()
         XCTAssertTrue(app.textFields["room.roomNumberField"].exists)
