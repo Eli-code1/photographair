@@ -38,10 +38,18 @@ public enum HVACAnswerRecording {
     }
 
     /// Task 58, "Bring Back" of a candidate dismissed during the scan: its rejection leaves the file.
+    /// Task 62, fix round 1: and so does the picture kept for that answer, with its sidecar.
     public static func removeRejectionDuringScan(of candidateID: UUID, projectStore: any ProjectStoring) async -> Outcome {
         guard let logStore = HVACAnswerLogStorage.logStore(for: projectStore) else { return .noAnswerStore }
         do {
-            _ = try await logStore.removeHVACAnswerRejectedDuringScan(candidateID: candidateID)
+            let answer = (try? await logStore.loadHVACAnswerLog())?.rejectionAnsweredDuringScan(of: candidateID)
+            let removed = try await logStore.removeHVACAnswerRejectedDuringScan(candidateID: candidateID)
+            if removed, let answer {
+                let roomDirectory = await projectStore.roomDirectoryURL(projectID: answer.projectID, roomID: answer.roomID)
+                if HVACAnsweredPictures.remove(answerID: answer.id, roomDirectory: roomDirectory) {
+                    AppLog.record("hvac", HVACAnsweredPictures.removedLine(entry: answer))
+                }
+            }
             return .recorded
         } catch {
             AppLog.hvac.error("An answer about a vent could not be taken back: \(String(describing: error), privacy: .public)")

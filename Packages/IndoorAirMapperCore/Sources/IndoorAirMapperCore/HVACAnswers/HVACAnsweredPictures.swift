@@ -60,6 +60,27 @@ public enum HVACAnsweredPictures {
         }
     }
 
+    /// Fix round 1: a pair is kept only while its answer exists. When an answer is taken out of
+    /// hvac-answers.json (task 58's Bring Back), its picture and sidecar go too. False when there
+    /// was nothing to remove.
+    @discardableResult
+    public static func remove(answerID: UUID, roomDirectory: URL?) -> Bool {
+        guard let roomDirectory else { return false }
+        let folder = folder(inRoomDirectory: roomDirectory)
+        var removed = false
+        for fileExtension in [imageExtension, sidecarExtension] {
+            let url = folder.appendingPathComponent(answerID.uuidString + "." + fileExtension)
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            do {
+                try FileManager.default.removeItem(at: url)
+                removed = true
+            } catch {
+                AppLog.hvac.error("An answered picture could not be removed: \(String(describing: error), privacy: .public)")
+            }
+        }
+        return removed
+    }
+
     /// Pictures with their sidecar. Nil when the folder does not exist.
     public static func keptCount(inRoomDirectory roomDirectory: URL) -> Int? {
         let folder = folder(inRoomDirectory: roomDirectory)
@@ -73,6 +94,11 @@ public enum HVACAnsweredPictures {
     /// The room screen's line, when the folder exists.
     public static func keptLine(count: Int) -> String {
         "\(count) answered vent \(count == 1 ? "picture" : "pictures") kept."
+    }
+
+    /// The flight recorder's line when the pair of a taken back answer is removed.
+    public static func removedLine(entry: HVACAnswerEntry) -> String {
+        "answered picture removed answer=\(entry.id.uuidString) candidate=\(entry.candidateID?.uuidString ?? "none") outcome=\(entry.outcome.rawValue)"
     }
 
     /// The flight recorder's line: ids and the outcome only, never the picture.

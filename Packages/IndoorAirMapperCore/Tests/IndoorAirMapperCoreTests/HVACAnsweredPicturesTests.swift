@@ -104,6 +104,47 @@ final class HVACAnsweredPicturesTests: ExportServiceTestCase {
         XCTAssertEqual(AppMessage.roomAnsweredPictures.texts, [HVACAnsweredPictures.keptLine(count: 12)])
     }
 
+    /// Fix round 1: a pair is kept for an answer that exists, and removed when the answer is taken
+    /// back (task 58's Bring Back removes the rejection given with the X from hvac-answers.json).
+    func testBringBackRemovesThePairOfTheAnswerItTakesBack() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        let roomFolder = await store.roomDirectoryURL(projectID: project.id, roomID: room.id)
+        let directory = try XCTUnwrap(roomFolder)
+        let candidateID = UUID()
+        var dismissed = entry(.rejected, candidateID: candidateID)
+        dismissed.projectID = project.id
+        dismissed.roomID = room.id
+        dismissed.facts.answeredDuringScan = true
+        var confirmed = entry(.confirmed)
+        confirmed.projectID = project.id
+        confirmed.roomID = room.id
+        try await store.appendHVACAnswer(dismissed)
+        try await store.appendHVACAnswer(confirmed)
+        XCTAssertEqual(HVACAnsweredPictures.keep(dismissed, jpeg: jpeg, roomDirectory: directory), .kept)
+        XCTAssertEqual(HVACAnsweredPictures.keep(confirmed, jpeg: jpeg, roomDirectory: directory), .kept)
+        XCTAssertEqual(HVACAnsweredPictures.keptCount(inRoomDirectory: directory), 2, "kept while the answers exist")
+
+        let outcome = await HVACAnswerRecording.removeRejectionDuringScan(of: candidateID, projectStore: store)
+
+        XCTAssertEqual(outcome, .recorded)
+        let log = try await store.loadHVACAnswerLog()
+        XCTAssertEqual(log.entries.map(\.id), [confirmed.id])
+        let folder = HVACAnsweredPictures.folder(inRoomDirectory: directory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent(dismissed.id.uuidString + ".jpg").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent(dismissed.id.uuidString + ".json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(confirmed.id.uuidString + ".jpg").path))
+        XCTAssertEqual(HVACAnsweredPictures.keptCount(inRoomDirectory: directory), 1, "the other answer keeps its pair")
+
+        // The rule on its own: nothing to remove a second time, nor without a folder.
+        XCTAssertFalse(HVACAnsweredPictures.remove(answerID: dismissed.id, roomDirectory: directory))
+        XCTAssertFalse(HVACAnsweredPictures.remove(answerID: confirmed.id, roomDirectory: nil))
+        XCTAssertEqual(
+            HVACAnsweredPictures.removedLine(entry: dismissed),
+            "answered picture removed answer=\(dismissed.id.uuidString) candidate=\(candidateID.uuidString) outcome=rejected"
+        )
+    }
+
     func testTheFlightRecorderLine() {
         let answer = entry(.confirmed)
         let candidate = answer.candidateID!.uuidString

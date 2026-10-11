@@ -242,9 +242,19 @@ public struct HVACAnswerLog: Codable, Equatable, Sendable, SchemaVersionedDocume
     /// false when there was none.
     @discardableResult
     public mutating func removeRejectionAnsweredDuringScan(of candidateID: UUID) -> Bool {
-        guard let index = entries.lastIndex(where: { $0.outcome == .rejected && $0.facts.answeredDuringScan && $0.candidateID == candidateID }) else { return false }
+        guard let index = indexOfRejectionAnsweredDuringScan(of: candidateID) else { return false }
         entries.remove(at: index)
         return true
+    }
+
+    /// The entry `removeRejectionAnsweredDuringScan(of:)` would remove (task 62, fix round 1: its
+    /// picture goes with it).
+    public func rejectionAnsweredDuringScan(of candidateID: UUID) -> HVACAnswerEntry? {
+        indexOfRejectionAnsweredDuringScan(of: candidateID).map { entries[$0] }
+    }
+
+    private func indexOfRejectionAnsweredDuringScan(of candidateID: UUID) -> Int? {
+        entries.lastIndex(where: { $0.outcome == .rejected && $0.facts.answeredDuringScan && $0.candidateID == candidateID })
     }
 
     public func entries(ofProject projectID: UUID) -> [HVACAnswerEntry] {
