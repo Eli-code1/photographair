@@ -6,13 +6,16 @@ import IndoorAirMapperCore
 extension HVACDetectionPipeline {
     /// The look of each picture that has none yet. Vision runs in one detached task for all of them.
     func makeLooks(for pictures: [(candidateID: UUID, quality: Float, jpeg: Data)]) async {
-        let missing = pictures.filter { looks[$0.candidateID]?.quality != $0.quality }
+        let missing = pictures.filter { looks[$0.candidateID]?.quality != $0.quality && failedLooks[$0.candidateID] != $0.quality }
         guard !missing.isEmpty else { return }
         let results = await Task.detached(priority: .utility) {
             missing.map { (candidateID: $0.candidateID, quality: $0.quality, result: HVACPictureLookAnalyzer.analyze(jpeg: $0.jpeg)) }
         }.value
         for item in results {
-            guard let result = item.result else { continue }
+            guard let result = item.result else {
+                failedLooks[item.candidateID] = item.quality
+                continue
+            }
             looks[item.candidateID] = (item.quality, result.look)
             recordLookTime(classify: result.classifyMilliseconds, featurePrint: result.featurePrintMilliseconds, ventLook: result.ventLookMilliseconds)
         }
