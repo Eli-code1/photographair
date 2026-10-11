@@ -402,9 +402,10 @@ final class HVACDetectionPipeline {
         }
     }
 
-    func recordLookTime(classify: Double, featurePrint: Double) {
+    func recordLookTime(classify: Double, featurePrint: Double, ventLook: Double?) {
         stats.classifyMilliseconds.add(classify)
         stats.featurePrintMilliseconds.add(featurePrint)
+        if let ventLook { stats.ventLookMilliseconds.add(ventLook) }
     }
 
     func recordSave(succeeded: Bool) {

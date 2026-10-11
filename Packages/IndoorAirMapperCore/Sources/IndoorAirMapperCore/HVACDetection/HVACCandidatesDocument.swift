@@ -2,7 +2,11 @@ import Foundation
 
 /// Root of hvac-candidates.json: the candidates the detector found in a room, kept so the review
 /// screen still has them after the app was closed. They are suggestions, not annotations.
-public struct HVACCandidatesDocument: Codable, Equatable, Sendable {
+public struct HVACCandidatesDocument: Codable, Equatable, Sendable, SchemaVersionedDocument {
+    /// Task 52: version 2 adds the look of each picture (`ventLook`). Version 1 files are read as
+    /// they are; their pictures get a look when the list is opened.
+    public static let currentSchemaVersion = 2
+
     public var schemaVersion: Int
     public var roomID: UUID
     public var candidates: [HVACCandidate]
@@ -16,7 +20,7 @@ public struct HVACCandidatesDocument: Codable, Equatable, Sendable {
     public var unshownCandidates: [HVACCandidate]
 
     public init(
-        schemaVersion: Int = SchemaVersion.current,
+        schemaVersion: Int = HVACCandidatesDocument.currentSchemaVersion,
         roomID: UUID,
         candidates: [HVACCandidate],
         thumbnails: [HVACCandidateThumbnailInfo] = [],
@@ -56,7 +60,7 @@ public struct HVACCandidatesDocument: Codable, Equatable, Sendable {
         } catch {
             throw PersistenceError.corruptFile(file: fileName)
         }
-        guard document.schemaVersion <= SchemaVersion.current else {
+        guard document.schemaVersion <= currentSchemaVersion else {
             throw PersistenceError.unsupportedSchemaVersion(found: document.schemaVersion, file: fileName)
         }
         return document

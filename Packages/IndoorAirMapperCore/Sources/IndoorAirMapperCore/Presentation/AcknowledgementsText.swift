@@ -1,0 +1,15 @@
+import Foundation
+
+/// Task 52, point 5: what Settings shows under Acknowledgements, for the duties of Apple's model
+/// license (docs/MOBILECLIP.md). The full texts of the two licenses are files in the app.
+public enum AcknowledgementsText {
+    public static let title = "Acknowledgements"
+    /// Word for word as the Apple Machine Learning Research Model License asks.
+    public static let modelNotice = "Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement."
+    public static let modelSection = "MobileCLIP-S2 image model"
+    public static let modelUse = "Indoor Air Mapper uses Apple's MobileCLIP-S2 image model, unchanged, on this iPad to see how much a vent candidate's picture looks like an air vent. It is used for university research only."
+    public static let codeSection = "MobileCLIP code"
+    public static let codeUse = "The words the pictures are compared with were turned into numbers once, on a Mac, with Apple's MobileCLIP code. That code is under this license."
+    /// When a license file is missing from the app, which a correct build never is.
+    public static let licenseUnreadable = "The license text is not available in this copy of the app."
+}

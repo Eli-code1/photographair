@@ -319,13 +319,21 @@ public enum HVACCandidateText {
     /// Task 41, information (task 39): one plain line each in the Details of a candidate.
     public static let looksLikeAPicture = "Looks like a picture"
     public static let looksLikeAConfirmedVent = "Looks like a vent you confirmed"
+    /// Task 52, information: what MobileCLIP makes of the picture, when its look gives at least half
+    /// its points one way. A few points either way say nothing.
+    public static let looksLikeAnAirVent = "Looks like an air vent."
+    public static let doesNotLookLikeAnAirVent = "Does not look like an air vent."
 
-    /// What the picture looks like: Apple's labels speak against a vent, or the likeness to the
-    /// vents the user confirmed counts for one.
+    /// What the picture looks like: Apple's labels speak against a vent, the likeness to the
+    /// vents the user confirmed counts for one, and MobileCLIP's look (task 52).
     public static func look(of candidate: HVACCandidate, score: HVACCandidateScore) -> [String] {
         var lines: [String] = []
         if HVACPictureLook.pointsAgainst(candidate.visionLabels) > 0 { lines.append(looksLikeAPicture) }
         if (score.components["likenessToAnswers"] ?? 0) > 0 { lines.append(looksLikeAConfirmedVent) }
+        let ventLook = HVACPictureLookScore.points(candidate.ventLook)
+        let half = (HVACPictureLookScoreConstants.points + 1) / 2
+        if ventLook >= half { lines.append(looksLikeAnAirVent) }
+        if ventLook <= -half { lines.append(doesNotLookLikeAnAirVent) }
         return lines
     }
 

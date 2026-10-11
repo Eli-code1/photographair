@@ -56,7 +56,7 @@ final class HVACAnswerLogStoreTests: XCTestCase {
         let reopened = ProjectStore(rootDirectory: root)
         let log = try await reopened.loadHVACAnswerLog()
         XCTAssertEqual(log.entries.count, 1, "the app never deletes an entry")
-        XCTAssertEqual(log.schemaVersion, SchemaVersion.current)
+        XCTAssertEqual(log.schemaVersion, HVACAnswerLog.currentSchemaVersion)
     }
 
     /// A damaged file is never overwritten: that would lose every answer in it.

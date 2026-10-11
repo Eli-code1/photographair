@@ -77,6 +77,9 @@ final class AppMessagesTests: XCTestCase {
         // Task 41: what the picture looks like, one plain line each in the Details.
         .ventLooksLikeAPicture: .information,
         .ventLooksLikeAConfirmedVent: .information,
+        // Task 52: what MobileCLIP makes of the picture, one plain line in the Details.
+        .ventLooksLikeAnAirVent: .information,
+        .ventDoesNotLookLikeAnAirVent: .information,
         // The export
         .exportFailed: .mustAct,
         .exportCheckFailed: .mustAct,
@@ -90,6 +93,8 @@ final class AppMessagesTests: XCTestCase {
         .statusCritical: .mustAct,
         .statusLowStorage: .shouldKnow,
         .statusCameraNotAskedYet: .information,
+        // Task 52: the duties of Apple's model license, one tap away in Settings.
+        .settingsAcknowledgements: .information,
         // The first screen
         .deviceCannotScan: .mustAct,
     ]

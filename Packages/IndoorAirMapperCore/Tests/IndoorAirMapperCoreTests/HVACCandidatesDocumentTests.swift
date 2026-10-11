@@ -13,7 +13,8 @@ final class HVACCandidatesDocumentTests: XCTestCase {
         let data = try JSONCoding.encoder().encode(document)
         let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(Set(object.keys), ["schemaVersion", "roomID", "candidates", "thumbnails", "unshownCandidates"])
-        XCTAssertEqual(object["schemaVersion"] as? Int, 1)
+        // Task 52: version 2, the look of each picture.
+        XCTAssertEqual(object["schemaVersion"] as? Int, 2)
         XCTAssertEqual(try HVACCandidatesDocument.decode(from: data), document)
     }
 
@@ -34,9 +35,9 @@ final class HVACCandidatesDocumentTests: XCTestCase {
     }
 
     func testNewerSchemaVersionIsRefused() throws {
-        let json = #"{"schemaVersion": 2, "roomID": "B3D13A10-0000-4000-8000-000000000002", "candidates": []}"#
+        let json = #"{"schemaVersion": 3, "roomID": "B3D13A10-0000-4000-8000-000000000002", "candidates": []}"#
         XCTAssertThrowsError(try HVACCandidatesDocument.decode(from: Data(json.utf8))) { error in
-            XCTAssertEqual(error as? PersistenceError, .unsupportedSchemaVersion(found: 2, file: "hvac-candidates.json"))
+            XCTAssertEqual(error as? PersistenceError, .unsupportedSchemaVersion(found: 3, file: "hvac-candidates.json"))
         }
     }
 

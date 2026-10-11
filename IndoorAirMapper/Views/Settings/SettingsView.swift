@@ -86,6 +86,13 @@ struct SettingsView: View {
 
             Section("About") {
                 LabeledContent("Version", value: Self.appVersion)
+                // Task 52: the duties of Apple's model license.
+                NavigationLink {
+                    AcknowledgementsView()
+                } label: {
+                    Label(AcknowledgementsText.title, systemImage: "doc.text")
+                }
+                .accessibilityIdentifier("settings.acknowledgementsLink")
             }
         }
         .navigationTitle("Settings")

@@ -81,6 +81,10 @@ extension DeviceSelfTest {
         emit("hvac look pictures=\(pipeline.stats.classifyMilliseconds.count) "
             + "classifyMs mean=\(Self.format(pipeline.stats.classifyMilliseconds.mean)) max=\(Self.format(pipeline.stats.classifyMilliseconds.maximum)) "
             + "featurePrintMs mean=\(Self.format(pipeline.stats.featurePrintMilliseconds.mean)) max=\(Self.format(pipeline.stats.featurePrintMilliseconds.maximum))")
+        // Task 52: MobileCLIP's look of the same pictures, and the one load of the model.
+        emit("hvac ventLook pictures=\(pipeline.stats.ventLookMilliseconds.count) "
+            + "ms mean=\(Self.format(pipeline.stats.ventLookMilliseconds.mean)) max=\(Self.format(pipeline.stats.ventLookMilliseconds.maximum)) "
+            + "modelLoadMs=\(Self.format(MobileCLIPImageModel.shared.loadMilliseconds))")
         await emitLookProbe()
     }
 
@@ -109,12 +113,17 @@ extension DeviceSelfTest {
         }.value
         let classify = results.map(\.classifyMilliseconds)
         let print = results.map(\.featurePrintMilliseconds)
+        let ventLook = results.compactMap(\.ventLookMilliseconds)
         let count = results.last?.look.featurePrint?.count ?? 0
         let revision = results.last?.look.featurePrint?.revision ?? 0
         func mean(_ values: [Double]) -> Double? { values.isEmpty ? nil : values.reduce(0, +) / Double(values.count) }
         emit("hvac lookProbe runs=\(classify.count) classifyMs mean=\(Self.format(mean(classify))) max=\(Self.format(classify.max())) "
             + "featurePrintMs mean=\(Self.format(mean(print))) max=\(Self.format(print.max())) printCount=\(count) printRevision=\(revision) "
             + "firstRunIncluded=true")
+        // Task 52: the model's own time per run; its load, once per app life, is counted apart.
+        emit("hvac ventLookProbe runs=\(ventLook.count) ms mean=\(Self.format(mean(ventLook))) max=\(Self.format(ventLook.max())) "
+            + "first=\(Self.format(ventLook.first)) look=\(Self.format(results.last?.look.ventLook, digits: 3)) "
+            + "modelLoadMs=\(Self.format(MobileCLIPImageModel.shared.loadMilliseconds)) prompts=\(MobileCLIPImageModel.prompts?.prompts.count ?? 0)")
     }
 
     private func reportSavedCandidates(projectID: UUID, roomID: UUID, expected: [HVACCandidate]) async {

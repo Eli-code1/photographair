@@ -16,21 +16,21 @@ public enum SchemaMigration {
         }
     }
 
-    /// Version 1 is the version of every file, and airflow.json also has version 2 (task 50, the fan picture).
-    /// Version 2 of airflow.json only adds optional keys and values, so both decode the same way, and a version 1
-    /// file keeps its own estimate. A newer version of any other file would need its own case.
+    /// Version 1 is the version of every file. A file with a version of its own
+    /// (`SchemaVersionedDocument`) also has the versions up to it: airflow.json version 2 (task 50,
+    /// the fan picture), hvac-answers.json version 2 (task 52, the look of a picture). Their newer
+    /// versions only add optional keys and values, so every version decodes the same way, and an
+    /// older file keeps what it has.
     public static func decode<T: Decodable>(_ type: T.Type, from data: Data, file: String) throws -> T {
         let version = try schemaVersion(in: data, file: file)
-        let isAirflowTwo = version == AirflowDocument.currentSchemaVersion && T.self == AirflowDocument.self
-        switch version {
-        case 1, _ where isAirflowTwo:
-            do {
-                return try JSONCoding.decoder().decode(T.self, from: data)
-            } catch {
-                throw PersistenceError.corruptFile(file: file)
-            }
-        default:
+        let newest = (T.self as? any SchemaVersionedDocument.Type)?.currentSchemaVersion ?? SchemaVersion.current
+        guard version >= 1, version <= newest else {
             throw PersistenceError.unsupportedSchemaVersion(found: version, file: file)
+        }
+        do {
+            return try JSONCoding.decoder().decode(T.self, from: data)
+        } catch {
+            throw PersistenceError.corruptFile(file: file)
         }
     }
 }

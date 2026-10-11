@@ -57,6 +57,14 @@ public struct HVACCandidateScorer: Sendable {
             }
         }
 
+        // Task 52: how much the picture looks like an air vent to MobileCLIP, up to 25 for and 25
+        // against. It is added to the rest: the labels and colors above still count, and nothing
+        // is removed by it. Without a look (no picture, no model) the ranking is that of before.
+        let look = HVACPictureLookScore.points(candidate.ventLook)
+        if look != 0 {
+            components["looksLikeAVent"] = look
+        }
+
         if candidate.meanPlaneFitErrorMeters <= HVACDetectionConstants.maximumPlaneFitErrorMeters {
             components["planeAgreement"] = 5
         }

@@ -52,6 +52,9 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     /// which count as before and give no reference.
     public var visionLabels: [HVACVisionLabel]?
     public var featurePrint: HVACFeaturePrint?
+    /// Task 52: how much the picture looked like an air vent to MobileCLIP, 0 to 1. Nil in older
+    /// entries and without a model.
+    public var ventLook: Double?
 
     public init(
         surfaceContext: HVACSurfaceContext,
@@ -125,11 +128,22 @@ public struct HVACAnswerEntry: Codable, Identifiable, Equatable, Sendable {
 /// Root of hvac-answers.json: every answer the user gave in any project on this iPad, oldest
 /// first. The app only ever adds entries. "Forget what was learned" sets `countsFrom`; entries
 /// from before that date stay in the file but are not learned from.
-public struct HVACAnswerLog: Codable, Equatable, Sendable {
+public struct HVACAnswerLog: Codable, Equatable, Sendable, SchemaVersionedDocument {
     public static let fileName = "hvac-answers.json"
+    /// Task 52: version 2 adds the look of a picture to the facts. Version 1 files are read as they
+    /// are.
+    public static let currentSchemaVersion = 2
 
     public var schemaVersion: Int
-    public var entries: [HVACAnswerEntry]
+    /// An answer with the look of its picture raises an older file to the current version, since it
+    /// now holds the new fact.
+    public var entries: [HVACAnswerEntry] {
+        didSet {
+            if entries.contains(where: { $0.facts.ventLook != nil }) {
+                schemaVersion = max(schemaVersion, Self.currentSchemaVersion)
+            }
+        }
+    }
     /// Answers from this date on count. Nil: all count.
     public var countsFrom: Date?
     /// Task 33b: when the answers given before the file existed were taken over from the rooms.
@@ -138,7 +152,7 @@ public struct HVACAnswerLog: Codable, Equatable, Sendable {
     /// How many answers were taken over then.
     public var takenOverCount: Int?
 
-    public init(schemaVersion: Int = SchemaVersion.current, entries: [HVACAnswerEntry] = [], countsFrom: Date? = nil, takenOverAt: Date? = nil, takenOverCount: Int? = nil) {
+    public init(schemaVersion: Int = HVACAnswerLog.currentSchemaVersion, entries: [HVACAnswerEntry] = [], countsFrom: Date? = nil, takenOverAt: Date? = nil, takenOverCount: Int? = nil) {
         self.schemaVersion = schemaVersion
         self.entries = entries
         self.countsFrom = countsFrom
@@ -206,7 +220,7 @@ extension ProjectStore: HVACAnswerLogStoring {
         try prepare()
         let url = disk.hvacAnswerLogFile
         guard let log = try disk.readIfPresent(HVACAnswerLog.self, from: url) else { return HVACAnswerLog() }
-        guard log.schemaVersion <= SchemaVersion.current else {
+        guard log.schemaVersion <= HVACAnswerLog.currentSchemaVersion else {
             throw PersistenceError.unsupportedSchemaVersion(found: log.schemaVersion, file: HVACAnswerLog.fileName)
         }
         return log

@@ -60,11 +60,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     case ventsRoomModelMayNotLineUp, ventMayNotBeAVent, ventRejectedBefore, ventsCouldNotBeLoadedOrSaved
     case ventsDetectionStopped, ventAnswerNotKept, ventLooksLikeAPicture, ventLooksLikeAConfirmedVent
+    case ventLooksLikeAnAirVent, ventDoesNotLookLikeAnAirVent
 
     case exportFailed, exportCheckFailed, exportRoomsLeftOut, exportNoCheckOfTheScan, exportUserWentOn
     case exportFailsTodaysCheck, exportCheckedByAnOlderRule, exportNotesOfTheScan
 
     case statusCritical, statusLowStorage, statusCameraNotAskedYet
+    case settingsAcknowledgements
 
     case deviceCannotScan
 
@@ -97,9 +99,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint,
              .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventLooksLikeAPicture, .ventLooksLikeAConfirmedVent,
+             .ventLooksLikeAnAirVent, .ventDoesNotLookLikeAnAirVent,
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
-             .statusCameraNotAskedYet:
+             .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .information
         }
     }
@@ -125,12 +128,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint:
             return .review
         case .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventRejectedBefore, .ventsCouldNotBeLoadedOrSaved,
-             .ventsDetectionStopped, .ventAnswerNotKept, .ventLooksLikeAPicture, .ventLooksLikeAConfirmedVent:
+             .ventsDetectionStopped, .ventAnswerNotKept, .ventLooksLikeAPicture, .ventLooksLikeAConfirmedVent,
+             .ventLooksLikeAnAirVent, .ventDoesNotLookLikeAnAirVent:
             return .ventCandidates
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
              .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
             return .export
-        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet:
+        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .settings
         case .deviceCannotScan:
             return .firstScreen
@@ -213,6 +217,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventAnswerNotKept: return [HVACAnswerText.recordFailed]
         case .ventLooksLikeAPicture: return [HVACCandidateText.looksLikeAPicture]
         case .ventLooksLikeAConfirmedVent: return [HVACCandidateText.looksLikeAConfirmedVent]
+        case .ventLooksLikeAnAirVent: return [HVACCandidateText.looksLikeAnAirVent]
+        case .ventDoesNotLookLikeAnAirVent: return [HVACCandidateText.doesNotLookLikeAnAirVent]
 
         case .exportFailed:
             return [ExportError.failedToExportRoom(roomName: "Example"), .failedToCreateArchive(reason: "the disk is full")]
@@ -232,6 +238,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .statusCritical: return Self.statusRows.filter { $0.level == .critical }.map(\.detail)
         case .statusLowStorage: return Self.statusRows.filter { $0.messageKind == .shouldKnow }.map(\.detail)
         case .statusCameraNotAskedYet: return Self.statusRows.filter { $0.messageKind == .information }.map(\.detail)
+        case .settingsAcknowledgements:
+            return [AcknowledgementsText.modelNotice, AcknowledgementsText.modelUse, AcknowledgementsText.codeUse, AcknowledgementsText.licenseUnreadable]
 
         case .deviceCannotScan:
             guard let notice = DeviceSupportNotice.notice(scannerAvailable: false) else { return [] }

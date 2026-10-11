@@ -120,14 +120,20 @@ public struct HVACFeaturePrint: Codable, Equatable, Sendable {
     }
 }
 
-/// What a candidate's picture looks like to Apple's Vision: the labels kept, and the print.
+/// What a candidate's picture looks like to Apple's Vision: the labels kept, and the print. Task
+/// 52: and to MobileCLIP, its look (`HVACPictureLookScore`), nil without the model.
 public struct HVACPictureLook: Equatable, Sendable {
     public var labels: [HVACVisionLabel]
     public var featurePrint: HVACFeaturePrint?
+    public var ventLook: Double?
+    /// The revision of the prompt vectors that made `ventLook`.
+    public var ventLookRevision: String?
 
-    public init(labels: [HVACVisionLabel], featurePrint: HVACFeaturePrint?) {
+    public init(labels: [HVACVisionLabel], featurePrint: HVACFeaturePrint?, ventLook: Double? = nil, ventLookRevision: String? = nil) {
         self.labels = labels
         self.featurePrint = featurePrint
+        self.ventLook = ventLook
+        self.ventLookRevision = ventLookRevision
     }
 
     /// The labels from `minimumLabelConfidence` on, best first, at most `maximumLabels`.
