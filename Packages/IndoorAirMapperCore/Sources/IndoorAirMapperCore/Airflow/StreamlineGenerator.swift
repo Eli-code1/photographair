@@ -93,7 +93,9 @@ public enum StreamlineGenerator {
                 current = next
                 travelled += step
             case .blocked(let stop, let normal):
-                travelled += simd_distance(current, stop)
+                let moved = simd_distance(current, stop)
+                guard !makesNoProgress(moved: moved, direction: direction) else { return finish(.hitWall) }
+                travelled += moved
                 appendIfDistinct(stop, to: &points)
                 current = stop
                 // The ceiling (the top of the room model) is followed to the wall; anything else ends the line.
@@ -109,6 +111,12 @@ public enum StreamlineGenerator {
             }
         }
         return finish(.throwSpent)
+    }
+
+    /// Task 55 (review B, minor 2): a blocked step that moved nothing while the line already runs
+    /// level would come back to the same spot forever, so it ends the line.
+    static func makesNoProgress(moved: Float, direction: SIMD3<Float>) -> Bool {
+        moved <= AirflowConstants.degenerateLength && abs(direction.y) <= AirflowConstants.degenerateLength
     }
 
     static func appendIfDistinct(_ point: SIMD3<Float>, to points: inout [SIMD3<Float>]) {

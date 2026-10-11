@@ -125,4 +125,12 @@ final class StreamlineGeneratorTests: XCTestCase {
         XCTAssertEqual(result.count, 8)
         assertWellFormed(result)
     }
+
+    /// Task 55 (review B, minor 2): a line stopped where it stands, already level along the ceiling,
+    /// makes no progress and ends instead of looping.
+    func testABlockedStepWithoutProgressEndsTheLine() {
+        XCTAssertTrue(StreamlineGenerator.makesNoProgress(moved: 0, direction: SIMD3(1, 0, 0)))
+        XCTAssertFalse(StreamlineGenerator.makesNoProgress(moved: 0, direction: simd_normalize(SIMD3(1, 1, 0))), "the first turn along the ceiling")
+        XCTAssertFalse(StreamlineGenerator.makesNoProgress(moved: 0.05, direction: SIMD3(1, 0, 0)))
+    }
 }
