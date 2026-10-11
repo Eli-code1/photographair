@@ -25,10 +25,31 @@ extension HVACDetectionPipeline {
     /// Task 56, during the scan: the candidates task 36 offers, each with the facts of its picture
     /// as far as they are made yet (the look of task 52 once a save has judged the picture), and
     /// what is known of the room's floor and ceiling. Read 15 times a second, never stored.
+    /// Task 60: and the tracked candidates that are not stable yet but that the trained detector
+    /// says are likely (`HVACLikelyCandidateRule.earlyDetectorCandidates`), through the same room
+    /// rules on their own, so the stable ones are selected and joined exactly as before. They are
+    /// outlines only; the list after the scan offers the stable ones, as before.
     func scanCandidates(for roomID: UUID) -> (candidates: [HVACCandidate], context: RoomSpatialContext) {
-        let shown = shownCandidates(for: roomID)
+        var shown = shownCandidates(for: roomID)
+        if let roomMemory = memory[roomID] {
+            let early = HVACLikelyCandidateRule.earlyDetectorCandidates(roomMemory.tracker.candidates)
+            if !early.isEmpty {
+                let ids = Set(shown.map(\.id))
+                shown += HVACCandidateSelection.select(early, rules: roomMemory.rules).kept.filter { !ids.contains($0.id) }
+            }
+        }
         let infos = shown.compactMap { writtenThumbnailInfos[$0.id].map(withLook) }
         return (HVACCandidate.addingThumbnailFacts(to: shown, from: infos), memory[roomID]?.context ?? RoomSpatialContext())
+    }
+
+    /// Task 60, fix round 1: a tap that marks an outline during the scan keeps its candidate: the
+    /// tracker makes it stable from then on (`HVACCandidateTracker.markStable`), whatever its
+    /// sightings, so it is published, saved, and offered after the scan with the marked ones.
+    func markDuringScan(_ id: UUID, roomID: UUID) {
+        guard let room = currentRoom, room.roomID == roomID, var roomMemory = memory[roomID] else { return }
+        guard roomMemory.tracker.markStable(candidateID: id) else { return }
+        memory[roomID] = roomMemory
+        publish(for: room)
     }
 
     /// Task 58, the X on an outline during the scan: the candidate is rejected as the list's Reject

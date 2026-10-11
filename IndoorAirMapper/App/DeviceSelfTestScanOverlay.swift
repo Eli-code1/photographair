@@ -13,6 +13,7 @@
 //   scanOverlay camera      fps from the frame timestamps during the capture, the largest gap
 //   scanOverlay outlined    the sure candidates outlined (count, most at once, sizes)
 //   scanOverlay likely      task 58: the likely candidates outlined dashed (count, most at once, sizes)
+//   scanOverlay outlinedBySource  task 60: of those outlined, seen by the detector or by rectangles only
 //   scanOverlay dismissed   task 58: the taps on an X. Always 0: the test taps nothing
 // and at the end one line `scanOverlay compare`: the same walls within one, the same verdict, and
 // the frame rate within 10 percent, each true or false, and pass.
@@ -141,6 +142,10 @@ extension DeviceSelfTest {
         // Task 58: a candidate can be likely first and sure later; it is counted in both then.
         emit("scanOverlay overlay=\(label) likely count=\(samples.likely.count) mostAtOnce=\(samples.mostLikelyAtOnce) sizes=\(sizes(samples.likely))")
         emit("scanOverlay overlay=\(label) dismissed taps=\(samples.dismissTaps) simulated=0")
+        // Task 60: of every candidate outlined in this run, sure or likely, how many the trained
+        // detector saw and how many only the rectangle search saw.
+        let everyOutlined = outlined.merging(samples.likely) { newer, _ in newer }
+        emit(HVACOutlineSources.line(label: label, outlined: Array(everyOutlined.values)))
         return OverlayScanResult(walls: counts?.walls, objects: counts?.objects, verdict: verdict, framesPerSecond: fps)
     }
 }

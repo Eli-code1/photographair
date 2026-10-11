@@ -116,6 +116,14 @@ public enum VentHighlightPlanner {
     }
 
     /// The line on the scan completion screen, nil when nothing was marked.
+    /// Task 60, fix round 1: the rows of the marked-vents sheet after the scan, the marked ones of
+    /// the list not confirmed yet. A marked candidate is stable from its tap on
+    /// (`HVACCandidateTracker.markStable`), so every mark has its row and the sheet agrees with
+    /// `completionLine`.
+    public static func markedRows(in list: HVACCandidateList, markedIDs: [UUID], confirmedIDs: Set<UUID>) -> [HVACCandidateRow] {
+        (list.likely + list.lessLikely).filter { markedIDs.contains($0.id) && !confirmedIDs.contains($0.id) }
+    }
+
     public static func completionLine(markedCount: Int) -> String? {
         switch markedCount {
         case 0: return nil

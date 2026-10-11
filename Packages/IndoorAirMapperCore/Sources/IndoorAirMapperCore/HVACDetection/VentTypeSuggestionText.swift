@@ -58,6 +58,21 @@ public enum VentSuggestionText {
         public static let notEnoughEvidence = "There is not enough evidence to suggest a type."
         public static let signWords = "a sign"
 
+        /// Task 60: the trained vent detector's label.
+        public static func detectorDiffuser(_ shape: HVACCandidateShape) -> String {
+            "The vent detector saw \(VentFeatureSummary.shapeWords(shape)) here, which supplies air."
+        }
+
+        public static func detectorFloorRegister(_ shape: HVACCandidateShape) -> String {
+            "The vent detector saw \(VentFeatureSummary.shapeWords(shape)) on the floor. A register there usually supplies air."
+        }
+
+        public static func detectorGrille(_ shape: HVACCandidateShape) -> String {
+            "The vent detector saw \(VentFeatureSummary.shapeWords(shape)) here, which often is a return. Supply and return grilles can look the same."
+        }
+
+        public static let detectorFan = "The vent detector saw a bathroom fan here, which exhausts air."
+
         public static func looksLike(_ thing: String) -> String {
             let phrase = thing.hasPrefix("a ") ? thing : "\(article(for: thing)) \(thing)"
             return "The image looks like \(phrase), not a vent."

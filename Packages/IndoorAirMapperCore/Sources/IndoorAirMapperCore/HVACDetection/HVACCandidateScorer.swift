@@ -65,6 +65,13 @@ public struct HVACCandidateScorer: Sendable {
             components["looksLikeAVent"] = look
         }
 
+        // Task 60: the trained detector's best confidence, by degree, only for. A candidate it never
+        // saw (the detector off, or a wall grille it misses) loses nothing.
+        let detector = Self.detectorPoints(candidate.detectorConfidence)
+        if detector > 0 {
+            components["ventDetector"] = detector
+        }
+
         if candidate.meanPlaneFitErrorMeters <= HVACDetectionConstants.maximumPlaneFitErrorMeters {
             components["planeAgreement"] = 5
         }
@@ -108,6 +115,16 @@ public struct HVACCandidateScorer: Sendable {
         return HVACPointsByDegree.points(
             grilleScore, none: HVACDetectionConstants.grilleScoreForNoPoints,
             all: HVACDetectionConstants.grilleScoreForAllPoints, points: HVACDetectionConstants.grillePoints
+        )
+    }
+
+    /// Task 60: nothing at `HVACDetectorSettings.confidenceForNoPoints`, all points at
+    /// `confidenceForAllPoints`, straight in between; nothing without a confidence.
+    static func detectorPoints(_ confidence: Double?) -> Int {
+        guard let confidence else { return 0 }
+        return HVACPointsByDegree.points(
+            confidence, none: HVACDetectorSettings.confidenceForNoPoints,
+            all: HVACDetectorSettings.confidenceForAllPoints, points: HVACDetectorSettings.detectorPoints
         )
     }
 

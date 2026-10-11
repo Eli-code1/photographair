@@ -79,6 +79,17 @@ public struct HVACCandidateTracker: Sendable {
         return rejectedCandidate
     }
 
+    /// Task 60, fix round 1: a tap on an outline during the scan is the person saying "this is a
+    /// vent". The candidate is stable from the tap on, whatever its sightings (an early outline of
+    /// the detector has 2), so it is kept, never pruned as stale, saved, and offered after the
+    /// scan like any marked candidate. Stability stays a one-way door. False for an unknown id.
+    @discardableResult
+    public mutating func markStable(candidateID: UUID) -> Bool {
+        guard let index = tracked.firstIndex(where: { $0.id == candidateID }) else { return false }
+        tracked[index].status = .stable
+        return true
+    }
+
     /// Drops a candidate that was just confirmed as a real HVAC annotation. Its spot is
     /// suppressed, so the same vent is not tracked again and offered a second time.
     public mutating func remove(candidateID: UUID) {

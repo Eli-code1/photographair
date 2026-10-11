@@ -65,7 +65,8 @@ struct DiagnosticsView: View {
             Section("Trying out") {
                 Toggle(VentOutlineTexts.scanOverlayToggle, isOn: $environment.featureFlags.scanVentHighlights)
                     .accessibilityIdentifier("diagnostics.scanVentHighlights")
-                // Task 59: off by default. A second source of candidates, judged as every candidate is.
+                // Task 59: a second source of candidates, judged as every candidate is. Task 60: on by
+                // default (the owner's decision); this switch turns it off.
                 Toggle(HVACDetectorSettings.switchTitle, isOn: $environment.featureFlags.ventDetector)
                     .accessibilityIdentifier("diagnostics.ventDetector")
                 // Task 59: off by default. Keeps camera pictures of the scans in the room folder,

@@ -17,7 +17,7 @@ struct MarkedVentsSheet: View {
 
     private var rows: [HVACCandidateRow] {
         guard let review else { return [] }
-        return (review.list.likely + review.list.lessLikely).filter { markedIDs.contains($0.id) && !confirmedIDs.contains($0.id) }
+        return VentHighlightPlanner.markedRows(in: review.list, markedIDs: markedIDs, confirmedIDs: confirmedIDs)
     }
 
     var body: some View {

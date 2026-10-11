@@ -23,6 +23,7 @@ extension FeatureFlagSnapshot: Codable {
         case automaticHVACDetection, qualitativeAirflow, airflowStreamlines, hvacTrainingDataCapture, worldMapPersistence, ventTypeSuggestion
         // Task 59: kept across launches. The owner switches the picture saving on once and scans
         // rooms over days. `scanVentHighlights` is not kept: it is gated by the device test.
+        // Task 60: `ventDetector` is on by default, so a snapshot without its key reads it as on.
         case ventDetector, datasetFrameCapture
     }
 

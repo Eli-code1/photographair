@@ -31,12 +31,14 @@ public enum HVACCandidateWhy {
     public static let unlikeYourAnswers = "Unlike your earlier answers"
     public static let likeAVentYouConfirmed = "Like a vent you confirmed"
     public static let unlikeVentsYouConfirmed = "Unlike vents you confirmed"
+    /// Task 60: the trained detector's points (`ventDetector`), only ever for.
+    public static let seenByTheVentDetector = "Seen by the vent detector"
 
     /// Every reason a candidate can show, for the message table.
     public static let allReasons = [
         steady, seenOften, onTheCeiling, highInAWall, atPictureHeight, onTheFloor, onFurniture, ventSized, grilleSeen,
         looksLikeAPicture, manyColors, framed, looksLikeAnAirVent, unlikeAnAirVent, flat, verySmall, ceilingTile,
-        likeYourAnswers, unlikeYourAnswers, likeAVentYouConfirmed, unlikeVentsYouConfirmed,
+        likeYourAnswers, unlikeYourAnswers, likeAVentYouConfirmed, unlikeVentsYouConfirmed, seenByTheVentDetector,
     ]
 
     /// The strongest reasons first; ties go to the component's name, so the order never jumps.
@@ -76,6 +78,7 @@ public enum HVACCandidateWhy {
         case "ceilingTile": return ceilingTile
         case "learnedFromAnswers": return isFor ? likeYourAnswers : unlikeYourAnswers
         case "likenessToAnswers": return isFor ? likeAVentYouConfirmed : unlikeVentsYouConfirmed
+        case "ventDetector": return isFor ? seenByTheVentDetector : nil
         default: return nil
         }
     }

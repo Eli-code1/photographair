@@ -83,6 +83,7 @@ enum VentTypeRules {
         if let other = notAVentEvidence(features) {
             return make(.unknown, .unlikelyVent, .low, Reason.looksLike(other))
         }
+        if let detected = detectorSuggestion(features) { return detected }
         let grille = grilleStrength(features.grilleScore)
         switch features.surfaceContext {
         case .floor, .furnitureHeightSurface:
@@ -124,6 +125,33 @@ enum VentTypeRules {
             return make(.exhaust, grille == .strong ? .likelyVent : .unsure, .low, Reason.smallGrille)
         }
         return make(.unknown, .unsure, .low, Reason.notEnoughEvidence)
+    }
+
+    /// Task 60: the trained detector's label, where the rules above only had the rectangle's
+    /// sides to go by. Square, round, and slot are diffusers, which supply air; a floor register
+    /// or a wall grille goes by the surface it is on (on the floor a register that supplies, on a
+    /// wall or the ceiling a return), and by its label when the surface is not known; a fan
+    /// exhausts. A top at furniture height stays as the rules have it. Medium at most, as every rule.
+    private static func detectorSuggestion(_ features: VentFeatureSummary) -> VentTypeSuggestion? {
+        guard let label = features.detectorLabel, features.surfaceContext != .furnitureHeightSurface else { return nil }
+        switch label {
+        case .square, .round, .slot:
+            return make(.supply, .likelyVent, .medium, Reason.detectorDiffuser(label))
+        case .floor, .wall:
+            let onTheFloor: Bool
+            switch features.surfaceContext {
+            case .floor: onTheFloor = true
+            case .ceiling, .upperWall, .lowerWall: onTheFloor = false
+            case .unknown, .furnitureHeightSurface: onTheFloor = label == .floor
+            }
+            return onTheFloor
+                ? make(.supply, .likelyVent, .medium, Reason.detectorFloorRegister(label))
+                : make(.returnAir, .likelyVent, .medium, Reason.detectorGrille(label))
+        case .fan:
+            return make(.exhaust, .likelyVent, .medium, Reason.detectorFan)
+        case .rectangle:
+            return nil
+        }
     }
 
     /// Long side over short side, or nil when either side is missing, non-finite, or not positive.
