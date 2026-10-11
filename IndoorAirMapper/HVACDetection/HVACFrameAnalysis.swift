@@ -110,7 +110,10 @@ enum HVACFrameAnalysis {
             if let boxes {
                 let detectorMilliseconds = Self.milliseconds(ContinuousClock.now - detectorStarted)
                 let gatedBoxes = HVACRectangleGate.droppingOpenings(boxes, camera: camera, rules: rules)
-                kept += gatedBoxes.kept
+                // Task 65: a box with a rectangle of this frame's rectangle search inside it takes
+                // the rectangle's tight corners; any other box is laid on the plane of its center
+                // after the raycast (`HVACDetectorBoxPlacement`), never raycast at its corners.
+                kept += gatedBoxes.kept.map { ImageCornerConversion.tightened($0, by: gated.kept) }
                 detectorResult = HVACDetectorFrameResult(
                     found: boxes.count, droppedOnOpenings: gatedBoxes.droppedOnOpenings, milliseconds: detectorMilliseconds
                 )

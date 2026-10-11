@@ -93,11 +93,16 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// 0 to 1 (`HVACDetectorSettings.minimumConfidence` or more). Nil when the detector never saw
     /// it, and in files written before; it is then not written.
     public var detectorConfidence: Double?
+    /// Task 65: where the corners of the detector's boxes of this candidate came from, that of
+    /// most of its detector sightings (`HVACBoxSource`; a tie goes to `rectangle`, the tight
+    /// corners). Nil when the detector never saw it, and in files written before; it is then not
+    /// written.
+    public var boxSource: HVACBoxSource?
 
     private enum CodingKeys: String, CodingKey {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
-        case ventLook, ventLookRevision, detectorConfidence
+        case ventLook, ventLookRevision, detectorConfidence, boxSource
         case storedShape = "shape"
         case storedSource = "source"
         case storedSeenByDetector = "seenByDetector"

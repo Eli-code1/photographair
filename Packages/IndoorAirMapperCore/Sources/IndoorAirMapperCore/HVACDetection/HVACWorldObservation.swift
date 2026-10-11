@@ -22,6 +22,9 @@ public struct HVACWorldObservation: Equatable, Sendable {
     /// Task 59: as the image candidate it came from (`HVACImageCandidate.source`, `.shape`).
     public var source: HVACCandidateSource = .rectangle
     public var shape: HVACCandidateShape = .rectangle
+    /// Task 65: as the image candidate (`HVACImageCandidate.boxSource`); nil for a rectangle of the
+    /// rectangle search.
+    public var boxSource: HVACBoxSource?
 
     public init(
         center: SIMD3<Float>,

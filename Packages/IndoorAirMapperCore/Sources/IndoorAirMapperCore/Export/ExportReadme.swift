@@ -81,6 +81,9 @@ enum ExportReadme {
                                   rectangle or detector, the search that saw it first,
                                   seenByDetector, how many sightings were boxes of the
                                   detector, detectorConfidence, its best confidence, 0 to 1,
+                                  boxSource, where the corners of the detector's boxes came
+                                  from (rectangle, a rectangle found inside the box, or
+                                  detectorPlane, the box laid on the surface at its center),
                                   the labels Apple's image
                                   recognition gave its picture, and ventLook, how much the
                                   picture looked like an air vent to Apple's MobileCLIP model,

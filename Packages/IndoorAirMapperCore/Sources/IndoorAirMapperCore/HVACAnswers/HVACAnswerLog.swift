@@ -66,6 +66,10 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     /// Task 60: the detector's best confidence for the candidate, 0 to 1. Nil in older entries and
     /// when the detector never saw it.
     public var detectorConfidence: Double?
+    /// Task 65: where the corners of the detector's boxes came from (`HVACBoxSource`): `rectangle`
+    /// for a rectangle of the rectangle search inside the box, `detectorPlane` for the box laid on
+    /// the plane of its center. Nil in older entries and when the detector never saw it.
+    public var boxSource: HVACBoxSource?
     /// Task 58: true for a candidate the user dismissed with the X on its outline during the scan.
     /// False when absent, so older files read as before.
     public var answeredDuringScan: Bool = false
@@ -93,7 +97,7 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case surfaceContext, heightAboveFloorMeters, widthMeters, heightMeters, grilleScore, observationCount
         case positionSpreadMeters, planeFitErrorMeters, colorfulness, hasFrame, visionLabels, featurePrint, ventLook, shape
-        case source, seenByDetector, detectorConfidence, answeredDuringScan
+        case source, seenByDetector, detectorConfidence, boxSource, answeredDuringScan
     }
 
     public init(from decoder: Decoder) throws {
@@ -115,6 +119,7 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
         source = try container.decodeIfPresent(HVACCandidateSource.self, forKey: .source)
         seenByDetector = try container.decodeIfPresent(Int.self, forKey: .seenByDetector)
         detectorConfidence = try container.decodeIfPresent(Double.self, forKey: .detectorConfidence)
+        boxSource = try container.decodeIfPresent(HVACBoxSource.self, forKey: .boxSource)
         answeredDuringScan = try container.decodeIfPresent(Bool.self, forKey: .answeredDuringScan) ?? false
     }
 

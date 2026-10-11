@@ -1,5 +1,6 @@
 import Foundation
 import IndoorAirMapperCore
+import simd
 
 /// What the researcher decided about a candidate on the review screen.
 enum HVACCandidateResolution: Equatable {
@@ -32,7 +33,10 @@ extension HVACDetectionPipeline {
     func scanCandidates(for roomID: UUID) -> (candidates: [HVACCandidate], context: RoomSpatialContext) {
         var shown = shownCandidates(for: roomID)
         if let roomMemory = memory[roomID] {
-            let early = HVACLikelyCandidateRule.earlyDetectorCandidates(roomMemory.tracker.candidates)
+            // Task 65: not those of a vent that was confirmed or placed.
+            let early = HVACConfirmedVentJoin.split(
+                HVACLikelyCandidateRule.earlyDetectorCandidates(roomMemory.tracker.candidates), ventCenters: roomMemory.ventCenters
+            ).kept
             if !early.isEmpty {
                 let ids = Set(shown.map(\.id))
                 shown += HVACCandidateSelection.select(early, rules: roomMemory.rules).kept.filter { !ids.contains($0.id) }
@@ -183,7 +187,10 @@ extension HVACDetectionPipeline {
 
         if var roomMemory = memory[roomID] {
             switch resolution {
-            case .confirmed: roomMemory.tracker.remove(candidateID: candidateID)
+            case .confirmed:
+                roomMemory.tracker.remove(candidateID: candidateID)
+                // Task 65: the listed candidates near it are joined with the confirmed vent.
+                roomMemory.ventCenters.append(row.candidate.center.simd)
             case .rejected: _ = roomMemory.tracker.reject(candidateID: candidateID, at: date)
             }
             // A candidate carried over from the file was never tracked by this tracker, so its
@@ -264,6 +271,8 @@ extension HVACDetectionPipeline {
            let rules = HVACCandidateRoomRules(geometry: try? await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)) {
             memory[room.roomID]?.rules = rules
         }
+        // Task 65: vents placed by hand count too; the annotations say where every saved vent is.
+        refreshVentCenters(of: room, from: try? await store.loadAnnotations(projectID: room.projectID, roomID: room.roomID))
         // Read again after the writes: the list may have changed meanwhile.
         let current = memory[room.roomID] ?? roomMemory
         // Task 36: candidates the rules set aside, and those the tracker lets go (stale, capped),
@@ -281,6 +290,19 @@ extension HVACDetectionPipeline {
             HVACCandidate.addingThumbnailFacts(to: contents.shown, from: infos), thumbnails: infos,
             unshown: HVACCandidate.addingThumbnailFacts(to: contents.unshown, from: infos), dismissed: current.dismissed, of: room
         )
+    }
+
+    /// Task 65: the saved vents of the room from its annotations. A new one keeps future sightings
+    /// away, as at the start, and its listed candidates are joined with it at once.
+    private func refreshVentCenters(of room: RoomKey, from annotations: RoomAnnotations?) {
+        guard let annotations, var roomMemory = memory[room.roomID] else { return }
+        let centers = annotations.hvac.map(\.transform.position)
+        let added = centers.filter { center in !roomMemory.ventCenters.contains { simd_distance($0, center) < 1e-4 } }
+        guard !added.isEmpty else { return }
+        for center in added { roomMemory.tracker.suppress(center: center) }
+        roomMemory.ventCenters += added
+        memory[room.roomID] = roomMemory
+        publish(for: room)
     }
 
     func enqueueThumbnailCleanup(of room: RoomKey, keeping: Set<UUID>) {
