@@ -78,7 +78,7 @@ final class HVACCeilingTileTests: XCTestCase {
         let tiles = [
             // The long tile the slot is in.
             inCeiling(x: 0, z: 0, width: 1.2, height: 0.6, sightings: 30),
-            // Two tiles in a row beside it: one tile of 1.2 m for the part union of task 40.
+            // Two plain tiles in a row beside it: two tiles, not one of 1.2 m (task 55, review B I2).
             inCeiling(x: -0.3, z: 0.6, width: 0.6, height: 0.6, sightings: 20),
             inCeiling(x: 0.3, z: 0.6, width: 0.6, height: 0.6, sightings: 14),
             // Two more at the ends.
@@ -87,10 +87,9 @@ final class HVACCeilingTileTests: XCTestCase {
         ]
         let shown = list(tiles + [slot])
         XCTAssertEqual(shown.likely.map(\.id), [slot.id], "the first list shows the slot alone")
-        XCTAssertEqual(shown.lessLikely.count, 3, "the tile around the slot is set aside, two tiles in a row are one")
+        XCTAssertEqual(shown.lessLikely.count, 4, "the tile around the slot is set aside, plain tiles in a row stay tiles")
         XCTAssertTrue(shown.setAside.contains(HVACSetAsideCandidate(candidate: tiles[0], reason: .ceilingTileAroundAnother)))
-        XCTAssertTrue(shown.setAside.contains { $0.candidate.id == tiles[2].id && $0.reason == .partOfAnother })
-        let joined = shown.lessLikely.first { $0.id == tiles[1].id }
-        XCTAssertEqual(Double(joined?.candidate.widthMeters ?? 0), 1.2, accuracy: 0.01)
+        XCTAssertFalse(shown.setAside.contains { $0.reason == .partOfAnother })
+        XCTAssertTrue(shown.lessLikely.allSatisfy { abs($0.candidate.widthMeters - 0.6) < 0.01 })
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import IndoorAirMapperCore
 
 /// Moved here from ReviewSceneView (Task 18) so the HVAC candidate room view uses the same one
 /// owner of every touch on a 3D view, with the same gesture rules.
@@ -16,12 +17,14 @@ struct CameraGestureHost: UIViewRepresentable {
     var shouldBeginDrag: (@MainActor (CGPoint, CGSize) -> Bool)?
     var onDrag: (@MainActor (CGPoint, CGSize) -> Void)?
     var onDragEnd: (@MainActor () -> Void)?
-    /// Task 45: asked when two fingers start to turn. True makes the turn go to `onTurn` (the total
-    /// turn so far, radians, clockwise on the screen positive) and holds pan and pinch until the
-    /// fingers lift. Nil: turning does nothing, as before.
+    /// Task 45: asked when two fingers start to turn. True lets the turn go to `onTurn` (the total
+    /// turn so far, radians, clockwise on the screen positive) once it is clearly a turn
+    /// (`SamplerTwoFingerTurnRule`, task 55); pan and pinch are never held. `onTurnEnd` comes when
+    /// the fingers lift after a turn, `onTurnCancel` for every other end. Nil: turning does nothing.
     var shouldBeginTurn: (@MainActor () -> Bool)?
     var onTurn: (@MainActor (CGFloat) -> Void)?
     var onTurnEnd: (@MainActor () -> Void)?
+    var onTurnCancel: (@MainActor () -> Void)?
 
     func makeUIView(context: Context) -> CameraGestureView {
         CameraGestureView()
@@ -40,6 +43,7 @@ struct CameraGestureHost: UIViewRepresentable {
         view.shouldBeginTurn = shouldBeginTurn
         view.onTurn = onTurn
         view.onTurnEnd = onTurnEnd
+        view.onTurnCancel = onTurnCancel
         view.accessibilityValue = cameraDescription
     }
 }
@@ -59,12 +63,18 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
     var shouldBeginTurn: (@MainActor () -> Bool)?
     var onTurn: (@MainActor (CGFloat) -> Void)?
     var onTurnEnd: (@MainActor () -> Void)?
+    var onTurnCancel: (@MainActor () -> Void)?
 
     /// Where the one finger went down. The pan recognizer begins only after the finger has moved a
     /// little, so its own location is no longer the point that was touched.
     private var touchDownPoint: CGPoint?
     private var isDragging = false
-    private var isTurning = false
+    /// Task 55: the turn was asked for (`shouldBeginTurn`), and how the two fingers moved since they
+    /// landed: a pinch or a pan always turns them a little, and that is no turn of the sampler.
+    private var wantsTurn = false
+    private var twoFingerTurn = SamplerTwoFingerTurn()
+    private var pinchScaleSinceStart: CGFloat = 1
+    private var panSinceStart: CGPoint = .zero
 
     private let orbitRecognizer = UIPanGestureRecognizer()
     private let twoFingerRecognizer = UIPanGestureRecognizer()
@@ -142,21 +152,18 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
 
     @objc private func handleTwoFingerPan(_ recognizer: UIPanGestureRecognizer) {
         guard recognizer.state == .began || recognizer.state == .changed else { return }
-        guard !isTurning else {
-            recognizer.setTranslation(.zero, in: self)
-            return
-        }
+        if recognizer.state == .began { startTwoFingerGestureIfFirst(recognizer) }
         let translation = recognizer.translation(in: self)
         recognizer.setTranslation(.zero, in: self)
+        panSinceStart.x += translation.x
+        panSinceStart.y += translation.y
         onPan?(translation)
     }
 
     @objc private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
         guard recognizer.state == .began || recognizer.state == .changed else { return }
-        guard !isTurning else {
-            recognizer.scale = 1
-            return
-        }
+        if recognizer.state == .began { startTwoFingerGestureIfFirst(recognizer) }
+        pinchScaleSinceStart *= recognizer.scale
         onPinch?(recognizer.scale)
         recognizer.scale = 1
     }
@@ -164,16 +171,38 @@ final class CameraGestureView: UIView, UIGestureRecognizerDelegate {
     @objc private func handleTurn(_ recognizer: UIRotationGestureRecognizer) {
         switch recognizer.state {
         case .began:
-            isTurning = shouldBeginTurn?() == true
-            if isTurning { onTurn?(recognizer.rotation) }
+            startTwoFingerGestureIfFirst(recognizer)
+            wantsTurn = shouldBeginTurn?() == true
+            twoFingerTurn = SamplerTwoFingerTurn()
+            followTurn(recognizer.rotation)
         case .changed:
-            if isTurning { onTurn?(recognizer.rotation) }
+            followTurn(recognizer.rotation)
         case .ended, .cancelled, .failed:
-            if isTurning { onTurnEnd?() }
-            isTurning = false
+            // Saved only when the fingers lifted after a real turn; a cancelled touch saves nothing.
+            if wantsTurn {
+                if recognizer.state == .ended, twoFingerTurn.isApplied { onTurnEnd?() } else { onTurnCancel?() }
+            }
+            wantsTurn = false
+            twoFingerTurn = SamplerTwoFingerTurn()
         default:
             break
         }
+    }
+
+    private func followTurn(_ rotation: CGFloat) {
+        guard wantsTurn else { return }
+        let pan = Float(hypot(panSinceStart.x, panSinceStart.y))
+        if twoFingerTurn.update(rotationRadians: Float(rotation), scale: Float(pinchScaleSinceStart), panPoints: pan) {
+            onTurn?(rotation)
+        }
+    }
+
+    /// The pinch and the pan are counted from the first of the two-finger recognizers to begin.
+    private func startTwoFingerGestureIfFirst(_ recognizer: UIGestureRecognizer) {
+        let others = ([twoFingerRecognizer, pinchRecognizer, turnRecognizer] as [UIGestureRecognizer]).filter { $0 !== recognizer }
+        guard !others.contains(where: { $0.state == .began || $0.state == .changed }) else { return }
+        pinchScaleSinceStart = 1
+        panSinceStart = .zero
     }
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {

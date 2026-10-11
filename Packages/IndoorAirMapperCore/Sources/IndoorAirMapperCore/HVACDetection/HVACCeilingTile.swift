@@ -31,8 +31,7 @@ public enum HVACCeilingTile {
     public static func points(_ candidate: HVACCandidate) -> Int {
         guard hasTileSides(candidate) else { return 0 }
         let grille = candidate.meanGrilleScore.flatMap { $0.isFinite ? $0 : nil } ?? 0
-        let share = min(max((exemptGrilleScore - grille) / (exemptGrilleScore - grilleScoreForAllPoints), 0), 1)
-        return Int((share * Double(points)).rounded())
+        return HVACPointsByDegree.points(grille, none: exemptGrilleScore, all: grilleScoreForAllPoints, points: points)
     }
 
     /// Whether `inner`, smaller than `tile`, lies inside it in its plane. Without a direction the

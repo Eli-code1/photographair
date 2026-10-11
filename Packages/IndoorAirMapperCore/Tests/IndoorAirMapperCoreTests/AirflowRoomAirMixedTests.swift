@@ -15,7 +15,11 @@ final class AirflowRoomAirMixedTests: XCTestCase {
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.place, .review)
         // Task 50, point 7: the full sentence in the legend, the short words on the picture. Both are information.
         XCTAssertEqual(ReviewAirflowText.roomAirMixedPictureLabel, "Room air: mixed")
-        XCTAssertEqual(AppMessage.reviewRoomAirMixed.texts, [ReviewAirflowText.roomAirMixedLegend, ReviewAirflowText.roomAirMixedPictureLabel])
+        // Task 55 (review B, minor 10): the other rows of the legend of task 50 are in it too.
+        XCTAssertEqual(AppMessage.reviewRoomAirMixed.texts, [
+            ReviewAirflowText.roomAirMixedLegend, ReviewAirflowText.roomAirMixedPictureLabel,
+            ReviewAirflowText.airStreamLegend, ReviewAirflowText.returnDrawLegend,
+        ])
         XCTAssertFalse(ReviewAirflowText.roomAirMixedLegend.contains("\u{2014}"))
     }
 

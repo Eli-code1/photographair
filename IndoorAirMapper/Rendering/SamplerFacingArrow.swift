@@ -33,6 +33,10 @@ enum SamplerFacingArrow {
     }
 
     private static let headLengthShare: Float = 0.35
+    /// The arrow starts just outside the sampler's footprint, so the sampler never hides it.
+    private static let startFootprintShare: Float = 0.75
+    private static let startGapMeters: Float = 0.05
+    static func start(footprint: Float) -> Float { footprint * startFootprintShare + startGapMeters }
     private static let headWidthFactor: Float = 2.6
     private static let thickness: Float = 0.004
     private static let outlineWidth: Float = 0.03

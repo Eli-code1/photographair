@@ -43,7 +43,8 @@ final class AirflowFanFileTests: XCTestCase {
         XCTAssertEqual(estimate.streamlines.first?.termination, .reachedSink)
         XCTAssertEqual(estimate.streamlines.first?.driftStartIndex, 1)
         XCTAssertNil(estimate.drawRings)
-        XCTAssertFalse(ReviewAirflowPolicy.recomputesWhenOpened(document), "shown with its own picture")
+        // Task 55 (review B, I3): its old picture does not match the legend, so it is drawn again.
+        XCTAssertTrue(ReviewAirflowPolicy.recomputesWhenOpened(document), "worked out again when the room opens")
     }
 
     func testANewOrMissingEstimateIsWorkedOutWhenTheRoomOpens() throws {

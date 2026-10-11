@@ -104,19 +104,19 @@ public struct HVACCandidateScorer: Sendable {
     /// Task 36: nothing at `grilleScoreForNoPoints`, all points at `grilleScoreForAllPoints`,
     /// straight in between.
     static func grillePoints(_ grilleScore: Double?) -> Int {
-        guard let grilleScore, grilleScore.isFinite else { return 0 }
-        let low = HVACDetectionConstants.grilleScoreForNoPoints
-        let high = HVACDetectionConstants.grilleScoreForAllPoints
-        let share = min(max((grilleScore - low) / (high - low), 0), 1)
-        return Int((share * Double(HVACDetectionConstants.grillePoints)).rounded())
+        guard let grilleScore else { return 0 }
+        return HVACPointsByDegree.points(
+            grilleScore, none: HVACDetectionConstants.grilleScoreForNoPoints,
+            all: HVACDetectionConstants.grilleScoreForAllPoints, points: HVACDetectionConstants.grillePoints
+        )
     }
 
     static func colorPoints(_ colorfulness: Double?) -> Int {
-        guard let colorfulness, colorfulness.isFinite else { return 0 }
-        let low = HVACDetectionConstants.colorfulnessForNoPoints
-        let high = HVACDetectionConstants.colorfulnessForAllPoints
-        let share = min(max((colorfulness - low) / (high - low), 0), 1)
-        return Int((share * Double(HVACDetectionConstants.colorfulnessPoints)).rounded())
+        guard let colorfulness else { return 0 }
+        return HVACPointsByDegree.points(
+            colorfulness, none: HVACDetectionConstants.colorfulnessForNoPoints,
+            all: HVACDetectionConstants.colorfulnessForAllPoints, points: HVACDetectionConstants.colorfulnessPoints
+        )
     }
 
     /// A grille, and a longer and shorter side in the ranges of a floor register.

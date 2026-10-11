@@ -85,6 +85,14 @@ public enum PlacementTargeting {
     /// How far off a wall the inside of the room is probed, to turn a wall's normal into the room.
     private static let insideProbeMeters: Float = 0.05
 
+    /// Task 55 (review B, minor 5): where a ghost on a wall is landed again from above when the
+    /// person picks another surface. Its point lies on the wall line, where the outline may not
+    /// count it as inside, so it is taken a little into the room along the hit's normal first.
+    public static func relandPoint(of hit: RoomModelHit) -> SIMD3<Float> {
+        guard SpatialMath.isFinite(hit.normal), simd_length(hit.normal) > 1e-6 else { return hit.position }
+        return hit.position + simd_normalize(hit.normal) * insideProbeMeters
+    }
+
     public static func target(origin: SIMD3<Float>, direction: SIMD3<Float>, surface: PlacementSurface?, geometry: RoomGeometry, isPlanView: Bool, wallHeight: Float? = nil) -> PlacementTargetResult {
         guard SpatialMath.isFinite(origin), SpatialMath.isFinite(direction), simd_length(direction) > 1e-9 else { return .miss(.nothingHit) }
         let unit = simd_normalize(direction)

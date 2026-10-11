@@ -34,6 +34,15 @@ struct ReviewPlacementProbeLayer: View {
                     .accessibilityValue(furnitureLookSummary)
                     .accessibilityIdentifier("review.debug.furnitureLook")
                     .allowsHitTesting(false)
+                // Task 55: the stored transform of every sampler, so a UI test sees whether a
+                // gesture saved a turn.
+                Color.clear
+                    .frame(width: 4, height: 4)
+                    .accessibilityElement()
+                    .accessibilityLabel("sampler transforms")
+                    .accessibilityValue(samplerTransformSummary)
+                    .accessibilityIdentifier("review.debug.samplerTransforms")
+                    .allowsHitTesting(false)
                 VStack {
                     Spacer()
                     Button("Look Up From Inside") { lookUpFromInside() }
@@ -54,6 +63,14 @@ struct ReviewPlacementProbeLayer: View {
             counts["\(object.category) \((drawings[object.id] ?? .normal).rawValue)", default: 0] += 1
         }
         return counts.keys.sorted().map { "\($0) \(counts[$0] ?? 0)" }.joined(separator: ", ")
+    }
+
+    /// "AE-104 1.000 0.000 ...": each sampler's id and its matrix, sorted by id.
+    private var samplerTransformSummary: String {
+        model.annotations.samplers
+            .map { sampler in ([sampler.samplerID] + sampler.transform.matrix.map { String(format: "%.3f", $0) }).joined(separator: " ") }
+            .sorted()
+            .joined(separator: "; ")
     }
 
     private struct Probe {

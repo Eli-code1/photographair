@@ -82,7 +82,8 @@ final class HVACPartUnionTests: XCTestCase {
         XCTAssertEqual(register.widthMeters, 0.32, accuracy: 0.005)
         XCTAssertEqual(register.heightMeters, 0.07, accuracy: 0.011)
         XCTAssertEqual(register.center.x, 0.5, accuracy: 0.005)
-        XCTAssertEqual(register.observationCount, 80)
+        // Task 55 (review B, minor 7): its own sightings, not those of both halves.
+        XCTAssertEqual(register.observationCount, 50)
         XCTAssertEqual(selection.setAside, [HVACSetAsideCandidate(candidate: right, reason: .partOfAnother)])
     }
 
@@ -117,5 +118,21 @@ final class HVACPartUnionTests: XCTestCase {
             tracker.ingest(sighting(0.5 + jitter, at: TimeInterval(index)))
         }
         XCTAssertEqual(try XCTUnwrap(tracker.candidates.first).widthMeters, 0.17, accuracy: 0.005)
+    }
+
+    /// Task 55 (review B, I4): ARKit drift moves the center by 6 cm halfway through. Two spots that
+    /// overlap by more than half a part are one part seen twice, not two parts in a row.
+    func testAVentWhoseCenterDriftsKeepsItsSize() throws {
+        var tracker = HVACCandidateTracker()
+        for index in 0..<40 {
+            tracker.ingest(sighting(index < 20 ? 0.5 : 0.56, at: TimeInterval(index)))
+        }
+        XCTAssertEqual(tracker.candidates.count, 1)
+        XCTAssertEqual(try XCTUnwrap(tracker.candidates.first).widthMeters, 0.17, accuracy: 0.01)
+    }
+
+    func testPartsThatOverlapByMoreThanHalfAreOnePart() {
+        XCTAssertTrue(HVACPartUnion.overlapsMostly(part(0.5), part(0.56)), "11 cm of 17 overlap")
+        XCTAssertFalse(HVACPartUnion.overlapsMostly(part(0.425), part(0.575)), "the halves of a register overlap by 2 cm")
     }
 }

@@ -133,6 +133,14 @@ final class HVACPictureLookTests: XCTestCase {
         XCTAssertFalse(try JSONCoding.decoder().decode(HVACFeaturePrint.self, from: Data(garbage.utf8)).isUsable)
     }
 
+    /// Task 55 (review B, minor 9): a print without its revision or count still reads, as unusable.
+    func testAPrintWithoutRevisionOrCountReadsAsUnusable() throws {
+        let noRevision = #"{"count": 1, "values": "AACAPw=="}"#
+        XCTAssertFalse(try JSONCoding.decoder().decode(HVACFeaturePrint.self, from: Data(noRevision.utf8)).isUsable)
+        let noCount = #"{"revision": 2, "values": "AACAPw=="}"#
+        XCTAssertFalse(try JSONCoding.decoder().decode(HVACFeaturePrint.self, from: Data(noCount.utf8)).isUsable)
+    }
+
     func testTheCandidatesFileKeepsTheLabelsAndLeavesThePrintToThePicture() throws {
         let roomID = UUID()
         var candidate = HVACCandidatesDocument.demo(roomID: roomID).candidates[0]

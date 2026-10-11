@@ -45,7 +45,8 @@ struct ReviewSceneView: View {
                     onDragEnd: { model.endGhostDrag() },
                     shouldBeginTurn: { model.beginHandTurn() },
                     onTurn: { rotation in model.handTurn(screenRotation: Float(rotation)) },
-                    onTurnEnd: { Task { await model.endHandTurn() } }
+                    onTurnEnd: { Task { await model.endHandTurn() } },
+                    onTurnCancel: { model.cancelHandTurn() }
                 )
                 ReviewMarkerAccessibilityLayer(model: model, size: geometry.size)
             }

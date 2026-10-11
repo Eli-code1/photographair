@@ -12,9 +12,8 @@ public struct CeilingPlan: Equatable, Sendable {
 
     /// Fine enough to judge a spot to a hand width, coarse enough to stay quiet in a large room.
     public static let gridSpacingMeters: Float = 0.5
-    /// A vent this close to the ceiling height, or facing down, is drawn on the ceiling.
+    /// A vent this close to the ceiling height is drawn on the ceiling.
     public static let ventOnCeilingToleranceMeters: Float = 0.15
-    private static let downCosine: Float = 0.7
 
     public var y: Float
     public var outline: [Segment]
@@ -30,11 +29,9 @@ public struct CeilingPlan: Equatable, Sendable {
         let outline = feet.map { Segment(start: SIMD3($0.0.x, y, $0.0.y), end: SIMD3($0.1.x, y, $0.1.y)) }
         let inside = AirflowWallOutline(walls: walls)
         let grid = gridLines(feet: feet, inside: inside, y: y)
-        let vents = hvac.filter { vent in
-            let position = vent.transform.position
-            let facesDown = (vent.surfaceNormal?.simd.y ?? 0) <= -downCosine
-            return abs(position.y - y) <= ventOnCeilingToleranceMeters || facesDown
-        }
+        // Task 55 (review B, minor 11): by height only. A vent that faces down well below the
+        // ceiling (in a soffit) is not on the ceiling plane.
+        let vents = hvac.filter { abs($0.transform.position.y - y) <= ventOnCeilingToleranceMeters }
         return CeilingPlan(y: y, outline: outline, grid: grid, ventIDs: vents.map(\.id))
     }
 

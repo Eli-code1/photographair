@@ -133,6 +133,21 @@ final class HVACLikenessTests: XCTestCase {
 
     /// The file keeps a print only where it can be used: the newest 60 confirmed and 120 rejected.
     /// The answers themselves stay.
+    /// Task 55 (review B, minor 8): a rejection taken back is no reference and uses no place. The
+    /// caps are applied as each answer comes, so the place counts for the answers after it.
+    func testATakenBackRejectionUsesNoPlaceOfTheCap() {
+        var log = HVACAnswerLog()
+        for index in 0..<119 { log.append(entry(.rejected, print(Double(index)), at: TimeInterval(index))) }
+        let broughtBack = UUID()
+        log.append(entry(.rejected, print(200), candidateID: broughtBack, at: 200))
+        log.append(entry(.rejectionTakenBack, nil, candidateID: broughtBack, at: 201))
+        log.append(entry(.rejected, print(300), at: 300))
+        let kept = log.entries.filter { $0.outcome == .rejected && $0.facts.featurePrint != nil }
+        XCTAssertEqual(kept.count, 120)
+        XCTAssertFalse(kept.contains { $0.candidateID == broughtBack })
+        XCTAssertNotNil(log.entries[0].facts.featurePrint, "the oldest of the 120 keeps its print")
+    }
+
     func testTheAnswersFileDropsPrintsBeyondTheCaps() {
         var log = HVACAnswerLog()
         for index in 0..<70 { log.append(entry(.confirmed, print(Double(index)), at: TimeInterval(index))) }

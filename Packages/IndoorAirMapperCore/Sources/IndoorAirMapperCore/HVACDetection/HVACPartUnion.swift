@@ -32,21 +32,9 @@ public enum HVACPartUnion {
     private static let samePlaneCosine = cos(HVACDetectionConstants.mergeNormalAngleDegrees * .pi / 180)
 
     /// Indices of the parts that are one, each group once; a part alone is a group of one.
-    public static func groups(_ parts: [HVACRectanglePart]) -> [[Int]] {
-        var root = Array(parts.indices)
-        func find(_ index: Int) -> Int {
-            var current = index
-            while root[current] != current { current = root[current] }
-            return current
-        }
-        for first in parts.indices {
-            for second in parts.indices where second > first && belongTogether(parts[first], parts[second]) {
-                root[find(second)] = find(first)
-            }
-        }
-        var result: [Int: [Int]] = [:]
-        for index in parts.indices { result[find(index), default: []].append(index) }
-        return result.values.map { $0.sorted() }.sorted { $0[0] < $1[0] }
+    /// `canJoin` is asked for each pair that lies in a row: false keeps that pair apart.
+    public static func groups(_ parts: [HVACRectanglePart], canJoin: (Int, Int) -> Bool = { _, _ in true }) -> [[Int]] {
+        HVACConnectedGroups.groups(count: parts.count) { belongTogether(parts[$0], parts[$1]) && canJoin($0, $1) }
     }
 
     /// One rectangle around all of `parts`, measured along the long axis of the part seen most often.
@@ -77,6 +65,17 @@ public enum HVACPartUnion {
             center: center, normal: base.normal, longAxis: axis,
             longSide: high - low, shortSide: shortSum / Float(weights), weight: parts.reduce(0) { $0 + $1.weight }
         )
+    }
+
+    /// Task 55 (review B, I4): two rectangles of one size in a row that overlap along the long axis
+    /// by more than `samePartOverlapShare` of the shorter one. For the spots of the tracker that is
+    /// one part whose center drifted (ARKit drift of 5 to 10 cm in a long scan), not two parts.
+    public static func overlapsMostly(_ a: HVACRectanglePart, _ b: HVACRectanglePart) -> Bool {
+        guard simd_length(a.longAxis) > .ulpOfOne else { return false }
+        let axis = simd_normalize(a.longAxis)
+        let lengthB = extent(of: b, along: axis)
+        let overlap = (a.longSide + lengthB) / 2 - abs(simd_dot(b.center - a.center, axis))
+        return overlap > HVACDetectionConstants.samePartOverlapShare * min(a.longSide, lengthB)
     }
 
     static func belongTogether(_ a: HVACRectanglePart, _ b: HVACRectanglePart) -> Bool {
@@ -125,7 +124,8 @@ extension HVACCandidate {
         copy.widthMeters = union.longSide
         copy.heightMeters = union.shortSide
         copy.widthDirection = CodableVector3(union.longAxis)
-        copy.observationCount = union.weight
+        // Task 55 (review B, minor 7): its own sightings. A register seen as two halves was not
+        // seen twice as often.
         return copy
     }
 }

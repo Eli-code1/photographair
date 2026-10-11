@@ -115,7 +115,7 @@ extension ReviewPlacementGhost {
             rig = Entity()
             rig.name = wantedName
             let footprint = max(size.x, size.z)
-            rig.addChild(SamplerFacingArrow.make(start: footprint * 0.75 + 0.05, surfaceY: 0, style: .filled(color)))
+            rig.addChild(SamplerFacingArrow.make(start: SamplerFacingArrow.start(footprint: footprint), surfaceY: 0, style: .filled(color)))
             ghost.addChild(rig)
         }
         rig.position = SIMD3<Float>(0, placement.hit.position.y - placement.position.y, 0)

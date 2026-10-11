@@ -82,7 +82,8 @@ extension HVACCandidateTracker {
                 )
             }
             guard let heaviest = parts.indices.max(by: { parts[$0].weight < parts[$1].weight }),
-                  let group = HVACPartUnion.groups(parts).first(where: { $0.contains(heaviest) }), group.count > 1 else { return nil }
+                  let group = HVACPartUnion.groups(parts, canJoin: { !HVACPartUnion.overlapsMostly(parts[$0], parts[$1]) })
+                    .first(where: { $0.contains(heaviest) }), group.count > 1 else { return nil }
             let union = HVACPartUnion.union(of: group.map { parts[$0] })
             return widthIsLonger
                 ? (union.center, union.longSide, union.shortSide)

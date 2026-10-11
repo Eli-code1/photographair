@@ -80,8 +80,7 @@ public struct HVACLikeness: Equatable, Sendable {
 
     /// All points at `all` or nearer, none at `none` or farther, straight in between.
     static func points(_ distance: Double, all: Double, none: Double) -> Int {
-        let share = min(max((none - distance) / (none - all), 0), 1)
-        return Int((share * Double(HVACPictureLookConstants.likenessPoints)).rounded())
+        HVACPointsByDegree.points(distance, none: none, all: all, points: HVACPictureLookConstants.likenessPoints)
     }
 }
 
@@ -91,9 +90,16 @@ extension HVACAnswerLog {
     /// The answers themselves always stay. This bounds the size of the file.
     public mutating func append(_ entry: HVACAnswerEntry) {
         entries.append(entry)
+        // Task 55 (review B, minor 8): only the entries the likeness reads use a place. A rejection
+        // taken back, or an answer before "forget", is no reference.
+        let references = Set(effectiveEntries.map(\.id))
         var keptFor = 0
         var keptAgainst = 0
         for index in entries.indices.reversed() where entries[index].facts.featurePrint != nil {
+            guard references.contains(entries[index].id) else {
+                entries[index].facts.featurePrint = nil
+                continue
+            }
             let keeps: Bool
             switch entries[index].outcome {
             case .confirmed:

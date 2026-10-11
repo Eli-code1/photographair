@@ -33,7 +33,7 @@ extension RoomReviewModel {
         placementSession = session
         guard let current = session.placement, let geometry, let surface,
               PlacementSurfaceChoice.surface(of: current.hit.target) != surface else { return }
-        let point = current.hit.position
+        let point = PlacementTargeting.relandPoint(of: current.hit)
         let above = SIMD3<Float>(point.x, (geometry.ceilingY ?? point.y) + Self.relandHeightMeters, point.z)
         land(PlacementTargeting.target(origin: above, direction: SIMD3(0, -1, 0), surface: surface, geometry: geometry, isPlanView: true))
     }

@@ -17,6 +17,23 @@ public struct HVACThumbnailFacts: Equatable, Sendable {
 
     private struct Sample { var luminance: Double; var saturation: Double; var hue: Double; var value: Double }
 
+    /// Task 55 (review B, minor 12): the heuristic knobs of the two facts, choices of task 40, not
+    /// measured. Depths are shares of the rectangle, inside positive, outside negative.
+    private enum Tuning {
+        /// The inside is read from this share of each edge inward, so the frame's own edge is left out.
+        static let insideMargin = 0.2
+        /// A frame just inside the rectangle, and the wall further out.
+        static let innerFrameDepths = (0.02, 0.08), innerFrameWallDepths = (-0.35, -0.12)
+        /// A frame just outside the rectangle (Vision found its inner edge), and the wall beyond.
+        static let outerFrameDepths = (-0.08, -0.03), outerFrameWallDepths = (-0.35, -0.18)
+        /// Darker pixels say nothing of color.
+        static let minimumValue = 0.15
+        /// A pixel this saturated, and this strongly colored, counts as colored.
+        static let minimumSaturation = 0.2, minimumChroma = 0.08
+        /// How the spread of hues and the spread of saturation add up to the colorfulness.
+        static let hueSpreadWeight = 1.5, saturationSpreadAllowance = 0.1, saturationSpreadWeight = 2.0
+    }
+
     /// `rgba`: 4 bytes per pixel, rows from the top. `corners`: top left, top right, bottom
     /// right, bottom left of the rectangle, normalized in the image. Nil when there is too little
     /// to measure.
@@ -37,24 +54,25 @@ public struct HVACThumbnailFacts: Equatable, Sendable {
         var inside: [Sample] = []
         for i in 0..<steps {
             for j in 0..<steps {
-                let u = 0.2 + 0.6 * (Double(i) + 0.5) / Double(steps), v = 0.2 + 0.6 * (Double(j) + 0.5) / Double(steps)
+                let span = 1 - 2 * Tuning.insideMargin
+                let u = Tuning.insideMargin + span * (Double(i) + 0.5) / Double(steps), v = Tuning.insideMargin + span * (Double(j) + 0.5) / Double(steps)
                 if let pixel = sample(u, v) { inside.append(pixel) }
             }
         }
         guard inside.count >= steps * steps / 2 else { return nil }
         let colorfulness = colorfulness(of: inside)
         let insideLuminance = mean(inside.map(\.luminance))
-        let hasFrame = frame(depths: (0.02, 0.08), wallDepths: (-0.35, -0.12), insideLuminance: insideLuminance, sample: sample)
-            || frame(depths: (-0.08, -0.03), wallDepths: (-0.35, -0.18), insideLuminance: insideLuminance, sample: sample)
+        let hasFrame = frame(depths: Tuning.innerFrameDepths, wallDepths: Tuning.innerFrameWallDepths, insideLuminance: insideLuminance, sample: sample)
+            || frame(depths: Tuning.outerFrameDepths, wallDepths: Tuning.outerFrameWallDepths, insideLuminance: insideLuminance, sample: sample)
         return HVACThumbnailFacts(colorfulness: colorfulness, hasFrame: hasFrame)
     }
 
     /// The spread of the hues of the colored pixels, weighted by how many pixels are colored, plus
     /// the spread of saturation beyond what one material shows.
     private static func colorfulness(of samples: [Sample]) -> Double {
-        let bright = samples.filter { $0.value >= 0.15 }
+        let bright = samples.filter { $0.value >= Tuning.minimumValue }
         guard !bright.isEmpty else { return 0 }
-        let colored = bright.filter { $0.saturation >= 0.2 && $0.saturation * $0.value >= 0.08 }
+        let colored = bright.filter { $0.saturation >= Tuning.minimumSaturation && $0.saturation * $0.value >= Tuning.minimumChroma }
         var hueSpread = 0.0
         if !colored.isEmpty {
             var x = 0.0, y = 0.0, weights = 0.0
@@ -67,7 +85,8 @@ public struct HVACThumbnailFacts: Equatable, Sendable {
         }
         let coloredShare = Double(colored.count) / Double(bright.count)
         let saturationSpread = standardDeviation(bright.map(\.saturation))
-        let value = hueSpread * coloredShare * 1.5 + max(0, saturationSpread - 0.1) * 2
+        let value = hueSpread * coloredShare * Tuning.hueSpreadWeight
+            + max(0, saturationSpread - Tuning.saturationSpreadAllowance) * Tuning.saturationSpreadWeight
         return min(1, max(0, value))
     }
 

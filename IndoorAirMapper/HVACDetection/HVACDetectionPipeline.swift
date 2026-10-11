@@ -96,6 +96,9 @@ final class HVACDetectionPipeline {
     /// Task 41: what each candidate's picture looks like, made once per picture. The quality is
     /// the picture's `visionConfidence`: a better picture replaces the old one and gets a new look.
     @ObservationIgnored var looks: [UUID: (quality: Float, look: HVACPictureLook)] = [:]
+    /// Task 55 (review B, minor 4): the pictures Vision failed on, by quality, so a list that opens
+    /// again does not wait for the same failure.
+    @ObservationIgnored var failedLooks: [UUID: Float] = [:]
     @ObservationIgnored var saveSchedule = HVACCandidateSaveSchedule()
     @ObservationIgnored var saveTask: Task<Void, Never>?
     @ObservationIgnored private var timerTask: Task<Void, Never>?

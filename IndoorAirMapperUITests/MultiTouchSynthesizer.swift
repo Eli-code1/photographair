@@ -8,6 +8,12 @@ enum MultiTouchSynthesizer {
 
     /// Fingers press at `starts` (screen points, portrait), all move by `offset` over `duration`, then lift.
     static func drag(fingersAt starts: [CGPoint], by offset: CGVector, duration: TimeInterval = 0.8) throws {
+        try move(starts.map { ($0, CGPoint(x: $0.x + offset.dx, y: $0.y + offset.dy)) }, duration: duration)
+    }
+
+    /// Each finger presses at its `from`, moves in a straight line to its `to` over `duration`, then
+    /// lifts: a pinch, a turn, or both at once (task 55).
+    static func move(_ fingers: [(from: CGPoint, to: CGPoint)], duration: TimeInterval = 0.8) throws {
         guard let recordClass = NSClassFromString("XCSynthesizedEventRecord") as? NSObject.Type,
               let pathClass = NSClassFromString("XCPointerEventPath") as? NSObject.Type else {
             throw SynthesisError.unavailable("event synthesis classes")
@@ -33,7 +39,8 @@ enum MultiTouchSynthesizer {
         let record = initRecord(recordAlloc, initRecordSelector, "multiTouchDrag" as NSString, 1)
 
         let steps = 12
-        for start in starts {
+        for (start, end) in fingers {
+            let offset = CGVector(dx: end.x - start.x, dy: end.y - start.y)
             let pathAlloc = try allocate(pathClass)
             let initPath = unsafeBitCast(pathAlloc.method(for: initPathSelector), to: InitPath.self)
             let path = initPath(pathAlloc, initPathSelector, start, 0)
