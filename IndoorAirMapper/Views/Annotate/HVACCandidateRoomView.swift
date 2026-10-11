@@ -260,18 +260,29 @@ private struct HVACCandidateWhyGroup: View {
     @State private var isExpanded = false
 
     var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                isExpanded.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(HVACCandidateWhy.title)
+                    Image(systemName: "chevron.right")
+                        .imageScale(.small)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+                .font(.footnote)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+            .accessibilityLabel(HVACCandidateWhy.title)
+            .accessibilityValue(isExpanded ? "open" : "closed")
+            .accessibilityIdentifier("hvacRoom.why")
+            if isExpanded {
                 ForEach(reasons, id: \.self) { reason in
                     Text(reason).font(.footnote).foregroundStyle(.secondary)
                 }
+                .accessibilityIdentifier("hvacRoom.whyReason")
             }
-            .padding(.top, 2)
-            .accessibilityIdentifier("hvacRoom.whyReasons")
-        } label: {
-            Text(HVACCandidateWhy.title).font(.footnote)
         }
-        .frame(maxWidth: 260, alignment: .leading)
-        .accessibilityIdentifier("hvacRoom.why")
     }
 }
