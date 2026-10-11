@@ -207,8 +207,8 @@ enum ExportReadme {
             far a supply's air goes, which way the air moves in the rest of the room, or any path
             from a supply to a return. The length of a fan line is six times the longer side of
             its vent, 1 to 4 m, a choice for the picture. Files written before this picture say
-            qualitativePotentialField: their lines were led on to a return, and they are shown
-            as they were saved.
+            qualitativePotentialField: their lines were led on to a return, and they are exported
+            as they were saved. The app works the picture out again when such a room is opened.
 
             airflow.json, under estimate:
               arrows             One or more per vent: where air leaves a supply or enters a return
