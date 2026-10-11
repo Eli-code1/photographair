@@ -28,8 +28,11 @@ final class ScanVentHighlights {
         self.roomID = roomID
     }
 
+    /// The layer is shown once per capture, so a start is a new capture: the marks of the scan
+    /// before do not carry over to "Scan Again" (review A, M8).
     func start() {
         guard task == nil else { return }
+        markedIDs = []
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.refresh()
