@@ -9,12 +9,12 @@ public enum HVACPictureLookScoreConstants {
     public static let temperature: Double = 100
     /// Measured: up to 25 for and 25 against.
     public static let points = 25
-    /// Measured: no points for at a look of 0.2, all at 0.7. All 15 vents had 0.96 or more.
-    public static let lookForNoPointsFor: Double = 0.2
+    /// One mapping with this look as its zero: points against below it, points for above it.
+    public static let lookForNoPoints: Double = 0.3
+    /// Measured: all points for at 0.7 and above. All 15 vents of the spike had 0.96 or more.
     public static let lookForAllPointsFor: Double = 0.7
-    /// Measured: no points against at 0.3, all at 0.05. The framed pictures had 0.06 or less, the
+    /// Measured: all points against at 0.05 and below. The framed pictures had 0.06 or less, the
     /// median of the junk was 0.11.
-    public static let lookForNoPointsAgainst: Double = 0.3
     public static let lookForAllPointsAgainst: Double = 0.05
 }
 
@@ -83,15 +83,17 @@ public enum HVACPictureLookScore {
         return min(1, max(0, vent / total))
     }
 
-    /// Up to `points` for and up to `points` against, each straight between its two looks. The two
-    /// ranges meet between 0.2 and 0.3, where both count and partly cancel (the brief's numbers).
+    /// None at `lookForNoPoints`; straight up to `points` for at `lookForAllPointsFor`, and straight
+    /// down to `points` against at `lookForAllPointsAgainst`. Rounded half away from zero, as the
+    /// scorer rounds.
     public static func points(_ look: Double?) -> Int {
         guard let look, look.isFinite else { return 0 }
         let constants = HVACPictureLookScoreConstants.self
-        let forShare = share(look, from: constants.lookForNoPointsFor, to: constants.lookForAllPointsFor)
-        let againstShare = share(look, from: constants.lookForNoPointsAgainst, to: constants.lookForAllPointsAgainst)
         let full = Double(constants.points)
-        return Int((forShare * full).rounded()) - Int((againstShare * full).rounded())
+        if look >= constants.lookForNoPoints {
+            return Int((share(look, from: constants.lookForNoPoints, to: constants.lookForAllPointsFor) * full).rounded())
+        }
+        return -Int((share(look, from: constants.lookForNoPoints, to: constants.lookForAllPointsAgainst) * full).rounded())
     }
 
     /// 0 at `from`, 1 at `to`, straight in between, in either direction.

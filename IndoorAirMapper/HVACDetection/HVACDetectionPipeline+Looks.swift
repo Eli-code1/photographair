@@ -27,13 +27,18 @@ extension HVACDetectionPipeline {
             copy.visionLabels = cached.look.labels
             copy.featurePrint = cached.look.featurePrint
         }
-        if info.ventLook == nil { copy.ventLook = cached.look.ventLook }
+        // A look of other prompts, or of a file without a revision, is replaced by the new one.
+        if info.needsVentLook(currentRevision: MobileCLIPImageModel.prompts?.revision), let look = cached.look.ventLook {
+            copy.ventLook = look
+            copy.ventLookRevision = cached.look.ventLookRevision
+        }
         return copy
     }
 
-    /// A picture whose look is not complete: no labels (before task 41) or no look of MobileCLIP
-    /// (before task 52). Each is made once per picture and session, also when the model is missing.
+    /// A picture whose look is not complete: no labels (before task 41), or no look of MobileCLIP
+    /// made with the prompts the app carries (before task 52, or other prompts). Each is made once
+    /// per picture and session, also when the model is missing.
     static func lacksLook(_ info: HVACCandidateThumbnailInfo) -> Bool {
-        info.visionLabels == nil || info.ventLook == nil
+        info.visionLabels == nil || info.needsVentLook(currentRevision: MobileCLIPImageModel.prompts?.revision)
     }
 }

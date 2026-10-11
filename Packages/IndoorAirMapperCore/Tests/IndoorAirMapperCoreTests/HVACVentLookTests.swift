@@ -21,7 +21,8 @@ final class HVACVentLookTests: XCTestCase {
     func testTheLookGivesPointsForAndAgainstByDegree() {
         let scorer = HVACCandidateScorer()
         XCTAssertEqual(scorer.score(onWall(look: 0.96), context: room).components["looksLikeAVent"], 25)
-        XCTAssertEqual(scorer.score(onWall(look: 0.45), context: room).components["looksLikeAVent"], 13)
+        XCTAssertEqual(scorer.score(onWall(look: 0.5), context: room).components["looksLikeAVent"], 13)
+        XCTAssertNil(scorer.score(onWall(look: 0.3), context: room).components["looksLikeAVent"], "0.30 is the zero")
         XCTAssertEqual(scorer.score(onWall(look: 0.02), context: room).components["looksLikeAVent"], -25)
         XCTAssertNil(scorer.score(onWall(look: nil), context: room).components["looksLikeAVent"], "no look, the ranking of before")
         let before = scorer.score(onWall(look: nil), context: room).total
@@ -66,6 +67,47 @@ final class HVACVentLookTests: XCTestCase {
         info.ventLook = 0.7
         XCTAssertEqual(HVACCandidate.addingThumbnailFacts(to: [candidate], from: [info]).first?.ventLook, 0.7)
         XCTAssertNil(HVACCandidate.addingThumbnailFacts(to: [candidate], from: []).first?.ventLook)
+    }
+
+    // MARK: - The revision of the prompts that made a look
+
+    private func info(look: Double?, revision: String?) -> HVACCandidateThumbnailInfo {
+        var info = HVACCandidateThumbnailInfo(candidateID: UUID(), corners: [], orientation: .up, pixelWidth: 10, pixelHeight: 10, visionConfidence: 0.9)
+        info.ventLook = look
+        info.ventLookRevision = revision
+        return info
+    }
+
+    func testALookOfAnotherRevisionOrOfNoneIsMadeAgain() {
+        XCTAssertTrue(info(look: nil, revision: nil).needsVentLook(currentRevision: "r2"), "no look")
+        XCTAssertTrue(info(look: 0.9, revision: nil).needsVentLook(currentRevision: "r2"), "a look of a file without a revision")
+        XCTAssertTrue(info(look: 0.9, revision: "r1").needsVentLook(currentRevision: "r2"), "a look of other prompts")
+        XCTAssertFalse(info(look: 0.9, revision: "r2").needsVentLook(currentRevision: "r2"))
+    }
+
+    func testTheRevisionIsKeptInTheFileAndAnOlderFileReadsWithNone() throws {
+        let roomID = UUID()
+        var candidate = HVACCandidatesDocument.demo(roomID: roomID).candidates[0]
+        candidate.ventLook = 0.8
+        candidate.ventLookRevision = "text-abc"
+        var stored = info(look: 0.8, revision: "text-abc")
+        stored.candidateID = candidate.id
+        let decoded = try HVACCandidatesDocument.decode(from: try JSONCoding.encoder().encode(
+            HVACCandidatesDocument(roomID: roomID, candidates: [candidate], thumbnails: [stored])))
+        XCTAssertEqual(decoded.schemaVersion, 2)
+        XCTAssertEqual(decoded.candidates.first?.ventLookRevision, "text-abc")
+        XCTAssertEqual(decoded.thumbnails.first?.ventLookRevision, "text-abc")
+        XCTAssertEqual(HVACCandidate.addingThumbnailFacts(to: [onWall(look: nil)].map { var c = $0; c.id = candidate.id; return c }, from: [stored]).first?.ventLookRevision, "text-abc")
+
+        // A version 2 file written before the revision was kept: the look reads without one.
+        let json = """
+        {"schemaVersion": 2, "roomID": "\(roomID.uuidString)", "candidates": [], "thumbnails": [{"candidateID": "\(candidate.id.uuidString)",
+        "corners": [], "orientation": "up", "pixelWidth": 10, "pixelHeight": 10, "visionConfidence": 0.9, "ventLook": 0.8}]}
+        """
+        let older = try HVACCandidatesDocument.decode(from: Data(json.utf8))
+        XCTAssertEqual(older.thumbnails.first?.ventLook, 0.8)
+        XCTAssertNil(older.thumbnails.first?.ventLookRevision)
+        XCTAssertTrue(older.thumbnails.first?.needsVentLook(currentRevision: "text-abc") ?? false)
     }
 
     func testAFileOfANewerVersionIsRefused() {
@@ -129,7 +171,8 @@ final class HVACVentLookTests: XCTestCase {
             return HVACCandidateText.look(of: candidate, score: HVACCandidateScorer().score(candidate, context: room))
         }
         XCTAssertEqual(lines(0.96), ["Looks like an air vent."])
-        XCTAssertEqual(lines(0.45), ["Looks like an air vent."])
+        XCTAssertEqual(lines(0.5), ["Looks like an air vent."])
+        XCTAssertEqual(lines(0.45), [], "9 points say nothing")
         XCTAssertEqual(lines(0.3), [], "a few points either way say nothing")
         XCTAssertEqual(lines(0.15), ["Does not look like an air vent."])
         XCTAssertEqual(lines(0.0), ["Does not look like an air vent."])

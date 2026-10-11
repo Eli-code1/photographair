@@ -48,11 +48,14 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// Task 52: how much the picture looks like an air vent to MobileCLIP, 0 to 1
     /// (`HVACPictureLookScore`). Nil without a picture or a model, and in files written before.
     public var ventLook: Double?
+    /// The revision of the prompt vectors that made `ventLook` (`HVACLookPrompts.revision`). Nil in
+    /// files written before it was kept.
+    public var ventLookRevision: String?
 
     private enum CodingKeys: String, CodingKey {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
-        case ventLook
+        case ventLook, ventLookRevision
     }
 
     public init(

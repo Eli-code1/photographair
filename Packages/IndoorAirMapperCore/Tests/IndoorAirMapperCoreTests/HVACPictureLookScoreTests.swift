@@ -98,12 +98,12 @@ final class HVACPictureLookScoreTests: XCTestCase {
     // MARK: - Points by degree (the numbers of the measurement, spike-mobileclip-report.md)
 
     func testPointsByDegreeForAndAgainst() {
+        // One mapping with 0.30 as its zero: against below it, for above it, never both.
         XCTAssertEqual(HVACPictureLookScore.points(0.0), -25)
         XCTAssertEqual(HVACPictureLookScore.points(0.05), -25)
-        // At 0.2 the points for start, and the points against are not all gone yet: 0.4 of 25.
         XCTAssertEqual(HVACPictureLookScore.points(0.2), -10)
-        XCTAssertEqual(HVACPictureLookScore.points(0.3), 5)
-        XCTAssertEqual(HVACPictureLookScore.points(0.45), 13)
+        XCTAssertEqual(HVACPictureLookScore.points(0.3), 0)
+        XCTAssertEqual(HVACPictureLookScore.points(0.5), 13, "12.5, rounded as the scorer rounds")
         XCTAssertEqual(HVACPictureLookScore.points(0.7), 25)
         XCTAssertEqual(HVACPictureLookScore.points(1.0), 25)
     }

@@ -64,6 +64,9 @@ public struct HVACCandidateThumbnailInfo: Codable, Equatable, Sendable {
     /// Task 52: the look of this picture to MobileCLIP (`HVACPictureLookScore`), made with the
     /// labels. Nil in files written before, and when the model is not available.
     public var ventLook: Double?
+    /// The revision of the prompt vectors that made `ventLook`. Nil in files written before it was
+    /// kept; such a look is made again (`needsVentLook`).
+    public var ventLookRevision: String?
 
     public init(candidateID: UUID, corners: [HVACThumbnailPoint], orientation: HVACThumbnailOrientation, pixelWidth: Int, pixelHeight: Int, visionConfidence: Float) {
         self.candidateID = candidateID
@@ -127,5 +130,13 @@ public enum HVACThumbnailGeometry {
 public enum HVACCandidateSceneFraming {
     public static func camera(for candidate: HVACCandidate, viewportAspect: Float, verticalFOVRadians: Float) -> OrbitCamera {
         HVACCandidateCameraPose.camera(for: candidate, room: nil, viewportAspect: viewportAspect, verticalFOVRadians: verticalFOVRadians)
+    }
+}
+
+extension HVACCandidateThumbnailInfo {
+    /// Task 52: no look, or one made with other prompts (or with prompts of unknown revision). The
+    /// app then makes the look again when the list is opened, as task 41 does for missing facts.
+    public func needsVentLook(currentRevision: String?) -> Bool {
+        ventLook == nil || ventLookRevision != currentRevision
     }
 }

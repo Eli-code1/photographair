@@ -150,7 +150,10 @@ extension HVACCandidate {
             }
             if let labels = info.visionLabels { copy.visionLabels = labels }
             if let print = info.featurePrint { copy.featurePrint = print }
-            if let look = info.ventLook { copy.ventLook = look }
+            if let look = info.ventLook {
+                copy.ventLook = look
+                copy.ventLookRevision = info.ventLookRevision
+            }
             return copy
         }
     }

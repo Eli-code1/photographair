@@ -15,13 +15,13 @@ The comparison works as CLIP does: the cosine with every prompt, a softmax at a 
 
 The look adds points to the candidate's score, `looksLikeAVent` in the score's components:
 
-- Up to 25 points for: none at a look of 0.2, all at 0.7.
-- Up to 25 points against: none at 0.3, all at 0.05.
-- The two ranges meet between 0.2 and 0.3, where both count and partly cancel.
+- No points at a look of 0.30.
+- Above it, points for rise evenly to 25 at 0.70 and above.
+- Below it, points against rise evenly to 25 at 0.05 and below.
 
 Nothing else is removed by the look. The rest still counts as before: the location, the size, the grille, the labels and colors of tasks 40 and 41, and the likeness to the user's answers.
 
-The look is kept with the picture's info and with the candidate in `hvac-candidates.json` (version 2), and with each answer in `hvac-answers.json` (version 2). It goes into the export as `ventLook`, as a number, never as a percent. A file written before is read as it is; its pictures get a look when the vent list is opened.
+The look is kept with the revision of the prompt vectors that made it (`ventLookRevision`). When the list is opened, a look without a revision or of another revision is made again with the prompts the app carries. The look is kept with the picture's info and with the candidate in `hvac-candidates.json` (version 2), and with each answer in `hvac-answers.json` (version 2). It goes into the export as `ventLook`, as a number, never as a percent. A file written before is read as it is; its pictures get a look when the vent list is opened.
 
 The details of a candidate say "Looks like an air vent." or "Does not look like an air vent." when the look gives at least 13 points one way. The list row keeps its two lines.
 
@@ -53,7 +53,7 @@ Nothing leaves the iPad: the model runs on the device. The privacy manifest is u
   - Model Derivatives must be identified. The app ships the image model unchanged, without retraining or other changes. The prompt vectors are outputs of the unchanged text model, not a changed model.
   - Apple's name may not be used to endorse or promote the app.
 - **The code of apple/ml-mobileclip** is under the MIT License, Copyright 2024 Apple Inc. Settings, Acknowledgements shows that notice. The Mac program that makes the prompt vectors uses Apple's tokenizer from the ios_app of that repository.
-- **The tokenizer files** (`CLIPTokenizer.swift`, `GPT2ByteEncoder.swift`, `Utils.swift` in `Scripts/MobileCLIPPrompts/`) carry Hugging Face copyright headers. Apple's ios_app lists them under the Apache License 2.0 of swift-coreml-transformers. Its `ACKNOWLEDGEMENTS` file is kept next to them. They are part of the Mac program only, not of the app.
+- **The tokenizer files** (`CLIPTokenizer.swift`, `GPT2ByteEncoder.swift`, `Utils.swift` in `Scripts/MobileCLIPPrompts/`) carry Hugging Face copyright headers. They are under the Apache License 2.0 of swift-coreml-transformers, as Apple's ios_app lists them; its `ACKNOWLEDGEMENTS` file is kept next to them. They are in the Mac program only and are not in the app, so Settings shows the MIT notice of Apple's code and not the Apache text.
 
 ## How to rebuild the prompt vectors
 

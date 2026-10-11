@@ -126,11 +126,14 @@ public struct HVACPictureLook: Equatable, Sendable {
     public var labels: [HVACVisionLabel]
     public var featurePrint: HVACFeaturePrint?
     public var ventLook: Double?
+    /// The revision of the prompt vectors that made `ventLook`.
+    public var ventLookRevision: String?
 
-    public init(labels: [HVACVisionLabel], featurePrint: HVACFeaturePrint?, ventLook: Double? = nil) {
+    public init(labels: [HVACVisionLabel], featurePrint: HVACFeaturePrint?, ventLook: Double? = nil, ventLookRevision: String? = nil) {
         self.labels = labels
         self.featurePrint = featurePrint
         self.ventLook = ventLook
+        self.ventLookRevision = ventLookRevision
     }
 
     /// The labels from `minimumLabelConfidence` on, best first, at most `maximumLabels`.

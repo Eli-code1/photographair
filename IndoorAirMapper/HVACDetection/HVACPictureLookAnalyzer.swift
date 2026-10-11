@@ -33,7 +33,8 @@ enum HVACPictureLookAnalyzer {
         let labels = (classify.results ?? []).map { HVACVisionLabel(identifier: $0.identifier, confidence: Double($0.confidence)) }
         let print = printRequest.results?.first.flatMap { observation in makePrint(of: observation, revision: printRequest.revision) }
         return Result(
-            look: HVACPictureLook(labels: HVACPictureLook.keptLabels(labels), featurePrint: print, ventLook: ventLook?.look),
+            look: HVACPictureLook(labels: HVACPictureLook.keptLabels(labels), featurePrint: print, ventLook: ventLook?.look,
+                                  ventLookRevision: ventLook == nil ? nil : MobileCLIPImageModel.prompts?.revision),
             classifyMilliseconds: milliseconds(classifiedAt - started),
             featurePrintMilliseconds: milliseconds(printedAt - classifiedAt),
             ventLookMilliseconds: ventLook?.milliseconds
