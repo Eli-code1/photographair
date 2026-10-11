@@ -43,6 +43,10 @@ enum AirflowRenderer {
     private static let drawRingDotRadius: Float = 0.012
     private static let drawRingDotSpacing: Float = 0.08
     private static let drawRingOpacity: Float = 0.8
+    /// Even a small ring is drawn with this many dots, so it reads as a ring.
+    private static let drawRingMinimumDots = 12
+    /// A hair in front of the grille's surface, so the dots are not hidden in the wall or ceiling.
+    private static let drawRingLiftMeters: Float = 0.01
 
     static func entities(for estimate: AirflowEstimate) -> [Entity] {
         var entities: [Entity] = []
@@ -112,11 +116,10 @@ enum AirflowRenderer {
             let reference = abs(unit.y) < 0.9 ? SIMD3<Float>(0, 1, 0) : SIMD3<Float>(1, 0, 0)
             let u = simd_normalize(simd_cross(unit, reference))
             let v = simd_cross(unit, u)
-            let count = max(12, Int((2 * .pi * ring.radiusMeters / drawRingDotSpacing).rounded()))
+            let count = max(drawRingMinimumDots, Int((2 * .pi * ring.radiusMeters / drawRingDotSpacing).rounded()))
             for index in 0..<count {
                 let angle = 2 * Float.pi * Float(index) / Float(count)
-                // A hair in front of the grille's surface, so the dots are not hidden in the wall or ceiling.
-                let center = ring.center.simd + unit * 0.01 + ring.radiusMeters * (cos(angle) * u + sin(angle) * v)
+                let center = ring.center.simd + unit * drawRingLiftMeters + ring.radiusMeters * (cos(angle) * u + sin(angle) * v)
                 builder.addDot(center: center, facing: unit, radius: drawRingDotRadius, material: 0)
             }
         }

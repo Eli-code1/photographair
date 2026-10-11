@@ -17,6 +17,8 @@ enum CeilingPlanRenderer {
     private static let panelOpacity: Float = 0.18
     private static let outlineWidth: Float = 0.035
     private static let gridWidth: Float = 0.01
+    /// The grid a little lighter than the outline, so the walls' top edge reads first.
+    private static let gridOpacity: Float = 0.8
     private static let lineThickness: Float = 0.004
     /// Lines and marks lie just above the panel, so they read from above and through it from below.
     private static let lift: Float = 0.006
@@ -48,7 +50,7 @@ enum CeilingPlanRenderer {
         for segment in plan.outline {
             if let line = line(segment, y: plan.y + lift, width: outlineWidth, material: outline) { root.addChild(line) }
         }
-        let grid = RenderStyle.unlit(gridColor, opacity: 0.8)
+        let grid = RenderStyle.unlit(gridColor, opacity: gridOpacity)
         for segment in plan.grid {
             if let line = line(segment, y: plan.y + lift, width: gridWidth, material: grid) { root.addChild(line) }
         }

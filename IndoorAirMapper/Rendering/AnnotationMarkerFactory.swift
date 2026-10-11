@@ -76,7 +76,7 @@ enum AnnotationMarkerFactory {
         let surfaceY = (plan.support?.topY ?? plan.drawnBaseY) - plan.storedPosition.y
         var arrow: Entity?
         if plan.facingIsSet {
-            let group = SamplerFacingArrow.make(start: footprint * 0.75 + 0.05, surfaceY: surfaceY, style: .filled(RenderStyle.sampler))
+            let group = SamplerFacingArrow.make(start: SamplerFacingArrow.start(footprint: footprint), surfaceY: surfaceY, style: .filled(RenderStyle.sampler))
             // Raised on a stand: a second, small arrow at the device, so the facing reads where it is.
             if plan.stance == .onStand {
                 group.addChild(SamplerFacingArrow.make(start: footprint / 2 + 0.03, surfaceY: plan.drawnIntake.y - plan.storedPosition.y - 0.02, style: .small(RenderStyle.sampler), showsWord: false))
