@@ -66,6 +66,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case exportFailsTodaysCheck, exportCheckedByAnOlderRule, exportNotesOfTheScan
 
     case statusCritical, statusLowStorage, statusCameraNotAskedYet
+    case settingsAcknowledgements
 
     case deviceCannotScan
 
@@ -101,7 +102,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .ventLooksLikeAnAirVent, .ventDoesNotLookLikeAnAirVent,
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
-             .statusCameraNotAskedYet:
+             .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .information
         }
     }
@@ -133,7 +134,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
              .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
             return .export
-        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet:
+        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .settings
         case .deviceCannotScan:
             return .firstScreen
@@ -237,6 +238,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .statusCritical: return Self.statusRows.filter { $0.level == .critical }.map(\.detail)
         case .statusLowStorage: return Self.statusRows.filter { $0.messageKind == .shouldKnow }.map(\.detail)
         case .statusCameraNotAskedYet: return Self.statusRows.filter { $0.messageKind == .information }.map(\.detail)
+        case .settingsAcknowledgements:
+            return [AcknowledgementsText.modelNotice, AcknowledgementsText.modelUse, AcknowledgementsText.codeUse, AcknowledgementsText.licenseUnreadable]
 
         case .deviceCannotScan:
             guard let notice = DeviceSupportNotice.notice(scannerAvailable: false) else { return [] }

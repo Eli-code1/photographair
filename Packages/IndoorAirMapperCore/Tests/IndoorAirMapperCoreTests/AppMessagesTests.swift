@@ -93,6 +93,8 @@ final class AppMessagesTests: XCTestCase {
         .statusCritical: .mustAct,
         .statusLowStorage: .shouldKnow,
         .statusCameraNotAskedYet: .information,
+        // Task 52: the duties of Apple's model license, one tap away in Settings.
+        .settingsAcknowledgements: .information,
         // The first screen
         .deviceCannotScan: .mustAct,
     ]

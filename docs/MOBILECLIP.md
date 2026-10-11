@@ -1,0 +1,80 @@
+# MobileCLIP in Indoor Air Mapper
+
+Task 52. Indoor Air Mapper (published as PhotographAir) is a university research app. It uses Apple's MobileCLIP-S2 image model to judge the pictures of vent candidates.
+
+## What the model does in the app
+
+The vent detection keeps one small picture per candidate (task 18). Once per picture, off the main thread, the app gives the center square of that picture, at 256 by 256, to the image model. The model returns 512 numbers.
+
+The app compares those numbers with the numbers of 30 short texts, the prompts:
+
+- 11 prompts describe vents, for example "a photo of a floor register".
+- 19 prompts describe other things, for example "a photo of a framed picture on a wall".
+
+The comparison works as CLIP does: the cosine with every prompt, a softmax at a temperature of 100, and the shares of the vent prompts summed. The result is the look, a number from 0 to 1 (`HVACPictureLookScore` in the package).
+
+The look adds points to the candidate's score, `looksLikeAVent` in the score's components:
+
+- Up to 25 points for: none at a look of 0.2, all at 0.7.
+- Up to 25 points against: none at 0.3, all at 0.05.
+- The two ranges meet between 0.2 and 0.3, where both count and partly cancel.
+
+Nothing else is removed by the look. The rest still counts as before: the location, the size, the grille, the labels and colors of tasks 40 and 41, and the likeness to the user's answers.
+
+The look is kept with the picture's info and with the candidate in `hvac-candidates.json` (version 2), and with each answer in `hvac-answers.json` (version 2). It goes into the export as `ventLook`, as a number, never as a percent. A file written before is read as it is; its pictures get a look when the vent list is opened.
+
+The details of a candidate say "Looks like an air vent." or "Does not look like an air vent." when the look gives at least 13 points one way. The list row keeps its two lines.
+
+When the model or the prompt vectors cannot be loaded, the flight recorder says so once. The app goes on without the look, and the candidates rank as before.
+
+The model is loaded once, the first time a picture is judged, and kept for the life of the app. Core ML chooses where it runs (the compute units are left to Core ML's default). The model is an ML program of specification 6, which Core ML runs from iOS 15 on. The app needs iPadOS 18, so every iPad the app supports runs it, the iPad Pro 11-inch 2nd generation (A12Z) included.
+
+The device self test `hvac` prints the milliseconds per picture and the load time (`hvac ventLook` and `hvac ventLookProbe`).
+
+## What ships in the app
+
+- `IndoorAirMapper/Resources/mobileclip_s2_image.mlpackage`: Apple's MobileCLIP-S2 image model, unchanged, 71.7 MB. Xcode compiles it into the app.
+- `IndoorAirMapper/Resources/MobileCLIPPrompts.json`: the prompt texts, their class (`vent` or `notAVent`), and their 512 numbers each, of length 1. It also gives the model name and the revision of the text model they came from.
+- `IndoorAirMapper/Resources/MobileCLIP-LICENSE_MODELS.txt` and `MobileCLIP-LICENSE.txt`: the two license texts that Settings shows.
+
+## What does not ship
+
+- The text model (`mobileclip_s2_text.mlpackage`, 126.9 MB). The prompts are fixed, so their numbers are made once on a Mac. The text model is not in the repository or the app.
+- The owner's pictures, labels, and measurements. They are not in the repository or the app.
+
+Nothing leaves the iPad: the model runs on the device. The privacy manifest is unchanged.
+
+## The license and its duties
+
+- **The model weights** are under the Apple Machine Learning Research Model License Agreement (`LICENSE_MODELS` of apple/ml-mobileclip). It allows use, copying, and distribution only for Research Purposes: non-commercial scientific research and academic development. It excludes commercial use and product development. The owner decided to use the model knowing this, because PhotographAir is a university research app. A commercial use of the app would need another decision.
+- **Its duties when the model is passed on, as the app does:**
+  - A copy of the agreement: Settings, Acknowledgements shows it in full.
+  - The attribution notice, word for word: "Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement." Settings, Acknowledgements shows it.
+  - Model Derivatives must be identified. The app ships the image model unchanged, without retraining or other changes. The prompt vectors are outputs of the unchanged text model, not a changed model.
+  - Apple's name may not be used to endorse or promote the app.
+- **The code of apple/ml-mobileclip** is under the MIT License, Copyright 2024 Apple Inc. Settings, Acknowledgements shows that notice. The Mac program that makes the prompt vectors uses Apple's tokenizer from the ios_app of that repository.
+- **The tokenizer files** (`CLIPTokenizer.swift`, `GPT2ByteEncoder.swift`, `Utils.swift` in `Scripts/MobileCLIPPrompts/`) carry Hugging Face copyright headers. Apple's ios_app lists them under the Apache License 2.0 of swift-coreml-transformers. Its `ACKNOWLEDGEMENTS` file is kept next to them. They are part of the Mac program only, not of the app.
+
+## How to rebuild the prompt vectors
+
+Needed after any change to `Scripts/MobileCLIPPrompts/prompts.json`. A package test checks that the shipped file has exactly the prompts of that list, in its order.
+
+1. Get the text model `mobileclip_s2_text.mlpackage` (Hugging Face, apple/coreml-mobileclip) and a clone of apple/ml-mobileclip, outside the repository.
+2. Build the Mac program:
+
+   ```
+   swiftc -O -o /tmp/make-prompt-vectors Scripts/MobileCLIPPrompts/*.swift
+   ```
+
+3. Run it from the repository root:
+
+   ```
+   /tmp/make-prompt-vectors Scripts/MobileCLIPPrompts/prompts.json \
+       <path>/mobileclip_s2_text.mlpackage \
+       <path>/ml-mobileclip/ios_app/MobileCLIPExplore/Resources \
+       IndoorAirMapper/Resources/MobileCLIPPrompts.json
+   ```
+
+   The third argument is the folder with `clip-vocab.json` and `clip-merges.txt`. The program takes a few seconds.
+
+4. Run the package tests, and measure again before shipping. The points of the look were set on 77 pictures of two buildings (spike of 2026-10-10). A new prompt can move real vents, as "a photo of a smoke detector" did with one ceiling vent there.
