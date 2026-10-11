@@ -41,6 +41,8 @@ struct RoomDetailView: View {
     @State private var scansAfterAnnotation = false
     /// Task 59: the scan pictures the room keeps for the owner's dataset, nil without the folder.
     @State private var datasetPictureCount: Int?
+    /// Task 66: the room has a room model, so it counts as scanned.
+    @State private var hasRoomModel = false
 
     var body: some View {
         Form {
@@ -98,7 +100,30 @@ struct RoomDetailView: View {
         }
     }
 
+    /// Task 66: which button is the big one and which rows follow, from the package's rule.
+    private var layout: RoomActionsLayout {
+        RoomFirstButtonRule.layout(
+            isScanned: RoomFirstButtonRule.isScanned(scanStatus: scanState.status, hasRoomModel: hasRoomModel),
+            offersAnnotateInAR: RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID, canComeBack: canComeBack),
+            listsCandidates: environment.featureFlags.automaticHVACDetection
+        )
+    }
+
+    @ViewBuilder
     private var actionsSection: some View {
+        let layout = layout
+        // Task 66: the step the room needs next, one big filled button at the top.
+        Section {
+            firstButton(layout.first)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+            if layout.first == .scanRoom, !environment.isLiDARSupported {
+                Text(ScanError.unsupportedDevice.localizedDescription)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("room.unsupportedDeviceMessage")
+            }
+        }
         Section {
             if isModelFileMissing {
                 Text(ScanRules.modelFileMissingNote)
@@ -118,31 +143,29 @@ struct RoomDetailView: View {
                 canComeBack: canComeBack,
                 onEndSession: { RoomSessionController(environment: environment).handle(.endSessionTapped, roomID: roomID) }
             )
-            Button("Scan Room", systemImage: "camera.viewfinder") { open(.scan) }
-                .disabled(!environment.isLiDARSupported)
-                .accessibilityIdentifier("room.scanButton")
-            if !environment.isLiDARSupported {
-                Text(ScanError.unsupportedDevice.localizedDescription)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("room.unsupportedDeviceMessage")
+            if layout.showsScanAgainRow {
+                Button(RoomFirstButtonRule.scanAgainTitle, systemImage: "camera.viewfinder") { open(.scan) }
+                    .disabled(!environment.isLiDARSupported)
+                    .accessibilityIdentifier("room.scanButton")
+                if !environment.isLiDARSupported {
+                    Text(ScanError.unsupportedDevice.localizedDescription)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("room.unsupportedDeviceMessage")
+                }
             }
-            // Only while the session holds this room; otherwise the action is not offered at all
-            // (`activeRoomID` is observable, so this updates when a scan finishes or the session ends).
-            if RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID, canComeBack: canComeBack) {
-                Button("Annotate in AR", systemImage: "mappin.and.ellipse") { open(.annotate) }
-                    .accessibilityIdentifier("room.annotateButton")
-            }
-            if environment.featureFlags.automaticHVACDetection {
+            if layout.showsCandidates {
                 NavigationLink(value: AppRoute.hvacCandidates(projectID: projectID, roomID: roomID)) {
-                    Label("HVAC Candidates", systemImage: "fan")
+                    Label(RoomFirstButtonRule.candidatesTitle, systemImage: "fan")
                 }
                 .accessibilityIdentifier("room.hvacCandidatesButton")
             }
-            NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
-                Label("Review in 3D", systemImage: "cube")
+            if layout.showsReviewRow {
+                NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
+                    Label(RoomFirstButtonRule.title(of: .reviewIn3D), systemImage: "cube")
+                }
+                .accessibilityIdentifier("room.reviewButton")
             }
-            .accessibilityIdentifier("room.reviewButton")
             // Task 59: information, only when the room has the folder.
             if let datasetPictureCount {
                 Text(DatasetFrames.savedLine(count: datasetPictureCount))
@@ -160,6 +183,31 @@ struct RoomDetailView: View {
             }
         }
         .font(.headline)
+    }
+
+    /// Full width and filled, so it is the first thing the eye finds on the screen.
+    private func firstButton(_ button: RoomFirstButton) -> some View {
+        let title = RoomFirstButtonRule.title(of: button)
+        let (systemImage, identifier, isDisabled): (String, String, Bool) = switch button {
+        case .scanRoom: ("camera.viewfinder", "room.scanButton", !environment.isLiDARSupported)
+        case .annotateInAR: ("mappin.and.ellipse", "room.annotateButton", false)
+        case .reviewIn3D: ("cube", "room.reviewButton", false)
+        }
+        return Button {
+            switch button {
+            case .scanRoom: open(.scan)
+            case .annotateInAR: open(.annotate)
+            case .reviewIn3D: router.path.append(.review(projectID: projectID, roomID: roomID))
+            }
+        } label: {
+            Label(title, systemImage: systemImage)
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .disabled(isDisabled)
+        .accessibilityIdentifier(identifier)
     }
 
     /// Task 53: "Annotate in AR" can find this room again with the map of its scan.
@@ -204,6 +252,7 @@ struct RoomDetailView: View {
             let room = try await environment.projectStore.loadRoom(projectID: projectID, roomID: roomID)
             values = RoomMetadataFormValues(room: room)
             scanState = (room.scanStatus, room.geometrySource)
+            hasRoomModel = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)) != nil
             if let annotations = try? await environment.projectStore.loadAnnotations(projectID: projectID, roomID: roomID) {
                 let ids = annotations.samplers.map(\.samplerID)
                 duplicateSamplerLines = SamplerFormValidator.duplicateIDs(in: ids).map {

@@ -1,0 +1,63 @@
+import Foundation
+
+/// Task 66, point 1. The owner: "I also don't know if the scan room button is too hidden right now?
+/// Like is it too nestled amongst other buttons despite its importance." The room screen shows one
+/// big filled button at the top, the step the room needs next, and the other actions as plain rows.
+public enum RoomFirstButton: String, Sendable, CaseIterable {
+    case scanRoom, annotateInAR, reviewIn3D
+}
+
+/// What the room screen's actions section shows. The view only draws it.
+public struct RoomActionsLayout: Equatable, Sendable {
+    /// The big filled button at the top.
+    public var first: RoomFirstButton
+    /// "Scan Again" as a plain row under the big button, for a room scanned before.
+    public var showsScanAgainRow: Bool
+    /// "Annotate in AR" is offered at all (it is then the big button).
+    public var showsAnnotateInAR: Bool
+    /// "HVAC Candidates" as a row: only after a scan, since the candidates come from it.
+    public var showsCandidates: Bool
+    /// "Review in 3D" as a row, unless it is already the big button.
+    public var showsReviewRow: Bool
+}
+
+public enum RoomFirstButtonRule {
+    public static let scanAgainTitle = "Scan Again"
+    public static let candidatesTitle = "HVAC Candidates"
+
+    public static func title(of button: RoomFirstButton) -> String {
+        switch button {
+        case .scanRoom: return "Scan Room"
+        case .annotateInAR: return "Annotate in AR"
+        case .reviewIn3D: return "Review in 3D"
+        }
+    }
+
+    /// A room with a room model counts as scanned, also one whose record says otherwise (a room
+    /// model saved from elsewhere, for example in tests): its candidates and its review are real.
+    public static func isScanned(scanStatus: ScanStatus, hasRoomModel: Bool) -> Bool {
+        scanStatus == .complete || hasRoomModel
+    }
+
+    /// `offersAnnotateInAR`: `RoomActionsPolicy.showsAnnotateInAR` (the session holds the room, or
+    /// the room can be found again with the map of its scan). `listsCandidates`: the automatic
+    /// detection is on.
+    public static func layout(isScanned: Bool, offersAnnotateInAR: Bool, listsCandidates: Bool) -> RoomActionsLayout {
+        guard isScanned else {
+            return RoomActionsLayout(first: .scanRoom, showsScanAgainRow: false, showsAnnotateInAR: false, showsCandidates: false, showsReviewRow: true)
+        }
+        let first: RoomFirstButton = offersAnnotateInAR ? .annotateInAR : .reviewIn3D
+        return RoomActionsLayout(
+            first: first,
+            showsScanAgainRow: true,
+            showsAnnotateInAR: offersAnnotateInAR,
+            showsCandidates: listsCandidates,
+            showsReviewRow: first != .reviewIn3D
+        )
+    }
+
+    /// The project screen's row of a room: a room not yet scanned offers "Scan Room" directly.
+    public static func projectRowAction(scanStatus: ScanStatus) -> String {
+        scanStatus == .complete ? "View Room" : title(of: .scanRoom)
+    }
+}
