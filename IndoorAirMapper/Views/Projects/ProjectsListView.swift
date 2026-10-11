@@ -9,6 +9,8 @@ struct ProjectsListView: View {
     @State private var isShowingNewProject = false
     @State private var pendingDeletion: ProjectSummary?
     @State private var errorMessage: String?
+    @State private var newInBuildLine: String?
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         List {
@@ -33,6 +35,22 @@ struct ProjectsListView: View {
         .accessibilityIdentifier("projects.list")
         .safeAreaInset(edge: .top) {
             VStack(spacing: 0) {
+                // Task 69: one plain line on the first launch of a new build.
+                if let line = newInBuildLine {
+                    Button {
+                        newInBuildLine = nil
+                        router.path.append(.settings)
+                        router.path.append(.releaseNotes)
+                    } label: {
+                        Text(line)
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .background(.thinMaterial)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("projects.newInBuild")
+                }
                 if let storageWarning = environment.storageWarning {
                     Text(storageWarning)
                         .font(.footnote)
@@ -108,7 +126,20 @@ struct ProjectsListView: View {
             Text(errorMessage ?? "")
         }
         .refreshable { await load() }
-        .task { await load() }
+        .task {
+            checkNewInBuild()
+            await load()
+        }
+    }
+
+    private func checkNewInBuild() {
+        let defaults = UserDefaults.standard
+        guard let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init) else { return }
+        let lastSeen = ReleaseNotesRule.lastSeenBuild(in: defaults)
+        if ReleaseNotesRule.showsNewInBuild(lastSeen: lastSeen, current: build) {
+            newInBuildLine = ReleaseNotesView.load()?.newInBuildLine(forBuild: build)
+        }
+        if lastSeen != build { ReleaseNotesRule.recordSeen(build: build, in: defaults) }
     }
 
     private func load() async {
