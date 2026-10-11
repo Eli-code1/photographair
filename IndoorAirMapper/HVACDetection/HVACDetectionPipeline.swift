@@ -294,10 +294,21 @@ final class HVACDetectionPipeline {
             cameraRightInWorld: SIMD3<Float>(camera.columns.0.x, camera.columns.0.y, camera.columns.0.z),
             cameraUpInWorld: SIMD3<Float>(camera.columns.1.x, camera.columns.1.y, camera.columns.1.z)
         )
+        // Task 57: with the room model, rectangles on its windows and doors are dropped before they
+        // take a picture or a tracker slot. Without it (during the scan) nothing changes.
+        let rules = memory[room.roomID]?.rules
+        let resolution = frame.camera.imageResolution
+        let capturedCamera = CapturedCamera(
+            cameraToWorld: camera, intrinsics: frame.camera.intrinsics,
+            imageResolution: SIMD2(Float(resolution.width), Float(resolution.height))
+        )
         let runGeneration = generation
         Task { [weak self] in
             let outcome = await Task.detached(priority: .userInitiated) {
-                try await HVACFrameAnalysis.analyze(pixelBuffer: handoff.pixelBuffer, detector: detector, keepsCrops: keepsCrops, orientation: orientation)
+                try await HVACFrameAnalysis.analyze(
+                    pixelBuffer: handoff.pixelBuffer, detector: detector, keepsCrops: keepsCrops, orientation: orientation,
+                    camera: capturedCamera, rules: rules
+                )
             }.result
             self?.handle(outcome, generation: runGeneration, cameraPosition: cameraPosition, timestamp: timestamp)
         }
@@ -321,7 +332,8 @@ final class HVACDetectionPipeline {
         }
         stats.detectionMilliseconds.add(result.detectionMilliseconds)
         stats.thumbnailMilliseconds.add(result.thumbnailMilliseconds)
-        stats.rectanglesDetected += result.rectangles.count
+        stats.rectanglesDetected += result.rectangles.count + result.droppedOnOpenings
+        stats.rectanglesDroppedOnOpenings += result.droppedOnOpenings
         if result.ranOnMainThread { stats.detectionsOnMainThread += 1 }
 
         // Checked again before anything reaches the tracker: the frame of the scan may have been
@@ -336,6 +348,11 @@ final class HVACDetectionPipeline {
             // milliseconds older. Slow hand movement shifts the hits by a few centimeters, well
             // inside the tracker's merge distance.
             guard let observation = observe(rectangle.candidate, cameraPosition: cameraPosition, timestamp: timestamp) else { continue }
+            // Task 57: a window or door frame by its size takes no tracker slot.
+            if HVACRectangleGate.isWindowOrDoorFrameBySize(observation) {
+                stats.rectanglesDroppedBySize += 1
+                continue
+            }
             roomMemory.tracker.ingest(observation)
             stats.observationsIngested += 1
             if let crop = rectangle.crop {

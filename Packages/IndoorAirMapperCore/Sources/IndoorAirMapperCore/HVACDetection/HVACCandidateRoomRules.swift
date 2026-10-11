@@ -119,6 +119,39 @@ public struct HVACCandidateRoomRules: Sendable {
         return .setAside(isAtAWall || isAtCeiling ? .facesAwayFromItsSurface : .notOnARoomSurface)
     }
 
+    /// Task 57: whether the room model, seen along this ray, shows a window, a door, or an opening
+    /// first. The ray meets the room where it first meets a wall, the floor, or the ceiling;
+    /// an opening counts when the ray meets it no more than `roomSurfaceDistanceMeters` beyond
+    /// that, since an opening lies in its wall. Furniture is not looked at: what stands in front
+    /// of a window is not a vent in the window's wall either.
+    public func isOnAnOpening(alongRayFrom origin: SIMD3<Float>, direction: SIMD3<Float>) -> Bool {
+        guard simd_length(direction) > .ulpOfOne, !openings.isEmpty else { return false }
+        let unit = simd_normalize(direction)
+        let nearestOpening = openings.compactMap { Self.hitDistance(of: $0, from: origin, along: unit) }.min()
+        guard let nearestOpening else { return false }
+        var nearestRoom = walls.compactMap { Self.hitDistance(of: $0, from: origin, along: unit) }.min() ?? .infinity
+        for planeY in [floorY, ceilingY] where abs(unit.y) > .ulpOfOne {
+            let distance = (planeY - origin.y) / unit.y
+            if distance > 0 { nearestRoom = min(nearestRoom, distance) }
+        }
+        return nearestOpening <= nearestRoom + HVACDetectionConstants.roomSurfaceDistanceMeters
+    }
+
+    /// How far along the ray it meets the rectangle of the surface, nil when it passes by or the
+    /// rectangle is behind.
+    private static func hitDistance(of surface: RoomSurface, from origin: SIMD3<Float>, along unit: SIMD3<Float>) -> Float? {
+        let inverse = surface.transform.simdMatrix.inverse
+        let localOrigin = inverse * SIMD4<Float>(origin, 1)
+        let localDirection = inverse * SIMD4<Float>(unit, 0)
+        guard abs(localDirection.z) > .ulpOfOne else { return nil }
+        let distance = -localOrigin.z / localDirection.z
+        guard distance > 0, distance.isFinite else { return nil }
+        let hit = localOrigin + distance * localDirection
+        guard abs(hit.x) <= surface.dimensions.x / 2, abs(hit.y) <= surface.dimensions.y / 2 else { return nil }
+        // The surface's transform has no scale, so the local distance is the distance in the room.
+        return distance
+    }
+
     /// The nearest wall within `roomSurfaceDistanceMeters` whose plane the normal faces within
     /// `roomSurfaceFacingDegrees`, with the wall's normal turned to the side the candidate was
     /// seen from. A candidate is only ever seen from the room side of a wall, so either side of
