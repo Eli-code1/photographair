@@ -12,8 +12,16 @@
 //   scanOverlay room        walls objects of the processed room, and the scan check's verdict
 //   scanOverlay camera      fps from the frame timestamps during the capture, the largest gap
 //   scanOverlay outlined    the sure candidates outlined (count, most at once, sizes)
+//   scanOverlay likely      task 58: the likely candidates outlined dashed (count, most at once, sizes)
+//   scanOverlay dismissed   task 58: the taps on an X. Always 0: the test taps nothing
 // and at the end one line `scanOverlay compare`: the same walls within one, the same verdict, and
 // the frame rate within 10 percent, each true or false, and pass.
+//
+// Only the iPad shows (task 58): whether likely outlines appear on a first scan and how soon,
+// whether the dashed ones grow clearer while the person looks, whether an X can be hit while
+// moving, and whether a badge ever sits over RoomPlan's or the app's buttons. The person may tap
+// an X or an outline during the scan; the test itself taps nothing, so `dismissed` counts the
+// person's taps only.
 
 import ARKit
 import Foundation
@@ -91,9 +99,15 @@ extension DeviceSelfTest {
                 tick += 1
                 if tick % 25 == 0 {
                     samples.detection = (pipeline.stats.framesRead, pipeline.stats.framesAnalyzed)
-                    let now = ScanVentHighlights.running?.outlinedCandidates ?? []
-                    samples.mostAtOnce = max(samples.mostAtOnce, now.count)
-                    for candidate in now { samples.outlined[candidate.id] = candidate }
+                    let running = ScanVentHighlights.running
+                    let now = running?.outlinedCandidates ?? []
+                    let styles = running?.outlinedStyles ?? [:]
+                    let sure = now.filter { styles[$0.id] != .likely }, likely = now.filter { styles[$0.id] == .likely }
+                    samples.mostAtOnce = max(samples.mostAtOnce, sure.count)
+                    samples.mostLikelyAtOnce = max(samples.mostLikelyAtOnce, likely.count)
+                    for candidate in sure { samples.outlined[candidate.id] = candidate }
+                    for candidate in likely { samples.likely[candidate.id] = candidate }
+                    samples.dismissTaps = running?.dismissCount ?? samples.dismissTaps
                 }
             }
         }
@@ -118,9 +132,15 @@ extension DeviceSelfTest {
         let fps = timestamps.count > 1 && span > 0 ? Double(timestamps.count - 1) / span : nil
         emit("scanOverlay overlay=\(label) camera frames=\(timestamps.count) seconds=\(String(format: "%.1f", span)) "
             + "fps=\(fps.map { String(format: "%.1f", $0) } ?? "none") largestGapMs=\(String(format: "%.0f", (gaps.max() ?? 0) * 1000))")
-        let sizes = outlined.values.sorted { $0.observationCount > $1.observationCount }
-            .map { String(format: "%.2fx%.2f", $0.widthMeters, $0.heightMeters) }
-        emit("scanOverlay overlay=\(label) outlined count=\(outlined.count) mostAtOnce=\(mostAtOnce) sizes=\(sizes.isEmpty ? "none" : sizes.joined(separator: ","))")
+        func sizes(_ candidates: [UUID: HVACCandidate]) -> String {
+            let list = candidates.values.sorted { $0.observationCount > $1.observationCount }
+                .map { String(format: "%.2fx%.2f", $0.widthMeters, $0.heightMeters) }
+            return list.isEmpty ? "none" : list.joined(separator: ",")
+        }
+        emit("scanOverlay overlay=\(label) outlined count=\(outlined.count) mostAtOnce=\(mostAtOnce) sizes=\(sizes(outlined))")
+        // Task 58: a candidate can be likely first and sure later; it is counted in both then.
+        emit("scanOverlay overlay=\(label) likely count=\(samples.likely.count) mostAtOnce=\(samples.mostLikelyAtOnce) sizes=\(sizes(samples.likely))")
+        emit("scanOverlay overlay=\(label) dismissed taps=\(samples.dismissTaps) simulated=0")
         return OverlayScanResult(walls: counts?.walls, objects: counts?.objects, verdict: verdict, framesPerSecond: fps)
     }
 }
@@ -131,6 +151,10 @@ final class OverlayScanSamples {
     var detection = (read: 0, analyzed: 0)
     var outlined: [UUID: HVACCandidate] = [:]
     var mostAtOnce = 0
+    /// Task 58.
+    var likely: [UUID: HVACCandidate] = [:]
+    var mostLikelyAtOnce = 0
+    var dismissTaps = 0
     var searches = false
     var wasCapturing = false
 }

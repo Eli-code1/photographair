@@ -31,6 +31,8 @@ final class ScanVentHighlights {
     #if DEBUG
     /// The candidates outlined now, for the `scanOverlay` self test (task 56).
     @ObservationIgnored private(set) var outlinedCandidates: [HVACCandidate] = []
+    /// Task 58: how each of them is drawn, sure (solid) or likely (dashed).
+    @ObservationIgnored private(set) var outlinedStyles: [UUID: VentHighlightStyle] = [:]
     /// Task 58: how often the X was tapped in this capture, for the same self test.
     @ObservationIgnored private(set) var dismissCount = 0
     /// The overlay drawn over RoomPlan's view now, read by that self test.
@@ -112,6 +114,7 @@ final class ScanVentHighlights {
             highlights = next
             #if DEBUG
             outlinedCandidates = scan.candidates.filter { candidate in next.contains { $0.candidateID == candidate.id } }
+            outlinedStyles = Dictionary(next.map { ($0.candidateID, $0.style) }, uniquingKeysWith: { first, _ in first })
             #endif
         }
     }
