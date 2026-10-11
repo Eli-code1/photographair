@@ -95,6 +95,9 @@ final class ARSessionManager {
     /// Frames captured after it are fresh (`CameraLiveness`).
     @ObservationIgnored private var lastRunTime: TimeInterval = 0
     @ObservationIgnored private var freshFramesSeenSinceLastRun = false
+    /// Task 64: whether the last reset for a new scan dropped the map of a come back. Nil before
+    /// the first reset.
+    @ObservationIgnored private(set) var lastScanResetDroppedWorldMap: Bool?
     /// True while the session has stopped although the app did not stop it.
     @ObservationIgnored private var cameraStoppedByItself = false
     @ObservationIgnored private var isAppActive = true
@@ -534,9 +537,10 @@ final class ARSessionManager {
         comeBackRoomID = roomID
         comeBackStartedAt = ProcessInfo.processInfo.systemUptime
 
-        let configuration = Self.annotationConfiguration(continuing: nil)
-        configuration.initialWorldMap = map
-        session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+        // Task 64: only this run carries the map. A new scan runs without it.
+        let configuration = Self.configuration(for: .comeBack, continuing: session.configuration)
+        (configuration as? ARWorldTrackingConfiguration)?.initialWorldMap = map
+        session.run(configuration, options: Self.runOptions(for: .comeBack))
         isRunning = true
         hasRunBefore = true
         sessionWasRun()
@@ -694,16 +698,62 @@ final class ARSessionManager {
     /// iPadOS 26.5: RoomPlan then reports an empty room, because tracking never becomes normal.
     /// The anchors and the mesh of the previous room are removed too, so they cannot be hit by
     /// raycasts in the new room.
+    ///
+    /// Task 64: the configuration of a come back carries the saved map of its room as
+    /// `initialWorldMap`. Run again for a new scan, it made ARKit look for that room (pull d,
+    /// 2026-10-11: five scans in three rooms stayed "relocalizing" with no wall and failed).
+    /// A new scan never carries a map (`SessionConfigurationRules`).
     private func startFreshFrameIfNeeded() {
         defer { hasRunBefore = true }
         guard hasRunBefore, ARWorldTrackingConfiguration.isSupported else { return }
         // The configuration the session already has is run again, so RoomPlan finds the session
         // the way it left it. After a reset with a newly created configuration, anchors were no
         // longer carried along by the next configuration change, which the frame marker needs.
-        session.run(session.configuration ?? ARWorldTrackingConfiguration(), options: [.resetTracking, .removeExistingAnchors])
+        let running = session.configuration
+        let hadMap = Self.carriesWorldMap(running)
+        session.run(Self.configuration(for: .scan, continuing: running), options: Self.runOptions(for: .scan))
         sessionWasRun()
-        AppLog.record("ar", "session reset for a new scan")
+        lastScanResetDroppedWorldMap = hadMap
+        AppLog.record("ar", SessionConfigurationRules.resetLine(intent: .scan, runningConfigurationHadMap: hadMap) + " \(sessionDescription)")
         AppLog.ar.info("AR session reset for a new room scan")
+    }
+
+    /// True when `configuration` would make ARKit look for the room of a saved map.
+    static func carriesWorldMap(_ configuration: ARConfiguration?) -> Bool {
+        (configuration as? ARWorldTrackingConfiguration)?.initialWorldMap != nil
+    }
+
+    /// True while the configuration of the session carries a saved map (a come back).
+    var runningConfigurationHasWorldMap: Bool {
+        Self.carriesWorldMap(session.configuration)
+    }
+
+    /// The configuration for a run with `intent`, made from `current` the way
+    /// `SessionConfigurationRules.plan(for:)` says. For a come back the caller sets the map.
+    static func configuration(for intent: SessionConfigurationIntent, continuing current: ARConfiguration?) -> ARConfiguration {
+        let plan = SessionConfigurationRules.plan(for: intent)
+        let base: ARConfiguration?
+        switch intent {
+        case .scan:
+            base = plan.continuesTheRunningConfiguration ? current?.copy() as? ARConfiguration : nil
+        case .annotate:
+            base = annotationConfiguration(continuing: plan.continuesTheRunningConfiguration ? current : nil)
+        case .comeBack:
+            base = annotationConfiguration(continuing: plan.continuesTheRunningConfiguration ? current : nil)
+        }
+        let configuration = base ?? ARWorldTrackingConfiguration()
+        if plan.worldMap == .none, let tracking = configuration as? ARWorldTrackingConfiguration, tracking.initialWorldMap != nil {
+            tracking.initialWorldMap = nil
+        }
+        return configuration
+    }
+
+    static func runOptions(for intent: SessionConfigurationIntent) -> ARSession.RunOptions {
+        let plan = SessionConfigurationRules.plan(for: intent)
+        var options: ARSession.RunOptions = []
+        if plan.resetsTracking { options.insert(.resetTracking) }
+        if plan.removesExistingAnchors { options.insert(.removeExistingAnchors) }
+        return options
     }
 
     /// Remembers the coordinate frame of the scan by placing the marker on the world origin.
@@ -744,7 +794,7 @@ final class ARSessionManager {
             startMonitoring()
             return
         }
-        let configuration = Self.annotationConfiguration(continuing: session.configuration)
+        let configuration = Self.configuration(for: .annotate, continuing: session.configuration)
         if let frame = currentFrameWhileRunning {
             lastFrameTime = frame.timestamp
         }
@@ -790,7 +840,7 @@ final class ARSessionManager {
         try? await Task.sleep(for: .milliseconds(1500))
         // The room may have ended, or another scan may have begun, during the wait.
         guard let room, activeRoomID == room, !isCapturing else { return false }
-        session.run(Self.annotationConfiguration(continuing: session.configuration))
+        session.run(Self.configuration(for: .annotate, continuing: session.configuration))
         isRunning = true
         sessionWasRun()
         handle(.configurationChanged(hasMarker: frameMarker != nil))
