@@ -32,7 +32,8 @@ public enum HVACPartUnion {
     private static let samePlaneCosine = cos(HVACDetectionConstants.mergeNormalAngleDegrees * .pi / 180)
 
     /// Indices of the parts that are one, each group once; a part alone is a group of one.
-    public static func groups(_ parts: [HVACRectanglePart]) -> [[Int]] {
+    /// `canJoin` is asked for each pair that lies in a row: false keeps that pair apart.
+    public static func groups(_ parts: [HVACRectanglePart], canJoin: (Int, Int) -> Bool = { _, _ in true }) -> [[Int]] {
         var root = Array(parts.indices)
         func find(_ index: Int) -> Int {
             var current = index
@@ -40,7 +41,7 @@ public enum HVACPartUnion {
             return current
         }
         for first in parts.indices {
-            for second in parts.indices where second > first && belongTogether(parts[first], parts[second]) {
+            for second in parts.indices where second > first && belongTogether(parts[first], parts[second]) && canJoin(first, second) {
                 root[find(second)] = find(first)
             }
         }

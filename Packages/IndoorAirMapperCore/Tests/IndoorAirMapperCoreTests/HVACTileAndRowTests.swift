@@ -55,4 +55,51 @@ final class HVACTileAndRowTests: XCTestCase {
         XCTAssertEqual(selection.kept.map(\.id), [outer.id])
         XCTAssertEqual(selection.kept.first?.widthMeters ?? 0, 0.6, accuracy: 0.001)
     }
+
+    // MARK: I2
+
+    func testThreePlainTilesInARowStayThreeAndLosePointsAsTiles() {
+        let tiles = [-0.6, 0, 0.6].map { inCeiling(x: Float($0), width: 0.6, height: 0.6, grille: 0.1, sightings: 20) }
+        let selection = HVACCandidateSelection.select(tiles, rules: nil)
+        XCTAssertEqual(Set(selection.kept.map(\.id)), Set(tiles.map(\.id)))
+        XCTAssertTrue(selection.kept.allSatisfy { abs($0.widthMeters - 0.6) < 0.001 })
+        let shown = list(tiles)
+        XCTAssertEqual(shown.lessLikely.count, 3)
+        XCTAssertTrue(shown.lessLikely.allSatisfy { $0.score.components["ceilingTile"] == -50 })
+    }
+
+    func testFourPlainTilesInARowGiveNothingLongerThanTheSizeLimit() {
+        let tiles = [-0.9, -0.3, 0.3, 0.9].map { inCeiling(x: Float($0), width: 0.6, height: 0.6, grille: nil, sightings: 20) }
+        let kept = HVACCandidateSelection.select(tiles, rules: nil).kept
+        XCTAssertFalse(kept.contains { max($0.widthMeters, $0.heightMeters) > HVACDetectionConstants.maximumPlausibleSideMeters })
+    }
+
+    func testTwoSlatGroupsOfARegisterStillJoin() throws {
+        let left = inCeiling(x: 0.425, width: 0.17, height: 0.07, grille: 0.64, sightings: 50)
+        let right = inCeiling(x: 0.575, width: 0.17, height: 0.07, grille: 0.64, sightings: 30)
+        let selection = HVACCandidateSelection.select([left, right], rules: nil)
+        XCTAssertEqual(selection.kept.count, 1)
+        XCTAssertEqual(try XCTUnwrap(selection.kept.first).widthMeters, 0.32, accuracy: 0.005)
+    }
+
+    func testSmallPlainPartsStillJoinUnderTheSizeLimit() throws {
+        let left = inCeiling(x: 0.0, width: 0.3, height: 0.1, grille: 0.1, sightings: 20)
+        let right = inCeiling(x: 0.32, width: 0.3, height: 0.1, grille: 0.1, sightings: 10)
+        let selection = HVACCandidateSelection.select([left, right], rules: nil)
+        XCTAssertEqual(selection.kept.count, 1)
+        XCTAssertEqual(try XCTUnwrap(selection.kept.first).widthMeters, 0.62, accuracy: 0.005)
+    }
+
+    func testSmallPlainPartsPastTheSizeLimitAreNotJoined() {
+        let parts = (0..<5).map { inCeiling(x: Float($0) * 0.4, width: 0.4, height: 0.1, grille: 0.1, sightings: 20) }
+        let kept = HVACCandidateSelection.select(parts, rules: nil).kept
+        XCTAssertEqual(kept.count, 5, "a union of 2 m is no vent")
+    }
+
+    func testGrilledPartsJoinedPastTheSizeLimitAreSetAsideAsTooLarge() {
+        let parts = (0..<4).map { inCeiling(x: Float($0) * 0.5, width: 0.5, height: 0.1, grille: 0.6, sightings: 20 + $0) }
+        let selection = HVACCandidateSelection.select(parts, rules: nil)
+        XCTAssertTrue(selection.kept.isEmpty)
+        XCTAssertEqual(selection.setAside.filter { $0.reason == .tooLarge }.count, 1)
+    }
 }
