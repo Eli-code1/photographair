@@ -203,7 +203,12 @@ struct AnnotateARView: UIViewRepresentable {
                         "camera view tick=\(tick) drawn=\(updates) brightness=\(text) picture=\(self.pictureSwitch.recordName)\(seen) "
                             + "inWindow=\(window) size=\(size) sameSession=\(arView.session === manager.session) \(manager.sessionDescription)"
                     )
-                    let newVerdict = self.pictureWatch.observe(brightness: brightness, cameraIsLive: manager.isCameraLive)
+                    // While the app draws its own picture over a fine one (-ownPictureAlways, or the
+                    // self test ownPicture forcing it), the snapshot of the view does not show
+                    // RealityKit's picture, so it must not challenge the fine verdict.
+                    let judges = !(self.pictureSwitch.isDrawing && self.pictureWatch.verdict == .fine)
+                    let newVerdict = judges
+                        ? self.pictureWatch.observe(brightness: brightness, cameraIsLive: manager.isCameraLive) : nil
                     if newVerdict == .fine, self.pictureWatch.isFoundFineAgain {
                         AppLog.record(
                             "annotate",
