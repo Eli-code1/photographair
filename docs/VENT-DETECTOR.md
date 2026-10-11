@@ -78,7 +78,7 @@ The room screen says "N scan pictures saved for the dataset." when the folder ex
 ## How to measure on real frames
 
 1. Switch on "Save scan pictures for the dataset" (and, to compare in the app, "Trained vent detector"), and scan the rooms.
-2. Pull the room folders from the iPad and copy each `dataset-frames/` out of the repository.
+2. Pull the room folders from the iPad and copy each `dataset-frames/` out of the repository, and with it each `answered-pictures/` (task 62: the picture of every answered candidate, `<answerID>.jpg` with a sidecar of the answer, a labeled real crop).
 3. Box the vents by hand in Create ML's annotation format (see `Scripts/VentDetector/train.swift`), with the six labels; a frame with no vent keeps an empty list. Note the look-alikes too, as the spikes did.
 4. Run the detector on the frames, as the app does:
 
