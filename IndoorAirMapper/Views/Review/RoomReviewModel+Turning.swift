@@ -60,6 +60,16 @@ extension RoomReviewModel {
         selectedTurnPreviewRadians = 0
     }
 
+    /// Task 55: the fingers lifted without a clear turn (a zoom, a pan), or the touch was
+    /// cancelled. Nothing is saved, and a ghost keeps the facing it had.
+    func cancelHandTurn() {
+        if let start = handTurnStartYaw, placementSession != nil {
+            placementSession?.placement?.setYaw(start)
+        }
+        handTurnStartYaw = nil
+        selectedTurnPreviewRadians = 0
+    }
+
     // MARK: The dial
 
     /// On the dial, x right and y down, or nil when nothing is turned.

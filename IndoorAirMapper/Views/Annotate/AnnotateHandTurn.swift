@@ -2,7 +2,8 @@ import UIKit
 import IndoorAirMapperCore
 
 /// Task 45: two fingers turned on the live view turn the selected sampler, as in the review, in
-/// steps of 5 degrees. It is saved once, when the fingers lift, like one press of a turn button.
+/// steps of 5 degrees. It is saved once, when the fingers lift, like one press of a turn button,
+/// and only when it was clearly a turn (`SamplerTwoFingerTurnRule`, task 55).
 /// Its own recognizer, so the view's tap and everything else there stays as it was.
 @MainActor
 final class AnnotateHandTurn: NSObject {
@@ -30,11 +31,46 @@ final class AnnotateHandTurn: NSObject {
         view = nil
     }
 
+    /// Task 55: the fingers' spread and middle when the turn began, and the decision so far. A
+    /// pinch or a move of the two fingers turns them a little too, and that turns nothing.
+    private var startSpread: CGFloat?
+    private var startMiddle: CGPoint?
+    private var turn = SamplerTwoFingerTurn()
+
     @objc private func handleTurn(_ recognizer: UIRotationGestureRecognizer) {
-        guard recognizer.state == .ended else { return }
-        let radians = SamplerTurnGesture.turn(screenRotationRadians: Float(recognizer.rotation))
-        let model = model()
-        guard radians != 0, case .sampler = model.selected else { return }
-        Task { await model.rotate(radians: radians) }
+        switch recognizer.state {
+        case .began:
+            turn = SamplerTwoFingerTurn()
+            let fingers = fingerPoints(of: recognizer)
+            startSpread = fingers.map { hypot($0.1.x - $0.0.x, $0.1.y - $0.0.y) }
+            startMiddle = fingers.map { CGPoint(x: ($0.0.x + $0.1.x) / 2, y: ($0.0.y + $0.1.y) / 2) }
+            follow(recognizer)
+        case .changed:
+            follow(recognizer)
+        case .ended:
+            follow(recognizer)
+            defer { turn = SamplerTwoFingerTurn() }
+            guard turn.isApplied else { return }
+            let radians = SamplerTurnGesture.turn(screenRotationRadians: Float(recognizer.rotation))
+            let model = model()
+            guard radians != 0, case .sampler = model.selected else { return }
+            Task { await model.rotate(radians: radians) }
+        default:
+            turn = SamplerTwoFingerTurn()
+        }
+    }
+
+    private func follow(_ recognizer: UIRotationGestureRecognizer) {
+        // At the lift the touches may be gone; the last reading then stands.
+        guard let fingers = fingerPoints(of: recognizer), let startSpread, startSpread > 0, let startMiddle else { return }
+        let spread = hypot(fingers.1.x - fingers.0.x, fingers.1.y - fingers.0.y)
+        let middle = CGPoint(x: (fingers.0.x + fingers.1.x) / 2, y: (fingers.0.y + fingers.1.y) / 2)
+        let pan = hypot(middle.x - startMiddle.x, middle.y - startMiddle.y)
+        turn.update(rotationRadians: Float(recognizer.rotation), scale: Float(spread / startSpread), panPoints: Float(pan))
+    }
+
+    private func fingerPoints(of recognizer: UIRotationGestureRecognizer) -> (CGPoint, CGPoint)? {
+        guard recognizer.numberOfTouches >= 2, let view else { return nil }
+        return (recognizer.location(ofTouch: 0, in: view), recognizer.location(ofTouch: 1, in: view))
     }
 }
