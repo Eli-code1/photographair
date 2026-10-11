@@ -91,6 +91,8 @@ IndoorAirMapper-<ProjectName>/
 
 The first seven files are in every room folder, also for a room that was never scanned.
 
+The pictures of answered vent candidates that the iPad keeps in a room's `answered-pictures/` folder (task 62) are the owner's raw pictures and are not in the export.
+
 How the room name becomes the folder name: letters with accents lose the accent, everything is made lowercase, every character that is not a letter or digit becomes a hyphen, several hyphens become one, hyphens at both ends are removed, and the result is cut at 48 characters. "Room 214" gives `room-214`, and "Café Lab / 2nd floor!" gives `cafe-lab-2nd-floor`. A name with nothing left gives `room`. When two rooms would get the same folder name, the later ones get `-2`, `-3`, and so on.
 
 A room that the project lists but whose own file cannot be read is left out of `rooms/` and named in `skippedRooms` of `manifest.json` with the reason.

@@ -35,7 +35,11 @@ struct HVACAnswerRecorder {
     /// (by its id). What is decided and built is in the package (`HVACAnswerRecording`).
     func recordAddedByHand(_ vent: HVACAnswerRecording.VentReference, projectID: UUID, roomID: UUID) async {
         let known = await pipeline.allKnownCandidates(projectID: projectID, roomID: roomID)
-        show(await HVACAnswerRecording.recordAddedByHand(vent, knownCandidates: known, store: store, projectID: projectID, roomID: roomID, date: Date()), outcome: .addedByHand)
+        let pipeline = pipeline
+        show(await HVACAnswerRecording.recordAddedByHand(
+            vent, knownCandidates: known, store: store, projectID: projectID, roomID: roomID, date: Date(),
+            keepingPicture: { await pipeline.keepAnsweredPicture(of: $0) }
+        ), outcome: .addedByHand)
     }
 
     /// Task 36: the candidate the app saw where a vent is being placed by hand, shown or not,
@@ -51,7 +55,11 @@ struct HVACAnswerRecorder {
 
     /// Task 36: the user took the picture and size of the candidate the app saw there.
     func recordUsedSeenCandidate(_ candidate: HVACCandidate, type: HVACType, projectID: UUID, roomID: UUID) async {
-        show(await HVACAnswerRecording.recordUsedSeenCandidate(candidate, type: type, store: store, projectID: projectID, roomID: roomID, date: Date()), outcome: .confirmed)
+        let pipeline = pipeline
+        show(await HVACAnswerRecording.recordUsedSeenCandidate(
+            candidate, type: type, store: store, projectID: projectID, roomID: roomID, date: Date(),
+            keepingPicture: { await pipeline.keepAnsweredPicture(of: $0) }
+        ), outcome: .confirmed)
     }
 
     private func show(_ result: HVACAnswerRecording.Outcome, outcome: HVACAnswerOutcome) {

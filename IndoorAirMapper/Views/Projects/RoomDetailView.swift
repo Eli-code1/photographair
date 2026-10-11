@@ -41,6 +41,8 @@ struct RoomDetailView: View {
     @State private var scansAfterAnnotation = false
     /// Task 59: the scan pictures the room keeps for the owner's dataset, nil without the folder.
     @State private var datasetPictureCount: Int?
+    /// Task 62: how many pictures of answered candidates the room keeps. Nil without the folder.
+    @State private var answeredPictureCount: Int?
 
     var body: some View {
         Form {
@@ -150,6 +152,13 @@ struct RoomDetailView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("room.datasetPictures")
             }
+            // Task 62: information, only when the room has the folder.
+            if let answeredPictureCount {
+                Text(HVACAnsweredPictures.keptLine(count: answeredPictureCount))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("room.answeredPictures")
+            }
             ForEach(duplicateSamplerLines, id: \.self) { line in
                 NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
                     Text(line)
@@ -221,6 +230,9 @@ struct RoomDetailView: View {
             let roomDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID)
             datasetPictureCount = await Task.detached(priority: .utility) {
                 roomDirectory.flatMap { DatasetFrames.savedCount(inRoomDirectory: $0) }
+            }.value
+            answeredPictureCount = await Task.detached(priority: .utility) {
+                roomDirectory.flatMap { HVACAnsweredPictures.keptCount(inRoomDirectory: $0) }
             }.value
         } catch {
             errorMessage = error.localizedDescription

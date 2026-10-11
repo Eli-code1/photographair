@@ -38,10 +38,18 @@ public enum HVACAnswerRecording {
     }
 
     /// Task 58, "Bring Back" of a candidate dismissed during the scan: its rejection leaves the file.
+    /// Task 62, fix round 1: and so does the picture kept for that answer, with its sidecar.
     public static func removeRejectionDuringScan(of candidateID: UUID, projectStore: any ProjectStoring) async -> Outcome {
         guard let logStore = HVACAnswerLogStorage.logStore(for: projectStore) else { return .noAnswerStore }
         do {
-            _ = try await logStore.removeHVACAnswerRejectedDuringScan(candidateID: candidateID)
+            let answer = (try? await logStore.loadHVACAnswerLog())?.rejectionAnsweredDuringScan(of: candidateID)
+            let removed = try await logStore.removeHVACAnswerRejectedDuringScan(candidateID: candidateID)
+            if removed, let answer {
+                let roomDirectory = await projectStore.roomDirectoryURL(projectID: answer.projectID, roomID: answer.roomID)
+                if HVACAnsweredPictures.remove(answerID: answer.id, roomDirectory: roomDirectory) {
+                    AppLog.record("hvac", HVACAnsweredPictures.removedLine(entry: answer))
+                }
+            }
             return .recorded
         } catch {
             AppLog.hvac.error("An answer about a vent could not be taken back: \(String(describing: error), privacy: .public)")
@@ -56,14 +64,16 @@ public enum HVACAnswerRecording {
     }
 
     /// Task 36: the user placed a vent by hand and took the picture and size of the candidate the
-    /// app saw there. The app had found the vent, so the answer is "confirmed".
+    /// app saw there. The app had found the vent, so the answer is "confirmed". Task 62:
+    /// `keepingPicture` gets the answer before it is written, to keep the candidate's picture.
     public static func recordUsedSeenCandidate(
         _ candidate: HVACCandidate,
         type: HVACType,
         store: any ProjectStoring,
         projectID: UUID,
         roomID: UUID,
-        date: Date
+        date: Date,
+        keepingPicture: (@Sendable (HVACAnswerEntry) async -> Void)? = nil
     ) async -> Outcome {
         guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return .noAnswerStore }
         let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
@@ -72,19 +82,22 @@ public enum HVACAnswerRecording {
         let placed = HVACCandidateSelection.select([candidate], geometry: geometry).kept.first ?? candidate
         let score = HVACCandidateScorer().score(placed, context: context)
         let entry = HVACAnswerEntryBuilder.confirmed(placed, score: score, type: type, context: context, projectID: projectID, roomID: roomID, date: date)
+        await keepingPicture?(entry)
         return await record(entry, store: logStore)
     }
 
     /// A vent the user placed by hand, in AR or in the 3D review. `knownCandidates` are the
     /// candidates of the room the detection knows now; the saved ones in hvac-candidates.json
-    /// are read here and added.
+    /// are read here and added. Task 62: `keepingPicture` gets the answer before it is written,
+    /// to keep the picture of the candidate it names.
     public static func recordAddedByHand(
         _ reference: VentReference,
         knownCandidates: [HVACCandidate],
         store: any ProjectStoring,
         projectID: UUID,
         roomID: UUID,
-        date: Date
+        date: Date,
+        keepingPicture: (@Sendable (HVACAnswerEntry) async -> Void)? = nil
     ) async -> Outcome {
         guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return .noAnswerStore }
         guard let annotations = try? await store.loadAnnotations(projectID: projectID, roomID: roomID),
@@ -107,6 +120,7 @@ public enum HVACAnswerRecording {
             roomID: roomID,
             date: date
         )
+        await keepingPicture?(entry)
         return await record(entry, store: logStore)
     }
 
