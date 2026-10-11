@@ -57,7 +57,7 @@ final class AnnotateModel {
         /// Set only by the three-corner step. Its pose then replaces `placement.transform`.
         private(set) var rectangle: VentRectangle?
         /// The outline taken with "Looks right": measured by the app when it was found, set by
-        /// the user when the app offered it (task 47).
+        /// the user when the app offered it (task 47) or when its corners were dragged.
         private(set) var outline: VentOutline?
         private(set) var outlineOrigin: VentOutlineOrigin = .found
         /// A size picked from the common sizes or set with the sliders: set by the user.
@@ -387,6 +387,8 @@ final class AnnotateModel {
         refreshTask = nil
         confirmationTask?.cancel()
         endVisitIfTheRoomWasNotFound()
+        // Done during the outline search: the search stops with the screen (review A, M3).
+        cancelOutline()
         let actions = AnnotateCloseRule.actions(isRoomActive: isRoomActive)
         for action in actions {
             switch action {
@@ -511,16 +513,20 @@ final class AnnotateModel {
 
     /// Choosing another tool during the size step abandons the vent that was being measured.
     private func leaveVentSizeStep() {
-        if mode == .findingOutline || mode == .reviewingOutline {
-            cancelOutline()
-            pendingHVAC = nil
-            mode = .idle
-            return
-        }
+        if abandonOutlineStep() { return }
         guard case .measuringVentSize = mode else { return }
         pendingHVAC = nil
         mode = .idle
         markerRevision += 1
+    }
+
+    /// The outline search or review is left with the vent it was for. False when neither runs.
+    private func abandonOutlineStep() -> Bool {
+        guard mode == .findingOutline || mode == .reviewingOutline else { return false }
+        cancelOutline()
+        pendingHVAC = nil
+        mode = .idle
+        return true
     }
 
     /// "Aim Again" in a form whose save was refused: close the form, keep what was typed, and
@@ -541,10 +547,7 @@ final class AnnotateModel {
     }
 
     func cancelMode() {
-        if mode == .findingOutline || mode == .reviewingOutline {
-            cancelOutline()
-            pendingHVAC = nil
-            mode = .idle
+        if abandonOutlineStep() {
             markerRevision += 1
             return
         }

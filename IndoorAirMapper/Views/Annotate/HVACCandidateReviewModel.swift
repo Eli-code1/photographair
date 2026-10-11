@@ -92,6 +92,7 @@ final class HVACCandidateReviewModel {
     }
 
     func load() async {
+        AppLog.step("candidate list opened")
         do {
             let candidates = try await pipeline.loadCandidates(projectID: projectID, roomID: roomID)
             // What the room already resolved, so no candidate there is offered again.
@@ -149,6 +150,7 @@ final class HVACCandidateReviewModel {
     /// on screen when Save was tapped; it is recorded with the type the person saved.
     func confirm(_ row: HVACCandidateRow, type: HVACType, direction: VentDirectionStoredValues, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
         guard !confirmIsBlocked, savingCandidateID == nil, row.rejectedBefore == nil else { return false }
+        AppLog.step("candidate confirmed")
         // The tap on Confirm is the moment of "aiming": its token must still hold at the write.
         let token = confirmGate?.token()
         if let confirmGate, let refusal = confirmGate.refusal(token) {

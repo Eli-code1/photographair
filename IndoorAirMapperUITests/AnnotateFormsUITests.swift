@@ -597,9 +597,9 @@ final class AnnotateFormsUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
     }
 
-    /// The outline is shown with its size, a corner is dragged and the size follows, and "Looks
-    /// right" stores the size as measured by the app.
-    func testOneTapOutlineDragAndLooksRightStoresAMeasuredSize() {
+    /// The outline is shown with its size, and "Looks right" without a drag stores the size as
+    /// measured by the app.
+    func testOneTapOutlineLooksRightStoresAMeasuredSize() {
         element("harness.outlineFound").tap()
         element("harness.hvacForm").tap()
         let size = element("annotate.outline.size")
@@ -607,6 +607,27 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(size.label, "40 × 20 cm")
         XCTAssertTrue(element("annotate.outline.looksRight").exists)
         saveT37Screenshot("outline-found")
+
+        element("annotate.outline.looksRight").tap()
+        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        scrollTo("annotate.hvac.measuredSize")
+        XCTAssertTrue(element("annotate.hvac.measuredSize").label.contains("40 × 20 cm"))
+        XCTAssertTrue(element("annotate.hvac.sizeMeasured").exists)
+        let before = count("hvac")
+        element("annotate.hvac.save").tap()
+        waitForSheetGone("annotate.hvac.save")
+        XCTAssertEqual(count("hvac"), before + 1)
+        XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":measuredByApp") ?? false, readout()["lastHVACSize"] ?? "")
+    }
+
+    /// Review A, I3: a corner of a found outline is dragged and the size follows. The size is
+    /// then the user's: "Looks right" stores it as set by the user, not as measured by the app.
+    func testOneTapOutlineDraggedStoresTheSizeAsSetByTheUser() {
+        element("harness.outlineFound").tap()
+        element("harness.hvacForm").tap()
+        let size = element("annotate.outline.size")
+        XCTAssertTrue(size.waitForExistence(timeout: 5), "no outline shown")
+        XCTAssertEqual(size.label, "40 × 20 cm")
 
         let corner = element("annotate.outline.corner1")
         let start = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -620,13 +641,14 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
         scrollTo("annotate.hvac.measuredSize")
         XCTAssertEqual(element("annotate.hvac.measuredSize").label.contains(dragged), true)
-        XCTAssertTrue(element("annotate.hvac.sizeMeasured").exists)
+        XCTAssertTrue(element("annotate.hvac.sizeSetByYou").exists)
+        XCTAssertFalse(element("annotate.hvac.sizeMeasured").exists, "a dragged outline is not measured by the app")
         saveT37Screenshot("outline-form")
         let before = count("hvac")
         element("annotate.hvac.save").tap()
         waitForSheetGone("annotate.hvac.save")
         XCTAssertEqual(count("hvac"), before + 1)
-        XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":measuredByApp") ?? false, readout()["lastHVACSize"] ?? "")
+        XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":userEntered") ?? false, readout()["lastHVACSize"] ?? "")
     }
 
     /// "Set size myself" opens the form with the sizes; a common size is stored as set by the user.
@@ -748,6 +770,28 @@ final class AnnotateFormsUITests: XCTestCase {
         let again = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: outlines)
         XCTAssertEqual(XCTWaiter.wait(for: [again], timeout: 5), .completed, "outlines doubled or missing after opening again")
         XCTAssertEqual(outlines.count, 2)
+    }
+
+    /// Review A, I1: a camera that moves every frame redraws the highlights, not the whole
+    /// screen. The counts are of one second at 60 camera updates (DEBUG counter).
+    func testAMovingCameraRedrawsTheHighlightsNotTheScreen() {
+        let outlines = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ventHighlight.' AND identifier != 'ventHighlight.marked'"))
+        element("harness.highlights").tap()
+        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= 2"), object: outlines)
+        XCTAssertEqual(XCTWaiter.wait(for: [two], timeout: 5), .completed, "fewer than two outlines")
+        element("harness.cameraMoves").tap()
+        let redraws = element("harness.redraws")
+        let measured = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'screen='"), object: redraws)
+        XCTAssertEqual(XCTWaiter.wait(for: [measured], timeout: 10), .completed, "no count of redraws")
+        var counts: [String: Int] = [:]
+        for pair in redraws.label.split(separator: " ") {
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            if parts.count == 2 { counts[String(parts[0])] = Int(parts[1]) }
+        }
+        let screen = counts["screen"] ?? -1, highlights = counts["highlights"] ?? -1
+        XCTContext.runActivity(named: "redraws in one second of a moving camera: \(redraws.label)") { _ in }
+        XCTAssertLessThanOrEqual(screen, 5, "the whole screen was drawn \(screen) times (\(redraws.label))")
+        XCTAssertGreaterThanOrEqual(highlights, 10, "the highlights did not follow the camera (\(redraws.label))")
     }
 
     // MARK: Opening and markers

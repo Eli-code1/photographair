@@ -47,8 +47,10 @@ enum CameraPictureReading {
         return image.cgImage.flatMap(grid(of:))
     }
 
+    #if DEBUG
     /// The camera image of `frame` turned and cut the way a view of `viewSize` shows it, read
     /// from the brightness plane of the image. The frame is used only inside this function.
+    /// Only the device self test reads it.
     static func cameraGrid(of frame: ARFrame, orientation: UIInterfaceOrientation, viewSize: CGSize) -> [Double]? {
         let buffer = frame.capturedImage
         guard viewSize.width > 0, viewSize.height > 0, CVPixelBufferGetPlaneCount(buffer) >= 1 else { return nil }
@@ -74,6 +76,7 @@ enum CameraPictureReading {
         }
         return grid
     }
+    #endif
 
     private static func grid(of image: CGImage) -> [Double]? {
         var pixels = [UInt8](repeating: 0, count: columns * rows * 4)

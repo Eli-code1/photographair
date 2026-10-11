@@ -1000,7 +1000,10 @@ public enum ScanAlignmentCheck {
         let vertical = samples.filter { $0.isOnVerticalSurface == true }
         let upFacing = samples.filter { $0.isOnUpFacingSurface == true }
         let floor = floorTest(upFacing, geometry: geometry, rule: rule)
-        // A floor that moved since the scan is serious by itself, with its own reason.
+        // A floor that does not match the room model is serious by itself, with its own
+        // reason, and then no wall is excused as cluttered. A position check compares the floor
+        // with the floor of the scan instead and never gives `doesNotAgree`: a floor that moved
+        // since the scan is `changedSinceTheScan`, which `combined` reports before the walls.
         let floorDisagrees = floor.outcome == .doesNotAgree
         let walls = wallTest(vertical, geometry: geometry, rule: rule, floorDisagrees: floorDisagrees)
 
@@ -1128,16 +1131,19 @@ public enum ScanAlignmentCheck {
         var counts: [Int: Int] = [:]
         for sample in all where sample.source == .depth && sample.isOnUpFacingSurface == true {
             let over = Double(sample.position.y - modelFloor)
-            guard over.isFinite, abs(over) < 100 else { continue }
+            guard over.isFinite, abs(over) < plausibleHeightMeters else { continue }
             // A hair is added so that a sample at the edge of a band does not fall under it
             // by the rounding of the numbers.
-            counts[Int(((over + 0.0001) / heightBandMeters).rounded(.down)), default: 0] += 1
+            counts[Int(((over + bandEdgeHairMeters) / heightBandMeters).rounded(.down)), default: 0] += 1
         }
         return counts.keys.sorted().map { ScanHeightBand(fromMeters: Double($0) / bandsPerMeter, count: counts[$0] ?? 0) }
     }
 
     static let bandsPerMeter = 10.0
     static let heightBandMeters = 1 / bandsPerMeter
+    /// No room is this high: a sample farther from the floor is not a reading of the room.
+    static let plausibleHeightMeters = 100.0
+    static let bandEdgeHairMeters = 0.0001
 
     /// The height of the floor of the room model. It comes from floor surfaces only. The lower
     /// edge of the walls is an estimate of RoomPlan, not something it saw.

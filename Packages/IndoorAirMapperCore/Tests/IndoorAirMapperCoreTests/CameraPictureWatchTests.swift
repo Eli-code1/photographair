@@ -66,4 +66,32 @@ final class CameraPictureWatchTests: XCTestCase {
         let watch = CameraPictureWatch(knownBlack: true)
         XCTAssertEqual(watch.verdict, .black)
     }
+
+    /// Review A, M6: a picture that was fine can turn black later in the same opening (the iPad
+    /// was locked during annotation), so the watch judges again when the app is active again.
+    func testAFinePictureIsWatchedAgainAndCanTurnBlack() {
+        var watch = CameraPictureWatch()
+        XCTAssertEqual(watch.observe(brightness: 0.4, cameraIsLive: true), .fine)
+        watch.watchAgain()
+        XCTAssertEqual(watch.verdict, .watching)
+        XCTAssertNil(watch.observe(brightness: 0, cameraIsLive: true))
+        XCTAssertNil(watch.observe(brightness: 0, cameraIsLive: true))
+        XCTAssertEqual(watch.observe(brightness: 0, cameraIsLive: true), .black)
+    }
+
+    func testBlackTicksBeforeWatchingAgainDoNotCount() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        watch.watchAgain()
+        XCTAssertNil(watch.observe(brightness: 0, cameraIsLive: true), "two black ticks before do not count")
+        XCTAssertEqual(watch.verdict, .watching)
+    }
+
+    func testABlackVerdictStaysWhenWatchedAgain() {
+        // The app already draws its own picture; it does not go back to a black one.
+        var watch = CameraPictureWatch(knownBlack: true)
+        watch.watchAgain()
+        XCTAssertEqual(watch.verdict, .black)
+    }
 }

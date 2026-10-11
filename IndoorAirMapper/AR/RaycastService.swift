@@ -46,6 +46,9 @@ protocol Raycasting {
     /// (1,1) is the lower right corner, the same convention as `ARFrame.raycastQuery`.
     @MainActor func raycast(normalizedImagePoint: CGPoint) -> Result<RaycastHit, PlacementError>
     @MainActor func raycastFromScreenCenter() -> Result<RaycastHit, PlacementError>
+    /// Along a ray in the room, for a point of an image taken earlier: the ray of the camera that
+    /// took that image (`CapturedCamera.ray`), so the point is not cast from a later pose.
+    @MainActor func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Result<RaycastHit, PlacementError>
 }
 
 @MainActor
@@ -82,6 +85,23 @@ final class RaycastService: Raycasting, CandidateRaycasting {
         // On a LiDAR iPad `.estimatedPlane` is answered from the depth data, so it also hits
         // surfaces that plane detection has not outlined yet, such as a ceiling vent or a shelf.
         let query = frame.raycastQuery(from: normalizedImagePoint, allowing: .estimatedPlane, alignment: .any)
+        guard let nearest = sessionManager.session.raycast(query).first else {
+            return .failure(.raycastMissed)
+        }
+        return Self.hit(from: nearest.worldTransform, trackingQuality: tracking.quality)
+    }
+
+    /// The tracking of the newest frame decides, as for a point of the image; the ray itself
+    /// comes from the frame the caller looked at.
+    func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Result<RaycastHit, PlacementError> {
+        guard let frame = sessionManager.currentFrameWhileRunning else {
+            return .failure(.trackingTooPoor)
+        }
+        let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
+        guard sessionManager.isPlacementAllowed(tracking: tracking) else {
+            return .failure(.trackingTooPoor)
+        }
+        let query = ARRaycastQuery(origin: origin, direction: direction, allowing: .estimatedPlane, alignment: .any)
         guard let nearest = sessionManager.session.raycast(query).first else {
             return .failure(.raycastMissed)
         }

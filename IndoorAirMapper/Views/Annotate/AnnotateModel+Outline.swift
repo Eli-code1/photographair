@@ -41,6 +41,7 @@ extension AnnotateModel {
             return
         }
         mode = .findingOutline
+        AppLog.step("outline search")
         outlineSearch?.cancel()
         outlineSearch = Task { [weak self] in
             guard let self else { return }
@@ -57,7 +58,9 @@ extension AnnotateModel {
             lastOutlineSearchFrames = result?.framesSearched ?? (outlineFinder as? VisionVentOutlineFinder)?.lastFrames
             if let result {
                 showOutline(result.outline, tap: hit.position, origin: .found)
-            } else if let offered = await offeredOutline(at: hit), !Task.isCancelled, mode == .findingOutline {
+            } else if frameVerifiedNow, let offered = await offeredOutline(at: hit), !Task.isCancelled, mode == .findingOutline {
+                // Only while the frame is verified: an outline offered in a frame that is not
+                // would be drawn in the wrong place and look right (review A, M4).
                 showOutline(offered, tap: hit.position, origin: .offered)
             } else if !Task.isCancelled, mode == .findingOutline {
                 openVentForm(outlineNotFound: true)
@@ -85,7 +88,8 @@ extension AnnotateModel {
     }
 
     /// "Looks right": the outline's size and edges go into the vent form, measured by the app
-    /// for a found outline, set by the user for one the app offered (task 47).
+    /// for a found outline, set by the user for one the app offered (task 47) or one whose
+    /// corners were dragged.
     /// The unchanged outline of a seen candidate takes task 36's way: its size, turn and picture.
     func acceptOutline() {
         guard let outline = reviewedOutline else { return }
@@ -116,7 +120,8 @@ extension AnnotateModel {
         let point = SIMD2<Float>(Float(screenPoint.x), Float(screenPoint.y))
         if case .success(let moved) = VentOutlineMeasurement.moving(outline, corner: index, toScreenPoint: point, camera: camera, tap: tap) {
             reviewedOutline = moved
-            if reviewedOutlineOrigin == .seen { reviewedOutlineOrigin = .found }
+            // A size pulled into shape by hand is the user's, not measured by the app (review A, I3).
+            reviewedOutlineOrigin = reviewedOutlineOrigin.afterCornerMoved
         }
     }
 

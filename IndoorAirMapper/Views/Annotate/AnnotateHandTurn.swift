@@ -10,6 +10,9 @@ final class AnnotateHandTurn: NSObject {
     private let model: () -> AnnotateModel
     private let recognizer = UIRotationGestureRecognizer()
     private weak var view: UIView?
+    /// The turn being saved. Each turn waits for the one before, so it starts from the transform
+    /// that one stored and no turn is lost (review A, M5).
+    private var savingTurn: Task<Void, Never>?
 
     init(model: @escaping () -> AnnotateModel) {
         self.model = model
@@ -35,6 +38,10 @@ final class AnnotateHandTurn: NSObject {
         let radians = SamplerTurnGesture.turn(screenRotationRadians: Float(recognizer.rotation))
         let model = model()
         guard radians != 0, case .sampler = model.selected else { return }
-        Task { await model.rotate(radians: radians) }
+        let previous = savingTurn
+        savingTurn = Task {
+            await previous?.value
+            await model.rotate(radians: radians)
+        }
     }
 }

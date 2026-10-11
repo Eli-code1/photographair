@@ -6,7 +6,7 @@ import Vision
 
 /// The one-tap search on the device: Vision rectangle detection in a region around the middle of
 /// the camera picture (the reticle), over the frames of the next seconds. The corners of each
-/// rectangle are raycast like the detection pipeline does, rectangles in one line are joined
+/// rectangle are raycast along the rays of the camera that took the image, rectangles in one line are joined
 /// (task 40), slots side by side are joined (task 47), and `VentOutlineMeasurement` decides whether they look like a vent around the tap. The same outline seen in 3 frames is taken; at
 /// the deadline the one seen most often is taken, or none.
 @MainActor
@@ -63,22 +63,19 @@ final class VisionVentOutlineFinder: VentOutlineFinding {
         return seen.max { $0.count < $1.count }.map { VentOutlineFindingResult(outline: $0.outline, framesSearched: frames) }
     }
 
-    /// The four corners raycast onto the room. Task 47: one corner that misses is put on the
-    /// plane of the other three (`VentOutlineCornerCompletion`); two that miss drop the rectangle.
+    /// The four corners raycast onto the room along the rays of the camera whose image Vision
+    /// read, not from the newest frame: the iPad moves during Vision's await (review A, I2).
+    /// Task 47: one corner that misses is put on the plane of the other three
+    /// (`VentOutlineCornerCompletion`); two that miss drop the rectangle.
     private func surfaceCorners(of rectangle: HVACImageCandidate, camera: CapturedCamera?, tap: SIMD3<Float>) -> [SIMD3<Float>]? {
-        let points = ImageCornerConversion.corners(of: rectangle)
-        let hits: [SIMD3<Float>?] = points.map { corner in
-            guard case .success(let hit) = raycaster.raycast(normalizedImagePoint: corner) else { return nil }
+        guard let camera else { return nil }
+        let points = ImageCornerConversion.corners(of: rectangle).map { SIMD2(Float($0.x), Float($0.y)) }
+        let result = VentOutlineCornerCasting.corners(imagePoints: points, camera: camera, tap: tap) { origin, direction in
+            guard case .success(let hit) = raycaster.raycast(origin: origin, direction: direction) else { return nil }
             return hit.position
         }
-        let missing = hits.filter { $0 == nil }.count
-        guard missing > 0 else { return hits.compactMap { $0 } }
-        guard missing == 1, let camera else { return nil }
-        let corners = VentOutlineCornerCompletion.corners(
-            hits: hits, imagePoints: points.map { SIMD2(Float($0.x), Float($0.y)) }, camera: camera, tap: tap
-        )
-        if corners != nil { completedCorners += 1 }
-        return corners
+        if result?.completedOne == true { completedCorners += 1 }
+        return result?.corners
     }
 
     private static func isSame(_ a: VentOutline, _ b: VentOutline) -> Bool {

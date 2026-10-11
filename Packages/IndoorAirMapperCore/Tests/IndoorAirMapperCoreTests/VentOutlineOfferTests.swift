@@ -94,6 +94,14 @@ final class VentOutlineOfferTests: XCTestCase {
         XCTAssertEqual(VentOutlineOrigin.seen.sizeSource, .measuredByApp)
     }
 
+    func testAnOutlineWhoseCornersWereDraggedWasSetByTheUser() {
+        XCTAssertEqual(VentOutlineOrigin.found.afterCornerMoved, .adjusted)
+        XCTAssertEqual(VentOutlineOrigin.seen.afterCornerMoved, .adjusted)
+        XCTAssertEqual(VentOutlineOrigin.offered.afterCornerMoved, .offered, "an offered outline stays offered, so its text stays")
+        XCTAssertEqual(VentOutlineOrigin.adjusted.afterCornerMoved, .adjusted)
+        XCTAssertEqual(VentOutlineOrigin.adjusted.sizeSource, .userEntered, "a size pulled into shape by hand is not measured by the app")
+    }
+
     func testTheTextsArePlain() {
         XCTAssertEqual(VentOutlineTexts.offeredMessage, "The app could not find the edges. Pull the corners to the edges of the vent.")
         XCTAssertTrue(AppMessage.annotateEdgesNotFound.texts.contains(VentOutlineTexts.offeredMessage))

@@ -27,6 +27,7 @@ struct AnnotateARView: UIViewRepresentable {
         // and keeps it, because the session stops when its last camera view is released.
         // Everything that is added to it here is removed in `detach()`. The container is of
         // this screen: under the view it has the place for the app's own picture.
+        AppLog.step("annotation screen opened")
         let arView = model.sessionManager.cameraViewForAnnotation()
         let container = CameraPictureContainer(arView: arView)
         context.coordinator.attach(to: arView, in: container)
@@ -42,8 +43,14 @@ struct AnnotateARView: UIViewRepresentable {
 
     static func dismantleUIView(_ container: CameraPictureContainer, coordinator: Coordinator) {
         AppLog.record("annotate", "camera view removed \(coordinator.model.sessionManager.sessionDescription)")
-        coordinator.detach()
-        coordinator.model.sessionManager.cameraViewWasClosed(container.arView)
+        // SwiftUI may make the next screen before it removes this one. The kept view is then in
+        // the next screen's container already, and what is set on it now is the next screen's:
+        // its background is not restored and the view is not emptied (review A, M11).
+        let isStillHere = container.arView.superview === container
+        coordinator.detach(restoringTheView: isStillHere)
+        if isStillHere {
+            coordinator.model.sessionManager.cameraViewWasClosed(container.arView)
+        }
     }
 
     @MainActor
@@ -67,6 +74,8 @@ struct AnnotateARView: UIViewRepresentable {
         /// Whether the picture of the view is black (`CameraPictureWatch` in the package).
         private var pictureWatch = CameraPictureWatch()
         private var tapRecognizer: UITapGestureRecognizer?
+        /// The picture is judged again when the app is active again (review A, M6).
+        private var activeObserver: (any NSObjectProtocol)?
         private lazy var handTurn = AnnotateHandTurn { [unowned self] in self.model }
         #if DEBUG
         /// For the device self test: how bright the picture was when it was last read.
@@ -129,6 +138,20 @@ struct AnnotateARView: UIViewRepresentable {
             pictureWatch = CameraPictureWatch(knownBlack: model.sessionManager.cameraViewIsKnownBlack(arView))
             showPictureTheWatchAsksFor()
             startLivenessRecording()
+            watchAgainWhenActive()
+        }
+
+        /// A picture that was fine can turn black later in the same opening, after the iPad was
+        /// locked: the watch judges again, with the ticks of one a second of a new opening.
+        private func watchAgainWhenActive() {
+            activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.arView != nil else { return }
+                    self.pictureWatch.watchAgain()
+                    self.livenessTask?.cancel()
+                    self.startLivenessRecording()
+                }
+            }
         }
 
         private func showPictureTheWatchAsksFor() {
@@ -193,10 +216,14 @@ struct AnnotateARView: UIViewRepresentable {
             }
         }
 
-        func detach() {
-            pictureSwitch.remove()
+        func detach(restoringTheView: Bool = true) {
+            if restoringTheView { pictureSwitch.remove() }
             livenessTask?.cancel()
             livenessTask = nil
+            if let activeObserver {
+                NotificationCenter.default.removeObserver(activeObserver)
+            }
+            activeObserver = nil
             updateSubscription?.cancel()
             updateSubscription = nil
             arView?.scene.removeAnchor(markerAnchor)
@@ -314,8 +341,10 @@ struct AnnotateARView: UIViewRepresentable {
                let orientation = arView.window?.windowScene?.interfaceOrientation {
                 pictureSwitch.draw(frame, orientation: orientation, viewSize: arView.bounds.size)
             }
-            // Outlines follow the vent as the iPad moves, so their camera is set every frame.
-            if let arView, model.mode == .reviewingOutline || model.mode == .findingOutline || model.showsHighlights {
+            // Outlines follow the vent as the iPad moves, so their camera is set every frame,
+            // but only while something drawn follows it: each new camera redraws what reads it
+            // (review A, I1).
+            if let arView, model.needsViewCamera {
                 updateViewCamera(of: arView)
             }
             guard let arView else { return }

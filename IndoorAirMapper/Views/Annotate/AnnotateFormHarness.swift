@@ -70,6 +70,10 @@ final class HarnessRaycaster: Raycasting {
         raycastFromScreenCenter()
     }
 
+    func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Result<RaycastHit, PlacementError> {
+        raycastFromScreenCenter()
+    }
+
     func raycastFromScreenCenter() -> Result<RaycastHit, PlacementError> {
         let point = Self.points[next % Self.points.count]
         next += 1
@@ -313,6 +317,8 @@ private struct HarnessFrameControls: View {
     let raycaster: HarnessRaycaster?
     let events: HarnessEvents
     let outlineFinder: HarnessOutlineFinder
+    /// "screen=N highlights=M" after "Camera Moves".
+    @State private var redraws = "none"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -333,6 +339,21 @@ private struct HarnessFrameControls: View {
             button("harness.comeBack", "Come Back") { Task { await model.startComingBack() } }
             button("harness.findingPlus60", "+60 s") { frameSource.findingSeconds = (frameSource.findingSeconds ?? 0) + 60 }
             button("harness.roomFound", "Found") { frameSource.roomFound = true }
+            // Review A, I1: one second of a camera that moves every frame, as a hand-held iPad
+            // does; the readout then says how often the screen and the highlights were drawn.
+            button("harness.cameraMoves", "Camera Moves") {
+                Task { @MainActor in
+                    let bounds = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds }.first ?? CGRect(x: 0, y: 0, width: 820, height: 1180)
+                    AnnotateRedrawCount.startMeasuring()
+                    for step in 0..<60 {
+                        let eye = SIMD3<Float>(1 + Float(step) * 0.001, -1.5, 0.75)
+                        let camera = ViewCamera.looking(from: eye, at: SIMD3(1, 3, 0.75), verticalFOVRadians: 100 * .pi / 180, viewportSize: SIMD2(Float(bounds.width), Float(bounds.height)))
+                        if model.needsViewCamera { model.viewCamera = camera }
+                        try? await Task.sleep(for: .milliseconds(16))
+                    }
+                    redraws = AnnotateRedrawCount.measuredSummary
+                }
+            }
             button("harness.losesFrameDuringConfirm", "Lose In Confirm") {
                 model.debugHooks.duringCandidateConfirm = { [frameSource] in
                     frameSource.state = .unverified
@@ -342,6 +363,9 @@ private struct HarnessFrameControls: View {
             Text(readout)
                 .font(.system(size: 4).monospaced())
                 .accessibilityIdentifier("harness.readout")
+            Text(redraws)
+                .font(.system(size: 4).monospaced())
+                .accessibilityIdentifier("harness.redraws")
         }
         .buttonStyle(.bordered)
         .controlSize(.mini)

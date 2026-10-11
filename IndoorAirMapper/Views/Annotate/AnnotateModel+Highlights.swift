@@ -11,6 +11,14 @@ extension AnnotateModel {
         environment.featureFlags.automaticHVACDetection && mode == .idle && sheet == nil && framePresentation.showsMarkers
     }
 
+    /// Review A, I1: the camera of the view is kept only while something follows it: the outline
+    /// under review, the outline search (it reads where the camera is), and highlights that have
+    /// a candidate to draw. A hand-held iPad moves every frame, and each new camera redraws what
+    /// reads it.
+    var needsViewCamera: Bool {
+        mode == .reviewingOutline || mode == .findingOutline || (showsHighlights && !highlightableCandidates.isEmpty)
+    }
+
     /// The candidates that may be highlighted: those task 36 offers, never one it set aside.
     var highlightableCandidates: [HVACCandidate] {
         environment.hvacPipeline.shownCandidates(for: roomID)
@@ -44,8 +52,9 @@ extension AnnotateModel {
         guard let review = candidateReview, let row = markedRow else { return false }
         let saved = await review.confirm(row, type: type, direction: direction, shownSuggestion: shown)
         if saved {
+            // `markedRow` stays until the sheet has closed (`sheetDismissed`): the sheet reads it
+            // while it slides out (review A, M2).
             markedCandidateIDs = markedCandidateIDs.filter { $0 != row.id }
-            markedRow = nil
             await refreshFromEditor()
             showSaved(.hvac(type))
         }
@@ -53,7 +62,7 @@ extension AnnotateModel {
     }
 
     /// Closing the sheet without saving keeps nothing: an outline that was marked and not
-    /// confirmed is neither a vent nor a rejection.
+    /// confirmed is neither a vent nor a rejection. Called once the sheet has closed.
     func dismissMarked() {
         if let row = markedRow { markedCandidateIDs = markedCandidateIDs.filter { $0 != row.id } }
         markedRow = nil
