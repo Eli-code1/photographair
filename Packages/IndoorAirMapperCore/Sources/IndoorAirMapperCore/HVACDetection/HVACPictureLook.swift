@@ -93,8 +93,17 @@ public struct HVACFeaturePrint: Codable, Equatable, Sendable {
     /// only unusable.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        revision = try container.decode(Int.self, forKey: .revision)
-        count = try container.decode(Int.self, forKey: .count)
+        // Task 55 (review B, minor 9): without its revision or count a print cannot be compared, so
+        // it is read as unusable instead of stopping the whole file.
+        guard let revision = (try? container.decodeIfPresent(Int.self, forKey: .revision)) ?? nil,
+              let count = (try? container.decodeIfPresent(Int.self, forKey: .count)) ?? nil else {
+            self.revision = 0
+            self.count = 0
+            values = []
+            return
+        }
+        self.revision = revision
+        self.count = count
         let text = (try? container.decode(String.self, forKey: .values)) ?? ""
         guard let data = Data(base64Encoded: text), data.count % 4 == 0 else {
             values = []
