@@ -48,9 +48,9 @@ extension AnnotateModel {
 
     /// The confirm sheet of a marked candidate was saved: the vent is stored through the review
     /// model (one editor for the room), with the frame check right before the write.
-    func confirmMarked(type: HVACType, direction: VentDirectionStoredValues, shown: VentTypeSuggestion?) async -> Bool {
+    func confirmMarked(type: HVACType, airAnswer: VentAirAnswer?, direction: VentDirectionStoredValues, shown: VentTypeSuggestion?) async -> Bool {
         guard let review = candidateReview, let row = markedRow else { return false }
-        let saved = await review.confirm(row, type: type, direction: direction, shownSuggestion: shown)
+        let saved = await review.confirm(row, type: type, airAnswer: airAnswer, direction: direction, shownSuggestion: shown)
         if saved {
             // `markedRow` stays until the sheet has closed (`sheetDismissed`): the sheet reads it
             // while it slides out (review A, M2).

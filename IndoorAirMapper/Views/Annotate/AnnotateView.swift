@@ -243,10 +243,10 @@ struct AnnotateScreen: View {
                     errorMessage: review.errorMessage,
                     suggestionState: review.suggestionState(for: row.id),
                     picture: review.pictures[row.id],
-                    onSave: { type, direction, shown in
+                    onSave: { type, answer, direction, shown in
                         review.errorMessage = nil
                         Task {
-                            if await model.confirmMarked(type: type, direction: direction, shown: shown) { model.sheet = nil }
+                            if await model.confirmMarked(type: type, airAnswer: answer, direction: direction, shown: shown) { model.sheet = nil }
                         }
                     },
                     onReject: {

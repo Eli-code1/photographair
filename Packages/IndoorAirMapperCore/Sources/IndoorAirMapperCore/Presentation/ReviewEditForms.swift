@@ -67,6 +67,16 @@ public struct ReviewHVACForm: Equatable, Sendable {
     /// Pattern and direction, picked from plain choices (`VentDirectionMapping`).
     public var direction: VentDirectionForm
     public var notes: String
+    /// Task 66: the answer to "Does air come out of it, or go in?", with "More" for a finer type.
+    /// Setting it sets `type`.
+    public var airChoice: VentAirChoice {
+        didSet {
+            type = airChoice.storedType(shape: .rectangle)
+            answerWasChosen = true
+        }
+    }
+    /// An older vent opens with the answer its type stands for; it is stored only once chosen.
+    private var answerWasChosen = false
 
     /// `geometry` lets the direction control use the surface the vent lies on (`VentDirectionForm`).
     public init(hvac: HVACAnnotation, geometry: RoomGeometry? = nil) {
@@ -74,6 +84,7 @@ public struct ReviewHVACForm: Equatable, Sendable {
         size = VentSizeForm(hvac: hvac)
         direction = VentDirectionForm(vent: hvac, geometry: geometry)
         notes = hvac.notes ?? ""
+        airChoice = VentAirChoice(type: hvac.type, answer: hvac.airAnswer)
     }
 
     public var asksDirection: Bool { type == .supply }
@@ -82,6 +93,7 @@ public struct ReviewHVACForm: Equatable, Sendable {
     public func applied(to hvac: HVACAnnotation) -> HVACAnnotation {
         var updated = size.applied(to: hvac)
         updated.type = type
+        if answerWasChosen { updated.airAnswer = airChoice.answer }
         // A vent that is not a supply has no direction (spec §41), also when it was one a moment ago.
         (asksDirection ? direction.storedValues : .none).forType(type).apply(to: &updated)
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)

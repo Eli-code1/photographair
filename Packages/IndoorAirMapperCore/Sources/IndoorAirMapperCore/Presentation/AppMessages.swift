@@ -81,6 +81,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 59: the scan pictures saved for the owner's dataset.
     case roomDatasetPictures
 
+    // Task 66: the type as one picture question.
+    case ventAirQuestion
+
     public var kind: MessageKind {
         switch self {
         // Nothing can go on without the user.
@@ -124,6 +127,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         // Task 59.
         case .roomDatasetPictures:
+            return .information
+        // Task 66.
+        case .ventAirQuestion:
             return .information
         }
     }
@@ -173,6 +179,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 59.
         case .roomDatasetPictures:
             return .roomScreen
+        // Task 66.
+        case .ventAirQuestion:
+            return .ventCandidates
         }
     }
 
@@ -296,6 +305,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         // Task 59.
         case .roomDatasetPictures: return [DatasetFrames.savedLine(count: 12)]
+
+        // Task 66.
+        case .ventAirQuestion:
+            return [VentAirQuestionText.question] + VentAirAnswer.allCases.map(VentAirQuestionText.title) + [VentAirQuestionText.more]
         }
     }
 

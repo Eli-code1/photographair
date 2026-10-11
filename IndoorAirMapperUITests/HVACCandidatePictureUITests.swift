@@ -90,7 +90,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertTrue(element("hvacPicture.large", in: app).waitForNonExistence(timeout: 5))
 
         element("hvacRoom.confirmButton", in: app).tap()
-        XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
         attachScreenshot("task18-confirm-sheet", of: app)
         element("hvacConfirm.saveButton", in: app).tap()
         XCTAssertTrue(element("hvacRoom.noSelection", in: app).waitForExistence(timeout: 10))
@@ -123,7 +123,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
         sleep(1)
         attachScreenshot("t56-details-why-open", of: app)
         element("hvacRoom.confirmButton", in: app).tap()
-        XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence")).firstMatch.exists)
         XCTAssertTrue(element("hvacConfirm.placeAndSize", in: app).exists)
         sleep(1)

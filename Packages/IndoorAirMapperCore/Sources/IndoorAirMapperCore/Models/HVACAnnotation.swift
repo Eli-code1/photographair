@@ -57,6 +57,10 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
     /// picked side and the air also leaves the opposite way (`VentDischargeDirections`). Nil, and
     /// left out of files, otherwise; older files read as before.
     public var blowsBothWays: Bool?
+    /// Task 66: the answer to "Does air come out of it, or go in?" (`VentAirAnswer`). "I can't tell"
+    /// and "The system is off" store type unknown and say why here. Nil, and left out of files, for
+    /// a vent whose type was not asked this way; older files read as before.
+    public var airAnswer: VentAirAnswer?
 
     public init(
         id: UUID = UUID(),
@@ -81,7 +85,8 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         referencePhotoID: UUID? = nil,
         typeSuggestion: VentTypeSuggestionRecord? = nil,
         sizeSource: VentSizeSource? = nil,
-        blowsBothWays: Bool? = nil
+        blowsBothWays: Bool? = nil,
+        airAnswer: VentAirAnswer? = nil
     ) {
         self.id = id
         self.type = type
@@ -106,6 +111,7 @@ public struct HVACAnnotation: Codable, Identifiable, Hashable, Sendable {
         self.typeSuggestion = typeSuggestion
         self.sizeSource = sizeSource
         self.blowsBothWays = blowsBothWays
+        self.airAnswer = airAnswer
     }
 
     /// Width times height when both exist.

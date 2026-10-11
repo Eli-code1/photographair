@@ -138,6 +138,8 @@ struct HVACEditSheet: View {
     @State private var position: ReviewPositionForm
     @State private var isSaving = false
     private let landmarks: [VentDialLandmark]
+    /// Task 66: outlined, never chosen.
+    private let likely: VentAirAnswer?
 
     /// `roomGeometry` draws the nearest walls on the direction dial. Nil where no room model is at hand.
     init(hvac: HVACAnnotation, roomGeometry: RoomGeometry? = nil, onSave: @escaping Save) {
@@ -147,6 +149,7 @@ struct HVACEditSheet: View {
         landmarks = VentDialLandmarks.landmarks(ventPosition: hvac.transform.position, frame: form.direction.frame, geometry: roomGeometry)
         _form = State(initialValue: form)
         _position = State(initialValue: ReviewPositionForm(position: hvac.transform.position))
+        likely = VentAirAnswerRule.likely(position: hvac.transform.position, normal: hvac.surfaceNormal?.simd, floorY: roomGeometry?.spatialContext.floorY)
     }
 
     private var canSave: Bool {
@@ -157,10 +160,8 @@ struct HVACEditSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Type", selection: $form.type) {
-                        ForEach(HVACType.allCases, id: \.self) { Text(ReviewInspectorFormatter.title(for: $0)).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    // Task 66: the type as one picture question; the finer type under "More".
+                    VentAirQuestion(choice: $form.airChoice, likely: likely, identifierPrefix: "review.edit")
                     VentTypeHelpButton()
                     if form.asksDirection {
                         VentDirectionControl(form: $form.direction, landmarks: landmarks, identifierPrefix: "review.edit")

@@ -31,7 +31,8 @@ extension AnnotationEditor {
         notes: String? = nil,
         placementMethod: PlacementMethod = .lidarRaycast,
         referencePhoto: HVACReferencePhoto? = nil,
-        sizeSource: VentSizeSource? = nil
+        sizeSource: VentSizeSource? = nil,
+        airAnswer: VentAirAnswer? = nil
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
             var annotations = try await ensureLoaded()
@@ -71,7 +72,8 @@ extension AnnotationEditor {
                 // measuring: the corner taps, the outline (task 37), or the candidate the app saw
                 // there (task 36). A size set by the user says so. No size has no source.
                 sizeSource: widthMeters != nil || heightMeters != nil ? (sizeSource ?? .measuredByApp) : nil,
-                blowsBothWays: blowing.blowsBothWays ? true : nil
+                blowsBothWays: blowing.blowsBothWays ? true : nil,
+                airAnswer: airAnswer
             )
             annotations.hvac.append(hvac)
             if let photo { annotations.photos.append(photo) }
@@ -108,6 +110,7 @@ extension AnnotationEditor {
         blowsBothWays: Bool = false,
         referencePhoto: HVACReferencePhoto? = nil,
         typeSuggestion: VentTypeSuggestionRecord? = nil,
+        airAnswer: VentAirAnswer? = nil,
         now: Date
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
@@ -154,7 +157,8 @@ extension AnnotationEditor {
                 referencePhotoID: photo?.id,
                 typeSuggestion: record,
                 sizeSource: .measuredByApp,
-                blowsBothWays: blowing.blowsBothWays ? true : nil
+                blowsBothWays: blowing.blowsBothWays ? true : nil,
+                airAnswer: airAnswer
             )
             annotations.hvac.append(hvac)
             if let photo { annotations.photos.append(photo) }

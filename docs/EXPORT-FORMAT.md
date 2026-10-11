@@ -192,7 +192,7 @@ The app asks the user to mark the sampler at its air intake. The export names th
 
 Always present: `id`, `type`, `position`, `transform`, `dischargePattern`, `detectionMethod`, `detectionConfidence`, `userConfirmed`, `referencePhotoPath`, `typeSuggestion`, `createdAt`, `updatedAt`, `provenance`.
 
-Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfaceNormal`, `direction`, `blowsBothWays`, `notes`.
+Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfaceNormal`, `direction`, `blowsBothWays`, `notes`, `airAnswer`.
 
 `areaSquareMeters` is the width times the height of the vent as recorded, computed by the app. It is absent when a side is not known.
 
@@ -207,6 +207,7 @@ Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfa
 | `blowsBothWays` | `true` when the air also leaves opposite to `direction` ("To two sides"). Left out otherwise. |
 | `referencePhotoPath` | The picture of the vent that the app kept when the vent was confirmed. The path is relative to the room folder, for example `photos/001.heic`, and the picture is also in the list `photos`. `null` when no picture was kept. |
 | `typeSuggestion` | What the software suggested when the vent was confirmed, or `null`. |
+| `airAnswer` | The answer to "Does air come out of it, or go in?" (task 66): `airComesOut` (saved as a supply), `airGoesIn` (a return, or an exhaust for a fan), `cannotTell` or `systemOff` (both saved as type `unknown`). Left out when the type was not asked this way. |
 
 `typeSuggestion` has `suggestedType`, `likelihood` (`"likelyVent"`, `"unsure"`, `"unlikelyVent"`), `confidence` (`"low"`, `"medium"`, `"high"`), `source` (`"rules"` or `"appleIntelligence"`, the model on the iPad), `acceptedByUser`, and `suggestedAt`. It is not a measurement. The saved `type` is always what the person chose. Every vent that was found automatically was confirmed by a person before it was saved.
 

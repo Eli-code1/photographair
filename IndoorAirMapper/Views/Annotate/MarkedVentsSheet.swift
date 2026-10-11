@@ -66,10 +66,10 @@ struct MarkedVentsSheet: View {
                         errorMessage: review.errorMessage,
                         suggestionState: review.suggestionState(for: row.id),
                         picture: review.pictures[row.id],
-                        onSave: { type, direction, shown in
+                        onSave: { type, answer, direction, shown in
                             review.errorMessage = nil
                             Task {
-                                if await review.confirm(row, type: type, direction: direction, shownSuggestion: shown) {
+                                if await review.confirm(row, type: type, airAnswer: answer, direction: direction, shownSuggestion: shown) {
                                     confirmedIDs.insert(row.id)
                                     confirming = nil
                                 }

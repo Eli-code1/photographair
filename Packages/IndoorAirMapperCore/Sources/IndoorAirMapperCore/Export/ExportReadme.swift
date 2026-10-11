@@ -108,6 +108,12 @@ enum ExportReadme {
                                   areaSquareMeters is the width times the height of the vent as
                                   recorded, computed by the app. It is absent when a side is not
                                   known.
+                                  airAnswer of an HVAC feature is the answer to "Does air come out
+                                  of it, or go in?", one of:
+                                  airComesOut, airGoesIn, cannotTell, systemOff.
+                                  airComesOut is saved as a supply, airGoesIn as a return (an
+                                  exhaust for a fan), the other two as type unknown. Absent when
+                                  the type was not asked this way.
                                   openings lists the doors and windows the user named or drew
                                   another way (see DOOR AND WINDOW STATES).
               samplers.csv        One row per sampler: room_id, sampler_id, sampler_type, x_m, y_m,

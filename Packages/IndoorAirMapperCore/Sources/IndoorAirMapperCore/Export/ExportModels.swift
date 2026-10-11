@@ -130,6 +130,8 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     /// The software suggestion shown when the vent was confirmed. Written as an explicit null when
     /// there was none. It is not a measurement: the saved `type` is what the person chose.
     public var typeSuggestion: VentTypeSuggestionRecord?
+    /// Task 66: the answer to "Does air come out of it, or go in?". Left out when there is none.
+    public var airAnswer: VentAirAnswer?
 
     init(_ hvac: HVACAnnotation, photos: [PhotoAnnotation] = []) {
         referencePhotoPath = hvac.referencePhotoID.flatMap { id in photos.first { $0.id == id }?.relativePath }
@@ -152,6 +154,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         updatedAt = hvac.updatedAt
         provenance = hvac.provenance
         typeSuggestion = hvac.typeSuggestion
+        airAnswer = hvac.airAnswer
     }
 
     /// A manual vent was not scored, so a stray score on it is ignored rather than exported.
@@ -163,7 +166,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, type, position, transform, widthMeters, heightMeters, areaSquareMeters, surfaceNormal, direction
         case dischargePattern, blowsBothWays, detectionMethod, detectionConfidence, userConfirmed, notes, createdAt, updatedAt, provenance
-        case referencePhotoPath, typeSuggestion
+        case referencePhotoPath, typeSuggestion, airAnswer
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -188,6 +191,7 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         try container.encode(provenance, forKey: .provenance)
         try container.encode(referencePhotoPath, forKey: .referencePhotoPath)
         try container.encode(typeSuggestion, forKey: .typeSuggestion)
+        try container.encodeIfPresent(airAnswer, forKey: .airAnswer)
     }
 }
 

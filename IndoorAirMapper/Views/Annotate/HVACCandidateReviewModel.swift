@@ -151,7 +151,7 @@ final class HVACCandidateReviewModel {
 
     /// Returns true when the HVAC feature was saved. `shownSuggestion` is the suggestion that was
     /// on screen when Save was tapped; it is recorded with the type the person saved.
-    func confirm(_ row: HVACCandidateRow, type: HVACType, direction: VentDirectionStoredValues, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
+    func confirm(_ row: HVACCandidateRow, type: HVACType, airAnswer: VentAirAnswer? = nil, direction: VentDirectionStoredValues, shownSuggestion: VentTypeSuggestion? = nil) async -> Bool {
         guard !confirmIsBlocked, savingCandidateID == nil, row.rejectedBefore == nil else { return false }
         AppLog.step("candidate confirmed")
         // The tap on Confirm is the moment of "aiming": its token must still hold at the write.
@@ -187,6 +187,7 @@ final class HVACCandidateReviewModel {
                 // The picture stays with the vent as its reference picture (a room photo, category hvac).
                 referencePhoto: pictures[row.id].map { HVACReferencePhoto(data: $0.jpegData, fileExtension: "jpg") },
                 typeSuggestion: shownSuggestion.map { VentTypeSuggestionRecord(suggestion: $0, chosenType: type, suggestedAt: now) },
+                airAnswer: airAnswer,
                 now: now
             )
             diagnostics.recordSave(succeeded: true, what: "HVAC feature")

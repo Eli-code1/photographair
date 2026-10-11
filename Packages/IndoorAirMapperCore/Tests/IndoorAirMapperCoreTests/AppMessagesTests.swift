@@ -110,6 +110,8 @@ final class AppMessagesTests: XCTestCase {
         .ventsDismissedDuringScan: .information,
         // Task 59: how many scan pictures the room keeps for the owner's dataset.
         .roomDatasetPictures: .information,
+        // Task 66: the type as one picture question.
+        .ventAirQuestion: .information,
     ]
 
     func testEveryMessageHasItsKind() {
