@@ -64,6 +64,19 @@ final class CeilingPlanTests: XCTestCase {
         XCTAssertFalse(plan.ventIDs.contains(wallVent.id))
     }
 
+    /// Task 55 (review B, minor 11): a vent that faces down well below the ceiling (a soffit) is not
+    /// drawn on the ceiling plane.
+    func testAVentFacingDownWellBelowTheCeilingIsNotOnIt() throws {
+        var vents = bundle.annotations.hvac
+        var soffit = try XCTUnwrap(vents.last)
+        let ceilingY = try XCTUnwrap(bundle.geometry.ceilingY)
+        soffit.transform = try SpatialTransform.planeAligned(center: SIMD3(1, ceilingY - 0.6, 0), normal: SIMD3(0, -1, 0))
+        soffit.surfaceNormal = CodableVector3(SIMD3<Float>(0, -1, 0))
+        vents[vents.count - 1] = soffit
+        let plan = try XCTUnwrap(CeilingPlan.plan(geometry: bundle.geometry, hvac: vents))
+        XCTAssertFalse(plan.ventIDs.contains(soffit.id))
+    }
+
     func testNoPlanWithoutWalls() {
         let empty = RoomGeometry(source: .fixture, surfaces: [], objects: [], capturedAt: Date(timeIntervalSince1970: 0))
         XCTAssertNil(CeilingPlan.plan(geometry: empty, hvac: []))
@@ -142,5 +155,17 @@ final class CeilingPlanTests: XCTestCase {
         let far = ReviewCameraFraming.metersPerPoint(atDistance: 9, camera: camera, viewportHeightPoints: 800, verticalFOVRadians: fov, projection: .orthographic)
         XCTAssertEqual(near, far, accuracy: 1e-6)
         XCTAssertLessThan(ReviewCameraFraming.metersPerPoint(atDistance: 2, camera: camera, viewportHeightPoints: 800, verticalFOVRadians: fov, projection: .perspective), far)
+    }
+
+    /// Task 55 (review B, minor 5): a ghost on a wall switched to "Ceiling" lands on the ceiling
+    /// above a point a little inside the room, not above the wall line.
+    func testAGhostOnAWallSwitchedToTheCeilingLandsInsideTheWalls() throws {
+        let wall = try XCTUnwrap(bundle.geometry.surfaces.first { $0.kind == .wall })
+        let hit = RoomModelHit(position: SIMD3(4, 1.5, 0), normal: SIMD3(-1, 0, 0), target: .surface(kind: .wall, id: wall.id), distance: 1)
+        let point = PlacementTargeting.relandPoint(of: hit)
+        XCTAssertEqual(point.x, 3.95, accuracy: 1e-4, "taken 5 cm into the room")
+        let above = SIMD3<Float>(point.x, 8, point.z)
+        let landed = PlacementTargeting.target(origin: above, direction: SIMD3(0, -1, 0), surface: .ceiling, geometry: bundle.geometry, isPlanView: true)
+        guard case .hit = landed else { return XCTFail("\(landed)") }
     }
 }
