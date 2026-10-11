@@ -165,14 +165,16 @@ struct AnnotateARView: UIViewRepresentable {
             }
         }
 
-        /// Records once a second for the first seconds, then every ten seconds: how many times
-        /// the view was drawn, how old the newest camera frame is, and how bright the picture
-        /// on screen is. A black screen shows as brightness near 0.
+        /// Records how many times the view was drawn, how old the newest camera frame is, and how
+        /// bright the picture on screen is. A black screen shows as brightness near 0. The ticks
+        /// come as often as the watch asks (`CameraPictureWatch.secondsToNextTick`): every second
+        /// until it has a verdict.
         private func startLivenessRecording() {
             livenessTask = Task { [weak self] in
                 var tick = 0
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(tick < 8 ? 1 : 10))
+                    let pause = self?.pictureWatch.secondsToNextTick ?? CameraPictureWatch.secondsWhileWatching
+                    try? await Task.sleep(for: .seconds(pause))
                     guard let self, !Task.isCancelled, let arView = self.arView else { return }
                     tick += 1
                     let updates = self.renderedUpdates
@@ -201,7 +203,20 @@ struct AnnotateARView: UIViewRepresentable {
                         "camera view tick=\(tick) drawn=\(updates) brightness=\(text) picture=\(self.pictureSwitch.recordName)\(seen) "
                             + "inWindow=\(window) size=\(size) sameSession=\(arView.session === manager.session) \(manager.sessionDescription)"
                     )
-                    if self.pictureWatch.observe(brightness: brightness, cameraIsLive: manager.isCameraLive) == .black {
+                    // While the app draws its own picture over a fine one (-ownPictureAlways, or the
+                    // self test ownPicture forcing it), the snapshot of the view does not show
+                    // RealityKit's picture, so it must not challenge the fine verdict.
+                    let judges = !(self.pictureSwitch.isDrawing && self.pictureWatch.verdict == .fine)
+                    let newVerdict = judges
+                        ? self.pictureWatch.observe(brightness: brightness, cameraIsLive: manager.isCameraLive) : nil
+                    if newVerdict == .fine, self.pictureWatch.isFoundFineAgain {
+                        AppLog.record(
+                            "annotate",
+                            "CAMERA VIEW FINE AGAIN: tick=\(tick) brightness=\(text) picture=\(self.pictureSwitch.recordName) "
+                                + "\(manager.sessionDescription)"
+                        )
+                    }
+                    if newVerdict == .black {
                         AppLog.record(
                             "annotate",
                             "CAMERA VIEW BLACK: \(CameraPictureWatch.ticksToJudge) ticks under "
@@ -211,6 +226,13 @@ struct AnnotateARView: UIViewRepresentable {
                         )
                         manager.cameraViewWasFoundBlack(arView)
                         self.showPictureTheWatchAsksFor()
+                        // Says whether the own picture now replaces the black one (it does not
+                        // when a debug build switched it off with -ownPictureWay none).
+                        AppLog.record(
+                            "annotate",
+                            (self.pictureSwitch.isDrawing ? "OWN CAMERA PICTURE DRAWN: " : "OWN CAMERA PICTURE NOT DRAWN: ")
+                                + "tick=\(tick) brightness=\(text) picture=\(self.pictureSwitch.recordName)"
+                        )
                     }
                 }
             }

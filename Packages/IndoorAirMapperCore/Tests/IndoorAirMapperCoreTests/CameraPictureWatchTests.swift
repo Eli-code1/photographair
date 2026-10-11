@@ -23,14 +23,9 @@ final class CameraPictureWatchTests: XCTestCase {
         XCTAssertEqual(watch.observe(brightness: 0.514, cameraIsLive: true), .fine)
     }
 
-    func testTheVerdictStaysOnceItIsGiven() {
-        var fine = CameraPictureWatch()
-        _ = fine.observe(brightness: 0.5, cameraIsLive: true)
-        for _ in 0..<5 {
-            XCTAssertNil(fine.observe(brightness: 0, cameraIsLive: true))
-        }
-        XCTAssertEqual(fine.verdict, .fine)
-
+    /// A black verdict stays: the app already draws its own picture. A fine one does not (task 63,
+    /// below).
+    func testABlackVerdictStaysOnceItIsGiven() {
         var black = CameraPictureWatch()
         for _ in 0..<3 { _ = black.observe(brightness: 0, cameraIsLive: true) }
         XCTAssertNil(black.observe(brightness: 0.5, cameraIsLive: true))
@@ -93,5 +88,121 @@ final class CameraPictureWatchTests: XCTestCase {
         var watch = CameraPictureWatch(knownBlack: true)
         watch.watchAgain()
         XCTAssertEqual(watch.verdict, .black)
+    }
+    // Task 63 (field finding 22): the view ticks every second while the watch has no verdict, so
+    // a black picture is judged within about 3 s; every 3 s while fine, every 10 s once black.
+
+    func testTheViewTicksEverySecondWhileTheWatchHasNoVerdict() {
+        let watch = CameraPictureWatch()
+        XCTAssertEqual(watch.verdict, .watching)
+        XCTAssertEqual(watch.secondsToNextTick, 1)
+    }
+
+    func testTheViewTicksEveryThreeSecondsWhileThePictureIsFine() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        XCTAssertEqual(watch.verdict, .fine)
+        XCTAssertEqual(watch.secondsToNextTick, 3)
+    }
+
+    func testTheViewTicksEveryTenSecondsOnceThePictureIsBlack() {
+        XCTAssertEqual(CameraPictureWatch(knownBlack: true).secondsToNextTick, 10)
+        var watch = CameraPictureWatch()
+        for _ in 0..<3 { _ = watch.observe(brightness: 0, cameraIsLive: true) }
+        XCTAssertEqual(watch.verdict, .black)
+        XCTAssertEqual(watch.secondsToNextTick, 10)
+    }
+
+    func testTheViewTicksEverySecondAgainWhenTheWatchIsAskedToWatchAgain() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        watch.watchAgain()
+        XCTAssertEqual(watch.secondsToNextTick, 1)
+    }
+
+    func testTicksWithoutFreshFramesKeepTheScheduleAtOneSecond() {
+        // Round 2 of the confirmSheet self test: frames 1.85 s old; such ticks give no verdict.
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0, cameraIsLive: false)
+        XCTAssertEqual(watch.secondsToNextTick, 1)
+    }
+
+    func testTheScheduleValues() {
+        XCTAssertEqual(CameraPictureWatch.secondsWhileWatching, 1)
+        XCTAssertEqual(CameraPictureWatch.secondsWhileFine, 3)
+        XCTAssertEqual(CameraPictureWatch.secondsWhileBlack, 10)
+    }
+
+    // Task 63, ruling B: field finding 22 had a fine picture (round 1) go black at tick 9 while
+    // the sheet of round 2 opened; the fine verdict was final, so the black was never judged.
+
+    func testALiveBlackTickWhileFineMakesTheWatchWatchAgain() {
+        var watch = CameraPictureWatch()
+        XCTAssertEqual(watch.observe(brightness: 0.4, cameraIsLive: true), .fine)
+        XCTAssertNil(watch.observe(brightness: 0.003, cameraIsLive: true))
+        XCTAssertEqual(watch.verdict, .watching)
+        XCTAssertEqual(watch.secondsToNextTick, 1)
+    }
+
+    func testThreeBlackTicksInARowAfterAFinePictureMakeItBlack() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        XCTAssertNil(watch.observe(brightness: 0.003, cameraIsLive: true))
+        XCTAssertNil(watch.observe(brightness: 0.003, cameraIsLive: true))
+        XCTAssertEqual(watch.observe(brightness: 0.003, cameraIsLive: true), .black)
+        XCTAssertEqual(watch.verdict, .black)
+    }
+
+    func testABrightTickAfterTheChallengeMakesThePictureFineAgain() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        XCTAssertEqual(watch.observe(brightness: 0.4, cameraIsLive: true), .fine)
+        // The count starts again: two black ticks from before do not count.
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        XCTAssertEqual(watch.verdict, .watching)
+    }
+
+    func testABlackTickWithoutFreshFramesDoesNotChallengeAFinePicture() {
+        // A camera that stalls makes any picture black (round 2: frames 1.85 s old).
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        XCTAssertNil(watch.observe(brightness: 0, cameraIsLive: false))
+        XCTAssertNil(watch.observe(brightness: nil, cameraIsLive: true))
+        XCTAssertEqual(watch.verdict, .fine)
+    }
+
+    func testBrightTicksWhileFineChangeNothing() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        XCTAssertNil(watch.observe(brightness: 0.5, cameraIsLive: true))
+        XCTAssertEqual(watch.verdict, .fine)
+    }
+
+    // Task 63: the recorder says when the picture is found fine again after it was watched again.
+
+    func testTheFirstFineVerdictIsNotFoundAgain() {
+        var watch = CameraPictureWatch()
+        XCTAssertFalse(watch.isFoundFineAgain)
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        XCTAssertFalse(watch.isFoundFineAgain)
+    }
+
+    func testAFinePictureAfterWatchAgainIsFoundFineAgain() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        watch.watchAgain()
+        XCTAssertFalse(watch.isFoundFineAgain, "no verdict yet")
+        XCTAssertEqual(watch.observe(brightness: 0.4, cameraIsLive: true), .fine)
+        XCTAssertTrue(watch.isFoundFineAgain)
+    }
+
+    func testAFinePictureAfterABlackTickIsFoundFineAgain() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        _ = watch.observe(brightness: 0, cameraIsLive: true)
+        XCTAssertEqual(watch.observe(brightness: 0.4, cameraIsLive: true), .fine)
+        XCTAssertTrue(watch.isFoundFineAgain)
     }
 }
