@@ -56,6 +56,8 @@ public enum HVACCandidateRoomVerdict: Equatable, Sendable {
 /// 1. On a window, a door, or an opening: out.
 /// 2. Inside the box of a piece of furniture, or within `furnitureMarginMeters` of its faces: out.
 ///    Stairs are not furniture: a vent can be in the wall beside them.
+/// 3a. Task 65: normal pointing up, within `floorRegisterHeightMeters` of the floor and
+///    `floorRegisterWallDistanceMeters` of a wall: a floor register at the wall's foot, on the floor.
 /// 3. Within `floorNormalUntrustedHeightMeters` of the floor: on the floor, whatever the measured
 ///    normal says, or on the foot of a wall when it is at a wall and faces into the room from it.
 ///    It takes the normal of that surface.
@@ -100,6 +102,10 @@ public struct HVACCandidateRoomRules: Sendable {
             return .setAside(.onFurniture)
         }
 
+        // Task 65: a floor register at the foot of a wall keeps the floor's direction.
+        if isFloorRegisterAtAWallFoot(center: center, normal: normal) {
+            return .kept(HVACCandidatePlace(surface: .floor, normal: CodableVector3(x: 0, y: 1, z: 0)))
+        }
         let facingWall = nearestWall(to: center, facing: normal)
         if center.y - floorY <= HVACDetectionConstants.floorNormalUntrustedHeightMeters {
             if let facingWall {
@@ -117,6 +123,15 @@ public struct HVACCandidateRoomRules: Sendable {
         }
         let isAtAWall = walls.contains { Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.roomSurfaceDistanceMeters }
         return .setAside(isAtAWall || isAtCeiling ? .facesAwayFromItsSurface : .notOnARoomSurface)
+    }
+
+    /// Task 65: the normal points up (`floorRegisterMinimumUpwardNormal`), the center is within
+    /// `floorRegisterHeightMeters` of the floor and `floorRegisterWallDistanceMeters` of a wall.
+    private func isFloorRegisterAtAWallFoot(center: SIMD3<Float>, normal: SIMD3<Float>) -> Bool {
+        guard simd_length(normal) > .ulpOfOne,
+              simd_normalize(normal).y >= HVACDetectionConstants.floorRegisterMinimumUpwardNormal,
+              center.y - floorY <= HVACDetectionConstants.floorRegisterHeightMeters else { return false }
+        return walls.contains { Self.distance(from: center, toRectangle: $0).total <= HVACDetectionConstants.floorRegisterWallDistanceMeters }
     }
 
     /// Task 57: whether the room model, seen along this ray, shows a window, a door, or an opening

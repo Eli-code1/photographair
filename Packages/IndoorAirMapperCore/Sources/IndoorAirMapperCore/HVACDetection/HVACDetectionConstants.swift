@@ -37,6 +37,15 @@ public enum HVACDetectionConstants {
     /// Below this height the measured normal is not trusted: his floor registers read a normal y
     /// of 0.37 to 0.66. Such a candidate lies on the floor or on the foot of a wall.
     public static let floorNormalUntrustedHeightMeters: Float = 0.15
+    /// Task 65 (review C, finding 4): a candidate whose normal points up, this near to the floor and
+    /// `floorRegisterWallDistanceMeters` to a wall, is a floor register at the foot of the wall. It
+    /// keeps the floor's direction, not the wall's: his register there was saved facing the room
+    /// level, and the airflow threw it so.
+    public static let floorRegisterHeightMeters: Float = 0.25
+    public static let floorRegisterWallDistanceMeters: Float = 0.20
+    /// "Points up": the measured normal's upward part. His floor registers read 0.37 to 0.66 (see
+    /// above); a return at the foot of a wall seen from above reads about 0.3 and stays on the wall.
+    public static let floorRegisterMinimumUpwardNormal: Float = 0.35
     /// A candidate this near to the box of a piece of furniture, or inside it, is on the furniture.
     public static let furnitureMarginMeters: Float = 0.05
     /// Room model objects that are not furniture: a vent can be in the wall beside them.
