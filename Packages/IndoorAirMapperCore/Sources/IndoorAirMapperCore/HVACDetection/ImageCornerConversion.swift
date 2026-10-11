@@ -58,6 +58,53 @@ public enum ImageCornerConversion {
         return made
     }
 
+    /// Task 65: a rectangle of the rectangle search inside a box of the detector gives the box tight
+    /// corners when it covers at least this share of the box's area.
+    public static let tightRectangleMinimumAreaShare: CGFloat = 0.6
+    /// How far, normalized, a corner of that rectangle may lie outside the box and still be inside.
+    public static let insideBoxTolerance: CGFloat = 0.005
+
+    /// Task 65: a box of the trained detector with tight corners when the rectangle search found a
+    /// rectangle inside it of at least `tightRectangleMinimumAreaShare` of its area (the largest of
+    /// those): the rectangle's corners, with the box's confidence, source, and shape, and
+    /// `boxSource` `rectangle`. Otherwise the box as it is, with `boxSource` `detectorPlane`: it is
+    /// then laid on the plane of its center (`HVACDetectorBoxPlacement`). Only rectangles of the
+    /// rectangle search count.
+    public static func tightened(_ box: HVACImageCandidate, by rectangles: [HVACImageCandidate]) -> HVACImageCandidate {
+        var result = box
+        result.boxSource = .detectorPlane
+        let bounds = boundingBox(of: box)
+        let boxArea = area(of: box)
+        guard boxArea > 0, boxArea.isFinite else { return result }
+        let minX = CGFloat(bounds[0]) - insideBoxTolerance, maxX = CGFloat(bounds[0] + bounds[2]) + insideBoxTolerance
+        let minY = CGFloat(bounds[1]) - insideBoxTolerance, maxY = CGFloat(bounds[1] + bounds[3]) + insideBoxTolerance
+        let inside = rectangles.filter { rectangle in
+            rectangle.source == .rectangle
+                && corners(of: rectangle).allSatisfy { $0.x >= minX && $0.x <= maxX && $0.y >= minY && $0.y <= maxY }
+                && area(of: rectangle) >= tightRectangleMinimumAreaShare * boxArea
+        }
+        guard let best = inside.max(by: { area(of: $0) < area(of: $1) }) else { return result }
+        result.topLeft = best.topLeft
+        result.topRight = best.topRight
+        result.bottomRight = best.bottomRight
+        result.bottomLeft = best.bottomLeft
+        result.boxSource = .rectangle
+        return result
+    }
+
+    /// The area of the four corners in normalized image units (the shoelace formula); 0 for
+    /// corners that are not finite.
+    public static func area(of candidate: HVACImageCandidate) -> CGFloat {
+        let points = corners(of: candidate)
+        var twice: CGFloat = 0
+        for index in points.indices {
+            let current = points[index], next = points[(index + 1) % points.count]
+            twice += current.x * next.y - next.x * current.y
+        }
+        let result = abs(twice) / 2
+        return result.isFinite ? result : 0
+    }
+
     /// Top left, top right, bottom right, bottom left: the order `WorldRectangleEstimator` expects.
     public static func corners(of candidate: HVACImageCandidate) -> [CGPoint] {
         [candidate.topLeft, candidate.topRight, candidate.bottomRight, candidate.bottomLeft]

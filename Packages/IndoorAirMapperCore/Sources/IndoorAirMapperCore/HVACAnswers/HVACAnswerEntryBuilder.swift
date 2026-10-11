@@ -93,6 +93,7 @@ public enum HVACAnswerEntryBuilder {
         facts.source = candidate.source
         facts.seenByDetector = candidate.seenByDetector
         facts.detectorConfidence = candidate.detectorConfidence
+        facts.boxSource = candidate.boxSource
         return facts
     }
 
