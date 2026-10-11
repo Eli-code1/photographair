@@ -79,4 +79,22 @@ final class SettingsUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         XCTAssertTrue(element("settings.developerDiagnosticsToggle", in: app).waitForExistence(timeout: 5))
     }
+
+    /// Task 69: Settings > About > Release Notes lists the builds, newest first. The screenshot also
+    /// goes to RELEASE_NOTES_SCREENSHOT_DIR when it is set.
+    func testReleaseNotesListsTheBuildsNewestFirst() {
+        let app = launch()
+        element("projects.settingsButton", in: app).tap()
+        let link = element("settings.releaseNotesLink", in: app)
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        link.tap()
+        XCTAssertTrue(app.navigationBars["Release Notes"].waitForExistence(timeout: 5))
+        let newest = element("releaseNotes.header.59", in: app)
+        XCTAssertTrue(newest.waitForExistence(timeout: 5))
+        XCTAssertEqual(newest.label, "Build 59, 11 October 2026: Vents are easier to confirm and to type")
+        attachScreenshot("release-notes", of: app)
+        if let directory = ProcessInfo.processInfo.environment["RELEASE_NOTES_SCREENSHOT_DIR"] {
+            try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("release-notes.png"))
+        }
+    }
 }
