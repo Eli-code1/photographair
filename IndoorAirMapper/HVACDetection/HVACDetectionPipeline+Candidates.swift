@@ -42,6 +42,16 @@ extension HVACDetectionPipeline {
         return (HVACCandidate.addingThumbnailFacts(to: shown, from: infos), memory[roomID]?.context ?? RoomSpatialContext())
     }
 
+    /// Task 60, fix round 1: a tap that marks an outline during the scan keeps its candidate: the
+    /// tracker makes it stable from then on (`HVACCandidateTracker.markStable`), whatever its
+    /// sightings, so it is published, saved, and offered after the scan with the marked ones.
+    func markDuringScan(_ id: UUID, roomID: UUID) {
+        guard let room = currentRoom, room.roomID == roomID, var roomMemory = memory[roomID] else { return }
+        guard roomMemory.tracker.markStable(candidateID: id) else { return }
+        memory[roomID] = roomMemory
+        publish(for: room)
+    }
+
     /// Task 58, the X on an outline during the scan: the candidate is rejected as the list's Reject
     /// rejects it (the tracker lets it go, its spot is suppressed, an answer "rejected" is kept, now
     /// with `answeredDuringScan`), so it is not outlined again in this scan and is not offered after

@@ -73,6 +73,10 @@ final class ScanVentHighlights {
 
     func tap(_ id: UUID) {
         markedIDs = VentHighlightPlanner.toggled(markedIDs, id)
+        // Task 60, fix round 1: a mark keeps the candidate (stable from the tap on), so an early
+        // outline of the detector is offered after the scan too. Taking the mark back leaves it a
+        // candidate in the list.
+        if markedIDs.contains(id) { pipeline.markDuringScan(id, roomID: roomID()) }
         highlights = highlights.map { var h = $0; h.isMarked = markedIDs.contains(h.candidateID); return h }
     }
 
