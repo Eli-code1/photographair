@@ -89,9 +89,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         link.tap()
         XCTAssertTrue(app.navigationBars["Release Notes"].waitForExistence(timeout: 5))
-        let newest = element("releaseNotes.header.59", in: app)
+        let newest = app.staticTexts["Build 59, 11 October 2026: Vents are easier to confirm and to type"]
         XCTAssertTrue(newest.waitForExistence(timeout: 5))
-        XCTAssertEqual(newest.label, "Build 59, 11 October 2026: Vents are easier to confirm and to type")
         attachScreenshot("release-notes", of: app)
         if let directory = ProcessInfo.processInfo.environment["RELEASE_NOTES_SCREENSHOT_DIR"] {
             try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("release-notes.png"))

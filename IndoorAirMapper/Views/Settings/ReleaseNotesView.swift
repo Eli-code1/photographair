@@ -25,7 +25,6 @@ struct ReleaseNotesView: View {
                         .textCase(nil)
                         .accessibilityIdentifier("releaseNotes.header.\(entry.build)")
                 }
-                .accessibilityIdentifier("releaseNotes.entry.\(entry.build)")
             }
         }
         .accessibilityIdentifier("releaseNotes.list")
