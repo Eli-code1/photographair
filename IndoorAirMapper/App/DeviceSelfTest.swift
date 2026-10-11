@@ -476,6 +476,28 @@ final class DeviceSelfTest {
         // Standard output is a pipe when launched from devicectl, so it is flushed line by line.
         fflush(stdout)
         lines.append(text)
+        Self.appendToFile("SELFTEST \(text)\n", mode: mode)
+    }
+
+    /// The same lines go to Documents/selftest/<mode>-<start>.log on the device, so a run is kept
+    /// when the cable's console connection drops. Pulled with devicectl afterwards.
+    private static var fileURL: URL?
+    private static func appendToFile(_ line: String, mode: Mode) {
+        if fileURL == nil {
+            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let folder = documents.appendingPathComponent("selftest", isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            fileURL = folder.appendingPathComponent("\(mode.rawValue)-\(stamp).log")
+        }
+        guard let url = fileURL, let data = line.data(using: .utf8) else { return }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: data)
+        } else {
+            try? data.write(to: url)
+        }
     }
 
     /// Prints what the app logged during the test. The console of devicectl shows only standard
