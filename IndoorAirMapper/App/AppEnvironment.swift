@@ -141,6 +141,9 @@ enum LaunchArgument {
 
         // MARK: - Task 19 additions
         self.ventTypeSuggestions.isEnabled = { [weak self] in self?.featureFlags.ventTypeSuggestion ?? false }
+        // Task 61: while the session holds a room its camera runs, and the language model would
+        // take the Neural Engine from ARKit's depth and mesh. The rules answer then.
+        self.ventTypeSuggestions.cameraRunsInARoom = { [weak self] in self?.arSessionManager.activeRoomID != nil }
         // MARK: - End Task 19 additions
     }
 

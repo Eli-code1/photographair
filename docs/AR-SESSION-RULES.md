@@ -198,6 +198,27 @@ Not taken: the image on a plane in the scene (not in its place) and a new camera
 too). The black after the iPad has slept was not made in a test; the way is the same.
 Debug builds can switch the own picture off with `-ownPictureWay none`.
 
+## The language model while the camera of a room runs (task 61)
+
+Found on the owner's iPad Pro 12.9 (iPadOS 26.4.2), builds 46 to 55: each time a vent confirm
+sheet opened in the annotation screen, the camera delivered no frames for 3 or 6 seconds, ARKit
+reported no interruption, nothing of the app paused or ran the session, the view stayed in the
+window and RealityKit kept drawing, and the frames came back by themselves with tracking
+"initializing". The frame was then unverified and the position check had to run again. The sheet
+asks for a vent type suggestion, and that asked the on-device language model (Apple
+Intelligence), which shares the Neural Engine and the GPU with ARKit's depth and mesh
+classification.
+
+So the language model is not asked while the session holds a room
+(`VentSuggestionRouting.suggester` in the package, `VentTypeSuggestionService.cameraRunsInARoom`).
+The built-in rules answer at once, from the stored picture and the stored facts of the candidate.
+Opened from a screen without a camera of a room, the model is asked as before. The flight
+recorder has a line "suggestion asked" and "suggestion answered" for each suggestion. Do not
+start other long work of a model on the Neural Engine while the camera of a room runs. Short
+Vision requests on a stored picture (tens of milliseconds) are fine.
+
+The self test `confirmSheet` shows it on the iPad (see `DeviceSelfTestConfirmSheet.swift`).
+
 ## How long the session of a room lives
 
 Measured on the device: once the camera was switched off, ARKit did not find its place in the

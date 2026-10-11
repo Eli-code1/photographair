@@ -21,7 +21,9 @@ struct VentTypeSuggestionRow: View {
                     Text(VentSuggestionText.mayNotBeVent)
                         .accessibilityIdentifier("ventSuggestion.mayNotBeVent")
                 }
-                Label(VentSuggestionText.suggestedType(suggestion.suggestedType), systemImage: "sparkles")
+                // Task 61: "Suggested type: Unknown HVAC" read like a type. The line says plainly
+                // that the app cannot tell, and the choices below stay the way to answer.
+                Label(VentSuggestionText.headline(for: suggestion), systemImage: suggestion.suggestedType == .unknown ? "questionmark.circle" : "sparkles")
                     .font(.headline)
                     .accessibilityIdentifier("ventSuggestion.type")
                 if let because = features.flatMap(isShort ? VentSuggestionText.shortSuggestedBecause : VentSuggestionText.suggestedBecause) {

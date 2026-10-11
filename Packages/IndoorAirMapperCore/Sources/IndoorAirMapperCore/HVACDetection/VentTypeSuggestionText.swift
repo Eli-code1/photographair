@@ -25,6 +25,14 @@ public enum VentSuggestionText {
         "Suggested type: \(typeTitle(type))"
     }
 
+    /// Task 61: said instead of "Suggested type: Unknown HVAC", which read like a type.
+    public static let cannotTellType = "The app cannot tell the type of this vent from what it saw. Choose it below."
+
+    /// The first line of a suggestion: the type, or plainly that the app cannot tell it.
+    public static func headline(for suggestion: VentTypeSuggestion) -> String {
+        suggestion.suggestedType == .unknown ? cannotTellType : suggestedType(suggestion.suggestedType)
+    }
+
     /// The titles of the confirm sheet's type picker, so the suggestion reads like the choice it pre-selects.
     public static func typeTitle(_ type: HVACType) -> String {
         HVACCandidateText.typeChoices.first { $0.value == type }?.title ?? "Unknown HVAC"

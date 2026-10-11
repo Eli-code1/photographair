@@ -73,7 +73,7 @@ final class DeviceSelfTest {
     enum Mode: String {
         case scan, twoRooms, cancel, rescanGuard, rescan, scanAgainLeave, delayedCheck, keepSession, verifyLastScan, annotate, hvac
         case reopenWalk, placement, blackScreen, ventOutline, ownPicture
-        case comeBack, scanOverlay
+        case comeBack, scanOverlay, confirmSheet
     }
 
     static let captureSeconds = 15.0
@@ -184,6 +184,7 @@ final class DeviceSelfTest {
             case .ownPicture: try await runOwnPicture()
             case .comeBack: try await runComeBack()
             case .scanOverlay: try await runScanOverlay()
+            case .confirmSheet: try await runConfirmSheet()
             }
             failure = nil
         } catch let error as SelfTestFailure {
