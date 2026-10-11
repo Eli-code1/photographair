@@ -17,7 +17,7 @@ public enum AirflowConstants {
     /// An intake arrow covers this share of the way to the vent, so it ends just short of the grille.
     public static let intakeArrowLengthShare: Float = 0.8
     /// Sink influence is evaluated no closer than this, so it stays finite at the vent itself (spec §63).
-    /// A streamline that comes this close to a sink is considered to have reached it.
+    /// Since task 50 no pathway is led to a sink or ends there; this only keeps the field finite.
     public static let sinkClampDistanceMeters: Float = 0.30
     public static let streamlineStepMeters: Float = 0.10
     /// A fan line starts on the vent's face, this far into the room, so it is never on the vent's own surface.
