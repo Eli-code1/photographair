@@ -80,8 +80,7 @@ public struct HVACLikeness: Equatable, Sendable {
 
     /// All points at `all` or nearer, none at `none` or farther, straight in between.
     static func points(_ distance: Double, all: Double, none: Double) -> Int {
-        let share = min(max((none - distance) / (none - all), 0), 1)
-        return Int((share * Double(HVACPictureLookConstants.likenessPoints)).rounded())
+        HVACPointsByDegree.points(distance, none: none, all: all, points: HVACPictureLookConstants.likenessPoints)
     }
 }
 

@@ -160,9 +160,9 @@ public struct HVACPictureLook: Equatable, Sendable {
             .map(\.confidence)
             .max()
         guard let strongest else { return 0 }
-        let low = HVACPictureLookConstants.labelConfidenceForNoPoints
-        let high = HVACPictureLookConstants.labelConfidenceForAllPoints
-        let share = min(max((strongest - low) / (high - low), 0), 1)
-        return Int((share * Double(HVACPictureLookConstants.pictureLabelPoints)).rounded())
+        return HVACPointsByDegree.points(
+            strongest, none: HVACPictureLookConstants.labelConfidenceForNoPoints,
+            all: HVACPictureLookConstants.labelConfidenceForAllPoints, points: HVACPictureLookConstants.pictureLabelPoints
+        )
     }
 }
