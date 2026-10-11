@@ -57,7 +57,9 @@ extension AnnotateModel {
             lastOutlineSearchFrames = result?.framesSearched ?? (outlineFinder as? VisionVentOutlineFinder)?.lastFrames
             if let result {
                 showOutline(result.outline, tap: hit.position, origin: .found)
-            } else if let offered = await offeredOutline(at: hit), !Task.isCancelled, mode == .findingOutline {
+            } else if frameVerifiedNow, let offered = await offeredOutline(at: hit), !Task.isCancelled, mode == .findingOutline {
+                // Only while the frame is verified: an outline offered in a frame that is not
+                // would be drawn in the wrong place and look right (review A, M4).
                 showOutline(offered, tap: hit.position, origin: .offered)
             } else if !Task.isCancelled, mode == .findingOutline {
                 openVentForm(outlineNotFound: true)

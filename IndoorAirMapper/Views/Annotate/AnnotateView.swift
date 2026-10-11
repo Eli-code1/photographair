@@ -112,7 +112,11 @@ struct AnnotateScreen: View {
                 VentHighlightOverlay(highlights: model.highlights) { id in Task { await model.tapHighlight(id) } }
             }
             if model.mode == .reviewingOutline {
-                VentOutlineOverlay(model: model)
+                // Drawn only while the markers are: an outline in the wrong place looks right
+                // and is not (review A, M4). Its buttons stay, so the review can be left.
+                if model.framePresentation.showsMarkers {
+                    VentOutlineOverlay(model: model)
+                }
             } else if model.mode != .idle {
                 AnnotateReticle()
             }
