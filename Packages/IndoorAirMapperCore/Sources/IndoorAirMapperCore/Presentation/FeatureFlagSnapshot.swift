@@ -46,7 +46,9 @@ extension FeatureFlagSnapshot: Codable {
         flags.qualitativeAirflow = try flagsContainer.decodeIfPresent(Bool.self, forKey: .qualitativeAirflow) ?? flags.qualitativeAirflow
         flags.airflowStreamlines = try flagsContainer.decodeIfPresent(Bool.self, forKey: .airflowStreamlines) ?? flags.airflowStreamlines
         flags.hvacTrainingDataCapture = try flagsContainer.decodeIfPresent(Bool.self, forKey: .hvacTrainingDataCapture) ?? flags.hvacTrainingDataCapture
-        flags.worldMapPersistence = try flagsContainer.decodeIfPresent(Bool.self, forKey: .worldMapPersistence) ?? flags.worldMapPersistence
+        // Task 53: the flag never had a switch in Settings, so a stored value is the default of
+        // the build that wrote it (false before task 53), never a choice. It is not read.
+        _ = try flagsContainer.decodeIfPresent(Bool.self, forKey: .worldMapPersistence)
         flags.ventTypeSuggestion = try flagsContainer.decodeIfPresent(Bool.self, forKey: .ventTypeSuggestion) ?? flags.ventTypeSuggestion
         self.flags = flags
         self.developerDiagnostics = try container.decodeIfPresent(Bool.self, forKey: .developerDiagnostics) ?? false
@@ -78,7 +80,9 @@ extension FeatureFlagSnapshot {
     /// wrapper, no schema version, and no developer-diagnostics switch. Tried once, after
     /// `decode(_:)` fails, so a user who already toggled a flag under the old format keeps it.
     public static func decodeLegacyFlags(_ data: Data) -> FeatureFlagSnapshot? {
-        guard let flags = try? JSONCoding.decoder().decode(FeatureFlags.self, from: data) else { return nil }
+        guard var flags = try? JSONCoding.decoder().decode(FeatureFlags.self, from: data) else { return nil }
+        // As in `init(from:)`: a stored worldMapPersistence was never a choice.
+        flags.worldMapPersistence = FeatureFlags.defaults.worldMapPersistence
         return FeatureFlagSnapshot(flags: flags, developerDiagnostics: false)
     }
 }

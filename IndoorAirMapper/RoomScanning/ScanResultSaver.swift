@@ -99,7 +99,7 @@ struct ScanResultSaver: Sendable {
     // MARK: - Steps
 
     /// Everything a scan produces, in the coordinate frame of that scan.
-    static let scanArtifacts: [RoomArtifact] = [.capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates]
+    static let scanArtifacts: [RoomArtifact] = [.capturedRoom, .capturedRoomData, .usdz, .scanAlignment, .hvacCandidates, .worldMap, .worldMapRecord]
 
     /// Call when a new capture has really started. A new scan has a new coordinate frame, so
     /// the files of the previous scan of this room are removed and the room record says

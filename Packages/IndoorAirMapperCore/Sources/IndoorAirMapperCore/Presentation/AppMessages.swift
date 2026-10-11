@@ -68,6 +68,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     case deviceCannotScan
 
+    // Task 53: coming back to a room later.
+    case captureFindAgainLater
+
     public var kind: MessageKind {
         switch self {
         // Nothing can go on without the user.
@@ -100,6 +103,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
              .statusCameraNotAskedYet:
+            return .information
+        // Task 53.
+        case .captureFindAgainLater:
             return .information
         }
     }
@@ -134,6 +140,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .settings
         case .deviceCannotScan:
             return .firstScreen
+        // Task 53.
+        case .captureFindAgainLater:
+            return .captureScreen
         }
     }
 
@@ -236,6 +245,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .deviceCannotScan:
             guard let notice = DeviceSupportNotice.notice(scannerAvailable: false) else { return [] }
             return [notice.headline, notice.firstLine]
+
+        // Task 53.
+        case .captureFindAgainLater: return [WorldMapCaptureHint.text]
         }
     }
 

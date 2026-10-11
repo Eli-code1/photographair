@@ -67,6 +67,10 @@ final class ARSessionManager {
     @ObservationIgnored private var positionSensingWatch = PositionSensingWatch()
     private(set) var meshAnchorCount = 0
     private(set) var worldMappingStatusDescription = ARSessionStatus.noFrameDescription
+    /// The mapping status of the last readings, newest last (task 53). The map of a scan is
+    /// judged by the weakest of them (`takeWorldMap(for:)`).
+    @ObservationIgnored private(set) var recentWorldMapping: [WorldMappingStatus] = []
+    static let recentWorldMappingReadings = 10
 
     /// False while the camera is off, also when the session stopped by itself. The last frame
     /// stays readable then, but it is old. Whether the camera delivers frames right now is
@@ -461,6 +465,7 @@ final class ARSessionManager {
         lastFrameVerificationRule = nil
         frameCorrections = []
         frameCorrectionsTakenBack = 0
+        recentWorldMapping = []
         originChangedAtFrameTime = nil
         verificationRequest = nil
         hasPassedPositionCheck = false
@@ -1033,6 +1038,9 @@ final class ARSessionManager {
         if meshAnchorCount != status.meshAnchorCount { meshAnchorCount = status.meshAnchorCount }
         if worldMappingStatusDescription != status.worldMappingDescription {
             worldMappingStatusDescription = status.worldMappingDescription
+        }
+        if let mapping = status.worldMapping {
+            recentWorldMapping = Array((recentWorldMapping + [mapping]).suffix(Self.recentWorldMappingReadings))
         }
     }
 }

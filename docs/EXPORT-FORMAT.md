@@ -27,6 +27,7 @@ The two 3D exports are described at the end, under "The 3D model exports".
 | `airflow.json` | `estimate` | No estimate was generated for the room. |
 | `manifest.json` | `geometrySource` of a room | The room has no geometry yet. |
 | `manifest.json` | `alignmentVerdict`, `alignmentVerdictByCurrentRule`, and `alignmentRuleVersion` of a room | The room has no `scan-alignment.json`. |
+| `manifest.json` | `worldMapStatus` and `worldMapBytes` of a room | The room has no `world-map.arworldmap` (every room scanned before task 53). `worldMapStatus` alone is `null` when `world-map.json` is missing or cannot be read. |
 
 ## Coordinate system
 
@@ -82,6 +83,8 @@ IndoorAirMapper-<ProjectName>/
         ├── captured-room.json          (when RoomPlan produced one)
         ├── captured-room-data.json     (when RoomPlan produced one, often absent)
         ├── scan-alignment.json         (when the scan was checked)
+        ├── world-map.arworldmap        (when the scan saved ARKit's map of the room)
+        ├── world-map.json              (with world-map.arworldmap)
         ├── photos/                     (when photos were taken)
         └── training/                   (only when training data capture was turned on)
 ```
@@ -135,6 +138,8 @@ An entry of `rooms`:
 | | With `"small"` the walls agree and the room can be used as it is, also when a verdict says `"suspect"`. |
 | `alignmentUserOverride` | `true` when the verdict was suspect and the user went on anyway. |
 | `alignmentAcknowledgedUnchecked` | `true` when the check could not be made and the user went on. |
+| `worldMapStatus` | The mapping status of `world-map.arworldmap` when it was saved: `"mapped"`, `"extending"`, `"limited"`, `"notAvailable"`, or `null`. With `"limited"` or `"notAvailable"` the app may not find the room again. |
+| `worldMapBytes` | The size of `world-map.arworldmap`, or `null` without it. |
 
 ### `project.json`
 
@@ -382,6 +387,23 @@ An object is a box centered on its `transform`: `id`, `category` (a name from Ro
 | `confidence` | `"low"`, `"medium"`, `"high"`, `"unknown"`. RoomPlan's own confidence. |
 
 `doorIsOpen` is what the scan saw and is never changed afterwards. The state of a door now is in `opening-states.json`.
+
+### `world-map.arworldmap` and `world-map.json`
+
+Present for rooms scanned since task 53. `world-map.arworldmap` is ARKit's map of the room as it was at the end of the scan, an `ARWorldMap` archived with `NSKeyedArchiver` (secure coding). It holds the anchor that marks the origin of the scan. "Annotate in AR" on a later visit starts the AR session from it, so ARKit can find the room again and the positions placed then are in the coordinate frame of the scan. Before anything is placed, the position is confirmed against the room model, as after an interruption. Only ARKit on an iPad can read the file. A new scan of the room replaces both files.
+
+`world-map.json`:
+
+| Key | Meaning |
+|---|---|
+| `schemaVersion` | `1`. |
+| `roomID` | The room. |
+| `savedAt` | When the map was saved. |
+| `mappingStatus` | The weakest mapping status of the last camera frames before the map was taken: `"mapped"`, `"extending"`, `"limited"`, `"notAvailable"`. The map is saved whatever it is. |
+| `bytes` | The size of `world-map.arworldmap`. |
+| `anchorCount` | The anchors in the map. |
+| `includesTheMarker` | `true` when the anchor on the origin of the scan is in the map. |
+| `secondsToGetTheMap` | How long ARKit took to hand the map over. |
 
 ### `scan-alignment.json`
 

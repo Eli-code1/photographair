@@ -5,7 +5,8 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
     public var airflowStreamlines: Bool
     /// Opt-in, because it keeps extra camera images on the device (spec §44).
     public var hvacTrainingDataCapture: Bool
-    /// Reserved. ARWorldMap persistence is not implemented in this version.
+    /// Task 53: the world map of a scan is saved, and "Annotate in AR" can find the room again
+    /// on a later visit.
     public var worldMapPersistence: Bool
     /// Suggests the type of a detected vent in the confirm sheet. The person always confirms.
     public var ventTypeSuggestion: Bool
@@ -18,7 +19,7 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
         qualitativeAirflow: Bool = true,
         airflowStreamlines: Bool = true,
         hvacTrainingDataCapture: Bool = false,
-        worldMapPersistence: Bool = false,
+        worldMapPersistence: Bool = true,
         ventTypeSuggestion: Bool = true,
         scanVentHighlights: Bool = false
     ) {

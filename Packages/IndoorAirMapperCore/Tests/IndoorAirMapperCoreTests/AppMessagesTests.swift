@@ -92,6 +92,8 @@ final class AppMessagesTests: XCTestCase {
         .statusCameraNotAskedYet: .information,
         // The first screen
         .deviceCannotScan: .mustAct,
+        // Task 53: coming back to a room later.
+        .captureFindAgainLater: .information,
     ]
 
     func testEveryMessageHasItsKind() {

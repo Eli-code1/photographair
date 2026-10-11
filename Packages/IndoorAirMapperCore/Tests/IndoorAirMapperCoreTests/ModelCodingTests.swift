@@ -158,7 +158,7 @@ final class ModelCodingTests: XCTestCase {
         XCTAssertTrue(flags.qualitativeAirflow)
         XCTAssertTrue(flags.airflowStreamlines)
         XCTAssertFalse(flags.hvacTrainingDataCapture)
-        XCTAssertFalse(flags.worldMapPersistence)
+        XCTAssertTrue(flags.worldMapPersistence)
         XCTAssertEqual(try roundTrip(flags), flags)
     }
 

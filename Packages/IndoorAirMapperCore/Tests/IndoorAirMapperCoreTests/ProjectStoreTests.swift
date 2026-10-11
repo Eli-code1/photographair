@@ -124,7 +124,8 @@ final class ProjectStoreTests: ProjectStoreTestCase {
             "\(p)/\(r)/scan-alignment.json",
             "\(p)/\(r)/training/candidate-0001.heic",
             "\(p)/\(r)/training/candidate-0001.json",
-            "\(p)/\(r)/world-map.data"
+            "\(p)/\(r)/world-map.arworldmap",
+            "\(p)/\(r)/world-map.json"
         ])
         let roomDirectory = await store.roomDirectoryURL(projectID: project.id, roomID: room.id)
         XCTAssertEqual(roomDirectory?.resolvingSymlinksInPath(), roomFolder(project.id, room.id).resolvingSymlinksInPath())
