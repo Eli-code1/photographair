@@ -209,8 +209,9 @@ struct AnnotateScreen: View {
                         }
                     },
                     onReject: {
-                        // "Not a vent" from the suggestion: the mark is taken back and nothing is stored.
-                        model.dismissMarked()
+                        // "Not a vent" from the suggestion: nothing is stored, and the mark is
+                        // taken back once the sheet has closed (`sheetDismissed`), so the sheet
+                        // keeps its row while it slides out.
                         model.sheet = nil
                     }
                 )
