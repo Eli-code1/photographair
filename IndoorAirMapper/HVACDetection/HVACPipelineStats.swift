@@ -21,6 +21,8 @@ struct HVACPipelineStats: Equatable {
     /// Task 41: per picture, once when it is saved or replaced.
     var classifyMilliseconds = RunningSummary()
     var featurePrintMilliseconds = RunningSummary()
+    /// Task 52: MobileCLIP's time per picture, without its first load.
+    var ventLookMilliseconds = RunningSummary()
     /// Distance between a raycast through the rectangle's image center and the center computed from
     /// the four corner hits. Recorded only while `recordsCenterCheck` is on (device self test).
     var centerCheckMeters = RunningSummary()

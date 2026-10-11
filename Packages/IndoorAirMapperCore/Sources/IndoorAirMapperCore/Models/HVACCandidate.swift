@@ -45,10 +45,14 @@ public struct HVACCandidate: Codable, Identifiable, Equatable, Sendable {
     /// only, never written with the candidate: the file keeps it once, with the picture's info
     /// (`HVACCandidateThumbnailInfo`), and `addingThumbnailFacts` brings it back.
     public var featurePrint: HVACFeaturePrint?
+    /// Task 52: how much the picture looks like an air vent to MobileCLIP, 0 to 1
+    /// (`HVACPictureLookScore`). Nil without a picture or a model, and in files written before.
+    public var ventLook: Double?
 
     private enum CodingKeys: String, CodingKey {
         case id, center, normal, widthMeters, heightMeters, observationCount, positionSpreadMeters, meanPlaneFitErrorMeters
         case meanGrilleScore, firstSeen, lastSeen, status, widthDirection, setAsideReason, colorfulness, hasFrame, visionLabels
+        case ventLook
     }
 
     public init(

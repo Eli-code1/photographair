@@ -47,6 +47,23 @@ final class ExportHVACAnswersTests: ExportServiceTestCase {
         XCTAssertTrue(readme.contains("labels"))
     }
 
+    /// Task 52: the look of the picture goes with the answer as a number from 0 to 1, as the other facts do.
+    func testTheExportKeepsTheLookOfThePicture() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeSyntheticProject(store)
+        var answer = entry(projectID: project.id, roomID: room.id, .confirmed)
+        answer.facts.ventLook = 0.875
+        try await store.appendHVACAnswer(answer)
+
+        let result = try await makeService(store).exportProject(id: project.id)
+
+        XCTAssertTrue(result.report.passed, "\(result.report.checks.filter { !$0.passed })")
+        let facts = try XCTUnwrap((try jsonObject(result, "hvac-answers.json")["entries"] as? [[String: Any]])?.first?["facts"] as? [String: Any])
+        XCTAssertEqual(facts["ventLook"] as? Double, 0.875)
+        let readme = ExportReadme.text(projectName: "Lab", appVersion: "1", exportedAt: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(readme.contains("ventLook"))
+    }
+
     func testAProjectWithoutAnswersExportsAnEmptyList() async throws {
         let store = makeStore()
         let (project, _) = try await makeSyntheticProject(store)

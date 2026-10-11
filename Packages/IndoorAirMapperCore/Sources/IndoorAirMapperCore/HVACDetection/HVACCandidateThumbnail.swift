@@ -61,6 +61,9 @@ public struct HVACCandidateThumbnailInfo: Codable, Equatable, Sendable {
     /// the picture is saved and again when it is replaced. Nil in files written before.
     public var visionLabels: [HVACVisionLabel]?
     public var featurePrint: HVACFeaturePrint?
+    /// Task 52: the look of this picture to MobileCLIP (`HVACPictureLookScore`), made with the
+    /// labels. Nil in files written before, and when the model is not available.
+    public var ventLook: Double?
 
     public init(candidateID: UUID, corners: [HVACThumbnailPoint], orientation: HVACThumbnailOrientation, pixelWidth: Int, pixelHeight: Int, visionConfidence: Float) {
         self.candidateID = candidateID

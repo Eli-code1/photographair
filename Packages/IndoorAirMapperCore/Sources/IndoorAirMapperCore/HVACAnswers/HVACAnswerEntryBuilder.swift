@@ -85,6 +85,7 @@ public enum HVACAnswerEntryBuilder {
         facts.hasFrame = candidate.hasFrame
         facts.visionLabels = candidate.visionLabels
         facts.featurePrint = candidate.featurePrint
+        facts.ventLook = candidate.ventLook
         return facts
     }
 

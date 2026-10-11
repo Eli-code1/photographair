@@ -26,6 +26,19 @@ final class MobileCLIPImageModel: @unchecked Sendable {
     private static let inputName = "image"
     private static let outputName = "final_emb_1"
 
+    /// The prompt vectors made on the Mac (Resources/MobileCLIPPrompts.json), read once. Nil, and
+    /// recorded once, when the file is missing or unreadable; the model is then never loaded.
+    static let prompts: HVACLookPrompts? = {
+        guard let url = Bundle.main.url(forResource: "MobileCLIPPrompts", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let prompts = try? HVACLookPrompts.decode(from: data) else {
+            AppLog.record("hvac", "mobileclip prompts unavailable")
+            return nil
+        }
+        AppLog.record("hvac", "mobileclip prompts count=\(prompts.prompts.count) revision=\(prompts.revision)")
+        return prompts
+    }()
+
     struct Embedding: Sendable {
         var values: [Float]
         var milliseconds: Double

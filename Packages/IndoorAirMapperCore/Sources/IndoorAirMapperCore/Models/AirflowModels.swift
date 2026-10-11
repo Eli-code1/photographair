@@ -222,7 +222,7 @@ extension AirflowEstimate {
 }
 
 /// Root of airflow.json
-public struct AirflowDocument: Codable, Equatable, Sendable {
+public struct AirflowDocument: Codable, Equatable, Sendable, SchemaVersionedDocument {
     /// Task 50: airflow.json is at version 2, the fan picture. Version 1 files are read as they are.
     public static let currentSchemaVersion = 2
 
