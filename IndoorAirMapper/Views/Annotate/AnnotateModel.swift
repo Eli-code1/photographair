@@ -373,6 +373,8 @@ final class AnnotateModel {
         refreshTask?.cancel()
         refreshTask = nil
         confirmationTask?.cancel()
+        // Done during the outline search: the search stops with the screen (review A, M3).
+        cancelOutline()
         let actions = AnnotateCloseRule.actions(isRoomActive: isRoomActive)
         for action in actions {
             switch action {
