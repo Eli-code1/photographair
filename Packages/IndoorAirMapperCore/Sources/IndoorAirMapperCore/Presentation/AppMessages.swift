@@ -58,7 +58,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case reviewSamplerAboveItsSurface, reviewCannotBeRaised, reviewRoomAirMixed, reviewOutsideTheWalls, reviewChairsDrawnFaint
 
     case ventsRoomModelMayNotLineUp, ventMayNotBeAVent, ventRejectedBefore, ventsCouldNotBeLoadedOrSaved
-    case ventsDetectionStopped, ventAnswerNotKept, ventConfidence, ventWhy, ventSuggestionShortReason, ventSuggestionCannotTell
+    case ventsDetectionStopped, ventAnswerNotKept, ventConfidence, ventSuggestionCannotTell
 
     case exportFailed, exportCheckFailed, exportRoomsLeftOut, exportNoCheckOfTheScan, exportUserWentOn
     case exportFailsTodaysCheck, exportCheckedByAnOlderRule, exportNotesOfTheScan
@@ -82,6 +82,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     // Task 66: the type as one picture question, and the group of what was tapped during the scan.
     case ventAirQuestion, ventsMarkedDuringScan
+    // Task 66: why a candidate was chosen is not on the user's screens; the researchers read it in
+    // Settings, Diagnostics.
+    case settingsCandidateReasons
 
     public var kind: MessageKind {
         switch self {
@@ -111,7 +114,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint,
-             .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventWhy, .ventSuggestionShortReason, .ventSuggestionCannotTell,
+             .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventSuggestionCannotTell,
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
              .statusCameraNotAskedYet, .settingsAcknowledgements:
@@ -128,7 +131,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomDatasetPictures:
             return .information
         // Task 66.
-        case .ventAirQuestion, .ventsMarkedDuringScan:
+        case .ventAirQuestion, .ventsMarkedDuringScan, .settingsCandidateReasons:
             return .information
         }
     }
@@ -153,7 +156,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint:
             return .review
         case .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventRejectedBefore, .ventsCouldNotBeLoadedOrSaved,
-             .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventWhy, .ventSuggestionShortReason, .ventSuggestionCannotTell:
+             .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventSuggestionCannotTell:
             return .ventCandidates
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
              .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
@@ -180,6 +183,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 66.
         case .ventAirQuestion, .ventsMarkedDuringScan:
             return .ventCandidates
+        case .settingsCandidateReasons:
+            return .settings
         }
     }
 
@@ -258,10 +263,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventsDetectionStopped: return [HVACCandidateText.detectionStoppedMessage, HVACCandidateText.detectionPausedMessage]
         case .ventAnswerNotKept: return [HVACAnswerText.recordFailed]
         case .ventConfidence: return [HVACConfidenceLevel.high, .medium, .low].map(HVACCandidateText.confidence)
-        case .ventWhy: return [HVACCandidateWhy.title] + HVACCandidateWhy.allReasons
         case .ventSuggestionCannotTell: return [VentSuggestionText.cannotTellType]
-        case .ventSuggestionShortReason:
-            return [VentFeatureSummary(surfaceContext: .ceiling, widthMeters: 0.6, heightMeters: 0.6)].compactMap(VentSuggestionText.shortSuggestedBecause)
 
         case .exportFailed:
             return [ExportError.failedToExportRoom(roomName: "Example"), .failedToCreateArchive(reason: "the disk is full")]
@@ -307,6 +309,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventAirQuestion:
             return [VentAirQuestionText.question] + VentAirAnswer.allCases.map(VentAirQuestionText.title) + [VentAirQuestionText.more]
         case .ventsMarkedDuringScan: return [HVACScanMarks.groupTitle(count: 2)]
+        case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
         }
     }
 

@@ -101,33 +101,23 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertFalse(element("hvacReview.number.2", in: app).exists)
     }
 
-    /// Task 56: the list says little; the details fold the reasons under "Why", closed at first.
-    func testTheDetailsFoldTheReasonsUnderWhy() {
+    /// Task 56: the list says little. Task 66: the details and the confirm sheet show no reasons at
+    /// all; the type is one picture question.
+    func testTheDetailsAndTheConfirmSheetShowNoReasons() {
         let app = openReview()
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(element("hvacReview.place.1", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence")).firstMatch.exists)
-        attachScreenshot("t56-list", of: app)
         element("hvacReview.showInRoom.1", in: app).tap()
         XCTAssertTrue(element("hvacRoom.highlighted", in: app).waitForExistence(timeout: 10))
-        let why = element("hvacRoom.why", in: app)
-        XCTAssertTrue(why.waitForExistence(timeout: 5))
-        XCTAssertEqual(why.value as? String, "closed")
-        XCTAssertFalse(element("hvacRoom.whyReason", in: app).exists, "closed at first")
-        sleep(1)
-        attachScreenshot("t56-details-why-closed", of: app)
-        why.tap()
-        XCTAssertTrue(element("hvacRoom.whyReason", in: app).waitForExistence(timeout: 5))
-        let reasons = app.descendants(matching: .any).matching(identifier: "hvacRoom.whyReason")
-        XCTAssertLessThanOrEqual(reasons.count, 3, "at most three reasons")
-        sleep(1)
-        attachScreenshot("t56-details-why-open", of: app)
+        XCTAssertFalse(element("hvacRoom.why", in: app).exists, "no Why in the details")
+        for reason in ["On the ceiling", "Looks like an air vent", "Steady over time", "Grille pattern seen", "Seen by the vent detector"] {
+            XCTAssertFalse(app.staticTexts[reason].exists, "a reason line in the details: \(reason)")
+        }
         element("hvacRoom.confirmButton", in: app).tap()
         XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence")).firstMatch.exists)
+        XCTAssertFalse(element("ventSuggestion.because", in: app).exists, "no reason line in the confirm sheet")
         XCTAssertTrue(element("hvacConfirm.placeAndSize", in: app).exists)
-        sleep(1)
-        attachScreenshot("t56-confirm-sheet", of: app)
         element("hvacConfirm.cancelButton", in: app).tap()
     }
 

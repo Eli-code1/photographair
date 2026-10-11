@@ -9,9 +9,8 @@ struct VentTypeSuggestionRow: View {
     let suggestion: VentTypeSuggestion?
     let features: VentFeatureSummary?
     let isLoading: Bool
-    /// Task 56, the confirm sheet: the suggested type and one short line why. The vent suggestion
-    /// test of Settings keeps the full row.
-    var isShort = false
+    // Task 66: the confirm sheet asks the picture question and shows no reason line, so the
+    // short form of task 56 is gone. This full row is the vent suggestion test of Settings.
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -26,24 +25,21 @@ struct VentTypeSuggestionRow: View {
                 Label(VentSuggestionText.headline(for: suggestion), systemImage: suggestion.suggestedType == .unknown ? "questionmark.circle" : "sparkles")
                     .font(.headline)
                     .accessibilityIdentifier("ventSuggestion.type")
-                if let because = features.flatMap(isShort ? VentSuggestionText.shortSuggestedBecause : VentSuggestionText.suggestedBecause) {
+                if let because = features.flatMap(VentSuggestionText.suggestedBecause) {
                     Text(because)
                         .font(.subheadline)
-                        .foregroundStyle(isShort ? .secondary : .primary)
                         .accessibilityIdentifier("ventSuggestion.because")
                 }
-                if !isShort {
-                    Text(VentSuggestionText.confidence(suggestion.confidence))
-                        .font(.subheadline)
-                    Text(suggestion.reason)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("ventSuggestion.reason")
-                    Text(VentSuggestionText.sourceLabel(suggestion.source))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("ventSuggestion.source")
-                }
+                Text(VentSuggestionText.confidence(suggestion.confidence))
+                    .font(.subheadline)
+                Text(suggestion.reason)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("ventSuggestion.reason")
+                Text(VentSuggestionText.sourceLabel(suggestion.source))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("ventSuggestion.source")
             } else if isLoading {
                 HStack(spacing: 8) {
                     ProgressView()

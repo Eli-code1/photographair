@@ -91,8 +91,8 @@ final class HVACDetectorOutlineTests: XCTestCase {
             "rectangleDetection": 20, "ceilingLocation": 25, "ventDetector": 3, "stableOverTime": 15, "plausibleDimensions": 10,
         ])
         XCTAssertFalse(HVACCandidateWhy.reasons(for: weak).contains(HVACCandidateWhy.seenByTheVentDetector), "not among the three")
-        XCTAssertEqual(AppMessage.ventWhy.kind, .information)
-        XCTAssertTrue(AppMessage.ventWhy.texts.contains("Seen by the vent detector"))
+        XCTAssertEqual(AppMessage.settingsCandidateReasons.kind, .information)
+        XCTAssertTrue(AppMessage.settingsCandidateReasons.texts.contains("Seen by the vent detector"))
     }
 
     // MARK: - The self tests' lines

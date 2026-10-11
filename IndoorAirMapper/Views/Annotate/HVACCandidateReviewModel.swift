@@ -117,6 +117,10 @@ final class HVACCandidateReviewModel {
             scanMarks = await HVACScanMarkStore.marks(store: store, projectID: projectID, roomID: roomID)
             list = buildList(HVACCandidate.addingThumbnailFacts(to: candidates, from: sources.values.map(\.info)))
             revision += 1
+            // Task 66: the reasons are not on the user's screens; they stay in the recorder.
+            for row in rows {
+                AppLog.record("hvac", "candidate reasons candidate=\(row.id.uuidString.prefix(8)) level=\(row.score.level.rawValue) reasons=\(HVACCandidateReasonsText.reasons(row))")
+            }
             await loadPictures()
             // A room without scan-alignment.json never allows placing (docs/AR-SESSION-RULES.md
             // rule 5), and a confirmed candidate is a placed annotation.

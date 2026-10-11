@@ -76,8 +76,6 @@ final class AppMessagesTests: XCTestCase {
         // Task 56: one word of confidence in the row, the reasons folded under "Why", and the
         // suggestion's one short line in the confirm sheet.
         .ventConfidence: .information,
-        .ventWhy: .information,
-        .ventSuggestionShortReason: .information,
         // Task 61: the suggestion says plainly that it cannot tell the type.
         .ventSuggestionCannotTell: .information,
         // The export
@@ -112,6 +110,8 @@ final class AppMessagesTests: XCTestCase {
         // Task 66: the type as one picture question, and the group of what was tapped during the scan.
         .ventAirQuestion: .information,
         .ventsMarkedDuringScan: .information,
+        // Task 66: the reasons of a candidate, for the researchers in Settings, Diagnostics only.
+        .settingsCandidateReasons: .information,
     ]
 
     func testEveryMessageHasItsKind() {
@@ -166,9 +166,9 @@ final class AppMessagesTests: XCTestCase {
         XCTAssertEqual(AppMessage.ventsRoomModelMayNotLineUp.texts, [HVACCandidateText.alignmentWarning])
         XCTAssertEqual(AppMessage.reviewVentNote.texts.count, AirflowVentNoteKind.allCases.count)
         XCTAssertEqual(AppMessage.exportUserWentOn.texts.first, ExportCheckNames.alignmentOverridden)
-        XCTAssertEqual(AppMessage.ventWhy.texts, [HVACCandidateWhy.title] + HVACCandidateWhy.allReasons)
+        XCTAssertEqual(AppMessage.settingsCandidateReasons.texts, [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons)
+        XCTAssertEqual(AppMessage.settingsCandidateReasons.place, .settings)
         XCTAssertEqual(AppMessage.ventConfidence.texts, ["Likely", "Possible", "Unlikely"])
-        XCTAssertEqual(AppMessage.ventSuggestionShortReason.texts.count, 1)
         XCTAssertEqual(AppMessage.captureVentOutline.texts, ["Possible vent", "Marked as a vent", "Not a vent"])
         XCTAssertEqual(AppMessage.captureVentOutline.place, .captureScreen)
     }
