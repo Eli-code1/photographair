@@ -67,6 +67,8 @@ struct AnnotateARView: UIViewRepresentable {
         /// Whether the picture of the view is black (`CameraPictureWatch` in the package).
         private var pictureWatch = CameraPictureWatch()
         private var tapRecognizer: UITapGestureRecognizer?
+        /// The picture is judged again when the app is active again (review A, M6).
+        private var activeObserver: (any NSObjectProtocol)?
         private lazy var handTurn = AnnotateHandTurn { [unowned self] in self.model }
         #if DEBUG
         /// For the device self test: how bright the picture was when it was last read.
@@ -129,6 +131,20 @@ struct AnnotateARView: UIViewRepresentable {
             pictureWatch = CameraPictureWatch(knownBlack: model.sessionManager.cameraViewIsKnownBlack(arView))
             showPictureTheWatchAsksFor()
             startLivenessRecording()
+            watchAgainWhenActive()
+        }
+
+        /// A picture that was fine can turn black later in the same opening, after the iPad was
+        /// locked: the watch judges again, with the ticks of one a second of a new opening.
+        private func watchAgainWhenActive() {
+            activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.arView != nil else { return }
+                    self.pictureWatch.watchAgain()
+                    self.livenessTask?.cancel()
+                    self.startLivenessRecording()
+                }
+            }
         }
 
         private func showPictureTheWatchAsksFor() {
@@ -197,6 +213,10 @@ struct AnnotateARView: UIViewRepresentable {
             pictureSwitch.remove()
             livenessTask?.cancel()
             livenessTask = nil
+            if let activeObserver {
+                NotificationCenter.default.removeObserver(activeObserver)
+            }
+            activeObserver = nil
             updateSubscription?.cancel()
             updateSubscription = nil
             arView?.scene.removeAnchor(markerAnchor)
