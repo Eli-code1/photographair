@@ -83,8 +83,12 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     func captureFrame(for roomID: UUID) -> AnnotateFrameCapture? {
         guard let frame = sessionManager.currentFrameWhileRunning else { return nil }
+        // The pose of THIS frame, not one read again: the corners Vision finds in its image are
+        // cast along the rays of its camera (review A, I2).
+        let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
+        let isUsable = sessionManager.isFrameVerified(for: roomID) && sessionManager.isSamplingAllowed(tracking: tracking)
         return AnnotateFrameCapture(
-            pixelBuffer: frame.capturedImage, pose: verifiedCameraTransform(for: roomID), intrinsics: frame.camera.intrinsics,
+            pixelBuffer: frame.capturedImage, pose: isUsable ? frame.camera.transform : nil, intrinsics: frame.camera.intrinsics,
             imageResolution: SIMD2(Float(frame.camera.imageResolution.width), Float(frame.camera.imageResolution.height))
         )
     }

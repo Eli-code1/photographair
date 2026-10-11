@@ -70,6 +70,10 @@ final class HarnessRaycaster: Raycasting {
         raycastFromScreenCenter()
     }
 
+    func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Result<RaycastHit, PlacementError> {
+        raycastFromScreenCenter()
+    }
+
     func raycastFromScreenCenter() -> Result<RaycastHit, PlacementError> {
         let point = Self.points[next % Self.points.count]
         next += 1
