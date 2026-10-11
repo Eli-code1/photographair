@@ -341,8 +341,10 @@ struct AnnotateARView: UIViewRepresentable {
                let orientation = arView.window?.windowScene?.interfaceOrientation {
                 pictureSwitch.draw(frame, orientation: orientation, viewSize: arView.bounds.size)
             }
-            // Outlines follow the vent as the iPad moves, so their camera is set every frame.
-            if let arView, model.mode == .reviewingOutline || model.mode == .findingOutline || model.showsHighlights {
+            // Outlines follow the vent as the iPad moves, so their camera is set every frame,
+            // but only while something drawn follows it: each new camera redraws what reads it
+            // (review A, I1).
+            if let arView, model.needsViewCamera {
                 updateViewCamera(of: arView)
             }
             guard let arView else { return }

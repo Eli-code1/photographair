@@ -8,6 +8,9 @@ struct VentHighlightOverlay: View {
     let onTap: (UUID) -> Void
 
     var body: some View {
+        #if DEBUG
+        let _ = AnnotateRedrawCount.tick("highlights")
+        #endif
         ZStack {
             ForEach(highlights, id: \.candidateID) { highlight in
                 let corners = highlight.screenCorners.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }

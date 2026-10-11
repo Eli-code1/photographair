@@ -772,6 +772,28 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(outlines.count, 2)
     }
 
+    /// Review A, I1: a camera that moves every frame redraws the highlights, not the whole
+    /// screen. The counts are of one second at 60 camera updates (DEBUG counter).
+    func testAMovingCameraRedrawsTheHighlightsNotTheScreen() {
+        let outlines = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ventHighlight.' AND identifier != 'ventHighlight.marked'"))
+        element("harness.highlights").tap()
+        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= 2"), object: outlines)
+        XCTAssertEqual(XCTWaiter.wait(for: [two], timeout: 5), .completed, "fewer than two outlines")
+        element("harness.cameraMoves").tap()
+        let redraws = element("harness.redraws")
+        let measured = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'screen='"), object: redraws)
+        XCTAssertEqual(XCTWaiter.wait(for: [measured], timeout: 10), .completed, "no count of redraws")
+        var counts: [String: Int] = [:]
+        for pair in redraws.label.split(separator: " ") {
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            if parts.count == 2 { counts[String(parts[0])] = Int(parts[1]) }
+        }
+        let screen = counts["screen"] ?? -1, highlights = counts["highlights"] ?? -1
+        XCTContext.runActivity(named: "redraws in one second of a moving camera: \(redraws.label)") { _ in }
+        XCTAssertLessThanOrEqual(screen, 5, "the whole screen was drawn \(screen) times (\(redraws.label))")
+        XCTAssertGreaterThanOrEqual(highlights, 10, "the highlights did not follow the camera (\(redraws.label))")
+    }
+
     // MARK: Opening and markers
 
     func testOpeningPreparesPlacingExactlyOnce() {

@@ -92,6 +92,9 @@ struct AnnotateScreen: View {
     @State private var presentedSheet: AnnotateModel.Sheet?
 
     var body: some View {
+        #if DEBUG
+        let _ = AnnotateRedrawCount.tick("screen")
+        #endif
         ZStack {
             if showsCamera {
                 AnnotateARView(
@@ -109,7 +112,7 @@ struct AnnotateScreen: View {
             }
 
             if model.showsHighlights {
-                VentHighlightOverlay(highlights: model.highlights) { id in Task { await model.tapHighlight(id) } }
+                AnnotateHighlightLayer(model: model)
             }
             if model.mode == .reviewingOutline {
                 // Drawn only while the markers are: an outline in the wrong place looks right
@@ -241,5 +244,15 @@ struct AnnotateScreen: View {
         let dismissed = presentedSheet
         presentedSheet = nil
         Task { await model.sheetDismissed(dismissed) }
+    }
+}
+
+/// Review A, I1: the highlights read the camera of the view, which changes at every frame of a
+/// hand-held iPad. Read here, in a view of their own, only they are drawn again, not the screen.
+private struct AnnotateHighlightLayer: View {
+    let model: AnnotateModel
+
+    var body: some View {
+        VentHighlightOverlay(highlights: model.highlights) { id in Task { await model.tapHighlight(id) } }
     }
 }

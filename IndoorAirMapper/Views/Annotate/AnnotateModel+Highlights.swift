@@ -11,6 +11,14 @@ extension AnnotateModel {
         environment.featureFlags.automaticHVACDetection && mode == .idle && sheet == nil && framePresentation.showsMarkers
     }
 
+    /// Review A, I1: the camera of the view is kept only while something follows it: the outline
+    /// under review, the outline search (it reads where the camera is), and highlights that have
+    /// a candidate to draw. A hand-held iPad moves every frame, and each new camera redraws what
+    /// reads it.
+    var needsViewCamera: Bool {
+        mode == .reviewingOutline || mode == .findingOutline || (showsHighlights && !highlightableCandidates.isEmpty)
+    }
+
     /// The candidates that may be highlighted: those task 36 offers, never one it set aside.
     var highlightableCandidates: [HVACCandidate] {
         environment.hvacPipeline.shownCandidates(for: roomID)
