@@ -43,9 +43,10 @@ public enum HVACLikelyCandidateRule {
     }
 
     /// Task 60: the detector saw it at least `minimumDetectorSightings` times with a best
-    /// confidence of `minimumDetectorConfidence` or more.
+    /// confidence of `minimumDetectorConfidence` or more. Task 67: and, when a look exists, a look of
+    /// at least `minimumLook`.
     public static func detectorSaysLikely(_ candidate: HVACCandidate) -> Bool {
-        guard let confidence = candidate.detectorConfidence, confidence.isFinite else { return false }
+        guard let confidence = candidate.detectorConfidence, confidence.isFinite, looksLikeEnough(candidate) else { return false }
         return candidate.seenByDetector >= HVACLikelyCandidateConstants.minimumDetectorSightings
             && confidence >= HVACLikelyCandidateConstants.minimumDetectorConfidence
     }

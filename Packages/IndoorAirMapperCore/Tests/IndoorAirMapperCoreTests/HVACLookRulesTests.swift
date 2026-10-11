@@ -58,4 +58,40 @@ final class HVACLookRulesTests: XCTestCase {
         let drawn = VentHighlightPlanner.scanHighlights(candidates: [round], isSure: { _ in false }, level: { _ in .medium }, camera: camera, marked: [])
         XCTAssertTrue(drawn.isEmpty)
     }
+
+    // MARK: Point 2, the detector's points and its likely rule need the look
+
+    func testTheDetectorsLookIsTheControllersNumber() {
+        XCTAssertEqual(HVACDetectorSettings.minimumLookForPoints, 0.3)
+    }
+
+    func testTheDetectorsPointsDoNotCountUnderALookOfPointThree() {
+        let scorer = HVACCandidateScorer()
+        func points(_ look: Double?) -> Int? {
+            scorer.score(vent(sightings: 14, seenByDetector: 26, confidence: 0.98, ventLook: look), context: RoomSpatialContext()).components["ventDetector"]
+        }
+        XCTAssertNil(points(0.16), "the drum pedals, 1C9EFDDB")
+        XCTAssertNil(points(0.29), "just under is not")
+        XCTAssertEqual(points(0.3), 20)
+        XCTAssertEqual(points(0.85), 20)
+        XCTAssertEqual(points(nil), 20, "without a look as before")
+        XCTAssertEqual(points(.nan), 20, "a look that is not a number is no look")
+    }
+
+    func testThePedalsLoseTheDetectorsPointsAndNothingElse() {
+        let scorer = HVACCandidateScorer()
+        let pedals = scorer.score(vent(sightings: 14, seenByDetector: 26, confidence: 0.98, ventLook: 0.16), context: RoomSpatialContext())
+        let noDetector = scorer.score(vent(sightings: 14, ventLook: 0.16), context: RoomSpatialContext())
+        XCTAssertEqual(pedals.total, noDetector.total)
+    }
+
+    func testTheDetectorsLikelyRuleNeedsALookOfOneHalfWhenALookExists() {
+        XCTAssertTrue(HVACLikelyCandidateRule.detectorSaysLikely(vent(sightings: 2, seenByDetector: 2, confidence: 0.6)), "without a look as before")
+        XCTAssertTrue(HVACLikelyCandidateRule.detectorSaysLikely(vent(sightings: 2, seenByDetector: 2, confidence: 0.6, ventLook: 0.5)))
+        XCTAssertFalse(HVACLikelyCandidateRule.detectorSaysLikely(vent(sightings: 2, seenByDetector: 2, confidence: 0.98, ventLook: 0.49)))
+        XCTAssertTrue(HVACLikelyCandidateRule.detectorSaysLikely(vent(sightings: 2, seenByDetector: 2, confidence: 0.6, ventLook: .nan)))
+        let early = vent(sightings: 2, seenByDetector: 2, confidence: 0.9, status: .tracking, ventLook: 0.6)
+        let unlike = vent(sightings: 2, seenByDetector: 2, confidence: 0.9, status: .tracking, ventLook: 0.45)
+        XCTAssertEqual(HVACLikelyCandidateRule.earlyDetectorCandidates([early, unlike]).map(\.id), [early.id])
+    }
 }
