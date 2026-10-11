@@ -31,7 +31,7 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
         ventTypeSuggestion: Bool = true,
         scanVentHighlights: Bool = true,
         ventDetector: Bool = true,
-        datasetFrameCapture: Bool = false
+        datasetFrameCapture: Bool = true
     ) {
         self.automaticHVACDetection = automaticHVACDetection
         self.qualitativeAirflow = qualitativeAirflow

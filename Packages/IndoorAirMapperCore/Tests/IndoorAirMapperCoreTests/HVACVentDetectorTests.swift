@@ -29,14 +29,15 @@ final class HVACVentDetectorTests: XCTestCase {
 
     // MARK: - The switch
 
-    /// Task 60: the detector is on by default (the owner's decision); the picture saving stays off.
-    func testTheDetectorIsOnThePicturesAreOffAndOlderFlagsStillLoad() throws {
+    /// Task 60: the detector is on by default (the owner's decision). Build 57: the picture saving is on by
+    /// default too (the owner: real scan pictures for the training set), until the research builds go wider.
+    func testTheDetectorAndThePicturesAreOnAndOlderFlagsStillLoad() throws {
         XCTAssertTrue(FeatureFlags.defaults.ventDetector)
-        XCTAssertFalse(FeatureFlags.defaults.datasetFrameCapture)
+        XCTAssertTrue(FeatureFlags.defaults.datasetFrameCapture)
         let older = #"{"automaticHVACDetection":true,"qualitativeAirflow":true,"airflowStreamlines":true,"hvacTrainingDataCapture":false,"worldMapPersistence":false,"ventTypeSuggestion":true,"scanVentHighlights":true}"#
         let flags = try JSONDecoder().decode(FeatureFlags.self, from: Data(older.utf8))
         XCTAssertTrue(flags.ventDetector, "older flags without the key read it as on")
-        XCTAssertFalse(flags.datasetFrameCapture)
+        XCTAssertTrue(flags.datasetFrameCapture, "older flags without the key read it as on")
         XCTAssertTrue(flags.scanVentHighlights)
         var on = FeatureFlags.defaults
         on.ventDetector = false

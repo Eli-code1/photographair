@@ -46,7 +46,7 @@ final class FeatureFlagSnapshotTests: XCTestCase {
         let older = #"{"schemaVersion": 1, "flags": {"automaticHVACDetection": true, "ventTypeSuggestion": true}, "developerDiagnostics": true}"#
         let read = try XCTUnwrap(FeatureFlagSnapshot.decode(Data(older.utf8)))
         XCTAssertTrue(read.flags.ventDetector, "a snapshot without the key reads it as on")
-        XCTAssertFalse(read.flags.datasetFrameCapture)
+        XCTAssertTrue(read.flags.datasetFrameCapture, "on by default since build 57, so a snapshot without the key reads it as on")
         XCTAssertTrue(read.developerDiagnostics)
     }
 
