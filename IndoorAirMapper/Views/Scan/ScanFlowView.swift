@@ -13,6 +13,7 @@ struct ScanFlowView: View {
     @State private var isShowingAnnotation = false
     /// Task 37: candidates outlined and marked during the scan.
     @State private var highlights: ScanVentHighlights?
+    @State private var keptClearOfBadges: [CGRect] = []
     @State private var isShowingMarkedVents = false
 
     init(projectID: UUID, roomID: UUID) {
@@ -91,9 +92,11 @@ struct ScanFlowView: View {
                 // Off by default (Settings > Diagnostics) until it is proven on the iPad that the
                 // scan keeps working with it: a broken scan costs a room.
                 if model.phase == .capturing, model.searchesForHVAC, environment.featureFlags.scanVentHighlights, let highlights {
-                    ScanVentHighlightLayer(highlights: highlights)
+                    ScanVentHighlightLayer(highlights: highlights, keptClear: keptClearOfBadges)
                 }
             }
+            // Task 58 fix 1: the bars of the capture screen, so no badge covers them.
+            .onPreferenceChange(VentBadgeKeptClearKey.self) { keptClearOfBadges = $0 }
         case .complete(let completion):
             VStack(spacing: 0) {
             if let line = VentHighlightPlanner.completionLine(markedCount: highlights?.markedIDs.count ?? 0) {

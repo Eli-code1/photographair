@@ -46,12 +46,19 @@ public struct HVACCandidateList: Equatable, Sendable {
     public var lessLikely: [HVACCandidateRow]
     /// Task 36: stable candidates that were seen but are not offered, with the reason. Not shown.
     public var setAside: [HVACSetAsideCandidate]
+    /// Task 58: what the user dismissed with the X during the scan, in a folded group at the
+    /// bottom, each with "Bring Back". Not offered and not counted.
+    public var dismissed: [HVACCandidateRow]
 
-    public init(likely: [HVACCandidateRow] = [], lessLikely: [HVACCandidateRow] = [], setAside: [HVACSetAsideCandidate] = []) {
+    public init(likely: [HVACCandidateRow] = [], lessLikely: [HVACCandidateRow] = [], setAside: [HVACSetAsideCandidate] = [], dismissed: [HVACCandidateRow] = []) {
         self.likely = likely
         self.lessLikely = lessLikely
         self.setAside = setAside
+        self.dismissed = dismissed
     }
+
+    /// Task 58: the group is shown only when it has a row.
+    public var hasDismissedGroup: Bool { !dismissed.isEmpty }
 
     /// Possible vents: the rows the user has not rejected before.
     public var count: Int { (likely + lessLikely).filter { $0.rejectedBefore == nil }.count }
@@ -97,10 +104,14 @@ public enum HVACCandidateListBuilder {
         geometry: RoomGeometry? = nil,
         roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
-        locale: Locale = .current
+        locale: Locale = .current,
+        dismissedDuringScan: [HVACCandidate] = []
     ) -> HVACCandidateList {
         var numbering = HVACCandidateNumbering()
-        return build(candidates: candidates, context: context, annotations: annotations, geometry: geometry, numbering: &numbering, roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, locale: locale)
+        return build(
+            candidates: candidates, context: context, annotations: annotations, geometry: geometry, numbering: &numbering,
+            roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, locale: locale, dismissedDuringScan: dismissedDuringScan
+        )
     }
 
     /// Rules (Task 18, from the owner's real scans): one whose position spread is above
@@ -118,8 +129,12 @@ public enum HVACCandidateListBuilder {
         numbering: inout HVACCandidateNumbering,
         roomScanCompletedAt: Date? = nil,
         scorer: HVACCandidateScorer = HVACCandidateScorer(),
-        locale: Locale = .current
+        locale: Locale = .current,
+        dismissedDuringScan: [HVACCandidate] = []
     ) -> HVACCandidateList {
+        // Task 58: a candidate dismissed during the scan is listed only in its own group.
+        let dismissedIDs = Set(dismissedDuringScan.map(\.id))
+        let candidates = candidates.filter { !dismissedIDs.contains($0.id) }
         // Task 33, the room remembers. A candidate at a saved vent is not offered. A candidate at
         // a spot the user rejected (same place, facing the same way, same scan) is not offered as
         // new: it is listed as "Rejected before". A rejection whose thing the detector does not
@@ -145,27 +160,27 @@ public enum HVACCandidateListBuilder {
             snapshot.status = .stable
             entries.append((snapshot, rejection.id))
         }
+        func row(_ candidate: HVACCandidate, rejection: UUID?) -> HVACCandidateRow {
+            let score = scorer.score(candidate, context: context)
+            // Task 36: no note for an unsteady position any more. The owner's real vents were
+            // seen in parts and read unsteady; the note worried about a vent that was there,
+            // and a calm row has two lines.
+            let note = rejection != nil ? HVACAnswerText.rejectedBeforeNote : nil
+            return HVACCandidateRow(
+                candidate: candidate,
+                score: score,
+                contextText: HVACCandidateText.context(score.surfaceContext),
+                placeAndSizeText: HVACCandidateText.placeAndSize(
+                    score.surfaceContext, widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters), locale: locale
+                ),
+                confidenceText: HVACCandidateText.confidence(score.level),
+                note: note,
+                rejectedBefore: rejection,
+                whyReasons: HVACCandidateWhy.reasons(for: score)
+            )
+        }
         let rows = entries
-            .map { entry -> HVACCandidateRow in
-                let candidate = entry.candidate
-                let score = scorer.score(candidate, context: context)
-                // Task 36: no note for an unsteady position any more. The owner's real vents were
-                // seen in parts and read unsteady; the note worried about a vent that was there,
-                // and a calm row has two lines.
-                let note = entry.rejection != nil ? HVACAnswerText.rejectedBeforeNote : nil
-                return HVACCandidateRow(
-                    candidate: candidate,
-                    score: score,
-                    contextText: HVACCandidateText.context(score.surfaceContext),
-                    placeAndSizeText: HVACCandidateText.placeAndSize(
-                        score.surfaceContext, widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters), locale: locale
-                    ),
-                    confidenceText: HVACCandidateText.confidence(score.level),
-                    note: note,
-                    rejectedBefore: entry.rejection,
-                    whyReasons: HVACCandidateWhy.reasons(for: score)
-                )
-            }
+            .map { row($0.candidate, rejection: $0.rejection) }
             .sorted(by: isListedBefore)
         // Task 36: an unsteady position is said in the note but no longer moves the candidate:
         // a vent seen in parts wanders within its own size.
@@ -176,10 +191,13 @@ public enum HVACCandidateListBuilder {
         var likely = Array(ranked.prefix(HVACDetectionConstants.maximumLikelyCandidates))
         // What did not fit comes first under "Less likely": it is still better than the low ones.
         var lessLikely = Array(ranked.dropFirst(HVACDetectionConstants.maximumLikelyCandidates)) + rows.filter(isLessLikely)
-        numbering.assign((likely + lessLikely).map(\.id))
+        // Task 58: the same two lines, as the user saw them during the scan, in the order dismissed.
+        var dismissed = dismissedDuringScan.filter(isFinite).map { row($0, rejection: nil) }
+        numbering.assign((likely + lessLikely + dismissed).map(\.id))
         for index in likely.indices { likely[index].number = numbering.number(for: likely[index].id) ?? 0 }
         for index in lessLikely.indices { lessLikely[index].number = numbering.number(for: lessLikely[index].id) ?? 0 }
-        return HVACCandidateList(likely: likely, lessLikely: lessLikely, setAside: selection.setAside)
+        for index in dismissed.indices { dismissed[index].number = numbering.number(for: dismissed[index].id) ?? 0 }
+        return HVACCandidateList(likely: likely, lessLikely: lessLikely, setAside: selection.setAside, dismissed: dismissed)
     }
 
     /// Vents are mostly on ceilings and high on walls (spec §30). Within a rank the score decides.
@@ -245,6 +263,8 @@ public enum HVACCandidateText {
     // Spec §36.
     public static let addMissedFeature = "Add Missed HVAC Feature"
     public static let lessLikelySection = "Less likely"
+    /// Task 58: the folded group of what the X dismissed during the scan.
+    public static let dismissedSection = "Dismissed during the scan"
     /// Only points to Annotate in AR while that is offered, which is while the session holds the room.
     public static func manualPlacementNote(sessionHoldsRoom: Bool) -> String {
         sessionHoldsRoom ? "Use Annotate in AR to place a vent by hand." : "To place a vent by hand, use Review in 3D."
@@ -304,5 +324,15 @@ public enum HVACCandidateText {
         case .medium: return confidenceWords[1]
         case .low: return confidenceWords[2]
         }
+    }
+}
+
+/// Task 58, "Bring Back" of a candidate dismissed during the scan: it leaves the dismissed ones and
+/// is offered again, once.
+public enum HVACDismissedCandidates {
+    public static func bringBack(_ candidateID: UUID, from dismissed: inout [HVACCandidate], into candidates: inout [HVACCandidate]) {
+        guard let index = dismissed.firstIndex(where: { $0.id == candidateID }) else { return }
+        let candidate = dismissed.remove(at: index)
+        if !candidates.contains(where: { $0.id == candidateID }) { candidates.append(candidate) }
     }
 }

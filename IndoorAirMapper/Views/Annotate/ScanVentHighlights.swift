@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// The owner's idea during the scan (task 37): the candidates the detection is sure of (task 56)
-/// while RoomPlan captures are drawn over RoomPlan's capture view, from the camera pose of the newest frame. A
+/// and those that are likely (task 58, dashed) while RoomPlan captures are drawn over RoomPlan's capture view, from the camera pose of the newest frame. A
 /// tap marks one; the scan goes on. After the scan the completion screen offers the marked ones.
 ///
 /// Nothing is stored here. A marked candidate becomes a vent only in the confirm sheet after the
@@ -19,6 +19,8 @@ final class ScanVentHighlights {
     @ObservationIgnored private let pipeline: HVACDetectionPipeline
     @ObservationIgnored private let roomID: () -> UUID
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// The candidates and the room of the newest refresh, for the X.
+    @ObservationIgnored private var lastScan: (candidates: [HVACCandidate], context: RoomSpatialContext) = ([], RoomSpatialContext())
     /// The size of the overlay, which covers RoomPlan's capture view exactly.
     @ObservationIgnored var viewportSize: CGSize = .zero
     /// About 15 times a second: the outlines follow the camera without a redraw at every frame.
@@ -29,6 +31,10 @@ final class ScanVentHighlights {
     #if DEBUG
     /// The candidates outlined now, for the `scanOverlay` self test (task 56).
     @ObservationIgnored private(set) var outlinedCandidates: [HVACCandidate] = []
+    /// Task 58: how each of them is drawn, sure (solid) or likely (dashed).
+    @ObservationIgnored private(set) var outlinedStyles: [UUID: VentHighlightStyle] = [:]
+    /// Task 58: how often the X was tapped in this capture, for the same self test.
+    @ObservationIgnored private(set) var dismissCount = 0
     /// The overlay drawn over RoomPlan's view now, read by that self test.
     static weak var running: ScanVentHighlights?
     #endif
@@ -45,6 +51,7 @@ final class ScanVentHighlights {
         guard task == nil else { return }
         markedIDs = []
         #if DEBUG
+        dismissCount = 0
         Self.running = self
         #endif
         task = Task { [weak self] in
@@ -69,6 +76,19 @@ final class ScanVentHighlights {
         highlights = highlights.map { var h = $0; h.isMarked = markedIDs.contains(h.candidateID); return h }
     }
 
+    /// Task 58, the X: the candidate is rejected now and its outline goes away at once. The scan
+    /// goes on.
+    func dismiss(_ id: UUID) {
+        guard let candidate = lastScan.candidates.first(where: { $0.id == id }) else { return }
+        markedIDs.removeAll { $0 == id }
+        highlights.removeAll { $0.candidateID == id }
+        #if DEBUG
+        dismissCount += 1
+        #endif
+        let context = lastScan.context, room = roomID()
+        Task { await pipeline.dismissDuringScan(candidate, roomID: room, context: context, at: Date()) }
+    }
+
     /// The camera of the view on screen from the newest frame. The frame is used only here.
     /// Through `currentFrameWhileRunning` (rule 8a): a camera that stalls gives no outlines, not
     /// outlines frozen on an old pose (review A, M7).
@@ -85,13 +105,16 @@ final class ScanVentHighlights {
             verticalFOVRadians: 2 * atan(1 / yScale),
             viewportSize: SIMD2(Float(viewportSize.width), Float(viewportSize.height))
         )
-        // Task 56: of the candidates task 36 offers, only those the app is sure of.
+        // Task 56: of the candidates task 36 offers, those the app is sure of, and since task 58
+        // the likely ones after them.
         let scan = pipeline.scanCandidates(for: roomID())
-        let next = VentHighlightPlanner.sureHighlights(candidates: scan.candidates, context: scan.context, camera: camera, marked: markedIDs)
+        lastScan = scan
+        let next = VentHighlightPlanner.scanHighlights(candidates: scan.candidates, context: scan.context, camera: camera, marked: markedIDs)
         if next != highlights {
             highlights = next
             #if DEBUG
             outlinedCandidates = scan.candidates.filter { candidate in next.contains { $0.candidateID == candidate.id } }
+            outlinedStyles = Dictionary(next.map { ($0.candidateID, $0.style) }, uniquingKeysWith: { first, _ in first })
             #endif
         }
     }
@@ -100,10 +123,17 @@ final class ScanVentHighlights {
 /// Over RoomPlan's capture view: the outlines only; every touch outside them goes to the view underneath.
 struct ScanVentHighlightLayer: View {
     let highlights: ScanVentHighlights
+    /// Task 58 fix 1: the scan screen's own controls, in global points.
+    var keptClear: [CGRect] = []
 
     var body: some View {
         GeometryReader { geometry in
-            VentHighlightOverlay(highlights: highlights.highlights, style: .scan) { highlights.tap($0) }
+            let origin = geometry.frame(in: .global).origin
+            VentHighlightOverlay(
+                highlights: highlights.highlights, style: .scan, safeArea: geometry.safeAreaInsets,
+                onDismiss: { highlights.dismiss($0) },
+                keptClear: keptClear.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
+            ) { highlights.tap($0) }
                 .onAppear {
                     highlights.viewportSize = geometry.size
                     highlights.start()

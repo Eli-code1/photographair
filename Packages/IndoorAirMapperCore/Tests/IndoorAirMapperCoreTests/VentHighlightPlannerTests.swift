@@ -15,10 +15,10 @@ final class VentHighlightPlannerTests: XCTestCase {
     /// Low in the room at (0, 0.2, 0), looking straight up at the ceiling.
     private let camera = ViewCamera.looking(from: SIMD3(0, 0.2, 0), at: SIMD3(0, 2.7, 0), verticalFOVRadians: 70 * .pi / 180, viewportSize: SIMD2(820, 1180))
 
-    func testAtMostFourNearestTheMiddleFirst() {
-        let candidates = [candidate(0, 0), candidate(0.8, 0), candidate(-0.8, 0.2), candidate(0, 1.0), candidate(0.7, 0.9), candidate(-0.6, -0.8)]
+    func testAtMostSixNearestTheMiddleFirst() {
+        let candidates = [candidate(0, 0), candidate(0.8, 0), candidate(-0.8, 0.2), candidate(0, 1.0), candidate(0.7, 0.9), candidate(-0.6, -0.8), candidate(0.4, -0.4), candidate(-0.3, 0.5)]
         let highlights = VentHighlightPlanner.highlights(candidates: candidates, camera: camera, marked: [])
-        XCTAssertEqual(highlights.count, 4)
+        XCTAssertEqual(highlights.count, 6)
         XCTAssertEqual(highlights.first?.candidateID, candidates[0].id, "the one in the middle comes first")
         let distances = highlights.map { simd_distance($0.center, SIMD2(410, 590)) }
         XCTAssertEqual(distances, distances.sorted())
@@ -59,7 +59,7 @@ final class VentHighlightPlannerTests: XCTestCase {
         XCTAssertEqual(VentHighlightPlanner.completionLine(markedCount: 2), "You marked 2 vents. Tap to set their type.")
         XCTAssertEqual(VentHighlightPlanner.completionLine(markedCount: 1), "You marked 1 vent. Tap to set its type.")
         XCTAssertNil(VentHighlightPlanner.completionLine(markedCount: 0))
-        XCTAssertEqual(VentHighlightPlanner.maximumShown, 4)
+        XCTAssertEqual(VentHighlightPlanner.maximumShown, 6)
     }
 }
 

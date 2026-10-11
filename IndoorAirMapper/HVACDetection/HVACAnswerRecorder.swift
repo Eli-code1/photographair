@@ -26,6 +26,11 @@ struct HVACAnswerRecorder {
         show(await HVACAnswerRecording.record(entry, projectStore: store), outcome: entry.outcome)
     }
 
+    /// Task 58: "Bring Back" of a candidate dismissed during the scan takes its rejection out of the file.
+    func removeRejectionDuringScan(of candidateID: UUID) async {
+        show(await HVACAnswerRecording.removeRejectionDuringScan(of: candidateID, projectStore: store), outcome: .rejectionTakenBack)
+    }
+
     /// For a vent the user placed by hand, in AR (by the transform it saved) or in the 3D review
     /// (by its id). What is decided and built is in the package (`HVACAnswerRecording`).
     func recordAddedByHand(_ vent: HVACAnswerRecording.VentReference, projectID: UUID, roomID: UUID) async {

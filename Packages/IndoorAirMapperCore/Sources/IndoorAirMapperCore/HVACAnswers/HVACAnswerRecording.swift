@@ -37,6 +37,18 @@ public enum HVACAnswerRecording {
         return await record(entry, store: logStore)
     }
 
+    /// Task 58, "Bring Back" of a candidate dismissed during the scan: its rejection leaves the file.
+    public static func removeRejectionDuringScan(of candidateID: UUID, projectStore: any ProjectStoring) async -> Outcome {
+        guard let logStore = HVACAnswerLogStorage.logStore(for: projectStore) else { return .noAnswerStore }
+        do {
+            _ = try await logStore.removeHVACAnswerRejectedDuringScan(candidateID: candidateID)
+            return .recorded
+        } catch {
+            AppLog.hvac.error("An answer about a vent could not be taken back: \(String(describing: error), privacy: .public)")
+            return .failed
+        }
+    }
+
     /// What was learned so far, nil without an answer store or when the file cannot be read.
     public static func model(store: any ProjectStoring) async -> HVACAnswerModel? {
         guard let logStore = HVACAnswerLogStorage.logStore(for: store) else { return nil }

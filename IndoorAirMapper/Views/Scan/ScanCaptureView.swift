@@ -41,27 +41,34 @@ struct ScanCaptureView: View {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                 let keepScanning = isProcessing ? nil : finishHint(timeline.date)
                 VStack(spacing: 12) {
+                    // Task 58 fix 1: no vent badge is drawn over the bars and lines of this screen.
                     topBar(isFinishEnabled: !isProcessing && isFinishAllowed(timeline.date))
+                        .keptClearOfVentBadges()
                     // A problem of the capture is told while it can still be fixed, not on the
                     // completion screen.
                     if !isProcessing, let warning = warning(timeline.date) {
                         banner(warning, isUrgent: warningIsUrgent(timeline.date))
                             .accessibilityIdentifier("scan.captureWarning")
+                            .keptClearOfVentBadges()
                     } else if let trackingMessage {
                         banner(trackingMessage)
                             .accessibilityIdentifier("scan.trackingMessage")
+                            .keptClearOfVentBadges()
                     }
                     Spacer()
-                    if isProcessing {
-                        processingIndicator
-                    } else {
-                        if let keepScanning {
-                            banner(keepScanning)
-                                .accessibilityIdentifier("scan.keepScanningHint")
+                    VStack(spacing: 12) {
+                        if isProcessing {
+                            processingIndicator
+                        } else {
+                            if let keepScanning {
+                                banner(keepScanning)
+                                    .accessibilityIdentifier("scan.keepScanningHint")
+                            }
+                            banner(Self.hint)
+                                .accessibilityIdentifier("scan.hint")
                         }
-                        banner(Self.hint)
-                            .accessibilityIdentifier("scan.hint")
                     }
+                    .keptClearOfVentBadges()
                 }
                 .padding()
             }

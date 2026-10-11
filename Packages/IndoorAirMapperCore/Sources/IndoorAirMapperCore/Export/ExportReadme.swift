@@ -79,7 +79,9 @@ enum ExportReadme {
                                   round or rectangle, the app saw it as, the labels Apple's image
                                   recognition gave its picture, and ventLook, how much the
                                   picture looked like an air vent to Apple's MobileCLIP model,
-                                  from 0 to 1). For a vent added
+                                  from 0 to 1). answeredDuringScan is true for a candidate
+                                  the user dismissed with the X on its outline during the scan.
+                                  For a vent added
                                   by hand it says why the app had not offered it, or that the app
                                   never saw it. The app learns from these answers on the iPad only.
                                   countsFrom is the date from which it does ("Forget what was

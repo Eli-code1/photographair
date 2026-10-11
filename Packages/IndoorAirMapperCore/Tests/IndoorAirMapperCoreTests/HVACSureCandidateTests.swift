@@ -59,18 +59,20 @@ final class HVACSureCandidateTests: XCTestCase {
     func testThePlannerOutlinesOnlySureCandidates() {
         let sure = vent(0, sightings: 36, look: 1.0)
         let unsure = vent(0.8, sightings: 36, look: 0.1)
-        let highlights = VentHighlightPlanner.sureHighlights(candidates: [sure, unsure], context: room, camera: camera, marked: [])
-        XCTAssertEqual(highlights.map(\.candidateID), [sure.id])
+        let highlights = VentHighlightPlanner.scanHighlights(candidates: [sure, unsure], context: room, camera: camera, marked: [])
+        // Task 58: the unsure one may still be outlined as likely, dashed, after the sure one.
+        XCTAssertEqual(highlights.first?.candidateID, sure.id)
+        XCTAssertEqual(highlights.filter { $0.style == .sure }.map(\.candidateID), [sure.id])
     }
 
-    func testAtMostFourSureOnes() {
-        let candidates = [0, 0.7, -0.7, 0.35, -0.35, 1.0].map { vent(Float($0), sightings: 36, look: 1.0) }
-        XCTAssertEqual(VentHighlightPlanner.sureHighlights(candidates: candidates, context: room, camera: camera, marked: []).count, 4)
+    func testAtMostSixSureOnes() {
+        let candidates = [0, 0.7, -0.7, 0.35, -0.35, 1.0, -1.0].map { vent(Float($0), sightings: 36, look: 1.0) }
+        XCTAssertEqual(VentHighlightPlanner.scanHighlights(candidates: candidates, context: room, camera: camera, marked: []).count, 6)
     }
 
     func testAMarkedCandidateStaysDrawnSoItsMarkCanBeTakenBack() {
         let marked = vent(0.8, sightings: 36, look: 0.1)
-        let highlights = VentHighlightPlanner.sureHighlights(candidates: [marked], context: room, camera: camera, marked: [marked.id])
+        let highlights = VentHighlightPlanner.scanHighlights(candidates: [marked], context: room, camera: camera, marked: [marked.id])
         XCTAssertEqual(highlights.map(\.candidateID), [marked.id])
         XCTAssertEqual(highlights.first?.isMarked, true)
     }

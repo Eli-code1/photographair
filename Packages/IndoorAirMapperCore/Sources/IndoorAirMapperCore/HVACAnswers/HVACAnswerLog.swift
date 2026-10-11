@@ -58,6 +58,9 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
     /// Task 57: the shape the detection saw, rectangle or round. Nil in older entries and for a
     /// vent the detection never saw.
     public var shape: HVACCandidateShape?
+    /// Task 58: true for a candidate the user dismissed with the X on its outline during the scan.
+    /// False when absent, so older files read as before.
+    public var answeredDuringScan: Bool = false
 
     public init(
         surfaceContext: HVACSurfaceContext,
@@ -77,6 +80,31 @@ public struct HVACAnswerFacts: Codable, Equatable, Sendable {
         self.observationCount = observationCount
         self.positionSpreadMeters = positionSpreadMeters
         self.planeFitErrorMeters = planeFitErrorMeters
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case surfaceContext, heightAboveFloorMeters, widthMeters, heightMeters, grilleScore, observationCount
+        case positionSpreadMeters, planeFitErrorMeters, colorfulness, hasFrame, visionLabels, featurePrint, ventLook, shape
+        case answeredDuringScan
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        surfaceContext = try container.decode(HVACSurfaceContext.self, forKey: .surfaceContext)
+        heightAboveFloorMeters = try container.decodeIfPresent(Double.self, forKey: .heightAboveFloorMeters)
+        widthMeters = try container.decodeIfPresent(Double.self, forKey: .widthMeters)
+        heightMeters = try container.decodeIfPresent(Double.self, forKey: .heightMeters)
+        grilleScore = try container.decodeIfPresent(Double.self, forKey: .grilleScore)
+        observationCount = try container.decodeIfPresent(Int.self, forKey: .observationCount)
+        positionSpreadMeters = try container.decodeIfPresent(Double.self, forKey: .positionSpreadMeters)
+        planeFitErrorMeters = try container.decodeIfPresent(Double.self, forKey: .planeFitErrorMeters)
+        colorfulness = try container.decodeIfPresent(Double.self, forKey: .colorfulness)
+        hasFrame = try container.decodeIfPresent(Bool.self, forKey: .hasFrame)
+        visionLabels = try container.decodeIfPresent([HVACVisionLabel].self, forKey: .visionLabels)
+        featurePrint = try container.decodeIfPresent(HVACFeaturePrint.self, forKey: .featurePrint)
+        ventLook = try container.decodeIfPresent(Double.self, forKey: .ventLook)
+        shape = try container.decodeIfPresent(HVACCandidateShape.self, forKey: .shape)
+        answeredDuringScan = try container.decodeIfPresent(Bool.self, forKey: .answeredDuringScan) ?? false
     }
 
     /// Nil when neither side is known.
@@ -133,17 +161,22 @@ public struct HVACAnswerEntry: Codable, Identifiable, Equatable, Sendable {
 /// from before that date stay in the file but are not learned from.
 public struct HVACAnswerLog: Codable, Equatable, Sendable, SchemaVersionedDocument {
     public static let fileName = "hvac-answers.json"
-    /// Task 52: version 2 adds the look of a picture to the facts. Version 1 files are read as they
-    /// are.
-    public static let currentSchemaVersion = 2
+    /// Task 52: version 2 adds the look of a picture to the facts. Task 58: version 3 adds
+    /// `answeredDuringScan`. Older files are read as they are.
+    public static let currentSchemaVersion = 3
+    static let ventLookSchemaVersion = 2
+    static let answeredDuringScanSchemaVersion = 3
 
     public var schemaVersion: Int
-    /// An answer with the look of its picture raises an older file to the current version, since it
-    /// now holds the new fact.
+    /// An answer with a new fact raises an older file to the version of that fact, since it now
+    /// holds it (the rule of tasks 41 and 52).
     public var entries: [HVACAnswerEntry] {
         didSet {
             if entries.contains(where: { $0.facts.ventLook != nil }) {
-                schemaVersion = max(schemaVersion, Self.currentSchemaVersion)
+                schemaVersion = max(schemaVersion, Self.ventLookSchemaVersion)
+            }
+            if entries.contains(where: { $0.facts.answeredDuringScan }) {
+                schemaVersion = max(schemaVersion, Self.answeredDuringScanSchemaVersion)
             }
         }
     }
@@ -192,6 +225,17 @@ public struct HVACAnswerLog: Codable, Equatable, Sendable, SchemaVersionedDocume
         countedEntries.filter { $0.outcome == .rejectionTakenBack }.count
     }
 
+    /// Task 58, "Bring Back" of a candidate dismissed with the X during the scan: the newest
+    /// rejection of it that was answered during the scan is removed. The one exception to "only
+    /// ever adds": the X is a quick answer, and taking it back leaves no answer at all. Returns
+    /// false when there was none.
+    @discardableResult
+    public mutating func removeRejectionAnsweredDuringScan(of candidateID: UUID) -> Bool {
+        guard let index = entries.lastIndex(where: { $0.outcome == .rejected && $0.facts.answeredDuringScan && $0.candidateID == candidateID }) else { return false }
+        entries.remove(at: index)
+        return true
+    }
+
     public func entries(ofProject projectID: UUID) -> [HVACAnswerEntry] {
         entries.filter { $0.projectID == projectID }
     }
@@ -209,6 +253,9 @@ public protocol HVACAnswerLogStoring: Sendable {
     /// Task 33b: adds the answers taken over from before and sets the marker, in one write.
     /// Returns false, and adds nothing, when the marker is already set.
     func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool
+    /// Task 58: removes the rejection of `candidateID` answered during the scan (see
+    /// `HVACAnswerLog.removeRejectionAnsweredDuringScan`). False, and nothing written, when there is none.
+    func removeHVACAnswerRejectedDuringScan(candidateID: UUID) async throws -> Bool
 }
 
 public enum HVACAnswerLogStorage {
@@ -239,6 +286,13 @@ extension ProjectStore: HVACAnswerLogStoring {
         var log = try await loadHVACAnswerLog()
         log.countsFrom = date
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
+    }
+
+    public func removeHVACAnswerRejectedDuringScan(candidateID: UUID) async throws -> Bool {
+        var log = try await loadHVACAnswerLog()
+        guard log.removeRejectionAnsweredDuringScan(of: candidateID) else { return false }
+        try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
+        return true
     }
 
     public func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool {

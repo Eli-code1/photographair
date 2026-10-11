@@ -102,6 +102,10 @@ final class AppMessagesTests: XCTestCase {
         .annotateRoomNotFoundYet: .shouldKnow,
         .annotateRoomNotFound: .shouldKnow,
         .roomComeBack: .information,
+        // Task 58: what VoiceOver says of an outline during the scan. Nothing is written on screen.
+        .captureVentOutline: .information,
+        // Task 58: the folded group of the list after the scan.
+        .ventsDismissedDuringScan: .information,
     ]
 
     func testEveryMessageHasItsKind() {
@@ -159,6 +163,8 @@ final class AppMessagesTests: XCTestCase {
         XCTAssertEqual(AppMessage.ventWhy.texts, [HVACCandidateWhy.title] + HVACCandidateWhy.allReasons)
         XCTAssertEqual(AppMessage.ventConfidence.texts, ["Likely", "Possible", "Unlikely"])
         XCTAssertEqual(AppMessage.ventSuggestionShortReason.texts.count, 1)
+        XCTAssertEqual(AppMessage.captureVentOutline.texts, ["Possible vent", "Marked as a vent", "Not a vent"])
+        XCTAssertEqual(AppMessage.captureVentOutline.place, .captureScreen)
     }
 
     // MARK: - The capture screen

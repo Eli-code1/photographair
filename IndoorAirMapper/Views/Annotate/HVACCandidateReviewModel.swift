@@ -33,6 +33,8 @@ final class HVACCandidateReviewModel {
     private(set) var revision = 0
     /// Task 30: doors and windows drawn in their current state.
     private(set) var openings = RoomOpenings.empty
+    /// Task 58: what the X dismissed during the scan, listed in a folded group with "Bring Back".
+    private(set) var dismissedCandidates: [HVACCandidate] = []
 
     // MARK: - Task 19 additions (vent type suggestion)
     /// What the confirm sheet shows for one candidate. Kept here, outside the sheet's content, so
@@ -106,6 +108,7 @@ final class HVACCandidateReviewModel {
             roomScanCompletedAt = (try? await store.loadRoom(projectID: projectID, roomID: roomID))?.scanCompletedAt
             // Task 40: the facts of each candidate's picture count in its score.
             let sources = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)
+            dismissedCandidates = await pipeline.dismissedCandidates(projectID: projectID, roomID: roomID)
             list = buildList(HVACCandidate.addingThumbnailFacts(to: candidates, from: sources.values.map(\.info)))
             revision += 1
             await loadPictures()
@@ -251,10 +254,28 @@ final class HVACCandidateReviewModel {
         return true
     }
 
+    /// Task 58, "Bring Back" in the group "Dismissed during the scan": the candidate is offered
+    /// again, its spot is no longer suppressed, and the rejection given with the X leaves the
+    /// answers file. Nothing was written to annotations.json for it, so nothing is restored there.
+    @discardableResult
+    func bringBackDismissed(_ row: HVACCandidateRow) async -> Bool {
+        guard savingCandidateID == nil, dismissedCandidates.contains(where: { $0.id == row.id }) else { return false }
+        savingCandidateID = row.id
+        defer { savingCandidateID = nil }
+        await pipeline.bringBackDismissed(row.candidate, projectID: projectID, roomID: roomID)
+        await answers.removeRejectionDuringScan(of: row.id)
+        var candidates = rows.map(\.candidate)
+        HVACDismissedCandidates.bringBack(row.id, from: &dismissedCandidates, into: &candidates)
+        list = buildList(candidates)
+        revision += 1
+        await loadPictures()
+        return true
+    }
+
     private func buildList(_ candidates: [HVACCandidate]) -> HVACCandidateList {
         HVACCandidateListBuilder.build(
             candidates: candidates, context: spatialContext, annotations: annotations, geometry: geometry, numbering: &numbering,
-            roomScanCompletedAt: roomScanCompletedAt, scorer: scorer
+            roomScanCompletedAt: roomScanCompletedAt, scorer: scorer, dismissedDuringScan: dismissedCandidates
         )
     }
 

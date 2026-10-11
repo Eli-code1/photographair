@@ -16,6 +16,9 @@ enum HVACCandidateSeeder {
     static let forceConfirmFailureArgument = "-forceHVACConfirmFailure"
     /// Task 36: the candidate seen but not shown in the middle of the test room's ceiling.
     static let seenFanID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000060") ?? UUID()
+    /// Task 58: with this argument too, one ceiling vent the user dismissed with the X during the scan.
+    static let dismissedArgument = "-seedDismissedCandidate"
+    static let dismissedID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000061") ?? UUID()
 
     /// The in-memory store used by UI tests cannot hand a file back (it has no file URLs), so the
     /// seeded alignment document is also kept here for the review screen. Debug builds only.
@@ -99,6 +102,13 @@ enum HVACCandidateSeeder {
                     pixelWidth: image.width, pixelHeight: image.height, visionConfidence: 0.9
                 ))
             }
+            if arguments.contains(dismissedArgument) {
+                document.dismissedDuringScan = [HVACCandidate(
+                    id: dismissedID, center: CodableVector3(x: -0.5, y: 3, z: -1.5), normal: CodableVector3(x: 0, y: -1, z: 0),
+                    widthMeters: 0.61, heightMeters: 0.61, observationCount: 6, positionSpreadMeters: 0.01, meanPlaneFitErrorMeters: 0.005,
+                    meanGrilleScore: 0.8, firstSeen: 0, lastSeen: 2, status: .stable
+                )]
+            }
             try await store.saveArtifact(JSONCoding.encoder().encode(document), kind: .hvacCandidates, projectID: project.id, roomID: room.id)
             let isSuspect = arguments.contains(suspectAlignmentArgument)
             let alignment = ScanAlignmentDocument(
@@ -113,7 +123,8 @@ enum HVACCandidateSeeder {
                 tracker: HVACCandidateTracker(),
                 carried: document.candidates,
                 carriedThumbnails: document.thumbnails,
-                carriedUnshown: document.unshownCandidates
+                carriedUnshown: document.unshownCandidates,
+                dismissed: document.dismissedDuringScan
             )
         } catch {
             AppLog.hvac.error("Demo HVAC candidates could not be seeded: \(String(describing: error), privacy: .public)")

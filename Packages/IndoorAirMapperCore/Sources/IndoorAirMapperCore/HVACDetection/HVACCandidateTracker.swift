@@ -34,6 +34,16 @@ public struct HVACCandidateTracker: Sendable {
         suppressedCenters.append(center)
     }
 
+    /// Task 58, "Bring Back" of a candidate dismissed during the scan: the spots suppressed within
+    /// `liftToleranceMeters` of `center` are let go, so the place can be seen again. Spots further
+    /// away (other rejections, saved vents) stay. Returns how many were let go.
+    @discardableResult
+    public mutating func liftSuppression(around center: SIMD3<Float>) -> Int {
+        let before = suppressedCenters.count
+        suppressedCenters.removeAll { simd_distance($0, center) <= HVACDetectionConstants.liftToleranceMeters }
+        return before - suppressedCenters.count
+    }
+
     public mutating func ingest(_ observation: HVACWorldObservation) {
         // Degenerate geometry should never crash the tracker (Review Focus 3); an observation
         // that is not finite cannot usefully be clustered or averaged, so it is dropped.

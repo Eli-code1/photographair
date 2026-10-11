@@ -5,13 +5,21 @@ import SwiftUI
 /// touches; everything else goes to the view underneath. A tap marks one: solid, with a label.
 struct VentHighlightOverlay: View {
     /// Task 56: over RoomPlan's view during the scan only a thin teal outline, no label, no text,
-    /// so RoomPlan's own coaching stays the only thing to read there.
+    /// so RoomPlan's own coaching stays the only thing to read there. Task 58: a likely one is
+    /// dashed, its opacity from the planner.
     enum Style {
         case annotation, scan
     }
 
     let highlights: [VentHighlight]
     var style: Style = .annotation
+    /// Task 58: the insets of the view's safe area. The badges stay inside it.
+    var safeArea = EdgeInsets()
+    /// Task 58, during the scan: the X on an outline. Without it no badge is drawn.
+    var onDismiss: ((UUID) -> Void)?
+    /// Task 58 fix 1: the frames of the screen's own controls, in this overlay's points. A badge
+    /// never meets one: it moves to another corner, or is not drawn. Empty on the annotation screen.
+    var keptClear: [CGRect] = []
     let onTap: (UUID) -> Void
 
     var body: some View {
@@ -26,9 +34,12 @@ struct VentHighlightOverlay: View {
                     .contentShape(shape)
                     .onTapGesture { onTap(highlight.candidateID) }
                     .accessibilityElement()
-                    .accessibilityLabel(highlight.isMarked ? VentHighlightPlanner.markedLabel : "Possible vent")
+                    .accessibilityLabel(highlight.isMarked ? VentHighlightPlanner.markedLabel : VentHighlightPlanner.possibleLabel)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("ventHighlight.\(highlight.candidateID.uuidString)")
+                if style == .scan, let onDismiss {
+                    badge(for: highlight, onDismiss: onDismiss)
+                }
                 if highlight.isMarked, style == .annotation {
                     Text(VentHighlightPlanner.markedLabel)
                         .font(.caption.weight(.semibold))
@@ -45,6 +56,43 @@ struct VentHighlightOverlay: View {
         .ignoresSafeArea()
     }
 
+    /// Task 58: one round button on the outline's top right corner. The X rejects the candidate;
+    /// on a marked outline the check takes the mark back. No word on the screen.
+    private func badge(for highlight: VentHighlight, onDismiss: @escaping (UUID) -> Void) -> some View {
+        GeometryReader { geometry in
+            let safe = VentHighlightBadgeLayout.SafeArea(
+                minimum: SIMD2(Float(safeArea.leading), Float(safeArea.top)),
+                maximum: SIMD2(Float(geometry.size.width - safeArea.trailing), Float(geometry.size.height - safeArea.bottom))
+            )
+            let clear = keptClear.map {
+                VentHighlightBadgeLayout.ScreenRect(minimum: SIMD2(Float($0.minX), Float($0.minY)), maximum: SIMD2(Float($0.maxX), Float($0.maxY)))
+            }
+            if let center = VentHighlightBadgeLayout.center(of: highlight, in: safe, keptClear: clear) {
+            let badge = highlight.badge
+            Button {
+                switch badge {
+                case .dismiss: onDismiss(highlight.candidateID)
+                case .check: onTap(highlight.candidateID)
+                }
+            } label: {
+                Image(systemName: badge.symbolName)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(badge == .check ? Color.white : Color.teal)
+                    .frame(width: CGFloat(VentHighlightBadgeLayout.drawnDiameter), height: CGFloat(VentHighlightBadgeLayout.drawnDiameter))
+                    .background(Circle().fill(badge == .check ? Color.teal : Color.black.opacity(0.55)))
+                    .overlay(Circle().stroke(Color.teal, lineWidth: 1.5))
+                    .frame(width: CGFloat(VentHighlightBadgeLayout.hitDiameter), height: CGFloat(VentHighlightBadgeLayout.hitDiameter))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .opacity(highlight.isMarked ? 1 : max(highlight.opacity, 0.75))
+            .position(x: CGFloat(center.x), y: CGFloat(center.y))
+            .accessibilityLabel(badge.accessibilityLabel)
+            .accessibilityIdentifier("ventBadge.\(badge.rawValue).\(highlight.candidateID.uuidString)")
+            }
+        }
+    }
+
     @ViewBuilder
     private func outline(_ shape: QuadShape, _ highlight: VentHighlight) -> some View {
         switch style {
@@ -55,9 +103,13 @@ struct VentHighlightOverlay: View {
                 .shadow(color: .black.opacity(0.6), radius: 2)
         case .scan:
             // A marked one is filled lightly, so the tap is seen without a word on the screen.
+            // Task 58: a likely one is dashed, and clearer the more often it was seen. A marked
+            // one is drawn solid whatever it was.
+            let dash: [CGFloat] = highlight.style == .likely && !highlight.isMarked ? [6, 5] : []
             shape
                 .fill(Color.teal.opacity(highlight.isMarked ? 0.3 : 0))
-                .overlay(shape.stroke(Color.teal, lineWidth: highlight.isMarked ? 3 : 1.5))
+                .overlay(shape.stroke(Color.teal, style: StrokeStyle(lineWidth: highlight.isMarked ? 3 : 1.5, dash: dash)))
+                .opacity(highlight.isMarked ? 1 : highlight.opacity)
         }
     }
 }
@@ -72,5 +124,21 @@ private struct QuadShape: Shape {
         for corner in corners.dropFirst() { path.addLine(to: corner) }
         path.closeSubpath()
         return path
+    }
+}
+
+/// Task 58 fix 1: the frames, in global points, of what a vent badge must never cover on the
+/// scan screen (its bars of buttons and lines). Each view that is kept clear reports its own.
+struct VentBadgeKeptClearKey: PreferenceKey {
+    static let defaultValue: [CGRect] = []
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value.append(contentsOf: nextValue()) }
+}
+
+extension View {
+    /// Reports this view's frame so no vent badge is drawn over it.
+    func keptClearOfVentBadges() -> some View {
+        background(GeometryReader { geometry in
+            Color.clear.preference(key: VentBadgeKeptClearKey.self, value: [geometry.frame(in: .global)])
+        })
     }
 }

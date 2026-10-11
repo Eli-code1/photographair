@@ -18,23 +18,29 @@ public struct HVACCandidatesDocument: Codable, Equatable, Sendable, SchemaVersio
     /// sightings), with the status `seenNotShown`, so a vent added by hand in a later launch can
     /// still be matched to them. Never listed on the review screen. Files written before have none.
     public var unshownCandidates: [HVACCandidate]
+    /// Task 58: candidates the user dismissed with the X on their outline during the scan. Not
+    /// offered; listed under "Dismissed during the scan", from where "Bring Back" offers them
+    /// again. Files written before have none.
+    public var dismissedDuringScan: [HVACCandidate]
 
     public init(
         schemaVersion: Int = HVACCandidatesDocument.currentSchemaVersion,
         roomID: UUID,
         candidates: [HVACCandidate],
         thumbnails: [HVACCandidateThumbnailInfo] = [],
-        unshownCandidates: [HVACCandidate] = []
+        unshownCandidates: [HVACCandidate] = [],
+        dismissedDuringScan: [HVACCandidate] = []
     ) {
         self.schemaVersion = schemaVersion
         self.roomID = roomID
         self.candidates = candidates
         self.thumbnails = thumbnails
         self.unshownCandidates = unshownCandidates
+        self.dismissedDuringScan = dismissedDuringScan
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, roomID, candidates, thumbnails, unshownCandidates
+        case schemaVersion, roomID, candidates, thumbnails, unshownCandidates, dismissedDuringScan
     }
 
     public init(from decoder: Decoder) throws {
@@ -44,6 +50,7 @@ public struct HVACCandidatesDocument: Codable, Equatable, Sendable, SchemaVersio
         candidates = try container.decode([HVACCandidate].self, forKey: .candidates)
         thumbnails = try container.decodeIfPresent([HVACCandidateThumbnailInfo].self, forKey: .thumbnails) ?? []
         unshownCandidates = try container.decodeIfPresent([HVACCandidate].self, forKey: .unshownCandidates) ?? []
+        dismissedDuringScan = try container.decodeIfPresent([HVACCandidate].self, forKey: .dismissedDuringScan) ?? []
     }
 
     public func thumbnail(for candidateID: UUID) -> HVACCandidateThumbnailInfo? {
