@@ -39,6 +39,13 @@ public enum HVACDetectionConstants {
     public static let floorNormalUntrustedHeightMeters: Float = 0.15
     /// A candidate this near to the box of a piece of furniture, or inside it, is on the furniture.
     public static let furnitureMarginMeters: Float = 0.05
+    /// Task 67 (review C): a candidate on a wall, its normal within
+    /// `behindFurnitureMaximumDegreesFromLevel` of level, whose center is within
+    /// `behindFurnitureWallDistanceMeters` of a wall is not on the furniture even inside its box:
+    /// the owner's low wall return behind his futon was set aside because RoomPlan's sofa box
+    /// reaches the wall. The controller's numbers (2026-10-11), not a measurement.
+    public static let behindFurnitureWallDistanceMeters: Float = 0.15
+    public static let behindFurnitureMaximumDegreesFromLevel: Float = 20
     /// Room model objects that are not furniture: a vent can be in the wall beside them.
     public static let categoriesThatAreNotFurniture: Set<String> = ["stairs"]
     /// Smaller is out (an outlet, a knob). A floor register can be 0.05 m short, so only the longer side counts.
