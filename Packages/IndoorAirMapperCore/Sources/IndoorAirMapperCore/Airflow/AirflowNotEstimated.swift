@@ -31,6 +31,14 @@ enum AirflowNotEstimated {
         var marks: [CodableVector3]
         /// Floor points where it is a step less sure: furniture is on every line from a supply's air.
         var lessSure: [CodableVector3]
+        /// How many places of the grid were looked at: inside the walls and outside furniture.
+        var considered = 0
+
+        /// Task 68: fewer than `minimumEstimatedShare` of the places can be estimated. The picture then says so
+        /// in one line, and draws no marks.
+        var isMostlyNotEstimated: Bool {
+            considered > 0 && Float(considered - marks.count) < AirflowConstants.minimumEstimatedShare * Float(considered)
+        }
     }
 
     /// Nil without usable geometry. Uses the same grid as the direction arrows, sampled at the middle of the
@@ -46,6 +54,7 @@ enum AirflowNotEstimated {
             for z in AirflowDirectionGrid.positions(from: minimum.z, to: maximum.z) {
                 let sample = SIMD3<Float>(x, height, z)
                 guard space.isUsable(sample), space.isInsideWalls(sample) else { continue }
+                places.considered += 1
                 let floorPoint = CodableVector3(x: x, y: minimum.y + AirflowConstants.notEstimatedMarkHeightMeters, z: z)
                 let confidence = field.direction(at: sample) == nil ? .notEstimated : confidence(at: sample, sources: sources, space: space)
                 switch confidence {
@@ -63,13 +72,15 @@ enum AirflowNotEstimated {
     /// a supply nothing hides anything, and only the field's cancelling can leave a place unestimated.
     static func confidence(at sample: SIMD3<Float>, sources: [SupplyAir], space: AirflowSpace) -> AirflowPointConfidence {
         guard !sources.isEmpty else { return .estimated }
-        // A grille inside a piece of furniture's box leaves it, so that box is not in its way. A fan line that
-        // ends on furniture stops just in front of it, and the furniture is in the way of what lies behind.
+        // A grille sits on a surface and may be inside a piece of furniture's box, which its air leaves; neither
+        // is in its way. A fan line that ends at a wall or on furniture stops just in front of it, and that wall
+        // or furniture is in the way of what lies behind.
         let all = sources.flatMap { supply in
-            [(supply.grille, AirflowConstants.ventInsideObjectToleranceMeters)] + supply.alongFan.map { ($0, Float(0)) }
+            [(supply.grille, AirflowConstants.mountingSurfaceToleranceMeters, AirflowConstants.ventInsideObjectToleranceMeters)]
+                + supply.alongFan.map { ($0, Float(0), Float(0)) }
         }
         var isSeen = false
-        for (source, tolerance) in all where !space.isBehindAWall(sample, from: source) {
+        for (source, skipped, tolerance) in all where !space.isBehindAWall(sample, from: source, ignoringFirstMeters: skipped) {
             if !space.isHiddenByClosedBody(sample, from: source, sourceTolerance: tolerance) { return .estimated }
             isSeen = true
         }

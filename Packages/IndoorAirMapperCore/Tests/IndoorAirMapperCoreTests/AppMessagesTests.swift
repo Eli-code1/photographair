@@ -67,6 +67,7 @@ final class AppMessagesTests: XCTestCase {
         // Task 45: a tap that does not land is a plain line; the user taps again.
         .reviewOutsideTheWalls: .information,
         .reviewChairsDrawnFaint: .information,
+        .reviewAirNotEstimated: .shouldKnow,
         // The vent candidates
         .ventsRoomModelMayNotLineUp: .shouldKnow,
         .ventMayNotBeAVent: .shouldKnow,

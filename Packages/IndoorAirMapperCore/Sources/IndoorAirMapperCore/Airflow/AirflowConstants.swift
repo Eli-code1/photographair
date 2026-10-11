@@ -90,6 +90,9 @@ public enum AirflowConstants {
     /// Task 68: a place is hidden from a supply only when walls stand between it and every place the supply's
     /// air is: its grille and a point every this many steps (half a meter) along each fan line, and the line's end.
     static let airPlaceEveryPoints = 5
+    /// Task 68: when fewer than this share of the grid's places can be estimated (a step less sure counts), the
+    /// picture says one line that air in the room could not be estimated, instead of a field of marks.
+    public static let minimumEstimatedShare: Float = 1.0 / 3
 
     // MARK: A floor register at the foot of a wall (task 68)
 

@@ -81,6 +81,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 59: the scan pictures saved for the owner's dataset.
     case roomDatasetPictures
 
+    // Task 68: a room whose air could mostly not be estimated.
+    case reviewAirNotEstimated
+
     public var kind: MessageKind {
         switch self {
         // Nothing can go on without the user.
@@ -125,6 +128,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 59.
         case .roomDatasetPictures:
             return .information
+        // Task 68.
+        case .reviewAirNotEstimated:
+            return .shouldKnow
         }
     }
 
@@ -173,6 +179,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 59.
         case .roomDatasetPictures:
             return .roomScreen
+        // Task 68.
+        case .reviewAirNotEstimated:
+            return .review
         }
     }
 
@@ -296,6 +305,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         // Task 59.
         case .roomDatasetPictures: return [DatasetFrames.savedLine(count: 12)]
+        case .reviewAirNotEstimated: return [ReviewAirflowText.roomNotEstimatedLine]
         }
     }
 

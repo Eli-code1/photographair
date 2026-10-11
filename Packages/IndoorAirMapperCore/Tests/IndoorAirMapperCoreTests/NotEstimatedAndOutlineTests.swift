@@ -94,7 +94,9 @@ final class NotEstimatedAndOutlineTests: XCTestCase {
     // MARK: Not estimated here
 
     func testNoVentsMeansNothingIsEstimatedAnywhereInside() throws {
-        let marks = try XCTUnwrap(try moreEstimate(try lShapedRoom(), []).notEstimatedMarks)
+        // Task 68: the estimate then says one line instead of these marks (AirflowRoomNotEstimatedTests).
+        let input = AirflowInput(geometry: try lShapedRoom(), hvac: [], includeStreamlines: true)
+        let marks = try XCTUnwrap(AirflowNotEstimated.places(field: estimator.field(for: input), sources: [])).marks
         XCTAssertGreaterThan(marks.count, 10)
         for mark in marks {
             XCTAssertTrue(isInsideL(mark), "\(mark) is outside the room")

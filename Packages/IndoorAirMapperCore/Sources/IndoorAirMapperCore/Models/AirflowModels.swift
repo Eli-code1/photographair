@@ -189,6 +189,10 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     /// supply's air. Air goes around furniture, so these are estimated, one step less sure, and get no mark.
     /// Not drawn. Optional in airflow.json: older files have none.
     public var lessSurePoints: [CodableVector3]?
+    /// Task 68: true when fewer than a third of the grid's places could be estimated. The picture then says one
+    /// line, "Air in this room could not be estimated from the vents placed.", and `notEstimatedMarks` is empty.
+    /// Absent otherwise, and in older files.
+    public var roomNotEstimated: Bool?
     /// Task 50: one ring per return or exhaust. Optional in airflow.json: older files have none.
     public var drawRings: [AirflowDrawRing]?
     /// Task 50: where the picture says once "Room air: mixed", near the middle of the free floor. Optional in
@@ -205,6 +209,7 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         ventNotes: [AirflowVentNote]? = nil,
         notEstimatedMarks: [CodableVector3]? = nil,
         lessSurePoints: [CodableVector3]? = nil,
+        roomNotEstimated: Bool? = nil,
         drawRings: [AirflowDrawRing]? = nil,
         roomAirMixedLabelPosition: CodableVector3? = nil,
         generatedAt: Date
@@ -214,6 +219,7 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         self.ventNotes = ventNotes
         self.notEstimatedMarks = notEstimatedMarks
         self.lessSurePoints = lessSurePoints
+        self.roomNotEstimated = roomNotEstimated
         self.label = label
         self.provenance = provenance
         self.arrows = arrows

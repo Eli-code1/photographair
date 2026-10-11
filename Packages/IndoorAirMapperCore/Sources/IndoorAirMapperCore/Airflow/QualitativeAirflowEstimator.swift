@@ -112,11 +112,15 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         let sources = input.hvac.filter { $0.type == .supply }.map { vent in
             AirflowNotEstimated.SupplyAir(grille: vent.transform.position, alongFan: AirflowNotEstimated.airPlaces(of: fans.traced.filter { $0.sourceHVACID == vent.id }))
         }
-        let places = AirflowNotEstimated.places(field: field(for: input), sources: sources)
+        var places = AirflowNotEstimated.places(field: field(for: input), sources: sources)
+        // Task 68: a room that is mostly not estimated says so in one line instead of a field of marks.
+        let isMostlyNotEstimated = places?.isMostlyNotEstimated == true
+        if isMostlyNotEstimated { places?.marks = [] }
         AppLog.airflow.debug("Estimated air movement: \(arrows.count, privacy: .public) arrows, \(streamlines.count, privacy: .public) streamlines, \(gridArrows?.count ?? 0, privacy: .public) direction arrows")
         let rings = input.hvac.compactMap(AirflowVents.drawRing)
         return AirflowEstimate(
             arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: places?.marks, lessSurePoints: places?.lessSure,
+            roomNotEstimated: isMostlyNotEstimated ? true : nil,
             drawRings: rings.isEmpty ? nil : rings,
             roomAirMixedLabelPosition: input.hvac.isEmpty ? nil : field(for: input).space.flatMap {
                 AirflowRoomAirMixed.labelPosition(in: $0, streamlines: streamlines, rings: rings)

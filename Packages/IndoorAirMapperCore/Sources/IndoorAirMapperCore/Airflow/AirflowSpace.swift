@@ -131,10 +131,11 @@ struct AirflowSpace: Sendable {
 
     /// Task 68: true when the straight line from `source` to `point` runs through a wall, the floor, a closed
     /// door or window, or out of the room. Only these hide a place from a supply's air; furniture does not
-    /// (`isHiddenByClosedBody` makes the estimate there a step less sure instead). Crossings within the mounting
-    /// tolerance of `source` are the surface a vent sits on.
-    func isBehindAWall(_ point: SIMD3<Float>, from source: SIMD3<Float>) -> Bool {
-        withoutObstacles.trace(from: source, to: point, ignoringFirstMeters: AirflowConstants.mountingSurfaceToleranceMeters) != .clear
+    /// (`isHiddenByClosedBody` makes the estimate there a step less sure instead). Crossings within
+    /// `ignoringFirstMeters` of `source` are skipped: for a grille, the surface it sits on. A fan line that ends at
+    /// a wall stops just in front of it, so from there nothing is skipped.
+    func isBehindAWall(_ point: SIMD3<Float>, from source: SIMD3<Float>, ignoringFirstMeters: Float = AirflowConstants.mountingSurfaceToleranceMeters) -> Bool {
+        withoutObstacles.trace(from: source, to: point, ignoringFirstMeters: ignoringFirstMeters) != .clear
     }
 
     /// Inside the room's walls seen from above, which the bounds box alone cannot say for a turned or L shaped room.
