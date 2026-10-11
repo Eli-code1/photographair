@@ -141,6 +141,35 @@ final class HarnessFrameSource: AnnotateFrameSource {
         if state == .unverified { state = .verified }
         return frameMessage
     }
+
+    // Task 53: the simulator has no ARKit that finds a room in a saved map, so the harness
+    // plays the search: the seconds that passed and whether the room was found are set by
+    // its buttons. NOT a measurement.
+    /// Seconds since the session was started from the map, nil while it was not.
+    var findingSeconds: TimeInterval?
+    var roomFound = false
+    private(set) var visitEnded = false
+
+    func startComingBack(projectID: UUID, roomID: UUID) async -> Bool {
+        findingSeconds = 0
+        roomFound = false
+        visitEnded = false
+        // Nothing is known about the frame until the room is found.
+        state = .unverified
+        return true
+    }
+
+    func roomFindingReading(for roomID: UUID) -> RoomFindingReading? {
+        findingSeconds.map { RoomFindingReading(secondsSinceStart: $0, isFound: roomFound) }
+    }
+
+    func endVisitBeforeTheRoomWasFound(roomID: UUID) {
+        visitEnded = true
+    }
+
+    func cameBackFromTheSavedMap(for roomID: UUID) -> Bool {
+        findingSeconds != nil
+    }
 }
 
 private struct AnnotateFormHarnessView: View {
@@ -300,6 +329,10 @@ private struct HarnessFrameControls: View {
                 let bounds = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds }.first ?? CGRect(x: 0, y: 0, width: 820, height: 1180)
                 model.viewCamera = ViewCamera.looking(from: SIMD3(1, -1.5, 0.75), at: SIMD3(1, 3, 0.75), verticalFOVRadians: 100 * .pi / 180, viewportSize: SIMD2(Float(bounds.width), Float(bounds.height)))
             }
+            // Task 53: the search for the room, played by the harness.
+            button("harness.comeBack", "Come Back") { Task { await model.startComingBack() } }
+            button("harness.findingPlus60", "+60 s") { frameSource.findingSeconds = (frameSource.findingSeconds ?? 0) + 60 }
+            button("harness.roomFound", "Found") { frameSource.roomFound = true }
             button("harness.losesFrameDuringConfirm", "Lose In Confirm") {
                 model.debugHooks.duringCandidateConfirm = { [frameSource] in
                     frameSource.state = .unverified
@@ -332,7 +365,8 @@ private struct HarnessFrameControls: View {
             + "pendingNotes=\((model.pendingHVAC?.notes ?? "none").replacingOccurrences(of: " ", with: "_")) "
             + "marked=\(model.markedCandidateIDs.count) highlights=\(model.highlights.count) "
             + "lastHVACSize=\(annotations.hvac.last.flatMap { hvac in hvac.widthMeters.map { String(format: "%.0fx%.0f:%@", $0 * 100, (hvac.heightMeters ?? 0) * 100, hvac.sizeSource?.rawValue ?? "none") } } ?? "none") "
-            + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.items.joined(separator: "|"))"
+            + "photoPose=\(model.pendingPhoto.map { $0.cameraTransform == nil ? "nil" : "stored" } ?? "none") events=\(events.items.joined(separator: "|")) "
+            + "finding=\(model.roomFinding?.phase.rawValue ?? "none") visitEnded=\(frameSource.visitEnded)"
     }
 
     private func button(_ identifier: String, _ title: String, action: @escaping () -> Void) -> some View {
@@ -358,7 +392,7 @@ final class HarnessOverlay {
         let bounds = scene.coordinateSpace.bounds
         let width: CGFloat = 112
         let overlay = UIWindow(windowScene: scene)
-        overlay.frame = CGRect(x: bounds.width - width - 4, y: 270, width: width, height: 330)
+        overlay.frame = CGRect(x: bounds.width - width - 4, y: 270, width: width, height: 420)
         overlay.windowLevel = .alert + 1
         let host = UIHostingController(rootView: root)
         host.view.backgroundColor = .clear

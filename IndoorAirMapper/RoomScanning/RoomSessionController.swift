@@ -1,3 +1,4 @@
+import ARKit
 import Foundation
 import IndoorAirMapperCore
 
@@ -68,6 +69,26 @@ struct RoomSessionController {
             sessionManager.endRoom()
             AppLog.ar.info("AR session of the room ended")
         }
+    }
+
+    /// Task 53: starts the session of `roomID` from the map that was saved with its scan, so
+    /// that ARKit can find the room again. Returns false when the room has no map that can be
+    /// read. A session that holds another room ends first, as when a scan of another room begins.
+    /// Call from the screen that shows the camera: the user has to look around.
+    func beginComeBack(projectID: UUID, roomID: UUID) async -> Bool {
+        guard !holdsSession(of: roomID) else { return true }
+        guard let onDisk = await WorldMapFiles.read(store: store, projectID: projectID, roomID: roomID),
+              let map = ARSessionManager.loadWorldMap(from: onDisk.mapURL) else {
+            AppLog.record("ar", "come back: the room has no world map that can be read")
+            return false
+        }
+        if let held = sessionManager.activeRoomID {
+            handle(.scanOfAnotherRoomBegan, roomID: held)
+        }
+        AppLog.record("ar", "come back: map of the scan status=\(onDisk.record?.mappingStatus.rawValue ?? "unknown") "
+            + "bytes=\(onDisk.record?.bytes ?? -1) savedAt=\(onDisk.record.map { ISO8601DateFormatter().string(from: $0.savedAt) } ?? "unknown")")
+        sessionManager.beginComeBack(roomID, map: map)
+        return true
     }
 
     /// Call before a screen lets the user place something in `roomID`, for example when

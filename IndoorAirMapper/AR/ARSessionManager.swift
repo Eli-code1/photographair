@@ -71,6 +71,19 @@ final class ARSessionManager {
     /// judged by the weakest of them (`takeWorldMap(for:)`).
     @ObservationIgnored private(set) var recentWorldMapping: [WorldMappingStatus] = []
     static let recentWorldMappingReadings = 10
+    /// Task 53: the room whose saved map the session was started from on this visit, nil for
+    /// a session that a scan started. Positions placed in it are recorded as placed after the
+    /// room was found again.
+    private(set) var comeBackRoomID: UUID?
+    /// When the session was started from the map.
+    @ObservationIgnored private var comeBackStartedAt: TimeInterval?
+    /// When ARKit found the room, in seconds since the start. Nil while it looks.
+    @ObservationIgnored private(set) var comeBackFoundAfterSeconds: TimeInterval?
+    /// True once a frame of the visit contained the marker of the map.
+    @ObservationIgnored private(set) var comeBackMarkerSeen = false
+    @ObservationIgnored private var comeBackLastTracking: TrackingCondition?
+    /// The tracking states of the visit until the room was found, for the recording.
+    @ObservationIgnored private(set) var comeBackTrackingStates: [TrackingCondition] = []
 
     /// False while the camera is off, also when the session stopped by itself. The last frame
     /// stays readable then, but it is old. Whether the camera delivers frames right now is
@@ -466,6 +479,7 @@ final class ARSessionManager {
         frameCorrections = []
         frameCorrectionsTakenBack = 0
         recentWorldMapping = []
+        endComeBack()
         originChangedAtFrameTime = nil
         verificationRequest = nil
         hasPassedPositionCheck = false
@@ -478,6 +492,110 @@ final class ARSessionManager {
         AppLog.record("ar", "beginRoom room=\(roomID.uuidString) generation=\(scanGeneration) \(sessionDescription)")
         AppLog.ar.info("AR session now holds the coordinate frame of room \(roomID.uuidString, privacy: .public)")
         startMonitoring()
+    }
+
+    // MARK: - Coming back to a room (task 53)
+
+    /// Starts the session from the map that was saved with the scan of `roomID`, so that ARKit
+    /// can find the room again (`ARWorldTrackingConfiguration.initialWorldMap`, run with
+    /// `.resetTracking` and `.removeExistingAnchors` as Apple's sample does). The configuration
+    /// is the annotation configuration otherwise.
+    ///
+    /// The session then holds the room, but nothing about its frame is known: the state is
+    /// `notEstablished` until ARKit reports normal tracking and the marker of the map is back
+    /// (`watchComeBack`). Then the origin is put onto the marker, and the position check
+    /// decides, as after an interruption. Nothing can be placed before.
+    func beginComeBack(_ roomID: UUID, map: ARWorldMap) {
+        guard ARWorldTrackingConfiguration.isSupported else { return }
+        AppLog.record("ar", "come back: start from the saved map room=\(roomID.uuidString) anchors=\(map.anchors.count) "
+            + "marker=\(map.anchors.contains { $0.name == Self.markerName }) \(sessionDescription)")
+        heldCapture = nil
+        // A new frame for the room: a view kept for another room goes.
+        updateCameraView(at: .scanBegins)
+        removeFrameMarker()
+        activeRoomID = roomID
+        scanGeneration += 1
+        handle(.roomEnded)
+        placementBlockMessage = RoomFindingTexts.lookAround
+        lastFrameVerification = nil
+        lastFrameVerificationOutcome = nil
+        lastFrameVerificationRule = nil
+        lastMarkerDeviation = nil
+        frameCorrections = []
+        frameCorrectionsTakenBack = 0
+        recentWorldMapping = []
+        originChangedAtFrameTime = nil
+        verificationRequest = nil
+        hasPassedPositionCheck = false
+        markerIsDueSince = nil
+        isVerifyingFrame = false
+        isCapturing = false
+        endComeBack()
+        comeBackRoomID = roomID
+        comeBackStartedAt = ProcessInfo.processInfo.systemUptime
+
+        let configuration = Self.annotationConfiguration(continuing: nil)
+        configuration.initialWorldMap = map
+        session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+        isRunning = true
+        hasRunBefore = true
+        sessionWasRun()
+        startMonitoring()
+    }
+
+    /// Seconds since the session was started from the map, nil without a visit.
+    var comeBackSeconds: TimeInterval? {
+        comeBackStartedAt.map { ProcessInfo.processInfo.systemUptime - $0 }
+    }
+
+    /// True while the session looks for `roomID` in its saved map and has not found it.
+    func isFindingRoom(_ roomID: UUID) -> Bool {
+        comeBackRoomID == roomID && comeBackFoundAfterSeconds == nil
+    }
+
+    /// True when the session of `roomID` was started from its saved map.
+    func cameBackFromTheSavedMap(for roomID: UUID) -> Bool {
+        comeBackRoomID == roomID && activeRoomID == roomID
+    }
+
+    private func endComeBack() {
+        comeBackRoomID = nil
+        comeBackStartedAt = nil
+        comeBackFoundAfterSeconds = nil
+        comeBackMarkerSeen = false
+        comeBackLastTracking = nil
+        comeBackTrackingStates = []
+    }
+
+    /// While the session looks for the room: the tracking states on the way, and the moment
+    /// ARKit has found it (`RoomFinding.isMatched`). Then the marker of the map becomes the
+    /// marker of the session, and the state machine takes it from there.
+    private func watchComeBack() {
+        guard let roomID = comeBackRoomID, comeBackFoundAfterSeconds == nil, activeRoomID == roomID, isRunning,
+              let frame = currentFrameWhileRunning, let seconds = comeBackSeconds else { return }
+        let tracking = ARSessionStatus.condition(of: frame.camera.trackingState)
+        if tracking != comeBackLastTracking {
+            comeBackLastTracking = tracking
+            comeBackTrackingStates.append(tracking)
+            AppLog.record("ar", "come back: tracking \(tracking.rawValue) after \(String(format: "%.1f", seconds)) s")
+        }
+        let marker = frame.anchors.first { $0.name == Self.markerName }
+        if marker != nil, !comeBackMarkerSeen {
+            comeBackMarkerSeen = true
+            AppLog.record("ar", "come back: the marker of the map is in the session after \(String(format: "%.1f", seconds)) s, tracking \(tracking.rawValue)")
+        }
+        guard let marker, RoomFinding.isMatched(tracking: tracking, markerSeen: true) else { return }
+        comeBackFoundAfterSeconds = seconds
+        frameMarker = marker
+        let deviation = WorldFrameDeviation.between(expected: matrix_identity_float4x4, observed: marker.transform)
+        lastMarkerDeviation = deviation
+        // Finding the room moves the camera pose into the frame of the map. That is no jump.
+        jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .runningTheSession)
+        cameraJumpedSinceLastReading = false
+        handle(.cameBackFromTheSavedMap)
+        AppLog.record("ar", "come back: ROOM FOUND after \(String(format: "%.1f", seconds)) s, tracking on the way "
+            + "\(comeBackTrackingStates.map(\.rawValue).joined(separator: ">")), marker off the origin by "
+            + "\(deviation.map { String(format: "%.4f m %.3f degrees", $0.positionMeters, $0.yawDegrees) } ?? "unknown") \(sessionDescription)")
     }
 
     // MARK: - The camera view of the room
@@ -781,6 +899,7 @@ final class ARSessionManager {
         updateCameraView(at: .roomEnds)
         removeFrameMarker()
         activeRoomID = nil
+        endComeBack()
         placementBlockMessage = nil
         isCapturing = false
         isVerifyingFrame = false
@@ -892,6 +1011,7 @@ final class ARSessionManager {
             let status = ARSessionStatus.read(frame: currentFrameWhileRunning)
             apply(status)
             watchTracking(status.trackingCondition)
+            watchComeBack()
             setMarkerAnewIfDue()
             checkWorldFrame()
             nextFullReadingTime = now + (watchesEveryFrame ? ARSessionStatus.trackingWatchSeconds : ARSessionStatus.pollingSeconds)

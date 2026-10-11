@@ -281,6 +281,11 @@ public enum WorldFrameEvent: Equatable, Sendable {
     /// (`FrameCorrectionEstimator`). That is a proposal: the frame stays unverified until a
     /// check with fresh samples passes.
     case framePutBack
+    /// Task 53: the session was started from the map saved with the scan, ARKit found the
+    /// room, and the marker on the origin of the scan came back with the map. The origin is
+    /// put onto the marker as after a run of the configuration. The marker moves with the
+    /// map, so the frame is unverified afterwards until the real room confirms it.
+    case cameBackFromTheSavedMap
 }
 
 public enum WorldFrameAction: Equatable, Sendable {
@@ -331,6 +336,12 @@ public struct WorldFrameStateMachine: Sendable {
             isCapturing = true
         case .roomEnded:
             self = WorldFrameStateMachine()
+        case .cameBackFromTheSavedMap:
+            self = WorldFrameStateMachine()
+            disturbances = 1
+            needsPhysicalVerification = true
+            beginRestoring(at: time)
+            owesSystematicCorrection = true
         case .configurationChanged(let hasMarker):
             guard state != .notEstablished, !hasGivenUp else { break }
             disturbances += 1

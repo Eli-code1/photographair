@@ -13,6 +13,9 @@ public enum SessionLifetimeEvent: Equatable, Sendable {
     case endSessionTapped
     /// The app went to the background or the screen was locked.
     case appBackgrounded
+    /// Task 53: the annotation screen of a visit that came back with the saved map was closed
+    /// before ARKit found the room. Nothing about the frame is known, so the visit ends.
+    case annotationClosedBeforeTheRoomWasFound
 }
 
 public enum SessionLifetimeDecision: Equatable, Sendable {
@@ -36,6 +39,10 @@ public enum SessionLifetimeRules {
 
     /// The one note of the room screen for a scanned room whose session has ended.
     public static let sessionEndedNote = "To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."
+
+    /// Task 53: the note of the room screen for a room whose session has ended and that has the
+    /// map of its scan, so "Annotate in AR" can find the room again.
+    public static let comeBackNote = "AR placing opens again when the app finds the room. Open Annotate in AR and look around."
 
     public static let placeNowNote = "Place samplers and vents now, while the AR session for this room is active."
 
@@ -77,7 +84,7 @@ public enum SessionLifetimeRules {
             return .keep
         case .roomScreenDisappeared(let roomIsStillOnNavigationPath):
             return roomIsStillOnNavigationPath ? .keep : .end
-        case .endSessionTapped, .scanOfAnotherRoomBegan:
+        case .endSessionTapped, .scanOfAnotherRoomBegan, .annotationClosedBeforeTheRoomWasFound:
             return .end
         case .appBackgrounded:
             return .keepAndVerifyFrameAgain
@@ -86,11 +93,21 @@ public enum SessionLifetimeRules {
 
     /// What the room screen says about placing in AR, nil when there is nothing to say
     /// (a room that was never scanned, or demonstration data).
-    public static func roomNote(scanStatus: ScanStatus, geometrySource: GeometrySource?, sessionHoldsThisRoom: Bool) -> String? {
+    /// `canComeBack` (task 53): the room has the map of its scan (`canComeBack(...)`), and
+    /// the device can use it.
+    public static func roomNote(scanStatus: ScanStatus, geometrySource: GeometrySource?, sessionHoldsThisRoom: Bool, canComeBack: Bool = false) -> String? {
         if sessionHoldsThisRoom {
             return sessionActiveNote
         }
         guard scanStatus == .complete, geometrySource == .roomPlan else { return nil }
-        return sessionEndedNote
+        return canComeBack ? comeBackNote : sessionEndedNote
+    }
+
+    /// Task 53: a room that was scanned with RoomPlan and has the map of its scan can come back:
+    /// a session that ended can be started again from the map, and ARKit can find the room. A
+    /// room without the map (every room scanned before task 53) keeps the rule that a session
+    /// that has ended does not come back.
+    public static func canComeBack(scanStatus: ScanStatus, geometrySource: GeometrySource?, hasWorldMap: Bool) -> Bool {
+        scanStatus == .complete && geometrySource == .roomPlan && hasWorldMap
     }
 }

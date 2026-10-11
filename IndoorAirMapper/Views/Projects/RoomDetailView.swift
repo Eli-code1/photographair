@@ -35,6 +35,10 @@ struct RoomDetailView: View {
     @State private var duplicateSamplerLines: [String] = []
     /// Task 30: bumped after a changed answer was logged, so the Changes list reloads.
     @State private var changesRevision = 0
+    /// Task 53: the room has the map of its scan (world-map.arworldmap).
+    @State private var hasWorldMap = false
+    /// Task 53: "Scan Again" on the annotation screen, when the room was not found.
+    @State private var scansAfterAnnotation = false
 
     var body: some View {
         Form {
@@ -48,10 +52,16 @@ struct RoomDetailView: View {
             }
         }
         .navigationTitle(values?.name ?? "")
-        .fullScreenCover(item: $fullScreenFlow, onDismiss: { Task { await load() } }) { flow in
+        .fullScreenCover(item: $fullScreenFlow, onDismiss: {
+            if scansAfterAnnotation {
+                scansAfterAnnotation = false
+                fullScreenFlow = .scan
+            }
+            Task { await load() }
+        }) { flow in
             switch flow {
             case .scan: ScanFlowView(projectID: projectID, roomID: roomID)
-            case .annotate: AnnotateView(projectID: projectID, roomID: roomID)
+            case .annotate: AnnotateView(projectID: projectID, roomID: roomID, onScanAgain: { scansAfterAnnotation = true })
             }
         }
         .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -103,6 +113,7 @@ struct RoomDetailView: View {
                 frameMessage: environment.arSessionManager.frameMessage,
                 olderScanNote: environment.arSessionManager.hasPassedPositionCheck
                     && environment.arSessionManager.activeRoomID == roomID ? nil : olderScanNote,
+                canComeBack: canComeBack,
                 onEndSession: { RoomSessionController(environment: environment).handle(.endSessionTapped, roomID: roomID) }
             )
             Button("Scan Room", systemImage: "camera.viewfinder") { open(.scan) }
@@ -116,7 +127,7 @@ struct RoomDetailView: View {
             }
             // Only while the session holds this room; otherwise the action is not offered at all
             // (`activeRoomID` is observable, so this updates when a scan finishes or the session ends).
-            if RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID) {
+            if RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID, canComeBack: canComeBack) {
                 Button("Annotate in AR", systemImage: "mappin.and.ellipse") { open(.annotate) }
                     .accessibilityIdentifier("room.annotateButton")
             }
@@ -142,6 +153,19 @@ struct RoomDetailView: View {
         .font(.headline)
     }
 
+    /// Task 53: "Annotate in AR" can find this room again with the map of its scan.
+    private var canComeBack: Bool {
+        guard environment.arSessionManager.activeRoomID != roomID else { return false }
+        #if DEBUG
+        // UI tests only: the simulator has no LiDAR and the in-memory store keeps no files.
+        if ProcessInfo.processInfo.arguments.contains(Self.uiTestRoomCanComeBackArgument) { return true }
+        #endif
+        return environment.featureFlags.worldMapPersistence && environment.isLiDARSupported
+            && SessionLifetimeRules.canComeBack(scanStatus: scanState.status, geometrySource: scanState.source, hasWorldMap: hasWorldMap)
+    }
+
+    static let uiTestRoomCanComeBackArgument = "-uiTestingRoomCanComeBack"
+
     private func open(_ flow: FullScreenFlow) {
         flushPendingSave()
         guard flow == .annotate else {
@@ -151,6 +175,12 @@ struct RoomDetailView: View {
         // Task 10: the alignment lock is set before the annotation screen opens. The position
         // in the room is confirmed on the annotation screen, where the user sees the camera.
         guard !isPreparingToPlace else { return }
+        // Task 53: a room whose session has ended is found again on the annotation screen,
+        // which shows the camera while the user looks around.
+        guard environment.arSessionManager.activeRoomID == roomID else {
+            fullScreenFlow = flow
+            return
+        }
         isPreparingToPlace = true
         Task {
             await RoomSessionController(environment: environment)
@@ -178,6 +208,7 @@ struct RoomDetailView: View {
                 storeKeepsFiles: await store.roomDirectoryURL(projectID: projectID, roomID: roomID) != nil
             )
             olderScanNote = await RoomSessionController(environment: environment).olderScanNote(projectID: projectID, roomID: roomID)
+            hasWorldMap = await WorldMapFiles.read(store: store, projectID: projectID, roomID: roomID) != nil
         } catch {
             errorMessage = error.localizedDescription
         }

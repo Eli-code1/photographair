@@ -94,6 +94,10 @@ final class AppMessagesTests: XCTestCase {
         .deviceCannotScan: .mustAct,
         // Task 53: coming back to a room later.
         .captureFindAgainLater: .information,
+        .annotateFindingTheRoom: .information,
+        .annotateRoomNotFoundYet: .shouldKnow,
+        .annotateRoomNotFound: .shouldKnow,
+        .roomComeBack: .information,
     ]
 
     func testEveryMessageHasItsKind() {

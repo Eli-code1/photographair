@@ -70,6 +70,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     // Task 53: coming back to a room later.
     case captureFindAgainLater
+    case annotateFindingTheRoom, annotateRoomNotFoundYet, annotateRoomNotFound
+    case roomComeBack
 
     public var kind: MessageKind {
         switch self {
@@ -105,8 +107,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .statusCameraNotAskedYet:
             return .information
         // Task 53.
-        case .captureFindAgainLater:
+        case .captureFindAgainLater, .annotateFindingTheRoom, .roomComeBack:
             return .information
+        case .annotateRoomNotFoundYet, .annotateRoomNotFound:
+            return .shouldKnow
         }
     }
 
@@ -143,6 +147,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 53.
         case .captureFindAgainLater:
             return .captureScreen
+        case .annotateFindingTheRoom, .annotateRoomNotFoundYet, .annotateRoomNotFound:
+            return .annotationScreen
+        case .roomComeBack:
+            return .roomScreen
         }
     }
 
@@ -248,6 +256,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         // Task 53.
         case .captureFindAgainLater: return [WorldMapCaptureHint.text]
+        case .annotateFindingTheRoom: return [RoomFindingTexts.lookAround]
+        case .annotateRoomNotFoundYet: return [RoomFindingTexts.notFoundYet]
+        case .annotateRoomNotFound: return [RoomFindingTexts.notFound]
+        case .roomComeBack: return [SessionLifetimeRules.comeBackNote]
         }
     }
 

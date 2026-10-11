@@ -150,6 +150,11 @@ final class AnnotateModel {
 
     let projectID: UUID
     let roomID: UUID
+    /// Task 53: the screen was opened for a room whose session had ended, to find the room
+    /// again with the map saved with its scan (AnnotateModel+ComeBack.swift).
+    let comesBack: Bool
+    /// The search for the room while the session was started from the map, nil otherwise.
+    var roomFinding: RoomFinding?
     /// Internal, not private, for the extensions in AnnotateModel+*.swift.
     @ObservationIgnored let environment: AppEnvironment
     /// Internal, not private, for the extensions in AnnotateModel+Selection.swift.
@@ -250,9 +255,10 @@ final class AnnotateModel {
     var showsMarkers: Bool { framePresentation.showsMarkers }
     @ObservationIgnored private var lastFramePresentation: AnnotateFramePresentation?
 
-    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil, outlineFinder: (any VentOutlineFinding)? = nil) {
+    init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil, outlineFinder: (any VentOutlineFinding)? = nil, comesBack: Bool = false) {
         self.projectID = projectID
         self.roomID = roomID
+        self.comesBack = comesBack
         self.environment = environment
         self.frameSource = frameSource ?? SessionManagerFrameSource(environment: environment)
         self.raycaster = raycaster ?? environment.raycaster
@@ -313,6 +319,7 @@ final class AnnotateModel {
     }
 
     var placementStatusMessage: String? {
+        if let line = roomFindingLine { return line }
         let messages = placementStatusMessages
         return messages.isEmpty ? nil : messages.joined(separator: "\n\n")
     }
@@ -335,8 +342,12 @@ final class AnnotateModel {
         } catch {
             message = "The saved annotations could not be read: \(error.localizedDescription) Close and try again."
         }
-        AppLog.record("annotate", "prepare roomActive=\(isRoomActive) \(sessionManager.sessionDescription)")
+        AppLog.record("annotate", "prepare roomActive=\(isRoomActive) comesBack=\(comesBack) \(sessionManager.sessionDescription)")
         startRefreshing()
+        if comesBack, !isRoomActive {
+            await startComingBack()
+            return
+        }
         guard isRoomActive else { return }
         resumeCandidateDetection()
         await openPlacing()
@@ -344,7 +355,8 @@ final class AnnotateModel {
 
     /// The one call that opens placing (rule 5). It makes one attempt to verify the frame when it
     /// is not verified, runs the alignment gate, and returns the text to show.
-    private func openPlacing() async {
+    /// Internal for AnnotateModel+ComeBack.swift.
+    func openPlacing() async {
         let text = await frameSource.prepareForPlacing(projectID: projectID, roomID: roomID)
         logFrame("prepareForPlacing returned \(text == nil ? "ready" : "not ready")")
         continuableVerdict = await continuableDocument()?.result.verdict
@@ -353,7 +365,7 @@ final class AnnotateModel {
     }
 
     /// Log line for every change of the frame state, also in the flight recorder.
-    private func logFrame(_ text: String) {
+    func logFrame(_ text: String) {
         AppLog.ar.info("annotate: \(text, privacy: .public)")
         AppLog.record("annotate", "\(text) \(sessionManager.sessionDescription)")
     }
@@ -373,6 +385,7 @@ final class AnnotateModel {
         refreshTask?.cancel()
         refreshTask = nil
         confirmationTask?.cancel()
+        endVisitIfTheRoomWasNotFound()
         let actions = AnnotateCloseRule.actions(isRoomActive: isRoomActive)
         for action in actions {
             switch action {
@@ -436,6 +449,7 @@ final class AnnotateModel {
     /// Samples what is not observable. When the frame becomes verified again the markers are
     /// rebuilt without any action by the user.
     private func refreshPlacementAllowed() {
+        watchRoomFinding()
         let verified = isFrameVerified
         if frameVerifiedNow != verified {
             frameVerifiedNow = verified
