@@ -85,7 +85,8 @@ extension AnnotateModel {
     }
 
     /// "Looks right": the outline's size and edges go into the vent form, measured by the app
-    /// for a found outline, set by the user for one the app offered (task 47).
+    /// for a found outline, set by the user for one the app offered (task 47) or one whose
+    /// corners were dragged.
     /// The unchanged outline of a seen candidate takes task 36's way: its size, turn and picture.
     func acceptOutline() {
         guard let outline = reviewedOutline else { return }
@@ -116,7 +117,8 @@ extension AnnotateModel {
         let point = SIMD2<Float>(Float(screenPoint.x), Float(screenPoint.y))
         if case .success(let moved) = VentOutlineMeasurement.moving(outline, corner: index, toScreenPoint: point, camera: camera, tap: tap) {
             reviewedOutline = moved
-            if reviewedOutlineOrigin == .seen { reviewedOutlineOrigin = .found }
+            // A size pulled into shape by hand is the user's, not measured by the app (review A, I3).
+            reviewedOutlineOrigin = reviewedOutlineOrigin.afterCornerMoved
         }
     }
 

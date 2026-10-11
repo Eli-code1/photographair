@@ -11,11 +11,22 @@ public enum VentOutlineOrigin: Equatable, Sendable {
     /// Task 47: nothing was found, so an outline was offered for the user to pull into shape.
     /// The app did not measure it, whatever the user does with the corners.
     case offered
+    /// Review A, I3: found or seen, then pulled into shape by the user. The size is the user's.
+    case adjusted
 
     public var sizeSource: VentSizeSource {
         switch self {
         case .found, .seen: return .measuredByApp
-        case .offered: return .userEntered
+        case .offered, .adjusted: return .userEntered
+        }
+    }
+
+    /// After a corner was dragged: what the app measured becomes what the user set. An offered
+    /// outline stays offered (it was the user's from the start, and says so).
+    public var afterCornerMoved: VentOutlineOrigin {
+        switch self {
+        case .found, .seen, .adjusted: return .adjusted
+        case .offered: return .offered
         }
     }
 }

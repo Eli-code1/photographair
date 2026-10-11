@@ -88,7 +88,8 @@ struct HVACPlacementForm: View {
                                     .foregroundStyle(.secondary)
                                     .accessibilityIdentifier("annotate.hvac.sizeMeasured")
                             } else {
-                                // Task 47: an offered outline was pulled into shape by the user, not measured.
+                                // Task 47: an offered outline, or one whose corners were dragged
+                                // (review A, I3), was pulled into shape by the user, not measured.
                                 Text(VentOutlineTexts.setByYouNote)
                                     .foregroundStyle(.secondary)
                                     .accessibilityIdentifier("annotate.hvac.sizeSetByYou")

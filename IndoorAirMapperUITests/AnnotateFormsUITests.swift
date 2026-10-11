@@ -597,9 +597,9 @@ final class AnnotateFormsUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
     }
 
-    /// The outline is shown with its size, a corner is dragged and the size follows, and "Looks
-    /// right" stores the size as measured by the app.
-    func testOneTapOutlineDragAndLooksRightStoresAMeasuredSize() {
+    /// The outline is shown with its size, and "Looks right" without a drag stores the size as
+    /// measured by the app.
+    func testOneTapOutlineLooksRightStoresAMeasuredSize() {
         element("harness.outlineFound").tap()
         element("harness.hvacForm").tap()
         let size = element("annotate.outline.size")
@@ -607,6 +607,27 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(size.label, "40 × 20 cm")
         XCTAssertTrue(element("annotate.outline.looksRight").exists)
         saveT37Screenshot("outline-found")
+
+        element("annotate.outline.looksRight").tap()
+        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        scrollTo("annotate.hvac.measuredSize")
+        XCTAssertTrue(element("annotate.hvac.measuredSize").label.contains("40 × 20 cm"))
+        XCTAssertTrue(element("annotate.hvac.sizeMeasured").exists)
+        let before = count("hvac")
+        element("annotate.hvac.save").tap()
+        waitForSheetGone("annotate.hvac.save")
+        XCTAssertEqual(count("hvac"), before + 1)
+        XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":measuredByApp") ?? false, readout()["lastHVACSize"] ?? "")
+    }
+
+    /// Review A, I3: a corner of a found outline is dragged and the size follows. The size is
+    /// then the user's: "Looks right" stores it as set by the user, not as measured by the app.
+    func testOneTapOutlineDraggedStoresTheSizeAsSetByTheUser() {
+        element("harness.outlineFound").tap()
+        element("harness.hvacForm").tap()
+        let size = element("annotate.outline.size")
+        XCTAssertTrue(size.waitForExistence(timeout: 5), "no outline shown")
+        XCTAssertEqual(size.label, "40 × 20 cm")
 
         let corner = element("annotate.outline.corner1")
         let start = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -620,13 +641,14 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
         scrollTo("annotate.hvac.measuredSize")
         XCTAssertEqual(element("annotate.hvac.measuredSize").label.contains(dragged), true)
-        XCTAssertTrue(element("annotate.hvac.sizeMeasured").exists)
+        XCTAssertTrue(element("annotate.hvac.sizeSetByYou").exists)
+        XCTAssertFalse(element("annotate.hvac.sizeMeasured").exists, "a dragged outline is not measured by the app")
         saveT37Screenshot("outline-form")
         let before = count("hvac")
         element("annotate.hvac.save").tap()
         waitForSheetGone("annotate.hvac.save")
         XCTAssertEqual(count("hvac"), before + 1)
-        XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":measuredByApp") ?? false, readout()["lastHVACSize"] ?? "")
+        XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":userEntered") ?? false, readout()["lastHVACSize"] ?? "")
     }
 
     /// "Set size myself" opens the form with the sizes; a common size is stored as set by the user.

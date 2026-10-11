@@ -57,7 +57,7 @@ final class AnnotateModel {
         /// Set only by the three-corner step. Its pose then replaces `placement.transform`.
         private(set) var rectangle: VentRectangle?
         /// The outline taken with "Looks right": measured by the app when it was found, set by
-        /// the user when the app offered it (task 47).
+        /// the user when the app offered it (task 47) or when its corners were dragged.
         private(set) var outline: VentOutline?
         private(set) var outlineOrigin: VentOutlineOrigin = .found
         /// A size picked from the common sizes or set with the sliders: set by the user.
