@@ -85,6 +85,9 @@ public enum HVACDetectionConstants {
     /// Sightings of one size whose centers lie this near each other are at one spot of a candidate.
     public static let partSpotRadiusMeters: Float = 0.04
     public static let maximumPartSpots = 6
+    /// Task 55 (review B, I4), a choice: two spots of one size that overlap by more than this share
+    /// of a part are one part seen at a drifted center. His register's halves overlap by about 0.1.
+    public static let samePartOverlapShare: Float = 0.5
     /// Task 40, a picture is not a vent (`HVACThumbnailFacts`). Many colors take points away by
     /// degree: none at a colorfulness of 0.2, all 20 at 0.6. A frame around a colorful inside takes 10 more.
     public static let colorfulnessForNoPoints: Double = 0.2

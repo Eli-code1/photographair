@@ -80,6 +80,17 @@ public enum HVACPartUnion {
         )
     }
 
+    /// Task 55 (review B, I4): two rectangles of one size in a row that overlap along the long axis
+    /// by more than `samePartOverlapShare` of the shorter one. For the spots of the tracker that is
+    /// one part whose center drifted (ARKit drift of 5 to 10 cm in a long scan), not two parts.
+    public static func overlapsMostly(_ a: HVACRectanglePart, _ b: HVACRectanglePart) -> Bool {
+        guard simd_length(a.longAxis) > .ulpOfOne else { return false }
+        let axis = simd_normalize(a.longAxis)
+        let lengthB = extent(of: b, along: axis)
+        let overlap = (a.longSide + lengthB) / 2 - abs(simd_dot(b.center - a.center, axis))
+        return overlap > HVACDetectionConstants.samePartOverlapShare * min(a.longSide, lengthB)
+    }
+
     static func belongTogether(_ a: HVACRectanglePart, _ b: HVACRectanglePart) -> Bool {
         guard simd_length(a.normal) > .ulpOfOne, simd_length(b.normal) > .ulpOfOne,
               simd_length(a.longAxis) > .ulpOfOne, simd_length(b.longAxis) > .ulpOfOne,
