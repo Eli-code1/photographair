@@ -52,6 +52,9 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
     /// map saved with the scan, after the app found the room again. The position is in the frame
     /// of the scan like any other. Nil otherwise, and in files written before it existed.
     public var placedAfterRelocalization: Bool?
+    /// Task 66: true for a vent saved from an outline the person tapped during the scan. Nil
+    /// otherwise, and in files written before it existed.
+    public var markedDuringScan: Bool?
 
     public init(
         placementMethod: PlacementMethod,
@@ -61,7 +64,8 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         trackingQualityAtPlacement: TrackingQuality = .unknown,
         suggestion: PlacementSuggestionRecord? = nil,
         facing: SamplerFacingSource? = nil,
-        placedAfterRelocalization: Bool? = nil
+        placedAfterRelocalization: Bool? = nil,
+        markedDuringScan: Bool? = nil
     ) {
         self.placementMethod = placementMethod
         self.classificationMethod = classificationMethod
@@ -71,5 +75,6 @@ public struct AnnotationProvenance: Codable, Hashable, Sendable {
         self.suggestion = suggestion
         self.facing = facing
         self.placedAfterRelocalization = placedAfterRelocalization
+        self.markedDuringScan = markedDuringScan
     }
 }

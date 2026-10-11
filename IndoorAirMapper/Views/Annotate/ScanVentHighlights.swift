@@ -6,10 +6,11 @@ import UIKit
 
 /// The owner's idea during the scan (task 37): the candidates the detection is sure of (task 56)
 /// and those that are likely (task 58, dashed) while RoomPlan captures are drawn over RoomPlan's capture view, from the camera pose of the newest frame. A
-/// tap marks one; the scan goes on. After the scan the completion screen offers the marked ones.
+/// tap marks one; the scan goes on.
 ///
-/// Nothing is stored here. A marked candidate becomes a vent only in the confirm sheet after the
-/// scan, which goes through the candidate review's checks (the stored alignment result, task 10).
+/// Task 66: a tap is stored at once as a mark in the room's files (`HVACScanMarkStore`), so the
+/// list after the scan opens with "Marked during the scan". The vent itself is saved there, with
+/// its type, through the candidate review's checks (the stored alignment result, task 10).
 @MainActor
 @Observable
 final class ScanVentHighlights {
@@ -18,6 +19,8 @@ final class ScanVentHighlights {
     @ObservationIgnored private let sessionManager: ARSessionManager
     @ObservationIgnored private let pipeline: HVACDetectionPipeline
     @ObservationIgnored private let roomID: () -> UUID
+    @ObservationIgnored private let projectID: UUID
+    @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private var task: Task<Void, Never>?
     /// The candidates and the room of the newest refresh, for the X.
     @ObservationIgnored private var lastScan: (candidates: [HVACCandidate], context: RoomSpatialContext) = ([], RoomSpatialContext())
@@ -39,9 +42,11 @@ final class ScanVentHighlights {
     static weak var running: ScanVentHighlights?
     #endif
 
-    init(sessionManager: ARSessionManager, pipeline: HVACDetectionPipeline, roomID: @escaping () -> UUID) {
+    init(sessionManager: ARSessionManager, pipeline: HVACDetectionPipeline, store: any ProjectStoring, projectID: UUID, roomID: @escaping () -> UUID) {
         self.sessionManager = sessionManager
         self.pipeline = pipeline
+        self.store = store
+        self.projectID = projectID
         self.roomID = roomID
     }
 
@@ -76,8 +81,12 @@ final class ScanVentHighlights {
         // Task 60, fix round 1: a mark keeps the candidate (stable from the tap on), so an early
         // outline of the detector is offered after the scan too. Taking the mark back leaves it a
         // candidate in the list.
-        if markedIDs.contains(id) { pipeline.markDuringScan(id, roomID: roomID()) }
+        let isMarked = markedIDs.contains(id)
+        if isMarked { pipeline.markDuringScan(id, roomID: roomID()) }
         highlights = highlights.map { var h = $0; h.isMarked = markedIDs.contains(h.candidateID); return h }
+        // Task 66: stored at once, so Continue loses nothing.
+        let store = store, projectID = projectID, room = roomID()
+        Task { await HVACScanMarkStore.set(id, marked: isMarked, store: store, projectID: projectID, roomID: room) }
     }
 
     /// Task 58, the X: the candidate is rejected now and its outline goes away at once. The scan
@@ -89,8 +98,11 @@ final class ScanVentHighlights {
         #if DEBUG
         dismissCount += 1
         #endif
-        let context = lastScan.context, room = roomID()
-        Task { await pipeline.dismissDuringScan(candidate, roomID: room, context: context, at: Date()) }
+        let context = lastScan.context, room = roomID(), store = store, projectID = projectID
+        Task {
+            await HVACScanMarkStore.set(id, marked: false, store: store, projectID: projectID, roomID: room)
+            await pipeline.dismissDuringScan(candidate, roomID: room, context: context, at: Date())
+        }
     }
 
     /// The camera of the view on screen from the newest frame. The frame is used only here.

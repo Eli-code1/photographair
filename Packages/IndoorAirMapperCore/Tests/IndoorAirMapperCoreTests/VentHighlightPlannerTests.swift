@@ -56,9 +56,6 @@ final class VentHighlightPlannerTests: XCTestCase {
 
     func testTexts() {
         XCTAssertEqual(VentHighlightPlanner.markedLabel, "Marked as a vent")
-        XCTAssertEqual(VentHighlightPlanner.completionLine(markedCount: 2), "You marked 2 vents. Tap to set their type.")
-        XCTAssertEqual(VentHighlightPlanner.completionLine(markedCount: 1), "You marked 1 vent. Tap to set its type.")
-        XCTAssertNil(VentHighlightPlanner.completionLine(markedCount: 0))
         XCTAssertEqual(VentHighlightPlanner.maximumShown, 6)
     }
 }

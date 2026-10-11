@@ -66,9 +66,10 @@ final class HVACMarkedEarlyCandidateTests: XCTestCase {
             candidates: tracker.stableCandidates, context: RoomSpatialContext(), annotations: RoomAnnotations(roomID: UUID()), numbering: &numbering
         )
         XCTAssertTrue((list.likely + list.lessLikely).contains { $0.id == early.id }, "offered after the scan")
-        let rows = VentHighlightPlanner.markedRows(in: list, markedIDs: marked, confirmedIDs: [])
-        XCTAssertEqual(Set(rows.map(\.id)), Set(marked))
-        XCTAssertEqual(VentHighlightPlanner.completionLine(markedCount: marked.count), "You marked \(rows.count) vents. Tap to set their type.")
-        XCTAssertEqual(VentHighlightPlanner.markedRows(in: list, markedIDs: marked, confirmedIDs: [early.id]).map(\.id), [seenOften.id])
+        // Task 66: the marks are stored and the list opens with the group "Marked during the scan".
+        let marks = marked.map { HVACScanMark(candidateID: $0, markedAt: Date(timeIntervalSince1970: 0)) }
+        let group = HVACScanMarks.group(list, marks: marks)
+        XCTAssertEqual(Set(group.marked.map(\.id)), Set(marked))
+        XCTAssertEqual(HVACScanMarks.groupTitle(count: group.marked.count), "Marked during the scan (2)")
     }
 }

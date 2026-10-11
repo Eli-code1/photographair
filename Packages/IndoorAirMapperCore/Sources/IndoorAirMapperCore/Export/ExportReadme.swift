@@ -310,6 +310,8 @@ enum ExportReadme {
             trackingQualityAtPlacement  AR tracking quality when the position was taken: normal,
                                    limited, notAvailable, or unknown.
             placedAfterRelocalization  true when placed in AR after the app found the room again.
+            markedDuringScan       true for a vent whose outline the person tapped during the scan,
+                                   saved from the group "Marked during the scan". Missing otherwise.
             facing                 For a sampler: who chose the way it faces (suggested,
                                    suggestedThenTurnedByUser, setByUser), or missing.
                                    The facing is in the transform: its third column is the front.

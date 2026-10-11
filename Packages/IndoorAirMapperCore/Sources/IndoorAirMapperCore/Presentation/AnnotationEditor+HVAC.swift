@@ -111,6 +111,7 @@ extension AnnotationEditor {
         referencePhoto: HVACReferencePhoto? = nil,
         typeSuggestion: VentTypeSuggestionRecord? = nil,
         airAnswer: VentAirAnswer? = nil,
+        markedDuringScan: Bool = false,
         now: Date
     ) async throws -> HVACAnnotation {
         try await withExclusiveAccess {
@@ -138,7 +139,8 @@ extension AnnotationEditor {
                 placementMethod: .visionProjection,
                 classificationMethod: record?.classificationMethod ?? .userConfirmed,
                 detectionMethod: .visionRectangle,
-                estimated: true
+                estimated: true,
+                markedDuringScan: markedDuringScan ? true : nil
             )
             let hvac = HVACAnnotation(
                 type: type,

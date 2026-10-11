@@ -115,22 +115,8 @@ public enum VentHighlightPlanner {
         marked.contains(id) ? marked.filter { $0 != id } : marked + [id]
     }
 
-    /// The line on the scan completion screen, nil when nothing was marked.
-    /// Task 60, fix round 1: the rows of the marked-vents sheet after the scan, the marked ones of
-    /// the list not confirmed yet. A marked candidate is stable from its tap on
-    /// (`HVACCandidateTracker.markStable`), so every mark has its row and the sheet agrees with
-    /// `completionLine`.
-    public static func markedRows(in list: HVACCandidateList, markedIDs: [UUID], confirmedIDs: Set<UUID>) -> [HVACCandidateRow] {
-        (list.likely + list.lessLikely).filter { markedIDs.contains($0.id) && !confirmedIDs.contains($0.id) }
-    }
-
-    public static func completionLine(markedCount: Int) -> String? {
-        switch markedCount {
-        case 0: return nil
-        case 1: return "You marked 1 vent. Tap to set its type."
-        default: return "You marked \(markedCount) vents. Tap to set their type."
-        }
-    }
+    // Task 66: the completion line "You marked N vents" and the marked-vents sheet are gone. A
+    // mark is stored at once (`HVACScanMarks`) and the list opens with "Marked during the scan".
 
     /// Convex quadrilateral, either winding.
     static func contains(_ corners: [SIMD2<Float>], _ point: SIMD2<Float>) -> Bool {

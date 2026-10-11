@@ -60,8 +60,11 @@ public struct HVACCandidateList: Equatable, Sendable {
     /// Task 58: the group is shown only when it has a row.
     public var hasDismissedGroup: Bool { !dismissed.isEmpty }
 
+    /// Task 66: set by `HVACScanMarks.group`, whose rest keeps the count of the whole list.
+    public var countOverride: Int?
+
     /// Possible vents: the rows the user has not rejected before.
-    public var count: Int { (likely + lessLikely).filter { $0.rejectedBefore == nil }.count }
+    public var count: Int { countOverride ?? (likely + lessLikely).filter { $0.rejectedBefore == nil }.count }
     /// No row at all, not even one rejected before.
     public var isEmpty: Bool { likely.isEmpty && lessLikely.isEmpty }
     public var headline: String { HVACCandidateText.detectedCount(count) }

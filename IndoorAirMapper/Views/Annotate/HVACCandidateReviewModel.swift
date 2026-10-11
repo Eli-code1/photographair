@@ -35,6 +35,11 @@ final class HVACCandidateReviewModel {
     private(set) var openings = RoomOpenings.empty
     /// Task 58: what the X dismissed during the scan, listed in a folded group with "Bring Back".
     private(set) var dismissedCandidates: [HVACCandidate] = []
+    /// Task 66: the outlines tapped as vents during the scan, stored at the tap.
+    private(set) var scanMarks: [HVACScanMark] = []
+
+    /// Task 66: "Marked during the scan (N)" at the top, and the list without those rows.
+    var markedGroup: HVACMarkedGroup { HVACScanMarks.group(list, marks: scanMarks) }
 
     // MARK: - Task 19 additions (vent type suggestion)
     /// What the confirm sheet shows for one candidate. Kept here, outside the sheet's content, so
@@ -109,6 +114,7 @@ final class HVACCandidateReviewModel {
             // Task 40: the facts of each candidate's picture count in its score.
             let sources = await pipeline.thumbnailSources(projectID: projectID, roomID: roomID)
             dismissedCandidates = await pipeline.dismissedCandidates(projectID: projectID, roomID: roomID)
+            scanMarks = await HVACScanMarkStore.marks(store: store, projectID: projectID, roomID: roomID)
             list = buildList(HVACCandidate.addingThumbnailFacts(to: candidates, from: sources.values.map(\.info)))
             revision += 1
             await loadPictures()
@@ -188,6 +194,8 @@ final class HVACCandidateReviewModel {
                 referencePhoto: pictures[row.id].map { HVACReferencePhoto(data: $0.jpegData, fileExtension: "jpg") },
                 typeSuggestion: shownSuggestion.map { VentTypeSuggestionRecord(suggestion: $0, chosenType: type, suggestedAt: now) },
                 airAnswer: airAnswer,
+                // Task 66: a vent saved from an outline tapped during the scan says so.
+                markedDuringScan: scanMarks.contains { $0.candidateID == row.id },
                 now: now
             )
             diagnostics.recordSave(succeeded: true, what: "HVAC feature")
@@ -200,7 +208,31 @@ final class HVACCandidateReviewModel {
         await pipeline.resolve(row, as: .confirmed(type), projectID: projectID, roomID: roomID, at: now)
         await answers.record(HVACAnswerEntryBuilder.confirmed(row.candidate, score: row.score, type: type, context: spatialContext, projectID: projectID, roomID: roomID, date: now))
         await removeFromList(row.id)
+        await unmark(row.id)
         return true
+    }
+
+    /// Task 66, the one step of the group "Marked during the scan": the answer is the type, and
+    /// saving it places the vent as Confirm does. No second question, no Save.
+    @discardableResult
+    func saveMarked(_ row: HVACCandidateRow, answer: VentAirAnswer) async -> Bool {
+        AppLog.record("hvac", "marked vent answered candidate=\(row.id.uuidString.prefix(8)) answer=\(answer.rawValue)")
+        return await confirm(
+            row, type: VentAirAnswerRule.storedType(answer: answer, shape: row.candidate.shape), airAnswer: answer,
+            direction: .none, shownSuggestion: suggestionStates[row.id]?.suggestion
+        )
+    }
+
+    /// Outlined in the group, never chosen: from where the vent is and the shape it was seen as.
+    func likelyAnswer(for row: HVACCandidateRow) -> VentAirAnswer? {
+        VentAirAnswerRule.likely(surface: row.score.surfaceContext, shape: row.candidate.shape, suggestedType: suggestionStates[row.id]?.suggestion?.suggestedType)
+    }
+
+    /// A mark leaves once its candidate is saved or rejected.
+    private func unmark(_ candidateID: UUID) async {
+        guard scanMarks.contains(where: { $0.candidateID == candidateID }) else { return }
+        await HVACScanMarkStore.set(candidateID, marked: false, store: store, projectID: projectID, roomID: roomID)
+        scanMarks = await HVACScanMarkStore.marks(store: store, projectID: projectID, roomID: roomID)
     }
 
     /// Returns true when the rejection was saved.
@@ -222,6 +254,7 @@ final class HVACCandidateReviewModel {
         await pipeline.resolve(row, as: .rejected, projectID: projectID, roomID: roomID, at: now)
         await answers.record(HVACAnswerEntryBuilder.rejected(row.candidate, score: row.score, context: spatialContext, projectID: projectID, roomID: roomID, date: now))
         await removeFromList(row.id)
+        await unmark(row.id)
         return true
     }
 

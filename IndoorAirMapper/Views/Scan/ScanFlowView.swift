@@ -14,7 +14,6 @@ struct ScanFlowView: View {
     /// Task 37: candidates outlined and marked during the scan.
     @State private var highlights: ScanVentHighlights?
     @State private var keptClearOfBadges: [CGRect] = []
-    @State private var isShowingMarkedVents = false
 
     init(projectID: UUID, roomID: UUID) {
         self.init(projectID: projectID, roomID: roomID, model: nil)
@@ -46,7 +45,7 @@ struct ScanFlowView: View {
                 createdModel = ScanFlowModel(projectID: projectID, roomID: roomID, environment: environment)
             }
             if highlights == nil, let model {
-                highlights = ScanVentHighlights(sessionManager: environment.arSessionManager, pipeline: environment.hvacPipeline, roomID: { model.roomID })
+                highlights = ScanVentHighlights(sessionManager: environment.arSessionManager, pipeline: environment.hvacPipeline, store: environment.projectStore, projectID: projectID, roomID: { model.roomID })
             }
             await model?.prepare()
         }
@@ -99,15 +98,7 @@ struct ScanFlowView: View {
             .onPreferenceChange(VentBadgeKeptClearKey.self) { keptClearOfBadges = $0 }
         case .complete(let completion):
             VStack(spacing: 0) {
-            if let line = VentHighlightPlanner.completionLine(markedCount: highlights?.markedIDs.count ?? 0) {
-                Button(line) { isShowingMarkedVents = true }
-                    .buttonStyle(.borderedProminent)
-                    .padding(.top)
-                    .accessibilityIdentifier("scan.markedVents")
-                    .sheet(isPresented: $isShowingMarkedVents) {
-                        MarkedVentsSheet(projectID: projectID, roomID: model.roomID, markedIDs: highlights?.markedIDs ?? [])
-                    }
-            }
+            // Task 66: the marks are stored at once; the list after the scan opens with them.
             ScanCompleteView(
                 warnings: completion.warnings,
                 verdict: completion.verdict,

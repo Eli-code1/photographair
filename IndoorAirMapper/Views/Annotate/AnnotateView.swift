@@ -188,6 +188,11 @@ struct AnnotateScreen: View {
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
         }
+        // Task 66: the screen opens with the group "Marked during the scan" once the vents can be
+        // placed, so what was tapped during the scan is typed first.
+        .onChange(of: model.framePresentation.showsMarkers, initial: true) { _, shows in
+            if shows { model.openMarkedGroupIfNeeded() }
+        }
         .confirmationDialog("Add HVAC Feature", isPresented: $model.isChoosingHVACType, titleVisibility: .visible) {
             hvacTypeButtons(model: model)
             Button("Cancel", role: .cancel) {}

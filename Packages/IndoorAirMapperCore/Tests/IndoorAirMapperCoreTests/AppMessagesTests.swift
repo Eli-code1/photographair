@@ -35,7 +35,6 @@ final class AppMessagesTests: XCTestCase {
         .scanReplacesTheScanBefore: .shouldKnow,
         .scanOfARoomWithAnnotations: .shouldKnow,
         .scanFailed: .mustAct,
-        .scanMarkedVents: .information,
         // The room screen
         .roomSessionActive: .information,
         .roomSessionEnded: .information,
@@ -110,8 +109,9 @@ final class AppMessagesTests: XCTestCase {
         .ventsDismissedDuringScan: .information,
         // Task 59: how many scan pictures the room keeps for the owner's dataset.
         .roomDatasetPictures: .information,
-        // Task 66: the type as one picture question.
+        // Task 66: the type as one picture question, and the group of what was tapped during the scan.
         .ventAirQuestion: .information,
+        .ventsMarkedDuringScan: .information,
     ]
 
     func testEveryMessageHasItsKind() {

@@ -47,7 +47,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case scanChoiceNotSaved, scanResultMissing, scanSeriousFinding, scanNotChecked, scanSmallFinding
     case scanPositionNotConfirmed, scanCheckingPosition, scanPlacingIsOver, scanNothingFound, scanModelFileNotCreated
     case scanOtherRoomQuestion, scanAgainReplaces, scanReplacesTheScanBefore, scanOfARoomWithAnnotations, scanFailed
-    case scanMarkedVents
 
     case roomSessionActive, roomSessionEnded, roomOlderCheck, roomFailsTodaysCheck, roomModelFileMissing, roomTwoSamplersOneID
 
@@ -81,8 +80,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 59: the scan pictures saved for the owner's dataset.
     case roomDatasetPictures
 
-    // Task 66: the type as one picture question.
-    case ventAirQuestion
+    // Task 66: the type as one picture question, and the group of what was tapped during the scan.
+    case ventAirQuestion, ventsMarkedDuringScan
 
     public var kind: MessageKind {
         switch self {
@@ -106,7 +105,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .shouldKnow
         case .captureGettingReady, .captureMoveSlowly, .captureMoreDetail, .captureHardlySeen, .captureFinishHint,
              .captureLookUp,
-             .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated, .scanMarkedVents,
+             .scanSmallFinding, .scanCheckingPosition, .scanModelFileNotCreated,
              .roomSessionActive, .roomSessionEnded, .roomTwoSamplersOneID,
              .annotateFindingThePlace, .annotatePlacingOpensAfterTheScan,
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
@@ -129,7 +128,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomDatasetPictures:
             return .information
         // Task 66.
-        case .ventAirQuestion:
+        case .ventAirQuestion, .ventsMarkedDuringScan:
             return .information
         }
     }
@@ -141,8 +140,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .captureScreen
         case .scanChoiceNotSaved, .scanResultMissing, .scanSeriousFinding, .scanNotChecked, .scanSmallFinding,
              .scanPositionNotConfirmed, .scanCheckingPosition, .scanPlacingIsOver, .scanNothingFound, .scanModelFileNotCreated,
-             .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore, .scanOfARoomWithAnnotations, .scanFailed,
-             .scanMarkedVents:
+             .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore, .scanOfARoomWithAnnotations, .scanFailed:
             return .scanCompletion
         case .roomSessionActive, .roomSessionEnded, .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
              .roomTwoSamplersOneID:
@@ -180,7 +178,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomDatasetPictures:
             return .roomScreen
         // Task 66.
-        case .ventAirQuestion:
+        case .ventAirQuestion, .ventsMarkedDuringScan:
             return .ventCandidates
         }
     }
@@ -218,7 +216,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanAgainReplaces: return [ScanRules.scanAgainNote(canCheckPosition: true), ScanRules.scanAgainNote(canCheckPosition: false)]
         case .scanReplacesTheScanBefore: return [ScanRules.replacesScanNote]
         case .scanOfARoomWithAnnotations: return [ScanRules.rescanBlockedMessage]
-        case .scanMarkedVents: return [1, 3].compactMap(VentHighlightPlanner.completionLine(markedCount:)) + [VentHighlightPlanner.markedLabel]
         case .scanFailed:
             return [ScanError.cameraPermissionDenied, .trackingFailed, .roomProcessingFailed(reason: "not enough of the room was scanned")]
                 .compactMap(\.errorDescription)
@@ -309,6 +306,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 66.
         case .ventAirQuestion:
             return [VentAirQuestionText.question] + VentAirAnswer.allCases.map(VentAirQuestionText.title) + [VentAirQuestionText.more]
+        case .ventsMarkedDuringScan: return [HVACScanMarks.groupTitle(count: 2)]
         }
     }
 
