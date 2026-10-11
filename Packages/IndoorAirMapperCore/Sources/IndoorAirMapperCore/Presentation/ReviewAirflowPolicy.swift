@@ -61,10 +61,12 @@ public enum ReviewAirflowText {
 
 /// When the airflow estimate may be offered, asked for, and computed (spec §59, §92, D10).
 public enum ReviewAirflowPolicy {
-    /// Task 50: whether opening the room works the estimate out again. An estimate of an older kind is shown as
-    /// it was saved, with its own picture, until the user turns the estimate off and on or changes the room.
+    /// Whether opening the room works the estimate out again. Task 55 (review B, I3): always, also for an
+    /// estimate of an older kind (airflow.json version 1), whose pathways led to a return and do not match the
+    /// legend of today. Nothing is lost: the settings stay, and the picture is cheap to make. While it is made the
+    /// review shows "Estimating" and no old picture.
     public static func recomputesWhenOpened(_ document: AirflowDocument) -> Bool {
-        document.estimate.map(\.isFanAndDraw) ?? true
+        true
     }
 
     public static func isAvailable(flags: FeatureFlags) -> Bool {

@@ -146,7 +146,8 @@ enum ReviewAirflowStatus: Equatable {
         sceneRevision += 1
         if isAirflowAvailable, airflowDocument.settings.isEnabled {
             visibility.set(.airflow, visible: true)
-            // Task 50: an estimate of an older kind is shown as saved until the user turns it off and on.
+            // Task 55: worked out again on open, also an estimate of an older kind, so the picture matches the
+            // legend. "Estimating" shows meanwhile, and no old picture (`airflowEstimate` is nil while computing).
             if ReviewAirflowPolicy.recomputesWhenOpened(airflowDocument) {
                 await recomputeAirflow()
             } else {
