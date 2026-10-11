@@ -307,6 +307,38 @@ provenance says `placedAfterRelocalization: true`.
 Only the iPad can show whether ARKit finds the room, how long it takes, and how far a point
 placed after coming back lies from the same point placed after the scan (self test `comeBack`).
 
+### Only the come back carries the map (task 64)
+
+Found in the field (pull d, 2026-10-11): after a come back, five new scans in three rooms
+started with tracking "relocalizing", saw no wall, and failed with "The iPad lost its place in
+the room" within 6 to 12 s; only a relaunch helped. The reset for a new scan ran the
+configuration the session had, and after a come back that configuration still carried the
+saved map of the other room as `initialWorldMap`, so ARKit went on looking for that room.
+RoomPlan does not replace a configuration that runs: during those captures the session ran
+`ARWorldTrackingConfiguration` (the come back's), where every other scan ran
+`ARRoomCaptureConfiguration`.
+
+Every run of the session has an intent (`SessionConfigurationIntent` and
+`SessionConfigurationRules` in the package, `ARSessionManager.configuration(for:continuing:)`):
+
+| Intent | Made from | World map | Reset |
+|---|---|---|---|
+| scan | a copy of the running configuration | never (dropped when the copy has one) | `.resetTracking`, `.removeExistingAnchors` |
+| annotate | a copy of the running configuration | as the session has it | none |
+| comeBack | a new annotation configuration | the saved map of the room | `.resetTracking`, `.removeExistingAnchors` |
+
+The recorder line of a new scan says whether a map was dropped:
+`session reset for a new scan intent=scan hadWorldMap=true runsWorldMap=false`.
+
+A scan that fails before any room data leaves the room as it was (`ScanRules.captureHasRoomData`,
+`removesPreviousScan`, `roomAfterUnsavedScan`). Room data means tracking was normal at least
+once during the capture (a simulated capture has it from its start), or the capture delivered
+a result. Only from that moment are the files of the previous scan removed and the room says
+"not scanned"; the HVAC search and the dataset pictures start then too. A room that "Scan as
+New Room" made is removed again when its scan ends (cancel or failure) before any room data; with
+room data it stays as "not scanned", with what the attempt saved. There is no "failed" status.
+The self test `comeBack` ends with a new scan after the come back ("comeBack newScan").
+
 ## Position accuracy
 
 This is the text that `ScanAccuracyNotes.exportReadmeSection()` returns for the README of an
