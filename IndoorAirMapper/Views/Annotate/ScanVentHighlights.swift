@@ -123,12 +123,16 @@ final class ScanVentHighlights {
 /// Over RoomPlan's capture view: the outlines only; every touch outside them goes to the view underneath.
 struct ScanVentHighlightLayer: View {
     let highlights: ScanVentHighlights
+    /// Task 58 fix 1: the scan screen's own controls, in global points.
+    var keptClear: [CGRect] = []
 
     var body: some View {
         GeometryReader { geometry in
+            let origin = geometry.frame(in: .global).origin
             VentHighlightOverlay(
                 highlights: highlights.highlights, style: .scan, safeArea: geometry.safeAreaInsets,
-                onDismiss: { highlights.dismiss($0) }
+                onDismiss: { highlights.dismiss($0) },
+                keptClear: keptClear.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
             ) { highlights.tap($0) }
                 .onAppear {
                     highlights.viewportSize = geometry.size

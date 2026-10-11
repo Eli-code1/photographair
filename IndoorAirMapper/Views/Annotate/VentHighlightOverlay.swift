@@ -17,6 +17,9 @@ struct VentHighlightOverlay: View {
     var safeArea = EdgeInsets()
     /// Task 58, during the scan: the X on an outline. Without it no badge is drawn.
     var onDismiss: ((UUID) -> Void)?
+    /// Task 58 fix 1: the frames of the screen's own controls, in this overlay's points. A badge
+    /// never meets one: it moves to another corner, or is not drawn. Empty on the annotation screen.
+    var keptClear: [CGRect] = []
     let onTap: (UUID) -> Void
 
     var body: some View {
@@ -61,7 +64,10 @@ struct VentHighlightOverlay: View {
                 minimum: SIMD2(Float(safeArea.leading), Float(safeArea.top)),
                 maximum: SIMD2(Float(geometry.size.width - safeArea.trailing), Float(geometry.size.height - safeArea.bottom))
             )
-            let center = VentHighlightBadgeLayout.center(of: highlight, in: safe)
+            let clear = keptClear.map {
+                VentHighlightBadgeLayout.ScreenRect(minimum: SIMD2(Float($0.minX), Float($0.minY)), maximum: SIMD2(Float($0.maxX), Float($0.maxY)))
+            }
+            if let center = VentHighlightBadgeLayout.center(of: highlight, in: safe, keptClear: clear) {
             let badge = highlight.badge
             Button {
                 switch badge {
@@ -83,6 +89,7 @@ struct VentHighlightOverlay: View {
             .position(x: CGFloat(center.x), y: CGFloat(center.y))
             .accessibilityLabel(badge.accessibilityLabel)
             .accessibilityIdentifier("ventBadge.\(badge.rawValue).\(highlight.candidateID.uuidString)")
+            }
         }
     }
 
@@ -117,5 +124,21 @@ private struct QuadShape: Shape {
         for corner in corners.dropFirst() { path.addLine(to: corner) }
         path.closeSubpath()
         return path
+    }
+}
+
+/// Task 58 fix 1: the frames, in global points, of what a vent badge must never cover on the
+/// scan screen (its bars of buttons and lines). Each view that is kept clear reports its own.
+struct VentBadgeKeptClearKey: PreferenceKey {
+    static let defaultValue: [CGRect] = []
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value.append(contentsOf: nextValue()) }
+}
+
+extension View {
+    /// Reports this view's frame so no vent badge is drawn over it.
+    func keptClearOfVentBadges() -> some View {
+        background(GeometryReader { geometry in
+            Color.clear.preference(key: VentBadgeKeptClearKey.self, value: [geometry.frame(in: .global)])
+        })
     }
 }

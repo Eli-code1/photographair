@@ -41,6 +41,45 @@ final class ScanVentDismissTests: XCTestCase {
         XCTAssertEqual(VentHighlightBadgeLayout.center(of: offTheBottomLeft, in: safe), SIMD2(22, 1138))
     }
 
+    // MARK: - Kept clear (fix round 1): never over the scan screen's own controls
+
+    private let wholeScreen = VentHighlightBadgeLayout.SafeArea(minimum: SIMD2(0, 0), maximum: SIMD2(820, 1180))
+    /// Corners: top left (100, 100), top right (300, 100), bottom right (300, 300), bottom left (100, 300).
+    private var square: VentHighlight {
+        highlight(marked: false, corners: [SIMD2(100, 100), SIMD2(300, 100), SIMD2(300, 300), SIMD2(100, 300)])
+    }
+    private func rect(_ x0: Float, _ y0: Float, _ x1: Float, _ y1: Float) -> VentHighlightBadgeLayout.ScreenRect {
+        VentHighlightBadgeLayout.ScreenRect(minimum: SIMD2(x0, y0), maximum: SIMD2(x1, y1))
+    }
+
+    func testAFreeCornerTakesTheBadge() {
+        let elsewhere = rect(500, 900, 800, 1000)
+        XCTAssertEqual(VentHighlightBadgeLayout.center(of: square, in: wholeScreen, keptClear: [elsewhere]), SIMD2(300, 100))
+    }
+
+    func testTheTopRightBlockedTheTopLeftTakesIt() {
+        // A bar over the top right corner's hit area only (it reaches 22 points around the corner).
+        let bar = rect(250, 60, 400, 90)
+        XCTAssertEqual(VentHighlightBadgeLayout.center(of: square, in: wholeScreen, keptClear: [bar]), SIMD2(100, 100))
+        // The whole top blocked: the bottom right is next.
+        let topBar = rect(0, 0, 820, 130)
+        XCTAssertEqual(VentHighlightBadgeLayout.center(of: square, in: wholeScreen, keptClear: [topBar]), SIMD2(300, 300))
+        // Top and right blocked: the bottom left is last.
+        XCTAssertEqual(VentHighlightBadgeLayout.center(of: square, in: wholeScreen, keptClear: [topBar, rect(200, 0, 820, 1180)]), SIMD2(100, 300))
+    }
+
+    func testAllFourBlockedNoBadge() {
+        let over = rect(0, 0, 820, 1180)
+        XCTAssertNil(VentHighlightBadgeLayout.center(of: square, in: wholeScreen, keptClear: [over]))
+        let bars = [rect(0, 0, 820, 130), rect(0, 270, 820, 400)]
+        XCTAssertNil(VentHighlightBadgeLayout.center(of: square, in: wholeScreen, keptClear: bars))
+    }
+
+    func testTouchingAnEdgeIsNotMeetingIt() {
+        // The top right hit area ends at y = 122; a bar from 122 down is clear of it.
+        XCTAssertEqual(VentHighlightBadgeLayout.center(of: square, in: wholeScreen, keptClear: [rect(250, 122, 400, 200)]), SIMD2(300, 100))
+    }
+
     // MARK: - The answer
 
     private func candidate() -> HVACCandidate {
