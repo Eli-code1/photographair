@@ -94,4 +94,47 @@ final class CameraPictureWatchTests: XCTestCase {
         watch.watchAgain()
         XCTAssertEqual(watch.verdict, .black)
     }
+    // Task 63 (field finding 22): the view ticks every second while the watch has no verdict, so
+    // a black picture is judged within about 3 s; every 3 s while fine, every 10 s once black.
+
+    func testTheViewTicksEverySecondWhileTheWatchHasNoVerdict() {
+        let watch = CameraPictureWatch()
+        XCTAssertEqual(watch.verdict, .watching)
+        XCTAssertEqual(watch.secondsToNextTick, 1)
+    }
+
+    func testTheViewTicksEveryThreeSecondsWhileThePictureIsFine() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        XCTAssertEqual(watch.verdict, .fine)
+        XCTAssertEqual(watch.secondsToNextTick, 3)
+    }
+
+    func testTheViewTicksEveryTenSecondsOnceThePictureIsBlack() {
+        XCTAssertEqual(CameraPictureWatch(knownBlack: true).secondsToNextTick, 10)
+        var watch = CameraPictureWatch()
+        for _ in 0..<3 { _ = watch.observe(brightness: 0, cameraIsLive: true) }
+        XCTAssertEqual(watch.verdict, .black)
+        XCTAssertEqual(watch.secondsToNextTick, 10)
+    }
+
+    func testTheViewTicksEverySecondAgainWhenTheWatchIsAskedToWatchAgain() {
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0.4, cameraIsLive: true)
+        watch.watchAgain()
+        XCTAssertEqual(watch.secondsToNextTick, 1)
+    }
+
+    func testTicksWithoutFreshFramesKeepTheScheduleAtOneSecond() {
+        // Round 2 of the confirmSheet self test: frames 1.85 s old; such ticks give no verdict.
+        var watch = CameraPictureWatch()
+        _ = watch.observe(brightness: 0, cameraIsLive: false)
+        XCTAssertEqual(watch.secondsToNextTick, 1)
+    }
+
+    func testTheScheduleValues() {
+        XCTAssertEqual(CameraPictureWatch.secondsWhileWatching, 1)
+        XCTAssertEqual(CameraPictureWatch.secondsWhileFine, 3)
+        XCTAssertEqual(CameraPictureWatch.secondsWhileBlack, 10)
+    }
 }

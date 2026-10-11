@@ -18,6 +18,25 @@ public struct CameraPictureWatch: Equatable, Sendable {
     /// This many black ticks in a row make the verdict.
     public static let ticksToJudge = 3
 
+    /// Seconds from one tick of the camera view to the next, by the verdict (task 63). Field
+    /// finding 22 (build 57): the view ticked every 10 s after its first 8 ticks, so a picture
+    /// that went black then took up to 30 s to be judged, and the screen closed first. While the
+    /// watch has no verdict it ticks every second, so 3 black ticks take about 3 s at any time.
+    public static let secondsWhileWatching: Double = 1
+    /// A brightness read every 3 s is cheap; a fine picture that turns black is seen within 3 s.
+    public static let secondsWhileFine: Double = 3
+    /// The app draws its own picture; the ticks only record it.
+    public static let secondsWhileBlack: Double = 10
+
+    /// How long the camera view waits before its next tick.
+    public var secondsToNextTick: Double {
+        switch verdict {
+        case .watching: Self.secondsWhileWatching
+        case .fine: Self.secondsWhileFine
+        case .black: Self.secondsWhileBlack
+        }
+    }
+
     public enum Verdict: String, Equatable, Sendable {
         case watching
         case fine
