@@ -293,7 +293,8 @@ enum ExportReadme {
                                    suggestedThenTurnedByUser, setByUser), or missing.
                                    The facing is in the transform: its third column is the front.
             derived                Computed by the app from other stored values (derivedMetrics).
-            qualitativePotentialField  The airflow model. Airflow provenance always says
+            qualitativeFanAndDraw  The airflow model. qualitativePotentialField in a file
+                                   written before task 50. Airflow provenance always says
                                    estimated true and measured false.
             """
     }
