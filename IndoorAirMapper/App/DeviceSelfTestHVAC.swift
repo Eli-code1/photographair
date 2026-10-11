@@ -164,7 +164,8 @@ extension DeviceSelfTest {
             for candidate in document.candidates {
                 emit("hvac savedCandidate center=\(SelfTestText.describe(candidate.center.simd)) normal=\(SelfTestText.describe(candidate.normal.simd)) "
                     + "size=\(Self.format(Double(candidate.widthMeters)))x\(Self.format(Double(candidate.heightMeters))) observations=\(candidate.observationCount) "
-                    + "spread=\(Self.format(Double(candidate.positionSpreadMeters), digits: 3)) grille=\(Self.format(candidate.meanGrilleScore))")
+                    + "spread=\(Self.format(Double(candidate.positionSpreadMeters), digits: 3)) grille=\(Self.format(candidate.meanGrilleScore)) "
+                    + Self.boxFacts(candidate))
                 // Numbers only: a thumbnail is a camera image of the room and is never printed.
                 let file = await store.candidateThumbnailURL(candidateID: candidate.id, projectID: projectID, roomID: roomID)
                 let bytes = file.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
@@ -173,9 +174,24 @@ extension DeviceSelfTest {
                     + "pixels=\(info.map { "\($0.pixelWidth)x\($0.pixelHeight)" } ?? "none") orientation=\(info?.orientation.rawValue ?? "none") "
                     + "confidence=\(info.map { String(format: "%.2f", $0.visionConfidence) } ?? "none")")
             }
+            // Task 65: the set-aside candidates the detector saw, with where their box came from
+            // and their size, so a box laid on its plane can be compared with the room.
+            for candidate in document.unshownCandidates where candidate.seenByDetector > 0 {
+                emit("hvac savedUnshown reason=\(candidate.setAsideReason?.rawValue ?? "none") center=\(SelfTestText.describe(candidate.center.simd)) "
+                    + "normal=\(SelfTestText.describe(candidate.normal.simd)) "
+                    + "size=\(Self.format(Double(candidate.widthMeters)))x\(Self.format(Double(candidate.heightMeters))) "
+                    + "observations=\(candidate.observationCount) " + Self.boxFacts(candidate))
+            }
         } catch {
             emit("hvac savedFile present=true readable=false reason=\(SelfTestText.oneLine(String(describing: error)))")
         }
+    }
+
+    /// Task 65: where the candidate's boxes came from (rectangle, detectorPlane, or none for the
+    /// rectangle search's own), its source, and how often the detector saw it.
+    private static func boxFacts(_ candidate: HVACCandidate) -> String {
+        "boxSource=\(candidate.boxSource?.rawValue ?? "none") source=\(candidate.source.rawValue) "
+            + "seenByDetector=\(candidate.seenByDetector) shape=\(candidate.shape.rawValue)"
     }
 
     private static func describe(_ stats: HVACPipelineStats, trackedCount: Int?, stableCount: Int) -> String {
