@@ -29,7 +29,7 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
         hvacTrainingDataCapture: Bool = false,
         worldMapPersistence: Bool = true,
         ventTypeSuggestion: Bool = true,
-        scanVentHighlights: Bool = false,
+        scanVentHighlights: Bool = true,
         ventDetector: Bool = true,
         datasetFrameCapture: Bool = false
     ) {

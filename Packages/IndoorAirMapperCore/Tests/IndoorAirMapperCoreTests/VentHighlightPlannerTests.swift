@@ -64,14 +64,15 @@ final class VentHighlightPlannerTests: XCTestCase {
 }
 
 final class ScanVentHighlightsFlagTests: XCTestCase {
-    /// Off until it is proven on the iPad that the scan keeps working with the outlines over it.
-    func testTheScanOverlayIsOffByDefaultAndOlderFlagsStillLoad() throws {
-        XCTAssertFalse(FeatureFlags.defaults.scanVentHighlights)
+    /// On by default since build 56: the device test of 2026-10-11 (two 20 s scans, outlines on then
+    /// off) showed the same walls and the same frame rate. Older flags without the key read it as on.
+    func testTheScanOverlayIsOnByDefaultAndOlderFlagsStillLoad() throws {
+        XCTAssertTrue(FeatureFlags.defaults.scanVentHighlights)
         let older = #"{"automaticHVACDetection":true,"qualitativeAirflow":true,"airflowStreamlines":true,"hvacTrainingDataCapture":false,"worldMapPersistence":false,"ventTypeSuggestion":true}"#
         let flags = try JSONDecoder().decode(FeatureFlags.self, from: Data(older.utf8))
-        XCTAssertFalse(flags.scanVentHighlights)
+        XCTAssertTrue(flags.scanVentHighlights)
         var on = FeatureFlags.defaults
-        on.scanVentHighlights = true
+        on.scanVentHighlights = false
         XCTAssertEqual(try JSONDecoder().decode(FeatureFlags.self, from: JSONEncoder().encode(on)), on)
     }
 }

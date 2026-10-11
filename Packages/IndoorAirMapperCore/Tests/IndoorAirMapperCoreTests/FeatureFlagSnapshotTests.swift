@@ -19,17 +19,18 @@ final class FeatureFlagSnapshotTests: XCTestCase {
     /// Diagnostics switches of the vent detector are kept across launches. A snapshot written
     /// before they existed reads the picture saving as off. Task 60 (the owner: "Bring in the trained
     /// detector please!!"): the detector is on by default, so a snapshot without its key reads it as
-    /// on, and a switch turned off stays off. The outline switch stays unkept (gated by the device test).
+    /// on, and a switch turned off stays off. The outline switch is kept too since build 56 (the device
+    /// test of 2026-10-11 passed).
     func testTheVentDetectorSwitchesAreKeptAndAMissingKeyReadsAsTheirDefault() throws {
         var flags = FeatureFlags.defaults
         flags.ventDetector = true
         flags.datasetFrameCapture = true
-        flags.scanVentHighlights = true
+        flags.scanVentHighlights = false
         let data = try JSONCoding.encoder().encode(FeatureFlagSnapshot(flags: flags, developerDiagnostics: false))
         let decoded = try XCTUnwrap(FeatureFlagSnapshot.decode(data))
         XCTAssertTrue(decoded.flags.ventDetector)
         XCTAssertTrue(decoded.flags.datasetFrameCapture)
-        XCTAssertFalse(decoded.flags.scanVentHighlights, "the outline switch is not kept")
+        XCTAssertFalse(decoded.flags.scanVentHighlights, "the outline switch is kept, so one turned off stays off")
 
         var one = FeatureFlags.defaults
         one.datasetFrameCapture = true

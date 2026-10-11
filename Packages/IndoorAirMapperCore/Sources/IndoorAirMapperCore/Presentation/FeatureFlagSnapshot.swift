@@ -22,9 +22,10 @@ extension FeatureFlagSnapshot: Codable {
     private enum FlagsCodingKeys: String, CodingKey {
         case automaticHVACDetection, qualitativeAirflow, airflowStreamlines, hvacTrainingDataCapture, worldMapPersistence, ventTypeSuggestion
         // Task 59: kept across launches. The owner switches the picture saving on once and scans
-        // rooms over days. `scanVentHighlights` is not kept: it is gated by the device test.
+        // rooms over days. `scanVentHighlights` is kept since build 56: the device test of
+        // 2026-10-11 showed the scan keeps working under the outlines, and it is on by default.
         // Task 60: `ventDetector` is on by default, so a snapshot without its key reads it as on.
-        case ventDetector, datasetFrameCapture
+        case ventDetector, datasetFrameCapture, scanVentHighlights
     }
 
     /// A missing individual flag inside `flags`, or a missing `developerDiagnostics`, falls back to
@@ -56,6 +57,7 @@ extension FeatureFlagSnapshot: Codable {
         flags.ventTypeSuggestion = try flagsContainer.decodeIfPresent(Bool.self, forKey: .ventTypeSuggestion) ?? flags.ventTypeSuggestion
         flags.ventDetector = try flagsContainer.decodeIfPresent(Bool.self, forKey: .ventDetector) ?? flags.ventDetector
         flags.datasetFrameCapture = try flagsContainer.decodeIfPresent(Bool.self, forKey: .datasetFrameCapture) ?? flags.datasetFrameCapture
+        flags.scanVentHighlights = try flagsContainer.decodeIfPresent(Bool.self, forKey: .scanVentHighlights) ?? flags.scanVentHighlights
         self.flags = flags
         self.developerDiagnostics = try container.decodeIfPresent(Bool.self, forKey: .developerDiagnostics) ?? false
     }
@@ -72,6 +74,7 @@ extension FeatureFlagSnapshot: Codable {
         try flagsContainer.encode(flags.ventTypeSuggestion, forKey: .ventTypeSuggestion)
         try flagsContainer.encode(flags.ventDetector, forKey: .ventDetector)
         try flagsContainer.encode(flags.datasetFrameCapture, forKey: .datasetFrameCapture)
+        try flagsContainer.encode(flags.scanVentHighlights, forKey: .scanVentHighlights)
         try container.encode(developerDiagnostics, forKey: .developerDiagnostics)
     }
 }
