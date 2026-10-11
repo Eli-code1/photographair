@@ -24,6 +24,8 @@ final class ScanVentHighlights {
     #if DEBUG
     /// The candidates outlined now, for the `scanOverlay` self test (task 56).
     @ObservationIgnored private(set) var outlinedCandidates: [HVACCandidate] = []
+    /// The overlay drawn over RoomPlan's view now, read by that self test.
+    static weak var running: ScanVentHighlights?
     #endif
 
     init(sessionManager: ARSessionManager, pipeline: HVACDetectionPipeline, roomID: @escaping () -> UUID) {
@@ -34,6 +36,9 @@ final class ScanVentHighlights {
 
     func start() {
         guard task == nil else { return }
+        #if DEBUG
+        Self.running = self
+        #endif
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.refresh()
@@ -46,6 +51,9 @@ final class ScanVentHighlights {
         task?.cancel()
         task = nil
         highlights = []
+        #if DEBUG
+        if Self.running === self { Self.running = nil }
+        #endif
     }
 
     func tap(_ id: UUID) {
