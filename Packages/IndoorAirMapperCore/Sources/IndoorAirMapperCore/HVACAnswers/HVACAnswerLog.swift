@@ -225,6 +225,17 @@ public struct HVACAnswerLog: Codable, Equatable, Sendable, SchemaVersionedDocume
         countedEntries.filter { $0.outcome == .rejectionTakenBack }.count
     }
 
+    /// Task 58, "Bring Back" of a candidate dismissed with the X during the scan: the newest
+    /// rejection of it that was answered during the scan is removed. The one exception to "only
+    /// ever adds": the X is a quick answer, and taking it back leaves no answer at all. Returns
+    /// false when there was none.
+    @discardableResult
+    public mutating func removeRejectionAnsweredDuringScan(of candidateID: UUID) -> Bool {
+        guard let index = entries.lastIndex(where: { $0.outcome == .rejected && $0.facts.answeredDuringScan && $0.candidateID == candidateID }) else { return false }
+        entries.remove(at: index)
+        return true
+    }
+
     public func entries(ofProject projectID: UUID) -> [HVACAnswerEntry] {
         entries.filter { $0.projectID == projectID }
     }
@@ -242,6 +253,9 @@ public protocol HVACAnswerLogStoring: Sendable {
     /// Task 33b: adds the answers taken over from before and sets the marker, in one write.
     /// Returns false, and adds nothing, when the marker is already set.
     func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool
+    /// Task 58: removes the rejection of `candidateID` answered during the scan (see
+    /// `HVACAnswerLog.removeRejectionAnsweredDuringScan`). False, and nothing written, when there is none.
+    func removeHVACAnswerRejectedDuringScan(candidateID: UUID) async throws -> Bool
 }
 
 public enum HVACAnswerLogStorage {
@@ -272,6 +286,13 @@ extension ProjectStore: HVACAnswerLogStoring {
         var log = try await loadHVACAnswerLog()
         log.countsFrom = date
         try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
+    }
+
+    public func removeHVACAnswerRejectedDuringScan(candidateID: UUID) async throws -> Bool {
+        var log = try await loadHVACAnswerLog()
+        guard log.removeRejectionAnsweredDuringScan(of: candidateID) else { return false }
+        try files.writeAtomically(log, to: disk.hvacAnswerLogFile)
+        return true
     }
 
     public func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool {

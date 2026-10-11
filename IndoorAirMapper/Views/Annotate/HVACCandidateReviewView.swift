@@ -23,6 +23,7 @@ struct HVACCandidateReviewView: View {
     @State private var enlargedPicture: HVACCandidatePicture?
     @State private var roomTarget: HVACCandidateRoomTarget?
     @State private var showsLessLikely = false
+    @State private var showsDismissed = false
     @State private var showsManualNote = false
 
     init(projectID: UUID, roomID: UUID) {
@@ -131,6 +132,9 @@ struct HVACCandidateReviewView: View {
                     } else {
                         candidateSections(model)
                     }
+                    if model.list.hasDismissedGroup {
+                        dismissedSection(model)
+                    }
                 }
                 Section {
                     Button(HVACCandidateText.addMissedFeature, systemImage: "plus") { addManually() }
@@ -176,6 +180,35 @@ struct HVACCandidateReviewView: View {
                 }
                 .accessibilityIdentifier("hvacReview.lessLikely")
             }
+        }
+    }
+
+    /// Task 58: what the X dismissed during the scan, folded at the bottom, closed at first.
+    private func dismissedSection(_ model: HVACCandidateReviewModel) -> some View {
+        Section {
+            DisclosureGroup(isExpanded: $showsDismissed) {
+                ForEach(model.list.dismissed) { row in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(row.placeAndSizeText)
+                            .font(.headline)
+                            .accessibilityIdentifier("hvacReview.dismissedPlace.\(row.number)")
+                        Text(row.secondLineText)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
+                            Task { await model.bringBackDismissed(row) }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(model.savingCandidateID != nil)
+                        .padding(.top, 4)
+                        .accessibilityIdentifier("hvacReview.bringBackDismissed.\(row.number)")
+                    }
+                    .padding(.vertical, 4)
+                }
+            } label: {
+                Text("\(HVACCandidateText.dismissedSection) (\(model.list.dismissed.count))")
+            }
+            .accessibilityIdentifier("hvacReview.dismissed")
         }
     }
 

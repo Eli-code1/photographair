@@ -87,9 +87,41 @@ extension HVACDetectionPipeline {
                 let saved = try await loadSavedDocument(of: room)
                 var candidates = saved?.candidates ?? []
                 if !candidates.contains(where: { $0.id == candidate.id }) { candidates.append(candidate) }
-                enqueueSave(candidates, thumbnails: saved?.thumbnails ?? [], unshown: saved?.unshownCandidates ?? [], of: room)
+                enqueueSave(candidates, thumbnails: saved?.thumbnails ?? [], unshown: saved?.unshownCandidates ?? [], dismissed: saved?.dismissedDuringScan ?? [], of: room)
             } catch {
                 AppLog.hvac.error("hvac-candidates.json could not be read to bring a candidate back: \(String(describing: error), privacy: .public)")
+            }
+        }
+        await saveTask?.value
+    }
+
+    /// Task 58: what the X dismissed during the scan, from this session's memory or from the file.
+    func dismissedCandidates(projectID: UUID, roomID: UUID) async -> [HVACCandidate] {
+        if let roomMemory = memory[roomID] { return roomMemory.dismissed }
+        return ((try? await loadSavedDocument(of: RoomKey(projectID: projectID, roomID: roomID))) ?? nil)?.dismissedDuringScan ?? []
+    }
+
+    /// Task 58, "Bring Back" of a candidate dismissed during the scan: it is offered again (carried,
+    /// as a candidate found earlier), its spot is no longer suppressed, and the file says so.
+    func bringBackDismissed(_ candidate: HVACCandidate, projectID: UUID, roomID: UUID) async {
+        let room = RoomKey(projectID: projectID, roomID: roomID)
+        if var roomMemory = memory[roomID] {
+            var carried = roomMemory.carried
+            HVACDismissedCandidates.bringBack(candidate.id, from: &roomMemory.dismissed, into: &carried)
+            roomMemory.tracker.liftSuppression(around: candidate.center.simd)
+            if !roomMemory.tracker.stableCandidates.contains(where: { $0.id == candidate.id }) { roomMemory.carried = carried }
+            memory[roomID] = roomMemory
+            publish(for: room)
+            saveCandidates(of: room)
+        } else {
+            do {
+                let saved = try await loadSavedDocument(of: room)
+                var candidates = saved?.candidates ?? []
+                var dismissed = saved?.dismissedDuringScan ?? []
+                HVACDismissedCandidates.bringBack(candidate.id, from: &dismissed, into: &candidates)
+                enqueueSave(candidates, thumbnails: saved?.thumbnails ?? [], unshown: saved?.unshownCandidates ?? [], dismissed: dismissed, of: room)
+            } catch {
+                AppLog.hvac.error("hvac-candidates.json could not be read to bring a dismissed candidate back: \(String(describing: error), privacy: .public)")
             }
         }
         await saveTask?.value
@@ -140,14 +172,15 @@ extension HVACDetectionPipeline {
             publish(for: room)
             // Saved now, not on the throttle: a restart must not bring the candidate back.
             saveCandidates(of: room)
-            enqueueThumbnailCleanup(of: room, keeping: Set((roomMemory.published + roomMemory.carriedUnshown).map(\.id)))
+            enqueueThumbnailCleanup(of: room, keeping: Set((roomMemory.published + roomMemory.carriedUnshown + roomMemory.dismissed).map(\.id)))
         } else {
             do {
                 let saved = try await loadSavedDocument(of: room)
                 let remaining = (saved?.candidates ?? []).filter { $0.id != candidateID }
                 let infos = (saved?.thumbnails ?? []).filter { $0.candidateID != candidateID }
-                enqueueSave(remaining, thumbnails: infos, unshown: saved?.unshownCandidates ?? [], of: room)
-                enqueueThumbnailCleanup(of: room, keeping: Set((remaining + (saved?.unshownCandidates ?? [])).map(\.id)))
+                let dismissed = saved?.dismissedDuringScan ?? []
+                enqueueSave(remaining, thumbnails: infos, unshown: saved?.unshownCandidates ?? [], dismissed: dismissed, of: room)
+                enqueueThumbnailCleanup(of: room, keeping: Set((remaining + (saved?.unshownCandidates ?? []) + dismissed).map(\.id)))
             } catch {
                 AppLog.hvac.error("hvac-candidates.json could not be read to remove a candidate: \(String(describing: error), privacy: .public)")
             }
@@ -214,7 +247,7 @@ extension HVACDetectionPipeline {
         // stay known as seen but not shown. Their pictures stay too: a vent added by hand there
         // can use them.
         let contents = current.fileContents
-        let infos = (current.published + contents.unshown).compactMap { candidate -> HVACCandidateThumbnailInfo? in
+        let infos = (current.published + contents.unshown + current.dismissed).compactMap { candidate -> HVACCandidateThumbnailInfo? in
             if thumbnailLedger.isWritten(candidate.id), let info = writtenThumbnailInfos[candidate.id] { return withLook(info) }
             // An older picture that got its look when the list was opened keeps it from now on.
             return current.carriedThumbnails.first { $0.candidateID == candidate.id }.map(withLook)
@@ -223,7 +256,7 @@ extension HVACDetectionPipeline {
         // Task 40: each candidate carries the facts of its picture, in the file and in the answers.
         await writeDocument(
             HVACCandidate.addingThumbnailFacts(to: contents.shown, from: infos), thumbnails: infos,
-            unshown: HVACCandidate.addingThumbnailFacts(to: contents.unshown, from: infos), of: room
+            unshown: HVACCandidate.addingThumbnailFacts(to: contents.unshown, from: infos), dismissed: current.dismissed, of: room
         )
     }
 
@@ -255,18 +288,20 @@ extension HVACDetectionPipeline {
     }
 
     /// Saves run one after another, so an older list can never overwrite a newer one.
-    func enqueueSave(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], unshown: [HVACCandidate] = [], of room: RoomKey) {
+    func enqueueSave(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], unshown: [HVACCandidate] = [], dismissed: [HVACCandidate] = [], of room: RoomKey) {
         let previous = saveTask
         saveTask = Task { [weak self] in
             await previous?.value
-            await self?.writeDocument(candidates, thumbnails: thumbnails, unshown: unshown, of: room)
+            await self?.writeDocument(candidates, thumbnails: thumbnails, unshown: unshown, dismissed: dismissed, of: room)
         }
     }
 
-    private func writeDocument(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], unshown: [HVACCandidate] = [], of room: RoomKey) async {
+    private func writeDocument(_ candidates: [HVACCandidate], thumbnails: [HVACCandidateThumbnailInfo], unshown: [HVACCandidate] = [], dismissed: [HVACCandidate] = [], of room: RoomKey) async {
         let data: Data
         do {
-            data = try JSONCoding.encoder().encode(HVACCandidatesDocument(roomID: room.roomID, candidates: candidates, thumbnails: thumbnails, unshownCandidates: unshown))
+            data = try JSONCoding.encoder().encode(HVACCandidatesDocument(
+                roomID: room.roomID, candidates: candidates, thumbnails: thumbnails, unshownCandidates: unshown, dismissedDuringScan: dismissed
+            ))
         } catch {
             AppLog.hvac.error("hvac-candidates.json could not be encoded: \(String(describing: error), privacy: .public)")
             return

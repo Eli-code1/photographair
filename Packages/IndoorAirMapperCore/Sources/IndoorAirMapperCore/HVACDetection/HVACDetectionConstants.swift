@@ -108,6 +108,9 @@ public enum HVACDetectionConstants {
     public static let wallMiddleExemptGrilleScore: Double = 0.5
     public static let staleCandidateSeconds: TimeInterval = 10
     public static let rejectedSuppressionRadiusMeters: Float = 0.35
+    /// Task 58: a suppressed spot this close to a candidate that is brought back is its own (the
+    /// tracker's mean center and the shown center of one candidate), and is let go.
+    public static let liftToleranceMeters: Float = 0.05
     public static let frameIntervalSeconds: TimeInterval = 0.5
     /// A detection that has not returned after this long is treated as hung: the pipeline stops
     /// and says so instead of silently skipping every later frame as busy. Measured detections

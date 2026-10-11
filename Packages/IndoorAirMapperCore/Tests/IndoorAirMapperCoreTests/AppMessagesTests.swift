@@ -104,6 +104,8 @@ final class AppMessagesTests: XCTestCase {
         .roomComeBack: .information,
         // Task 58: what VoiceOver says of an outline during the scan. Nothing is written on screen.
         .captureVentOutline: .information,
+        // Task 58: the folded group of the list after the scan.
+        .ventsDismissedDuringScan: .information,
     ]
 
     func testEveryMessageHasItsKind() {

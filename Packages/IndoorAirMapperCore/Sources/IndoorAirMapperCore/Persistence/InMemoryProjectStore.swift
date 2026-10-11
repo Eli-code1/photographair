@@ -308,6 +308,10 @@ extension InMemoryProjectStore: HVACAnswerLogStoring {
         hvacAnswerLog.countsFrom = date
     }
 
+    public func removeHVACAnswerRejectedDuringScan(candidateID: UUID) async throws -> Bool {
+        hvacAnswerLog.removeRejectionAnsweredDuringScan(of: candidateID)
+    }
+
     public func takeOverHVACAnswers(_ entries: [HVACAnswerEntry], at date: Date) async throws -> Bool {
         guard hvacAnswerLog.takenOverAt == nil else { return false }
         hvacAnswerLog.entries.append(contentsOf: entries)

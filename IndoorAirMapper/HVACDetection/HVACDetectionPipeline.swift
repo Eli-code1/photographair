@@ -229,14 +229,16 @@ final class HVACDetectionPipeline {
         let scanCompletedAt = (try? await store.loadRoom(projectID: room.projectID, roomID: room.roomID))?.scanCompletedAt
         let geometry = try? await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
         guard generation == runGeneration else { return false }
+        // Task 58: what the X dismissed during the scan stays dismissed when annotation resumes.
+        let dismissed = saved?.dismissedDuringScan ?? []
         let tracker = HVACCandidateTracker(
             rejected: annotations.rejectedHVACCandidates.filter { $0.isComparable(withScanCompletedAt: scanCompletedAt) },
-            suppressedCenters: annotations.hvac.map(\.transform.position)
+            suppressedCenters: annotations.hvac.map(\.transform.position) + dismissed.map(\.center.simd)
         )
         memory[room.roomID] = RoomMemory(
             tracker: tracker, carried: saved?.candidates ?? [], carriedThumbnails: saved?.thumbnails ?? [],
             carriedUnshown: saved?.unshownCandidates ?? [], rules: HVACCandidateRoomRules(geometry: geometry),
-            context: geometry?.spatialContext ?? RoomSpatialContext()
+            context: geometry?.spatialContext ?? RoomSpatialContext(), dismissed: dismissed
         )
         stableCandidates = memory[room.roomID]?.published ?? []
         return true

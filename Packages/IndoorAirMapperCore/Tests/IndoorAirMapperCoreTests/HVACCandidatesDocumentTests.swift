@@ -12,7 +12,7 @@ final class HVACCandidatesDocumentTests: XCTestCase {
         let document = HVACCandidatesDocument(roomID: roomID, candidates: HVACCandidatesDocument.demo(roomID: roomID).candidates)
         let data = try JSONCoding.encoder().encode(document)
         let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(Set(object.keys), ["schemaVersion", "roomID", "candidates", "thumbnails", "unshownCandidates"])
+        XCTAssertEqual(Set(object.keys), ["schemaVersion", "roomID", "candidates", "thumbnails", "unshownCandidates", "dismissedDuringScan"], "task 58 adds the dismissed ones")
         // Task 52: version 2, the look of each picture.
         XCTAssertEqual(object["schemaVersion"] as? Int, 2)
         XCTAssertEqual(try HVACCandidatesDocument.decode(from: data), document)
