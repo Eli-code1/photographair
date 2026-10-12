@@ -21,12 +21,15 @@ roomMapper/
 ├── Packages/IndoorAirMapperCore/
 │   ├── Sources/IndoorAirMapperCore/
 │   │   ├── Models/        Data types: Project, RoomRecord, annotations, provenance, errors
-│   │   ├── Geometry/      Room geometry, derived metrics, camera math, scan alignment
-│   │   ├── HVACDetection/ Candidate scoring, tracking, and the grille-texture heuristic
+│   │   ├── Geometry/      Room geometry, derived metrics, camera math, scan alignment, the frame monitor
+│   │   ├── HVACDetection/ Candidate scoring, tracking, the room rules, the picture look, the detector's settings
+│   │   ├── HVACAnswers/   The user's answers about vents, what is learned from them, marks made during the scan
 │   │   ├── Airflow/       The qualitative airflow estimator
-│   │   ├── Persistence/   The on-disk and in-memory project stores
-│   │   ├── Export/        ZIP writing and reading, CSV export, the export package builder
-│   │   ├── Presentation/  Form validation, number parsing, the annotation editor
+│   │   ├── Openings/      The states of doors and windows over time
+│   │   ├── Placement/     Where a sampler should stand (docs/PLACEMENT-GUIDANCE.md)
+│   │   ├── Persistence/   The on-disk and in-memory project stores, world map and dataset picture files
+│   │   ├── Export/        ZIP writing and reading, CSV export, the export package builder, the 3D model exports
+│   │   ├── Presentation/  Form validation, number parsing, the annotation editor, every user text (AppMessage), release notes
 │   │   ├── Fixtures/      The built-in "Demo Classroom" sample project
 │   │   └── Support/       Shared small pieces: schema version, JSON coding, logging, feature flags
 │   └── Tests/IndoorAirMapperCoreTests/   one test file per area above, plus JSON fixtures
@@ -34,15 +37,15 @@ roomMapper/
 │   ├── App/                App startup, the shared environment of services, feature flag storage
 │   ├── AR/                 The single shared ARSession and the raycast service
 │   ├── RoomScanning/       RoomPlan capture and the scan alignment gate
-│   ├── HVACDetection/      The live Vision detector that feeds the package's candidate tracker
+│   ├── HVACDetection/      The live pipeline: rectangle search, trained vent detector, MobileCLIP look, feeding the package's tracker
+│   ├── Placement/          The on-device language model's part in placement suggestions
 │   ├── Airflow/            Turns an AirflowEstimate into 3D arrows and lines to draw
 │   ├── Rendering/          RealityKit scene building for the 3D review
-│   └── Views/{Projects,Scan,Annotate,Review,Export,Settings}/   one folder per screen
+│   ├── Resources/          The two Core ML models, the MobileCLIP prompts, release notes, licenses, pictures
+│   └── Views/{Projects,Scan,Annotate,Review,Export,Settings,Shared}/   one folder per screen, and the parts they share
 ├── IndoorAirMapperUITests/         UI tests that drive the app in the Simulator
 └── docs/
 ```
-
-Some app-target folders above (`AR`, `RoomScanning`, the live `HVACDetection` detector, `Rendering`, and the finished `Airflow` and `Review` screens) were built on branches developed in parallel with this documentation and are merged into `main` separately. By the time you read this on `main`, they should all be present; if a folder above is missing, that piece has not landed yet.
 
 ## Which service does what
 
@@ -54,7 +57,7 @@ Some app-target folders above (`AR`, `RoomScanning`, the live `HVACDetection` de
 | `HVACCandidateTracker`, `HVACCandidateScorer`, `GrilleTextureAnalyzer` | Package, `HVACDetection/` | Turn a stream of rectangle observations from the camera into stable, scored HVAC candidates, without ever touching a camera or a frame themselves. |
 | `AirflowEstimating` (protocol) | Package, `Airflow/` | Turns room geometry and HVAC positions into a qualitative arrow-and-streamline picture. Produces no numbers that look like a measurement. |
 | `ARSessionManager` | App, `AR/` | Owns the single shared `ARSession` (see below). |
-| `HVACDetecting` (protocol) | App, `HVACDetection/` | Runs Vision's rectangle detection on one camera frame at a time and hands candidates to the package's tracker. |
+| `HVACDetecting` (protocol), `HVACDetectionPipeline` | App, `HVACDetection/` | Runs Vision's rectangle search, and the trained vent detector when its switch is on, on one camera frame at a time, judges each candidate's picture with MobileCLIP, and hands candidates to the package's tracker. |
 
 ## Protocols, and why they exist
 
@@ -81,17 +84,31 @@ Every stored position and classification carries a record of how it was determin
 
 | Field | Meaning |
 |---|---|
-| `placementMethod` | How a position was found: `lidarRaycast` (aimed at a surface with the iPad during the scan), `visionProjection` (found in the camera image and projected onto the scanned surface), `manualEntry` (typed in), or `fixture` (demonstration data). |
-| `classificationMethod` | How a type was decided: `userConfirmed` (the app suggested it and a person confirmed it), `userEntered` (chosen directly by a person), or `unclassified`. |
+| `placementMethod` | How a position was found: `lidarRaycast` (aimed at a surface with the iPad during the scan), `visionProjection` (found in the camera image and projected onto the scanned surface), `manualEntry` (typed in), `roomModelTap` (placed on the saved 3D room model without AR), or `fixture` (demonstration data). |
+| `classificationMethod` | How a type was decided: `userConfirmed` (a person chose the type after an automatic detection), `aiSuggestedUserConfirmed` (software suggested it and the person kept it), `userEntered` (chosen directly by a person), or `unclassified`. |
 | `detectionMethod` | How a feature was found: `visionRectangle` (automatic rectangle detection), `manual`, or `notApplicable`. |
 | `estimated` | `true` when the value is an estimate rather than something observed. |
 | `trackingQualityAtPlacement` | The AR tracking quality at the moment a position was recorded: `normal`, `limited`, `notAvailable`, or `unknown`. |
+
+Two optional keys say more: `placedAfterRelocalization` (a position placed on a later visit, after the app found the room again from its saved map) and `markedDuringScan` (a vent whose outline the person tapped during the scan). The export format page lists them all.
 
 For an automatically found HVAC feature, its heuristic confidence is exported separately as `detectionConfidence`, always as the word `low`, `medium`, or `high`, never as a percentage or probability (spec §31): a score is a judgment about how confident the app's heuristic is, not a measured fact, so it belongs in provenance-like territory rather than being reported as if it were data.
 
 ## Feature flags
 
-`FeatureFlags` (in the package) is a small set of on/off switches: automatic HVAC detection, qualitative airflow, airflow streamlines, HVAC training-data capture (off by default; it is opt-in, since it saves extra images to disk), and world-map persistence (reserved for a future feature, not implemented). The app keeps the researcher's chosen settings across launches (in `FeatureFlagStorage`, using `UserDefaults`), so a feature switched off in the field stays off (spec §92).
+`FeatureFlags` (in the package) is a small set of on/off switches. The app keeps the researcher's chosen settings across launches (in `FeatureFlagStorage`, using `UserDefaults`), so a feature switched off in the field stays off (spec §92). A stored setting that lacks the key of a newer switch reads it as the default.
+
+| Switch | Default | Where |
+|---|---|---|
+| Automatic HVAC detection | on | Settings > Features |
+| Estimated Air Movement | on | Settings > Features |
+| Air movement streamlines | on | Settings > Features |
+| Save HVAC training images | off (it is opt-in, since it saves extra images to disk) | Settings > Features |
+| Vent type suggestions | on | Settings > Vent types |
+| World map saved with each scan (`worldMapPersistence`) | on, no screen switch | stored only |
+| Show vent outlines during the scan | on | Settings > Diagnostics > Trying out |
+| Trained vent detector | on | Settings > Diagnostics > Trying out |
+| Save scan pictures for the dataset | on | Settings > Diagnostics > Trying out |
 
 Automatic HVAC detection and qualitative airflow are treated as **experimental**, while project creation, scanning, sampler placement, manual HVAC placement, saving, and exporting are treated as **core** (spec §135). If an experimental system throws an error or its flag is off, the app hides that feature and the core workflow keeps working: automatic HVAC failing still allows manual HVAC placement, airflow failing just hides the airflow view, and so on (spec §134).
 
@@ -111,13 +128,16 @@ The numbers are in `HVACDetectionConstants` and `HVACAnswerLearningConstants` in
 - **The list (task 36).** At most 6 candidates in the first list, best first (ceiling, then high on a wall, then by score); the rest and the low ones are under "Less likely", closed. An unsteady position no longer moves a candidate there, and no note says so.
 - **A vent added by hand finds what the app saw (task 36).** Placed within 0.5 m of a candidate, shown or not, the form offers its picture and size (`HVACSeenCandidateFinder.candidate(near:among:)`). Taking them records the answer as confirmed.
 - **What is learned from answers.** Confirmed candidates, rejected ones, and vents placed by hand are kept in `hvac-answers.json`, one file for the whole app. After 8 answers, `HVACAnswerModel` moves a candidate's score up or down by its surface, size, and grille pattern, at most 30 points. The fixed table itself does not change. A rejection the user took back with "Bring Back" counts as no answer. Answers given before the file existed are taken over once, on the first launch.
-- **What the room remembers.** A candidate within 0.3 m of a saved vent is not offered. A candidate within 0.3 m of a rejected one, facing within 30 degrees, is not offered as new; it is listed as "Rejected before" and can be brought back. Rejections are compared only with positions of the same scan (the room's `scanCompletedAt`), because a rescan has a new coordinate frame.
+- **What the room remembers.** A candidate within 0.35 m of a saved vent is not offered. A candidate within 0.3 m of a rejected one, facing within 30 degrees, is not offered as new; it is listed as "Rejected before" and can be brought back. Rejections are compared only with positions of the same scan (the room's `scanCompletedAt`), because a rescan has a new coordinate frame.
 - **Known limit.** Rejections written before task 33 have no scan date. They are still compared with every scan of the room, so after a rescan such an old record can hide a thing at the same numbers.
+- **A detector box is laid on one surface (task 65).** The trained vent detector's boxes take the corners of a rectangle found inside them, or are raycast once at their center and laid on that plane at their picture size, so a corner never lands on the wall behind. Details: docs/VENT-DETECTOR.md.
+- **A floor register at the foot of a wall (task 65).** A candidate facing up whose center is within 0.20 m of a wall and 0.25 m of the floor is a floor register and keeps the floor's direction.
+- **The same vent after it is saved (task 65).** Once a vent is confirmed or placed, listed candidates within 0.35 m of it are set aside as `joinedWithConfirmedVent` and kept in the file with that reason.
 - **Candidates seen but not shown.** Candidates that were seen but never offered are kept in the room's `hvac-candidates.json` (status `seenNotShown`, at most 200), so a vent placed by hand later can still be matched to them. The review list never shows them.
 
-## Adding a new HVAC detector later
+## Adding another source of HVAC candidates
 
-The current automatic HVAC detector (spec §42) looks for rectangles in the ordinary camera image with Apple's Vision framework, then filters and scores them using room geometry (height above the floor, whether they are near the ceiling, and so on). A future, smarter detector (for example one built on a trained Core ML model, spec §43) can be added by writing a new type that conforms to the `HVACDetecting` protocol in `IndoorAirMapper/HVACDetection/`, whose only job is to turn one camera image into a list of candidate rectangles. Everything downstream of that (tracking candidates over time, scoring them, deduplicating them, and letting a person confirm or reject them) already lives in the package and does not need to change. Swapping detectors is then a matter of handing the app environment a different `HVACDetecting` implementation.
+The automatic HVAC detection (spec §42) has two sources of candidates. Apple's Vision rectangle search looks for rectangles in the ordinary camera image. The trained vent detector (a Create ML object detector, spec §43, docs/VENT-DETECTOR.md) proposes boxes with one of six shape labels. Both go through the same steps: filtering and scoring with room geometry (height above the floor, whether they are near the ceiling, and so on), the tracker, and MobileCLIP's look at the picture (docs/MOBILECLIP.md). A further source can be added the same way: turn one camera image into a list of candidate boxes in `IndoorAirMapper/HVACDetection/`, with a new `source` value. Everything downstream (tracking candidates over time, scoring them, deduplicating them, and letting a person confirm or reject them) lives in the package and does not need to change.
 
 ## Where a future CFD export would attach
 
