@@ -1,0 +1,238 @@
+import Foundation
+
+/// Task 71: a tester sends the saved pictures to the owner without a cable. Settings, Diagnostics
+/// has a row "Share pictures for research"; its sheet lists the projects with their picture counts,
+/// and one button packs the chosen projects into ONE zip for the system share sheet.
+///
+/// What goes in, per room (the rule is `files(inRoomDirectory:)`):
+///
+///     dataset-frames/     scan pictures with their sidecars (task 59)
+///     answered-pictures/  answered vent pictures with their sidecars (task 62)
+///     annotations.json, room-geometry.json, hvac-candidates.json
+///
+/// The last three let the owner project the placed vents into the pictures by pose. Nothing else
+/// goes in: not room.json or project.json (notes, people), not the user's own photos/, not world
+/// maps, not the model. A manifest names the app build, the date, the projects and rooms with
+/// their ids, and the counts. The research export (docs/EXPORT-FORMAT.md) is unchanged.
+public enum PicturesForResearch {
+    public static let rowTitle = "Share pictures for research"
+    public static let sheetTitle = "Pictures for research"
+    public static let shareButtonTitle = "Share"
+    public static let noteLine = "Pictures and room files only. No notes, names of people, or project notes are included."
+    public static let noProjectsLine = "There are no projects yet."
+
+    static let archivePrefix = "PhotographAir-pictures-"
+    static let manifestFileName = "manifest.json"
+    static let roomFiles = ["annotations.json", "room-geometry.json", RoomArtifact.hvacCandidates.fileName]
+    static let stagingFolderPrefix = "PicturesForResearch-"
+
+    public enum ShareError: Error, Equatable {
+        case nothingChosen
+        case couldNotWrite
+    }
+
+    // MARK: Names and texts
+
+    /// "PhotographAir-pictures-2026-10-11.zip"
+    public static func archiveName(date: Date, timeZone: TimeZone = .current) -> String {
+        archiveFolderName(date: date, timeZone: timeZone) + ".zip"
+    }
+
+    /// The one folder inside the zip.
+    public static func archiveFolderName(date: Date, timeZone: TimeZone = .current) -> String {
+        archivePrefix + dayText(date, timeZone: timeZone)
+    }
+
+    private static func dayText(_ date: Date, timeZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04ld-%02ld-%02ld", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
+    }
+
+    public static func countsLine(pictures: Int, answered: Int) -> String {
+        "\(pictures) \(pictures == 1 ? "picture" : "pictures"), \(answered) answered \(answered == 1 ? "picture" : "pictures")"
+    }
+
+    /// Rounded to whole megabytes (1 MB = 1,000,000 bytes), said before sharing.
+    public static func sizeLine(bytes: Int64) -> String {
+        guard bytes > 0 else { return "Nothing chosen to share." }
+        let megabytes = Int((Double(bytes) / 1_000_000).rounded())
+        return megabytes < 1 ? "The file will be under 1 MB." : "The file will be about \(megabytes) MB."
+    }
+
+    // MARK: What is in
+
+    /// Room-relative paths, sorted. Pictures count only with their sidecar, so a picture a stopped
+    /// save left behind stays out. Subfolders of the two picture folders are not followed.
+    public static func files(inRoomDirectory roomDirectory: URL) -> [String] {
+        var result: [String] = []
+        for folder in [DatasetFrames.folderName, HVACAnsweredPictures.folderName] {
+            result += pairedFiles(in: roomDirectory.appendingPathComponent(folder, isDirectory: true)).map { folder + "/" + $0 }
+        }
+        for name in roomFiles where isRegularFile(roomDirectory.appendingPathComponent(name)) {
+            result.append(name)
+        }
+        return result.sorted()
+    }
+
+    public static func pictureCount(inRoomDirectory roomDirectory: URL) -> Int {
+        pairedFiles(in: DatasetFrames.folder(inRoomDirectory: roomDirectory)).filter { $0.hasSuffix(".jpg") }.count
+    }
+
+    public static func answeredPictureCount(inRoomDirectory roomDirectory: URL) -> Int {
+        pairedFiles(in: HVACAnsweredPictures.folder(inRoomDirectory: roomDirectory)).filter { $0.hasSuffix(".jpg") }.count
+    }
+
+    /// The sum of the files that would go in.
+    public static func byteCount(inRoomDirectory roomDirectory: URL) -> Int64 {
+        files(inRoomDirectory: roomDirectory).reduce(Int64(0)) { sum, path in
+            let size = (try? FileManager.default.attributesOfItem(atPath: roomDirectory.appendingPathComponent(path).path)[.size] as? NSNumber)?.int64Value
+            return sum + (size ?? 0)
+        }
+    }
+
+    private static func pairedFiles(in folder: URL) -> [String] {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { isRegularFile(folder.appendingPathComponent($0)) }
+        let pictures = Set(names.filter { $0.hasSuffix(".jpg") }.map { String($0.dropLast(4)) })
+        let sidecars = Set(names.filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) })
+        let both = pictures.intersection(sidecars)
+        return both.flatMap { [$0 + ".jpg", $0 + ".json"] }
+    }
+
+    private static func isRegularFile(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { return false }
+        return values.isRegularFile == true && values.isSymbolicLink != true
+    }
+
+    // MARK: The projects of the sheet
+
+    /// Every project with its rooms and what it would give. The in-memory store keeps no files,
+    /// so it lists projects with zero pictures.
+    public static func projects(in store: any ProjectStoring) async -> [PictureShareProject] {
+        guard let summaries = try? await store.listProjects() else { return [] }
+        var result: [PictureShareProject] = []
+        for summary in summaries {
+            var rooms: [PictureShareRoom] = []
+            for room in (try? await store.roomSummaries(projectID: summary.project.id)) ?? [] {
+                guard let directory = await store.roomDirectoryURL(projectID: summary.project.id, roomID: room.room.id) else { continue }
+                rooms.append(PictureShareRoom(id: room.room.id, name: room.room.name, directory: directory))
+            }
+            result.append(PictureShareProject(id: summary.project.id, name: summary.project.name, rooms: rooms))
+        }
+        return result
+    }
+
+    // MARK: The zip
+
+    /// Stages the chosen projects in a private folder under the temporary directory, zips them into
+    /// `directory`, and removes the staging folder. Returns the zip. The caller removes the zip
+    /// after the share sheet closes.
+    public static func makeArchive(
+        projects: [PictureShareProject], appVersion: String, build: String, date: Date, in directory: URL
+    ) throws -> URL {
+        guard !projects.isEmpty else { throw ShareError.nothingChosen }
+        let fileManager = FileManager.default
+        let staging = fileManager.temporaryDirectory.appendingPathComponent(stagingFolderPrefix + UUID().uuidString, isDirectory: true)
+        let content = staging.appendingPathComponent("content", isDirectory: true)
+        defer { try? fileManager.removeItem(at: staging) }
+        do {
+            try fileManager.createDirectory(at: content, withIntermediateDirectories: true)
+            var manifestProjects: [PicturesForResearchManifest.ProjectEntry] = []
+            for project in projects {
+                var manifestRooms: [PicturesForResearchManifest.RoomEntry] = []
+                for room in project.rooms {
+                    let target = content.appendingPathComponent("projects/\(project.id.uuidString)/rooms/\(room.id.uuidString)", isDirectory: true)
+                    let paths = files(inRoomDirectory: room.directory)
+                    for path in paths {
+                        let destination = target.appendingPathComponent(path)
+                        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try fileManager.copyItem(at: room.directory.appendingPathComponent(path), to: destination)
+                    }
+                    manifestRooms.append(.init(
+                        id: room.id, name: room.name, pictureCount: pictureCount(inRoomDirectory: room.directory),
+                        answeredPictureCount: answeredPictureCount(inRoomDirectory: room.directory), fileCount: paths.count
+                    ))
+                }
+                manifestProjects.append(.init(id: project.id, name: project.name, rooms: manifestRooms))
+            }
+            let manifest = PicturesForResearchManifest(appVersion: appVersion, build: build, createdAt: date, projects: manifestProjects)
+            try JSONCoding.encoder().encode(manifest).write(to: content.appendingPathComponent(manifestFileName))
+
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            let archive = directory.appendingPathComponent(archiveName(date: date))
+            try? fileManager.removeItem(at: archive)
+            try ZipArchiveWriter.createArchive(at: archive, fromDirectory: content, rootFolderName: archiveFolderName(date: date), modificationDate: date)
+            return archive
+        } catch let error as ShareError {
+            throw error
+        } catch {
+            AppLog.export.error("Pictures zip failed: \(String(describing: error), privacy: .public)")
+            throw ShareError.couldNotWrite
+        }
+    }
+}
+
+public struct PictureShareRoom: Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var directory: URL
+
+    public init(id: UUID, name: String, directory: URL) {
+        self.id = id
+        self.name = name
+        self.directory = directory
+    }
+}
+
+public struct PictureShareProject: Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var rooms: [PictureShareRoom]
+
+    public init(id: UUID, name: String, rooms: [PictureShareRoom]) {
+        self.id = id
+        self.name = name
+        self.rooms = rooms
+    }
+
+    public var pictureCount: Int { rooms.reduce(0) { $0 + PicturesForResearch.pictureCount(inRoomDirectory: $1.directory) } }
+    public var answeredPictureCount: Int { rooms.reduce(0) { $0 + PicturesForResearch.answeredPictureCount(inRoomDirectory: $1.directory) } }
+    public var byteCount: Int64 { rooms.reduce(Int64(0)) { $0 + PicturesForResearch.byteCount(inRoomDirectory: $1.directory) } }
+}
+
+/// manifest.json at the top of the zip.
+public struct PicturesForResearchManifest: Codable, Equatable, Sendable {
+    public static let currentSchemaVersion = 1
+
+    public struct RoomEntry: Codable, Equatable, Sendable {
+        public var id: UUID
+        public var name: String
+        public var pictureCount: Int
+        public var answeredPictureCount: Int
+        public var fileCount: Int
+    }
+
+    public struct ProjectEntry: Codable, Equatable, Sendable {
+        public var id: UUID
+        public var name: String
+        public var rooms: [RoomEntry]
+    }
+
+    public var schemaVersion = PicturesForResearchManifest.currentSchemaVersion
+    public var appVersion: String
+    public var build: String
+    public var createdAt: Date
+    public var projects: [ProjectEntry]
+
+    public var pictureCount: Int { projects.reduce(0) { $0 + $1.rooms.reduce(0) { $0 + $1.pictureCount } } }
+    public var answeredPictureCount: Int { projects.reduce(0) { $0 + $1.rooms.reduce(0) { $0 + $1.answeredPictureCount } } }
+
+    public init(appVersion: String, build: String, createdAt: Date, projects: [ProjectEntry]) {
+        self.appVersion = appVersion
+        self.build = build
+        self.createdAt = createdAt
+        self.projects = projects
+    }
+}

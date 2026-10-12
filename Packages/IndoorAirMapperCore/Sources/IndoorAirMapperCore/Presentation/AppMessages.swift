@@ -92,6 +92,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 66: why a candidate was chosen is not on the user's screens; the researchers read it in
     // Settings, Diagnostics.
     case settingsCandidateReasons
+    // Task 71: Settings, Diagnostics, Share pictures for research.
+    case settingsSharePictures
 
     public var kind: MessageKind {
         switch self {
@@ -147,7 +149,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewAirNotEstimated:
             return .shouldKnow
         // Task 66.
-        case .ventAirQuestion, .ventsMarkedDuringScan, .settingsCandidateReasons:
+        case .ventAirQuestion, .ventsMarkedDuringScan, .settingsCandidateReasons, .settingsSharePictures:
             return .information
         }
     }
@@ -205,7 +207,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 66.
         case .ventAirQuestion, .ventsMarkedDuringScan:
             return .ventCandidates
-        case .settingsCandidateReasons:
+        case .settingsCandidateReasons, .settingsSharePictures:
             return .settings
         }
     }
@@ -338,6 +340,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventAirQuestion:
             return [VentAirQuestionText.question] + VentAirAnswer.allCases.map(VentAirQuestionText.title) + [VentAirQuestionText.more]
         case .ventsMarkedDuringScan: return [HVACScanMarks.groupTitle(count: 2)]
+        case .settingsSharePictures:
+            return [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.sizeLine(bytes: 12_000_000), PicturesForResearch.countsLine(pictures: 12, answered: 3)]
         case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
         }
     }
