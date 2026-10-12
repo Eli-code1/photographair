@@ -6,6 +6,7 @@ import IndoorAirMapperCore
 /// no domain logic lives in this view.
 struct DiagnosticsView: View {
     @Environment(AppEnvironment.self) private var environment
+    @State private var sharingPictures = false
 
     var body: some View {
         let diagnostics = environment.diagnostics
@@ -26,6 +27,11 @@ struct DiagnosticsView: View {
             Section("Current context") {
                 LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")
                 LabeledContent("Room ID", value: diagnostics.currentRoomID?.uuidString ?? "None")
+            }
+            // Task 71: the saved pictures go to the owner without a cable.
+            Section {
+                Button(PicturesForResearch.rowTitle) { sharingPictures = true }
+                    .accessibilityIdentifier("diagnostics.sharePictures")
             }
             Section("Save and export") {
                 LabeledContent("Last save status", value: diagnostics.lastSaveStatus)
@@ -80,5 +86,6 @@ struct DiagnosticsView: View {
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")
+        .sheet(isPresented: $sharingPictures) { SharePicturesView() }
     }
 }

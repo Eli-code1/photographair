@@ -85,6 +85,7 @@ The room screen says "N scan pictures saved for the dataset." when the folder ex
 
 1. Check that "Save scan pictures for the dataset" is on (and, to compare in the app, "Trained vent detector"), and scan the rooms.
 2. Pull the room folders from the iPad and copy each `dataset-frames/` out of the repository, and with it each `answered-pictures/` (task 62: the picture of every answered candidate, `<answerID>.jpg` with a sidecar of the answer, a labeled real crop).
+   A tester without a cable sends them from Settings, Diagnostics, "Share pictures for research" (task 71): one zip, `PhotographAir-pictures-<date>.zip`, with both folders, each room's annotations.json, room-geometry.json and hvac-candidates.json, and a manifest.json; unzip it and take the folders from `projects/<id>/rooms/<id>/`.
 3. Box the vents by hand in Create ML's annotation format (see `Scripts/VentDetector/train.swift`), with the six labels; a frame with no vent keeps an empty list. Note the look-alikes too, as the spikes did.
 4. Run the detector on the frames, as the app does:
 

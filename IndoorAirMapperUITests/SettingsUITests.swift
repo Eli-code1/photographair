@@ -80,6 +80,27 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(element("settings.developerDiagnosticsToggle", in: app).waitForExistence(timeout: 5))
     }
 
+    /// Task 71: Diagnostics > Share pictures for research opens the sheet with the projects, the size
+    /// line, the Share button and the kind line. The screenshot also goes to SHARE_PICTURES_SCREENSHOT_DIR
+    /// when it is set.
+    func testSharePicturesSheetOpens() {
+        let app = launch(extraArguments: ["-seedDemoProject"])
+        element("projects.settingsButton", in: app).tap()
+        let diagnosticsLink = element("settings.diagnosticsLink", in: app)
+        XCTAssertTrue(diagnosticsLink.waitForExistence(timeout: 5))
+        diagnosticsLink.tap()
+        let row = element("diagnostics.sharePictures", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(element("sharePictures.shareButton", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("sharePictures.sizeLine", in: app).exists)
+        XCTAssertTrue(app.staticTexts["Pictures and room files only. No notes, names of people, or project notes are included."].exists)
+        attachScreenshot("share-pictures", of: app)
+        if let directory = ProcessInfo.processInfo.environment["SHARE_PICTURES_SCREENSHOT_DIR"] {
+            try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("share-pictures.png"))
+        }
+    }
+
     /// Task 69: Settings > About > Release Notes lists the builds, newest first. The screenshot also
     /// goes to RELEASE_NOTES_SCREENSHOT_DIR when it is set.
     func testReleaseNotesListsTheBuildsNewestFirst() {

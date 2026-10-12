@@ -118,6 +118,7 @@ final class AppMessagesTests: XCTestCase {
         .ventsMarkedDuringScan: .information,
         // Task 66: the reasons of a candidate, for the researchers in Settings, Diagnostics only.
         .settingsCandidateReasons: .information,
+        .settingsSharePictures: .information,
     ]
 
     func testEveryMessageHasItsKind() {
