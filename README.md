@@ -48,12 +48,12 @@ To switch to another Apple developer team (for example a "a second developer tea
 The ordinary workflow, from opening the app to exporting your data:
 
 1. On the Projects screen, tap **New Project**. Fill in a name (required), and optionally the building or site, the investigator's name, and notes. Tap Create.
-2. Open the project, tap **Scan Another Room**, and give the room a name (for example "Room 214").
-3. Tap **Scan Room**. Read the scan guidance (below), then scan the room.
+2. Open the project, tap **Scan Another Room**, and give the room a name (for example "Room 214"). On a LiDAR iPad the scan guidance opens at once. A room that is not scanned yet has a **Scan Room** button on its row in the project and one big **Scan Room** button at the top of its screen.
+3. Read the scan guidance (below), then scan the room.
 4. Tap **Finish Room** when you are done walking the room (this button is disabled for the first 12 seconds of every scan; see the safety box below).
-5. The app builds the room's geometry from the scan and, if automatic HVAC detection is turned on, looks for possible vents while you scan.
-6. If candidate vents were found, open **HVAC Candidates** to confirm or reject each one and say whether it is a supply, return, exhaust, or unknown vent.
-7. Tap **Annotate in AR**. Point the iPad at a sampler, tap to place a marker, and enter the sampler's ID and any metadata (type, intake height, cartridge ID, notes). Repeat for every sampler and for any HVAC vents you want to add by hand.
+5. The app builds the room's geometry from the scan. While you scan, if automatic HVAC detection is turned on, it looks for vents. A vent it is fairly sure of gets a thin outline over the camera picture. Tap inside an outline to keep that vent. Tap its X to dismiss it.
+6. After the scan, the vents you kept wait at the top of **HVAC Candidates**, under "Marked during the scan". Each has one question: does air come out of it, or go in? Four pictures, one tap ("Air comes out", "Air goes in", "I can't tell", "The system is off"). The other candidates are listed below; confirm or reject each one with the same question. "More" opens the finer types (supply, return, exhaust, unknown).
+7. Tap **Annotate in AR** (the big button at the top of a scanned room, when the app can place in the room). Point the iPad at a sampler, tap to place a marker, and enter the sampler's ID, its type, and notes. Repeat for every sampler and for any HVAC vents you want to add by hand. The app marks the sampler at its air intake; the export does not carry a typed intake height or a cartridge ID.
 8. Take reference photos of the room, the samplers, and the vents from inside the same screen.
 9. Tap **Review in 3D** to check the room model and every annotation. You can also fill in room details here (door and window state, HVAC operating state, occupancy, activity).
 10. Optionally turn on **Estimated Air Movement** to see a qualitative picture of likely airflow. It is always labeled as an estimate, never a measurement.
@@ -74,6 +74,8 @@ Before you start scanning, the app shows this guidance. Follow it for the best r
 
 The HVAC instruction matters because automatic vent recognition depends partly on the ordinary camera image, not just LiDAR.
 
+A scanned room has **Scan Again** as a plain row on its screen. When the room already has samplers or vents, Scan Again is refused and **Scan as New Room** is offered instead (see rule 3 below).
+
 > **Three scan safety rules**
 >
 > 1. **Scan slowly, and really walk around the room.** The Finish Room button stays disabled for the first 12 seconds of every scan on purpose: short scans measurably produce room models that come out rotated and wrong (see Known Limitations).
@@ -84,8 +86,8 @@ The HVAC instruction matters because automatic vent recognition depends partly o
 
 | Check | What it does | Where you see it |
 |---|---|---|
-| Alignment check after each scan | Compares LiDAR raycast samples on walls against the finished room model. If they do not line up well enough, placing samplers or vents is locked until you rescan or explicitly choose to continue. | A message on the scan result screen, and `scan-alignment.json` in each room's data |
-| Continuous position frame check | While you are annotating, the app watches the shared AR coordinate frame and corrects small drifts. If the frame is lost, placing is disabled until it can be re-established. | A banner during annotation |
+| Alignment check after each scan | Compares depth-sensor samples on the walls and the floor against the finished room model. If they do not line up well enough, placing samplers or vents is locked until you rescan or explicitly choose to continue. | A message on the scan result screen, and `scan-alignment.json` in each room's data |
+| Position check while annotating | While you are annotating, the app watches the shared AR coordinate frame. If it cannot confirm the iPad's place in the room, markers are hidden and placing is disabled until it can (Try Again, then look around slowly). The app does not move the frame by itself: that correction is switched off (see `docs/AR-SESSION-RULES.md`). | A message during annotation |
 | Tracking quality | If ARKit's tracking becomes unreliable (for example from fast motion or a blank wall), the app tells you and, in bad cases, will not let you place a new annotation. | A message during scanning or annotation |
 | Export validation | After building an export, the app re-opens the ZIP file and checks that every expected file exists, every JSON file parses, and every CSV file has the right number of rows, before offering it to you. | The Export screen |
 | Storage warning | If the app's storage could not be opened (for example the iPad is nearly out of space), it warns you that anything you do now will be lost when the app closes. | A banner on the Projects screen and in Settings > System Status |
@@ -100,11 +102,13 @@ Room scans remain on this iPad unless you
 choose to export or share them.
 ```
 
+While **Save scan pictures for the dataset** is on (Settings > Diagnostics; it is on by default), each scan also saves a camera picture every 2 seconds, at most 150 per scan, into the room's folder on the iPad. They are for the research team's vent picture set. They are never part of an export. Deleting the room deletes them. The room screen says how many are saved. See `docs/VENT-DETECTOR.md`.
+
 On disk, project data lives in the app's private Application Support folder (not visible in the Files app, and not touched by "Delete unused apps" style cleanup, but it is removed if you delete the app). Nothing is written anywhere else on the device, and nothing leaves the device unless you use the Export and Share features described below.
 
 ## 7. Export format
 
-Exporting a project builds a single ZIP file containing the room model, every annotation, CSV summaries, reference photos, and a README that explains the coordinate system and every file. See [`docs/EXPORT-FORMAT.md`](docs/EXPORT-FORMAT.md) for the full file-by-file, field-by-field reference.
+Exporting a project builds a single ZIP file containing the room model, every annotation, CSV summaries, reference photos, the answers about vents, and a README that explains the coordinate system and every file. The Export screen also offers the 3D room models alone, or with the samplers and vents drawn in, as `.usdz` files. See [`docs/EXPORT-FORMAT.md`](docs/EXPORT-FORMAT.md) for the full file-by-file, field-by-field reference.
 
 ## 8. Architecture
 
@@ -119,18 +123,18 @@ The codebase is split into a plain Swift package with no Apple frameworks beyond
 | `xcodebuild -project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -destination 'generic/platform=iOS' -derivedDataPath .derivedData CODE_SIGNING_ALLOWED=NO build 2>&1 \| grep -E "error:\|warning:\|BUILD" \| sort -u \| tail -40` | Compiles the whole app against the real iOS SDK, without needing a simulator or a signing certificate. Confirms the app still builds. |
 | `xcodebuild test -project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -destination 'platform=iOS Simulator,name=<a simulator name installed on your Mac>' -derivedDataPath .derivedData CODE_SIGNING_ALLOWED=NO` | Runs the UI tests (navigation, project and room creation, the Export screen, Settings) in the iPad Simulator. Replace `<a simulator name installed on your Mac>` with a simulator you have installed, for example "iPad mini (A17 Pro)". |
 
-All package tests and the app build were run as part of finishing this app (all package tests passing, the app build succeeding with `BUILD SUCCEEDED`, verified on Mac unit tests and the app compile check as part of this documentation task). The UI test command above was run and passed on an iPad Simulator as part of earlier development tasks; it was not re-run for this documentation update, since building this documentation did not touch any app code or use a simulator. RoomPlan, ARKit, live camera Vision detection, and the Share Sheet cannot be tested in the Simulator or on the Mac at all; those are only provable on the real iPad. See [`docs/DEVICE-TEST-CHECKLIST.md`](docs/DEVICE-TEST-CHECKLIST.md) for the steps to verify those by hand.
+This Mac builds one heavy job at a time, so these commands go through the build queue described in `CLAUDE.md`. RoomPlan, ARKit, live camera Vision detection, and the Share Sheet cannot be tested in the Simulator or on the Mac at all; those are only provable on the real iPad. Debug builds also have a device self test that runs scans on an iPad with nobody touching it (`-deviceSelfTest <mode>`, the modes are listed at the top of `IndoorAirMapper/App/DeviceSelfTest.swift`). See [`docs/DEVICE-TEST-CHECKLIST.md`](docs/DEVICE-TEST-CHECKLIST.md) for the steps to verify those by hand.
 
 ## 10. Known limitations
 
 These are honest, as-of-now limitations, not a wish list:
 
 - **Everything that needs a person holding the iPad is unverified in this repository's automated tests.** RoomPlan scanning, AR raycast placement, live Vision-based HVAC detection, and the Share Sheet were only tested with the iPad standing still or by a person during development; see `docs/DEVICE-TEST-CHECKLIST.md` for what still needs a real run in a real room.
-- **Automatic HVAC detection finds rectangles, not vents.** It will suggest lights, ceiling tiles, and picture frames along with real vents. Its scoring thresholds are untuned. Always expect to confirm or reject candidates by eye, and use manual HVAC placement when detection is not helpful.
-- **Airflow is a qualitative picture, not a simulation.** Streamlines drawn from a ceiling supply vent currently stop at the floor instead of curving toward a return vent. Treat any airflow visualization as a rough, illustrative guess.
+- **Automatic HVAC detection makes suggestions, not decisions.** Apple's rectangle search and a vent detector trained on synthetic pictures propose candidates, and an image model (MobileCLIP) judges how much each picture looks like a vent. The detector has not been measured on real camera pictures of other buildings. Expect lights, ceiling tiles, and picture frames to be suggested now and then. Always confirm or reject candidates by eye, and use manual HVAC placement when detection is not helpful. See `docs/VENT-DETECTOR.md` and `docs/MOBILECLIP.md`.
+- **Airflow is a qualitative picture, not a simulation.** Air leaves each supply as a fan of short lines, and a return draws from about one grille width. The picture never draws a path from a supply to a return, and it says nothing about speed. When fewer than a third of the places in a room can be estimated, it says so in one line. Treat any airflow visualization as a rough, illustrative guess.
 - **Floor area for rooms that are not simple rectangles is an estimate**, based on the room's bounding box rather than its true footprint.
-- **Position accuracy has a known, bounded error while annotating.** Positions can drift slightly relative to the original scan; small drifts are not corrected, and the app tells you when the drift crosses a threshold it does correct. (Verify the exact numbers against `docs/AR-SESSION-RULES.md` after the scanning branch is merged; that file is the source of truth for these figures.)
-- **No relocalization.** Once the app is restarted, you can no longer walk into the physical room and have the iPad recognize exactly where it is; you can still edit annotation metadata and type new X/Y/Z positions in the 3D review screen, but you cannot place a new annotation in live AR until you scan again.
+- **Position accuracy has a known error while annotating.** Positions can drift slightly relative to the original scan, and the app does not correct the frame by itself. The app checks the iPad's place against the saved room model before anything is placed, and closes placing for the room after three failed checks. `docs/AR-SESSION-RULES.md` is the source of truth for the numbers.
+- **Coming back to a room depends on ARKit finding it again.** Every scan saves ARKit's map of the room. On a later visit (also after a restart) "Annotate in AR" starts from that map and asks you to look around slowly. Whether ARKit finds the room, and how long it takes, can only be shown on a real iPad. A room scanned before the map was saved cannot come back; you can still edit annotations and type new X/Y/Z positions in the 3D review screen.
 - **`captured-room-data.json` (RoomPlan's raw capture data) is not saved.** On the iPad used for development, Apple's own encoder failed to save this optional file ("Invalid data"). The app logs this and continues; nothing else is affected, since this file is optional supporting data, not the room model itself.
 - **Free personal team builds expire after 7 days** (see the Signing section above).
 

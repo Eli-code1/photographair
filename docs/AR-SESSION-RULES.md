@@ -356,7 +356,7 @@ Position accuracy
 
 Positions of samplers, vents, measurements, and reference points were determined by LiDAR raycasts in the coordinate frame of the room scan. They are estimates, not survey measurements.
 
-While annotations are placed, the app keeps the coordinate frame on the frame of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards it corrects the frame again when it is off by more than 3 cm or 0.5 degrees. Smaller differences are not corrected. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
+While annotations are placed, the app keeps the coordinate frame on the frame of the scan. After the scan, and whenever the app comes back to the foreground, it puts the frame back to within 4 mm and 0.15 degrees about the vertical axis before anything can be placed. Afterwards the app does not move the frame by itself: when the frame is found off by more than 3 cm or 0.5 degrees, placing closes until the position check against the room model passes again. Smaller differences are not acted on. So a position can be off by up to 3 cm plus the distance from the origin of the scan times the tangent of 0.5 degrees: 6 cm at 4 m, 10 cm at 8 m from the origin. The origin of the scan is where the iPad was when the scan started. The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
 
 After every scan the app checks whether the room model lines up with positions from the camera. Points on walls that the depth sensor measured must lie within 10 cm of a wall, door, window, or opening of the room model: at least 10 percent of them and at least 5 of them, and the same share of the samples on the walls of every direction, with walls of at least 2 directions. A position whose ray meets a wall inside a door, a window, or an opening of the room model, or within 10 cm of one, is left out: a door can sit back in its frame, stand open, or be glass. The file counts them per direction (inOpeningCount). One direction of walls may have less than its share when the walls opposite to it have theirs and all other walls agree: then things stand in front of those walls, and the file marks the direction with isCluttered. For every direction the file keeps how many positions lie in front of and behind its walls (inFrontCount, behindCount) and how far in the median (inFrontMedianMeters, behindMedianMeters). The floor that the camera finds must be within 5 cm of the height of the floor of the room model. The floor is compared when at least 20 positions on it were seen. When it was not compared, floorWasJudged is false in the file and the verdict comes from the walls alone. The same check is repeated with the saved room model whenever the app was interrupted or tracking was lost, before anything can be placed again. The result of the check after the scan is in scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
@@ -364,6 +364,12 @@ verdict "aligned": the room model and the positions line up.
 verdict "suspect" with userOverride true: the check failed and the user continued anyway. Positions may not line up with the room model.
 verdict "insufficientData" with acknowledgedUnchecked true: the check could not be made and the user continued. Whether positions line up with the room model is not known.
 ```
+
+Note (task 72): the second paragraph of this text says the app puts the frame back and corrects it
+again. That correction is switched off (`FrameCorrectionFeature.isOnByDefault` is false, see
+"Putting the frame back" below), so the shipped README of an export describes a step the app does not
+take. Only the marker moves the frame. The text is the code's (a package test compares them), so
+the fix is a code change, not a change here.
 
 The limits are in `WorldFrameConstants` (frame monitor) and `ScanAlignmentConstants` (alignment
 check):
@@ -678,5 +684,6 @@ and the diagnostics screen are not affected.
   file that records what the session did. Every change of state writes a line (`AppLog.record`).
 - `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/FrameVerificationRules.swift`:
   how an attempt to confirm the position is run.
-- `IndoorAirMapper/App/DeviceSelfTest.swift`: how to run the checks on a real iPad from the Mac.
+- `IndoorAirMapper/App/DeviceSelfTest.swift`: how to run the checks on a real iPad from the Mac
+  (debug builds; the top of the file lists every mode, `-deviceSelfTest <mode>`, with its optional arguments).
   `IndoorAirMapper/App/DeviceSelfTestWalk.swift`: the walk test, which needs a person.

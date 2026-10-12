@@ -1,6 +1,6 @@
 # The trained vent detector in Indoor Air Mapper
 
-Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. From build 55 the detector is on by default, by the owner's decision (task 60); Settings, Diagnostics, "Trained vent detector" turns it off. That switch and "Save scan pictures for the dataset" (off by default) are kept across launches; a stored setting from before build 55 without the detector's key reads it as on.
+Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. From build 55 the detector is on by default, by the owner's decision (task 60); Settings, Diagnostics, "Trained vent detector" turns it off. Diagnostics, "Trying out", has three switches, all on by default and all kept across launches: "Show vent outlines during the scan", "Trained vent detector", and "Save scan pictures for the dataset". A stored setting without the key of a switch reads it as on. Diagnostics is reached through Settings, "Developer diagnostics" in a TestFlight build.
 
 ## What the model is
 
@@ -50,24 +50,28 @@ When the switch is on (the default from build 55):
 
 - The model is loaded once, the first time a frame is analyzed, off the main thread (`VentDetectorModel`). A model that does not load is recorded once in the flight recorder; the app goes on with the rectangle search alone.
 - On every frame the rectangle search takes, in the same orientation, one `VNCoreMLRequest` runs with crop and scale `scaleFill`. Create ML trains on the whole picture stretched to 299 by 299, and the spike measured the model that way. The training pictures were about 4 by 3, as the iPad's camera image is (1920 by 1440), so the stretch is the one of training.
-- Boxes at confidence 0.5 or more are kept (`HVACDetectorSettings`). Each box becomes a candidate like a rectangle: its four corners in the image, the four corner raycasts and the plane through them, the shape of its label, and the source `detector`.
+- Boxes at confidence 0.5 or more are kept (`HVACDetectorSettings`). Each box becomes a candidate (task 65): when a rectangle of the rectangle search lies inside the box (all four corners, at least 0.6 of its area), the box takes the corners of that rectangle and goes through the four corner raycasts like a rectangle (`boxSource` `rectangle`). Otherwise the box is raycast once, at its center, and laid on the plane of that hit with the size it has in the picture at that depth (`boxSource` `detectorPlane`), so no corner can land on another surface. It also has the shape of its label and the source `detector`.
 - The drop on windows, doors, and openings and the drop by size (task 57) apply to its boxes too.
 - The tracker joins a box with a rectangle of the same spot (task 36's rule). A candidate keeps the source of its first sighting, counts the detector's sightings (`seenByDetector`), and takes the label the detector gave most often as its shape.
 - The flight recorder gets one line when detection stops: `vent detector scan frames=... found=... dropped=... ingested=... ms mean=... max=... modelLoadMs=...; rectangles ...`.
-- The device self test `hvac`, with `-selfTestVentDetector` to switch the detector on for the run, prints one line per source: `hvac source=rectangle ...` and `hvac source=detector ... modelLoadMs=...`.
-- `hvac-candidates.json` and the exported answers carry `shape`, `source`, `seenByDetector`, and since task 60 `detectorConfidence`, the best confidence of its boxes (docs/EXPORT-FORMAT.md).
+- The device self test `hvac` (debug builds), with `-selfTestVentDetector` to switch the detector on for the run (it is on by default; the argument matters only when it was switched off), prints one line per source: `hvac source=rectangle ...` and `hvac source=detector ... modelLoadMs=...`.
+- `hvac-candidates.json` and the exported answers carry `shape`, `source`, `seenByDetector`, and since task 60 `detectorConfidence`, the best confidence of its boxes, and since task 65 `boxSource` (docs/EXPORT-FORMAT.md).
 - Task 60: the detector's label feeds the vent type suggestion of the built-in rules: square, round, and slot suggest a supply diffuser; floor and wall a supply register on the floor and a return on a wall or the ceiling (by the label when the surface is not known); fan an exhaust. Without a label the rules go by the rectangle's sides, as before.
 
 Task 60, the outlines during the scan follow the detector:
 
 - A candidate is likely (the dashed outline of task 58) also when the detector saw it 2 or more times with a best confidence of 0.6 or more, whatever its sightings, as long as its score is medium or higher. Such a candidate is outlined while it is still being seen, before it is stable; the list after the scan offers the stable candidates, as before. The sure rule (the solid outline) is unchanged: the look still decides it.
-- The folded Why of a candidate says "Seen by the vent detector" when the detector's points are among its three strongest reasons.
+- The reasons of a candidate say "Seen by the vent detector" when the detector's points are among its three strongest. Since task 66 no user screen shows reasons: they are in Settings, Diagnostics, "Candidate reasons" (the candidates of the current room) and in the flight recorder (`candidate reasons candidate=.. level=.. reasons=..`).
 - Task 67 (review C: the owner's drum pedals were a floor register to the detector 26 times at 0.98, with a look of 0.16): when a candidate's picture has a look (MobileCLIP), a likely outline needs a look of 0.5 or more, the detector's 2-sightings rule too, and the detector's points do not count under a look of 0.3. Without a look all is as before.
 - The self test `scanOverlay` prints `scanOverlay overlay=on outlinedBySource detector=.. rectanglesOnly=..` per run; `hvac` prints `hvac detectorPoints candidates=.. seenByDetector=.. given=.. total=.. max=..`.
 
+## A tapped outline (tasks 58, 60, 66)
+
+A tap inside an outline during the scan keeps that vent: the mark is stored at once (`hvac-scan-marks.json` in the room folder, not exported). After the scan the marked vents are the first group of the candidate list, "Marked during the scan (N)", each with its picture, its place and size, and the four answers of the type question (does air come out of it, or go in). One tap saves the vent as confirmed, with `markedDuringScan` in its provenance. The X on an outline dismisses the candidate (listed under "Dismissed during the scan", from where "Bring Back" offers it again; the answer says `answeredDuringScan`).
+
 ## Scan pictures for the dataset
 
-Settings, Diagnostics, "Save scan pictures for the dataset" (off by default). While it is on, a scan saves one camera picture every 2 seconds, at most 150 per scan:
+Settings, Diagnostics, "Save scan pictures for the dataset" (on by default, as the scan outlines and the detector are). While it is on, a scan saves one camera picture every 2 seconds, at most 150 per scan:
 
 - into the room folder, `rooms/<room-id>/dataset-frames/frame-0001.jpg`, `frame-0001.json`, and so on; a later scan of the room goes on with the next number;
 - the camera image at its own size (1920 by 1440 on the iPads of the project, in the camera's own landscape orientation, not turned), JPEG quality 0.85, nothing of the detection drawn on it;
@@ -79,7 +83,7 @@ The room screen says "N scan pictures saved for the dataset." when the folder ex
 
 ## How to measure on real frames
 
-1. Switch on "Save scan pictures for the dataset" (and, to compare in the app, "Trained vent detector"), and scan the rooms.
+1. Check that "Save scan pictures for the dataset" is on (and, to compare in the app, "Trained vent detector"), and scan the rooms.
 2. Pull the room folders from the iPad and copy each `dataset-frames/` out of the repository, and with it each `answered-pictures/` (task 62: the picture of every answered candidate, `<answerID>.jpg` with a sidecar of the answer, a labeled real crop).
    A tester without a cable sends them from Settings, Diagnostics, "Share pictures for research" (task 71): one zip, `PhotographAir-pictures-<date>.zip`, with both folders, each room's annotations.json, room-geometry.json and hvac-candidates.json, and a manifest.json; unzip it and take the folders from `projects/<id>/rooms/<id>/`.
 3. Box the vents by hand in Create ML's annotation format (see `Scripts/VentDetector/train.swift`), with the six labels; a frame with no vent keeps an empty list. Note the look-alikes too, as the spikes did.

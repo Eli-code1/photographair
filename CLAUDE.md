@@ -13,9 +13,15 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   `swift test --package-path Packages/IndoorAirMapperCore`. New rules go here, tested, red first.
 - `IndoorAirMapper/`: the thin app target (XcodeGen, synchronized folders: new source files need no project change).
 - `docs/`: AR-SESSION-RULES.md (one shared ARSession, nothing pauses it while the user is in a room), EXPORT-FORMAT.md,
-  MOBILECLIP.md, VENT-DETECTOR.md. Read the one for your area before changing it.
+  MOBILECLIP.md, VENT-DETECTOR.md, ARCHITECTURE.md, PLACEMENT-GUIDANCE.md (where a sampler should stand),
+  TESTFLIGHT.md (builds and uploads), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 62 at the time of the last check. The controller
+  gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
+  these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
+  must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
+  in `Assets.xcassets/WhatsNew`). See docs/TESTFLIGHT.md.
 
 ## The one build queue (this Mac builds one heavy job at a time)
 Every package test run, simulator run, device compile and training run goes through
@@ -46,7 +52,10 @@ Never poll with sleep loops: the script blocks until the job runs.
 
 ## Vent detection in one paragraph
 Apple's rectangle search and the trained detector (`Resources/VentDetector.mlmodel`, six shapes, trained on the owner's
-synthetic set) propose candidate boxes; the tracker joins sightings; the scorer adds points for place, size, grille,
-steadiness, the detector's confidence, and the MobileCLIP look of the picture (up to 25 each way); outlines during the
-scan follow the sure and likely rules; the look gates outlines and detector points. Details: docs/VENT-DETECTOR.md,
+synthetic set; on by default, switched off in Settings > Diagnostics) propose candidate boxes; the tracker joins
+sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20, never
+negative), and the MobileCLIP look of the picture (up to 25 each way); outlines during the scan follow the sure and
+likely rules; the look gates outlines and detector points. A tap on an outline keeps the vent (it waits under "Marked
+during the scan" and gets one question: does air come out of it, or go in?); its X dismisses it. The scan also saves a
+camera picture every 2 seconds for the dataset (on by default, never exported). Details: docs/VENT-DETECTOR.md,
 docs/MOBILECLIP.md, and the task reports.

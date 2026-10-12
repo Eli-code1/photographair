@@ -32,8 +32,9 @@ public enum ScanAccuracyNotes {
         While annotations are placed, the app keeps the coordinate frame on the frame of the scan. \
         After the scan, and whenever the app comes back to the foreground, it puts the frame back \
         to within \(stablePosition) mm and \(stableYaw) degrees about the vertical axis before anything can be placed. \
-        Afterwards it corrects the frame again when it is off by more than \(position) cm or \(yaw) degrees. \
-        Smaller differences are not corrected. So a position can be off by up to \(position) cm plus \
+        Afterwards the app does not move the frame by itself: when the frame is found off by more than \(position) cm \
+        or \(yaw) degrees, placing closes until the position check against the room model passes again. \
+        Smaller differences are not acted on. So a position can be off by up to \(position) cm plus \
         the distance from the origin of the scan times the tangent of \(yaw) degrees: \(examples) \
         from the origin. The origin of the scan is where the iPad was when the scan started. \
         The error of the LiDAR raycast itself, usually a few centimeters, comes on top.
