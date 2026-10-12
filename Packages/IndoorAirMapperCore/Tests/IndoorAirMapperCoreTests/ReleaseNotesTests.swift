@@ -145,4 +145,11 @@ final class ReleaseNotesTests: XCTestCase {
         ReleaseNotesRule.recordSeen(build: 59, in: defaults)
         XCTAssertEqual(ReleaseNotesRule.lastSeenBuild(in: defaults), 59)
     }
+
+    func testALastSeenBuildWrittenAsTextReads() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "t70-\(UUID().uuidString)"))
+        defaults.set("60", forKey: ReleaseNotesRule.defaultsKey)
+        XCTAssertEqual(ReleaseNotesRule.lastSeenBuild(in: defaults), 60)
+        XCTAssertTrue(ReleaseNotesRule.showsNewInBuild(lastSeen: ReleaseNotesRule.lastSeenBuild(in: defaults), current: 61))
+    }
 }

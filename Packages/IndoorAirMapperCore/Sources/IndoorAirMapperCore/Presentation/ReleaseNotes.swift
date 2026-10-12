@@ -94,7 +94,9 @@ public enum ReleaseNotesRule {
     }
 
     public static func lastSeenBuild(in defaults: UserDefaults) -> Int? {
-        defaults.object(forKey: defaultsKey) as? Int
+        // A number written as text (a launch argument is text) reads too.
+        let value = defaults.object(forKey: defaultsKey)
+        return (value as? Int) ?? (value as? String).flatMap { Int($0) }
     }
 
     public static func recordSeen(build: Int, in defaults: UserDefaults) {
