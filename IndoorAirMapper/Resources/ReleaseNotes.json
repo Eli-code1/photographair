@@ -1,12 +1,20 @@
 [
  {
-  "build": 59,
+  "build": 60,
   "date": "2026-10-11",
   "title": "Vents are easier to confirm and to type",
   "lines": [
    "A room that is not scanned yet shows one big Scan Room button first.",
    "Tapping an outlined vent during the scan keeps it; after the scan it is listed under Marked during the scan, with one question to set its type.",
    "The type question is now one picture question: does air come out of it, or go in?",
+   "A Release Notes page in Settings, About."
+  ]
+ },
+ {
+  "build": 59,
+  "date": "2026-10-11",
+  "title": "Cleaner vent detection",
+  "lines": [
    "Fewer things that are not vents get an outline during the scan.",
    "Found vents get boxes of the right size.",
    "The airflow picture no longer goes blank where furniture stands against a wall.",
