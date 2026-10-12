@@ -77,9 +77,11 @@ struct ScanCompleteView: View {
                     .accessibilityIdentifier(identifier(of: headline))
             }
             if screen.hasMore {
+                // The word and its chevron hug each other and sit centred like the lines above
+                // (the owner, 2026-10-11: "More" looked oddly placed on this screen).
                 DetailsToggle(title: "More", isOpen: $showsMore, identifier: "scan.moreNotices")
                     .font(.callout.weight(.medium))
-                    .frame(maxWidth: 320)
+                    .fixedSize()
                 if showsMore {
                     ForEach(Array(notices.more.enumerated()), id: \.offset) { _, notice in
                         noticeBox(notice)
