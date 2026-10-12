@@ -6,6 +6,13 @@
   "lines": [
    "Settings, Diagnostics, Share pictures for research packs a project's saved scan pictures and vent pictures into one file for AirDrop or Mail. No notes or names of people are included.",
    "The documentation was brought up to date."
+  ],
+  "highlights": [
+   {
+    "image": "whatsnew-share-pictures",
+    "title": "Send pictures for research",
+    "text": "In Settings, Diagnostics, pack a project's saved pictures into one file and send it by AirDrop or Mail."
+   }
   ]
  },
  {
