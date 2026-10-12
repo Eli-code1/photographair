@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-10-11 (build 59 in the making: tasks 62 to 65, 67 to 69 and the fourth detector model merged; task 66 goes to build 60).
+Last checked by the controller: 2026-10-11 (build 60 in the making: task 66 merged on top of build 59).
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
