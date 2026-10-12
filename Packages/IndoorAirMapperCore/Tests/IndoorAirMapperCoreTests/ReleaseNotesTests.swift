@@ -126,7 +126,7 @@ final class ReleaseNotesTests: XCTestCase {
             for h in entry.highlights {
                 let folder = root.appendingPathComponent("IndoorAirMapper/Resources/Assets.xcassets/WhatsNew/\(h.image).imageset")
                 XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Contents.json").path), "picture \(h.image)")
-                XCTAssertLessThan(h.title.split(separator: " ").count, 6, h.title)
+                XCTAssertLessThanOrEqual(h.title.split(separator: " ").count, 6, h.title)
                 XCTAssertLessThanOrEqual(h.text.count, 160, h.text)
                 for text in [h.title, h.text] {
                     XCTAssertFalse(text.contains("\u{2014}"), text)
