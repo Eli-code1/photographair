@@ -127,7 +127,8 @@ final class HVACBehindFurnitureTests: XCTestCase {
     func testBehindFurnitureIsShortInformation() {
         XCTAssertEqual(HVACCandidateWhy.behindFurniture, "Behind furniture")
         XCTAssertTrue(HVACCandidateWhy.allReasons.contains(HVACCandidateWhy.behindFurniture))
-        XCTAssertTrue(AppMessage.ventWhy.texts.contains(HVACCandidateWhy.behindFurniture))
-        XCTAssertEqual(AppMessage.ventWhy.kind, .information)
+        // Task 66: the reasons left the user's screens; the researchers read them in Settings, Diagnostics.
+        XCTAssertTrue(AppMessage.settingsCandidateReasons.texts.contains(HVACCandidateWhy.behindFurniture))
+        XCTAssertEqual(AppMessage.settingsCandidateReasons.kind, .information)
     }
 }
