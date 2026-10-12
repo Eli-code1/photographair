@@ -365,6 +365,12 @@ verdict "suspect" with userOverride true: the check failed and the user continue
 verdict "insufficientData" with acknowledgedUnchecked true: the check could not be made and the user continued. Whether positions line up with the room model is not known.
 ```
 
+Note (task 72): the second paragraph of this text says the app puts the frame back and corrects it
+again. That correction is switched off (`FrameCorrectionFeature.isOnByDefault` is false, see
+"Putting the frame back" below), so the shipped README of an export describes a step the app does not
+take. Only the marker moves the frame. The text is the code's (a package test compares them), so
+the fix is a code change, not a change here.
+
 The limits are in `WorldFrameConstants` (frame monitor) and `ScanAlignmentConstants` (alignment
 check):
 
@@ -678,5 +684,6 @@ and the diagnostics screen are not affected.
   file that records what the session did. Every change of state writes a line (`AppLog.record`).
 - `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/FrameVerificationRules.swift`:
   how an attempt to confirm the position is run.
-- `IndoorAirMapper/App/DeviceSelfTest.swift`: how to run the checks on a real iPad from the Mac.
+- `IndoorAirMapper/App/DeviceSelfTest.swift`: how to run the checks on a real iPad from the Mac
+  (debug builds; the top of the file lists every mode, `-deviceSelfTest <mode>`, with its optional arguments).
   `IndoorAirMapper/App/DeviceSelfTestWalk.swift`: the walk test, which needs a person.

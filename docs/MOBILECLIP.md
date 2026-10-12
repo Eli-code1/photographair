@@ -23,9 +23,9 @@ Task 57 set these numbers at the temperature of 50, on the owner's 77 candidate 
 
 Nothing else is removed by the look. The rest still counts as before: the location, the size, the grille, the labels and colors of tasks 40 and 41, and the likeness to the user's answers.
 
-The look is kept with the revision of the prompt vectors that made it (`ventLookRevision`). When the list is opened, a look without a revision or of another revision is made again with the prompts the app carries. The look is kept with the picture's info and with the candidate in `hvac-candidates.json` (version 2), and with each answer in `hvac-answers.json` (version 2). It goes into the export as `ventLook`, as a number, never as a percent. A file written before is read as it is; its pictures get a look when the vent list is opened.
+The look is kept with the revision of the prompt vectors that made it (`ventLookRevision`). When the list is opened, a look without a revision or of another revision is made again with the prompts the app carries. The look is kept with the picture's info and with the candidate in `hvac-candidates.json` (version 2), and with each answer in `hvac-answers.json` (version 2 added it; the file on the iPad is at version 3 now, the exported one stays at 1). It goes into the export as `ventLook`, as a number, never as a percent. A file written before is read as it is; its pictures get a look when the vent list is opened.
 
-The details of a candidate say "Looks like an air vent." or "Does not look like an air vent." when the look gives at least 13 points one way. The list row keeps its two lines.
+No user screen says anything about the look (task 66). Its reasons, "Looks like an air vent" or "Unlike an air vent" when the look gives enough points one way, are read in Settings, Diagnostics, "Candidate reasons", and in the flight recorder.
 
 When the model or the prompt vectors cannot be loaded, the flight recorder says so once. The app goes on without the look, and the candidates rank as before.
 
