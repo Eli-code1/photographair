@@ -1,9 +1,10 @@
 [
  {
-  "build": 61,
+  "build": 62,
   "date": "2026-10-11",
-  "title": "Two small screen fixes",
+  "title": "What is new, shown with pictures",
   "lines": [
+   "The first launch of a new build shows a card with pictures of what changed.",
    "A room not yet scanned no longer offers Review in 3D.",
    "The More control on the scan complete screen sits centred."
   ],

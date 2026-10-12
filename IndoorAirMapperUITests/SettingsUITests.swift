@@ -89,8 +89,10 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         link.tap()
         XCTAssertTrue(app.navigationBars["Release Notes"].waitForExistence(timeout: 5))
-        let newest = app.staticTexts["Build 59, 11 October 2026: Vents are easier to confirm and to type"]
+        // The newest build's header is first; its number changes at every build, so it is not pinned.
+        let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Build '")).firstMatch
         XCTAssertTrue(newest.waitForExistence(timeout: 5))
+        XCTAssertTrue(newest.label.contains("October 2026:"), newest.label)
         attachScreenshot("release-notes", of: app)
         if let directory = ProcessInfo.processInfo.environment["RELEASE_NOTES_SCREENSHOT_DIR"] {
             try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("release-notes.png"))
