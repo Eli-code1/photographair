@@ -38,7 +38,9 @@ final class ReleaseNotesTests: XCTestCase {
             .appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")
         let notes = try ReleaseNotes(data: Data(contentsOf: url))
         XCTAssertFalse(notes.entries.isEmpty)
-        XCTAssertEqual(notes.entries.first?.build, 59)
+        // The newest entry is the newest build; the number itself changes at every build, so it is not pinned.
+        XCTAssertGreaterThanOrEqual(notes.entries.first?.build ?? 0, 59)
+        XCTAssertEqual(notes.entries.first?.build, notes.entries.map(\.build).max())
         for entry in notes.entries {
             XCTAssertGreaterThan(entry.build, 0)
             XCTAssertNotNil(entry.dateComponents, "date of build \(entry.build)")
