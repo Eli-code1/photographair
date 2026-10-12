@@ -44,7 +44,8 @@ public enum RoomFirstButtonRule {
     /// detection is on.
     public static func layout(isScanned: Bool, offersAnnotateInAR: Bool, listsCandidates: Bool) -> RoomActionsLayout {
         guard isScanned else {
-            return RoomActionsLayout(first: .scanRoom, showsScanAgainRow: false, showsAnnotateInAR: false, showsCandidates: false, showsReviewRow: true)
+            // Nothing to review before a scan (the owner, 2026-10-11: "If there is no room scan, why can you review in 3D?").
+            return RoomActionsLayout(first: .scanRoom, showsScanAgainRow: false, showsAnnotateInAR: false, showsCandidates: false, showsReviewRow: false)
         }
         let first: RoomFirstButton = offersAnnotateInAR ? .annotateInAR : .reviewIn3D
         return RoomActionsLayout(

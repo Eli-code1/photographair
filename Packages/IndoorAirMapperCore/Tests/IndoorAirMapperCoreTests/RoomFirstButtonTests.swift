@@ -11,6 +11,7 @@ final class RoomFirstButtonTests: XCTestCase {
         XCTAssertFalse(layout.showsScanAgainRow)
         XCTAssertFalse(layout.showsAnnotateInAR)
         XCTAssertFalse(layout.showsCandidates)
+        XCTAssertFalse(layout.showsReviewRow, "nothing to review before a scan")
     }
 
     func testAnUnscannedRoomNeverOffersAnnotateEvenWhenTheSessionWouldAllowIt() {
