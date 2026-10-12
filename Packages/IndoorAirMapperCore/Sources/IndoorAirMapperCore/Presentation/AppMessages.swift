@@ -84,7 +84,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomAnsweredPictures
 
     // Task 69: the release notes page, and the one line about a new build on the first screen.
-    case settingsReleaseNotes, releaseNotesNewInBuild
+    case settingsReleaseNotes, releaseNotesWhatsNew
     // Task 68: a room whose air could mostly not be estimated.
     case reviewAirNotEstimated
     // Task 66: the type as one picture question, and the group of what was tapped during the scan.
@@ -141,7 +141,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomAnsweredPictures:
             return .information
         // Task 69.
-        case .settingsReleaseNotes, .releaseNotesNewInBuild:
+        case .settingsReleaseNotes, .releaseNotesWhatsNew:
             return .information
         // Task 68.
         case .reviewAirNotEstimated:
@@ -179,7 +179,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .export
         case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements, .settingsReleaseNotes:
             return .settings
-        case .deviceCannotScan, .releaseNotesNewInBuild:
+        case .deviceCannotScan, .releaseNotesWhatsNew:
             return .firstScreen
         // Task 53.
         case .captureFindAgainLater:
@@ -332,7 +332,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         // Task 69.
         case .settingsReleaseNotes: return [ReleaseNotesText.title]
-        case .releaseNotesNewInBuild: return [ReleaseNotesText.newInBuild(build: 59, title: "Vents are easier to confirm and to type")]
+        case .releaseNotesWhatsNew: return [ReleaseNotesText.whatsNewTitle, ReleaseNotesText.seeAll, ReleaseNotesText.continueButton]
         case .reviewAirNotEstimated: return [ReviewAirflowText.roomNotEstimatedLine]
         // Task 66.
         case .ventAirQuestion:

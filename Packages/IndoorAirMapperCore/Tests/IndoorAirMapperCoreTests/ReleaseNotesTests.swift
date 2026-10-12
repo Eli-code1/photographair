@@ -76,15 +76,67 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertFalse(ReleaseNotesRule.showsNewInBuild(lastSeen: 60, current: 59))
     }
 
-    func testTheLineNamesBuildAndTitleAndIsPlain() throws {
-        let notes = try ReleaseNotes(data: Data(made.utf8))
-        XCTAssertEqual(notes.newInBuildLine(forBuild: 4), "New in build 4: Fourth. See Release Notes.")
-        XCTAssertNil(notes.newInBuildLine(forBuild: 3), "no entry, no line")
-        XCTAssertEqual(AppMessage.releaseNotesNewInBuild.kind, .information)
-        XCTAssertEqual(AppMessage.releaseNotesNewInBuild.place, .firstScreen)
+    func testTheDialogTextsAreFixedAndPlain() {
+        XCTAssertEqual(AppMessage.releaseNotesWhatsNew.kind, .information)
+        XCTAssertEqual(AppMessage.releaseNotesWhatsNew.place, .firstScreen)
         XCTAssertEqual(AppMessage.settingsReleaseNotes.kind, .information)
         XCTAssertEqual(AppMessage.settingsReleaseNotes.place, .settings)
         XCTAssertEqual(ReleaseNotesText.title, "Release Notes")
+        XCTAssertEqual(ReleaseNotesText.whatsNewTitle, "What's new in PhotographAir")
+        XCTAssertEqual(ReleaseNotesText.seeAll, "See all release notes")
+        XCTAssertEqual(ReleaseNotesText.continueButton, "Continue")
+    }
+
+    // Task 70: highlights, a picture with a title and a text.
+    func testHighlightsDecodeAndOldEntriesStillRead() throws {
+        let json = """
+        [
+         {"build": 2, "date": "2026-03-05", "title": "Second", "lines": ["b"]},
+         {"build": 3, "date": "2026-03-06", "title": "Third", "lines": ["c"],
+          "highlights": [{"image": "whatsnew-a", "title": "A title", "text": "A text."},
+                         {"image": "whatsnew-b", "title": "B title", "text": "B text."}]}
+        ]
+        """
+        let notes = try ReleaseNotes(data: Data(json.utf8))
+        XCTAssertEqual(notes.entry(forBuild: 2)?.highlights, [])
+        let h = try XCTUnwrap(notes.entry(forBuild: 3)?.highlights)
+        XCTAssertEqual(h.map(\.image), ["whatsnew-a", "whatsnew-b"])
+        XCTAssertEqual(h[0].title, "A title")
+        XCTAssertEqual(h[1].text, "B text.")
+        XCTAssertEqual(notes.highlights(forBuild: 3).count, 2)
+        XCTAssertTrue(notes.highlights(forBuild: 2).isEmpty)
+        XCTAssertTrue(notes.highlights(forBuild: 9).isEmpty)
+    }
+
+    func testMoreThanThreeHighlightsAreRefused() {
+        let one = #"{"image": "i", "title": "t", "text": "x."}"#
+        let json = #"[{"build": 1, "date": "2026-03-05", "title": "T", "lines": ["l"], "highlights": [\#(one),\#(one),\#(one),\#(one)]}]"#
+        XCTAssertThrowsError(try ReleaseNotes(data: Data(json.utf8)))
+    }
+
+    func testTheShippedHighlightsAreShortPlainAndHavePictures() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let notes = try ReleaseNotes(data: Data(contentsOf: root.appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")))
+        let newest = try XCTUnwrap(notes.newest)
+        XCTAssertFalse(newest.highlights.isEmpty, "the newest build carries highlights")
+        for entry in notes.entries {
+            XCTAssertLessThanOrEqual(entry.highlights.count, 3)
+            for h in entry.highlights {
+                let folder = root.appendingPathComponent("IndoorAirMapper/Resources/Assets.xcassets/WhatsNew/\(h.image).imageset")
+                XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Contents.json").path), "picture \(h.image)")
+                XCTAssertLessThanOrEqual(h.title.split(separator: " ").count, 6, h.title)
+                XCTAssertLessThanOrEqual(h.text.count, 160, h.text)
+                for text in [h.title, h.text] {
+                    XCTAssertFalse(text.contains("\u{2014}"), text)
+                    XCTAssertFalse(text.contains("\u{2013}"), text)
+                    for word in ["tracking", "frame ", "coordinate", "relocaliz", "features", "score", "detector"] {
+                        XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)")
+                    }
+                }
+            }
+        }
     }
 
     func testTheLastSeenBuildIsKeptInTheDefaults() throws {
@@ -92,5 +144,12 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertNil(ReleaseNotesRule.lastSeenBuild(in: defaults))
         ReleaseNotesRule.recordSeen(build: 59, in: defaults)
         XCTAssertEqual(ReleaseNotesRule.lastSeenBuild(in: defaults), 59)
+    }
+
+    func testALastSeenBuildWrittenAsTextReads() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "t70-\(UUID().uuidString)"))
+        defaults.set("60", forKey: ReleaseNotesRule.defaultsKey)
+        XCTAssertEqual(ReleaseNotesRule.lastSeenBuild(in: defaults), 60)
+        XCTAssertTrue(ReleaseNotesRule.showsNewInBuild(lastSeen: ReleaseNotesRule.lastSeenBuild(in: defaults), current: 61))
     }
 }

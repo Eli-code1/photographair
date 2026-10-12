@@ -9,7 +9,8 @@ struct ProjectsListView: View {
     @State private var isShowingNewProject = false
     @State private var pendingDeletion: ProjectSummary?
     @State private var errorMessage: String?
-    @State private var newInBuildLine: String?
+    @State private var whatsNew: WhatsNewContent?
+    @State private var opensReleaseNotes = false
     @Environment(AppRouter.self) private var router
 
     var body: some View {
@@ -35,22 +36,6 @@ struct ProjectsListView: View {
         .accessibilityIdentifier("projects.list")
         .safeAreaInset(edge: .top) {
             VStack(spacing: 0) {
-                // Task 69: one plain line on the first launch of a new build.
-                if let line = newInBuildLine {
-                    Button {
-                        newInBuildLine = nil
-                        router.path.append(.settings)
-                        router.path.append(.releaseNotes)
-                    } label: {
-                        Text(line)
-                            .font(.subheadline)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(.thinMaterial)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("projects.newInBuild")
-                }
                 if let storageWarning = environment.storageWarning {
                     Text(storageWarning)
                         .font(.footnote)
@@ -104,6 +89,20 @@ struct ProjectsListView: View {
                 .accessibilityIdentifier("projects.newProjectButton")
             }
         }
+        // Task 70: the "What's new" card on the first launch of a new build. Closing it records the build as seen.
+        .sheet(item: $whatsNew, onDismiss: {
+            if opensReleaseNotes {
+                opensReleaseNotes = false
+                router.path.append(.settings)
+                router.path.append(.releaseNotes)
+            }
+        }) { content in
+            WhatsNewView(
+                highlights: content.highlights,
+                onSeeAll: { opensReleaseNotes = true; closeWhatsNew(content) },
+                onContinue: { closeWhatsNew(content) }
+            )
+        }
         .sheet(isPresented: $isShowingNewProject, onDismiss: { Task { await load() } }) {
             NewProjectView()
         }
@@ -132,14 +131,29 @@ struct ProjectsListView: View {
         }
     }
 
+    /// Launch argument for the UI tests: `-uiTestingCurrentBuild N` pretends the build number.
+    private static func currentBuild() -> Int? {
+        let arguments = ProcessInfo.processInfo.arguments
+        if let at = arguments.firstIndex(of: "-uiTestingCurrentBuild"), arguments.indices.contains(at + 1),
+           let build = Int(arguments[at + 1]) { return build }
+        return (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init)
+    }
+
     private func checkNewInBuild() {
         let defaults = UserDefaults.standard
-        guard let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init) else { return }
+        guard let build = Self.currentBuild() else { return }
         let lastSeen = ReleaseNotesRule.lastSeenBuild(in: defaults)
-        if ReleaseNotesRule.showsNewInBuild(lastSeen: lastSeen, current: build) {
-            newInBuildLine = ReleaseNotesView.load()?.newInBuildLine(forBuild: build)
+        if ReleaseNotesRule.showsNewInBuild(lastSeen: lastSeen, current: build),
+           let highlights = ReleaseNotesView.load()?.highlights(forBuild: build), !highlights.isEmpty {
+            whatsNew = WhatsNewContent(build: build, highlights: highlights)
+            return
         }
         if lastSeen != build { ReleaseNotesRule.recordSeen(build: build, in: defaults) }
+    }
+
+    private func closeWhatsNew(_ content: WhatsNewContent) {
+        ReleaseNotesRule.recordSeen(build: content.build, in: UserDefaults.standard)
+        whatsNew = nil
     }
 
     private func load() async {
@@ -177,4 +191,10 @@ private struct ProjectCardView: View {
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
     }
+}
+
+private struct WhatsNewContent: Identifiable {
+    let build: Int
+    let highlights: [ReleaseNoteHighlight]
+    var id: Int { build }
 }
