@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-10-11 (build 62: the What is new card). Update this line and
+Last checked by the controller: 2026-10-12 (build 63: share pictures for research; docs pass). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is

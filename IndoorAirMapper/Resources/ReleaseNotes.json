@@ -1,5 +1,14 @@
 [
  {
+  "build": 63,
+  "date": "2026-10-12",
+  "title": "Send pictures for research",
+  "lines": [
+   "Settings, Diagnostics, Share pictures for research packs a project's saved scan pictures and vent pictures into one file for AirDrop or Mail. No notes or names of people are included.",
+   "The documentation was brought up to date."
+  ]
+ },
+ {
   "build": 62,
   "date": "2026-10-11",
   "title": "What is new, shown with pictures",
