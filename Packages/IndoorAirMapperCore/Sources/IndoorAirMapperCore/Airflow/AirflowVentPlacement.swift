@@ -76,12 +76,13 @@ enum AirflowVentPlacement {
         return notes.isEmpty ? nil : notes
     }
 
-    /// True when a return or exhaust lies within `shortWayDistanceMeters` of the supply, measured along the floor.
-    private static func hasOutletClose(to vent: HVACAnnotation, in hvac: [HVACAnnotation]) -> Bool {
+    /// True when a return or exhaust lies within `shortWayDistanceMeters` of the supply, the straight distance
+    /// with the height in it. Task 68: measured along the floor before, so a return 2.15 m above a floor register
+    /// 1.4 m away counted as close (review C, "Mom").
+    static func hasOutletClose(to vent: HVACAnnotation, in hvac: [HVACAnnotation]) -> Bool {
         let position = vent.transform.position
         return hvac.filter(AirflowVents.isSink).contains { outlet in
-            let offset = outlet.transform.position - position
-            return simd_length(SIMD2(offset.x, offset.z)) <= AirflowConstants.shortWayDistanceMeters
+            simd_distance(outlet.transform.position, position) <= AirflowConstants.shortWayDistanceMeters
         }
     }
 

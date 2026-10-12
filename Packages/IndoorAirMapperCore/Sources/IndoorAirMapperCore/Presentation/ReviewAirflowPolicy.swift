@@ -24,6 +24,9 @@ public enum ReviewAirflowText {
     /// Beside the light dotted floor marks, and a reminder that the picture is incomplete.
     public static let notEstimatedLegend = "Not estimated here. Air may be still or mixed."
     public static let noLineLegend = "No line does not mean no air movement."
+    /// Task 68: shown instead of a field of marks when fewer than a third of the room could be estimated.
+    /// A calm line (`AppMessage.reviewAirNotEstimated`, should know).
+    public static let roomNotEstimatedLine = "Air in this room could not be estimated from the vents placed."
     /// Shown when the room has a supply: whether its air is warm or cool changes where it goes, and the app is not told.
     public static let temperatureLegend = "Warm air rises, cool air stays low. The app does not know which it is."
 
@@ -63,8 +66,9 @@ public enum ReviewAirflowText {
 public enum ReviewAirflowPolicy {
     /// Whether opening the room works the estimate out again. Task 55 (review B, I3): always, also for an
     /// estimate of an older kind (airflow.json version 1), whose pathways led to a return and do not match the
-    /// legend of today. Nothing is lost: the settings stay, and the picture is cheap to make. While it is made the
-    /// review shows "Estimating" and no old picture.
+    /// legend of today. Task 68: and for version 2, whose marks were drawn behind furniture. Nothing is lost: the
+    /// settings stay, and the picture is cheap to make. While it is made the review shows "Estimating" and no old
+    /// picture.
     public static func recomputesWhenOpened(_ document: AirflowDocument) -> Bool {
         true
     }

@@ -177,9 +177,13 @@ private struct ReviewSceneOverlay: View {
             if model.isCategoryVisible("airflow") {
                 // Task 27: UI tests read how much is drawn from the legend, never from pixels.
                 #if DEBUG
-                ReviewAirflowLegend(showsTemperatureLine: model.hasSupply, drawnDescription: model.airflowDrawnDescription)
+                ReviewAirflowLegend(
+                    showsTemperatureLine: model.hasSupply,
+                    saysRoomNotEstimated: model.airflowEstimate?.roomNotEstimated == true,
+                    drawnDescription: model.airflowDrawnDescription
+                )
                 #else
-                ReviewAirflowLegend(showsTemperatureLine: model.hasSupply)
+                ReviewAirflowLegend(showsTemperatureLine: model.hasSupply, saysRoomNotEstimated: model.airflowEstimate?.roomNotEstimated == true)
                 #endif
             }
             // Shown over the model, so it is visible on every segment, and only while airflow is on.
@@ -219,6 +223,8 @@ enum ReviewAirflowLegendMemory {
 struct ReviewAirflowLegend: View {
     /// Task 34: shown when the room has a supply, whose air may be warm or cool.
     var showsTemperatureLine = false
+    /// Task 68: fewer than a third of the room could be estimated. One calm line instead of a field of marks.
+    var saysRoomNotEstimated = false
     /// DEBUG only: what the scene draws, for UI tests. Never shown.
     var drawnDescription: String?
     @State private var isFolded = ReviewAirflowLegendMemory.isFolded
@@ -258,6 +264,12 @@ struct ReviewAirflowLegend: View {
             Text(ReviewAirflowText.legend)
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            if saysRoomNotEstimated {
+                // Should know (task 39): one line in the normal text color, no box and no sign. Shown folded too.
+                Text(ReviewAirflowText.roomNotEstimatedLine)
+                    .font(.callout)
+                    .accessibilityIdentifier("review.airflowRoomNotEstimated")
+            }
             if !isFolded {
                 // Task 50: a supply's fan, a return's dotted ring, and the room called mixed.
                 ReviewAirflowLegendRow(text: ReviewAirflowText.airStreamLegend, dashed: false)

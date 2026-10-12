@@ -226,6 +226,9 @@ enum ExportReadme {
             its vent, 1 to 4 m, a choice for the picture. Files written before this picture say
             qualitativePotentialField: their lines were led on to a return, and they are exported
             as they were saved. The app works the picture out again when such a room is opened.
+            airflow.json version 3 (task 68): only walls hide a place, a floor register at the
+            foot of a wall bends its air into the room, and a return counts as close to a supply
+            only within 1.5 m in a straight line. Versions 1 and 2 are worked out again on open.
 
             airflow.json, under estimate:
               arrows             One or more per vent: where air leaves a supply or enters a return
@@ -241,8 +244,13 @@ enum ExportReadme {
                                  grille's longer side. Its arrows start on this ring.
               roomAirMixedLabelPosition  Where the picture says once that the room air is mixed.
               gridArrows         Only at detail "more": arrows of one length all over the room.
-              notEstimatedMarks  Points on the floor where the estimate has nothing to say. The
-                                 air there may be still or mixed.
+              notEstimatedMarks  Points on the floor where the estimate has nothing to say: walls
+                                 hide them from every supply, or the influences cancel. The air
+                                 there may be still or mixed. Furniture never hides a place.
+              lessSurePoints     Points where furniture is on every line from a supply's air:
+                                 estimated, one step less sure, not drawn.
+              roomNotEstimated   true when fewer than a third of the room could be estimated.
+                                 Then there are no marks, and the picture says so in one line.
               ventNotes          Why the picture treats a vent in a special way:
                 noPathwayBlocked      A supply without a pathway: it faces into a surface, or
                                       is inside or behind furniture.
@@ -255,9 +263,9 @@ enum ExportReadme {
                                       model. Its pathways start at the edge of the furniture.
                 coveredByFurniture    A supply with furniture over it. Every pathway from it
                                       ends under that furniture, so it is drawn a short way.
-                shortWayToOutlet      A return or exhaust within 1.5 m of the supply, along the
-                                      floor. Part of its air may go there without passing
-                                      through the room.
+                shortWayToOutlet      A return or exhaust within 1.5 m of the supply, in a
+                                      straight line with the height in it. Part of its air may
+                                      go there without passing through the room.
 
             PROVENANCE
 

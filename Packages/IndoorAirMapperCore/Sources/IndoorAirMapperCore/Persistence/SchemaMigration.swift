@@ -18,7 +18,7 @@ public enum SchemaMigration {
 
     /// Version 1 is the version of every file. A file with a version of its own
     /// (`SchemaVersionedDocument`) also has the versions up to it: airflow.json version 2 (task 50,
-    /// the fan picture), hvac-answers.json version 2 (task 52, the look of a picture). Their newer
+    /// the fan picture) and 3 (task 68, only walls hide a place), hvac-answers.json version 2 (task 52, the look of a picture). Their newer
     /// versions only add optional keys and values, so every version decodes the same way, and an
     /// older file keeps what it has.
     public static func decode<T: Decodable>(_ type: T.Type, from data: Data, file: String) throws -> T {

@@ -86,6 +86,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     // Task 69: the release notes page, and the one line about a new build on the first screen.
     case settingsReleaseNotes, releaseNotesNewInBuild
+    // Task 68: a room whose air could mostly not be estimated.
+    case reviewAirNotEstimated
 
     public var kind: MessageKind {
         switch self {
@@ -137,6 +139,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 69.
         case .settingsReleaseNotes, .releaseNotesNewInBuild:
             return .information
+        // Task 68.
+        case .reviewAirNotEstimated:
+            return .shouldKnow
         }
     }
 
@@ -188,6 +193,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 62.
         case .roomAnsweredPictures:
             return .roomScreen
+        // Task 68.
+        case .reviewAirNotEstimated:
+            return .review
         }
     }
 
@@ -318,6 +326,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 69.
         case .settingsReleaseNotes: return [ReleaseNotesText.title]
         case .releaseNotesNewInBuild: return [ReleaseNotesText.newInBuild(build: 59, title: "Vents are easier to confirm and to type")]
+        case .reviewAirNotEstimated: return [ReviewAirflowText.roomNotEstimatedLine]
         }
     }
 

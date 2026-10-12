@@ -58,11 +58,12 @@ final class OpenSideAndOutletShareTests: XCTestCase {
         }
     }
 
-    func testCloseOutletIsNamedAndTheCoveredVentSaysSo() throws {
+    func testAReturnHighAboveIsNotCloseAndTheCoveredVentSaysSo() throws {
         let vents = try alcoveVents()
         let notes = try estimate(try alcoveRoom(), [vents.supply, vents.returnVent, vents.exhaust], detail: .normal).ventNotes ?? []
         let kinds = notes.filter { $0.hvacID == vents.supply.id }.map(\.kind)
-        XCTAssertTrue(kinds.contains(.shortWayToOutlet), "\(kinds)")
+        // Task 68: the return is 2.05 m above the floor register, 2.2 m away in a straight line, so it is not close.
+        XCTAssertFalse(kinds.contains(.shortWayToOutlet), "\(kinds)")
         XCTAssertTrue(kinds.contains(.coveredByFurniture), "\(kinds)")
     }
 

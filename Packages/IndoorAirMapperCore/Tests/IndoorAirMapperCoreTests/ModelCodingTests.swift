@@ -187,7 +187,7 @@ final class ModelCodingTests: XCTestCase {
         XCTAssertTrue(try jsonString(makeProject()).contains(#""schemaVersion" : 1"#))
         XCTAssertTrue(try jsonString(makeGeometry()).contains(#""schemaVersion" : 1"#))
         // Task 50: airflow.json has its own version 2, the fan picture.
-        XCTAssertTrue(try jsonString(makeAirflow()).contains(#""schemaVersion" : 2"#))
+        XCTAssertTrue(try jsonString(makeAirflow()).contains(#""schemaVersion" : 3"#))
     }
 
     func testRootDocumentsStateMetersAsCoordinateUnits() throws {

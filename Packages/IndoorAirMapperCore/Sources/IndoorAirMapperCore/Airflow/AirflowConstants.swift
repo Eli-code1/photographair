@@ -87,6 +87,27 @@ public enum AirflowConstants {
     public static let directionArrowLengthMeters: Float = 0.3
     /// "Not estimated here" marks lie this far above the floor, on the same grid as the direction arrows.
     public static let notEstimatedMarkHeightMeters: Float = 0.005
+    /// Task 68: a place is hidden from a supply only when walls stand between it and every place the supply's
+    /// air is: its grille and a point every this many steps (half a meter) along each fan line, and the line's end.
+    static let airPlaceEveryPoints = 5
+    /// Task 68: when fewer than this share of the grid's places can be estimated (a step less sure counts), the
+    /// picture says one line that air in the room could not be estimated, instead of a field of marks.
+    public static let minimumEstimatedShare: Float = 1.0 / 3
+
+    // MARK: A floor register at the foot of a wall (task 68)
+
+    /// A supply whose throw rises, with its center within these distances of a wall (seen from above) and of the
+    /// floor, is a floor register at the foot of a wall. The same numbers as task 65's near-floor rule of the
+    /// detector, which gives such a register the floor's direction.
+    public static let wallFootWallDistanceMeters: Float = 0.20
+    public static let wallFootFloorDistanceMeters: Float = 0.25
+    /// Choice (task 68): the air of such a register leaves upward and, over this length of its line, bends into
+    /// the room until it leans this far off the vertical. Its fan then rises and spreads out into the room in
+    /// depth instead of lying flat against the wall. A picture choice; a scan cannot see how warm the air is.
+    public static let wallFootBendMeters: Float = 0.5
+    public static let wallFootLeanDegrees: Float = 45
+    /// The middle of the floor, toward which a wall-foot register's air bends, is found on a grid this fine.
+    static let floorMiddleGridMeters: Float = 0.25
 
     // MARK: Furniture and vent placement
 
@@ -114,8 +135,8 @@ public enum AirflowConstants {
         "television": .closedBody,
         "stairs": .closedBody,
     ]
-    /// A return or exhaust this close to a supply, along the floor, gives the note that part of the air may take
-    /// a short way there.
+    /// A return or exhaust this close to a supply, the straight distance with the height in it (task 68), gives
+    /// the note that part of the air may take a short way there.
     public static let shortWayDistanceMeters: Float = 1.5
     /// Thickness of a table top, and of a chair's seat and back, below the top of the part.
     public static let furnitureSlabThicknessMeters: Float = 0.05
