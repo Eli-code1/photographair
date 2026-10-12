@@ -61,9 +61,10 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
 
-        XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
+        // Task 66: the type is one picture question; "Air comes out" is a supply.
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
         XCTAssertFalse(element("hvacConfirm.direction.current", in: app).exists, "asked only for supplies")
-        app.buttons["Supply"].tap()
+        element("hvacConfirm.answer.airComesOut", in: app).tap()
         XCTAssertTrue(element("hvacConfirm.direction.current", in: app).waitForExistence(timeout: 5))
         // The choices are further down the sheet: short drags without momentum until the row is on screen.
         let allSides = element("hvacConfirm.direction.toAllSides", in: app)
@@ -115,7 +116,7 @@ final class HVACCandidateUITests: XCTestCase {
         let confirm = element("hvacReview.confirm.\(ceilingVentA)", in: app)
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
-        XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
         element("hvacConfirm.saveButton", in: app).tap()
 
         let error = element("hvacConfirm.error", in: app)

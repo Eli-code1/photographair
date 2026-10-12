@@ -64,10 +64,10 @@ struct HVACCandidateReviewView: View {
                     errorMessage: target.review.errorMessage,
                     suggestionState: target.review.suggestionState(for: target.row.id),
                     picture: target.review.pictures[target.row.id],
-                    onSave: { type, direction, shown in
+                    onSave: { type, answer, direction, shown in
                         target.review.errorMessage = nil
                         Task {
-                            if await target.review.confirm(target.row, type: type, direction: direction, shownSuggestion: shown) {
+                            if await target.review.confirm(target.row, type: type, airAnswer: answer, direction: direction, shownSuggestion: shown) {
                                 confirmTarget = nil
                             }
                         }
@@ -127,10 +127,14 @@ struct HVACCandidateReviewView: View {
                             Text(detectionError).foregroundStyle(.secondary)
                         }
                     }
+                    let group = model.markedGroup
+                    if !group.marked.isEmpty {
+                        markedSection(group.marked, model)
+                    }
                     if model.list.isEmpty {
                         emptyState
                     } else {
-                        candidateSections(model)
+                        candidateSections(group.rest, model)
                     }
                     if model.list.hasDismissedGroup {
                         dismissedSection(model)
@@ -160,23 +164,61 @@ struct HVACCandidateReviewView: View {
         }
     }
 
+    /// Task 66: what was tapped during the scan, at the top. Each row has its picture, where and
+    /// how big, and one step: the type question. The answer saves the vent.
+    private func markedSection(_ rows: [HVACCandidateRow], _ model: HVACCandidateReviewModel) -> some View {
+        Section {
+            ForEach(rows) { row in
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .center, spacing: 12) {
+                        if let picture = model.pictures[row.id] {
+                            Button { enlargedPicture = picture } label: {
+                                HVACCandidatePictureView(picture: picture, width: HVACCandidateRowView.thumbnailWidth)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            HVACCandidatePicturePlaceholder(width: HVACCandidateRowView.thumbnailWidth)
+                        }
+                        Text(row.placeAndSizeText)
+                            .font(.headline)
+                            .accessibilityIdentifier("hvacReview.markedPlace.\(row.number)")
+                    }
+                    VentAirQuestion(
+                        choice: .constant(VentAirChoice()), likely: model.likelyAnswer(for: row),
+                        identifierPrefix: "hvacReview.marked.\(row.number)", showsMore: false
+                    ) { answer in
+                        Task { await model.saveMarked(row, answer: answer) }
+                    }
+                    .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
+                }
+                .padding(.vertical, 4)
+            }
+        } header: {
+            Text(HVACScanMarks.groupTitle(count: rows.count))
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .textCase(nil)
+                .accessibilityIdentifier("hvacReview.marked")
+        }
+    }
+
     @ViewBuilder
-    private func candidateSections(_ model: HVACCandidateReviewModel) -> some View {
-        if !model.list.likely.isEmpty {
+    private func candidateSections(_ list: HVACCandidateList, _ model: HVACCandidateReviewModel) -> some View {
+        if !list.likely.isEmpty {
             Section {
-                ForEach(model.list.likely) { row in
+                ForEach(list.likely) { row in
                     rowView(row, model)
                 }
             }
         }
-        if !model.list.lessLikely.isEmpty {
+        if !list.lessLikely.isEmpty {
             Section {
                 DisclosureGroup(isExpanded: $showsLessLikely) {
-                    ForEach(model.list.lessLikely) { row in
+                    ForEach(list.lessLikely) { row in
                         rowView(row, model)
                     }
                 } label: {
-                    Text("\(HVACCandidateText.lessLikelySection) (\(model.list.lessLikely.count))")
+                    Text("\(HVACCandidateText.lessLikelySection) (\(list.lessLikely.count))")
                 }
                 .accessibilityIdentifier("hvacReview.lessLikely")
             }

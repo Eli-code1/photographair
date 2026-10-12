@@ -1,7 +1,8 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// "What is this?" after Confirm (spec §35), with the way the air blows for supplies (spec §41).
+/// The type after Confirm (spec §35), as task 66's one picture question, with the way the air
+/// blows for supplies (spec §41).
 struct HVACCandidateConfirmSheet: View {
     let row: HVACCandidateRow
     let isSaving: Bool
@@ -12,16 +13,16 @@ struct HVACCandidateConfirmSheet: View {
     let suggestionState: HVACCandidateReviewModel.SuggestionState
     /// The picture the app took of it, as the list shows it (task 37), nil when there is none.
     let picture: HVACCandidatePicture?
-    /// The third value is the suggestion that was on screen when Save was tapped.
-    let onSave: (HVACType, VentDirectionStoredValues, VentTypeSuggestion?) -> Void
+    /// The type to store, the answer it came from, the way the air blows, and the suggestion that
+    /// was known when Save was tapped (kept with the vent; it outlines the likely answer).
+    let onSave: (HVACType, VentAirAnswer?, VentDirectionStoredValues, VentTypeSuggestion?) -> Void
     /// Offered inside the sheet when the suggester says this may not be a vent.
     let onReject: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var type = HVACCandidateText.defaultType
+    /// Task 66: the answer to "Does air come out of it, or go in?". Nothing is chosen for the person.
+    @State private var choice = VentAirChoice()
     /// Framed by the pose the confirm saves, so the dial shows the same sides afterwards.
     @State private var direction: VentDirectionForm
-    /// Once the person picks a type, a suggestion that arrives later never changes it.
-    @State private var userChoseType = false
 
     init(
         row: HVACCandidateRow,
@@ -29,7 +30,7 @@ struct HVACCandidateConfirmSheet: View {
         errorMessage: String?,
         suggestionState: HVACCandidateReviewModel.SuggestionState,
         picture: HVACCandidatePicture? = nil,
-        onSave: @escaping (HVACType, VentDirectionStoredValues, VentTypeSuggestion?) -> Void,
+        onSave: @escaping (HVACType, VentAirAnswer?, VentDirectionStoredValues, VentTypeSuggestion?) -> Void,
         onReject: @escaping () -> Void
     ) {
         self.row = row
@@ -42,8 +43,11 @@ struct HVACCandidateConfirmSheet: View {
         _direction = State(initialValue: VentDirectionForm(candidate: row.candidate))
     }
 
-    private var typeSelection: Binding<HVACType> {
-        Binding(get: { type }, set: { type = $0; userChoseType = true })
+    private var type: HVACType { choice.storedType(shape: row.candidate.shape) }
+
+    /// Outlined, never chosen: from where the vent is and the shape it was seen as.
+    private var likely: VentAirAnswer? {
+        VentAirAnswerRule.likely(surface: row.score.surfaceContext, shape: row.candidate.shape, suggestedType: suggestionState.suggestion?.suggestedType)
     }
 
     private var mayNotBeVent: Bool {
@@ -75,17 +79,14 @@ struct HVACCandidateConfirmSheet: View {
                     Text(row.placeAndSizeText)
                         .accessibilityIdentifier("hvacConfirm.placeAndSize")
                 }
-                Section(HVACCandidateText.confirmQuestion) {
-                    // Includes the "How to tell" button.
-                    VentTypeSuggestionRow(suggestion: suggestionState.suggestion, features: suggestionState.features, isLoading: suggestionState.isLoading, isShort: true)
-                    Picker(HVACCandidateText.confirmQuestion, selection: typeSelection) {
-                        ForEach(HVACCandidateText.typeChoices, id: \.value) { choice in
-                            Text(choice.title).tag(choice.value)
-                        }
+                Section {
+                    if mayNotBeVent {
+                        // What the user should know before he decides: a calm line (task 39).
+                        Text(VentSuggestionText.mayNotBeVent)
+                            .accessibilityIdentifier("ventSuggestion.mayNotBeVent")
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                    .accessibilityIdentifier("hvacConfirm.typePicker")
+                    VentAirQuestion(choice: $choice, likely: likely, identifierPrefix: "hvacConfirm")
+                    VentTypeHelpButton()
                 }
                 if mayNotBeVent {
                     Section {
@@ -100,8 +101,6 @@ struct HVACCandidateConfirmSheet: View {
                     }
                 }
             }
-            .onAppear { preselect(suggestionState.suggestion) }
-            .onChange(of: suggestionState.suggestion) { _, newValue in preselect(newValue) }
             .navigationTitle(HVACCandidateText.confirmSheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -110,7 +109,7 @@ struct HVACCandidateConfirmSheet: View {
                         .accessibilityIdentifier("hvacConfirm.cancelButton")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onSave(type, direction.storedValues.forType(type), suggestionState.suggestion) }
+                    Button("Save") { onSave(type, choice.answer, direction.storedValues.forType(type), suggestionState.suggestion) }
                         .disabled(isSaving)
                         .accessibilityIdentifier("hvacConfirm.saveButton")
                 }
@@ -118,9 +117,4 @@ struct HVACCandidateConfirmSheet: View {
         }
     }
 
-    /// The suggestion only pre-selects; it never overrides a choice the person already made.
-    private func preselect(_ suggestion: VentTypeSuggestion?) {
-        guard let suggestion, !userChoseType else { return }
-        type = suggestion.suggestedType
-    }
 }

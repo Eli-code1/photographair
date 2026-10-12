@@ -26,12 +26,33 @@ extension AnnotateModel {
 
     var highlights: [VentHighlight] {
         guard showsHighlights, let camera = viewCamera else { return [] }
-        return VentHighlightPlanner.highlights(candidates: highlightableCandidates, camera: camera, marked: markedCandidateIDs)
+        // Task 66: an outline tapped during the scan is drawn as marked here too.
+        return VentHighlightPlanner.highlights(candidates: highlightableCandidates, camera: camera, marked: markedCandidateIDs + scanMarkIDs)
+    }
+
+    /// Task 66: the marks stored during the scan whose vents are not saved yet.
+    func refreshScanMarks() async {
+        scanMarkIDs = await HVACScanMarkStore.marks(store: environment.projectStore, projectID: projectID, roomID: roomID).map(\.candidateID)
+    }
+
+    /// Task 66: once per visit, when the vents can be placed and nothing else is open, the list
+    /// opens with "Marked during the scan" on top.
+    func openMarkedGroupIfNeeded() {
+        guard !didOpenMarkedGroup, !scanMarkIDs.isEmpty, sheet == nil, mode == .idle,
+              environment.featureFlags.automaticHVACDetection else { return }
+        didOpenMarkedGroup = true
+        AppLog.record("hvac", "marked group opened marks=\(scanMarkIDs.count)")
+        sheet = .hvacCandidates
     }
 
     /// A tap on an outline: in the annotation screen it marks the candidate and opens the confirm
     /// sheet, where the type is asked. Taken back with a second tap before the sheet is saved.
     func tapHighlight(_ id: UUID) async {
+        // Task 66: marked during the scan already: its one step is in the list's group.
+        if scanMarkIDs.contains(id) {
+            sheet = .hvacCandidates
+            return
+        }
         markedCandidateIDs = VentHighlightPlanner.toggled(markedCandidateIDs, id)
         guard markedCandidateIDs.contains(id) else { return }
         let review = candidateReview ?? HVACCandidateReviewModel(projectID: projectID, roomID: roomID, environment: environment, editor: editor, confirmGate: candidateConfirmGate)
@@ -48,9 +69,9 @@ extension AnnotateModel {
 
     /// The confirm sheet of a marked candidate was saved: the vent is stored through the review
     /// model (one editor for the room), with the frame check right before the write.
-    func confirmMarked(type: HVACType, direction: VentDirectionStoredValues, shown: VentTypeSuggestion?) async -> Bool {
+    func confirmMarked(type: HVACType, airAnswer: VentAirAnswer?, direction: VentDirectionStoredValues, shown: VentTypeSuggestion?) async -> Bool {
         guard let review = candidateReview, let row = markedRow else { return false }
-        let saved = await review.confirm(row, type: type, direction: direction, shownSuggestion: shown)
+        let saved = await review.confirm(row, type: type, airAnswer: airAnswer, direction: direction, shownSuggestion: shown)
         if saved {
             // `markedRow` stays until the sheet has closed (`sheetDismissed`): the sheet reads it
             // while it slides out (review A, M2).

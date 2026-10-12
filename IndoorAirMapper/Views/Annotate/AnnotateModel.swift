@@ -71,11 +71,22 @@ final class AnnotateModel {
         var seen: HVACSeenCandidate?
         /// True once the user took that candidate's picture and size.
         private(set) var usesSeen = false
+        /// Task 66: the type as one picture question, opened with the type chosen before aiming.
+        /// An answer changes the type; it is stored with the vent only once the person chose one.
+        var airChoice: VentAirChoice {
+            didSet {
+                type = airChoice.storedType(shape: .rectangle)
+                answerWasChosen = true
+            }
+        }
+        private(set) var answerWasChosen = false
+        var airAnswerToSave: VentAirAnswer? { answerWasChosen ? airChoice.answer : nil }
 
         init(type: HVACType, placement: ManualHVACPlacement, trackingQuality: TrackingQuality) {
             self.type = type
             self.placement = placement
             self.trackingQuality = trackingQuality
+            airChoice = VentAirChoice(type: type, answer: nil)
             direction = VentDirectionForm.newPlacement(transform: placement.transform, normal: placement.surfaceNormal)
             enteredSize = VentSizeForm.unmeasured(type: type, transform: placement.transform)
         }
@@ -245,6 +256,12 @@ final class AnnotateModel {
     var markedCandidateIDs: [UUID] = []
     /// The marked candidate whose confirm sheet is open.
     var markedRow: HVACCandidateRow?
+    /// Task 66: the floor of the room model, for the likely answer of a vent placed by hand.
+    var roomFloorY: Float?
+    /// Task 66: the candidates tapped as vents during the scan and not saved yet.
+    var scanMarkIDs: [UUID] = []
+    /// Task 66: the group of the marked ones opens by itself once per visit.
+    var didOpenMarkedGroup = false
     @ObservationIgnored var candidateReview: HVACCandidateReviewModel?
     /// Every position comes from here. Injected so the form harness can hand fake hits to the
     /// real placement code; the app uses `environment.raycaster`.
@@ -339,6 +356,8 @@ final class AnnotateModel {
         do {
             annotations = try await editor.load()
             markerRevision += 1
+            roomFloorY = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID))?.spatialContext.floorY
+            await refreshScanMarks()
         } catch {
             message = "The saved annotations could not be read: \(error.localizedDescription) Close and try again."
         }
@@ -577,6 +596,7 @@ final class AnnotateModel {
             isChoosingHVACType = true
         }
         if dismissed == .hvacCandidates {
+            await refreshScanMarks()
             let before = Set(annotations.hvac.map(\.id))
             annotations = await editor.current
             markerRevision += 1

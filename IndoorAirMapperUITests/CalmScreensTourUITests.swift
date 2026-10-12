@@ -111,7 +111,7 @@ final class CalmScreensTourUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         capture("vent-candidates")
         confirm.tap()
-        XCTAssertTrue(app.staticTexts["What is this?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
         capture("vent-confirm-sheet")
     }
 

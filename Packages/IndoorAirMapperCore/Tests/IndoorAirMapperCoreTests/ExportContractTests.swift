@@ -10,7 +10,8 @@ final class ExportContractTests: XCTestCase {
         XCTAssertEqual(RoomArtifact.hvacCandidates.fileName, "hvac-candidates.json")
         XCTAssertEqual(RoomArtifact.scanAlignment.fileName, "scan-alignment.json")
         XCTAssertEqual(RoomArtifact.worldMapRecord.fileName, "world-map.json")
-        XCTAssertEqual(RoomArtifact.allCases.count, 7)
+        XCTAssertEqual(RoomArtifact.scanMarks.fileName, "hvac-scan-marks.json")
+        XCTAssertEqual(RoomArtifact.allCases.count, 8)
     }
 
     func testValidationReportPassesOnlyWhenEveryCheckPasses() {

@@ -60,8 +60,11 @@ public struct HVACCandidateList: Equatable, Sendable {
     /// Task 58: the group is shown only when it has a row.
     public var hasDismissedGroup: Bool { !dismissed.isEmpty }
 
+    /// Task 66: set by `HVACScanMarks.group`, whose rest keeps the count of the whole list.
+    public var countOverride: Int?
+
     /// Possible vents: the rows the user has not rejected before.
-    public var count: Int { (likely + lessLikely).filter { $0.rejectedBefore == nil }.count }
+    public var count: Int { countOverride ?? (likely + lessLikely).filter { $0.rejectedBefore == nil }.count }
     /// No row at all, not even one rejected before.
     public var isEmpty: Bool { likely.isEmpty && lessLikely.isEmpty }
     public var headline: String { HVACCandidateText.detectedCount(count) }
@@ -274,7 +277,6 @@ public enum HVACCandidateText {
         sessionHoldsRoom ? "Use Annotate in AR to place a vent by hand." : "To place a vent by hand, use Review in 3D."
     }
     public static let alignmentWarning = "The room model may not line up with the camera view. Vent candidates from this scan may be in the wrong place."
-    public static let confirmQuestion = "What is this?"
 
     public static let typeChoices: [Choice<HVACType>] = [
         Choice(title: "Supply", value: .supply),

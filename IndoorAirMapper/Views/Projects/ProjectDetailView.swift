@@ -12,6 +12,14 @@ struct ProjectDetailView: View {
     @State private var isAskingForRoomName = false
     @State private var newRoomName = ""
     @State private var errorMessage: String?
+    /// Task 66: the room whose scan was opened from this screen; its room screen follows the scan.
+    @State private var scanning: ScanTarget?
+    @State private var scannedRoomID: UUID?
+
+    private struct ScanTarget: Identifiable {
+        let roomID: UUID
+        var id: UUID { roomID }
+    }
 
     var body: some View {
         List {
@@ -29,7 +37,9 @@ struct ProjectDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(rooms) { summary in
-                    RoomRow(summary: summary, projectID: projectID)
+                    RoomRow(summary: summary, projectID: projectID, canScan: environment.isLiDARSupported) {
+                        scanning = ScanTarget(roomID: summary.id)
+                    }
                 }
             } header: {
                 Text("Rooms")
@@ -51,6 +61,20 @@ struct ProjectDetailView: View {
             .font(.headline)
         }
         .accessibilityIdentifier("project.roomsList")
+        // Task 66: "Scan Room" straight from this screen; the room screen follows, where the next
+        // step is the big button.
+        .fullScreenCover(item: $scanning, onDismiss: {
+            if let roomID = scannedRoomID {
+                scannedRoomID = nil
+                router.path.append(.room(projectID: projectID, roomID: roomID))
+            }
+            Task { await load() }
+        }) { target in
+            ScanFlowView(projectID: projectID, roomID: target.roomID)
+        }
+        .onChange(of: scanning?.roomID) { _, roomID in
+            if let roomID { scannedRoomID = roomID }
+        }
         .navigationTitle(project?.name ?? "")
         .alert("New Room", isPresented: $isAskingForRoomName) {
             TextField("Room name", text: $newRoomName)
@@ -86,7 +110,12 @@ struct ProjectDetailView: View {
         do {
             let room = try await environment.projectStore.createRoom(projectID: projectID, name: newRoomName)
             await load()
-            router.path.append(.room(projectID: projectID, roomID: room.id))
+            // Task 66: the room was named to be scanned, so the scan opens at once where it can.
+            if environment.isLiDARSupported {
+                scanning = ScanTarget(roomID: room.id)
+            } else {
+                router.path.append(.room(projectID: projectID, roomID: room.id))
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -96,27 +125,43 @@ struct ProjectDetailView: View {
 private struct RoomRow: View {
     let summary: RoomSummary
     let projectID: UUID
+    var canScan = true
+    var onScan: () -> Void = {}
+
+    private var isScanned: Bool { summary.room.scanStatus == .complete }
 
     var body: some View {
-        NavigationLink(value: AppRoute.room(projectID: projectID, roomID: summary.id)) {
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(summary.room.name)
-                        .font(.headline)
-                    Text(RoomCardFormatter.scanStatus(summary.room.scanStatus))
-                        .foregroundStyle(summary.room.scanStatus == .complete ? .green : .secondary)
-                    Text(RoomCardFormatter.samplerCount(summary.samplerCount))
-                        .foregroundStyle(.secondary)
-                    Text(RoomCardFormatter.hvacCount(summary.hvacCount))
-                        .foregroundStyle(.secondary)
+        HStack(spacing: 16) {
+            NavigationLink(value: AppRoute.room(projectID: projectID, roomID: summary.id)) {
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(summary.room.name)
+                            .font(.headline)
+                        Text(RoomCardFormatter.scanStatus(summary.room.scanStatus))
+                            .foregroundStyle(summary.room.scanStatus == .complete ? .green : .secondary)
+                        Text(RoomCardFormatter.samplerCount(summary.samplerCount))
+                            .foregroundStyle(.secondary)
+                        Text(RoomCardFormatter.hvacCount(summary.hvacCount))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if isScanned {
+                        Text(RoomFirstButtonRule.projectRowAction(scanStatus: summary.room.scanStatus))
+                            .font(.headline)
+                            .foregroundStyle(.tint)
+                    }
                 }
-                Spacer()
-                Text("View Room")
-                    .font(.headline)
-                    .foregroundStyle(.tint)
+                .padding(.vertical, 6)
             }
-            .padding(.vertical, 6)
+            .accessibilityIdentifier("project.viewRoom.\(summary.room.name)")
+            // Task 66: a room not yet scanned offers its scan directly.
+            if !isScanned {
+                Button(RoomFirstButtonRule.projectRowAction(scanStatus: summary.room.scanStatus), systemImage: "camera.viewfinder", action: onScan)
+                    .font(.headline)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canScan)
+                    .accessibilityIdentifier("project.scanRoom.\(summary.room.name)")
+            }
         }
-        .accessibilityIdentifier("project.viewRoom.\(summary.room.name)")
     }
 }

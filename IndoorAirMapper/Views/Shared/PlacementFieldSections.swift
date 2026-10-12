@@ -6,6 +6,9 @@ import IndoorAirMapperCore
 /// the 3D review, so both ask the same questions.
 struct HVACPlacementFieldsSection: View {
     let type: HVACType
+    /// Task 66: when given, the type is asked as the one picture question instead of shown.
+    var airChoice: Binding<VentAirChoice>?
+    var likely: VentAirAnswer?
     @Binding var direction: VentDirectionForm
     /// Walls of the room model for the side dial; empty where no room model is at hand.
     var landmarks: [VentDialLandmark] = []
@@ -16,7 +19,11 @@ struct HVACPlacementFieldsSection: View {
 
     var body: some View {
         Section {
-            LabeledContent("Type", value: ReviewInspectorFormatter.title(for: type))
+            if let airChoice {
+                VentAirQuestion(choice: airChoice, likely: likely, identifierPrefix: identifierPrefix)
+            } else {
+                LabeledContent("Type", value: ReviewInspectorFormatter.title(for: type))
+            }
             if HVACCandidateText.asksDischargePattern(for: type) {
                 VentDirectionControl(form: $direction, landmarks: landmarks, identifierPrefix: identifierPrefix)
             }

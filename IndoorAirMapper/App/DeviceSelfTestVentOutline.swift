@@ -18,7 +18,7 @@ extension DeviceSelfTest {
         let project = try await makeProject()
         // The scan overlay (task 37 point 5): the same projection the layer over RoomPlan's view
         // uses, sampled once a second while the capture runs.
-        let highlights = ScanVentHighlights(sessionManager: environment.arSessionManager, pipeline: environment.hvacPipeline) { [weak self] in
+        let highlights = ScanVentHighlights(sessionManager: environment.arSessionManager, pipeline: environment.hvacPipeline, store: environment.projectStore, projectID: project.id) { [weak self] in
             self?.target?.roomID ?? UUID()
         }
         highlights.viewportSize = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds.size }.first ?? .zero

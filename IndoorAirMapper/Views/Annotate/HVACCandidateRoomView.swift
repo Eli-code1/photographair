@@ -71,10 +71,10 @@ struct HVACCandidateRoomView: View {
                     errorMessage: target.review.errorMessage,
                     suggestionState: target.review.suggestionState(for: target.row.id),
                     picture: target.review.pictures[target.row.id],
-                    onSave: { type, direction, shown in
+                    onSave: { type, answer, direction, shown in
                         target.review.errorMessage = nil
                         Task {
-                            if await target.review.confirm(target.row, type: type, direction: direction, shownSuggestion: shown) {
+                            if await target.review.confirm(target.row, type: type, airAnswer: answer, direction: direction, shownSuggestion: shown) {
                                 confirmTarget = nil
                                 model.didResolveHighlighted()
                             }
@@ -197,15 +197,12 @@ struct HVACCandidateRoomView: View {
                     Text(HVACCandidateText.candidateTitle(row.number))
                         .font(.headline)
                         .accessibilityIdentifier("hvacRoom.highlighted")
-                    // Task 56: the two lines of the row, and the reasons folded under "Why".
+                    // Task 56: the two lines of the row. Task 66: no reasons on this screen; the
+                    // researchers read them in Settings, Diagnostics.
                     Text(row.placeAndSizeText).font(.subheadline)
                     Text(row.secondLineText)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    if !row.whyReasons.isEmpty {
-                        HVACCandidateWhyGroup(reasons: row.whyReasons)
-                            .id(row.id)
-                    }
                 }
                 Spacer()
                 if row.rejectedBefore != nil {
@@ -249,39 +246,6 @@ struct HVACCandidateRoomView: View {
                     .background(.background, in: RoundedRectangle(cornerRadius: 6))
                     .offset(y: -40)
                     .accessibilityIdentifier("hvacRoom.error")
-            }
-        }
-    }
-}
-
-/// Task 56: the strongest reasons for and against, closed until tapped. Information only.
-private struct HVACCandidateWhyGroup: View {
-    let reasons: [String]
-    @State private var isExpanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Button {
-                isExpanded.toggle()
-            } label: {
-                HStack(spacing: 4) {
-                    Text(HVACCandidateWhy.title)
-                    Image(systemName: "chevron.right")
-                        .imageScale(.small)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                }
-                .font(.footnote)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.tint)
-            .accessibilityLabel(HVACCandidateWhy.title)
-            .accessibilityValue(isExpanded ? "open" : "closed")
-            .accessibilityIdentifier("hvacRoom.why")
-            if isExpanded {
-                ForEach(reasons, id: \.self) { reason in
-                    Text(reason).font(.footnote).foregroundStyle(.secondary)
-                }
-                .accessibilityIdentifier("hvacRoom.whyReason")
             }
         }
     }

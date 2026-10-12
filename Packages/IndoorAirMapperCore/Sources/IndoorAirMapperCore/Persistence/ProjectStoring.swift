@@ -7,6 +7,8 @@ public enum RoomArtifact: String, Sendable, CaseIterable {
     case scanAlignment
     /// Task 53: what is known about the world map of the room (`WorldMapRecord`).
     case worldMapRecord
+    /// Task 66: the outlines tapped as vents during the scan (`HVACScanMarksDocument`).
+    case scanMarks
 
     public var fileName: String {
         switch self {
@@ -17,6 +19,7 @@ public enum RoomArtifact: String, Sendable, CaseIterable {
         case .hvacCandidates: return "hvac-candidates.json"
         case .scanAlignment: return "scan-alignment.json"
         case .worldMapRecord: return "world-map.json"
+        case .scanMarks: return "hvac-scan-marks.json"
         }
     }
 }

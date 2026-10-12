@@ -43,7 +43,8 @@ extension AnnotateModel {
                 blowsBothWays: blowing.blowsBothWays,
                 notes: pending.notes,
                 referencePhoto: pending.usesSeen ? pending.seen?.referencePhoto : nil,
-                sizeSource: size.source
+                sizeSource: size.source,
+                airAnswer: pending.airAnswerToSave
             )
         }
         if saved {

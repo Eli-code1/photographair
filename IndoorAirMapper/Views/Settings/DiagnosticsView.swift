@@ -19,6 +19,9 @@ struct DiagnosticsView: View {
                 LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
                 LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
                 LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
+                // Task 66: the reasons left the user's screens; the researchers read them here.
+                NavigationLink(HVACCandidateReasonsText.title) { CandidateReasonsView() }
+                    .accessibilityIdentifier("diagnostics.candidateReasons")
             }
             Section("Current context") {
                 LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")

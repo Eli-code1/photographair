@@ -224,7 +224,8 @@ final class HVACCandidateLookTextTests: XCTestCase {
     func testTheReasonsArePlainAndCalm() {
         XCTAssertEqual(HVACCandidateWhy.looksLikeAPicture, "Looks like a picture")
         XCTAssertEqual(HVACCandidateWhy.likeAVentYouConfirmed, "Like a vent you confirmed")
-        XCTAssertEqual(AppMessage.ventWhy.kind, .information)
-        XCTAssertEqual(AppMessage.ventWhy.place, .ventCandidates)
+        // Task 66: the reasons are read in Settings, Diagnostics, not on the user's screens.
+        XCTAssertEqual(AppMessage.settingsCandidateReasons.kind, .information)
+        XCTAssertEqual(AppMessage.settingsCandidateReasons.place, .settings)
     }
 }

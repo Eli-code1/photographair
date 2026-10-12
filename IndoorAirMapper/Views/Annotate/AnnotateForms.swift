@@ -68,6 +68,11 @@ struct HVACPlacementForm: View {
                     let pending = binding.wrappedValue
                     HVACPlacementFieldsSection(
                         type: pending.type,
+                        airChoice: binding.airChoice,
+                        likely: VentAirAnswerRule.likely(
+                            position: pending.placement.transform.position, normal: pending.placement.surfaceNormal,
+                            floorY: model.roomFloorY
+                        ),
                         direction: binding.direction,
                         notes: binding.notes,
                         identifierPrefix: "annotate.hvac",
