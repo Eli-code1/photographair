@@ -1,5 +1,14 @@
 [
  {
+  "build": 61,
+  "date": "2026-10-11",
+  "title": "Two small screen fixes",
+  "lines": [
+   "A room not yet scanned no longer offers Review in 3D.",
+   "The More control on the scan complete screen sits centred."
+  ]
+ },
+ {
   "build": 60,
   "date": "2026-10-11",
   "title": "Vents are easier to confirm and to type",

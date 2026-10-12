@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-10-11 (build 60 on the iPad; build 61 in the making). Update this line and
+Last checked by the controller: 2026-10-11 (build 61: builds 60 plus two screen fixes). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
