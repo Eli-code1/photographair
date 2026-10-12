@@ -6,6 +6,23 @@
   "lines": [
    "A room not yet scanned no longer offers Review in 3D.",
    "The More control on the scan complete screen sits centred."
+  ],
+  "highlights": [
+   {
+    "image": "whatsnew-scan-first",
+    "title": "Scan first",
+    "text": "A room that is not scanned yet shows one big Scan Room button."
+   },
+   {
+    "image": "whatsnew-marked-vents",
+    "title": "Keep a vent with a tap",
+    "text": "Tap an outlined vent during the scan. After the scan it waits under Marked during the scan, with one question to set its type."
+   },
+   {
+    "image": "whatsnew-type-question",
+    "title": "One question for the type",
+    "text": "Does air come out of it, or go in? Four pictures, one tap."
+   }
   ]
  },
  {
