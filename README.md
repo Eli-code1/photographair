@@ -89,7 +89,7 @@ The HVAC instruction matters because automatic vent recognition depends partly o
 | Tracking quality | If ARKit's tracking becomes unreliable (for example from fast motion or a blank wall), the app tells you and, in bad cases, will not let you place a new annotation. | A message during scanning or annotation |
 | Export validation | After building an export, the app re-opens the ZIP file and checks that every expected file exists, every JSON file parses, and every CSV file has the right number of rows, before offering it to you. | The Export screen |
 | Storage warning | If the app's storage could not be opened (for example the iPad is nearly out of space), it warns you that anything you do now will be lost when the app closes. | A banner on the Projects screen and in Settings > System Status |
-| Release notes | What changed in each build, newest first. The notes live in `IndoorAirMapper/Resources/ReleaseNotes.json` (build, date, title, lines); the controller adds one entry per build. On the first launch of a newer build the Projects screen shows one line, "New in build N: ...", that opens the page. | Settings > About > Release Notes |
+| Release notes | What changed in each build, newest first. The notes live in `IndoorAirMapper/Resources/ReleaseNotes.json` (build, date, title, lines); the controller adds one entry per build. On the first launch of a newer build the Projects screen shows a "What's new in PhotographAir" card with the build's highlights (up to three, each a picture, a title and a text) and a link to this page. The pictures live in `IndoorAirMapper/Resources/Assets.xcassets/WhatsNew`; the controller adds highlights per build. | Settings > About > Release Notes |
 
 ## 6. Data and privacy
 
