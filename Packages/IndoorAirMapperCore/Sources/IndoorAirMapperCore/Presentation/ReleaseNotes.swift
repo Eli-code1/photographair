@@ -1,5 +1,12 @@
 import Foundation
 
+/// Task 70: one picture of the "What's new" dialog. `image` is the name in the asset catalog (folder WhatsNew).
+public struct ReleaseNoteHighlight: Codable, Equatable, Sendable {
+    public let image: String
+    public let title: String
+    public let text: String
+}
+
 /// Task 69: one entry of the release notes, one per build. Read from
 /// IndoorAirMapper/Resources/ReleaseNotes.json; the controller adds an entry per build.
 public struct ReleaseNoteEntry: Codable, Equatable, Sendable {
@@ -8,6 +15,23 @@ public struct ReleaseNoteEntry: Codable, Equatable, Sendable {
     public let date: String
     public let title: String
     public let lines: [String]
+    /// Task 70: up to three pictures with a title and a text, shown in the "What's new" dialog.
+    public let highlights: [ReleaseNoteHighlight]
+
+    public init(build: Int, date: String, title: String, lines: [String], highlights: [ReleaseNoteHighlight] = []) {
+        self.build = build; self.date = date; self.title = title; self.lines = lines; self.highlights = highlights
+    }
+
+    private enum CodingKeys: String, CodingKey { case build, date, title, lines, highlights }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        build = try c.decode(Int.self, forKey: .build)
+        date = try c.decode(String.self, forKey: .date)
+        title = try c.decode(String.self, forKey: .title)
+        lines = try c.decode([String].self, forKey: .lines)
+        highlights = try c.decodeIfPresent([ReleaseNoteHighlight].self, forKey: .highlights) ?? []
+    }
 
     private static let months = ["January", "February", "March", "April", "May", "June", "July",
                                  "August", "September", "October", "November", "December"]
@@ -35,7 +59,7 @@ public struct ReleaseNotes: Sendable {
 
     public init(data: Data) throws {
         let all = try JSONDecoder().decode([ReleaseNoteEntry].self, from: data)
-        guard all.allSatisfy({ $0.dateComponents != nil }) else { throw Invalid() }
+        guard all.allSatisfy({ $0.dateComponents != nil && $0.highlights.count <= 3 }) else { throw Invalid() }
         entries = all.sorted { $0.build > $1.build }
     }
 
@@ -45,18 +69,17 @@ public struct ReleaseNotes: Sendable {
         entries.first { $0.build == build }
     }
 
-    /// "New in build N: <title>. See Release Notes." Nil when the build has no entry.
-    public func newInBuildLine(forBuild build: Int) -> String? {
-        guard let entry = entry(forBuild: build) else { return nil }
-        return ReleaseNotesText.newInBuild(build: build, title: entry.title)
+    /// The highlights of a build; empty when the build has no entry or no highlights.
+    public func highlights(forBuild build: Int) -> [ReleaseNoteHighlight] {
+        entry(forBuild: build)?.highlights ?? []
     }
 }
 
 public enum ReleaseNotesText {
     public static let title = "Release Notes"
-    public static func newInBuild(build: Int, title: String) -> String {
-        "New in build \(build): \(title). See Release Notes."
-    }
+    public static let whatsNewTitle = "What's new in PhotographAir"
+    public static let seeAll = "See all release notes"
+    public static let continueButton = "Continue"
 }
 
 /// When the projects screen shows its one line about the build. The last seen build is kept in
