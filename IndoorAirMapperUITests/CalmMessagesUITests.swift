@@ -26,9 +26,11 @@ final class CalmMessagesUITests: XCTestCase {
         }
     }
 
-    /// No text on screen names a warning.
-    private func assertNoWordOfAlarm(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        for text in app.staticTexts.allElementsBoundByIndex.map(\.label) {
+    /// No text on screen names a warning. `exceptingControls`: the titles of buttons and rows
+    /// are actions, not messages (the room screen's "Scan Again" row), so they are left out.
+    private func assertNoWordOfAlarm(in app: XCUIApplication, exceptingControls: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+        let controls = exceptingControls ? Set(app.buttons.allElementsBoundByIndex.map(\.label)) : []
+        for text in app.staticTexts.allElementsBoundByIndex.map(\.label) where !controls.contains(text) {
             for word in ["warning", "suspect", "rescan", "scan again"] {
                 XCTAssertFalse(text.lowercased().contains(word), "\"\(word)\" in: \(text)", file: file, line: line)
             }
@@ -49,9 +51,15 @@ final class CalmMessagesUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates"]
         app.launch()
         openTheTestRoom(app)
-        // The simulator has no scanner, so the room screen says that, as information.
+        // The simulator has no scanner, so the room screen says that, as information, once.
         XCTAssertTrue(element("room.unsupportedDeviceMessage", in: app).waitForExistence(timeout: 5))
-        assertNoWordOfAlarm(in: app)
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "room.unsupportedDeviceMessage").count, 1)
+        // Design batch B: the room screen of a scanned room has "Scan Again" as a plain row
+        // (review D, E7, kept). It is an action, not a message, so the words of alarm are looked
+        // for in the lines only. The row is there, and it is a button, not a line.
+        XCTAssertTrue(app.buttons["room.scanButton"].exists)
+        XCTAssertEqual(app.buttons["room.scanButton"].label, "Scan Again")
+        assertNoWordOfAlarm(in: app, exceptingControls: true)
         save("room-screen-information")
     }
 
