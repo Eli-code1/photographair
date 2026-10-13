@@ -127,8 +127,12 @@ public enum StreamlineGenerator {
                 appendIfDistinct(stop, to: &points)
                 current = stop
                 if isSpent() { return finish(.throwSpent) }
-                // A jet stopped at once is aimed into its own wall; its side lines do not graze along that wall.
-                guard travelled >= AirflowConstants.fanMinimumLineMeters else { return finish(.hitWall) }
+                // A jet stopped at once while heading back into the surface its vent sits on is aimed into its own
+                // wall, and its side lines do not graze along that wall. A jet that only brushes the surface it hangs
+                // on (a slot blowing a little upward along its ceiling) turns along it like any other.
+                if travelled < AirflowConstants.fanMinimumLineMeters, simd_dot(seed.direction, face.normal) < -AirflowConstants.ownSurfaceMinimumCosine {
+                    return finish(.hitWall)
+                }
                 // Furniture ends the jet (task 68); the room's surfaces turn it.
                 guard isRoomSurface, let turned = turned(direction, onSurfaceWith: normal, riding: riding) else { return finish(.hitWall) }
                 direction = turned

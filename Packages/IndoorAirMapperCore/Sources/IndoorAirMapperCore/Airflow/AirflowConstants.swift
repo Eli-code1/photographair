@@ -26,6 +26,9 @@ public enum AirflowConstants {
     static let fanStartStandoffMeters: Float = 0.01
     /// A fan line stopped before it got this far (aimed into its own wall) is not drawn.
     static let fanMinimumLineMeters: Float = 0.1
+    /// Task 74: a line stopped at once counts as aimed into its own wall when its direction points back into the
+    /// vent's surface by more than 60 degrees off the face; one that only brushes the surface turns along it.
+    static let ownSurfaceMinimumCosine: Float = 0.5
     /// Below this summed relative influence the field has no meaningful direction.
     public static let stagnationThreshold: Float = 1e-4
     /// Objects at least this large on their longest side block air (spec §65). Chairs and small items are ignored.
