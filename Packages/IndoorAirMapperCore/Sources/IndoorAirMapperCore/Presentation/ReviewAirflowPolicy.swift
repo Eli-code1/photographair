@@ -6,7 +6,7 @@ public enum ReviewAirflowText {
     public static let heading = "Estimated Air Movement"
     /// Design D (review D, J31, J32): no alert before the airflow; the legend over the room says in
     /// one line that it is an estimate, and the fold keeps the rest.
-    public static let legend = "Likely air movement. An estimate."
+    public static let legend = "Estimated air movement."
     /// J4, J33: the one switch, in the Airflow tab only.
     public static let showSwitch = "Show airflow"
     public static let failureNote = "Estimated Air Movement could not be shown for this room. Everything else in the review still works."

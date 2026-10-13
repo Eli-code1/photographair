@@ -158,7 +158,7 @@ final class ReviewUITests: XCTestCase {
         enableAirflow(in: app)
         XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
         XCTAssertFalse(app.alerts.firstMatch.exists, "no alert before the airflow")
-        XCTAssertTrue(element("review.airflowLegend", in: app).label.contains("Likely air movement. An estimate."))
+        XCTAssertTrue(element("review.airflowLegend", in: app).label.contains("Estimated air movement."))
         XCTAssertFalse(app.switches["Show streamlines"].exists, "one switch only")
         for detail in ["Less", "Normal", "More"] {
             XCTAssertTrue(element("review.airflowDetail", in: app).buttons[detail].exists, detail)
@@ -569,7 +569,7 @@ final class ReviewUITests: XCTestCase {
         let fold = element("review.airflowLegendFold", in: app)
         let folded = legend.label
         XCTAssertFalse(folded.contains(ReviewUITests.airStreamLine), "starts folded: \(folded)")
-        XCTAssertTrue(folded.contains("Likely air movement. An estimate."), folded)
+        XCTAssertTrue(folded.contains("Estimated air movement."), folded)
 
         fold.tap()
         XCTAssertTrue(legend.waitForExistence(timeout: 5))

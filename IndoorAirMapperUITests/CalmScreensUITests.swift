@@ -83,7 +83,7 @@ final class CalmScreensUITests: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         let legend = element("review.airflowLegend", in: app)
         XCTAssertTrue(legend.waitForExistence(timeout: 15))
-        XCTAssertTrue(legend.label.contains("Likely air movement. An estimate."), legend.label)
+        XCTAssertTrue(legend.label.contains("Estimated air movement."), legend.label)
         XCTAssertFalse(legend.label.contains("Air from a supply"), "folded: \(legend.label)")
         element("review.airflowLegendFold", in: app).tap()
         XCTAssertTrue(legend.label.contains("Air from a supply"), "open: \(legend.label)")

@@ -24,7 +24,7 @@ final class DesignDAirflowToolbarTests: XCTestCase {
     }
 
     func testTheLegendIsOneLine() {
-        XCTAssertEqual(ReviewAirflowText.legend, "Likely air movement. An estimate.")
+        XCTAssertEqual(ReviewAirflowText.legend, "Estimated air movement.")
         XCTAssertFalse(ReviewAirflowText.legend.contains("\n"))
         XCTAssertTrue(AppMessage.reviewWords.texts.contains(ReviewAirflowText.legend))
         XCTAssertTrue(AppMessage.reviewWords.texts.contains(ReviewAirflowText.showSwitch))
