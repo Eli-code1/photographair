@@ -19,8 +19,9 @@ public enum HVACSureCandidateRule {
     public static func isSure(_ candidate: HVACCandidate, level: HVACConfidenceLevel) -> Bool {
         guard level == .high else { return false }
         if let look = candidate.ventLook, look.isFinite {
+            // Task 77: the look is enough when it is 0.5 or more, or middling with a sure detector.
             return candidate.observationCount >= HVACSureCandidateConstants.minimumSightingsWithLook
-                && look >= HVACSureCandidateConstants.minimumLook
+                && HVACLikelyCandidateRule.looksLikeEnough(candidate)
         }
         return candidate.observationCount >= HVACSureCandidateConstants.minimumSightingsWithoutLook
     }

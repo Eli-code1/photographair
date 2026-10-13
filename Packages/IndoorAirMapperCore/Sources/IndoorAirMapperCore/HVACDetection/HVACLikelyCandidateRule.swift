@@ -22,6 +22,15 @@ public enum HVACLikelyCandidateConstants {
     /// 0.85 or more and the spike-real vent crops 0.57 or more; the round ceiling thing (0.45) and
     /// the drum pedals (0.16) were outlined. The sure rule's number.
     public static let minimumLook = 0.5
+    /// Task 77: a look from `HVACDetectorSettings.minimumLookForPoints` up to `minimumLook` is a
+    /// middling look. It passes when the trained detector is sure: a best confidence of at least
+    /// `middlingLookMinimumDetectorConfidence` and at least `middlingLookMinimumDetectorSightings`
+    /// detector sightings. The case: a plain two-panel return grille above a TV, tracked 188 times,
+    /// seen by the detector 23 times at 0.95, with a look of 0.35, was never outlined. The detector
+    /// alone is not trusted (a wooden floor was read as a vent at 0.99, 60 times, with a look of
+    /// 0.08), so under the points gate nothing changes. Not numbers fitted to any rooms.
+    public static let middlingLookMinimumDetectorConfidence = 0.9
+    public static let middlingLookMinimumDetectorSightings = 10
 }
 
 /// Task 58: which candidates get a dashed outline during the scan, next to the sure ones of task
@@ -36,10 +45,16 @@ public enum HVACLikelyCandidateRule {
         return candidate.observationCount >= HVACLikelyCandidateConstants.minimumSightings || detectorSaysLikely(candidate)
     }
 
-    /// Task 67: no look, or a look of at least `minimumLook`.
+    /// Task 67: no look, or a look of at least `minimumLook`. Task 77: or a middling look (at least
+    /// `HVACDetectorSettings.minimumLookForPoints`) when the detector is sure of the candidate.
+    /// The sure rule uses this too.
     static func looksLikeEnough(_ candidate: HVACCandidate) -> Bool {
         guard let look = candidate.ventLook, look.isFinite else { return true }
-        return look >= HVACLikelyCandidateConstants.minimumLook
+        if look >= HVACLikelyCandidateConstants.minimumLook { return true }
+        guard look >= HVACDetectorSettings.minimumLookForPoints,
+              let confidence = candidate.detectorConfidence, confidence.isFinite else { return false }
+        return confidence >= HVACLikelyCandidateConstants.middlingLookMinimumDetectorConfidence
+            && candidate.seenByDetector >= HVACLikelyCandidateConstants.middlingLookMinimumDetectorSightings
     }
 
     /// Task 60: the detector saw it at least `minimumDetectorSightings` times with a best

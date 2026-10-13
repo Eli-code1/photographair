@@ -41,6 +41,45 @@ final class HVACLikelyCandidateTests: XCTestCase {
         XCTAssertEqual(HVACLikelyCandidateRule.opacity(sightings: 2), 0.5, accuracy: 1e-9, "never less than half")
     }
 
+    // MARK: - Task 77: a middling look passes when the detector is sure
+
+    func testAMiddlingLookPassesWhenTheDetectorIsSure() {
+        // (name, look, detector confidence, detector sightings, observations, expected likely, expected sure)
+        let cases: [(String, Double, Double, Int, Int, Bool, Bool)] = [
+            ("return grille above the TV", 0.35, 0.95, 23, 188, true, true),
+            ("wooden floor", 0.08, 0.99, 60, 200, false, false),
+            ("drum pedal", 0.12, 0.92, 12, 40, false, false),
+            ("rug", 0.16, 0.90, 15, 50, false, false),
+            ("photo collage", 0.21, 0.93, 11, 30, false, false),
+            ("junk five", 0.25, 0.95, 20, 60, false, false),
+            ("junk six", 0.29, 0.97, 30, 90, false, false),
+            ("middling look, too few detector sightings", 0.4, 0.95, 3, 40, false, false),
+            ("middling look, detector not sure", 0.4, 0.85, 20, 40, false, false),
+        ]
+        for (name, look, confidence, detectorSightings, observations, likely, sure) in cases {
+            var candidate = vent(sightings: observations)
+            candidate.ventLook = look
+            candidate.detectorConfidence = confidence
+            candidate.seenByDetector = detectorSightings
+            XCTAssertEqual(HVACLikelyCandidateRule.isLikely(candidate, level: .high), likely, "likely: \(name)")
+            XCTAssertEqual(HVACSureCandidateRule.isSure(candidate, level: .high), sure, "sure: \(name)")
+        }
+    }
+
+    func testTheMiddleBandNumbers() {
+        XCTAssertEqual(HVACLikelyCandidateConstants.middlingLookMinimumDetectorConfidence, 0.9)
+        XCTAssertEqual(HVACLikelyCandidateConstants.middlingLookMinimumDetectorSightings, 10)
+    }
+
+    func testTheSureRuleStillWantsEightSightingsInTheMiddleBand() {
+        var candidate = vent(sightings: 7)
+        candidate.ventLook = 0.35
+        candidate.detectorConfidence = 0.95
+        candidate.seenByDetector = 10
+        XCTAssertFalse(HVACSureCandidateRule.isSure(candidate, level: .high))
+        XCTAssertTrue(HVACLikelyCandidateRule.isLikely(candidate, level: .high))
+    }
+
     // MARK: - The planner during the scan
 
     func testSureOnesFirstThenLikelyOnes() {
