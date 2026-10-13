@@ -35,8 +35,8 @@ final class AnnotateSaveFeedbackTests: XCTestCase {
         XCTAssertEqual(AnnotateSaveFeedback.counts(annotations), "1 sampler, 1 vent, 1 photo, 1 measurement")
     }
 
-    func testAutosaveNoteAndDuration() {
-        XCTAssertEqual(AnnotateSaveFeedback.autosaveNote, "Everything is saved automatically.")
+    /// Design D (review D, G3): no standing "saved automatically" line; the green line after each save says it.
+    func testDuration() {
         XCTAssertEqual(AnnotateSaveFeedback.displaySeconds, 2)
     }
 }

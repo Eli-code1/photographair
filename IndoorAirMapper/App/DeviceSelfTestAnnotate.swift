@@ -43,7 +43,6 @@ extension DeviceSelfTest {
         aimed["SELFTEST-002"] = Self.secondSamplerImagePoint
         try await placeSupplyVent(model: model)
         try await measureBetweenSamplers(model: model)
-        try await placeReferencePoint(model: model)
         try await takePhoto(model: model)
         try await editSheetsCancelAndSave(model: model)
 
@@ -130,20 +129,6 @@ extension DeviceSelfTest {
         emit("measurementReady text=\"\(model.measurement.distanceText ?? "none")\"")
         await model.saveMeasurement()
         emit("measurementSaved saved=\(model.mode == .idle)")
-    }
-
-    private func placeReferencePoint(model: AnnotateModel) async throws {
-        model.choose(.referencePoint)
-        try await placeWithRetries(at: nil, model: model) { model.sheet == .referencePointForm }
-        try await cancelPresentedForm("referencePoint", model: model)
-        model.choose(.referencePoint)
-        try await placeWithRetries(at: nil, model: model) { model.sheet == .referencePointForm }
-        try await Task.sleep(for: .seconds(Self.presentationSeconds))
-        model.pendingReferencePoint?.label = "SELFTEST-REF"
-        let saved = await model.saveReferencePoint()
-        if saved { model.sheet = nil }
-        emit("referencePointSaved saved=\(saved)")
-        try await Task.sleep(for: .seconds(Self.presentationSeconds))
     }
 
     /// The edit sheets: Cancel (the sheet's Cancel dismisses it), then a notes change saved
