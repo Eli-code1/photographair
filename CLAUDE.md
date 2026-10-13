@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-10-12 (build 64: design batches A, B, C). Update this line and
+Last checked by the controller: 2026-10-13 (build 65: the design pass complete, batches A to E). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is

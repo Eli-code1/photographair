@@ -1,5 +1,26 @@
 [
  {
+  "build": 65,
+  "date": "2026-10-13",
+  "title": "The rest of the design pass",
+  "lines": [
+   "The vent form asks the type with three answers and shows the measured size as a value.",
+   "The airflow picture opens without an alert, with one switch and a one-line legend.",
+   "The camera toolbar has Sampler, Vent, Photo and Vents Found; Measure sits under More.",
+   "The 3D review lists say what each thing is and where it stands.",
+   "Settings has four short sections; the test switches live in Diagnostics.",
+   "Export is one list of three choices.",
+   "The projects screen has two-line room rows and Scan Room on each new room."
+  ],
+  "highlights": [
+   {
+    "image": "whatsnew-vents-found",
+    "title": "Simpler everywhere",
+    "text": "Forms, lists, Settings and export say less and ask only what you decide."
+   }
+  ]
+ },
+ {
   "build": 64,
   "date": "2026-10-12",
   "title": "Simpler screens, from the design review",
