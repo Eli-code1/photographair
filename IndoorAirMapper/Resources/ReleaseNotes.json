@@ -1,209 +1,228 @@
 [
- {
-  "build": 65,
-  "date": "2026-10-13",
-  "title": "Simpler forms, lists and Settings",
-  "lines": [
-   "The vent form asks the type with three answers and just shows the measured size.",
-   "The airflow picture opens straight away, with one switch and a one-line legend.",
-   "The camera toolbar has Sampler, Vent, Photo and Vents Found; Measure sits under More.",
-   "The 3D review lists say what each thing is and where it stands.",
-   "Settings has four short sections; the test switches live in Diagnostics.",
-   "Export is one list of three choices.",
-   "The projects screen has two-line room rows and Scan Room on each new room."
-  ],
-  "highlights": [
-   {
-    "image": "whatsnew-vents-found",
-    "title": "Simpler everywhere",
-    "text": "Forms, lists, Settings and Export say less, and only ask what is yours to decide."
-   }
-  ]
- },
- {
-  "build": 64,
-  "date": "2026-10-12",
-  "title": "Simpler screens",
-  "lines": [
-   "The vent list says only what you decide: Vent or Not a Vent, and Show in Room.",
-   "The type question has three answers: air comes out, air goes in, not sure.",
-   "Tap an outlined vent during the scan and pick its type right there.",
-   "One set of words everywhere: PhotographAir, vents, placing with the camera.",
-   "Scan complete is three lines and one button, and the room screen keeps the big button alone at the top.",
-   "Placing in 3D has one raise and lower column and the dial; the small nudge arrows are gone.",
-   "Suggest a Spot says why in one line per spot and places with one tap."
-  ],
-  "highlights": [
-   {
-    "image": "whatsnew-vents-found",
-    "title": "Vent or not a vent",
-    "text": "The list of vents found asks only what you decide, with one tap each."
-   }
-  ]
- },
- {
-  "build": 63,
-  "date": "2026-10-12",
-  "title": "Send pictures for research",
-  "lines": [
-   "Settings, Diagnostics, Share pictures for research packs a project's saved scan and vent pictures into one file for AirDrop or Mail (no notes or names of people go in)."
-  ],
-  "highlights": [
-   {
-    "image": "whatsnew-share-pictures",
+  {
+    "build": 66,
+    "date": "2026-10-13",
+    "title": "Long air lines, a vent you can tap, and the camera rests",
+    "lines": [
+      "The airflow picture draws each supply's air as a long jet again: it hugs the ceiling to the wall, turns down it, and fades as it goes.",
+      "A vent the app is sure of now gets its outline during the scan even when it looks plain, like a flat two-panel cover above a TV.",
+      "Closing a camera screen stops the camera, and the room page no longer talks about where the iPad thinks it is.",
+      "The texts read more like a person wrote them: shorter, what to do first, contractions.",
+      "The line under a room row runs the whole width, and the airflow legend's chevron sits on its text."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-air-jets",
+        "title": "Long air lines are back",
+        "text": "Each supply's air runs across the room as a jet that fades with distance. Nothing is drawn where the app can't tell."
+      }
+    ]
+  },
+  {
+    "build": 65,
+    "date": "2026-10-13",
+    "title": "Simpler forms, lists and Settings",
+    "lines": [
+      "The vent form asks the type with three answers and just shows the measured size.",
+      "The airflow picture opens straight away, with one switch and a one-line legend.",
+      "The camera toolbar has Sampler, Vent, Photo and Vents Found; Measure sits under More.",
+      "The 3D review lists say what each thing is and where it stands.",
+      "Settings has four short sections; the test switches live in Diagnostics.",
+      "Export is one list of three choices.",
+      "The projects screen has two-line room rows and Scan Room on each new room."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-vents-found",
+        "title": "Simpler everywhere",
+        "text": "Forms, lists, Settings and Export say less, and only ask what is yours to decide."
+      }
+    ]
+  },
+  {
+    "build": 64,
+    "date": "2026-10-12",
+    "title": "Simpler screens",
+    "lines": [
+      "The vent list says only what you decide: Vent or Not a Vent, and Show in Room.",
+      "The type question has three answers: air comes out, air goes in, not sure.",
+      "Tap an outlined vent during the scan and pick its type right there.",
+      "One set of words everywhere: PhotographAir, vents, placing with the camera.",
+      "Scan complete is three lines and one button, and the room screen keeps the big button alone at the top.",
+      "Placing in 3D has one raise and lower column and the dial; the small nudge arrows are gone.",
+      "Suggest a Spot says why in one line per spot and places with one tap."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-vents-found",
+        "title": "Vent or not a vent",
+        "text": "The list of vents found asks only what you decide, with one tap each."
+      }
+    ]
+  },
+  {
+    "build": 63,
+    "date": "2026-10-12",
     "title": "Send pictures for research",
-    "text": "In Settings, Diagnostics, pack a project's saved pictures into one file and send it by AirDrop or Mail."
-   }
-  ]
- },
- {
-  "build": 62,
-  "date": "2026-10-11",
-  "title": "What's new, with pictures",
-  "lines": [
-   "The first launch of a new build shows this card, with pictures of what changed.",
-   "A room not yet scanned no longer offers Review in 3D.",
-   "The More control on the scan complete screen is centred now."
-  ],
-  "highlights": [
-   {
-    "image": "whatsnew-scan-first",
-    "title": "Scan first",
-    "text": "A room that isn't scanned yet shows one big Scan Room button."
-   },
-   {
-    "image": "whatsnew-marked-vents",
-    "title": "Keep a vent with a tap",
-    "text": "Tap an outlined vent during the scan and it waits for you afterwards under Marked during the scan, with one question to set its type."
-   },
-   {
-    "image": "whatsnew-type-question",
-    "title": "One question for the type",
-    "text": "Does air come out of it, or go in? Four pictures, one tap."
-   }
-  ]
- },
- {
-  "build": 60,
-  "date": "2026-10-11",
-  "title": "Vents are easier to confirm and to type",
-  "lines": [
-   "A room that is not scanned yet shows one big Scan Room button first.",
-   "Tapping an outlined vent during the scan keeps it; after the scan it is listed under Marked during the scan, with one question to set its type.",
-   "The type question is now one picture question: does air come out of it, or go in?",
-   "A Release Notes page in Settings, About."
-  ]
- },
- {
-  "build": 59,
-  "date": "2026-10-11",
-  "title": "Cleaner vent detection",
-  "lines": [
-   "Fewer things that are not vents get an outline during the scan.",
-   "Found vents get boxes of the right size.",
-   "The airflow picture no longer goes blank where furniture stands against a wall.",
-   "Every confirmed or dismissed vent keeps its picture for the researchers."
-  ]
- },
- {
-  "build": 58,
-  "date": "2026-10-11",
-  "title": "Two fixes",
-  "lines": [
-   "If the camera picture ever goes black, the app draws its own picture within a few seconds.",
-   "A new scan after coming back to a room works again without relaunching the app."
-  ]
- },
- {
-  "build": 57,
-  "date": "2026-10-11",
-  "title": "The camera keeps its place while you confirm a vent",
-  "lines": [
-   "Confirming a vent no longer makes the iPad lose its place in the room.",
-   "When the app cannot tell a vent's type it says so, instead of calling it Unknown.",
-   "The app recognizes vents from more kinds of pictures."
-  ]
- },
- {
-  "build": 56,
-  "date": "2026-10-11",
-  "title": "Outlines during the scan",
-  "lines": [
-   "Likely vents get a thin outline over the camera picture while you scan. Tap inside to keep one, tap its X to dismiss it.",
-   "Every scan saves a picture every two seconds for the research picture set."
-  ]
- },
- {
-  "build": 55,
-  "date": "2026-10-11",
-  "title": "The trained vent detector is on",
-  "lines": [
-   "The app recognizes vents it has learned from the project's vent pictures, so more vents are found.",
-   "It also suggests the vent's shape."
-  ]
- },
- {
-  "build": 54,
-  "date": "2026-10-11",
-  "title": "Preparing the detector",
-  "lines": [
-   "A new way of recognizing vents is in the app, switched off in Diagnostics until proven.",
-   "Scan pictures can be saved for the research picture set from Diagnostics."
-  ]
- },
- {
-  "build": 53,
-  "date": "2026-10-11",
-  "title": "Dismiss during the scan",
-  "lines": [
-   "Outlined things that are not vents can be dismissed with an X during the scan, and brought back later from the list."
-  ]
- },
- {
-  "build": 52,
-  "date": "2026-10-11",
-  "title": "Come back to a room later",
-  "lines": [
-   "Open Annotate in AR on a scanned room, look around, and placing opens again in the same place as the scan.",
-   "A pinch with a sampler selected no longer saves a stray turn.",
-   "Vent rows say where and how big, with one word for how likely.",
-   "The vent finder looks at more of the picture and ignores windows and doors."
-  ]
- },
- {
-  "build": 51,
-  "date": "2026-10-10",
-  "title": "Better vent judgement",
-  "lines": [
-   "Every vent candidate's picture is judged by an on-device image model, so framed pictures and lights rank low."
-  ]
- },
- {
-  "build": 50,
-  "date": "2026-10-10",
-  "title": "Airflow and placing",
-  "lines": [
-   "The airflow picture shows where air mixes, with fans that fade and a ring for the return.",
-   "Guidance for where to put a sampler points toward the return and away from the supply.",
-   "Samplers can be placed on the ceiling plan, dragged, and turned with two fingers.",
-   "Chairs can be hidden in the 3D review."
-  ]
- },
- {
-  "build": 49,
-  "date": "2026-10-10",
-  "title": "Vent outlines and the ceiling",
-  "lines": [
-   "Tapping the middle of a vent finds its outline more often.",
-   "Vents can be placed on the ceiling from the plan."
-  ]
- },
- {
-  "build": 46,
-  "date": "2026-09-29",
-  "title": "First TestFlight build with vent detection",
-  "lines": [
-   "Rooms are scanned with RoomPlan, vents are detected and confirmed, samplers are placed, and everything exports for the researchers."
-  ]
- }
+    "lines": [
+      "Settings, Diagnostics, Share pictures for research packs a project's saved scan and vent pictures into one file for AirDrop or Mail (no notes or names of people go in)."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-share-pictures",
+        "title": "Send pictures for research",
+        "text": "In Settings, Diagnostics, pack a project's saved pictures into one file and send it by AirDrop or Mail."
+      }
+    ]
+  },
+  {
+    "build": 62,
+    "date": "2026-10-11",
+    "title": "What's new, with pictures",
+    "lines": [
+      "The first launch of a new build shows this card, with pictures of what changed.",
+      "A room not yet scanned no longer offers Review in 3D.",
+      "The More control on the scan complete screen is centred now."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-scan-first",
+        "title": "Scan first",
+        "text": "A room that isn't scanned yet shows one big Scan Room button."
+      },
+      {
+        "image": "whatsnew-marked-vents",
+        "title": "Keep a vent with a tap",
+        "text": "Tap an outlined vent during the scan and it waits for you afterwards under Marked during the scan, with one question to set its type."
+      },
+      {
+        "image": "whatsnew-type-question",
+        "title": "One question for the type",
+        "text": "Does air come out of it, or go in? Four pictures, one tap."
+      }
+    ]
+  },
+  {
+    "build": 60,
+    "date": "2026-10-11",
+    "title": "Vents are easier to confirm and to type",
+    "lines": [
+      "A room that is not scanned yet shows one big Scan Room button first.",
+      "Tapping an outlined vent during the scan keeps it; after the scan it is listed under Marked during the scan, with one question to set its type.",
+      "The type question is now one picture question: does air come out of it, or go in?",
+      "A Release Notes page in Settings, About."
+    ]
+  },
+  {
+    "build": 59,
+    "date": "2026-10-11",
+    "title": "Cleaner vent detection",
+    "lines": [
+      "Fewer things that are not vents get an outline during the scan.",
+      "Found vents get boxes of the right size.",
+      "The airflow picture no longer goes blank where furniture stands against a wall.",
+      "Every confirmed or dismissed vent keeps its picture for the researchers."
+    ]
+  },
+  {
+    "build": 58,
+    "date": "2026-10-11",
+    "title": "Two fixes",
+    "lines": [
+      "If the camera picture ever goes black, the app draws its own picture within a few seconds.",
+      "A new scan after coming back to a room works again without relaunching the app."
+    ]
+  },
+  {
+    "build": 57,
+    "date": "2026-10-11",
+    "title": "The camera keeps its place while you confirm a vent",
+    "lines": [
+      "Confirming a vent no longer makes the iPad lose its place in the room.",
+      "When the app cannot tell a vent's type it says so, instead of calling it Unknown.",
+      "The app recognizes vents from more kinds of pictures."
+    ]
+  },
+  {
+    "build": 56,
+    "date": "2026-10-11",
+    "title": "Outlines during the scan",
+    "lines": [
+      "Likely vents get a thin outline over the camera picture while you scan. Tap inside to keep one, tap its X to dismiss it.",
+      "Every scan saves a picture every two seconds for the research picture set."
+    ]
+  },
+  {
+    "build": 55,
+    "date": "2026-10-11",
+    "title": "The trained vent detector is on",
+    "lines": [
+      "The app recognizes vents it has learned from the project's vent pictures, so more vents are found.",
+      "It also suggests the vent's shape."
+    ]
+  },
+  {
+    "build": 54,
+    "date": "2026-10-11",
+    "title": "Preparing the detector",
+    "lines": [
+      "A new way of recognizing vents is in the app, switched off in Diagnostics until proven.",
+      "Scan pictures can be saved for the research picture set from Diagnostics."
+    ]
+  },
+  {
+    "build": 53,
+    "date": "2026-10-11",
+    "title": "Dismiss during the scan",
+    "lines": [
+      "Outlined things that are not vents can be dismissed with an X during the scan, and brought back later from the list."
+    ]
+  },
+  {
+    "build": 52,
+    "date": "2026-10-11",
+    "title": "Come back to a room later",
+    "lines": [
+      "Open Annotate in AR on a scanned room, look around, and placing opens again in the same place as the scan.",
+      "A pinch with a sampler selected no longer saves a stray turn.",
+      "Vent rows say where and how big, with one word for how likely.",
+      "The vent finder looks at more of the picture and ignores windows and doors."
+    ]
+  },
+  {
+    "build": 51,
+    "date": "2026-10-10",
+    "title": "Better vent judgement",
+    "lines": [
+      "Every vent candidate's picture is judged by an on-device image model, so framed pictures and lights rank low."
+    ]
+  },
+  {
+    "build": 50,
+    "date": "2026-10-10",
+    "title": "Airflow and placing",
+    "lines": [
+      "The airflow picture shows where air mixes, with fans that fade and a ring for the return.",
+      "Guidance for where to put a sampler points toward the return and away from the supply.",
+      "Samplers can be placed on the ceiling plan, dragged, and turned with two fingers.",
+      "Chairs can be hidden in the 3D review."
+    ]
+  },
+  {
+    "build": 49,
+    "date": "2026-10-10",
+    "title": "Vent outlines and the ceiling",
+    "lines": [
+      "Tapping the middle of a vent finds its outline more often.",
+      "Vents can be placed on the ceiling from the plan."
+    ]
+  },
+  {
+    "build": 46,
+    "date": "2026-09-29",
+    "title": "First TestFlight build with vent detection",
+    "lines": [
+      "Rooms are scanned with RoomPlan, vents are detected and confirmed, samplers are placed, and everything exports for the researchers."
+    ]
+  }
 ]
