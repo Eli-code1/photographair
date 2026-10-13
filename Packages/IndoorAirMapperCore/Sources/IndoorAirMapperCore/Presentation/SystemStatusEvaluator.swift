@@ -132,12 +132,12 @@ public enum SystemStatusEvaluator {
         case .notDetermined:
             return SystemStatusRow(
                 id: "camera", title: "Camera", level: .warning,
-                detail: "Camera access has not been requested yet. It will be requested the first time you scan a room."
+                detail: "Camera access hasn't been asked for yet; the app asks the first time you scan a room."
             )
         case .denied:
             return SystemStatusRow(
                 id: "camera", title: "Camera", level: .critical,
-                detail: "Camera access is denied. Allow camera access for \(AppIdentity.screenName) in Settings to scan a room.",
+                detail: "Camera access is denied. To scan a room, allow it for \(AppIdentity.screenName) in Settings.",
                 showsOpenSettingsAction: true
             )
         case .restricted:
@@ -152,7 +152,7 @@ public enum SystemStatusEvaluator {
         guard input.sceneReconstructionSupported else {
             return SystemStatusRow(
                 id: "sceneReconstruction", title: "Scene reconstruction", level: .critical,
-                detail: "Scene reconstruction with classification is not supported on this iPad."
+                detail: "Scene reconstruction with classification isn't supported on this iPad."
             )
         }
         return SystemStatusRow(
@@ -165,7 +165,7 @@ public enum SystemStatusEvaluator {
         guard let freeBytes = input.freeBytes else {
             return SystemStatusRow(
                 id: "storageAvailable", title: "Storage available", level: .critical,
-                detail: "Free storage space could not be determined."
+                detail: "Free storage space couldn't be determined."
             )
         }
         let formatted = formatFreeSpace(freeBytes)
@@ -178,7 +178,7 @@ public enum SystemStatusEvaluator {
         if freeBytes < SystemStatusConstants.lowStorageWarningBytes {
             return SystemStatusRow(
                 id: "storageAvailable", title: "Storage available", level: .warning,
-                detail: "\(formatted). Consider freeing up space soon."
+                detail: "\(formatted). Free up some space soon."
             )
         }
         return SystemStatusRow(id: "storageAvailable", title: "Storage available", level: .ok, detail: formatted)
@@ -196,7 +196,7 @@ public enum SystemStatusEvaluator {
         case .notWritable:
             return SystemStatusRow(
                 id: "storageWritable", title: "Project storage writable", level: .critical,
-                detail: "Project storage could not be written to. Check available storage space, then try again."
+                detail: "Project storage couldn't be written to. Check the free storage, then try again."
             )
         case .inMemoryTesting:
             return SystemStatusRow(id: "storageWritable", title: "Project storage writable", level: .ok, detail: "In-memory store (testing)")

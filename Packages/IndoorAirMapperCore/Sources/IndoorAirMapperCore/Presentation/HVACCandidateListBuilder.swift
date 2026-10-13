@@ -255,7 +255,7 @@ public enum HVACCandidateText {
     public static let showInRoom = "Show in Room"
     public static let unsteadyNote = "Position was unsteady"
     public static let roomViewTitle = "Vents in the Room"
-    public static let noRoomModel = "This room has no saved room model, so the vents cannot be shown in 3D."
+    public static let noRoomModel = "This room has no saved room model, so the vents can't be shown in 3D."
 
     public static func candidateTitle(_ number: Int) -> String {
         "Vent \(number)"
@@ -263,10 +263,10 @@ public enum HVACCandidateText {
     public static let manualNoteTitle = "Add a Vent by Hand"
     /// Design E (review D, N1, N2): the title says what failed; the text is one paragraph.
     public static let errorTitle = AlertTitles.changeNotSaved
-    public static let saveFailedMessage = "Couldn't save that change. Your project is still saved. Try again."
-    public static let loadFailedMessage = "Couldn't load the vents found. Your project is still saved. You can still add vents by hand."
-    public static let detectionStoppedMessage = "Finding vents stopped. You can still add vents by hand."
-    public static let detectionPausedMessage = "Finding vents is paused because the saved samplers and vents could not be read."
+    public static let saveFailedMessage = "Couldn't save that change; try again. Your project is still saved."
+    public static let loadFailedMessage = "Couldn't load the vents found. Your project is still saved, and you can still add vents by hand."
+    public static let detectionStoppedMessage = "Finding vents has stopped, but you can still add them by hand."
+    public static let detectionPausedMessage = "Finding vents is paused because the saved samplers and vents couldn't be read."
     // Spec §139, verbatim.
     public static let emptyTitle = "No vents were found."
     public static let emptyMessage = "You can add them by hand."
@@ -293,7 +293,7 @@ public enum HVACCandidateText {
     public static func manualPlacementNote(sessionHoldsRoom: Bool) -> String {
         sessionHoldsRoom ? "Use Place Samplers and Vents to place a vent by hand." : "To place a vent by hand, use Review in 3D."
     }
-    public static let alignmentWarning = "The room model may not line up with the camera view. Vents found in this scan may be in the wrong place."
+    public static let alignmentWarning = "The room model may not line up with the camera view, so vents found in this scan may sit in the wrong place."
 
     public static let typeChoices: [Choice<HVACType>] = [
         Choice(title: "Supply", value: .supply),

@@ -122,12 +122,12 @@ public enum ScanCaptureAdvice {
         for problem in problems {
             switch problem {
             case .positionLost where !lockIsOver:
-                return "Wait until the iPad has found its place again before you finish."
+                return "Wait for the iPad to find its place again before you finish."
             case .startingUp where !lockIsOver:
-                return "Wait until the iPad is ready before you finish."
+                return "Give the iPad a moment to get ready before you finish."
             case .positionLost, .startingUp:
                 if !problems.contains(where: { if case .tooShort = $0 { return true } else { return false } }) {
-                    return "The iPad has not found its place again. You can finish: the app checks the scan afterwards."
+                    return "The iPad hasn't found its place again. You can still finish (the scan gets checked afterwards)."
                 }
             case .tooShort(let secondsLeft):
                 keepScanning = "Keep scanning: \(secondsLeft) s"
@@ -148,9 +148,9 @@ public enum ScanCaptureAdvice {
         }
         // Without the floor the check goes by the walls. Without the walls it cannot be made.
         if problems.contains(.wallsMissing) || problems.contains(.secondWallDirectionMissing) {
-            return list + " Without them the app cannot check the scan."
+            return list + " Without them the scan can't be checked."
         }
-        return list + " Without it the app cannot check the height of the floor."
+        return list + " Without it the floor height can't be checked."
     }
 }
 
@@ -183,27 +183,27 @@ public extension ScanCaptureAdvice {
     static func finishQuestion(for problems: [ScanCaptureProblem], troubleSeconds: TimeInterval = 0) -> ScanFinishQuestion? {
         guard isFinishAllowed(with: problems, troubleSeconds: troubleSeconds) else { return nil }
         let floor = problems.contains(.floorMissing)
-        let both = "Point the iPad at them for a moment, or finish anyway."
+        let both = "Point it at them for a moment, or finish anyway."
         if problems.contains(.wallsMissing) {
             return floor
-                ? ScanFinishQuestion(title: "The walls and the floor were hardly seen.", advice: both)
+                ? ScanFinishQuestion(title: "The iPad barely saw the walls and the floor.", advice: both)
                 : ScanFinishQuestion(
-                    title: "The walls were hardly seen.",
-                    advice: "Point the iPad at the walls for a moment, or finish anyway."
+                    title: "The iPad barely saw the walls.",
+                    advice: "Point it at the walls for a moment, or finish anyway."
                 )
         }
         if problems.contains(.secondWallDirectionMissing) {
             return floor
-                ? ScanFinishQuestion(title: "Walls on one side only were seen, and the floor was hardly seen.", advice: both)
+                ? ScanFinishQuestion(title: "The iPad only saw walls on one side, and barely saw the floor.", advice: both)
                 : ScanFinishQuestion(
-                    title: "Walls on one side only were seen.",
-                    advice: "Point the iPad at the walls on another side for a moment, or finish anyway."
+                    title: "The iPad only saw walls on one side.",
+                    advice: "Point it at the walls on another side for a moment, or finish anyway."
                 )
         }
         guard floor else { return nil }
         return ScanFinishQuestion(
-            title: "The floor was hardly seen.",
-            advice: "Point the iPad at the floor for a moment, or finish anyway."
+            title: "The iPad barely saw the floor.",
+            advice: "Point it at the floor for a moment, or finish anyway."
         )
     }
 }
@@ -284,32 +284,31 @@ public enum ScanCompletionAction: Equatable, Sendable {
 }
 
 public extension ScanRules {
-    static let completionMessageWhilePositionIsNotConfirmed = "Tap Check Position and look around slowly at the walls and the floor. "
-        + "Your room scan is saved. Nothing can be placed until the app knows where the iPad is in the room."
+    static let completionMessageWhilePositionIsNotConfirmed = "Tap Check Position and look around slowly at the walls and the floor, so the iPad can find its place in the room. "
+        + "Your scan is saved, and placing opens once the iPad has its place."
 
     /// Shown on the completion screen while "Check Position" runs.
-    static let completionMessageWhileCheckingPosition = "Look around slowly at the walls and the floor. "
-        + "The app is finding the iPad's place in the room."
+    static let completionMessageWhileCheckingPosition = "Look around slowly at the walls and the floor while the iPad finds its place in the room."
 
     /// Shown on the completion screen when "Check Position" is not offered any more.
-    static let completionMessageWhenPlacingIsOver = "Use Review in 3D to add or move things. "
-        + "Your room scan is saved. Placing with the camera is not available for this room anymore."
+    static let completionMessageWhenPlacingIsOver = "Use Review in 3D to add or move things: "
+        + "placing with the camera is over for this room, but the scan is saved."
 
-    static let scanAgainReplacesNote = "Use Scan Again only when Check Position does not help. It replaces this scan."
+    static let scanAgainReplacesNote = "Scan Again replaces this scan, so try Check Position first."
 
     /// Shown under the buttons whenever the position is not confirmed and Scan Again is offered.
     static func scanAgainNote(canCheckPosition: Bool) -> String {
-        canCheckPosition ? scanAgainReplacesNote : "Use Scan Again to make a new scan. It replaces this scan."
+        canCheckPosition ? scanAgainReplacesNote : "Scan Again makes a new scan in place of this one."
     }
 
     /// RoomPlan returns an empty room without an error when it saw too little, for example when
     /// the iPad was not moved. The user must not be left thinking the walls were captured.
-    static let emptyScanWarning = "Scan the room again and walk around the whole room.\n\n"
-        + "No walls or floor were found in this scan."
+    static let emptyScanWarning = "Scan the room again and walk the whole way around it this time.\n\n"
+        + "This scan found no walls or floor."
 
     /// Spec §134: the room is kept even though the model file is missing.
-    static let modelFileWarning = "You can go on. The room scan is saved, and you can review it and place things in it.\n\n"
-        + "The 3D model file (room.usdz) could not be created. To get it, scan the room again later."
+    static let modelFileWarning = "You can go on: the scan is saved, and you can review it and place things in it.\n\n"
+        + "The 3D model file (room.usdz) couldn't be made this time. Scanning the room again later will create it."
 
     /// What is offered under "More": scanning again, for a scan with small findings. It is
     /// not on the first view, because nothing about the scan asks for it.
@@ -323,17 +322,17 @@ public extension ScanRules {
     /// The check does not know why one wall reads badly: things in front of it, or glass or
     /// slats that the room model does not have as a window or an opening (task 43). So the
     /// line names what it may be. At most one wall is ever excused, so "One wall" is true.
-    static let clutteredWallNote = "One wall could not be read well. It may have glass, slats, or things in front of it. "
-        + "It does not change the result."
+    static let clutteredWallNote = "One wall couldn't be read well (glass, slats, or things in front of it, probably). "
+        + "It doesn't change the result."
 
-    static let wallHardlySeenNote = "One wall was hardly seen. It does not change the result."
+    static let wallHardlySeenNote = "One wall was barely seen, which doesn't change the result."
 
-    static let floorHeightNote = "The app could not read the height of the floor well. "
-        + "Heights above the floor come from the room model."
+    static let floorHeightNote = "The floor height couldn't be read well, so heights above the floor "
+        + "come from the room model."
 
-    static let floorNotJudgedNote = "The floor was hardly seen. Heights above the floor come from the room model."
+    static let floorNotJudgedNote = "The floor was barely seen, so heights above the floor come from the room model."
 
-    static let noFloorInModelNote = "The room model has no floor. Heights above the floor cannot be given for this room."
+    static let noFloorInModelNote = "The room model has no floor, so heights above the floor can't be given for this room."
 
     /// The line under "More" for a small finding, nil for a serious one. No default: a new
     /// finding without an answer does not compile.

@@ -18,10 +18,10 @@ public enum PositionSensingAdvice {
     /// Every session needs a moment to get ready. Nothing is said about that for this long.
     public static let startUpQuietSeconds: TimeInterval = 3
 
-    public static let moveSlowly = "Move the iPad more slowly."
+    public static let moveSlowly = "Move the iPad a bit more slowly."
     public static let moreDetail = "Point the iPad at something with more detail, like furniture or a doorway."
     static let lostPlace = "The iPad lost its place in the room."
-    static let pointAtScannedPart = "Point it at a part of the room you already scanned."
+    static let pointAtScannedPart = "Point it back at a part of the room you've already scanned."
     public static let placeLost = lostPlace + " " + pointAtScannedPart
     public static let gettingReady = "Getting ready. Move the iPad slowly from side to side."
 

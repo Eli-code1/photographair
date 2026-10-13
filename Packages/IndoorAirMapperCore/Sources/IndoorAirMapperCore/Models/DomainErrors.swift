@@ -13,13 +13,13 @@ public enum ScanError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .unsupportedDevice:
-            return "This iPad cannot scan rooms."
+            return "This iPad can't scan rooms."
         case .cameraPermissionDenied:
-            return "\(AppIdentity.screenName) needs camera access to scan the room. Your project is still saved. Allow camera access for \(AppIdentity.screenName) in Settings, then try again."
+            return "\(AppIdentity.screenName) needs the camera to scan a room. Allow camera access for \(AppIdentity.screenName) in Settings, then try again (your project is still saved)."
         case .trackingFailed:
-            return "The iPad lost track of the room during the scan. Your project is still saved. Move the iPad slowly, point it toward well lit surfaces, and scan again."
+            return "The iPad lost its place in the room during the scan. Scan again, moving slowly and pointing at well lit surfaces (your project is still saved)."
         case .roomProcessingFailed(let reason):
-            return "The room scan could not be processed (\(reason)). Your project is still saved. Try scanning the room again."
+            return "The room scan couldn't be processed (\(reason)). Try scanning the room again; your project is still saved."
         }
     }
 }
@@ -32,12 +32,12 @@ public enum PlacementError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .raycastMissed:
-            return "Couldn't determine that 3D position. Move closer or aim at a visible surface near the sampler and try again."
+            return "Couldn't work out that 3D position. Move closer, or aim at a visible surface near the sampler, and try again."
         case .trackingTooPoor:
             // Not the text of spec §137: the owner ruled that "tracking" never appears on screen.
             return PositionSensingAdvice.placementRefused
         case .invalidTransform:
-            return "That position could not be used because its 3D data was invalid. Nothing was saved. Aim at a visible surface and try again."
+            return "That position couldn't be used (its 3D data was invalid), so nothing was saved. Aim at a visible surface and try again."
         }
     }
 }
@@ -53,17 +53,17 @@ public enum PersistenceError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .projectNotFound:
-            return "This project could not be found. It may have been deleted. Return to the project list and choose it again."
+            return "This project couldn't be found; it may have been deleted. Go back to the project list and choose it again."
         case .roomNotFound:
-            return "This room could not be found. It may have been deleted. Return to the project and choose the room again."
+            return "This room couldn't be found; it may have been deleted. Go back to the project and choose the room again."
         case .unsupportedSchemaVersion(let found, let file):
-            return "\(file) was saved by a newer version of \(AppIdentity.screenName) (schema version \(found)). It was not changed. Update the app to open it."
+            return "\(file) was saved by a newer version of \(AppIdentity.screenName) (schema version \(found)) and wasn't changed. Update the app to open it."
         case .corruptFile(let file):
-            return "\(file) could not be read because it is damaged. Other projects are not affected. If you have an export of this project, use it to recover the data."
+            return "\(file) couldn't be read because it's damaged. Other projects aren't affected, and an export of this project, if you have one, holds the data."
         case .writeFailed(let file, let reason):
-            return "\(file) could not be saved (\(reason)). The last saved version was kept. Check that the iPad has free storage space, then try again."
+            return "\(file) couldn't be saved (\(reason)); the last saved version was kept. Check that the iPad has free storage, then try again."
         case .invalidData(let reason):
-            return "The change could not be saved: \(Self.sentence(reason)) Nothing was changed. Correct the value and try again."
+            return "The change couldn't be saved: \(Self.sentence(reason)) Nothing was changed, so correct the value and try again."
         }
     }
 
@@ -87,16 +87,16 @@ public enum ExportError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .failedToEncodeMetadata(let file):
-            return "\(file) could not be written to the export package. \(Self.stillSavedAndRetry)"
+            return "\(file) couldn't be written to the export package. \(Self.stillSavedAndRetry)"
         case .failedToExportRoom(let roomName):
-            return "The room model of \(roomName) could not be added to the export package. \(Self.stillSavedAndRetry)"
+            return "The room model of \(roomName) couldn't be added to the export package. \(Self.stillSavedAndRetry)"
         case .failedToCreateArchive(let reason):
-            return "The export package could not be created (\(reason)). \(Self.stillSavedAndRetry)"
+            return "The export package couldn't be created (\(reason)). \(Self.stillSavedAndRetry)"
         case .validationFailed(let details):
             let listed = details.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
             return listed.isEmpty
-                ? "Export could not be completed. \(Self.stillSavedAndRetry)"
-                : "Export could not be completed. \(listed) \(Self.stillSavedAndRetry)"
+                ? "The export couldn't be completed. \(Self.stillSavedAndRetry)"
+                : "The export couldn't be completed. \(listed) \(Self.stillSavedAndRetry)"
         }
     }
 }

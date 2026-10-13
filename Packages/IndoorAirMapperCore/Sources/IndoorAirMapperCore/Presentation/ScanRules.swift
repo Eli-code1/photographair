@@ -135,25 +135,25 @@ public enum ScanRules {
 
     // Every text below says in its first sentence what to do. What happened comes after it.
 
-    public static let alignmentSuspectMessage = "Scan the room again, moving slowly for at least 15 seconds. "
-        + "The room model may not line up with what the camera sees, so things placed now could end up in the wrong place."
+    public static let alignmentSuspectMessage = "Scan the room again, slowly, for at least 15 seconds. "
+        + "The room model may not line up with what the camera sees, so anything placed now could land in the wrong spot."
 
     /// The first button is "Continue" for a scan that could not be checked.
-    private static let continueFirst = "Continue, then look at the positions in Review in 3D. "
-    private static let scanAgainOrContinue = "Scan again, or continue and look at the positions in Review in 3D. "
+    private static let continueFirst = "Continue, then check the positions in Review in 3D. "
+    private static let scanAgainOrContinue = "Scan again, or continue and check the positions in Review in 3D. "
 
     /// Why the check could not be made, and what to do. Each reason has its own sentence, so
     /// the text never claims something that did not happen.
     public static func alignmentUncheckedMessage(reason: ScanAlignmentNotCheckedReason?) -> String {
         switch reason {
         case nil:
-            return continueFirst + "The app could not check the scan, because too few walls were seen. "
-                + "To have it checked, scan again and point the iPad at the walls."
+            return continueFirst + "The scan couldn't be checked: the iPad saw too few walls. "
+                + "For a check, scan again and point it at the walls."
         case .frameNotHeld:
             return scanAgainOrContinue
-                + "The app could not check the scan, because the iPad lost its place in the room at the end of the scan."
+                + "The scan couldn't be checked: the iPad lost its place in the room at the end."
         case .simulatedCapture:
-            return "Nothing to do. This capture was simulated, so there was nothing to check."
+            return "Nothing to do here: this capture was simulated, so there was nothing to check."
         }
     }
 
@@ -168,20 +168,20 @@ public enum ScanRules {
                 " (" + String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), $0) + " m apart)"
             } ?? ""
             return "Scan the room again and point the iPad at the floor for a moment. "
-                + "The floor of the room model is not at the height where the camera finds the floor\(apart), "
-                + "so things placed now could end up at the wrong height."
+                + "The room model's floor isn't where the camera finds the floor\(apart), "
+                + "so anything placed now could end up at the wrong height."
         case .insufficientData:
             switch result.reason {
             case .tooFewFloorSamples, .noFloorInModel:
                 return continueFirst
-                    + "The app could not check the height of the floor, because too little of the floor was seen. "
-                    + "To have it checked, scan again and point the iPad at the floor too."
+                    + "The floor height couldn't be checked: the iPad saw too little of the floor. "
+                    + "For a check, scan again and point it at the floor too."
             case .tooFewWallDirections:
-                return continueFirst + "The app could not check the scan, because walls on one side only were seen. "
-                    + "To have it checked, scan again and point the iPad at walls on different sides of the room."
+                return continueFirst + "The scan couldn't be checked: the iPad only saw walls on one side. "
+                    + "For a check, scan again and point it at walls on different sides of the room."
             case .noDepthData:
                 return scanAgainOrContinue
-                    + "The app could not check the scan, because the depth sensor of the iPad gave no data."
+                    + "The scan couldn't be checked: the iPad's depth sensor gave no data."
             case .tooFewWallSamples, .wallsDoNotMatch, .floorHeightDoesNotMatch, .floorHeightChanged, nil:
                 return alignmentUncheckedMessage(reason: nil)
             }
@@ -189,13 +189,13 @@ public enum ScanRules {
     }
 
     /// Shown on the room screen for a scan whose stored result would not pass the rule of today.
-    public static let olderCheckNote = "This scan was checked with an older version. "
-        + "Check the position before placing anything."
+    public static let olderCheckNote = "This scan was checked by an older version of the app, "
+        + "so check the position before placing anything."
 
     /// Shown on the room screen for a scan that was called aligned and whose own numbers speak
     /// against that by the rule of today.
-    public static let failsTodaysCheckNote = "The room model of this scan may not line up with the positions. "
-        + "Look at them in Review in 3D."
+    public static let failsTodaysCheckNote = "This scan's room model may not line up with the positions, "
+        + "so take a look at them in Review in 3D."
 
     /// What the room screen says about a scan that was called aligned by a rule that is no
     /// longer trusted, nil when there is nothing to say. Shown whether or not the AR session
@@ -217,21 +217,21 @@ public enum ScanRules {
     }
 
     /// Shown instead of the scan when the room already has annotations.
-    public static let rescanBlockedMessage = "This room already has samplers or vents placed. "
-        + "They would not line up with a new scan. Scan it as a new room instead."
+    public static let rescanBlockedMessage = "This room already has samplers or vents placed, and they wouldn't line up with a new scan. "
+        + "Scan it as a new room instead."
 
     /// Shown while a capture runs and while its result is saved and checked.
-    public static let placingOpensAfterScanMessage = "Placing opens when the scan is finished and checked."
+    public static let placingOpensAfterScanMessage = "Placing opens once the scan is finished and checked."
 
     /// Shown before a scan of a room that already has one.
-    public static let replacesScanNote = "This room already has a scan. The new scan replaces it as soon as the "
-        + "capture starts. If you cancel the new scan, the room will have no scan."
+    public static let replacesScanNote = "This room already has a scan, and the new one replaces it as soon as the "
+        + "capture starts (cancel the new scan and the room is left with none)."
 
-    public static let alignmentMissingMessage = "Scan the room again. "
-        + "The result of the check of this scan is missing, so nothing can be placed in this room."
+    public static let alignmentMissingMessage = "Scan the room again: "
+        + "the result of this scan's check is missing, so nothing can be placed in the room yet."
 
-    public static let choiceNotSavedMessage = "Free up storage space on the iPad and try again. "
-        + "Your choice could not be saved, so nothing can be placed yet."
+    public static let choiceNotSavedMessage = "Free up some storage on the iPad and try again. "
+        + "Your choice couldn't be saved, so nothing can be placed yet."
 
     /// Why nothing may be placed in a scanned room, nil when placing is allowed.
     /// Placing needs verdict aligned, or insufficientData that the user acknowledged, or suspect
@@ -255,7 +255,7 @@ public enum ScanRules {
         return wasSaved ? nil : choiceNotSavedMessage
     }
 
-    public static let modelFileMissingNote = "The 3D model file for this room is missing. Export needs it. "
+    public static let modelFileMissingNote = "This room's 3D model file is missing, and Export needs it. "
         + "Scan the room again as a new room to create it."
 
     /// True for a room that was scanned with RoomPlan but has no room.usdz, for example because

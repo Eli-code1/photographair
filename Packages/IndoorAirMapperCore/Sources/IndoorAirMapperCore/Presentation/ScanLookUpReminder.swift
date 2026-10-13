@@ -14,7 +14,7 @@ public struct ScanLookUpReminder: Equatable, Sendable {
     public static let longestShownSeconds: TimeInterval = 15
     /// Readings further apart than this (no camera frame in between) count this much at most.
     static let longestReadingGapSeconds: TimeInterval = 1
-    public static let text = "Look up at the ceiling once, so the app can find vents there."
+    public static let text = "Look up at the ceiling once so the app can find the vents up there."
 
     public let searchesForVents: Bool
     /// How long the camera has looked up so far in this scan.

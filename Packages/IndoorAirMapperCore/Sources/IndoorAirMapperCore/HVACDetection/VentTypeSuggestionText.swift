@@ -26,7 +26,7 @@ public enum VentSuggestionText {
     }
 
     /// Task 61: said instead of "Suggested type: Unknown HVAC", which read like a type.
-    public static let cannotTellType = "The app cannot tell the type of this vent from what it saw. Choose it below."
+    public static let cannotTellType = "The app can't tell this vent's type from what it saw, so choose it below."
 
     /// The first line of a suggestion: the type, or plainly that the app cannot tell it.
     public static func headline(for suggestion: VentTypeSuggestion) -> String {
@@ -46,10 +46,10 @@ public enum VentSuggestionText {
     public static func availability(_ availability: VentSuggestionAvailability) -> String {
         switch availability {
         case .available: return "Available"
-        case .deviceNotEligible: return "This iPad does not support Apple Intelligence. Suggestions use built-in rules."
-        case .appleIntelligenceNotEnabled: return "Apple Intelligence is switched off in Settings. Suggestions use built-in rules."
-        case .modelNotReady: return "Apple Intelligence is still getting ready. Suggestions use built-in rules for now."
-        case .systemTooOld: return "Apple Intelligence needs iPadOS 26 or later. Suggestions use built-in rules."
+        case .deviceNotEligible: return "This iPad doesn't support Apple Intelligence, so suggestions use built-in rules."
+        case .appleIntelligenceNotEnabled: return "Apple Intelligence is switched off in Settings, so suggestions use built-in rules."
+        case .modelNotReady: return "Apple Intelligence is still getting ready, so suggestions use built-in rules for now."
+        case .systemTooOld: return "Apple Intelligence needs iPadOS 26 or later, so suggestions use built-in rules."
         case .turnedOff: return "Off"
         }
     }
