@@ -92,7 +92,7 @@ final class ScanRulesTests: XCTestCase {
     func testModelFileNoteText() {
         XCTAssertEqual(
             ScanRules.modelFileMissingNote,
-            "The 3D model file for this room is missing. Export needs it. Scan the room again as a new room to create it."
+            "This room's 3D model file is missing, and Export needs it. Scan the room again as a new room to create it."
         )
     }
 
