@@ -1,0 +1,100 @@
+import XCTest
+
+/// Design batch E (review D, ranks 13 and 14): the projects screen, the project screen and the
+/// Export screen. The simulator has no LiDAR, so the quiet no-scanner line shows. The screenshots
+/// also go to DESIGN_E_SCREENSHOT_DIR when it is set.
+@MainActor
+final class DesignEProjectsUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch(demo: Bool = true) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore"] + (demo ? ["-seedDemoProject"] : [])
+        app.launch()
+        return app
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func shot(_ name: String, of app: XCUIApplication) {
+        let screenshot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["DESIGN_E_SCREENSHOT_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    /// A1, A2, A3: "Projects" as the title, no second header, one quiet line with its link.
+    func testTheProjectsScreenHasOneTitleAndAQuietLine() {
+        let app = launch()
+        XCTAssertTrue(element("projects.card.Demo Classroom", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Projects"].exists)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'Projects'")).count <= 1, true, "a second Projects header")
+        let line = element("projects.noScanner.line", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertEqual(line.label, "This iPad cannot scan rooms. You can still review rooms in 3D and export.")
+        XCTAssertFalse(app.staticTexts["PhotographAir needs an iPad with a LiDAR scanner."].exists, "the old yellow box")
+        shot("projects", of: app)
+        element("projects.noScanner.detailsButton", in: app).tap()
+        XCTAssertTrue(element("projects.noScanner.details", in: app).waitForExistence(timeout: 5))
+        shot("projects-which-ipads", of: app)
+    }
+
+    /// D2 to D8: two-line rows, no View Room, a bordered Scan Room, Add Room and Export in the toolbar,
+    /// the New Room name with its example as the placeholder.
+    func testTheProjectScreenHasTwoLineRowsAndItsActionsInTheToolbar() {
+        let app = launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        XCTAssertTrue(element("project.viewRoom.Classroom 101", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Scanned, 2 samplers, 3 vents"].exists || app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Scanned, '")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["View Room"].exists)
+        XCTAssertFalse(app.staticTexts["Scan Another Room"].exists)
+        XCTAssertTrue(app.navigationBars.buttons["project.addRoomButton"].exists || element("project.addRoomButton", in: app).exists)
+        XCTAssertTrue(element("project.exportButton", in: app).exists)
+        element("project.addRoomButton", in: app).tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.placeholderValue, "Room 214")
+        field.typeText("Room 102")
+        app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.navigationBars["Room 102"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let scan = element("project.scanRoom.Room 102", in: app)
+        XCTAssertTrue(scan.waitForExistence(timeout: 5), "an unscanned room offers Scan Room")
+        XCTAssertTrue(app.staticTexts["Not scanned yet"].exists)
+        shot("project", of: app)
+    }
+
+    /// K1 to K3: one list of three choices, the standard Back, "Checked" after the export.
+    func testExportIsOneListOfThreeChoices() {
+        let app = launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let export = element("project.exportButton", in: app)
+        XCTAssertTrue(export.waitForExistence(timeout: 5))
+        export.tap()
+        XCTAssertTrue(app.navigationBars["Export"].waitForExistence(timeout: 5))
+        for text in ["Project Files", "3D Models Only", "3D Models With Samplers and Vents",
+                     "Everything, as one ZIP file for the researchers", "One .usdz file per room, the room only",
+                     "One .usdz file per room, with what was placed"] {
+            XCTAssertTrue(app.staticTexts[text].exists, "missing \(text)")
+        }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Demo Classroom: '")).firstMatch.exists, "the summary names the project")
+        XCTAssertFalse(app.buttons["Close"].exists, "the standard Back, not Close")
+        shot("export", of: app)
+        element("export.startButton", in: app).tap()
+        let summary = element("export.checklist.summary", in: app)
+        XCTAssertTrue(summary.waitForExistence(timeout: 20))
+        XCTAssertTrue(summary.label.hasPrefix("Checked"), summary.label)
+        XCTAssertFalse(app.staticTexts["Validation"].exists)
+        shot("export-done", of: app)
+    }
+}

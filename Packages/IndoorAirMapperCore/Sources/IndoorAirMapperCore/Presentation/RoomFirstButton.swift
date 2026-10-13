@@ -58,7 +58,9 @@ public enum RoomFirstButtonRule {
     }
 
     /// The project screen's row of a room: a room not yet scanned offers "Scan Room" directly.
-    public static func projectRowAction(scanStatus: ScanStatus) -> String {
-        scanStatus == .complete ? "View Room" : title(of: .scanRoom)
+    /// Design E (review D, D4): only a room not scanned yet has an action on its row; "View Room"
+    /// is cut, the row is the link.
+    public static func projectRowAction(scanStatus: ScanStatus) -> String? {
+        scanStatus == .complete ? nil : title(of: .scanRoom)
     }
 }

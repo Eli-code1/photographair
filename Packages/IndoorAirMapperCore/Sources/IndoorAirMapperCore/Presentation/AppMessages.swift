@@ -113,8 +113,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateRefused,
              .ventsCouldNotBeLoadedOrSaved,
              .exportFailed, .exportCheckFailed,
-             .statusCritical,
-             .deviceCannotScan:
+             .statusCritical:
             return .mustAct
         // Going on is fine, and the user would want to know.
         case .captureFinishQuestion,
@@ -137,6 +136,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
              .statusCameraNotAskedYet, .settingsAcknowledgements:
+            return .information
+        // Design E (review D, A3): nothing to do now, so a quiet line, not a warning.
+        case .deviceCannotScan:
             return .information
         // Task 53.
         case .captureFindAgainLater, .annotateFindingTheRoom, .roomComeBack:
@@ -347,7 +349,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         case .deviceCannotScan:
             guard let notice = DeviceSupportNotice.notice(scannerAvailable: false) else { return [] }
-            return [notice.headline, notice.firstLine]
+            return [notice.quietLine, notice.detailsTitle]
 
         // Task 53.
         case .captureFindAgainLater: return [WorldMapCaptureHint.text]
@@ -380,7 +382,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         // Design A.
         case .projectsWords:
-            return [AppWords.projectsTitle, RoomCardFormatter.hvacCount(3), ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 2, hvacCount: 3, photoCount: 0)]
+            return [AppWords.projectsTitle, RoomCardFormatter.hvacCount(3), ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 2, hvacCount: 3, photoCount: 0),
+                    RoomCardFormatter.rowLine(scanStatus: .complete, samplerCount: 2, ventCount: 3), RoomCardFormatter.rowLine(scanStatus: .notScanned, samplerCount: 0, ventCount: 0)]
+                + ProjectScreenText.allTexts
         case .roomWords:
             return RoomFirstButton.allCases.map(RoomFirstButtonRule.title(of:)) + [RoomFirstButtonRule.candidatesTitle]
         case .annotationWords:

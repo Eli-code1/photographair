@@ -92,7 +92,7 @@ final class AppMessagesTests: XCTestCase {
         // Task 52: the duties of Apple's model license, one tap away in Settings.
         .settingsAcknowledgements: .information,
         // The first screen
-        .deviceCannotScan: .mustAct,
+        .deviceCannotScan: .information,
         // Task 53: coming back to a room later.
         .captureFindAgainLater: .information,
         .annotateFindingTheRoom: .information,

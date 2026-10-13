@@ -13,6 +13,7 @@ struct ProjectsListView: View {
 
     var body: some View {
         List {
+            // Design E (review D, A2): no "Projects" header under the "Projects" title.
             Section {
                 ForEach(summaries) { summary in
                     NavigationLink(value: AppRoute.project(summary.id)) {
@@ -24,11 +25,12 @@ struct ProjectsListView: View {
                             .tint(.red)
                     }
                 }
-            } header: {
-                Text("Projects")
-                    .font(.title2.bold())
-                    .foregroundStyle(.primary)
-                    .textCase(nil)
+            } footer: {
+                // A3: one quiet line under the list on an iPad without the scanner.
+                if hasLoaded, !summaries.isEmpty, let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
+                    NoScannerNoticeView(notice: notice)
+                        .padding(.top, 8)
+                }
             }
         }
         .accessibilityIdentifier("projects.list")
@@ -43,18 +45,20 @@ struct ProjectsListView: View {
                         .background(Color.red)
                         .accessibilityIdentifier("projects.storageWarning")
                 }
-                if let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
-                    NoScannerNoticeView(notice: notice)
-                }
             }
         }
         .overlay {
             if hasLoaded && summaries.isEmpty {
                 ContentUnavailableView {
-                    Label("No Projects Yet", systemImage: "square.stack.3d.up")
+                    Label(ProjectScreenText.noProjectsTitle, systemImage: "square.stack.3d.up")
                 } description: {
-                    // Design E (review D, A9, L1): the privacy sentence is in Settings, About.
-                    Text("Create a project for each site you document, then scan its rooms.")
+                    // A9: the privacy sentence is in Settings, About. A3: the quiet line here too.
+                    VStack(spacing: 12) {
+                        Text(ProjectScreenText.noProjectsLine)
+                        if let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
+                            NoScannerNoticeView(notice: notice)
+                        }
+                    }
                 } actions: {
                     Button("New Project", systemImage: "plus") { isShowingNewProject = true }
                         .buttonStyle(.borderedProminent)
