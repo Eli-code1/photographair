@@ -99,3 +99,62 @@ final class RoomScreenDesignUITests: XCTestCase {
         save("design-b-room-unscanned")
     }
 }
+
+/// Design batch B, points 1 and 3: the scan complete screen in three lines, and the guidance
+/// before a scan in three lines with symbols (the harnesses, since the simulator cannot scan).
+@MainActor
+final class ScanScreensDesignUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func save(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["DESIGN_B_SCREENSHOT_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    func testTheScanCompleteScreenInThreeLines() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
+        app.launch()
+        let title = element("scan.completeTitle", in: app)
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.label, "Room Scanned")
+        XCTAssertTrue(element("scan.lookingForVents", in: app).label.contains("Looking for vents"))
+        XCTAssertEqual(element("scan.continueButton", in: app).label, "Place Samplers and Vents")
+        XCTAssertEqual(element("scan.completeCloseButton", in: app).label, "Later")
+        let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        for gone in ["Room geometry captured.", "Searching for possible HVAC features...", "Place samplers and vents now"] {
+            XCTAssertFalse(texts.contains { $0.hasPrefix(gone) }, gone)
+        }
+        XCTAssertFalse(app.buttons["More"].exists, "the More control goes")
+        save("design-b-scan-complete")
+        app.openDetails("scan.moreNotices")
+        XCTAssertTrue(element("scan.note", in: app).waitForExistence(timeout: 5))
+        save("design-b-scan-complete-notes")
+    }
+
+    func testTheGuidanceBeforeAScanInThreeLines() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-scanGuidanceHarness"]
+        app.launch()
+        let guidance = element("scan.guidanceText", in: app)
+        XCTAssertTrue(guidance.waitForExistence(timeout: 10))
+        XCTAssertTrue(guidance.label.contains("Scan the room"), guidance.label)
+        XCTAssertTrue(guidance.label.contains("Look up at the ceiling once"), guidance.label)
+        XCTAssertFalse(guidance.label.contains("For best results"), guidance.label)
+        XCTAssertTrue(element("scan.startButton", in: app).exists)
+        save("design-b-scan-guidance")
+    }
+}

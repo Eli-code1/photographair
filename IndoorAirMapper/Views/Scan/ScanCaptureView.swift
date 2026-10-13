@@ -2,9 +2,10 @@ import IndoorAirMapperCore
 import SwiftUI
 import UIKit
 
-/// The live capture with its top bar and hint (spec §13), and the processing state that follows.
+/// The live capture with its top bar (spec §13), and the processing state that follows.
+/// Design batch B (F4): no standing hint at the bottom; the hints that come when something is
+/// missing (walls, floor, look up, keep scanning) stay.
 struct ScanCaptureView: View {
-    static let hint = "Scan walls, ceiling, doors, windows"
     static let processingText = "Processing room scan..."
 
     let captureView: UIView?
@@ -64,8 +65,6 @@ struct ScanCaptureView: View {
                                 banner(keepScanning)
                                     .accessibilityIdentifier("scan.keepScanningHint")
                             }
-                            banner(Self.hint)
-                                .accessibilityIdentifier("scan.hint")
                         }
                     }
                     .keptClearOfVentBadges()

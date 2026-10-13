@@ -123,6 +123,8 @@ final class AppMessagesTests: XCTestCase {
         .scanCompleteLines: .information,
         // Design B: the room screen's labels and History row.
         .roomScreenLines: .information,
+        // Design B: the guidance before a scan.
+        .scanGuidance: .information,
     ]
 
     func testEveryMessageHasItsKind() {

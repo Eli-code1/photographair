@@ -98,6 +98,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case scanCompleteLines
     // Design B: the room screen's labels and History row.
     case roomScreenLines
+    // Design B: the guidance before a scan, three lines.
+    case scanGuidance
 
     public var kind: MessageKind {
         switch self {
@@ -156,7 +158,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventAirQuestion, .ventsMarkedDuringScan, .settingsCandidateReasons, .settingsSharePictures:
             return .information
         // Design B.
-        case .scanCompleteLines, .roomScreenLines:
+        case .scanCompleteLines, .roomScreenLines, .scanGuidance:
             return .information
         }
     }
@@ -221,6 +223,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .scanCompletion
         case .roomScreenLines:
             return .roomScreen
+        case .scanGuidance:
+            return .captureScreen
         }
     }
 
@@ -362,6 +366,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomScreenLines:
             return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.historyTitle,
                     RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3)]
+        case .scanGuidance:
+            return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)
         }
     }
 
