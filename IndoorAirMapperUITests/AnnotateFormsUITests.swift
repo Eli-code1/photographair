@@ -180,7 +180,7 @@ final class AnnotateFormsUITests: XCTestCase {
         assertAppAlive()
         element("harness.hvacTypes").tap()
         XCTAssertTrue(app.buttons["Air comes out"].waitForExistence(timeout: 5))
-        app.buttons["Air comes out"].tap()
+        app.buttons["Air comes out"].firstMatch.tap()
         assertAppAlive()
         XCTAssertEqual(readout()["mode"], "busy")
         XCTAssertTrue(element("annotate.hint").waitForExistence(timeout: 5))

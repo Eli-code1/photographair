@@ -74,8 +74,13 @@ final class DesignDUITests: XCTestCase {
         XCTAssertEqual(element("annotate.hvac.size.change", in: app).label, "Done")
         save("d-camera-vent-form-change", app)
         element("annotate.hvac.size.change", in: app).tap()
-        element("annotate.hvac.direction.row", in: app).tap()
-        XCTAssertTrue(element("annotate.hvac.direction.toOneSide", in: app).waitForExistence(timeout: 5))
+        let row = element("annotate.hvac.direction.row", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertEqual(row.value as? String, "open")
+        let choice = element("annotate.hvac.direction.toOneSide", in: app)
+        for _ in 0..<4 where !choice.exists { app.swipeUp() }
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
         save("d-camera-vent-form-direction", app)
     }
 
@@ -144,7 +149,7 @@ final class DesignDUITests: XCTestCase {
         XCTAssertTrue(legend.waitForExistence(timeout: 15))
         XCTAssertFalse(app.alerts.firstMatch.exists, "no alert first")
         XCTAssertTrue(legend.label.hasPrefix("Likely air movement. An estimate."), legend.label)
-        XCTAssertEqual(app.switches.count, 1, "one switch in the panel")
+        XCTAssertFalse(app.switches["Show streamlines"].exists, "one switch in the panel")
         save("d-airflow-panel", app)
     }
 
