@@ -102,7 +102,7 @@ For an automatically found HVAC feature, its heuristic confidence is exported se
 |---|---|---|
 | Automatic HVAC detection | on | Settings > Features |
 | Estimated Air Movement | on | Settings > Features |
-| Air movement streamlines | on | Settings > Features |
+| Air movement streamlines (`airflowStreamlines`) | on, no switch since design D; not read (Less in the Airflow tab draws fewer lines) | stored only |
 | Save HVAC training images | off (it is opt-in, since it saves extra images to disk) | Settings > Features |
 | Vent type suggestions | on | Settings > Vent types |
 | World map saved with each scan (`worldMapPersistence`) | on, no screen switch | stored only |

@@ -229,7 +229,7 @@ Always present: `id`, `pointA`, `pointB` (each `{x, y, z}`), `distanceMeters`, `
 
 **A reference point** (`referencePoints`)
 
-Always present: `id`, `label`, `position`, `transform`, `createdAt`, `provenance`. Present when recorded: `notes`.
+Only rooms with points placed before design D have them: the app no longer offers the Reference Point tool, and points saved before are kept, drawn and exported as before. Always present: `id`, `label`, `position`, `transform`, `createdAt`, `provenance`. Present when recorded: `notes`.
 
 **A door or window** (`openings`)
 
@@ -305,7 +305,7 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 
 `schemaVersion` is `3` for a file with the picture of task 68, `2` for a file with the picture of task 50 (`qualitativeFanAndDraw`, where furniture could hide a place), and `1` for a file written before. An older file is exported as it was saved; the app works the picture out again, and saves it as version 3, when the room is opened.
 
-`settings` has `isEnabled`, `disclaimerAcknowledged`, `showStreamlines`, `gridResolutionMeters`, and `detail` (`"less"`, `"normal"`, `"more"`).
+`settings` has `isEnabled`, `disclaimerAcknowledged`, `showStreamlines`, `gridResolutionMeters`, and `detail` (`"less"`, `"normal"`, `"more"`). Since design D there is no alert before the airflow: `disclaimerAcknowledged` is set when airflow is first switched on for the room. `showStreamlines` is still written but no longer read: the lines are always drawn, and `detail` `"less"` draws fewer of them.
 
 `estimate` is `null` when no estimate was generated. Otherwise:
 
