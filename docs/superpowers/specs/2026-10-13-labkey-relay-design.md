@@ -79,6 +79,19 @@ Per room that is 0.5 to 0.8 GB. A project of ten rooms is 5 to 8 GB, which an iP
 
 What changes on the iPad for this: the capture rate and cap (constants in `DatasetFrames`), a depth writer next to the picture writer, the mesh and motion writers in the scan flow, and `scan.json`. The screens change nothing; "Save scan pictures" in Settings stays the one switch and is on.
 
+### Pruning: keep every useful picture, drop the junk (owner, 2026-10-13)
+
+Measured on 146 of the owner's scan pictures from 2026-10-11 (one every 2 s while walking): none dark, none blurred, none a near duplicate of the one before, 8 percent looking more than 60 degrees down and 2 percent of those also still. At one every 0.5 s the still and duplicate share grows, and that is where the waste is. The rule, applied at capture time in the package (`DatasetFrames.shouldKeep`), tested on the owner's frames as a test set:
+
+| Drop when | Why |
+|---|---|
+| the picture is dark (mean grey under 40) or the depth map says everything is nearer than 0.3 m | lens covered, iPad face down on a table |
+| the camera looks more than 60 degrees down and has not moved 3 cm or turned 2 degrees since the last kept picture | resting on a table or a lap |
+| it has not moved 5 cm or turned 3 degrees since the last kept picture, and the last kept one is less than 5 s old | the same view again; one picture every 5 s of a still view keeps the record without the pile |
+| the picture is blurred (Laplacian variance under 30 at 480 by 360) while the camera turned faster than 60 degrees per second | motion blur, nothing a model learns from |
+
+Never dropped: a picture in which the tracker saw a vent or the person tapped an outline, whatever the rules say. Every dropped picture leaves one line in the scan's `scan.json` (its time, the rule), so the count of what was not kept is known. The thresholds above are starting values; the test set of the owner's rooms says how many they drop, and the real test is a scan of a new room with the rate at 0.5 s.
+
 A decision for the owner: send project notes and investigator names too? The export ZIP has them. The lab server is inside the university and the folder is the lab's, so the proposal is yes, everything. The research share zip keeps leaving them out.
 
 ## The iPad side
