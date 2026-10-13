@@ -58,7 +58,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case reviewSamplerAboveItsSurface, reviewCannotBeRaised, reviewRoomAirMixed, reviewOutsideTheWalls, reviewChairsDrawnFaint
 
     case ventsRoomModelMayNotLineUp, ventMayNotBeAVent, ventRejectedBefore, ventsCouldNotBeLoadedOrSaved
-    case ventsDetectionStopped, ventAnswerNotKept, ventConfidence, ventSuggestionCannotTell
+    case ventsDetectionStopped, ventAnswerNotKept, ventSuggestionCannotTell
 
     case exportFailed, exportCheckFailed, exportRoomsLeftOut, exportNoCheckOfTheScan, exportUserWentOn
     case exportFailsTodaysCheck, exportCheckedByAnOlderRule, exportNotesOfTheScan
@@ -94,6 +94,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case settingsCandidateReasons
     // Task 71: Settings, Diagnostics, Share pictures for research.
     case settingsSharePictures
+    // Design A: the words of the screens that were written in the views (one vocabulary).
+    case projectsWords, roomWords, annotationWords, reviewWords, ventListWords, settingsWords
     // Design B: the scan complete screen in three lines.
     case scanCompleteLines
     // Design B: the room screen's labels and History row.
@@ -129,7 +131,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint,
-             .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventSuggestionCannotTell,
+             .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventSuggestionCannotTell,
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
              .statusCameraNotAskedYet, .settingsAcknowledgements:
@@ -157,6 +159,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 66.
         case .ventAirQuestion, .ventsMarkedDuringScan, .settingsCandidateReasons, .settingsSharePictures:
             return .information
+        // Design A.
+        case .projectsWords, .roomWords, .annotationWords, .reviewWords, .ventListWords, .settingsWords:
+            return .information
         // Design B.
         case .scanCompleteLines, .roomScreenLines, .scanGuidance:
             return .information
@@ -183,7 +188,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint:
             return .review
         case .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventRejectedBefore, .ventsCouldNotBeLoadedOrSaved,
-             .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventSuggestionCannotTell:
+             .ventsDetectionStopped, .ventAnswerNotKept, .ventSuggestionCannotTell:
             return .ventCandidates
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
              .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
@@ -218,6 +223,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .ventCandidates
         case .settingsCandidateReasons, .settingsSharePictures:
             return .settings
+        // Design A.
+        case .projectsWords: return .firstScreen
+        case .roomWords: return .roomScreen
+        case .annotationWords: return .annotationScreen
+        case .reviewWords: return .review
+        case .ventListWords: return .ventCandidates
+        case .settingsWords: return .settings
         // Design B.
         case .scanCompleteLines:
             return .scanCompletion
@@ -302,7 +314,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventsCouldNotBeLoadedOrSaved: return [HVACCandidateText.loadFailedMessage, HVACCandidateText.saveFailedMessage]
         case .ventsDetectionStopped: return [HVACCandidateText.detectionStoppedMessage, HVACCandidateText.detectionPausedMessage]
         case .ventAnswerNotKept: return [HVACAnswerText.recordFailed]
-        case .ventConfidence: return [HVACConfidenceLevel.high, .medium, .low].map(HVACCandidateText.confidence)
         case .ventSuggestionCannotTell: return [VentSuggestionText.cannotTellType]
 
         case .exportFailed:
@@ -354,11 +365,39 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewAirNotEstimated: return [ReviewAirflowText.roomNotEstimatedLine]
         // Task 66.
         case .ventAirQuestion:
-            return [VentAirQuestionText.question] + VentAirAnswer.allCases.map(VentAirQuestionText.title) + [VentAirQuestionText.more]
+            return [VentAirQuestionText.question] + VentAirAnswer.asked.map(VentAirQuestionText.title) + [VentAirQuestionText.more]
         case .ventsMarkedDuringScan: return [HVACScanMarks.groupTitle(count: 2)]
         case .settingsSharePictures:
             return [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.sizeLine(bytes: 12_000_000), PicturesForResearch.countsLine(pictures: 12, answered: 3)]
         case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
+
+        // Design A.
+        case .projectsWords:
+            return [AppWords.projectsTitle, RoomCardFormatter.hvacCount(3), ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 2, hvacCount: 3, photoCount: 0)]
+        case .roomWords:
+            return RoomFirstButton.allCases.map(RoomFirstButtonRule.title(of:)) + [RoomFirstButtonRule.candidatesTitle]
+        case .annotationWords:
+            return [AppWords.cameraScreenTitle, AppWords.ventTool, AppWords.ventsFoundTool, AppWords.notPlacedTitle, AppWords.addVentTitle,
+                    AppWords.ventFormTitle, AppWords.ventSection, AppWords.cameraNotAvailable, AppWords.placedNotReadable("the file is damaged."), AppWords.editVentTitle, AppWords.deleteVent, AppWords.notSure,
+                    PhotoCategoryChoices.displayName(.hvac)]
+                + HVACType.allCases.map(AnnotateSaveFeedback.ventName)
+        case .reviewWords:
+            return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
+                    ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.disclaimerMessage, ReviewInspectorFormatter.addedLabel,
+                    ReviewInspectorFormatter.foundDuringTheScan, ReviewInspectorFormatter.addedByHand, OpeningStateText.legend]
+                + PlacementMethod.allCases.map(ReviewInspectorFormatter.title(for:))
+                + HVACType.allCases.map { RoomModelPlacementText.instruction(for: .hvac($0)) }
+        case .ventListWords:
+            return [HVACCandidateText.listTitle(count: 3), HVACCandidateText.othersTitle(count: 4), HVACCandidateText.ventButton,
+                    HVACCandidateText.notAVentButton, HVACCandidateText.confirmSheetTitle, HVACCandidateText.noPicture, HVACCandidateText.showInRoom,
+                    HVACCandidateText.roomViewTitle, HVACCandidateText.noRoomModel, HVACCandidateText.candidateTitle(2),
+                    HVACCandidateText.manualNoteTitle, HVACCandidateText.emptyTitle, HVACCandidateText.emptyMessage,
+                    HVACCandidateText.addFeature, HVACCandidateText.addMissedFeature,
+                    HVACCandidateText.manualPlacementNote(sessionHoldsRoom: true), HVACCandidateText.manualPlacementNote(sessionHoldsRoom: false),
+                    AppWords.centerOnVent, AppWords.roomModelLabel, AppWords.ventsDrawn, AppWords.chooseInRoomHint, AppWords.pictureLabel(2)]
+                + HVACCandidateText.typeChoices.map(\.title)
+        case .settingsWords:
+            return [AppWords.findVentsSwitch, AppWords.saveVentPicturesSwitch, AppWords.partsSection, AppWords.partsFooter]
         // Design B.
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.lookingForVents, ScanCompletionText.notesTitle(count: 2),

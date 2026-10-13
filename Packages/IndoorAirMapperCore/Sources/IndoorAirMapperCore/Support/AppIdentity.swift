@@ -9,6 +9,11 @@ import Foundation
 public enum AppIdentity {
     public static let fallbackName = "Indoor Air Mapper"
 
+    /// Design batch A: the name every screen says, in every build. The owner's TestFlight app is
+    /// PhotographAir ("Indoor air mapper is no longer available it says"), so a screen never says
+    /// another name, also in the test app. Files keep `name`.
+    public static let screenName = "PhotographAir"
+
     public static let name: String = name(shownUnderTheIcon: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
 
     static func name(shownUnderTheIcon shown: String?) -> String {

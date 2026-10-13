@@ -16,8 +16,8 @@ public struct OpeningChangeRow: Identifiable, Equatable, Sendable {
 public enum OpeningStateText {
     /// Explains the marks of the drawing, under the list of doors and windows.
     public static let legend = "In the drawing, an open door is swung wide and a partly open door a little. "
-        + "A closed door sits flat in its frame. An open window has its pane tilted in at the top, a partly open one a little. "
-        + "A closed window, or one that does not open, has its pane in the frame. "
+        + "A closed door sits flat in its doorway. An open window has its pane tilted in at the top, a partly open one a little. "
+        + "A closed window, or one that does not open, has its pane flat in the wall. "
         + "A question mark means nobody has said yet. The hinge side and the swing are a guess."
 
     public static let partlyOpenAirflowNote = "Partly open doors and windows are drawn as open in this estimate."

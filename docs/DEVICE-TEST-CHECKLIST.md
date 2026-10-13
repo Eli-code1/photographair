@@ -71,8 +71,8 @@ If this fails: note exactly which step failed and screenshot the screen (see "Ho
 - [ ] Candidates appear after viewing a real vent from a few different angles
 - [ ] A false-positive candidate (a light fixture, ceiling tile, picture frame, or window mistaken for a vent) can be rejected
 - [ ] A real candidate can be confirmed
-- [ ] You can answer the type question when confirming ("Does air come out of it, or go in?": Air comes out, Air goes in, I can't tell, The system is off), and "More" offers supply, return, exhaust, and unknown
-- [ ] During a scan, a likely vent gets a thin outline over the camera picture; a tap inside keeps it (it is then listed first under "Marked during the scan" after the scan), and the X dismisses it
+- [ ] You can answer the type question when confirming ("Does air come out of it, or go in?": Air comes out, Air goes in, Not sure, with the suggested one already chosen), and "More" offers supply, return, exhaust, and not sure
+- [ ] During a scan, a likely vent gets a thin outline over the camera picture; a tap inside keeps it and shows a small chooser near it (Air comes out, Air goes in, Not sure, and an X) while the scan keeps running; a tile stores the answer (the vent is then listed first under "Marked during the scan" after the scan, with that answer already set), and the X on the outline dismisses it
 - [ ] A room that is not scanned yet shows one big Scan Room button, and no Review in 3D and no HVAC Candidates
 - [ ] After closing the app and coming back to a scanned room, "Annotate in AR" asks you to look around, finds the room, and a point placed there lies where the same point placed after the scan lies (the self test `comeBack` measures this)
 - [ ] Two candidates that are really the same vent seen from different angles get merged into one, not saved twice

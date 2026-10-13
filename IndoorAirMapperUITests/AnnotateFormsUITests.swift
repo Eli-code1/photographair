@@ -185,12 +185,12 @@ final class AnnotateFormsUITests: XCTestCase {
 
     func testHVACTypeChooserDismissesAndChooses() {
         element("harness.hvacTypes").tap()
-        XCTAssertTrue(app.buttons["Supply"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Air comes out"].waitForExistence(timeout: 5))
         dismissDialog()
         assertAppAlive()
         element("harness.hvacTypes").tap()
-        XCTAssertTrue(app.buttons["Supply"].waitForExistence(timeout: 5))
-        app.buttons["Supply"].tap()
+        XCTAssertTrue(app.buttons["Air comes out"].waitForExistence(timeout: 5))
+        app.buttons["Air comes out"].tap()
         assertAppAlive()
         XCTAssertEqual(readout()["mode"], "busy")
         XCTAssertTrue(element("annotate.hint").waitForExistence(timeout: 5))
@@ -228,7 +228,7 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         add.tap()
         waitForSheetGone("hvacReview.closeButton")
-        XCTAssertTrue(app.buttons["Supply"].waitForExistence(timeout: 5), "the HVAC type choice did not appear after Add")
+        XCTAssertTrue(app.buttons["Air comes out"].waitForExistence(timeout: 5), "the type choice did not appear after Add")
         dismissDialog()
         assertAppAlive()
     }
@@ -532,7 +532,7 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "no candidate to confirm")
         confirm.tap()
         XCTAssertTrue(element("hvacConfirm.saveButton").waitForExistence(timeout: 5))
-        app.buttons["Supply"].tap()
+        element("hvacConfirm.answer.airComesOut").tap()
     }
 
     func testCandidateConfirmRefusedWhenTheFrameIsLost() {
@@ -567,7 +567,7 @@ final class AnnotateFormsUITests: XCTestCase {
         element("harness.frameUnverified").tap()
         waitFor("markersShown", "false")
         element("annotate.tool.more").tap()
-        XCTAssertFalse(app.buttons["HVAC Candidates"].isEnabled)
+        XCTAssertFalse(app.buttons["Vents Found"].isEnabled)
     }
 
     /// An ID already used in this room blocks Save, with the reason in the form.
@@ -748,7 +748,7 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(readout()["marked"], "1")
         saveT37Screenshot("highlight-confirm")
         let before = count("hvac")
-        app.buttons["Supply"].tap()
+        element("hvacConfirm.answer.airComesOut").tap()
         element("hvacConfirm.saveButton").tap()
         waitForSheetGone("hvacConfirm.saveButton")
         XCTAssertEqual(count("hvac"), before + 1)

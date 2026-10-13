@@ -84,7 +84,7 @@ final class AnnotateToolbarPolicyTests: XCTestCase {
 
     func testPhotoCategoriesAreListedInSpecOrderWithDisplayNames() {
         XCTAssertEqual(PhotoCategoryChoices.all, [.roomOverview, .sampler, .hvac, .doorway, .window, .other])
-        XCTAssertEqual(PhotoCategoryChoices.all.map(PhotoCategoryChoices.displayName), ["Room overview", "Sampler", "HVAC", "Doorway", "Window", "Other"])
+        XCTAssertEqual(PhotoCategoryChoices.all.map(PhotoCategoryChoices.displayName), ["Room overview", "Sampler", "Vent", "Doorway", "Window", "Other"])
         XCTAssertEqual(Set(PhotoCategoryChoices.all), Set(PhotoCategory.allCases))
     }
 

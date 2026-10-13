@@ -84,7 +84,7 @@ private struct ReviewHVACPlacementForm: View {
     }
 
     var body: some View {
-        ReviewPlacementFormShell(model: model, title: "Place HVAC Feature", saveIdentifier: "review.place.hvac.save", canSave: true) {
+        ReviewPlacementFormShell(model: model, title: AppWords.placeVentTitle, saveIdentifier: "review.place.hvac.save", canSave: true) {
             HVACPlacementFieldsSection(type: type, direction: $direction, landmarks: landmarks, notes: $notes, identifierPrefix: "review.place.hvac")
             if let seen = model.seenCandidate {
                 HVACSeenCandidateSection(

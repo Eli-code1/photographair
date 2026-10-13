@@ -161,7 +161,7 @@ struct HVACEditSheet: View {
             Form {
                 Section {
                     // Task 66: the type as one picture question; the finer type under "More".
-                    VentAirQuestion(choice: $form.airChoice, likely: likely, identifierPrefix: "review.edit")
+                    VentAirQuestion(choice: $form.airChoice, likely: likely, identifierPrefix: "review.edit", preselects: false)
                     VentTypeHelpButton()
                     if form.asksDirection {
                         VentDirectionControl(form: $form.direction, landmarks: landmarks, identifierPrefix: "review.edit")
@@ -170,11 +170,11 @@ struct HVACEditSheet: View {
                     TextField("Notes", text: $form.notes, axis: .vertical)
                         .lineLimit(2...6)
                 } header: {
-                    Text("HVAC feature")
+                    Text(AppWords.ventSection)
                 }
                 ReviewPositionSection(position: $position)
             }
-            .navigationTitle("Edit HVAC Feature")
+            .navigationTitle(AppWords.editVentTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

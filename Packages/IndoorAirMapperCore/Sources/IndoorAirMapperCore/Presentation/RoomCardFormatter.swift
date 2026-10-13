@@ -14,6 +14,6 @@ public enum RoomCardFormatter {
     }
 
     public static func hvacCount(_ count: Int) -> String {
-        ProjectCardFormatter.counted(count, "HVAC feature", "HVAC features")
+        ProjectCardFormatter.counted(count, "vent", "vents")
     }
 }

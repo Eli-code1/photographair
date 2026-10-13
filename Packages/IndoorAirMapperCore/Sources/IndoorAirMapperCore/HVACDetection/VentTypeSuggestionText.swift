@@ -35,7 +35,7 @@ public enum VentSuggestionText {
 
     /// The titles of the confirm sheet's type picker, so the suggestion reads like the choice it pre-selects.
     public static func typeTitle(_ type: HVACType) -> String {
-        HVACCandidateText.typeChoices.first { $0.value == type }?.title ?? "Unknown HVAC"
+        HVACCandidateText.typeChoices.first { $0.value == type }?.title ?? AppWords.notSure
     }
 
     /// Spec §31: a level, never a number.

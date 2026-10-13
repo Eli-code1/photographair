@@ -57,7 +57,7 @@ struct HVACCandidateRoomView: View {
                         .accessibilityIdentifier("hvacRoom.closeButton")
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Frame", systemImage: "scope") { model.frameHighlighted() }
+                    Button(AppWords.centerOnVent, systemImage: "scope") { model.frameHighlighted() }
                         .accessibilityIdentifier("hvacRoom.frameButton")
                 }
             }
@@ -101,7 +101,7 @@ struct HVACCandidateRoomView: View {
                 realityView
                 CameraGestureHost(
                     accessibilityIdentifier: "hvacRoom.scene",
-                    accessibilityLabel: "3D room model with HVAC candidates",
+                    accessibilityLabel: AppWords.roomModelLabel,
                     cameraDescription: model.cameraDescription,
                     onOrbit: { delta in
                         model.orbit(deltaAzimuth: -Float(delta.x) * Self.orbitSensitivity, deltaElevation: Float(delta.y) * Self.orbitSensitivity)
@@ -200,9 +200,11 @@ struct HVACCandidateRoomView: View {
                     // Task 56: the two lines of the row. Task 66: no reasons on this screen; the
                     // researchers read them in Settings, Diagnostics.
                     Text(row.placeAndSizeText).font(.subheadline)
-                    Text(row.secondLineText)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if let note = row.secondLineText {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 if row.rejectedBefore != nil {
@@ -213,11 +215,11 @@ struct HVACCandidateRoomView: View {
                     .disabled(review.savingCandidateID != nil)
                     .accessibilityIdentifier("hvacRoom.bringBackButton")
                 } else {
-                Button("Confirm") { confirmTarget = HVACCandidateConfirmTarget(row: row, review: review) }
+                Button(HVACCandidateText.ventButton) { confirmTarget = HVACCandidateConfirmTarget(row: row, review: review) }
                     .buttonStyle(.borderedProminent)
                     .disabled(review.confirmIsBlocked || review.savingCandidateID != nil)
                     .accessibilityIdentifier("hvacRoom.confirmButton")
-                Button("Reject", role: .destructive) {
+                Button(HVACCandidateText.notAVentButton, role: .destructive) {
                     Task {
                         await review.reject(row)
                         if review.errorMessage == nil { model.didResolveHighlighted() }
@@ -228,7 +230,7 @@ struct HVACCandidateRoomView: View {
                 .accessibilityIdentifier("hvacRoom.rejectButton")
                 }
             } else {
-                Text("Tap a numbered outline to choose a candidate.")
+                Text(AppWords.chooseInRoomHint)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("hvacRoom.noSelection")
                 Spacer()

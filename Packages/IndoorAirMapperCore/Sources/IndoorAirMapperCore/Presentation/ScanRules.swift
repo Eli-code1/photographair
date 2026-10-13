@@ -217,7 +217,7 @@ public enum ScanRules {
     }
 
     /// Shown instead of the scan when the room already has annotations.
-    public static let rescanBlockedMessage = "This room already has annotations. "
+    public static let rescanBlockedMessage = "This room already has samplers or vents placed. "
         + "They would not line up with a new scan. Scan it as a new room instead."
 
     /// Shown while a capture runs and while its result is saved and checked.

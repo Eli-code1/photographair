@@ -57,7 +57,7 @@ final class SettingsUITests: XCTestCase {
 
     func testNoStorageFailureMeansNoBanner() {
         let app = launch()
-        XCTAssertTrue(app.navigationBars["Indoor Air Mapper"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Projects"].waitForExistence(timeout: 10))
         XCTAssertFalse(element("projects.storageWarning", in: app).exists)
     }
 

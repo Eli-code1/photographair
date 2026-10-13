@@ -630,8 +630,8 @@ public enum WorldFrameTexts {
     public static let unverifiedMessage = "The iPad's position in the room could not be confirmed. "
         + "Look around slowly at the walls and the floor."
 
-    public static let givenUpMessage = "Placing in AR is not available for this room anymore. "
-        + "You can still edit annotations and type positions in Review in 3D."
+    public static let givenUpMessage = "Placing with the camera is not available for this room anymore. "
+        + "You can still place and edit samplers and vents in Review in 3D."
 
     /// Shown with the one button "Try Again".
     public static let lostMessage = "The iPad lost its position in the room. "

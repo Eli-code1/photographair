@@ -5,13 +5,39 @@ import Foundation
 /// to classify the vent." A tap on an outline during the scan is stored at once, in the room's
 /// files (hvac-scan-marks.json): the candidate and the time. Before task 66 the marks lived only in
 /// the overlay's memory and were lost on Continue (review C, finding 5).
+///
+/// Design A (review D, change 22): the answer to the type question, when the person gave it in
+/// the small chooser during the scan. Left out when not given; a file of task 66 has none and
+/// reads as before, and an older app reads a file with answers and leaves them out.
 public struct HVACScanMark: Codable, Equatable, Sendable {
     public var candidateID: UUID
     public var markedAt: Date
+    public var answer: VentAirAnswer?
 
-    public init(candidateID: UUID, markedAt: Date) {
+    public init(candidateID: UUID, markedAt: Date, answer: VentAirAnswer? = nil) {
         self.candidateID = candidateID
         self.markedAt = markedAt
+        self.answer = answer
+    }
+}
+
+/// Design A: what a row of "Marked during the scan" shows. A mark answered during the scan shows
+/// its answer set, one tap to change it; a mark without an answer asks, with the suggested tile
+/// preselected.
+public enum HVACMarkedRowState: Equatable, Sendable {
+    case answered(VentAirAnswer)
+    case asks(preselected: VentAirAnswer?)
+
+    /// The tiles as the row draws them.
+    public var shownChoice: VentAirChoice {
+        switch self {
+        case .answered(let answer):
+            return VentAirChoice(answer: answer.shown)
+        case .asks(let preselected):
+            var choice = VentAirChoice()
+            choice.preselect(preselected)
+            return choice
+        }
     }
 }
 
@@ -72,6 +98,28 @@ public enum HVACScanMarks {
     public static func toggled(_ marks: [HVACScanMark], _ candidateID: UUID, at date: Date) -> [HVACScanMark] {
         if marks.contains(where: { $0.candidateID == candidateID }) { return removing(candidateID, from: marks) }
         return marks + [HVACScanMark(candidateID: candidateID, markedAt: date)]
+    }
+
+    /// Design A: a tile of the chooser during the scan. The answer is kept with the mark (its time
+    /// of marking unchanged); a candidate not marked yet is marked with it.
+    public static func answering(_ marks: [HVACScanMark], _ candidateID: UUID, _ answer: VentAirAnswer, at date: Date) -> [HVACScanMark] {
+        guard let index = marks.firstIndex(where: { $0.candidateID == candidateID }) else {
+            return marks + [HVACScanMark(candidateID: candidateID, markedAt: date, answer: answer)]
+        }
+        var next = marks
+        next[index].answer = answer
+        return next
+    }
+
+    /// The answer given during the scan for this candidate, if any.
+    public static func answer(of candidateID: UUID, in marks: [HVACScanMark]) -> VentAirAnswer? {
+        marks.first { $0.candidateID == candidateID }?.answer
+    }
+
+    /// The row of the group: its answer set, or the question with `likely` preselected.
+    public static func rowState(of row: HVACCandidateRow, marks: [HVACScanMark], likely: VentAirAnswer?) -> HVACMarkedRowState {
+        if let answer = answer(of: row.id, in: marks) { return .answered(answer.shown) }
+        return .asks(preselected: likely)
     }
 
     /// The X on a marked outline, or a vent saved from the mark.

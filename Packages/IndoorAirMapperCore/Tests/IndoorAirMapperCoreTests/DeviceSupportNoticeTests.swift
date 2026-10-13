@@ -10,7 +10,7 @@ final class DeviceSupportNoticeTests: XCTestCase {
     func testAnIPadWithoutTheScannerIsToldSoWithTheNameOfTheApp() throws {
         let notice = try XCTUnwrap(DeviceSupportNotice.notice(scannerAvailable: false))
         XCTAssertEqual(notice.headline, "This iPad cannot scan rooms.")
-        XCTAssertEqual(notice.firstLine, "\(AppIdentity.name) needs an iPad with a LiDAR scanner.")
+        XCTAssertEqual(notice.firstLine, "PhotographAir needs an iPad with a LiDAR scanner.")
         XCTAssertEqual(notice.models.count, 3)
         XCTAssertTrue(notice.models.allSatisfy { $0.hasPrefix("iPad Pro") })
         XCTAssertTrue(notice.whatStillWorks.contains("look at rooms in 3D"))

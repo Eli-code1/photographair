@@ -69,7 +69,7 @@ struct ProjectsListView: View {
                 }
             }
         }
-        .navigationTitle(AppIdentity.name)
+        .navigationTitle(AppWords.projectsTitle)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink(value: AppRoute.settings) {

@@ -96,8 +96,16 @@ final class CalmScreensTourUITests: XCTestCase {
             let open = element(button, in: app)
             XCTAssertTrue(open.waitForExistence(timeout: 15))
             open.tap()
-            XCTAssertTrue(element(field, in: app).waitForExistence(timeout: 10))
-            capture(name)
+            // Design A: the vent form is taller than the sheet since task 66 (the type question
+            // and the size): its Notes field is found by scrolling, the picture is taken at the top.
+            let target = element(field, in: app)
+            if !target.waitForExistence(timeout: 5) {
+                capture(name)
+                for _ in 0..<4 where !target.exists { app.swipeUp() }
+                XCTAssertTrue(target.waitForExistence(timeout: 5), field)
+            } else {
+                capture(name)
+            }
             element("annotate.form.cancel", in: app).tap()
             sleep(1)
         }
@@ -121,7 +129,7 @@ final class CalmScreensTourUITests: XCTestCase {
         capture("review-room-tab")
         element("review.segment.Samplers", in: app).tap()
         capture("review-samplers-tab")
-        element("review.segment.HVAC", in: app).tap()
+        element("review.segment.Vents", in: app).tap()
         capture("review-hvac-tab")
 
         // Inspectors: a sampler, a vent, a door.
@@ -130,7 +138,7 @@ final class CalmScreensTourUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
         capture("inspector-sampler")
         element("review.inspector.done", in: app).tap()
-        element("review.segment.HVAC", in: app).tap()
+        element("review.segment.Vents", in: app).tap()
         element("review.hvacRow", in: app).tap()
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
         capture("inspector-vent")

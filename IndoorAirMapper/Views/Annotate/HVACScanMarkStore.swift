@@ -15,6 +15,8 @@ enum HVACScanMarkStore {
     /// UI tests only: the first seeded test candidate (`HVACCandidatesDocument.demo`) was tapped
     /// during the scan.
     static let seedArgument = "-seedScanMark"
+    /// Design A: the same mark, answered "Air goes in" in the chooser during the scan.
+    static let seedAnsweredArgument = "-seedScanMarkAnswered"
     static let seededCandidateID = UUID(uuidString: "B3D13A10-0000-4000-8000-000000000050") ?? UUID()
     #endif
 
@@ -22,12 +24,36 @@ enum HVACScanMarkStore {
         if let kept = memory[roomID] { return kept }
         var read = await HVACScanMarkFiles.read(store: store, projectID: projectID, roomID: roomID) ?? []
         #if DEBUG
-        if read.isEmpty, ProcessInfo.processInfo.arguments.contains(seedArgument) {
-            read = [HVACScanMark(candidateID: seededCandidateID, markedAt: Date())]
+        let arguments = ProcessInfo.processInfo.arguments
+        if read.isEmpty, arguments.contains(seedArgument) || arguments.contains(seedAnsweredArgument) {
+            read = [HVACScanMark(candidateID: seededCandidateID, markedAt: Date(), answer: arguments.contains(seedAnsweredArgument) ? .airGoesIn : nil)]
         }
         #endif
         if memory[roomID] == nil { memory[roomID] = read }
         return memory[roomID] ?? read
+    }
+
+    /// Design A: the answer of the chooser during the scan, kept with the mark and written at once.
+    static func answer(_ candidateID: UUID, _ answer: VentAirAnswer, store: any ProjectStoring, projectID: UUID, roomID: UUID, at date: Date = Date()) async {
+        let current = await marks(store: store, projectID: projectID, roomID: roomID)
+        let next = HVACScanMarks.answering(current, candidateID, answer, at: date)
+        memory[roomID] = next
+        AppLog.record("hvac", "scan mark answer candidate=\(candidateID.uuidString.prefix(8)) answer=\(answer.rawValue) marks=\(next.count)")
+        write(next, candidateID: candidateID, store: store, projectID: projectID, roomID: roomID)
+        await lastWrite?.value
+    }
+
+    /// The writes in order, one after another.
+    private static func write(_ next: [HVACScanMark], candidateID: UUID, store: any ProjectStoring, projectID: UUID, roomID: UUID) {
+        let previous = lastWrite
+        lastWrite = Task {
+            await previous?.value
+            do {
+                try await HVACScanMarkFiles.write(next, store: store, projectID: projectID, roomID: roomID)
+            } catch {
+                AppLog.record("hvac", "scan mark not saved candidate=\(candidateID.uuidString.prefix(8)) error=\(error.localizedDescription)")
+            }
+        }
     }
 
     /// Marks or unmarks one candidate, and writes the file at once.
@@ -38,15 +64,7 @@ enum HVACScanMarkStore {
         let next = HVACScanMarks.toggled(current, candidateID, at: date)
         memory[roomID] = next
         AppLog.record("hvac", "scan mark candidate=\(candidateID.uuidString.prefix(8)) \(marked ? "on" : "off") marks=\(next.count)")
-        let previous = lastWrite
-        lastWrite = Task {
-            await previous?.value
-            do {
-                try await HVACScanMarkFiles.write(next, store: store, projectID: projectID, roomID: roomID)
-            } catch {
-                AppLog.record("hvac", "scan mark not saved candidate=\(candidateID.uuidString.prefix(8)) error=\(error.localizedDescription)")
-            }
-        }
+        write(next, candidateID: candidateID, store: store, projectID: projectID, roomID: roomID)
         await lastWrite?.value
     }
 }

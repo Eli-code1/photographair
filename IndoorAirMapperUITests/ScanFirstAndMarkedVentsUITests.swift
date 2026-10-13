@@ -77,19 +77,19 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         let group = element("hvacReview.marked", in: app)
         XCTAssertTrue(group.waitForExistence(timeout: 10), "no group of the marked ones")
         XCTAssertEqual(group.label, "Marked during the scan (1)")
-        XCTAssertTrue(app.staticTexts["Possible features detected: 3"].exists)
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].exists)
         let comesOut = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier ENDSWITH '.answer.airComesOut'")).firstMatch
         XCTAssertTrue(comesOut.exists, "the one step is the type question")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.answer.systemOff'")).firstMatch.exists)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.answer.systemOff'")).firstMatch.exists, "design A: three tiles")
         save("t66-marked-group", app)
 
         comesOut.tap()
-        XCTAssertTrue(app.staticTexts["Possible features detected: 2"].waitForExistence(timeout: 10), "the answer did not save the vent")
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitForExistence(timeout: 10), "the answer did not save the vent")
         XCTAssertFalse(group.exists, "the group goes once its vent is saved")
         save("t66-marked-group-saved", app)
     }
 
-    func testTheTypeIsOnePictureQuestionWithFourAnswersAndMoreFolded() {
+    func testTheTypeIsOnePictureQuestionWithThreeAnswersAndMoreFolded() {
         let app = openProject(["-seedHVACCandidates"])
         element("project.viewRoom.HVAC Candidate Test Room", in: app).tap()
         let candidates = element("room.hvacCandidatesButton", in: app)
@@ -99,11 +99,12 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         confirm.tap()
         XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
-        for (answer, title) in [("airComesOut", "Air comes out"), ("airGoesIn", "Air goes in"), ("cannotTell", "I can't tell"), ("systemOff", "The system is off")] {
+        for (answer, title) in [("airComesOut", "Air comes out"), ("airGoesIn", "Air goes in"), ("cannotTell", "Not sure")] {
             let button = element("hvacConfirm.answer.\(answer)", in: app)
             XCTAssertTrue(button.exists, "missing \(answer)")
             XCTAssertEqual(button.label, title)
         }
+        XCTAssertFalse(element("hvacConfirm.answer.systemOff", in: app).exists, "design A: The system is off is not asked")
         XCTAssertFalse(element("hvacConfirm.moreTypes", in: app).exists, "the finer type is folded")
         XCTAssertFalse(element("ventSuggestion.because", in: app).exists, "no reason line")
         sleep(1)

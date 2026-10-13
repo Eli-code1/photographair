@@ -74,9 +74,6 @@ final class AppMessagesTests: XCTestCase {
         .ventsCouldNotBeLoadedOrSaved: .mustAct,
         .ventsDetectionStopped: .information,
         .ventAnswerNotKept: .information,
-        // Task 56: one word of confidence in the row, the reasons folded under "Why", and the
-        // suggestion's one short line in the confirm sheet.
-        .ventConfidence: .information,
         // Task 61: the suggestion says plainly that it cannot tell the type.
         .ventSuggestionCannotTell: .information,
         // The export
@@ -119,6 +116,13 @@ final class AppMessagesTests: XCTestCase {
         // Task 66: the reasons of a candidate, for the researchers in Settings, Diagnostics only.
         .settingsCandidateReasons: .information,
         .settingsSharePictures: .information,
+        // Design A: the words of the screens that were written in the views (one vocabulary).
+        .projectsWords: .information,
+        .roomWords: .information,
+        .annotationWords: .information,
+        .reviewWords: .information,
+        .ventListWords: .information,
+        .settingsWords: .information,
         // Design B: the scan complete screen in three lines.
         .scanCompleteLines: .information,
         // Design B: the room screen's labels and History row.
@@ -181,8 +185,7 @@ final class AppMessagesTests: XCTestCase {
         XCTAssertEqual(AppMessage.exportUserWentOn.texts.first, ExportCheckNames.alignmentOverridden)
         XCTAssertEqual(AppMessage.settingsCandidateReasons.texts, [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons)
         XCTAssertEqual(AppMessage.settingsCandidateReasons.place, .settings)
-        XCTAssertEqual(AppMessage.ventConfidence.texts, ["Likely", "Possible", "Unlikely"])
-        XCTAssertEqual(AppMessage.captureVentOutline.texts, ["Possible vent", "Marked as a vent", "Not a vent"])
+        XCTAssertEqual(AppMessage.captureVentOutline.texts, ["Vent found", "Marked as a vent", "Not a vent"])
         XCTAssertEqual(AppMessage.captureVentOutline.place, .captureScreen)
     }
 

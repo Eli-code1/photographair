@@ -7,21 +7,21 @@ final class ExportSummaryFormatterTests: XCTestCase {
     func testAllCountsSingularAtOne() {
         XCTAssertEqual(
             ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 1, hvacCount: 1, photoCount: 1),
-            "1 room, 1 sampler, 1 HVAC feature, 1 photo"
+            "1 room, 1 sampler, 1 vent, 1 photo"
         )
     }
 
     func testMixedCountsPluralizeIndependently() {
         XCTAssertEqual(
             ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 2, hvacCount: 3, photoCount: 4),
-            "1 room, 2 samplers, 3 HVAC features, 4 photos"
+            "1 room, 2 samplers, 3 vents, 4 photos"
         )
     }
 
     func testZeroCountsArePlural() {
         XCTAssertEqual(
             ExportSummaryFormatter.counts(roomCount: 0, samplerCount: 0, hvacCount: 0, photoCount: 0),
-            "0 rooms, 0 samplers, 0 HVAC features, 0 photos"
+            "0 rooms, 0 samplers, 0 vents, 0 photos"
         )
     }
 

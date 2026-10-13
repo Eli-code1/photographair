@@ -8,7 +8,8 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var contextText: String
     /// Task 56, the first line of the row: "Ceiling, 0.6 by 0.6 m".
     public var placeAndSizeText: String
-    /// One word: "Likely", "Possible", "Unlikely".
+    /// One word: "Likely", "Possible", "Unlikely". Design A: for Settings, Diagnostics only, never on
+    /// the list (CLAUDE.md: no scores on user screens).
     public var confidenceText: String
     /// The candidate's number on this screen, in the list, the pictures, and the 3D view.
     public var number: Int
@@ -23,8 +24,9 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var whyReasons: [String]
     public var id: UUID { candidate.id }
 
-    /// The second line of the row: the one word, or "Rejected before" for such a row.
-    public var secondLineText: String { note ?? confidenceText }
+    /// The second line of the row: "Rejected before" for such a row, and nothing else. Design A
+    /// (review D, I3): the word of confidence left the list.
+    public var secondLineText: String? { note }
 
     public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, placeAndSizeText: String, confidenceText: String, number: Int = 0, note: String? = nil, rejectedBefore: UUID? = nil, whyReasons: [String] = []) {
         self.candidate = candidate
@@ -67,7 +69,8 @@ public struct HVACCandidateList: Equatable, Sendable {
     public var count: Int { countOverride ?? (likely + lessLikely).filter { $0.rejectedBefore == nil }.count }
     /// No row at all, not even one rejected before.
     public var isEmpty: Bool { likely.isEmpty && lessLikely.isEmpty }
-    public var headline: String { HVACCandidateText.detectedCount(count) }
+        /// Design A (review D, I1): the screen's title, "Vents Found (3)". No count in a box of its own.
+    public var headline: String { HVACCandidateText.listTitle(count: count) }
 
     public func row(for candidateID: UUID) -> HVACCandidateRow? {
         (likely + lessLikely).first { $0.id == candidateID }
@@ -246,53 +249,62 @@ public enum HVACCandidateText {
         }
     }
 
-    public static let title = "HVAC Features"
-    public static let confirmSheetTitle = "Confirm HVAC Feature"
-    public static let noPicture = "No picture was saved for this candidate."
+    public static let title = "Vents Found"
+    public static let confirmSheetTitle = "Is This a Vent?"
+    public static let noPicture = "No picture"
     public static let showInRoom = "Show in Room"
     public static let unsteadyNote = "Position was unsteady"
-    public static let roomViewTitle = "Candidates in the Room"
-    public static let noRoomModel = "This room has no saved room model, so the candidates cannot be shown in 3D."
+    public static let roomViewTitle = "Vents in the Room"
+    public static let noRoomModel = "This room has no saved room model, so the vents cannot be shown in 3D."
 
     public static func candidateTitle(_ number: Int) -> String {
-        "Candidate \(number)"
+        "Vent \(number)"
     }
-    public static let manualNoteTitle = "Add an HVAC feature by hand"
+    public static let manualNoteTitle = "Add a Vent by Hand"
     public static let errorTitle = "Something went wrong"
     public static let saveFailedMessage = "Couldn't save that change.\n\nYour project is still saved.\n\nTry again."
-    public static let loadFailedMessage = "Couldn't load the HVAC candidates.\n\nYour project is still saved.\n\nYou can still add HVAC features by hand."
-    public static let detectionStoppedMessage = "Automatic HVAC detection stopped. You can still add HVAC features by hand."
-    public static let detectionPausedMessage = "Automatic detection is paused because saved annotations could not be read."
+    public static let loadFailedMessage = "Couldn't load the vents found.\n\nYour project is still saved.\n\nYou can still add vents by hand."
+    public static let detectionStoppedMessage = "Finding vents stopped. You can still add vents by hand."
+    public static let detectionPausedMessage = "Finding vents is paused because the saved samplers and vents could not be read."
     // Spec §139, verbatim.
-    public static let emptyTitle = "No HVAC features were detected automatically."
-    public static let emptyMessage = "You can add them manually."
-    public static let addFeature = "Add HVAC Feature"
+    public static let emptyTitle = "No vents were found."
+    public static let emptyMessage = "You can add them by hand."
+    public static let addFeature = "Add a Vent"
     // Spec §36.
-    public static let addMissedFeature = "Add Missed HVAC Feature"
-    public static let lessLikelySection = "Less likely"
+    public static let addMissedFeature = "Add a Vent"
+    /// Design A (review D, I5): the rows the app is unsure of, folded at the bottom.
+    public static let lessLikelySection = "Others"
+
+    public static func othersTitle(count: Int) -> String {
+        "\(lessLikelySection) (\(count))"
+    }
+
+    /// Design A (review D, I4): what the user decides, in his words.
+    public static let ventButton = "Vent"
+    public static let notAVentButton = "Not a Vent"
+
+    public static func listTitle(count: Int) -> String {
+        "\(title) (\(count))"
+    }
     /// Task 58: the folded group of what the X dismissed during the scan.
     public static let dismissedSection = "Dismissed during the scan"
     /// Only points to Annotate in AR while that is offered, which is while the session holds the room.
     public static func manualPlacementNote(sessionHoldsRoom: Bool) -> String {
-        sessionHoldsRoom ? "Use Annotate in AR to place a vent by hand." : "To place a vent by hand, use Review in 3D."
+        sessionHoldsRoom ? "Use Place Samplers and Vents to place a vent by hand." : "To place a vent by hand, use Review in 3D."
     }
-    public static let alignmentWarning = "The room model may not line up with the camera view. Vent candidates from this scan may be in the wrong place."
+    public static let alignmentWarning = "The room model may not line up with the camera view. Vents found in this scan may be in the wrong place."
 
     public static let typeChoices: [Choice<HVACType>] = [
         Choice(title: "Supply", value: .supply),
         Choice(title: "Return", value: .returnAir),
         Choice(title: "Exhaust", value: .exhaust),
-        Choice(title: "Unknown HVAC", value: .unknown),
+        Choice(title: AppWords.notSure, value: .unknown),
     ]
     public static let defaultType = HVACType.unknown
 
     /// Spec §41: the way the air blows is asked, and kept, only for supplies.
     public static func asksDischargePattern(for type: HVACType) -> Bool {
         type == .supply
-    }
-
-    public static func detectedCount(_ count: Int) -> String {
-        "Possible features detected: \(count)"
     }
 
     public static func context(_ context: HVACSurfaceContext) -> String {

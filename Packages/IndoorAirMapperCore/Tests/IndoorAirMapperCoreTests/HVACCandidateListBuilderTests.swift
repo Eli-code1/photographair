@@ -36,9 +36,9 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         XCTAssertEqual(row.contextText, "Ceiling")
         XCTAssertEqual(row.placeAndSizeText, "Ceiling, 0.61 by 0.61 m")
         XCTAssertEqual(row.confidenceText, "Likely")
-        XCTAssertEqual(row.secondLineText, "Likely")
+        XCTAssertNil(row.secondLineText, "design A: no word of confidence on the list")
         XCTAssertEqual(row.score.level, .high)
-        XCTAssertEqual(list.headline, "Possible features detected: 1")
+        XCTAssertEqual(list.headline, "Vents Found (1)")
     }
 
     func testMediumAndHighFirstLowInLessLikely() {
@@ -51,14 +51,14 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         XCTAssertEqual(list.lessLikely.map(\.contextText), ["Furniture height surface"])
         XCTAssertEqual(list.lessLikely.first?.confidenceText, "Unlikely")
         XCTAssertEqual(list.count, 3)
-        XCTAssertEqual(list.headline, "Possible features detected: 3")
+        XCTAssertEqual(list.headline, "Vents Found (3)")
     }
 
     func testOnlyStableCandidatesAreListed() {
         let tracking = Self.candidate(center: SIMD3(0, 2.98, 1), normal: SIMD3(0, -1, 0), status: .tracking)
         let list = HVACCandidateListBuilder.build(candidates: [tracking], context: room, annotations: noAnnotations, locale: english)
         XCTAssertTrue(list.isEmpty)
-        XCTAssertEqual(list.headline, "Possible features detected: 0")
+        XCTAssertEqual(list.headline, "Vents Found (0)")
     }
 
     /// Review Focus 3: a candidate with NaN geometry is never shown, so it can never be confirmed.
@@ -114,17 +114,17 @@ final class HVACCandidateListBuilderTests: XCTestCase {
 
     /// Spec §35 and §41: the choices and their defaults.
     func testTypeChoices() {
-        XCTAssertEqual(HVACCandidateText.typeChoices.map(\.title), ["Supply", "Return", "Exhaust", "Unknown HVAC"])
+        XCTAssertEqual(HVACCandidateText.typeChoices.map(\.title), ["Supply", "Return", "Exhaust", "Not sure"])
         XCTAssertEqual(HVACCandidateText.typeChoices.map(\.value), [.supply, .returnAir, .exhaust, .unknown])
         XCTAssertEqual(HVACCandidateText.defaultType, .unknown)
     }
 
     /// Spec §139 text, verbatim.
     func testEmptyStateText() {
-        XCTAssertEqual(HVACCandidateText.emptyTitle, "No HVAC features were detected automatically.")
-        XCTAssertEqual(HVACCandidateText.emptyMessage, "You can add them manually.")
-        XCTAssertEqual(HVACCandidateText.addFeature, "Add HVAC Feature")
-        XCTAssertEqual(HVACCandidateText.addMissedFeature, "Add Missed HVAC Feature")
+        XCTAssertEqual(HVACCandidateText.emptyTitle, "No vents were found.")
+        XCTAssertEqual(HVACCandidateText.emptyMessage, "You can add them by hand.")
+        XCTAssertEqual(HVACCandidateText.addFeature, "Add a Vent")
+        XCTAssertEqual(HVACCandidateText.addMissedFeature, "Add a Vent")
     }
 
     // MARK: - Resolved spots (spec §33, §166)
@@ -177,10 +177,10 @@ final class HVACCandidateListBuilderTests: XCTestCase {
     }
 
     func testScreenTitles() {
-        XCTAssertEqual(HVACCandidateText.confirmSheetTitle, "Confirm HVAC Feature")
-        XCTAssertEqual(HVACCandidateText.manualNoteTitle, "Add an HVAC feature by hand")
+        XCTAssertEqual(HVACCandidateText.confirmSheetTitle, "Is This a Vent?")
+        XCTAssertEqual(HVACCandidateText.manualNoteTitle, "Add a Vent by Hand")
         XCTAssertEqual(HVACCandidateText.errorTitle, "Something went wrong")
-        XCTAssertEqual(HVACCandidateText.detectionPausedMessage, "Automatic detection is paused because saved annotations could not be read.")
+        XCTAssertEqual(HVACCandidateText.detectionPausedMessage, "Finding vents is paused because the saved samplers and vents could not be read.")
     }
 
     // MARK: Task 18 rules
@@ -202,7 +202,7 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         let knob = Self.variant(of: ceilingVent, center: SIMD3(-2, 2.98, 0), width: 0.10, height: 0.08)
         let list = HVACCandidateListBuilder.build(candidates: [strip, knob, ceilingVent], context: room, annotations: noAnnotations, locale: english)
         XCTAssertEqual(list.count, 1)
-        XCTAssertEqual(list.headline, "Possible features detected: 1")
+        XCTAssertEqual(list.headline, "Vents Found (1)")
         XCTAssertNil(list.row(for: strip.id))
         XCTAssertNil(list.row(for: knob.id))
         XCTAssertEqual(list.setAside.map(\.reason), [.tooSmall, .tooSmall])
@@ -253,10 +253,10 @@ final class HVACCandidateListBuilderTests: XCTestCase {
     }
 
     func testThumbnailTexts() {
-        XCTAssertEqual(HVACCandidateText.noPicture, "No picture was saved for this candidate.")
+        XCTAssertEqual(HVACCandidateText.noPicture, "No picture")
         XCTAssertEqual(HVACCandidateText.showInRoom, "Show in Room")
         XCTAssertEqual(HVACCandidateText.unsteadyNote, "Position was unsteady")
-        XCTAssertEqual(HVACCandidateText.candidateTitle(3), "Candidate 3")
+        XCTAssertEqual(HVACCandidateText.candidateTitle(3), "Vent 3")
     }
 
 }
@@ -279,7 +279,7 @@ extension HVACCandidateListBuilderTests {
         XCTAssertEqual(row.note, "Rejected before")
         XCTAssertEqual(row.rejectedBefore, rejection.id, "can be brought back")
         XCTAssertEqual(list.count, 1, "not counted as a possible vent")
-        XCTAssertEqual(list.headline, "Possible features detected: 1")
+        XCTAssertEqual(list.headline, "Vents Found (1)")
     }
 
     /// After leaving the screen the rejected candidate is gone from the detector's list; the

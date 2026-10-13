@@ -1,27 +1,40 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// Task 66, point 3: the type as one picture question, everywhere a type is asked. Four big
-/// choices with a picture each; the likely one is outlined, never chosen for the person; the finer
-/// type is folded under "More" and never required. `onAnswer`, when given, is called on every tap
-/// of an answer (the marked group saves at that tap).
+/// Task 66, point 3: the type as one picture question, everywhere a type is asked. Design A
+/// (review D, rank 2): three big tiles with a picture each, Air comes out, Air goes in, Not sure;
+/// the suggested tile (from the place and the shape) is chosen until the person chooses; the
+/// finer type is folded under "More" and never required. `onAnswer`, when given, is called on
+/// every tap of a tile (the marked group saves at that tap).
 struct VentAirQuestion: View {
     @Binding var choice: VentAirChoice
     let likely: VentAirAnswer?
     let identifierPrefix: String
     var showsMore = true
+    /// False where a stored vent is edited: its answer is never replaced by a suggestion.
+    var preselects = true
+    /// Design A (review D, I14): a small spinner beside the question while the suggestion is
+    /// worked out; no sentence about it.
+    var isWorking = false
     var onAnswer: ((VentAirAnswer) -> Void)?
     @State private var showsMoreTypes = false
 
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: VentAirAnswer.asked.count)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(VentAirQuestionText.question)
-                .font(.headline)
-                .accessibilityIdentifier("\(identifierPrefix).airQuestion")
+            HStack(spacing: 8) {
+                Text(VentAirQuestionText.question)
+                    .font(.headline)
+                    .accessibilityIdentifier("\(identifierPrefix).airQuestion")
+                if isWorking {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityIdentifier("\(identifierPrefix).working")
+                }
+            }
             LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(VentAirAnswer.allCases, id: \.self) { answer in
+                ForEach(VentAirAnswer.asked, id: \.self) { answer in
                     answerButton(answer)
                 }
             }
@@ -55,6 +68,8 @@ struct VentAirQuestion: View {
             }
         }
         .padding(.vertical, 4)
+        .onAppear { if preselects { choice.preselect(likely) } }
+        .onChange(of: likely) { _, next in if preselects { choice.preselect(next) } }
     }
 
     private var moreSelection: Binding<HVACType?> {
@@ -65,7 +80,7 @@ struct VentAirQuestion: View {
     }
 
     private func answerButton(_ answer: VentAirAnswer) -> some View {
-        let isChosen = choice.answer == answer
+        let isChosen = choice.answer?.shown == answer
         let isLikely = likely == answer && !isChosen
         return Button {
             choice.choose(answer)
@@ -100,7 +115,7 @@ struct VentAirQuestion: View {
 }
 
 /// A grille with the air drawn under it, as a ceiling vent seen from the side: arrows leaving it,
-/// arrows going into it, a question mark, or the power sign of a system that is off.
+/// arrows going into it, or a question mark.
 struct VentAirPicture: View {
     let answer: VentAirAnswer
     var isChosen = false
@@ -112,8 +127,7 @@ struct VentAirPicture: View {
             switch answer {
             case .airComesOut: arrows(systemName: "arrow.down", ink: ink)
             case .airGoesIn: arrows(systemName: "arrow.up", ink: ink)
-            case .cannotTell: Image(systemName: "questionmark").font(.title2.weight(.bold)).foregroundStyle(ink)
-            case .systemOff: Image(systemName: "power").font(.title2.weight(.bold)).foregroundStyle(ink)
+            case .cannotTell, .systemOff: Image(systemName: "questionmark").font(.title2.weight(.bold)).foregroundStyle(ink)
             }
         }
         .accessibilityHidden(true)

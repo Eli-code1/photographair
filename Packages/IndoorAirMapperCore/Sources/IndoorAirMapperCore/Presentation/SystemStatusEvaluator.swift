@@ -137,7 +137,7 @@ public enum SystemStatusEvaluator {
         case .denied:
             return SystemStatusRow(
                 id: "camera", title: "Camera", level: .critical,
-                detail: "Camera access is denied. Allow camera access for \(AppIdentity.name) in Settings to scan a room.",
+                detail: "Camera access is denied. Allow camera access for \(AppIdentity.screenName) in Settings to scan a room.",
                 showsOpenSettingsAction: true
             )
         case .restricted:

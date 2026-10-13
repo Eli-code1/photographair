@@ -4,8 +4,7 @@ import SwiftUI
 /// Live AR annotation of a room right after it was scanned (spec §18 to §25, §36, §39, §46).
 /// Presented full screen, so it brings its own stack for sheets.
 struct AnnotateView: View {
-    static let notAvailableMessage = "Live AR annotation is available right after scanning this room. "
-        + "To change annotations later, use Review in 3D."
+    static let notAvailableMessage = AppWords.cameraNotAvailable
 
     let projectID: UUID
     let roomID: UUID
@@ -83,7 +82,7 @@ struct AnnotateView: View {
     private var notAvailable: some View {
         NavigationStack {
             ContentUnavailableView {
-                Label("Live AR Annotation", systemImage: "arkit")
+                Label(AppWords.cameraScreenTitle, systemImage: "camera.viewfinder")
             } description: {
                 Text(Self.notAvailableMessage)
                     .accessibilityIdentifier("annotate.notAvailable")
@@ -193,11 +192,11 @@ struct AnnotateScreen: View {
         .onChange(of: model.framePresentation.showsMarkers, initial: true) { _, shows in
             if shows { model.openMarkedGroupIfNeeded() }
         }
-        .confirmationDialog("Add HVAC Feature", isPresented: $model.isChoosingHVACType, titleVisibility: .visible) {
+        .confirmationDialog(AppWords.addVentTitle, isPresented: $model.isChoosingHVACType, titleVisibility: .visible) {
             hvacTypeButtons(model: model)
             Button("Cancel", role: .cancel) {}
         }
-        .alert("Annotation", isPresented: isShowingMessage) {
+        .alert(AppWords.notPlacedTitle, isPresented: isShowingMessage) {
             Button("OK") { model.message = nil }
         } message: {
             Text(model.message ?? "")

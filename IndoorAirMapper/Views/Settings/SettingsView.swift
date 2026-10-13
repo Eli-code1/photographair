@@ -44,15 +44,15 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle("Automatic HVAC detection", isOn: $environment.featureFlags.automaticHVACDetection)
+                Toggle(AppWords.findVentsSwitch, isOn: $environment.featureFlags.automaticHVACDetection)
                 Toggle("Estimated Air Movement", isOn: $environment.featureFlags.qualitativeAirflow)
                 Toggle("Air movement streamlines", isOn: $environment.featureFlags.airflowStreamlines)
                     .disabled(!environment.featureFlags.qualitativeAirflow)
-                Toggle("Save HVAC training images", isOn: $environment.featureFlags.hvacTrainingDataCapture)
+                Toggle(AppWords.saveVentPicturesSwitch, isOn: $environment.featureFlags.hvacTrainingDataCapture)
             } header: {
-                Text("Features")
+                Text(AppWords.partsSection)
             } footer: {
-                Text("Turn off a feature if it causes problems. The rest of the app keeps working. Training images are kept on this iPad.")
+                Text(AppWords.partsFooter)
             }
 
             Section {

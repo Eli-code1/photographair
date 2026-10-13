@@ -86,7 +86,9 @@ final class AnnotateModel {
             self.type = type
             self.placement = placement
             self.trackingQuality = trackingQuality
-            airChoice = VentAirChoice(type: type, answer: nil)
+            // Design A: the answer given in the menu before aiming is the person's answer.
+            airChoice = VentAirChoice.chosenBeforeAiming(type)
+            answerWasChosen = true
             direction = VentDirectionForm.newPlacement(transform: placement.transform, normal: placement.surfaceNormal)
             enteredSize = VentSizeForm.unmeasured(type: type, transform: placement.transform)
         }
@@ -359,7 +361,7 @@ final class AnnotateModel {
             roomFloorY = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID))?.spatialContext.floorY
             await refreshScanMarks()
         } catch {
-            message = "The saved annotations could not be read: \(error.localizedDescription) Close and try again."
+            message = AppWords.placedNotReadable(error.localizedDescription)
         }
         AppLog.record("annotate", "prepare roomActive=\(isRoomActive) comesBack=\(comesBack) \(sessionManager.sessionDescription)")
         startRefreshing()

@@ -6,7 +6,7 @@ import XCTest
 final class VentAirAnswerTests: XCTestCase {
     func testTheQuestionAndTheFourAnswersAreTheBriefsWords() {
         XCTAssertEqual(VentAirQuestionText.question, "Does air come out of it, or go in?")
-        XCTAssertEqual(VentAirAnswer.allCases.map(VentAirQuestionText.title), ["Air comes out", "Air goes in", "I can't tell", "The system is off"])
+        XCTAssertEqual(VentAirAnswer.asked.map(VentAirQuestionText.title), ["Air comes out", "Air goes in", "Not sure"])
         XCTAssertEqual(VentAirQuestionText.more, "More")
     }
 
@@ -40,7 +40,7 @@ final class VentAirAnswerTests: XCTestCase {
         choice.chooseMore(.unknown)
         XCTAssertEqual(choice.answer, .cannotTell)
         choice.choose(.systemOff)
-        XCTAssertEqual(choice.moreType, .unknown, "unknown fits the system being off")
+        XCTAssertEqual(choice.moreType, .unknown, "unknown fits an older answer of the system being off")
         XCTAssertEqual(choice.storedType(shape: .rectangle), .unknown)
     }
 
@@ -49,7 +49,7 @@ final class VentAirAnswerTests: XCTestCase {
         XCTAssertEqual(VentAirChoice(type: .returnAir, answer: nil), VentAirChoice(answer: .airGoesIn, moreType: nil))
         XCTAssertEqual(VentAirChoice(type: .exhaust, answer: nil), VentAirChoice(answer: .airGoesIn, moreType: .exhaust))
         XCTAssertEqual(VentAirChoice(type: .unknown, answer: nil), VentAirChoice(answer: nil, moreType: nil))
-        XCTAssertEqual(VentAirChoice(type: .unknown, answer: .systemOff), VentAirChoice(answer: .systemOff, moreType: nil))
+        XCTAssertEqual(VentAirChoice(type: .unknown, answer: .systemOff), VentAirChoice(answer: .cannotTell, moreType: nil), "design A: an older answer opens as Not sure")
         XCTAssertEqual(VentAirChoice(type: .unknown, answer: .cannotTell).storedType(shape: .rectangle), .unknown)
     }
 
@@ -130,6 +130,6 @@ final class VentAirAnswerTests: XCTestCase {
     func testTheTextsAreInTheMessageTableAsInformation() {
         XCTAssertEqual(AppMessage.ventAirQuestion.kind, .information)
         XCTAssertEqual(AppMessage.ventAirQuestion.place, .ventCandidates)
-        XCTAssertEqual(AppMessage.ventAirQuestion.texts, [VentAirQuestionText.question] + VentAirAnswer.allCases.map(VentAirQuestionText.title) + [VentAirQuestionText.more])
+        XCTAssertEqual(AppMessage.ventAirQuestion.texts, [VentAirQuestionText.question] + VentAirAnswer.asked.map(VentAirQuestionText.title) + [VentAirQuestionText.more])
     }
 }

@@ -230,7 +230,13 @@ final class HVACCandidateReviewModel {
         )
     }
 
-    /// Outlined in the group, never chosen: from where the vent is and the shape it was seen as.
+    /// Design A: a row of the group shows the answer given during the scan, or asks with the
+    /// suggested tile preselected.
+    func markedRowState(for row: HVACCandidateRow) -> HVACMarkedRowState {
+        HVACScanMarks.rowState(of: row, marks: scanMarks, likely: likelyAnswer(for: row))
+    }
+
+    /// Preselected in the group: from where the vent is and the shape it was seen as.
     func likelyAnswer(for row: HVACCandidateRow) -> VentAirAnswer? {
         VentAirAnswerRule.likely(surface: row.score.surfaceContext, shape: row.candidate.shape, suggestedType: suggestionStates[row.id]?.suggestion?.suggestedType)
     }

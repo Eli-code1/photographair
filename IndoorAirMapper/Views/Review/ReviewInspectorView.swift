@@ -76,7 +76,7 @@ struct ReviewInspectorView: View {
             }
         }
         .confirmationDialog("Delete \(title)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button(model.selectedSampler != nil ? "Delete Sampler" : "Delete HVAC Feature", role: .destructive) {
+            Button(model.selectedSampler != nil ? "Delete Sampler" : AppWords.deleteVent, role: .destructive) {
                 Task { await model.deleteSelection() }
             }
             .accessibilityIdentifier("review.inspector.confirmDelete")

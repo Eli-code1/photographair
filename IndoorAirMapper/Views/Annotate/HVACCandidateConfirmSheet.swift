@@ -19,7 +19,8 @@ struct HVACCandidateConfirmSheet: View {
     /// Offered inside the sheet when the suggester says this may not be a vent.
     let onReject: () -> Void
     @Environment(\.dismiss) private var dismiss
-    /// Task 66: the answer to "Does air come out of it, or go in?". Nothing is chosen for the person.
+    /// Task 66: the answer to "Does air come out of it, or go in?". Design A: the suggested tile is
+    /// chosen until the person chooses one.
     @State private var choice = VentAirChoice()
     /// Framed by the pose the confirm saves, so the dial shows the same sides afterwards.
     @State private var direction: VentDirectionForm
@@ -45,7 +46,7 @@ struct HVACCandidateConfirmSheet: View {
 
     private var type: HVACType { choice.storedType(shape: row.candidate.shape) }
 
-    /// Outlined, never chosen: from where the vent is and the shape it was seen as.
+    /// Preselected: from where the vent is and the shape it was seen as, and the suggestion.
     private var likely: VentAirAnswer? {
         VentAirAnswerRule.likely(surface: row.score.surfaceContext, shape: row.candidate.shape, suggestedType: suggestionState.suggestion?.suggestedType)
     }
@@ -85,7 +86,7 @@ struct HVACCandidateConfirmSheet: View {
                         Text(VentSuggestionText.mayNotBeVent)
                             .accessibilityIdentifier("ventSuggestion.mayNotBeVent")
                     }
-                    VentAirQuestion(choice: $choice, likely: likely, identifierPrefix: "hvacConfirm")
+                    VentAirQuestion(choice: $choice, likely: likely, identifierPrefix: "hvacConfirm", isWorking: suggestionState.isLoading)
                     VentTypeHelpButton()
                 }
                 if mayNotBeVent {

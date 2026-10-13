@@ -41,7 +41,8 @@ struct HVACCandidateReviewView: View {
 
     var body: some View {
         content
-            .navigationTitle(HVACCandidateText.title)
+            // Design A (review D, I1): the count is in the title, not in a box of its own.
+            .navigationTitle(model?.list.headline ?? HVACCandidateText.title)
             .navigationBarBackButtonHidden()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -119,11 +120,8 @@ struct HVACCandidateReviewView: View {
                             .accessibilityIdentifier("hvacReview.loadError")
                     }
                 } else {
-                    Section {
-                        Text(model.list.headline)
-                            .font(.headline)
-                            .accessibilityIdentifier("hvacReview.headline")
-                        if let detectionError = model.detectionError {
+                    if let detectionError = model.detectionError {
+                        Section {
                             Text(detectionError).foregroundStyle(.secondary)
                         }
                     }
@@ -140,9 +138,12 @@ struct HVACCandidateReviewView: View {
                         dismissedSection(model)
                     }
                 }
-                Section {
-                    Button(HVACCandidateText.addMissedFeature, systemImage: "plus") { addManually() }
-                        .accessibilityIdentifier("hvacReview.addMissedFeatureButton")
+                // The empty state has its own Add a Vent: one button, not two of the same words.
+                if model.state == .failed || !model.list.isEmpty {
+                    Section {
+                        Button(HVACCandidateText.addMissedFeature, systemImage: "plus") { addManually() }
+                            .accessibilityIdentifier("hvacReview.addMissedFeatureButton")
+                    }
                 }
             }
         } else {
@@ -165,7 +166,8 @@ struct HVACCandidateReviewView: View {
     }
 
     /// Task 66: what was tapped during the scan, at the top. Each row has its picture, where and
-    /// how big, and one step: the type question. The answer saves the vent.
+    /// how big, and one step: the type question. The answer saves the vent. Design A: an answer
+    /// given in the chooser during the scan is already set.
     private func markedSection(_ rows: [HVACCandidateRow], _ model: HVACCandidateReviewModel) -> some View {
         Section {
             ForEach(rows) { row in
@@ -183,13 +185,25 @@ struct HVACCandidateReviewView: View {
                             .font(.headline)
                             .accessibilityIdentifier("hvacReview.markedPlace.\(row.number)")
                     }
+                    // Design A: the answer given during the scan is set, one tap on another tile
+                    // changes it; without one the suggested tile is preselected. A tap on a tile
+                    // saves the vent with that answer, and Vent saves it with the one shown.
+                    let shown = model.markedRowState(for: row).shownChoice
                     VentAirQuestion(
-                        choice: .constant(VentAirChoice()), likely: model.likelyAnswer(for: row),
-                        identifierPrefix: "hvacReview.marked.\(row.number)", showsMore: false
+                        choice: .constant(shown), likely: nil,
+                        identifierPrefix: "hvacReview.marked.\(row.number)", showsMore: false, preselects: false
                     ) { answer in
                         Task { await model.saveMarked(row, answer: answer) }
                     }
                     .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
+                    if let answer = shown.answer {
+                        Button(HVACCandidateText.ventButton) {
+                            Task { await model.saveMarked(row, answer: answer) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
+                        .accessibilityIdentifier("hvacReview.marked.\(row.number).save")
+                    }
                 }
                 .padding(.vertical, 4)
             }
@@ -218,9 +232,10 @@ struct HVACCandidateReviewView: View {
                         rowView(row, model)
                     }
                 } label: {
-                    Text("\(HVACCandidateText.lessLikelySection) (\(list.lessLikely.count))")
+                    // On the label: on the group it would name every row inside it too.
+                    Text(HVACCandidateText.othersTitle(count: list.lessLikely.count))
+                        .accessibilityIdentifier("hvacReview.lessLikely")
                 }
-                .accessibilityIdentifier("hvacReview.lessLikely")
             }
         }
     }
@@ -234,9 +249,6 @@ struct HVACCandidateReviewView: View {
                         Text(row.placeAndSizeText)
                             .font(.headline)
                             .accessibilityIdentifier("hvacReview.dismissedPlace.\(row.number)")
-                        Text(row.secondLineText)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
                         Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
                             Task { await model.bringBackDismissed(row) }
                         }
@@ -284,7 +296,8 @@ struct HVACCandidateReviewView: View {
     }
 }
 
-/// One candidate: its picture and number, where, how big, how likely, and the decisions (spec §34, Task 18).
+/// One vent found: its picture and number, where, how big, and the decisions (spec §34, Task 18).
+/// Design A (review D, rank 1): no word of confidence; the buttons say Vent and Not a Vent.
 private struct HVACCandidateRowView: View {
     static let thumbnailWidth: CGFloat = 120
 
@@ -317,15 +330,16 @@ private struct HVACCandidateRowView: View {
                     .accessibilityIdentifier("hvacReview.number.\(row.number)")
             }
             VStack(alignment: .leading, spacing: 6) {
-                // Task 56: two lines and nothing more. Where and how big, and one word of
-                // confidence (or "Rejected before"). Why is one tap away, in Show in Room.
+                // Where and how big; "Rejected before" under it for such a row.
                 Text(row.placeAndSizeText)
                     .font(.headline)
                     .accessibilityIdentifier("hvacReview.place.\(row.number)")
-                Text(row.secondLineText)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier(row.rejectedBefore != nil ? "hvacReview.note.\(row.number)" : "hvacReview.confidence.\(row.number)")
+                if let note = row.secondLineText {
+                    Text(note)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("hvacReview.note.\(row.number)")
+                }
                 if row.rejectedBefore != nil {
                     HStack {
                         Button(HVACAnswerText.bringBack, systemImage: "arrow.uturn.backward") {
@@ -341,11 +355,11 @@ private struct HVACCandidateRowView: View {
                     .padding(.top, 4)
                 } else {
                 HStack {
-                    Button("Confirm", action: onConfirm)
+                    Button(HVACCandidateText.ventButton, action: onConfirm)
                         .buttonStyle(.borderedProminent)
                         .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
                         .accessibilityIdentifier("hvacReview.confirm.\(row.id.uuidString)")
-                    Button("Reject", role: .destructive) {
+                    Button(HVACCandidateText.notAVentButton, role: .destructive) {
                         Task { await model.reject(row) }
                     }
                     .buttonStyle(.bordered)

@@ -209,7 +209,7 @@ Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfa
 | `blowsBothWays` | `true` when the air also leaves opposite to `direction` ("To two sides"). Left out otherwise. |
 | `referencePhotoPath` | The picture of the vent that the app kept when the vent was confirmed. The path is relative to the room folder, for example `photos/001.heic`, and the picture is also in the list `photos`. `null` when no picture was kept. |
 | `typeSuggestion` | What the software suggested when the vent was confirmed, or `null`. |
-| `airAnswer` | The answer to "Does air come out of it, or go in?" (task 66): `airComesOut` (saved as a supply), `airGoesIn` (a return, or an exhaust for a fan), `cannotTell` or `systemOff` (both saved as type `unknown`). Left out when the type was not asked this way. |
+| `airAnswer` | The answer to "Does air come out of it, or go in?" (task 66): `airComesOut` (saved as a supply), `airGoesIn` (a return, or an exhaust for a fan), `cannotTell` (the answer "Not sure") or `systemOff` (no longer asked since design batch A, found in older files only), both saved as type `unknown`. Left out when the type was not asked this way. |
 
 `typeSuggestion` has `suggestedType`, `likelihood` (`"likelyVent"`, `"unsure"`, `"unlikelyVent"`), `confidence` (`"low"`, `"medium"`, `"high"`), `source` (`"rules"` or `"appleIntelligence"`, the model on the iPad), `acceptedByUser`, and `suggestedAt`. It is not a measurement. The saved `type` is always what the person chose. Every vent that was found automatically was confirmed by a person before it was saved.
 

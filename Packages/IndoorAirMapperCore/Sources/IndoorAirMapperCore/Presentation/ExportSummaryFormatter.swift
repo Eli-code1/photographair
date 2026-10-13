@@ -2,12 +2,12 @@ import Foundation
 
 /// Text shown on the Export screen before and after an export runs (spec §77, §81).
 public enum ExportSummaryFormatter {
-    /// "1 room, 2 samplers, 3 HVAC features, 4 photos". Each count is pluralized on its own.
+    /// "1 room, 2 samplers, 3 vents, 4 photos". Each count is pluralized on its own.
     public static func counts(roomCount: Int, samplerCount: Int, hvacCount: Int, photoCount: Int) -> String {
         [
             ProjectCardFormatter.counted(roomCount, "room", "rooms"),
             ProjectCardFormatter.counted(samplerCount, "sampler", "samplers"),
-            ProjectCardFormatter.counted(hvacCount, "HVAC feature", "HVAC features"),
+            ProjectCardFormatter.counted(hvacCount, "vent", "vents"),
             ProjectCardFormatter.counted(photoCount, "photo", "photos")
         ].joined(separator: ", ")
     }

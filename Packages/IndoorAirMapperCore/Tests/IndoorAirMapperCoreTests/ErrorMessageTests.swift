@@ -64,8 +64,8 @@ final class ErrorMessageTests: XCTestCase {
 
     func testUnsupportedDeviceUsesSpecText() throws {
         let message = try XCTUnwrap(ScanError.unsupportedDevice.errorDescription)
-        XCTAssertTrue(message.contains("requires a LiDAR-equipped"))
-        XCTAssertTrue(message.contains("Indoor Air Mapper requires a LiDAR-equipped iPad for spatial room scanning."))
+        // Design A (review D, E3): one short line, the same as the first screen's headline.
+        XCTAssertEqual(message, "This iPad cannot scan rooms.")
     }
 
     func testEveryErrorHasANonEmptyDescription() {

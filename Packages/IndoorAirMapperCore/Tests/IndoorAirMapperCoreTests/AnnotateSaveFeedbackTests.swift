@@ -9,7 +9,7 @@ final class AnnotateSaveFeedbackTests: XCTestCase {
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .hvac(.supply)), "Saved: supply vent")
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .hvac(.returnAir)), "Saved: return vent")
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .hvac(.exhaust)), "Saved: exhaust vent")
-        XCTAssertEqual(AnnotateSaveFeedback.text(for: .hvac(.unknown)), "Saved: HVAC feature")
+        XCTAssertEqual(AnnotateSaveFeedback.text(for: .hvac(.unknown)), "Saved: vent")
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .measurement(meters: 0.6124)), "Saved: measurement 0.612 m")
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .referencePoint(label: "Door frame")), "Saved: reference point Door frame")
         XCTAssertEqual(AnnotateSaveFeedback.text(for: .photo), "Saved: photo")

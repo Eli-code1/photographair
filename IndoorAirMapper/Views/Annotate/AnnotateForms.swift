@@ -131,7 +131,7 @@ struct HVACPlacementForm: View {
                     PlacementQualitySection(trackingQuality: pending.trackingQuality)
                 }
             }
-            .navigationTitle("Place HVAC Feature")
+            .navigationTitle(AppWords.ventFormTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

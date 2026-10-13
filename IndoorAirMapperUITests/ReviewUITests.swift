@@ -146,7 +146,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.view.top", in: app).exists)
         XCTAssertTrue(element("review.view.3d", in: app).exists)
         XCTAssertTrue(element("review.showMenu", in: app).exists)
-        for name in ["Room", "Samplers", "HVAC", "Airflow"] {
+        for name in ["Room", "Samplers", "Vents", "Airflow"] {
             XCTAssertTrue(segment(name, in: app).exists, name)
         }
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Classroom 101", "Classroom 101")).firstMatch.waitForExistence(timeout: 5))
@@ -174,7 +174,7 @@ final class ReviewUITests: XCTestCase {
         acceptDisclaimer(in: app)
         XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
         assertNoAirflowQuantities(in: app)
-        for name in ["Room", "Samplers", "HVAC"] {
+        for name in ["Room", "Samplers", "Vents"] {
             segment(name, in: app).tap()
             assertNoAirflowQuantities(in: app)
         }
@@ -338,7 +338,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
         let before = camera(in: app)
 
-        segment("HVAC", in: app).tap()
+        segment("Vents", in: app).tap()
         XCTAssertFalse(element("review.inspector", in: app).waitForExistence(timeout: 2), "No sampler is selected any more")
         XCTAssertTrue(element("review.hvacRow", in: app).waitForExistence(timeout: 5), "The HVAC tab's overview is shown")
         XCTAssertEqual(camera(in: app), before, "The camera stays where it was")
@@ -355,7 +355,7 @@ final class ReviewUITests: XCTestCase {
         element("review.inspector.move", in: app).tap()
         XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
         element("review.scene", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
-        segment("HVAC", in: app).tap()
+        segment("Vents", in: app).tap()
         XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2), "The ghost and banner are gone")
         segment("Samplers", in: app).tap()
         let row = element("review.samplerRow.AE-104", in: app)
@@ -455,7 +455,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
         // Position is near the top of the list and Placement further down, so check them in that order.
         revealInInspector("X -3.00 m, Y 1.12 m, Z 0.10 m", in: app)
-        revealInInspector("Typed by hand", in: app)
+        revealInInspector("Placed in 3D", in: app)
         settle()
         XCTAssertGreaterThan(abs(marker.frame.midX - before.midX) + abs(marker.frame.midY - before.midY), 30, "The marker moved on screen.")
     }

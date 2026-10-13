@@ -25,8 +25,8 @@ public enum VentTypeHelp {
     /// The room form's question about the heating and air conditioning, quoted so the reader can find it.
     public static let roomRunningQuestion = "Is the heating or air conditioning running right now?"
     public static let returnOrExhaust = "Telling a return from an exhaust is often not possible by looking or with the tissue: both pull air in. The building's facilities staff or the mechanical drawings can tell you which it is."
-    public static let systemOff = "If the heating or air conditioning is off, none of these checks work, because no air moves. Check the room's answer to \"\(roomRunningQuestion)\""
-    public static let notSure = "Not sure is a valid answer. Choose Unknown HVAC; the type can be changed later."
+    public static let systemOff = "If the heating or air conditioning is off, none of these checks work, because no air moves. Check the room's answer to \"\(roomRunningQuestion)\", and choose Not sure."
+    public static let notSure = "Not sure is a valid answer. Choose Not sure; the type can be changed later."
 
     /// A switch, so adding an `HVACType` case fails to compile until it has help.
     public static func entry(for type: HVACType) -> Entry {

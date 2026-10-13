@@ -15,6 +15,8 @@
 //   scanOverlay likely      task 58: the likely candidates outlined dashed (count, most at once, sizes)
 //   scanOverlay outlinedBySource  task 60: of those outlined, seen by the detector or by rectangles only
 //   scanOverlay dismissed   task 58: the taps on an X. Always 0: the test taps nothing
+//   scanOverlay chooser     design A: the taps that marked an outline and opened the small type
+//                           chooser, and the tiles tapped in it. Simulated 0: the person's taps only
 // and at the end one line `scanOverlay compare`: the same walls within one, the same verdict, and
 // the frame rate within 10 percent, each true or false, and pass.
 //
@@ -109,6 +111,8 @@ extension DeviceSelfTest {
                     for candidate in sure { samples.outlined[candidate.id] = candidate }
                     for candidate in likely { samples.likely[candidate.id] = candidate }
                     samples.dismissTaps = running?.dismissCount ?? samples.dismissTaps
+                    samples.chooserTaps = running?.chooserCount ?? samples.chooserTaps
+                    samples.chooserAnswers = running?.answerCount ?? samples.chooserAnswers
                 }
             }
         }
@@ -142,6 +146,8 @@ extension DeviceSelfTest {
         // Task 58: a candidate can be likely first and sure later; it is counted in both then.
         emit("scanOverlay overlay=\(label) likely count=\(samples.likely.count) mostAtOnce=\(samples.mostLikelyAtOnce) sizes=\(sizes(samples.likely))")
         emit("scanOverlay overlay=\(label) dismissed taps=\(samples.dismissTaps) simulated=0")
+        // Design A: the small type chooser after a tap that marks an outline.
+        emit("scanOverlay overlay=\(label) chooser taps=\(samples.chooserTaps) answers=\(samples.chooserAnswers) simulated=0")
         // Task 60: of every candidate outlined in this run, sure or likely, how many the trained
         // detector saw and how many only the rectangle search saw.
         let everyOutlined = outlined.merging(samples.likely) { newer, _ in newer }
@@ -158,6 +164,9 @@ final class OverlayScanSamples {
     var mostAtOnce = 0
     /// Task 58.
     var likely: [UUID: HVACCandidate] = [:]
+    /// Design A: the chooser opened by a tap that marked, and the tiles tapped in it.
+    var chooserTaps = 0
+    var chooserAnswers = 0
     var mostLikelyAtOnce = 0
     var dismissTaps = 0
     var searches = false
