@@ -1,91 +1,60 @@
 import SwiftUI
 import IndoorAirMapperCore
 
+/// Design batch E (review D, rank 12): four short sections, Vent types, Research pictures, Demo
+/// and About, and the Diagnostics row at the bottom. The feature switches, System Status and the
+/// learned answers are in Diagnostics.
 struct SettingsView: View {
-    /// Spec §153, with the spec's line break joined into one sentence.
-    static let privacyText = "Room scans remain on this iPad unless you choose to export or share them."
-
     @Environment(AppEnvironment.self) private var environment
     @State private var isLoadingDemo = false
     @State private var alert: (title: String, message: String)?
+    @State private var pictureCounts: [PictureCountRow] = []
+    @State private var sharingPictures = false
 
     var body: some View {
         @Bindable var environment = environment
         Form {
-            Section("Privacy") {
-                Label(Self.privacyText, systemImage: "lock.shield")
-                    .accessibilityIdentifier("settings.privacyText")
-            }
-
-            Section("Status") {
-                NavigationLink {
-                    SystemStatusView()
-                } label: {
-                    Label("System Status", systemImage: "checklist")
-                }
-                .accessibilityIdentifier("settings.systemStatusLink")
-            }
-
-            Section {
-                Toggle("Developer diagnostics", isOn: $environment.developerDiagnostics)
-                    .accessibilityIdentifier("settings.developerDiagnosticsToggle")
-                if isDiagnosticsReachable {
-                    NavigationLink {
-                        DiagnosticsView()
-                    } label: {
-                        Label("Diagnostics", systemImage: "wrench.and.screwdriver")
-                    }
-                    .accessibilityIdentifier("settings.diagnosticsLink")
-                }
-            } header: {
-                Text("Diagnostics")
-            } footer: {
-                Text("Turn this on to reach the diagnostics panel while testing in the field. It shows live AR, save, and export status, never photos or note text.")
-            }
-
-            Section {
-                Toggle(AppWords.findVentsSwitch, isOn: $environment.featureFlags.automaticHVACDetection)
-                Toggle("Estimated Air Movement", isOn: $environment.featureFlags.qualitativeAirflow)
-                Toggle("Air movement streamlines", isOn: $environment.featureFlags.airflowStreamlines)
-                    .disabled(!environment.featureFlags.qualitativeAirflow)
-                Toggle(AppWords.saveVentPicturesSwitch, isOn: $environment.featureFlags.hvacTrainingDataCapture)
-            } header: {
-                Text(AppWords.partsSection)
-            } footer: {
-                Text(AppWords.partsFooter)
-            }
-
             Section {
                 Toggle(VentSuggestionText.settingsToggle, isOn: $environment.featureFlags.ventTypeSuggestion)
                     .accessibilityIdentifier("settings.ventTypeSuggestionToggle")
-                // Task 33.
-                NavigationLink {
-                    HVACAnswersView()
-                } label: {
-                    Label(HVACAnswerText.settingsTitle, systemImage: "person.fill.checkmark")
-                }
-                .accessibilityIdentifier("settings.hvacAnswersLink")
             } header: {
-                Text("Vent types")
+                Text(SettingsText.title(of: .ventTypes))
             } footer: {
                 Text(VentSuggestionText.settingsFooter)
                     .accessibilityIdentifier("settings.ventTypeSuggestionFooter")
             }
 
+            // L12: everything about the pictures the testers send, in one place.
+            Section(SettingsText.title(of: .researchPictures)) {
+                Toggle(SettingsText.saveScanPicturesSwitch, isOn: $environment.featureFlags.datasetFrameCapture)
+                    .accessibilityIdentifier("settings.datasetFrameCapture")
+                Toggle(SettingsText.saveVentPicturesSwitch, isOn: $environment.featureFlags.hvacTrainingDataCapture)
+                    .accessibilityIdentifier("settings.hvacTrainingDataCapture")
+                ForEach(pictureCounts) { row in
+                    LabeledContent(row.name, value: row.counts)
+                        .accessibilityIdentifier("settings.pictures.\(row.name)")
+                }
+                Button(PicturesForResearch.rowTitle, systemImage: "square.and.arrow.up") { sharingPictures = true }
+                    .accessibilityIdentifier("settings.sharePictures")
+            }
+
+            // Batch D's switch (review D, L5): it leaves Settings with batch D's airflow change.
             Section {
-                Button("Load Demo Project", systemImage: "tray.and.arrow.down") {
+                Toggle("Air movement streamlines", isOn: $environment.featureFlags.airflowStreamlines)
+                    .disabled(!environment.featureFlags.qualitativeAirflow)
+            }
+
+            Section(SettingsText.title(of: .demo)) {
+                Button(SettingsText.loadDemoButton, systemImage: "tray.and.arrow.down") {
                     Task { await loadDemo() }
                 }
                 .disabled(isLoadingDemo)
                 .accessibilityIdentifier("settings.loadDemoButton")
-            } header: {
-                Text("Demo")
-            } footer: {
-                Text("Adds a sample classroom project so you can try the app without scanning.")
             }
 
-            Section("About") {
-                LabeledContent("Version", value: Self.appVersion)
+            Section {
+                LabeledContent(SettingsText.versionLabel, value: Self.versionLine)
+                    .accessibilityIdentifier("settings.version")
                 // Task 52: the duties of Apple's model license.
                 NavigationLink {
                     AcknowledgementsView()
@@ -93,11 +62,21 @@ struct SettingsView: View {
                     Label(AcknowledgementsText.title, systemImage: "doc.text")
                 }
                 .accessibilityIdentifier("settings.acknowledgementsLink")
-                // Task 69: what changed in each build.
-                NavigationLink(value: AppRoute.releaseNotes) {
-                    Label(ReleaseNotesText.title, systemImage: "list.bullet.rectangle")
+            } header: {
+                Text(SettingsText.title(of: .about))
+            } footer: {
+                Text(SettingsText.privacyFooter)
+                    .accessibilityIdentifier("settings.privacyText")
+            }
+
+            // L3: always at the bottom, in every build; no switch hides it.
+            Section {
+                NavigationLink {
+                    DiagnosticsView()
+                } label: {
+                    Label(SettingsText.diagnosticsRow, systemImage: "wrench.and.screwdriver")
                 }
-                .accessibilityIdentifier("settings.releaseNotesLink")
+                .accessibilityIdentifier("settings.diagnosticsLink")
             }
         }
         .navigationTitle("Settings")
@@ -106,23 +85,23 @@ struct SettingsView: View {
         } message: {
             Text(alert?.message ?? "")
         }
+        .sheet(isPresented: $sharingPictures, onDismiss: { Task { await loadPictureCounts() } }) { SharePicturesView() }
+        .task { await loadPictureCounts() }
     }
 
-    /// DEBUG builds always reach Diagnostics; a Release build reaches it only once the researcher
-    /// has switched "Developer diagnostics" on, for field debugging without a developer build (spec §91).
-    private var isDiagnosticsReachable: Bool {
-        #if DEBUG
-        true
-        #else
-        environment.developerDiagnostics
-        #endif
-    }
-
-    private static var appVersion: String {
+    private static var versionLine: String {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown"
         let build = info?["CFBundleVersion"] as? String ?? "Unknown"
-        return "\(version) (\(build))"
+        return SettingsText.versionLine(version: version, build: build)
+    }
+
+    /// The counts read the room folders, so they are read once here and not at every redraw.
+    private func loadPictureCounts() async {
+        let projects = await PicturesForResearch.projects(in: environment.projectStore)
+        pictureCounts = await Task.detached {
+            projects.map { PictureCountRow(id: $0.id, name: $0.name, counts: PicturesForResearch.countsLine(pictures: $0.pictureCount, answered: $0.answeredPictureCount)) }
+        }.value
     }
 
     private func loadDemo() async {
@@ -131,8 +110,16 @@ struct SettingsView: View {
         do {
             try await DemoSeeder.seed(into: environment.projectStore)
             alert = ("Demo Project Added", "Demo Classroom is now in your project list.")
+            await loadPictureCounts()
         } catch {
             alert = ("Demo Project Not Added", error.localizedDescription)
         }
     }
+}
+
+/// One project's line in Research pictures.
+private struct PictureCountRow: Identifiable, Sendable {
+    let id: UUID
+    let name: String
+    let counts: String
 }

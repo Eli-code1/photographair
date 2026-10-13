@@ -1,12 +1,12 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// The development diagnostics panel of spec §91, reachable from Settings in DEBUG builds or once
-/// "Developer diagnostics" is switched on there. Every field just displays `AppEnvironment.diagnostics`;
-/// no domain logic lives in this view.
+/// The development diagnostics panel of spec §91, the last row of Settings in every build (design
+/// batch E, review D, L3). Every field just displays `AppEnvironment.diagnostics`; no domain logic
+/// lives in this view. Since design batch E it also holds System Status, the learned answers and the
+/// feature switches (L2, L4, L7).
 struct DiagnosticsView: View {
     @Environment(AppEnvironment.self) private var environment
-    @State private var sharingPictures = false
     @AppStorage(TypedPositionRepair.storageKey) private var typesPositions = TypedPositionRepair.isOnByDefault
 
     var body: some View {
@@ -29,10 +29,21 @@ struct DiagnosticsView: View {
                 LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")
                 LabeledContent("Room ID", value: diagnostics.currentRoomID?.uuidString ?? "None")
             }
-            // Task 71: the saved pictures go to the owner without a cable.
-            Section {
-                Button(PicturesForResearch.rowTitle) { sharingPictures = true }
-                    .accessibilityIdentifier("diagnostics.sharePictures")
+            // Design batch E: moved here from Settings (review D, L2 and L7).
+            Section("Status") {
+                NavigationLink {
+                    SystemStatusView()
+                } label: {
+                    Label("System Status", systemImage: "checklist")
+                }
+                .accessibilityIdentifier("settings.systemStatusLink")
+                // Task 33.
+                NavigationLink {
+                    HVACAnswersView()
+                } label: {
+                    Label(HVACAnswerText.settingsTitle, systemImage: "person.fill.checkmark")
+                }
+                .accessibilityIdentifier("settings.hvacAnswersLink")
             }
             Section("Save and export") {
                 LabeledContent("Last save status", value: diagnostics.lastSaveStatus)
@@ -72,17 +83,18 @@ struct DiagnosticsView: View {
             #endif
             // Task 37 (ruling 2): off by default, the scan screen stays as RoomPlan draws it. Last,
             // so the rows above keep their places.
-            Section("Trying out") {
+            Section(SettingsText.tryingOutSection) {
+                // Design batch E: the feature switches that left Settings (review D, L4).
+                Toggle(AppWords.findVentsSwitch, isOn: $environment.featureFlags.automaticHVACDetection)
+                    .accessibilityIdentifier("diagnostics.automaticHVACDetection")
+                Toggle("Estimated Air Movement", isOn: $environment.featureFlags.qualitativeAirflow)
+                    .accessibilityIdentifier("diagnostics.qualitativeAirflow")
                 Toggle(VentOutlineTexts.scanOverlayToggle, isOn: $environment.featureFlags.scanVentHighlights)
                     .accessibilityIdentifier("diagnostics.scanVentHighlights")
                 // Task 59: a second source of candidates, judged as every candidate is. Task 60: on by
                 // default (the owner's decision); this switch turns it off.
                 Toggle(HVACDetectorSettings.switchTitle, isOn: $environment.featureFlags.ventDetector)
                     .accessibilityIdentifier("diagnostics.ventDetector")
-                // Task 59: off by default. Keeps camera pictures of the scans in the room folder,
-                // never exported.
-                Toggle(DatasetFrames.switchTitle, isOn: $environment.featureFlags.datasetFrameCapture)
-                    .accessibilityIdentifier("diagnostics.datasetFrameCapture")
             }
             // Design batch C (review D, J15): the typed X, Y, Z left the edit sheets; for repairs only.
             Section {
@@ -96,6 +108,5 @@ struct DiagnosticsView: View {
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")
-        .sheet(isPresented: $sharingPictures) { SharePicturesView() }
     }
 }

@@ -83,8 +83,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 62: the pictures of answered candidates kept for the owner's dataset.
     case roomAnsweredPictures
 
-    // Task 69: the release notes page, and the one line about a new build on the first screen.
-    case settingsReleaseNotes, releaseNotesWhatsNew
+    // Task 69, 70: the What's new card on the first screen. Design E cut the Release Notes page.
+    case releaseNotesWhatsNew
     // Task 68: a room whose air could mostly not be estimated.
     case reviewAirNotEstimated
     // Task 66: the type as one picture question, and the group of what was tapped during the scan.
@@ -151,7 +151,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomAnsweredPictures:
             return .information
         // Task 69.
-        case .settingsReleaseNotes, .releaseNotesWhatsNew:
+        case .releaseNotesWhatsNew:
             return .information
         // Task 68.
         case .reviewAirNotEstimated:
@@ -193,7 +193,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
              .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
             return .export
-        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements, .settingsReleaseNotes:
+        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .settings
         case .deviceCannotScan, .releaseNotesWhatsNew:
             return .firstScreen
@@ -360,8 +360,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomAnsweredPictures: return [HVACAnsweredPictures.keptLine(count: 12)]
 
         // Task 69.
-        case .settingsReleaseNotes: return [ReleaseNotesText.title]
-        case .releaseNotesWhatsNew: return [ReleaseNotesText.whatsNewTitle, ReleaseNotesText.seeAll, ReleaseNotesText.continueButton]
+        case .releaseNotesWhatsNew: return [ReleaseNotesText.whatsNewTitle, ReleaseNotesText.continueButton]
         case .reviewAirNotEstimated: return [ReviewAirflowText.roomNotEstimatedLine]
         // Task 66.
         case .ventAirQuestion:
@@ -397,7 +396,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
                     AppWords.centerOnVent, AppWords.roomModelLabel, AppWords.ventsDrawn, AppWords.chooseInRoomHint, AppWords.pictureLabel(2)]
                 + HVACCandidateText.typeChoices.map(\.title)
         case .settingsWords:
-            return [AppWords.findVentsSwitch, AppWords.saveVentPicturesSwitch, AppWords.partsSection, AppWords.partsFooter]
+            // Design E: the Settings screen, and the switch that moved to Diagnostics.
+            return SettingsText.allTexts + [AppWords.findVentsSwitch]
         // Design B.
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.lookingForVents, ScanCompletionText.notesTitle(count: 2),

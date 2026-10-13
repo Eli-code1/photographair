@@ -75,10 +75,9 @@ public struct ReleaseNotes: Sendable {
     }
 }
 
+/// The What's new card. Design E (review D, B4, L10): the Release Notes page and its link are cut.
 public enum ReleaseNotesText {
-    public static let title = "Release Notes"
     public static let whatsNewTitle = "What's new in PhotographAir"
-    public static let seeAll = "See all release notes"
     public static let continueButton = "Continue"
 }
 

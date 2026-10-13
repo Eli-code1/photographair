@@ -25,6 +25,8 @@ final class HVACSeenCandidateUITests: XCTestCase {
         let settings = element("projects.settingsButton", in: app)
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
+        // Design batch E: the learned answers are in Settings, Diagnostics.
+        element("settings.diagnosticsLink", in: app).tap()
         let link = element("settings.hvacAnswersLink", in: app)
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         link.tap()
@@ -33,6 +35,7 @@ final class HVACSeenCandidateUITests: XCTestCase {
         sleep(1)
         let count = Int(row.value as? String ?? "") ?? -1
         if let screenshot { attachScreenshot(screenshot, of: app) }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let done = app.navigationBars.buttons["Done"]
         if done.waitForExistence(timeout: 2) { done.tap() } else { app.navigationBars.buttons.element(boundBy: 0).tap() }

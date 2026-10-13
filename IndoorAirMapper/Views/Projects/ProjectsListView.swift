@@ -10,8 +10,6 @@ struct ProjectsListView: View {
     @State private var pendingDeletion: ProjectSummary?
     @State private var errorMessage: String?
     @State private var whatsNew: WhatsNewContent?
-    @State private var opensReleaseNotes = false
-    @Environment(AppRouter.self) private var router
 
     var body: some View {
         List {
@@ -55,12 +53,8 @@ struct ProjectsListView: View {
                 ContentUnavailableView {
                     Label("No Projects Yet", systemImage: "square.stack.3d.up")
                 } description: {
-                    VStack(spacing: 8) {
-                        Text("Create a project for each site you document, then scan its rooms.")
-                        Text(SettingsView.privacyText)
-                            .font(.footnote)
-                            .accessibilityIdentifier("projects.emptyState.privacyText")
-                    }
+                    // Design E (review D, A9, L1): the privacy sentence is in Settings, About.
+                    Text("Create a project for each site you document, then scan its rooms.")
                 } actions: {
                     Button("New Project", systemImage: "plus") { isShowingNewProject = true }
                         .buttonStyle(.borderedProminent)
@@ -90,18 +84,8 @@ struct ProjectsListView: View {
             }
         }
         // Task 70: the "What's new" card on the first launch of a new build. Closing it records the build as seen.
-        .sheet(item: $whatsNew, onDismiss: {
-            if opensReleaseNotes {
-                opensReleaseNotes = false
-                router.path.append(.settings)
-                router.path.append(.releaseNotes)
-            }
-        }) { content in
-            WhatsNewView(
-                highlights: content.highlights,
-                onSeeAll: { opensReleaseNotes = true; closeWhatsNew(content) },
-                onContinue: { closeWhatsNew(content) }
-            )
+        .sheet(item: $whatsNew) { content in
+            WhatsNewView(highlights: content.highlights, onContinue: { closeWhatsNew(content) })
         }
         .sheet(isPresented: $isShowingNewProject, onDismiss: { Task { await load() } }) {
             NewProjectView()
@@ -144,7 +128,7 @@ struct ProjectsListView: View {
         guard let build = Self.currentBuild() else { return }
         let lastSeen = ReleaseNotesRule.lastSeenBuild(in: defaults)
         if ReleaseNotesRule.showsNewInBuild(lastSeen: lastSeen, current: build),
-           let highlights = ReleaseNotesView.load()?.highlights(forBuild: build), !highlights.isEmpty {
+           let highlights = ReleaseNotesFile.load()?.highlights(forBuild: build), !highlights.isEmpty {
             whatsNew = WhatsNewContent(build: build, highlights: highlights)
             return
         }

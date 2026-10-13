@@ -79,11 +79,7 @@ final class ReleaseNotesTests: XCTestCase {
     func testTheDialogTextsAreFixedAndPlain() {
         XCTAssertEqual(AppMessage.releaseNotesWhatsNew.kind, .information)
         XCTAssertEqual(AppMessage.releaseNotesWhatsNew.place, .firstScreen)
-        XCTAssertEqual(AppMessage.settingsReleaseNotes.kind, .information)
-        XCTAssertEqual(AppMessage.settingsReleaseNotes.place, .settings)
-        XCTAssertEqual(ReleaseNotesText.title, "Release Notes")
         XCTAssertEqual(ReleaseNotesText.whatsNewTitle, "What's new in PhotographAir")
-        XCTAssertEqual(ReleaseNotesText.seeAll, "See all release notes")
         XCTAssertEqual(ReleaseNotesText.continueButton, "Continue")
     }
 

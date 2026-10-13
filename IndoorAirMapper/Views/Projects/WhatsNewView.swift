@@ -2,10 +2,10 @@ import IndoorAirMapperCore
 import SwiftUI
 
 /// Task 70: the card shown once on the projects screen on the first launch of a new build. The
-/// highlights of the build, one under the other, each with its picture, title and text.
+/// highlights of the build, one under the other, each with its picture, title and text. Design
+/// batch E (review D, B4): the Release Notes page and its link are gone.
 struct WhatsNewView: View {
     let highlights: [ReleaseNoteHighlight]
-    let onSeeAll: () -> Void
     let onContinue: () -> Void
 
     var body: some View {
@@ -44,8 +44,6 @@ struct WhatsNewView: View {
                 .frame(maxWidth: .infinity)
             }
             VStack(spacing: 12) {
-                Button(ReleaseNotesText.seeAll, action: onSeeAll)
-                    .accessibilityIdentifier("whatsNew.seeAll")
                 Button(action: onContinue) {
                     Text(ReleaseNotesText.continueButton)
                         .font(.headline)
@@ -61,5 +59,15 @@ struct WhatsNewView: View {
             .background(.bar)
         }
         .interactiveDismissDisabled()
+    }
+}
+
+/// Task 69: the release notes, read from Resources/ReleaseNotes.json (the controller adds an
+/// entry per build). Only the What's new card reads them since design batch E.
+enum ReleaseNotesFile {
+    static func load() -> ReleaseNotes? {
+        Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json")
+            .flatMap { try? Data(contentsOf: $0) }
+            .flatMap { try? ReleaseNotes(data: $0) }
     }
 }
