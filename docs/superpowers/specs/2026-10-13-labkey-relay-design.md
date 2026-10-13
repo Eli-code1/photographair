@@ -1,0 +1,169 @@
+# PhotographAir to LabKey: the relay design
+
+Written 2026-10-13 for the owner to correct before anything is built. Plain language; where it says "decide", the owner decides.
+
+## What this is for
+
+Everything the app collects on an iPad should end up, without hand work, in the lab's LabKey folder
+`dho/projects/evirus/photographair` on `dholk.primate.wisc.edu`: the pictures taken during scans, the answered vent
+pictures, the room photos, the project export (rooms, samplers, vents, airflow, 3D models), and the facts about them as
+rows that can be searched and graphed. "Easily" means: the person taps nothing special. The iPad sends on its own
+whenever it can reach the relay, and the person can see in Settings that it did.
+
+## What is in the folder today
+
+| Thing | State |
+|---|---|
+| Folder | exists, empty of app data (two unrelated lists: active_grants, all_purchases) |
+| Modules available on the server | Lists, File Content (file repository with WebDAV), Pipeline, Experiment, ETL, Search, Wiki |
+| The owner's rights | read, insert, update rows; upload files. Not folder admin: cannot create lists or deploy a module |
+| Server | LabKey Professional with Premium features; CAS and LDAP sign-in; API keys available to users |
+
+So one ask goes to the lab's LabKey admin before the server side can be made (section "Asks").
+
+## Three ways to do it, and the pick
+
+| Way | How | Good | Bad |
+|---|---|---|---|
+| A. iPad straight to LabKey | The app uploads with a LabKey API key over WebDAV and the rows API | nothing new to run | the iPad holds a key to the lab server; every iPad needs its own; nothing checks or sorts the files on arrival; uploads of hundreds of pictures from a field iPad with no retry logic beyond the app's own |
+| B. A relay in between (the pick) | The app sends to a small service the lab runs. The relay checks every file, stores it, and pushes it into LabKey with one service key. The iPad never sees the LabKey key | one place to retry, check, rename, and dedupe; iPads pair with a code and can be revoked; old data on the Mac can be imported through the same door; LabKey can be swapped or added to later without an app change | one small service to run and keep running |
+| C. LabKey pipeline only | Files dropped into the folder by WebDAV; a LabKey pipeline job sorts them into lists | all inside LabKey | still needs the iPad to hold a key (A's problem), and the pipeline job needs a server-side module the admin deploys and the owner cannot change himself |
+
+Pick B. The relay is small on purpose: one process, one SQLite file of its own state, a folder of files it has accepted, and a push loop into LabKey.
+
+## The shape
+
+```
+iPad (PhotographAir)                 relay (lab machine)                      LabKey folder photographair
+-------------------                  -------------------                      ----------------------------
+Settings > Sync                      HTTPS, device tokens                     @files/ (the file repository)
+  pairs once with a code   ----->    accepts files by content hash   ----->     devices/<device>/projects/<project>/rooms/<room>/...
+  queues every new file              verifies size and hash                    exports/<project>-<date>.zip
+  sends when it can reach            keeps a copy until LabKey holds it      lists (rows): Devices, Projects, Rooms, Samplers,
+  shows "Sent, N waiting"            pushes files by WebDAV, rows by API        Vents, Pictures, Uploads
+  deletes pictures LabKey holds      answers "LabKey holds it" per file       a dashboard web part: recent uploads, rooms per site
+```
+
+## What gets sent
+
+Everything the app keeps for a project, in this order of importance:
+
+| Kind | From the iPad | Size, typical | Goes to |
+|---|---|---|---|
+| Project export ZIP | made the same way as Export Project, once per change of a project | 5 to 150 MB | `exports/`, and its JSON is read into the lists |
+| Scan pictures | `dataset-frames/*.jpg` with the `.json` pose sidecar | 100 to 150 pictures per scan, about 60 to 100 MB | `.../rooms/<room>/dataset-frames/` and a row each in Pictures |
+| Answered vent pictures | `answered-pictures/<answer>.jpg` | a few per room, 0.5 MB each | `.../rooms/<room>/answered-pictures/` and a row each in Pictures, with the answer |
+| Room photos | `photos/` | few | `.../rooms/<room>/photos/` |
+| The scan marks and candidate files | `hvac-scan-marks.json`, `hvac-candidates.json` | small | next to the room files |
+| World map | `world-map.arworldmap` | 5 to 30 MB | with the export ZIP only (it is in there already) |
+
+The share-for-research zip of Settings stays as it is: that one is for a tester without a relay.
+
+A decision for the owner: send project notes and investigator names too? The export ZIP has them. The lab server is inside the university and the folder is the lab's, so the proposal is yes, everything. The research share zip keeps leaving them out.
+
+## The iPad side
+
+New in Settings, a section "Sync":
+
+| Row | What it does |
+|---|---|
+| Relay | "Not paired" with a Pair button; paired shows the relay name and "Unpair" |
+| Status | "Everything sent", "Sending, 42 files left", "Waiting for the relay" (not reachable), "Paused" |
+| Sync now | sends at once instead of waiting for the next chance |
+| Free space | "Delete 312 pictures LabKey already holds" with the size; the app deletes nothing on its own (decide: automatic after 30 days?) |
+| Last sent | date, files, size |
+
+Pairing: the relay's admin page shows a six-character code and a QR code; the person types the code or scans it in Settings. The relay answers with a device token the app keeps in the keychain. A device can be revoked on the relay's admin page.
+
+The queue: a package rule lists what a room owns that is not yet sent, by content hash (SHA-256), in the order above. The app sends with a background URLSession, so sending continues with the app closed and across cable moves. Nothing changes in the scan or the room screens; the detection pictures are written as they are today.
+
+Rules for the queue (tested in the package):
+
+- A file is "sent" when the relay says LabKey holds it, not when the upload finished.
+- A file whose hash the relay already knows is not uploaded again (so a reinstalled app or a second iPad with the same export does not double the files).
+- The export ZIP is rebuilt and sent only when something in the project changed since the last sent one (a project version number the store keeps).
+- Pictures are deleted from the iPad only when the person asks in Settings and only the ones marked "LabKey holds it".
+- On no relay, the app behaves exactly as today. The feature is off until paired.
+
+Screens follow the product rules: calm texts, nothing about how vents are chosen, no banned words.
+
+## The relay
+
+A small service in Python (FastAPI, the `labkey` Python client for rows, plain HTTPS for WebDAV), its own SQLite file, run as one container or one launchd job. Decide where it runs (section "Decisions"). Why Python and not Swift: the LabKey client library exists for Python and the lab already runs Python; the relay has no user screens.
+
+Endpoints, all under `/v1`, all with the device token in a header:
+
+| Call | Does |
+|---|---|
+| `POST /pair` with the code | gives the device its token (the only call without a token) |
+| `POST /batches` with a manifest (files: path, bytes, SHA-256, kind, project, room) | answers which hashes are new; opens a batch |
+| `PUT /batches/{id}/files/{sha256}` with the bytes, `Content-Range` for a resume | stores the file; answers the bytes held so far |
+| `POST /batches/{id}/complete` | the relay checks every hash, then pushes to LabKey |
+| `GET /batches/{id}` | per file: received, checked, in LabKey; errors in plain words |
+| `GET /status` | what the Settings status row shows |
+
+Files up to 32 MB go in one PUT; larger ones in 8 MB parts with a resume. The relay keeps a file until LabKey confirms it (WebDAV PUT then a HEAD with the same size), then marks it held. It retries LabKey every few minutes for as long as needed; the iPad never has to resend.
+
+The push into LabKey:
+
+1. The file goes to `@files/devices/<device>/projects/<projectID>/rooms/<roomID>/<kind>/<name>` by WebDAV.
+2. One row goes into the Pictures list (or the export's rows into Projects, Rooms, Samplers, Vents) with the file path, by the rows API, in one insert per batch.
+3. One row per batch goes into Uploads (device, started, finished, files, bytes, outcome).
+
+Also a command line for the Mac: `relay import <folder>` sends an existing device pull (the `roomMapper-device-data` folders) through the same door, so every scan already on the Mac lands in LabKey too.
+
+Admin page on the relay: pairing codes, devices, the last 50 batches, a Retry button. Behind the same HTTPS, sign-in with one password set at install.
+
+## The LabKey side
+
+Lists in the folder, made once (by the admin, or by the owner once he is folder admin), then filled by the relay:
+
+| List | Key | Columns |
+|---|---|---|
+| Devices | device id | name, iPad model, app build last seen, paired on, last upload |
+| Projects | projectID | name, site, investigator, date, notes, device, last export, export file |
+| Rooms | roomID | projectID, name, scan status, scanned on, alignment verdict, sampler count, vent count, picture count, folder |
+| Samplers | sampler row id | roomID, sampler ID, type, x, y, z, distance to floor, distance to nearest vent, notes |
+| Vents | vent row id | roomID, type, x, y, z, width, height, source (found or by hand), marked during scan, reference picture |
+| Pictures | picture row id | roomID, kind (scan, answered, photo), file path, taken at, pose (16 numbers), answer (vent type or not a vent), bytes, SHA-256 |
+| Uploads | batch id | device, started, finished, files, bytes, outcome |
+
+Queries and a dashboard web part, delivered as a small file-based module `photographair` (queries and views only, no Java) so they live in files the owner can change: rooms per site with counts, vents per type, pictures per room, uploads of the last week. The module needs the admin to drop it into the server's module folder once; until then the same queries can be saved by hand in the folder.
+
+Why lists and the file repository, not assays or sample types: the data is rooms and files, not runs of an instrument; lists are the simplest thing in LabKey that can be searched, filtered, joined and exported, and files in `@files` show in LabKey's own file browser with previews.
+
+## Asks (before the server side can be built)
+
+1. The LabKey admin: make the owner a folder admin of `dho/projects/evirus/photographair` (to create the lists and enable the file repository), or create the seven lists from the definitions the plan will supply.
+2. The LabKey admin: a service account, or the owner's own API key, for the relay. The key lives on the relay only.
+3. A machine for the relay (next section).
+
+## Decisions for the owner
+
+| Decision | Proposal | Why |
+|---|---|---|
+| Where the relay runs | the Mac Studio at home to start; a lab VM later with only a URL change in Settings | the team works from one house; the iPad syncs whenever it is home on Wi-Fi, like a photo backup. A lab VM lets a tester's iPad sync from anywhere |
+| Reachable from outside the house? | not at first | needs a public hostname and HTTPS; add when a second iPad is out in the field |
+| Names and notes in LabKey | yes, everything | the folder is the lab's own |
+| Pictures deleted from the iPad | by hand, in Settings, only those LabKey holds | nothing is lost by a relay failure |
+| Language of the relay | Python | the LabKey client library; no screens |
+
+## Plan, in order, with time
+
+| Step | What | Time |
+|---|---|---|
+| 0 | Owner answers the decisions; the admin asks go out | owner |
+| 1 | LabKey: seven lists, file repository on, the layout folder made; checked with one picture and one row by hand | half a day, after the admin |
+| 2 | Relay v1: pair, batches, files with resume, complete, status, push to LabKey, the import command; tests against a pretend LabKey; runs on the Mac Studio | 2 days |
+| 3 | App: the package rules (what to send, hashes, the project version), the queue on a background session, Settings > Sync with pairing; UI tests | 2 days |
+| 4 | End to end on the owner's iPad: pair, scan a room, watch it land; import every pull on the Mac; a build to TestFlight | half a day |
+| 5 | The LabKey module with queries and the dashboard | 1 day |
+
+Steps 1 and 2 can run while the app work waits; steps 2 and 3 can run side by side (different repositories). The relay gets its own repository, `photographair-relay`, next to the app's, so the app repository stays Swift only.
+
+## What stays out
+
+- No paid cloud AI and no third-party cloud storage: iPad to relay to LabKey only.
+- No change to how the scan works or what it saves.
+- No deletion on the iPad without the person asking.
+- The research share zip stays for testers without a relay.
