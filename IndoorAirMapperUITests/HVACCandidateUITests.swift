@@ -45,11 +45,11 @@ final class HVACCandidateUITests: XCTestCase {
     func testSeededCandidatesAreListedWithContextSizeAndConfidence() {
         let app = openReview(seedingCandidates: true)
         XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitForExistence(timeout: 5))
-        // Task 56: "Ceiling, 0.61 by 0.61 m" and one word. The test room has the demo geometry.
+        // Task 56: "Ceiling, 0.61 by 0.61 m". Design A: no word of confidence. The test room has the demo geometry.
         XCTAssertTrue(app.staticTexts["Ceiling, 0.61 by 0.61 m"].exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", ", 0.84 by 0.25 m")).firstMatch.exists)
         let confidence = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Likely", "Possible", "Unlikely"])).firstMatch
-        XCTAssertTrue(confidence.exists)
+        XCTAssertFalse(confidence.exists, "design A: no confidence on the list")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "%")).firstMatch.exists)
         XCTAssertTrue(element("hvacReview.addMissedFeatureButton", in: app).exists)
         attachScreenshot("hvac-review-candidates", of: app)
@@ -91,7 +91,7 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Vents Found (0)"].waitForExistence(timeout: 5))
         XCTAssertTrue(element("hvacReview.emptyState", in: app).exists)
         XCTAssertTrue(app.staticTexts["No vents were found."].exists)
-        XCTAssertTrue(app.staticTexts["You can add them manually."].exists)
+        XCTAssertTrue(app.staticTexts["You can add them by hand."].exists)
         attachScreenshot("hvac-review-empty", of: app)
 
         element("hvacReview.addFeatureButton", in: app).tap()

@@ -74,8 +74,12 @@ final class DesignAVentsUITests: XCTestCase {
             XCTAssertEqual(element("hvacConfirm.answer.\(answer)", in: app).label, title)
         }
         XCTAssertFalse(element("hvacConfirm.answer.systemOff", in: app).exists, "The system is off is not asked")
-        // The first row is a ceiling diffuser: air comes out, chosen for the person until he chooses.
-        XCTAssertTrue(element("hvacConfirm.answer.airComesOut", in: app).isSelected, "the suggested tile is preselected")
+        // The first row is on the ceiling: once the suggestion is worked out (a small spinner until
+        // then), air comes out is chosen for the person until he chooses.
+        let suggested = element("hvacConfirm.answer.airComesOut", in: app)
+        let chosen = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: suggested)
+        wait(for: [chosen], timeout: 10)
+        XCTAssertTrue(suggested.isSelected, "the suggested tile is preselected")
         XCTAssertTrue(element("hvacConfirm.saveButton", in: app).isEnabled)
         sleep(1)
         save("design-a-type-question", app)
