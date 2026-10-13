@@ -108,7 +108,7 @@ New in Settings, a section "Sync":
 | Free space | "Delete 312 pictures LabKey already holds" with the size; the app deletes nothing on its own (decide: automatic after 30 days?) |
 | Last sent | date, files, size |
 
-No pairing, no code (owner, 2026-10-13: "syncing should be automatic by default"). The TestFlight build carries the relay's address and an enrollment secret. On first launch the app enrolls itself: it sends the secret and its own device id, and the relay answers with a device token the app keeps in the keychain. From then on it sends on its own. The person sees the device appear on the relay's admin page and can revoke it there; a revoked iPad stops at once and Settings says so. The cost of no code: anyone with the TestFlight build can upload, which is what a research tool wants; the relay still checks every file and every device is named.
+No pairing, no code (owner, 2026-10-13: "syncing should be automatic by default"). The TestFlight build carries the relay's address and an enrollment secret. On first launch the app enrolls itself: it sends the secret and its own device id, and the relay answers with a device token the app keeps in the keychain. From then on it sends on its own. The device appears as a row of the Devices list in LabKey, where `Allowed` can be set to no; a revoked iPad stops at once and Settings says so. The cost of no code: anyone with the TestFlight build can upload, which is what a research tool wants; the relay still checks every file and every device is named.
 
 The queue: a package rule lists what a room owns that is not yet sent, by content hash (SHA-256), in the order above. The app sends with a background URLSession, so sending continues with the app closed and across cable moves. Nothing changes in the scan or the room screens; the detection pictures are written as they are today.
 
@@ -147,7 +147,7 @@ The push into LabKey:
 
 Also a command line for the Mac: `relay import <folder>` sends an existing device pull (the `roomMapper-device-data` folders) through the same door, so every scan already on the Mac lands in LabKey too.
 
-Admin page on the relay: devices with a Revoke button, the last 50 batches, a Retry button. Behind the same HTTPS, sign-in with one password set at install.
+No admin page on the relay (owner, 2026-10-13: "make sure all management of that works through LabKey"). The Devices list in LabKey is the one place devices are managed: the relay writes a row when an iPad enrolls (device id, name, model, app build, enrolled on), and reads the list's `Allowed` column (a yes/no the person edits in LabKey) before it accepts a batch, refreshed every minute. Setting `Allowed` to no revokes the iPad; the app's next attempt is refused and Settings says "Sync is paused by the lab". The Uploads list is the batch log, with an `Outcome` column (received, in LabKey, failed with the reason) and a `Retry` yes/no the person can flip to make the relay push a batch again; the relay retries failed pushes on its own anyway, every few minutes. The dashboard web part shows devices and the last uploads from those two lists, so the lab's usual LabKey pages are the whole console. The relay's own web pages are two: `/health` for a monitor and nothing else; the enrollment secret and the LabKey key live only in the VM's configuration.
 
 ## The LabKey side
 
@@ -155,13 +155,13 @@ Lists in the folder, made once (by the admin, or by the owner once he is folder 
 
 | List | Key | Columns |
 |---|---|---|
-| Devices | device id | name, iPad model, app build last seen, paired on, last upload |
+| Devices | device id | name, iPad model, app build last seen, enrolled on, last upload, Allowed (yes/no, edited in LabKey) |
 | Projects | projectID | name, site, investigator, date, notes, device, last export, export file |
 | Rooms | roomID | projectID, name, scan status, scanned on, alignment verdict, sampler count, vent count, picture count, folder |
 | Samplers | sampler row id | roomID, sampler ID, type, x, y, z, distance to floor, distance to nearest vent, notes |
 | Vents | vent row id | roomID, type, x, y, z, width, height, source (found or by hand), marked during scan, reference picture |
 | Pictures | picture row id | roomID, kind (scan, answered, photo), file path, taken at, pose (16 numbers), answer (vent type or not a vent), bytes, SHA-256 |
-| Uploads | batch id | device, started, finished, files, bytes, outcome |
+| Uploads | batch id | device, started, finished, files, bytes, Outcome, Retry (yes/no, edited in LabKey) |
 
 ### Click a room, see it in 3D (owner, 2026-10-13)
 
@@ -182,7 +182,7 @@ Why lists and the file repository, not assays or sample types: the data is rooms
 | Decision | Proposal | Why |
 |---|---|---|
 | Where the relay runs | a small Google Cloud VM (owner's decision, 2026-10-13): one e2-small, a 200 GB disk, Docker, a hostname with HTTPS from Let's Encrypt | reachable from anywhere, so any paired iPad syncs from the field; nothing to keep awake at home. About 20 to 30 dollars a month with the disk; the relay keeps only what LabKey has not confirmed yet, so the disk stays small |
-| Reachable from outside the house? | yes, from the start | a GCP VM has a public address; the relay accepts only paired devices and the admin password |
+| Reachable from outside the house? | yes, from the start | a GCP VM has a public address; the relay accepts only enrolled devices that LabKey's Devices list allows |
 | Names and notes in LabKey | yes, everything | the folder is the lab's own |
 | Pictures deleted from the iPad | by hand, in Settings, only those LabKey holds | nothing is lost by a relay failure |
 | Language of the relay | Python | the LabKey client library; no screens |
