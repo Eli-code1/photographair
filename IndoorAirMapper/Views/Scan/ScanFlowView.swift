@@ -112,7 +112,6 @@ struct ScanFlowView: View {
                 renameError: completion.renameError,
                 onSameRoom: { model.answerSameRoom() },
                 onAnotherRoom: { name in Task { await model.answerAnotherRoom(named: name) } },
-                sessionIsActive: environment.arSessionManager.activeRoomID == model.roomID,
                 searchesForHVAC: model.searchesForHVAC,
                 onContinue: { isShowingAnnotation = true },
                 onContinueWithChoice: {

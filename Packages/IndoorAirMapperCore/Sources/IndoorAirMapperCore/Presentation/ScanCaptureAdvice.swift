@@ -274,11 +274,11 @@ public enum ScanCompletionAction: Equatable, Sendable {
     public var title: String {
         switch self {
         case .checkPosition: return "Check Position"
-        case .continueToAnnotation: return "Continue to Annotation"
+        case .continueToAnnotation: return ScanCompletionText.placeButton
         case .continueAnyway: return "Continue Anyway"
         case .continueUnchecked: return "Continue"
         case .scanAgain: return "Scan Again"
-        case .done: return SessionLifetimeRules.doneButtonTitle
+        case .done: return ScanCompletionText.laterButton
         }
     }
 }
@@ -456,11 +456,9 @@ public enum ScanCompletionSign: String, Sendable, CaseIterable {
 }
 
 public extension ScanRules {
-    /// The headline of a scan that is fine or has small findings only.
-    static let completionTitle = "Room scan complete"
-    /// The headline of every other scan. It says the state without alarm: the room was
-    /// scanned and the scan is saved.
-    static let completionTitleWhenNotFine = "Room scanned"
+    /// The headline of every scan that was saved (design batch B). It says the state without
+    /// alarm; the sign above it tells a scan that is fine from the others.
+    static let completionTitle = "Room Scanned"
 }
 
 /// The scan completion screen: what it says and what it offers.
@@ -468,8 +466,6 @@ public struct ScanCompletionScreen: Equatable, Sendable {
     /// The sign at the top and the headline under it.
     public var sign: ScanCompletionSign = .done
     public var title: String = ScanRules.completionTitle
-    /// Whether the screen invites to place now ("Place samplers and vents now, ...").
-    public var showsPlaceNowNote = true
 
     public var notices: ScanCompletionNotices
     /// The buttons of the first view, the first is the main one.
@@ -482,6 +478,12 @@ public struct ScanCompletionScreen: Equatable, Sendable {
     /// True when there is something under "More".
     public var hasMore: Bool { !notices.more.isEmpty || !actionsUnderMore.isEmpty }
 
+    /// The title of the folded notices ("2 notes"), nil when there is no notice to fold. The
+    /// buttons under it (Scan Again for small findings) fold with the notes.
+    public var notesTitle: String? {
+        notices.more.isEmpty ? nil : ScanCompletionText.notesTitle(count: notices.more.count)
+    }
+
     public static func of(
         choiceError: String?,
         verdict: ScanAlignmentVerdict?,
@@ -489,19 +491,14 @@ public struct ScanCompletionScreen: Equatable, Sendable {
         result: ScanAlignmentResult?,
         positionIsConfirmed: Bool,
         canCheckPosition: Bool,
-        warnings: [String],
-        sessionIsActive: Bool = true
+        warnings: [String]
     ) -> ScanCompletionScreen {
         // Without a verdict the result could not be saved. Nothing is small then.
         let kind = verdict == nil ? nil : result.flatMap { ScanFindings.kindToday(of: $0, notChecked: notChecked) }
         let sign = ScanCompletionSign.sign(verdict: verdict, findingKind: kind)
-        // The screen does not say two things: next to the advice to scan again it does not
-        // invite to place. Where going on is the main button it does.
-        let invites = positionIsConfirmed && sessionIsActive && sign != .again
         return ScanCompletionScreen(
             sign: sign,
-            title: sign == .done ? ScanRules.completionTitle : ScanRules.completionTitleWhenNotFine,
-            showsPlaceNowNote: invites,
+            title: ScanRules.completionTitle,
             notices: ScanCompletionNotices.of(
                 choiceError: choiceError, verdict: verdict, notChecked: notChecked, result: result,
                 positionIsConfirmed: positionIsConfirmed, warnings: warnings
