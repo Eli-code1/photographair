@@ -56,7 +56,7 @@ Apple's rectangle search and the trained detector (`Resources/VentDetector.mlmod
 synthetic set; on by default, switched off in Settings > Diagnostics) propose candidate boxes; the tracker joins
 sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20, never
 negative), and the MobileCLIP look of the picture (up to 25 each way); outlines during the scan follow the sure and
-likely rules; the look gates outlines and detector points. A tap on an outline keeps the vent (it waits under "Marked
+likely rules; the look gates outlines and detector points (a middling look passes when the detector is sure). A tap on an outline keeps the vent (it waits under "Marked
 during the scan" and gets one question: does air come out of it, or go in?); its X dismisses it. The scan also saves a
 camera picture every 2 seconds for the dataset (on by default, never exported). Details: docs/VENT-DETECTOR.md,
 docs/MOBILECLIP.md, and the task reports.
