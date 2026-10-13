@@ -71,8 +71,9 @@ enum AirflowRenderer {
         let fanMaterials: [any RealityKit.Material] = AirflowFanDrawing.stepOpacities.map { RenderStyle.unlit(RenderStyle.airflow, opacity: $0) }
         for streamline in estimate.streamlines {
             guard sampled(streamline.points.map(\.simd)).count >= 2 else { continue }
-            // Task 50: the lines of the fan picture fade out. An older estimate keeps its own look.
-            let drawn = estimate.isFanAndDraw ? fanEntity(streamline, materials: fanMaterials) : pathwayEntity(streamline, materials: materials)
+            // Task 50 and 74: the lines of the fan and jet pictures fade with distance. An estimate written before
+            // task 50 keeps its own look, a solid stream and a dashed drift.
+            let drawn = estimate.fadesWithDistance ? fanEntity(streamline, materials: fanMaterials) : pathwayEntity(streamline, materials: materials)
             guard let entity = drawn else { continue }
             entity.name = "streamline-\(streamline.sourceHVACID.uuidString)"
             entities.append(entity)
@@ -192,17 +193,35 @@ enum AirflowRenderer {
         return builder.modelEntity(materials: materials)
     }
 
-    /// One fan line (task 50): a tube whose opacity falls in steps along its length, and arrow heads along its
-    /// first third only, so it shows the direction the air leaves in and claims no end.
+    /// One jet line (task 50, task 74): a tube that grows lighter and thinner in steps over the line's upper throw
+    /// (`throwLengthMeters`; its own length in a file without one), so a line stopped early by a wall is drawn as
+    /// far along its fade as it got. Arrow heads along the line show the direction; none at the end, which the
+    /// line does not claim.
     private static func fanEntity(_ streamline: AirflowStreamline, materials: [any RealityKit.Material]) -> ModelEntity? {
         let points = sampled(streamline.points.map(\.simd))
         guard points.count >= 2 else { return nil }
         var along: [Float] = [0]
         for index in 1..<points.count { along.append(along[index - 1] + simd_distance(points[index - 1], points[index])) }
         guard let total = along.last, total > 0 else { return nil }
+        let throwLength = streamline.throwLengthMeters.map { $0.isFinite && $0 > 0 ? max($0, total) : total } ?? total
+        func step(atMeters distance: Float) -> Int {
+            AirflowFanDrawing.step(atShare: AirflowFanDrawing.share(atMeters: distance, throwLength: throwLength))
+        }
+        func radius(ofStep step: Int) -> Float {
+            pathwayRadius * AirflowFanDrawing.widthShare(atShare: AirflowFanDrawing.share(ofStep: step))
+        }
         var builder = AirflowMeshBuilder()
-        builder.addTube(through: points, radius: pathwayRadius) { segment in
-            UInt32(AirflowFanDrawing.step(atShare: (along[segment] + along[segment + 1]) / 2 / total))
+        // One tube per run of segments in the same step, each with that step's width and material.
+        var runStart = 0
+        var runStep = step(atMeters: (along[0] + along[1]) / 2)
+        for segment in 1..<points.count {
+            let segmentStep = segment + 1 < points.count ? step(atMeters: (along[segment] + along[segment + 1]) / 2) : runStep
+            if segmentStep != runStep || segment + 1 == points.count {
+                let piece = Array(points[runStart...segment])
+                builder.addTube(through: piece, radius: radius(ofStep: runStep)) { _ in UInt32(runStep) }
+                runStart = segment
+                runStep = segmentStep
+            }
         }
         for distance in AirflowFanDrawing.arrowHeadDistances(lineLength: total) {
             guard let segment = along.indices.dropFirst().first(where: { along[$0] >= distance }) else { continue }
@@ -210,7 +229,9 @@ enum AirflowRenderer {
             let b = points[segment]
             let span = along[segment] - along[segment - 1]
             let tip = span > 0 ? a + (b - a) * ((distance - along[segment - 1]) / span) : b
-            builder.addCone(tip: tip, direction: b - a, height: pathwayHeadHeight, radius: pathwayHeadRadius, material: UInt32(AirflowFanDrawing.step(atShare: distance / total)))
+            let headStep = step(atMeters: distance)
+            let scale = AirflowFanDrawing.widthShare(atShare: AirflowFanDrawing.share(ofStep: headStep))
+            builder.addCone(tip: tip, direction: b - a, height: pathwayHeadHeight * scale, radius: pathwayHeadRadius * scale, material: UInt32(headStep))
         }
         return builder.modelEntity(materials: materials)
     }

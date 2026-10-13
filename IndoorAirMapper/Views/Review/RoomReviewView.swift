@@ -260,8 +260,9 @@ struct ReviewAirflowLegend: View {
                     .accessibilityIdentifier("review.airflowRoomNotEstimated")
             }
             if !isFolded {
-                // Task 50: a supply's fan, a return's dotted ring, and the room called mixed.
-                ReviewAirflowLegendRow(text: ReviewAirflowText.airStreamLegend, dashed: false)
+                // Task 74: a supply's jet that fades with distance, a return's dotted ring, and the room air called
+                // mixed where no jet passes.
+                ReviewAirflowLegendRow(text: ReviewAirflowText.airStreamLegend)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Circle()
                         .stroke(Color(RenderStyle.airflow).opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [2, 2]))
@@ -298,10 +299,9 @@ struct ReviewAirflowLegend: View {
     }
 }
 
-/// One legend line with a short sample of how it is drawn: solid for the air stream, dashed and lighter for drift.
+/// One legend line with a short sample of how it is drawn: a solid line that fades, as a supply's jet does.
 private struct ReviewAirflowLegendRow: View {
     let text: String
-    let dashed: Bool
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -309,7 +309,10 @@ private struct ReviewAirflowLegendRow: View {
                 path.move(to: CGPoint(x: 0, y: 3))
                 path.addLine(to: CGPoint(x: 24, y: 3))
             }
-            .stroke(Color(RenderStyle.airflow).opacity(dashed ? 0.5 : 1), style: StrokeStyle(lineWidth: 3, dash: dashed ? [5, 3] : []))
+            .stroke(
+                LinearGradient(colors: [Color(RenderStyle.airflow), Color(RenderStyle.airflow).opacity(0.15)], startPoint: .leading, endPoint: .trailing),
+                style: StrokeStyle(lineWidth: 3, lineCap: .round)
+            )
             .frame(width: 24, height: 6)
             Text(text)
                 .font(.callout)
