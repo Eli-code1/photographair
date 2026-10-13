@@ -130,6 +130,7 @@ final class AppMessagesTests: XCTestCase {
         .scanGuidance: .information,
         // Design E.
         .exportChoices: .information,
+        .alertTitles: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {

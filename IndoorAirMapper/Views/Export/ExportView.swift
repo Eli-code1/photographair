@@ -27,7 +27,8 @@ struct ExportView: View {
         }
         // Design batch E (review D, K2): the screen's name and the standard Back.
         .navigationTitle(ExportChoiceText.screenTitle)
-        .alert("Something Went Wrong", isPresented: Binding(get: { loadErrorMessage != nil }, set: { if !$0 { loadErrorMessage = nil } })) {
+        // Design E (review D, N1): the alert's title says what failed.
+        .alert(AlertTitles.projectNotLoaded, isPresented: Binding(get: { loadErrorMessage != nil }, set: { if !$0 { loadErrorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(loadErrorMessage ?? "")

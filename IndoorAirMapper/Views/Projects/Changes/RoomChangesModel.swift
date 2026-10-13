@@ -11,6 +11,8 @@ import IndoorAirMapperCore
     /// The doors and windows of the room model now; entries of others are from an earlier scan.
     private(set) var currentSurfaceIDs: Set<UUID>?
     var errorMessage: String?
+    /// Design batch E (review D, N1): the alert's title says what failed.
+    var errorTitle = AlertTitles.changeNotSaved
 
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let editor: OpeningStateEditor?
@@ -49,6 +51,7 @@ import IndoorAirMapperCore
             currentSurfaceIDs = geometry.map { Set($0.surfaces.map(\.id)) }
         } catch {
             AppLog.persistence.error("opening-states.json could not be read: \(error.localizedDescription, privacy: .public)")
+            errorTitle = AlertTitles.changesNotLoaded
             errorMessage = "The list of changes could not be read: \(error.localizedDescription)"
         }
     }
@@ -96,6 +99,7 @@ import IndoorAirMapperCore
             return true
         } catch {
             AppLog.persistence.error("Change not added: \(error.localizedDescription, privacy: .public)")
+            errorTitle = AlertTitles.changeNotSaved
             errorMessage = "The change could not be saved: \(error.localizedDescription) The list is still as it was. Try again."
             return false
         }

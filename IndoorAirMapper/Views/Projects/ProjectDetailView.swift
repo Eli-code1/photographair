@@ -12,6 +12,8 @@ struct ProjectDetailView: View {
     @State private var isAskingForRoomName = false
     @State private var newRoomName = ""
     @State private var errorMessage: String?
+    /// Design E (review D, N1): the alert's title says what failed.
+    @State private var errorTitle = AlertTitles.projectNotLoaded
     /// Task 66: the room whose scan was opened from this screen; its room screen follows the scan.
     @State private var scanning: ScanTarget?
     @State private var scannedRoomID: UUID?
@@ -93,7 +95,7 @@ struct ProjectDetailView: View {
                 .disabled(newRoomName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
-        .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+        .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
@@ -110,6 +112,7 @@ struct ProjectDetailView: View {
             project = try await environment.projectStore.loadProject(id: projectID)
             rooms = try await environment.projectStore.roomSummaries(projectID: projectID)
         } catch {
+            errorTitle = AlertTitles.projectNotLoaded
             errorMessage = error.localizedDescription
         }
     }
@@ -125,6 +128,7 @@ struct ProjectDetailView: View {
                 router.path.append(.room(projectID: projectID, roomID: room.id))
             }
         } catch {
+            errorTitle = AlertTitles.roomNotCreated
             errorMessage = error.localizedDescription
         }
     }

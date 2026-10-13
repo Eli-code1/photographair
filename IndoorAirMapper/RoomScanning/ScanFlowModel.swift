@@ -901,6 +901,6 @@ final class ScanFlowModel {
             return described
         }
         return ScanError.roomProcessingFailed(reason: "an unexpected error happened").errorDescription
-            ?? "The room scan could not be processed.\n\nTry scanning the room again."
+            ?? "The room scan could not be processed. Try scanning the room again."
     }
 }

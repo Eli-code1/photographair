@@ -155,6 +155,9 @@ final class AnnotateFormsUITests: XCTestCase {
     func testPhotoFormSaves() {
         let before = count("photos")
         open("harness.photoForm", field: "annotate.photo.note")
+        // Design batch E (review D, H11): the form shows the photo.
+        XCTAssertTrue(element("annotate.photo.picture").exists, "the photo is not shown")
+        saveScreenshot("design-e-photo-form")
         type("overview", into: "annotate.photo.note")
         element("annotate.photo.save").tap()
         waitForSheetGone("annotate.photo.note")
@@ -509,7 +512,8 @@ final class AnnotateFormsUITests: XCTestCase {
     func testPhotoSavedWithoutPoseWhenTheFrameIsLostBeforeSave() {
         let before = count("photos")
         open("harness.photoForm", field: "annotate.photo.note")
-        XCTAssertEqual(element("annotate.photo.poseNote").label, "The camera position is saved with this photo.")
+        // Design batch E (review D, H11): no footer while the position is saved.
+        XCTAssertFalse(element("annotate.photo.poseNote").exists)
         element("harness.frameUnverified").tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'The camera position is not saved'"), object: element("annotate.photo.poseNote"))
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "the footer did not change")
@@ -571,6 +575,25 @@ final class AnnotateFormsUITests: XCTestCase {
     }
 
     /// An ID already used in this room blocks Save, with the reason in the form.
+    /// Design batch E (review D, H1, H2): the form opens without a red line; the missing ID is said
+    /// once Save is tapped, and the form stays. The type is a three-part choice.
+    func testSamplerFormSaysTheMissingIDOnlyAfterSave() {
+        let before = count("samplers")
+        open("harness.samplerForm", field: "annotate.sampler.samplerID")
+        XCTAssertFalse(app.staticTexts["Enter a sampler ID."].exists, "an error before anything was typed")
+        let type = app.segmentedControls.firstMatch
+        XCTAssertTrue(type.exists, "the type is a segmented choice")
+        for name in ["AerosolSense", "Apollo", "Other"] {
+            XCTAssertTrue(type.buttons[name].exists, "missing \(name)")
+        }
+        saveScreenshot("design-e-sampler-form")
+        element("annotate.sampler.save").tap()
+        XCTAssertTrue(app.staticTexts["Enter a sampler ID."].waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.sampler.samplerID").exists, "the form closed")
+        XCTAssertEqual(count("samplers"), before)
+        saveScreenshot("design-e-sampler-form-after-save")
+    }
+
     func testDuplicateSamplerIDBlocksSaveWithTheReason() {
         let existing = readout()["samplerIDs"]?.split(separator: "|").first.map(String.init) ?? "AE-104"
         open("harness.samplerForm", field: "annotate.sampler.samplerID")

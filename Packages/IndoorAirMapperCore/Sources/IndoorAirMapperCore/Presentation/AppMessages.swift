@@ -102,8 +102,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomScreenLines
     // Design B: the guidance before a scan, three lines.
     case scanGuidance
-    // Design E: the Export screen's three choices.
-    case exportChoices
+    // Design E: the Export screen's three choices, and the titles of the alerts that say what failed.
+    case exportChoices, alertTitles
 
     public var kind: MessageKind {
         switch self {
@@ -172,6 +172,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Design E.
         case .exportChoices:
             return .information
+        case .alertTitles:
+            return .shouldKnow
         }
     }
 
@@ -247,6 +249,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Design E.
         case .exportChoices:
             return .export
+        case .alertTitles:
+            return .firstScreen
         }
     }
 
@@ -422,6 +426,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Design E.
         case .exportChoices:
             return ExportChoiceText.allTexts
+        case .alertTitles:
+            return AlertTitles.all
         }
     }
 

@@ -9,6 +9,8 @@ struct ProjectsListView: View {
     @State private var isShowingNewProject = false
     @State private var pendingDeletion: ProjectSummary?
     @State private var errorMessage: String?
+    /// Design E (review D, A10): the alert's title says what failed.
+    @State private var errorTitle = AlertTitles.projectsNotLoaded
     @State private var whatsNew: WhatsNewContent?
 
     var body: some View {
@@ -107,7 +109,7 @@ struct ProjectsListView: View {
         } message: { _ in
             Text("This removes the project, its rooms, and their photos from this iPad. It cannot be undone.")
         }
-        .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+        .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
@@ -148,6 +150,7 @@ struct ProjectsListView: View {
         do {
             summaries = try await environment.projectStore.listProjects()
         } catch {
+            errorTitle = AlertTitles.projectsNotLoaded
             errorMessage = error.localizedDescription
         }
         hasLoaded = true
@@ -157,6 +160,7 @@ struct ProjectsListView: View {
         do {
             try await environment.projectStore.deleteProject(id: summary.id)
         } catch {
+            errorTitle = AlertTitles.projectNotDeleted
             errorMessage = error.localizedDescription
         }
         await load()

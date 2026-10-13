@@ -94,6 +94,12 @@ public enum SamplerFormValidator {
         return issues
     }
 
+    /// Design E (review D, H1): what the form shows. A missing ID is said only once Save was
+    /// tapped, so a form just opened has no red line; an ID already used is said as soon as typed.
+    public static func shownIssues(_ issues: [SamplerFormIssue], saveTapped: Bool) -> [SamplerFormIssue] {
+        saveTapped ? issues : issues.filter { $0 != .samplerIDRequired }
+    }
+
     public static func isBlocking(_ issue: SamplerFormIssue) -> Bool {
         switch issue {
         case .duplicateSamplerID, .samplerIDRequired:

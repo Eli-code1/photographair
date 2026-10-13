@@ -192,7 +192,7 @@ final class PositionSensingAdviceTests: XCTestCase {
     func testThePlacementErrorSaysWhatToDo() {
         XCTAssertEqual(
             PlacementError.trackingTooPoor.errorDescription,
-            "The iPad lost its place in the room.\n\nPoint it at a part of the room you already scanned."
+            "The iPad lost its place in the room. Point it at a part of the room you already scanned."
         )
     }
 }

@@ -47,12 +47,12 @@ public enum RoomModelExportError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .projectUnreadable:
-            return "The project could not be read.\n\n\(Self.stillSaved)\n\nTry again."
+            return "The project could not be read. \(Self.stillSaved) Try again."
         case .noModels(let roomCount):
             let rooms = roomCount == 1 ? "The room in this project has" : "The rooms in this project have"
-            return "\(rooms) no 3D model yet.\n\nScan a room with this iPad to get its model.\n\n\(Self.stillSaved)"
+            return "\(rooms) no 3D model yet. Scan a room with this iPad to get its model. \(Self.stillSaved)"
         case .copyFailed(let roomName):
-            return "The 3D model of a room could not be copied.\n\nRoom: \(roomName)\n\n\(Self.stillSaved)\n\nTry again."
+            return "The 3D model of \(roomName) could not be copied. \(Self.stillSaved) Try again."
         }
     }
 }

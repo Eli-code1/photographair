@@ -179,7 +179,7 @@ final class HVACCandidateListBuilderTests: XCTestCase {
     func testScreenTitles() {
         XCTAssertEqual(HVACCandidateText.confirmSheetTitle, "Is This a Vent?")
         XCTAssertEqual(HVACCandidateText.manualNoteTitle, "Add a Vent by Hand")
-        XCTAssertEqual(HVACCandidateText.errorTitle, "Something went wrong")
+        XCTAssertEqual(HVACCandidateText.errorTitle, "Change Not Saved")
         XCTAssertEqual(HVACCandidateText.detectionPausedMessage, "Finding vents is paused because the saved samplers and vents could not be read.")
     }
 

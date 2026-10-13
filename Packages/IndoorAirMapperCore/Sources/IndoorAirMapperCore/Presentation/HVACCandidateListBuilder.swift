@@ -261,9 +261,10 @@ public enum HVACCandidateText {
         "Vent \(number)"
     }
     public static let manualNoteTitle = "Add a Vent by Hand"
-    public static let errorTitle = "Something went wrong"
-    public static let saveFailedMessage = "Couldn't save that change.\n\nYour project is still saved.\n\nTry again."
-    public static let loadFailedMessage = "Couldn't load the vents found.\n\nYour project is still saved.\n\nYou can still add vents by hand."
+    /// Design E (review D, N1, N2): the title says what failed; the text is one paragraph.
+    public static let errorTitle = AlertTitles.changeNotSaved
+    public static let saveFailedMessage = "Couldn't save that change. Your project is still saved. Try again."
+    public static let loadFailedMessage = "Couldn't load the vents found. Your project is still saved. You can still add vents by hand."
     public static let detectionStoppedMessage = "Finding vents stopped. You can still add vents by hand."
     public static let detectionPausedMessage = "Finding vents is paused because the saved samplers and vents could not be read."
     // Spec §139, verbatim.

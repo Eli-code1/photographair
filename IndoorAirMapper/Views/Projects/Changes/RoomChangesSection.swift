@@ -69,7 +69,7 @@ struct RoomChangesSection: View {
             Text(pending.question.message)
         }
         // The history page shows its own errors while it is open.
-        .alert("Something Went Wrong", isPresented: Binding(get: { !isShowingHistory && model?.errorMessage != nil }, set: { if !$0 { model?.errorMessage = nil } })) {
+        .alert(model?.errorTitle ?? AlertTitles.changeNotSaved, isPresented: Binding(get: { !isShowingHistory && model?.errorMessage != nil }, set: { if !$0 { model?.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model?.errorMessage ?? "")
@@ -138,7 +138,7 @@ struct RoomHistoryView: View {
                 OpeningChangeEntrySheet(model: model, entry: entry)
             }
         }
-        .alert("Something Went Wrong", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+        .alert(model.errorTitle, isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? "")

@@ -47,19 +47,14 @@ final class ErrorMessageTests: XCTestCase {
 
     func testFailedToExportRoomSaysProjectIsStillSaved() throws {
         let message = try XCTUnwrap(ExportError.failedToExportRoom(roomName: "214").errorDescription)
-        XCTAssertTrue(message.contains("The room model could not be added to the export package."))
+        XCTAssertTrue(message.contains("could not be added to the export package."))
         XCTAssertTrue(message.contains("Your project is still saved."))
         XCTAssertTrue(message.contains("214"))
     }
 
-    func testFailedToExportRoomNamesTheRoomFirstAndKeepsTheTwoParagraphsTogether() throws {
+    func testFailedToExportRoomNamesTheRoomInOneParagraph() throws {
         let message = try XCTUnwrap(ExportError.failedToExportRoom(roomName: "Room 214").errorDescription)
-        XCTAssertEqual(message.components(separatedBy: "\n\n"), [
-            "Room: Room 214",
-            "The room model could not be added to the export package.",
-            "Your project is still saved.",
-            "Try exporting again.",
-        ])
+        XCTAssertEqual(message, "The room model of Room 214 could not be added to the export package. Your project is still saved. Try exporting again.")
     }
 
     func testUnsupportedDeviceUsesSpecText() throws {
