@@ -165,7 +165,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         probe("floor", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let dial = element("review.place.dial", in: app)
         XCTAssertTrue(dial.waitForExistence(timeout: 5))
-        XCTAssertTrue(element("review.place.turn.left", in: app).exists, "the buttons of 15 degrees stay")
+        XCTAssertFalse(element("review.place.turn.left", in: app).exists, "Design batch C: the dial and two fingers turn it, no turn buttons")
 
         let middle = dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         middle.press(forDuration: 0.1, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))

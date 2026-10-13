@@ -16,9 +16,9 @@ final class ReviewPlacementUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func openDemoReview() -> XCUIApplication {
+    private func openDemoReview(extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"] + extraArguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitForExistence(timeout: 10))
@@ -136,8 +136,10 @@ final class ReviewPlacementUITests: XCTestCase {
         // banner says why (guidance version 5).
         XCTAssertFalse(element("review.place.nudge.up", in: app).exists)
         XCTAssertEqual(element("review.place.noRaise", in: app).label, "An AerosolSense stands on a surface. It cannot go on a tripod.")
-        XCTAssertTrue(element("review.place.nudge.left", in: app).exists, "Sideways nudges stay")
-        capture("t24-nudge-controls")
+        // Design batch C: no nudge pad; dragging moves it along the floor.
+        XCTAssertFalse(element("review.place.nudge", in: app).exists, "No nudge pad")
+        XCTAssertFalse(element("review.place.nudge.left", in: app).exists)
+        capture("c-aerosolsense-on-table")
 
         element("review.place.confirm", in: app).tap()
         let samplerID = element("review.place.sampler.samplerID", in: app)
@@ -250,23 +252,35 @@ final class ReviewPlacementUITests: XCTestCase {
         let down = element("review.place.nudge.down", in: app)
         XCTAssertFalse(down.isEnabled, "It cannot go below the floor it stands on")
 
-        let up10 = element("review.place.nudge.up10", in: app)
         let up = element("review.place.nudge.up", in: app)
         XCTAssertGreaterThanOrEqual(up.frame.width, 44)
         XCTAssertGreaterThanOrEqual(up.frame.height, 44)
+        // Design batch C: one column, no +10 cm buttons and no turn buttons; holding goes faster.
+        XCTAssertFalse(element("review.place.nudge.up10", in: app).exists, "No +10 cm button")
+        XCTAssertFalse(element("review.place.turn.left", in: app).exists, "No turn buttons")
+        XCTAssertFalse(element("review.place.turn.right", in: app).exists)
+        var presses = 0
+        while intakeHeight(in: app) < 0.95, presses < 8 { up.press(forDuration: 1.5); presses += 1 }
         var taps = 0
-        while intakeHeight(in: app) < 1.1, taps < 20 { up10.tap(); taps += 1 }
         while intakeHeight(in: app) < 1.195, taps < 40 { up.tap(); taps += 1 }
+        while intakeHeight(in: app) > 1.205, taps < 80 { down.tap(); taps += 1 }
         XCTAssertEqual(intakeHeight(in: app), 1.2, accuracy: 0.011)
         XCTAssertTrue(down.isEnabled)
-        // Turning keeps the height: the device only turns about the vertical.
-        let turnLeft = element("review.place.turn.left", in: app)
-        XCTAssertTrue(turnLeft.exists)
-        turnLeft.tap()
-        element("review.place.turn.right", in: app).tap()
-        turnLeft.tap()
+        // The height shows between the arrows.
+        let value = element("review.place.heightValue", in: app)
+        XCTAssertTrue(value.exists)
+        XCTAssertTrue(value.label.contains("1.20 m"), value.label)
+        XCTAssertGreaterThan(value.frame.minY, up.frame.minY)
+        XCTAssertLessThan(value.frame.maxY, down.frame.maxY)
+        // Turning with the dial keeps the height: the device only turns about the vertical.
+        let dial = element("review.place.dial", in: app)
+        XCTAssertTrue(dial.exists)
+        let before = dial.value as? String
+        dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)))
+        XCTAssertNotEqual(dial.value as? String, before, "The dial turned it")
         XCTAssertEqual(intakeHeight(in: app), 1.2, accuracy: 0.011)
-        capture("t24-apollo-on-tripod-ghost")
+        capture("c-apollo-on-tripod-column")
 
         element("review.place.confirm", in: app).tap()
         let samplerID = element("review.place.sampler.samplerID", in: app)
@@ -279,6 +293,26 @@ final class ReviewPlacementUITests: XCTestCase {
         revealInInspector("1.20 m", in: app)
         XCTAssertTrue(element("review.stand.AP-7", in: app).waitForExistence(timeout: 5), "The stand pole is drawn under the saved sampler")
         capture("t24-apollo-on-tripod-saved")
+    }
+
+    /// Design batch C (review D, J16): "Drag to turn the view, pinch to zoom." only the first time.
+    func testTheGestureHintShowsOnlyTheFirstTime() {
+        let app = openDemoReview(extraArguments: ["-resetGestureHint"])
+        addSampler("Apollo", in: app)
+        let hint = element("review.place.gestureHint", in: app)
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "Shown the first time")
+        XCTAssertEqual(hint.label, "Drag to turn the view, pinch to zoom.")
+        capture("c-placing-first-time-hint")
+        element("review.place.cancel", in: app).tap()
+        addSampler("Apollo", in: app)
+        XCTAssertTrue(element("review.place.instruction", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(hint.exists, "Not shown again")
+        tapProbe("floor", in: app)
+        capture("c-placing-column-portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        capture("c-placing-column-landscape")
+        XCUIDevice.shared.orientation = .portrait
     }
 
     func testHoldingRaiseSpeedsUp() {

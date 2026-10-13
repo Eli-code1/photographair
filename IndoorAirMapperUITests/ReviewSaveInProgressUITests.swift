@@ -137,7 +137,7 @@ final class ReviewPlacementControlSizeUITests: XCTestCase {
         XCTAssertTrue(element("review.place.nudge.up").waitForExistence(timeout: 5))
 
         var checked = 0
-        for container in ["review.place.banner", "review.place.height", "review.place.nudge"] {
+        for container in ["review.place.banner", "review.place.height"] {
             let buttons = element(container).descendants(matching: .button).allElementsBoundByIndex
             for button in buttons where button.exists {
                 XCTAssertGreaterThanOrEqual(button.frame.width, 44, "\(button.identifier) \(button.label) is \(button.frame.size)")
@@ -145,6 +145,6 @@ final class ReviewPlacementControlSizeUITests: XCTestCase {
                 checked += 1
             }
         }
-        XCTAssertGreaterThanOrEqual(checked, 10, "The banner, height, and nudge buttons were found")
+        XCTAssertGreaterThanOrEqual(checked, 5, "The banner and height buttons were found")
     }
 }

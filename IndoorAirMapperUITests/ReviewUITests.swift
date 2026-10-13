@@ -210,7 +210,7 @@ final class ReviewUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 5), name)
         }
         XCTAssertTrue(app.staticTexts["Detected objects"].exists || app.staticTexts["DETECTED OBJECTS"].exists)
-        XCTAssertTrue(app.staticTexts["Detected by the room scan. Sizes and positions are approximate."].exists)
+        XCTAssertFalse(app.staticTexts["Detected by the room scan. Sizes and positions are approximate."].exists, "Design batch C: the disclaimer is cut (J8)")
     }
 
     // MARK: Camera gestures
@@ -397,8 +397,25 @@ final class ReviewUITests: XCTestCase {
         revealInInspector("Near the storage cabinet", in: app)
     }
 
+    /// Design batch C (review D, J15): the edit sheet shows the position as a value, no typed X, Y, Z.
+    func testTheEditSheetShowsThePositionWithoutTypedFields() {
+        let app = openDemoReview(extraArguments: ["-\(TypedPositionRepairKey.value)", "NO"])
+        tapMarker("review.marker.AE-104", in: app)
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        element("review.inspector.edit", in: app).tap()
+        XCTAssertTrue(element("review.edit.save", in: app).waitForExistence(timeout: 5))
+        let sheet = app.descendants(matching: .any).matching(identifier: "review.edit.position").firstMatch
+        for _ in 0..<4 where !sheet.exists { app.swipeUp() }
+        XCTAssertTrue(sheet.exists, "The position shows as a value")
+        XCTAssertFalse(element("review.edit.x", in: app).exists, "No typed X")
+        XCTAssertFalse(app.staticTexts["Position in meters"].exists)
+        XCTAssertTrue(app.staticTexts["To change where it is, use Move in the 3D review."].exists)
+        capture("c-edit-sampler-no-typed-position", of: app)
+    }
+
+    /// For repairs, Diagnostics brings the typed fields back (`TypedPositionRepair`).
     func testTypedPositionMovesTheMarkerAndIsMarkedTypedByHand() {
-        let app = openDemoReview()
+        let app = openDemoReview(extraArguments: ["-\(TypedPositionRepairKey.value)", "YES"])
         let marker = element("review.marker.AE-104", in: app)
         XCTAssertTrue(marker.waitForExistence(timeout: 5))
         let before = marker.frame
@@ -565,4 +582,9 @@ final class ReviewUITests: XCTestCase {
             capture("t27-\(title.lowercased())-top", of: app)
         }
     }
+}
+
+/// The defaults key of the Diagnostics repair switch (`TypedPositionRepair.storageKey` in the package).
+enum TypedPositionRepairKey {
+    static let value = "diagnostics.typedPositions"
 }

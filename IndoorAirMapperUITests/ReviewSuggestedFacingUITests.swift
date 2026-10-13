@@ -107,9 +107,16 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         element("review.place.suggest", in: app).tap()
         XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
         element("review.suggestion.use", in: app).tap()
-        let turn = element("review.place.turn.left", in: app)
-        XCTAssertTrue(turn.waitForExistence(timeout: 5))
-        turn.tap()
+        // Design batch C: turned with the dial (the turn buttons went).
+        let dial = element("review.place.dial", in: app)
+        XCTAssertTrue(dial.waitForExistence(timeout: 5))
+        let before = dial.value as? String
+        dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)))
+        if dial.value as? String == before {
+            dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
+        }
         element("review.place.confirm", in: app).tap()
         XCTAssertTrue(facing.waitForExistence(timeout: 5))
         XCTAssertEqual(facing.label, "Facing: turned from the suggested way")

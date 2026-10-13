@@ -226,7 +226,7 @@ final class ReviewSuggestionUITests: XCTestCase {
         let description = element("review.place.description", in: app)
         XCTAssertTrue(description.waitForExistence(timeout: 5), "The placement banner shows the ghost")
         XCTAssertNotNil(description.label.range(of: #"Intake \d+[.,]\d+ m above the floor"#, options: .regularExpression), description.label)
-        XCTAssertTrue(element("review.place.nudge.left", in: app).exists, "The arrows are there to adjust it")
+        XCTAssertFalse(element("review.place.nudge.left", in: app).exists, "Design batch C: no nudge pad, it is dragged")
         XCTAssertFalse(element("review.place.nudge.up", in: app).exists, "An AerosolSense is not raised")
         XCTAssertFalse(use.isEnabled, "A spot in use cannot be used twice")
         capture("t28-use-this-spot")
