@@ -37,7 +37,7 @@ Pick B. The relay is small on purpose: one process, one SQLite file of its own s
 iPad (PhotographAir)                 relay (lab machine)                      LabKey folder photographair
 -------------------                  -------------------                      ----------------------------
 Settings > Sync                      HTTPS, device tokens                     @files/ (the file repository)
-  pairs once with a code   ----->    accepts files by content hash   ----->     devices/<device>/projects/<project>/rooms/<room>/...
+  enrolls itself, first run ----->    accepts files by content hash   ----->     devices/<device>/projects/<project>/rooms/<room>/...
   queues every new file              verifies size and hash                    exports/<project>-<date>.zip
   sends when it can reach            keeps a copy until LabKey holds it      lists (rows): Devices, Projects, Rooms, Samplers,
   shows "Sent, N waiting"            pushes files by WebDAV, rows by API        Vents, Pictures, Uploads
@@ -75,9 +75,24 @@ The relay only moves what the iPad keeps, so the iPad must keep more. Today a sc
 | The device: model, iPadOS, app build, free space, battery at the start and end of the scan | not kept | kept in the scan's `scan.json` | small |
 | The iPad's motion during the scan (pose at 10 Hz, independent of the pictures) | not kept | kept as one CSV | small |
 
+Why every 0.5 s and not the 2 s of today, from the owner's own 191 saved pictures of 2026-10-13: between two saved pictures the iPad moves a median 0.33 m and the view turns a median 24 degrees, and a quarter of the pairs turn more than 51 degrees, so whole views go by unsaved. The tracker had 30 stable vent sightings in those rooms, in view for a median 9 s, and 10 of the 30 have no saved picture at all, 2 have one. At 0.5 s the steps shrink to about 6 degrees and 8 cm, every sighting of 4 s or more gets eight views from different angles and distances, which is the variety a detector learns from; at 30 frames a second the pictures would be near duplicates (under 1 degree apart) for 60 times the bytes. So 0.5 s is the rate at which consecutive pictures still differ and no sighting is missed. The pruning rule below keeps the still views from piling up.
+
 Per room that is 0.5 to 0.8 GB. A project of ten rooms is 5 to 8 GB, which an iPad holds easily and the relay moves overnight on Wi-Fi. LabKey's file storage is the lab's; the LabKey admin should hear the number. The rule that pictures are never exported into the project ZIP stays; the relay carries them on its own.
 
 What changes on the iPad for this: the capture rate and cap (constants in `DatasetFrames`), a depth writer next to the picture writer, the mesh and motion writers in the scan flow, and `scan.json`. The screens change nothing; "Save scan pictures" in Settings stays the one switch and is on.
+
+### Pruning: keep every useful picture, drop the junk (owner, 2026-10-13)
+
+Measured on 146 of the owner's scan pictures from 2026-10-11 (one every 2 s while walking): none dark, none blurred, none a near duplicate of the one before, 8 percent looking more than 60 degrees down and 2 percent of those also still. At one every 0.5 s the still and duplicate share grows, and that is where the waste is. The rule, applied at capture time in the package (`DatasetFrames.shouldKeep`), tested on the owner's frames as a test set:
+
+| Drop when | Why |
+|---|---|
+| the picture is dark (mean grey under 40) or the depth map says everything is nearer than 0.3 m | lens covered, iPad face down on a table |
+| the camera looks more than 60 degrees down and has not moved 3 cm or turned 2 degrees since the last kept picture | resting on a table or a lap |
+| it has not moved 5 cm or turned 3 degrees since the last kept picture, and the last kept one is less than 5 s old | the same view again; one picture every 5 s of a still view keeps the record without the pile |
+| the picture is blurred (Laplacian variance under 30 at 480 by 360) while the camera turned faster than 60 degrees per second | motion blur, nothing a model learns from |
+
+Never dropped: a picture in which the tracker saw a vent or the person tapped an outline, whatever the rules say. Every dropped picture leaves one line in the scan's `scan.json` (its time, the rule), so the count of what was not kept is known. The thresholds above are starting values; the test set of the owner's rooms says how many they drop, and the real test is a scan of a new room with the rate at 0.5 s.
 
 A decision for the owner: send project notes and investigator names too? The export ZIP has them. The lab server is inside the university and the folder is the lab's, so the proposal is yes, everything. The research share zip keeps leaving them out.
 
@@ -87,13 +102,13 @@ New in Settings, a section "Sync":
 
 | Row | What it does |
 |---|---|
-| Relay | "Not paired" with a Pair button; paired shows the relay name and "Unpair" |
+| Sync | on by default; a switch to pause it (for a day without Wi-Fi, say) |
 | Status | "Everything sent", "Sending, 42 files left", "Waiting for the relay" (not reachable), "Paused" |
 | Sync now | sends at once instead of waiting for the next chance |
 | Free space | "Delete 312 pictures LabKey already holds" with the size; the app deletes nothing on its own (decide: automatic after 30 days?) |
 | Last sent | date, files, size |
 
-Pairing: the relay's admin page shows a six-character code and a QR code; the person types the code or scans it in Settings. The relay answers with a device token the app keeps in the keychain. A device can be revoked on the relay's admin page.
+No pairing, no code (owner, 2026-10-13: "syncing should be automatic by default"). The TestFlight build carries the relay's address and an enrollment secret. On first launch the app enrolls itself: it sends the secret and its own device id, and the relay answers with a device token the app keeps in the keychain. From then on it sends on its own. The person sees the device appear on the relay's admin page and can revoke it there; a revoked iPad stops at once and Settings says so. The cost of no code: anyone with the TestFlight build can upload, which is what a research tool wants; the relay still checks every file and every device is named.
 
 The queue: a package rule lists what a room owns that is not yet sent, by content hash (SHA-256), in the order above. The app sends with a background URLSession, so sending continues with the app closed and across cable moves. Nothing changes in the scan or the room screens; the detection pictures are written as they are today.
 
@@ -115,7 +130,7 @@ Endpoints, all under `/v1`, all with the device token in a header:
 
 | Call | Does |
 |---|---|
-| `POST /pair` with the code | gives the device its token (the only call without a token) |
+| `POST /enroll` with the build's secret and the device id | gives the device its token (the only call without a token) |
 | `POST /batches` with a manifest (files: path, bytes, SHA-256, kind, project, room) | answers which hashes are new; opens a batch |
 | `PUT /batches/{id}/files/{sha256}` with the bytes, `Content-Range` for a resume | stores the file; answers the bytes held so far |
 | `POST /batches/{id}/complete` | the relay checks every hash, then pushes to LabKey |
@@ -132,7 +147,7 @@ The push into LabKey:
 
 Also a command line for the Mac: `relay import <folder>` sends an existing device pull (the `roomMapper-device-data` folders) through the same door, so every scan already on the Mac lands in LabKey too.
 
-Admin page on the relay: pairing codes, devices, the last 50 batches, a Retry button. Behind the same HTTPS, sign-in with one password set at install.
+Admin page on the relay: devices with a Revoke button, the last 50 batches, a Retry button. Behind the same HTTPS, sign-in with one password set at install.
 
 ## The LabKey side
 
@@ -147,6 +162,10 @@ Lists in the folder, made once (by the admin, or by the owner once he is folder 
 | Vents | vent row id | roomID, type, x, y, z, width, height, source (found or by hand), marked during scan, reference picture |
 | Pictures | picture row id | roomID, kind (scan, answered, photo), file path, taken at, pose (16 numbers), answer (vent type or not a vent), bytes, SHA-256 |
 | Uploads | batch id | device, started, finished, files, bytes, outcome |
+
+### Click a room, see it in 3D (owner, 2026-10-13)
+
+Every row of the Rooms list carries a "View in 3D" link (a URL column of the list, built from the room id). It opens a page of the `photographair` module that draws the room in the browser: the walls, doors, windows and furniture from the room's `room-geometry.json`, the samplers and vents from `annotations.json`, read straight from the file repository, drawn with a small 3D library shipped inside the module (the same picture the app's "Export 3D Models With Samplers and Vents" gives, with orbit, zoom and a click on a sampler or vent to see its facts). Next to it, a link to the room's `room.usdz`, which an iPad or a Mac opens in Quick Look for the scanned model itself. The file browser gets the same link on each room folder through the module's file view. Nothing is converted on the relay; the browser draws from the files as they are.
 
 Queries and a dashboard web part, delivered as a small file-based module `photographair` (queries and views only, no Java) so they live in files the owner can change: rooms per site with counts, vents per type, pictures per room, uploads of the last week. The module needs the admin to drop it into the server's module folder once; until then the same queries can be saved by hand in the folder.
 
@@ -175,9 +194,9 @@ Why lists and the file repository, not assays or sample types: the data is rooms
 | 0 | Owner answers the decisions; the admin asks go out | owner |
 | 1 | LabKey: seven lists, file repository on, the layout folder made; checked with one picture and one row by hand | half a day, after the admin |
 | 2 | Relay v1: pair, batches, files with resume, complete, status, push to LabKey, the import command; tests against a pretend LabKey; runs on the Mac Studio | 2 days |
-| 3 | App: the package rules (what to send, hashes, the project version), the queue on a background session, Settings > Sync with pairing; UI tests | 2 days |
+| 3 | App: the package rules (what to send, hashes, the project version), the queue on a background session, Settings > Sync (on by default, a pause switch); UI tests | 2 days |
 | 4 | End to end on the owner's iPad: pair, scan a room, watch it land; import every pull on the Mac; a build to TestFlight | half a day |
-| 5 | The LabKey module with queries and the dashboard | 1 day |
+| 5 | The LabKey module with queries, the dashboard, and the 3D room page with its links from the Rooms list and the file browser | 2 days |
 
 Steps 1 and 2 can run while the app work waits; steps 2 and 3 can run side by side (different repositories). The relay gets its own repository, `photographair-relay`, next to the app's, so the app repository stays Swift only.
 

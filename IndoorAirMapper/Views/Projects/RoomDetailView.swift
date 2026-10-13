@@ -137,13 +137,13 @@ struct RoomDetailView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("room.modelFileMissingNote")
             }
-            // Task 10: whether samplers and vents can be placed with the camera.
+            // Task 10: whether samplers and vents can be placed with the camera. Task 73: nothing
+            // about the iPad's place; the camera runs only while a camera screen shows.
             RoomSessionRows(
                 roomID: roomID,
                 scanStatus: scanState.status,
                 geometrySource: scanState.source,
                 sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
-                frameMessage: environment.arSessionManager.frameMessage,
                 olderScanNote: environment.arSessionManager.hasPassedPositionCheck
                     && environment.arSessionManager.activeRoomID == roomID ? nil : olderScanNote,
                 canComeBack: canComeBack
@@ -228,7 +228,9 @@ struct RoomDetailView: View {
         // in the room is confirmed on the annotation screen, where the user sees the camera.
         guard !isPreparingToPlace else { return }
         // Task 53: a room whose session has ended is found again on the annotation screen,
-        // which shows the camera while the user looks around.
+        // which shows the camera while the user looks around. Task 73: that is the ordinary
+        // way, because closing a camera screen ends the session (`SessionLifetimeRules`). The
+        // branch below is for a session that still holds the room (the device self test).
         guard environment.arSessionManager.activeRoomID == roomID else {
             fullScreenFlow = flow
             return

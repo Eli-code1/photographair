@@ -1,19 +1,29 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// When the AR session of a room ends. The app must not depend on ARKit finding its place again
-/// after the camera was off, so the session is kept for as long as the user stays in the room.
+/// When the AR session of a room ends. Task 73: the camera runs only while a camera screen shows
+/// (the scan flow, placing with the camera). Closing such a screen ends the session, and the map
+/// saved with the scan brings the iPad back when a camera screen opens again.
 final class SessionLifetimeRulesTests: XCTestCase {
     private func decision(_ event: SessionLifetimeEvent, sessionHoldsThisRoom: Bool = true) -> SessionLifetimeDecision {
         SessionLifetimeRules.decision(for: event, sessionHoldsThisRoom: sessionHoldsThisRoom)
     }
 
-    func testClosingTheScanCompletionScreenKeepsTheSession() {
-        XCTAssertEqual(decision(.scanCompletionClosed), .keep)
+    func testClosingTheScanCompletionScreenEndsTheSession() {
+        // "Later" on the scan complete screen: no camera screen shows afterwards.
+        XCTAssertEqual(decision(.scanCompletionClosed), .end)
     }
 
-    func testClosingTheAnnotationScreenKeepsTheSession() {
-        XCTAssertEqual(decision(.annotationClosed), .keep)
+    func testClosingTheAnnotationScreenEndsTheSession() {
+        // "Done" on the camera screen: the camera stops with the screen.
+        XCTAssertEqual(decision(.annotationClosed), .end)
+    }
+
+    func testTheCameraStopsWheneverACameraScreenCloses() {
+        // The one rule in one place: every way of leaving a camera screen ends the session.
+        for event in [SessionLifetimeEvent.scanCompletionClosed, .annotationClosed, .annotationClosedBeforeTheRoomWasFound] {
+            XCTAssertEqual(decision(event), .end, "\(event)")
+        }
     }
 
     func testLeavingTheRoomScreenEndsTheSession() {
@@ -51,11 +61,14 @@ final class SessionLifetimeRulesTests: XCTestCase {
 
     // MARK: - What the room screen says
 
-    func testNoteWhileTheSessionIsHeld() {
-        XCTAssertEqual(
-            SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: true),
-            "You can place with the camera until you leave this room."
-        )
+    func testNoNoteWhileTheSessionIsHeld() {
+        // Task 73: the room screen says nothing about the iPad's place. The button is there.
+        XCTAssertNil(SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: true))
+    }
+
+    func testNoNoteForARoomThatCanComeBack() {
+        // The camera screen itself says to look around; the room screen does not repeat it.
+        XCTAssertNil(SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: false, canComeBack: true))
     }
 
     func testNoteForAScannedRoomWithoutASession() {
@@ -73,12 +86,9 @@ final class SessionLifetimeRulesTests: XCTestCase {
         XCTAssertNil(SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .fixture, sessionHoldsThisRoom: false))
     }
 
-    func testARoomThatIsBeingScannedHasTheActiveNote() {
+    func testNoNoteForARoomThatIsBeingScanned() {
         // The capture runs, the room record still says "not scanned".
-        XCTAssertEqual(
-            SessionLifetimeRules.roomNote(scanStatus: .notScanned, geometrySource: nil, sessionHoldsThisRoom: true),
-            SessionLifetimeRules.sessionActiveNote
-        )
+        XCTAssertNil(SessionLifetimeRules.roomNote(scanStatus: .notScanned, geometrySource: nil, sessionHoldsThisRoom: true))
     }
 
     /// The room screen shows ONE note about a room whose session ended (Task 12b), and the

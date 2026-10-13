@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PhotographAir to LabKey</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column of wide panels, each panel one drawing with a short caption; data tones from the app's own teal. */
+:root {
+  --bg: #f6f7f8; --panel: #ffffff; --fg: #1c2226; --muted: #5d6b73; --line: #d9dfe3;
+  --teal: #157f8b; --teal-soft: #d6eef0; --amber: #b8731a; --amber-soft: #f6e8d2; --plum: #6d4a8f; --plum-soft: #e9e0f2;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace; --sans: "IBM Plex Sans", -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15191c; --panel: #1e2428; --fg: #e8ecee; --muted: #9aa7ae; --line: #323c42;
+  --teal: #5cc3cf; --teal-soft: #163d42; --amber: #e0a24a; --amber-soft: #42321a; --plum: #b48fd8; --plum-soft: #332544; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #15191c; --panel: #1e2428; --fg: #e8ecee; --muted: #9aa7ae; --line: #323c42;
+  --teal: #5cc3cf; --teal-soft: #163d42; --amber: #e0a24a; --amber-soft: #42321a; --plum: #b48fd8; --plum-soft: #332544; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.45; padding-block: 32px 64px; padding-inline: 16px; }
+main { max-width: 980px; margin: 0 auto; display: grid; gap: 28px; }
+h1 { font-size: 30px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 8px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+section h2 { font-size: 16px; font-weight: 600; margin: 0 0 14px; letter-spacing: 0.01em; }
+.caption { color: var(--muted); font-size: 13.5px; margin: 12px 0 0; }
+svg { width: 100%; height: auto; display: block; }
+svg text { font-family: var(--sans); fill: var(--fg); }
+svg .m { font-family: var(--mono); }
+svg .mu { fill: var(--muted); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+@media (max-width: 720px) { .steps { grid-template-columns: 1fr 1fr; } }
+.step { border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.step .n { font-family: var(--mono); color: var(--teal); font-size: 12px; letter-spacing: 0.08em; }
+.step b { display: block; font-weight: 600; margin: 4px 0 2px; }
+.step .t { color: var(--muted); font-size: 13px; }
+.asks { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 720px) { .asks { grid-template-columns: 1fr; } }
+.ask { display: flex; gap: 12px; align-items: flex-start; }
+.ask .dot { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-family: var(--mono); font-size: 13px; font-weight: 500; }
+.ask .dot.a { background: var(--amber-soft); color: var(--amber); }
+.ask .dot.p { background: var(--plum-soft); color: var(--plum); }
+.ask b { font-weight: 600; }
+.ask .t { color: var(--muted); font-size: 13.5px; }
+.rules { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 720px) { .rules { grid-template-columns: 1fr 1fr; } }
+.rule { text-align: center; padding: 10px 6px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.rule svg { width: 64px; height: 64px; margin: 0 auto 6px; }
+.rule .t { font-size: 13px; }
+.keep { background: var(--teal-soft); border-color: transparent; }
+.keep .t { color: var(--fg); font-weight: 500; }
+.foot { color: var(--muted); font-size: 12.5px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>PhotographAir to LabKey</h1>
+    <p class="sub">Everything the iPad collects lands in the lab's LabKey folder on its own. The plan in pictures.</p>
+  </header>
+
+  <section>
+    <h2>The door</h2>
+    <svg viewBox="0 0 960 230" role="img" aria-label="iPad to relay to LabKey">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--teal)"/></marker>
+      </defs>
+      <!-- iPad -->
+      <rect x="30" y="40" width="200" height="150" rx="14" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="2"/>
+      <rect x="52" y="58" width="156" height="104" rx="6" fill="var(--panel)" stroke="var(--line)"/>
+      <text x="130" y="100" text-anchor="middle" font-size="15" font-weight="600">PhotographAir</text>
+      <text x="130" y="122" text-anchor="middle" font-size="12" class="mu">Settings &gt; Sync</text>
+      <text x="130" y="140" text-anchor="middle" font-size="12" class="mu">enrolls itself on first launch</text>
+      <text x="130" y="212" text-anchor="middle" font-size="12" class="mu">sends on its own, always on</text>
+      <!-- arrow 1 -->
+      <line x1="236" y1="115" x2="352" y2="115" stroke="var(--teal)" stroke-width="2.5" marker-end="url(#arr)"/>
+      <text x="294" y="100" text-anchor="middle" font-size="11" class="m mu">https, device token</text>
+      <!-- relay -->
+      <rect x="360" y="40" width="240" height="150" rx="14" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="2"/>
+      <text x="480" y="78" text-anchor="middle" font-size="15" font-weight="600">Relay</text>
+      <text x="480" y="98" text-anchor="middle" font-size="12" class="mu">one small Google Cloud VM</text>
+      <g font-size="12">
+        <text x="384" y="128">checks every file by hash</text>
+        <text x="384" y="148">keeps it until LabKey has it</text>
+        <text x="384" y="168">holds the one LabKey key</text>
+      </g>
+      <!-- arrow 2 -->
+      <line x1="606" y1="115" x2="722" y2="115" stroke="var(--teal)" stroke-width="2.5" marker-end="url(#arr)"/>
+      <text x="664" y="100" text-anchor="middle" font-size="11" class="m mu">WebDAV, rows API</text>
+      <!-- LabKey -->
+      <rect x="730" y="40" width="200" height="150" rx="14" fill="var(--plum-soft)" stroke="var(--plum)" stroke-width="2"/>
+      <text x="830" y="78" text-anchor="middle" font-size="15" font-weight="600">LabKey</text>
+      <text x="830" y="98" text-anchor="middle" font-size="11" class="m mu">dho/projects/evirus/photographair</text>
+      <g font-size="12">
+        <text x="754" y="128">files in the file browser</text>
+        <text x="754" y="148">rows in seven lists</text>
+        <text x="754" y="168">a 3D page per room</text>
+      </g>
+      <!-- Mac import -->
+      <rect x="360" y="200" width="240" height="24" rx="6" fill="var(--panel)" stroke="var(--line)"/>
+      <text x="480" y="216" text-anchor="middle" font-size="11" class="mu">the Mac's old pulls go in through the same door</text>
+    </svg>
+    <p class="caption">The iPad never holds a LabKey key. A second iPad enrolls itself the same way; the admin page can revoke one. Lose the VM and nothing LabKey already confirmed is lost.</p>
+  </section>
+
+  <section>
+    <h2>What one scan keeps, with the relay</h2>
+    <svg viewBox="0 0 960 300" role="img" aria-label="Size per five minute scan by kind">
+      <g font-size="13">
+        <text x="20" y="40">Pictures, every 0.5 s, with pose</text>
+        <rect x="300" y="26" width="560" height="20" rx="4" fill="var(--teal)"/>
+        <text x="868" y="41" class="m" font-size="12">400 MB</text>
+
+        <text x="20" y="80">Depth and confidence maps</text>
+        <rect x="300" y="66" width="210" height="20" rx="4" fill="var(--teal)" opacity="0.75"/>
+        <text x="518" y="81" class="m" font-size="12">150 MB</text>
+
+        <text x="20" y="120">Every vent sighting with its crop</text>
+        <rect x="300" y="106" width="42" height="20" rx="4" fill="var(--amber)"/>
+        <text x="350" y="121" class="m" font-size="12">30 MB</text>
+
+        <text x="20" y="160">World map</text>
+        <rect x="300" y="146" width="28" height="20" rx="4" fill="var(--plum)"/>
+        <text x="336" y="161" class="m" font-size="12">20 MB</text>
+
+        <text x="20" y="200">Room mesh and model</text>
+        <rect x="300" y="186" width="21" height="20" rx="4" fill="var(--plum)" opacity="0.75"/>
+        <text x="329" y="201" class="m" font-size="12">15 MB</text>
+
+        <text x="20" y="240">Motion at 10 Hz, taps, answers, logs, device facts</text>
+        <rect x="300" y="226" width="4" height="20" rx="2" fill="var(--muted)"/>
+        <text x="312" y="241" class="m" font-size="12">small</text>
+      </g>
+      <line x1="300" y1="14" x2="300" y2="256" stroke="var(--line)"/>
+      <text x="20" y="286" font-size="13" font-weight="600">About 0.6 GB per room.</text>
+      <text x="200" y="286" font-size="13" class="mu">Today: 25 MB per room (a picture every 2 s, at most 150).</text>
+    </svg>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Why a picture every half second</h2>
+      <svg viewBox="0 0 460 250" role="img" aria-label="A vent in view for four seconds at two rates">
+        <text x="10" y="22" font-size="13" class="mu">A vent in view for 4 s (your median is 9 s)</text>
+        <rect x="60" y="40" width="340" height="18" rx="4" fill="var(--amber-soft)"/>
+        <text x="230" y="53" text-anchor="middle" font-size="11" class="mu">vent in view</text>
+        <!-- 2 s -->
+        <text x="10" y="94" font-size="13">every 2 s</text>
+        <line x1="60" y1="90" x2="400" y2="90" stroke="var(--line)"/>
+        <circle cx="60" cy="90" r="7" fill="var(--teal)"/><circle cx="230" cy="90" r="7" fill="var(--teal)"/><circle cx="400" cy="90" r="7" fill="var(--teal)"/>
+        <text x="420" y="94" font-size="12" class="m">2 to 3</text>
+        <!-- 0.5 s -->
+        <text x="10" y="134" font-size="13">every 0.5 s</text>
+        <line x1="60" y1="130" x2="400" y2="130" stroke="var(--line)"/>
+        <g fill="var(--teal)">
+          <circle cx="60" cy="130" r="5"/><circle cx="102.5" cy="130" r="5"/><circle cx="145" cy="130" r="5"/><circle cx="187.5" cy="130" r="5"/><circle cx="230" cy="130" r="5"/><circle cx="272.5" cy="130" r="5"/><circle cx="315" cy="130" r="5"/><circle cx="357.5" cy="130" r="5"/><circle cx="400" cy="130" r="5"/>
+        </g>
+        <text x="420" y="134" font-size="12" class="m">8 to 9</text>
+        <!-- measured -->
+        <g font-size="12">
+          <text x="10" y="176" font-weight="600">Measured on your 191 saved pictures</text>
+          <text x="10" y="198" class="mu">between two pictures the view turns 24 degrees and moves 0.33 m (median)</text>
+          <text x="10" y="216" class="mu">30 vent sightings: 10 got no picture, 2 got one</text>
+          <text x="10" y="238" class="mu">at 0.5 s the steps are about 6 degrees; at 30 fps they would be near duplicates</text>
+        </g>
+      </svg>
+    </section>
+
+    <section>
+      <h2>Prune only the junk</h2>
+      <div class="rules">
+        <div class="rule">
+          <svg viewBox="0 0 64 64"><rect x="8" y="18" width="48" height="28" rx="4" fill="var(--muted)"/><rect x="8" y="46" width="48" height="4" fill="var(--line)"/></svg>
+          <div class="t">face down, lens covered</div>
+        </div>
+        <div class="rule">
+          <svg viewBox="0 0 64 64"><rect x="14" y="20" width="36" height="26" rx="4" fill="none" stroke="var(--muted)" stroke-width="3" transform="rotate(70 32 33)"/><path d="M20 52h24" stroke="var(--line)" stroke-width="3"/></svg>
+          <div class="t">looking down and not moving</div>
+        </div>
+        <div class="rule">
+          <svg viewBox="0 0 64 64"><rect x="10" y="22" width="30" height="22" rx="3" fill="none" stroke="var(--muted)" stroke-width="2.5"/><rect x="18" y="18" width="30" height="22" rx="3" fill="none" stroke="var(--muted)" stroke-width="2.5" opacity="0.6"/><rect x="26" y="14" width="30" height="22" rx="3" fill="none" stroke="var(--muted)" stroke-width="2.5" opacity="0.35"/></svg>
+          <div class="t">same still view, keep one per 5 s</div>
+        </div>
+        <div class="rule">
+          <svg viewBox="0 0 64 64"><path d="M12 32h40" stroke="var(--muted)" stroke-width="6" stroke-linecap="round" opacity="0.35"/><path d="M8 24h40" stroke="var(--muted)" stroke-width="6" stroke-linecap="round" opacity="0.2"/><path d="M16 40h40" stroke="var(--muted)" stroke-width="6" stroke-linecap="round" opacity="0.2"/></svg>
+          <div class="t">blurred while turning fast</div>
+        </div>
+      </div>
+      <div class="rule keep" style="margin-top:12px">
+        <div class="t">Never dropped: a picture with a vent seen or an outline tapped. Every drop is logged.</div>
+      </div>
+      <p class="caption">On your 220 pictures today these rules would drop 7. They earn their keep at the higher rate.</p>
+    </section>
+  </div>
+
+  <section>
+    <h2>Where it lands in LabKey</h2>
+    <svg viewBox="0 0 960 250" role="img" aria-label="Files and lists in the LabKey folder">
+      <!-- files -->
+      <rect x="20" y="20" width="430" height="210" rx="10" fill="var(--bg)" stroke="var(--line)"/>
+      <text x="40" y="46" font-size="13" font-weight="600">Files (@files)</text>
+      <g font-size="12" class="m">
+        <text x="40" y="76">devices/&lt;iPad&gt;/projects/&lt;project&gt;/rooms/&lt;room&gt;/</text>
+        <text x="64" y="98" class="mu">dataset-frames/  picture + pose + depth</text>
+        <text x="64" y="118" class="mu">answered-pictures/</text>
+        <text x="64" y="138" class="mu">photos/  mesh  world map  scan.json</text>
+        <text x="40" y="168">exports/&lt;project&gt;-&lt;date&gt;.zip</text>
+        <text x="40" y="198">relay-state/  nightly copy</text>
+      </g>
+      <!-- lists -->
+      <rect x="480" y="20" width="460" height="210" rx="10" fill="var(--bg)" stroke="var(--line)"/>
+      <text x="500" y="46" font-size="13" font-weight="600">Lists (rows you can filter, join, graph)</text>
+      <g font-size="12">
+        <rect x="500" y="62" width="120" height="30" rx="6" fill="var(--plum-soft)"/><text x="560" y="82" text-anchor="middle">Devices</text>
+        <rect x="640" y="62" width="120" height="30" rx="6" fill="var(--plum-soft)"/><text x="700" y="82" text-anchor="middle">Projects</text>
+        <rect x="780" y="62" width="140" height="30" rx="6" fill="var(--plum-soft)"/><text x="850" y="82" text-anchor="middle">Uploads</text>
+        <rect x="640" y="112" width="120" height="30" rx="6" fill="var(--plum-soft)"/><text x="700" y="132" text-anchor="middle">Rooms</text>
+        <rect x="500" y="162" width="120" height="30" rx="6" fill="var(--plum-soft)"/><text x="560" y="182" text-anchor="middle">Samplers</text>
+        <rect x="640" y="162" width="120" height="30" rx="6" fill="var(--plum-soft)"/><text x="700" y="182" text-anchor="middle">Vents</text>
+        <rect x="780" y="162" width="140" height="30" rx="6" fill="var(--plum-soft)"/><text x="850" y="182" text-anchor="middle">Pictures</text>
+        <g stroke="var(--plum)" stroke-width="1.5" fill="none">
+          <path d="M700 92v20"/><path d="M700 142v20"/><path d="M640 177h-20"/><path d="M760 177h20"/>
+        </g>
+        <text x="720" y="214" text-anchor="middle" font-size="11" class="mu">one project has rooms; a room has samplers, vents, pictures. Each room row: View in 3D</text>
+      </g>
+    </svg>
+  </section>
+
+  <section>
+    <h2>The plan, in order</h2>
+    <div class="steps">
+      <div class="step"><div class="n">STEP 1</div><b>LabKey</b><div class="t">seven lists, file repository on. Half a day, after the admin.</div></div>
+      <div class="step"><div class="n">STEP 2</div><b>Relay</b><div class="t">pair, send, resume, push to LabKey, import the Mac's pulls. 2 days.</div></div>
+      <div class="step"><div class="n">STEP 3</div><b>App</b><div class="t">capture everything, prune the junk, Settings &gt; Sync. 2 days.</div></div>
+      <div class="step"><div class="n">STEP 4</div><b>End to end</b><div class="t">pair your iPad, scan a room, watch it land. TestFlight. Half a day.</div></div>
+      <div class="step"><div class="n">STEP 5</div><b>Dashboard and 3D</b><div class="t">queries, a web part, and a "View in 3D" link on every room, as a small LabKey module. 2 days.</div></div>
+    </div>
+    <p class="caption">Steps 2 and 3 run side by side. About seven working days in all.</p>
+  </section>
+
+  <section>
+    <h2>Before step 1 can start</h2>
+    <div class="asks">
+      <div class="ask"><div class="dot a">1</div><div><b>LabKey admin</b><div class="t">folder admin for you on photographair, or the seven lists made from definitions I supply</div></div></div>
+      <div class="ask"><div class="dot a">2</div><div><b>LabKey admin</b><div class="t">an API key for the relay (a service account, or yours); it lives on the VM only</div></div></div>
+      <div class="ask"><div class="dot p">3</div><div><b>You</b><div class="t">a Google Cloud project for the VM, and a hostname for it</div></div></div>
+      <div class="ask"><div class="dot p">4</div><div><b>You</b><div class="t">the word "go" on this design</div></div></div>
+    </div>
+  </section>
+
+  <p class="foot">Written 2026-10-13 from the design document docs/superpowers/specs/2026-10-13-labkey-relay-design.md. Numbers from your own scans of 2026-10-11 and 2026-10-13.</p>
+</main>
+</body>
+</html>
