@@ -4,7 +4,7 @@ import XCTest
 final class ReviewLayerTests: XCTestCase {
     /// Spec §54: everything on except the airflow estimate. Task 45 puts chairs apart from furniture.
     func testTogglesWithSpecDefaults() {
-        XCTAssertEqual(ReviewLayer.allCases.map(\.title), ["Walls", "Doors", "Windows", "Furniture", "Chairs", "Samplers", "HVAC", "Airflow estimate"])
+        XCTAssertEqual(ReviewLayer.allCases.map(\.title), ["Walls", "Doors", "Windows", "Furniture", "Chairs", "Samplers", "Vents", "Airflow estimate"])
         XCTAssertEqual(ReviewLayer.allCases.filter { !$0.isVisibleByDefault }, [.airflow])
     }
 

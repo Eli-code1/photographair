@@ -121,7 +121,7 @@ final class CalmScreensTourUITests: XCTestCase {
         capture("review-room-tab")
         element("review.segment.Samplers", in: app).tap()
         capture("review-samplers-tab")
-        element("review.segment.HVAC", in: app).tap()
+        element("review.segment.Vents", in: app).tap()
         capture("review-hvac-tab")
 
         // Inspectors: a sampler, a vent, a door.
@@ -130,7 +130,7 @@ final class CalmScreensTourUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
         capture("inspector-sampler")
         element("review.inspector.done", in: app).tap()
-        element("review.segment.HVAC", in: app).tap()
+        element("review.segment.Vents", in: app).tap()
         element("review.hvacRow", in: app).tap()
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
         capture("inspector-vent")

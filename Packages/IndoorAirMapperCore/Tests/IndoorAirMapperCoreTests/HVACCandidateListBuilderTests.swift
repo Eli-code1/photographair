@@ -114,17 +114,17 @@ final class HVACCandidateListBuilderTests: XCTestCase {
 
     /// Spec §35 and §41: the choices and their defaults.
     func testTypeChoices() {
-        XCTAssertEqual(HVACCandidateText.typeChoices.map(\.title), ["Supply", "Return", "Exhaust", "Unknown HVAC"])
+        XCTAssertEqual(HVACCandidateText.typeChoices.map(\.title), ["Supply", "Return", "Exhaust", "Not sure"])
         XCTAssertEqual(HVACCandidateText.typeChoices.map(\.value), [.supply, .returnAir, .exhaust, .unknown])
         XCTAssertEqual(HVACCandidateText.defaultType, .unknown)
     }
 
     /// Spec §139 text, verbatim.
     func testEmptyStateText() {
-        XCTAssertEqual(HVACCandidateText.emptyTitle, "No HVAC features were detected automatically.")
-        XCTAssertEqual(HVACCandidateText.emptyMessage, "You can add them manually.")
-        XCTAssertEqual(HVACCandidateText.addFeature, "Add HVAC Feature")
-        XCTAssertEqual(HVACCandidateText.addMissedFeature, "Add Missed HVAC Feature")
+        XCTAssertEqual(HVACCandidateText.emptyTitle, "No vents were found.")
+        XCTAssertEqual(HVACCandidateText.emptyMessage, "You can add them by hand.")
+        XCTAssertEqual(HVACCandidateText.addFeature, "Add a Vent")
+        XCTAssertEqual(HVACCandidateText.addMissedFeature, "Add a Vent")
     }
 
     // MARK: - Resolved spots (spec §33, §166)
@@ -177,10 +177,10 @@ final class HVACCandidateListBuilderTests: XCTestCase {
     }
 
     func testScreenTitles() {
-        XCTAssertEqual(HVACCandidateText.confirmSheetTitle, "Confirm HVAC Feature")
-        XCTAssertEqual(HVACCandidateText.manualNoteTitle, "Add an HVAC feature by hand")
+        XCTAssertEqual(HVACCandidateText.confirmSheetTitle, "Is This a Vent?")
+        XCTAssertEqual(HVACCandidateText.manualNoteTitle, "Add a Vent by Hand")
         XCTAssertEqual(HVACCandidateText.errorTitle, "Something went wrong")
-        XCTAssertEqual(HVACCandidateText.detectionPausedMessage, "Automatic detection is paused because saved annotations could not be read.")
+        XCTAssertEqual(HVACCandidateText.detectionPausedMessage, "Finding vents is paused because the saved samplers and vents could not be read.")
     }
 
     // MARK: Task 18 rules
@@ -253,10 +253,10 @@ final class HVACCandidateListBuilderTests: XCTestCase {
     }
 
     func testThumbnailTexts() {
-        XCTAssertEqual(HVACCandidateText.noPicture, "No picture was saved for this candidate.")
+        XCTAssertEqual(HVACCandidateText.noPicture, "No picture")
         XCTAssertEqual(HVACCandidateText.showInRoom, "Show in Room")
         XCTAssertEqual(HVACCandidateText.unsteadyNote, "Position was unsteady")
-        XCTAssertEqual(HVACCandidateText.candidateTitle(3), "Candidate 3")
+        XCTAssertEqual(HVACCandidateText.candidateTitle(3), "Vent 3")
     }
 
 }

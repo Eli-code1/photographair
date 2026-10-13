@@ -5,7 +5,7 @@ import XCTest
 /// room does not offer (Task 12b).
 final class HVACCandidateManualNoteTests: XCTestCase {
     func testPointsToAnnotateInAROnlyWhileTheSessionHoldsTheRoom() {
-        XCTAssertEqual(HVACCandidateText.manualPlacementNote(sessionHoldsRoom: true), "Use Annotate in AR to place a vent by hand.")
+        XCTAssertEqual(HVACCandidateText.manualPlacementNote(sessionHoldsRoom: true), "Use Place Samplers and Vents to place a vent by hand.")
         XCTAssertEqual(HVACCandidateText.manualPlacementNote(sessionHoldsRoom: false), "To place a vent by hand, use Review in 3D.")
     }
 

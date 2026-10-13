@@ -41,7 +41,7 @@ public enum ReviewInspectorFormatter {
         case .supply: return "SUPPLY"
         case .returnAir: return "RETURN"
         case .exhaust: return "EXHAUST"
-        case .unknown: return "HVAC"
+        case .unknown: return AppWords.ventMarkerLabel
         }
     }
 
@@ -67,9 +67,9 @@ public enum ReviewInspectorFormatter {
     /// How the position was obtained, so a typed position is never read as a LiDAR hit (spec §4, D8).
     public static func title(for method: PlacementMethod) -> String {
         switch method {
-        case .lidarRaycast: return "LiDAR raycast"
-        case .visionProjection: return "Detected in camera image"
-        case .manualEntry: return "Typed by hand"
+        case .lidarRaycast: return "Placed with the camera"
+        case .visionProjection: return "Found during the scan"
+        case .manualEntry: return "Placed in 3D"
         case .fixture: return "Demo data"
         case .roomModelTap: return "Placed on the room model"
         }

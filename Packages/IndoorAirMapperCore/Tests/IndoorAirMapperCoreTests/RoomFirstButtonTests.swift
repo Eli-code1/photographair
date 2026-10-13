@@ -24,7 +24,7 @@ final class RoomFirstButtonTests: XCTestCase {
     func testAScannedRoomThatCanBeFoundShowsAnnotateInARFirstAndScanAgainAsARow() {
         let layout = RoomFirstButtonRule.layout(isScanned: true, offersAnnotateInAR: true, listsCandidates: true)
         XCTAssertEqual(layout.first, .annotateInAR)
-        XCTAssertEqual(RoomFirstButtonRule.title(of: layout.first), "Annotate in AR")
+        XCTAssertEqual(RoomFirstButtonRule.title(of: layout.first), "Place Samplers and Vents")
         XCTAssertTrue(layout.showsScanAgainRow)
         XCTAssertEqual(RoomFirstButtonRule.scanAgainTitle, "Scan Again")
         XCTAssertTrue(layout.showsCandidates)

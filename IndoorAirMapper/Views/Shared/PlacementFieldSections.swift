@@ -31,7 +31,7 @@ struct HVACPlacementFieldsSection: View {
                 .lineLimit(2...6)
                 .accessibilityIdentifier("\(identifierPrefix).notes")
         } header: {
-            Text("HVAC feature")
+            Text(AppWords.ventSection)
         } footer: {
             if let footerNote {
                 Text(footerNote)
@@ -47,7 +47,7 @@ struct ReferencePointFieldsSection: View {
 
     var body: some View {
         Section {
-            TextField("Label", text: $label, prompt: Text("Door frame, left corner"))
+            TextField("Label", text: $label, prompt: Text("Door, left corner"))
                 .accessibilityIdentifier("\(identifierPrefix).label")
         } footer: {
             Text("A fixed landmark that helps line the saved room up with the real room later.")
@@ -65,10 +65,10 @@ func samplerTypeButtons(identifierPrefix: String, choose: @escaping (String?) ->
     }
 }
 
-/// One button per HVAC type, for the "Add HVAC Feature" choice on both placing screens.
+/// One button per HVAC type, for the "Add a Vent" choice on both placing screens.
 @MainActor
 func hvacTypeButtons(choose: @escaping (HVACType) -> Void) -> some View {
     ForEach(HVACType.allCases, id: \.self) { type in
-        Button(type == .unknown ? "Unknown HVAC" : ReviewInspectorFormatter.title(for: type)) { choose(type) }
+        Button(type == .unknown ? AppWords.notSure : ReviewInspectorFormatter.title(for: type)) { choose(type) }
     }
 }

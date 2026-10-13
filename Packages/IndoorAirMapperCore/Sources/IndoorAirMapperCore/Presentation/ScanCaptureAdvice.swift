@@ -292,7 +292,7 @@ public extension ScanRules {
         + "The app is finding the iPad's place in the room."
 
     /// Shown on the completion screen when "Check Position" is not offered any more.
-    static let completionMessageWhenPlacingIsOver = "Use Review in 3D to edit annotations and to type positions. "
+    static let completionMessageWhenPlacingIsOver = "Use Review in 3D to add or move things. "
         + "Your room scan is saved. Placing with the camera is not available for this room anymore."
 
     static let scanAgainReplacesNote = "Use Scan Again only when Check Position does not help. It replaces this scan."
@@ -308,7 +308,7 @@ public extension ScanRules {
         + "No walls or floor were found in this scan."
 
     /// Spec §134: the room is kept even though the model file is missing.
-    static let modelFileWarning = "You can go on. The room scan is saved and can be reviewed and annotated.\n\n"
+    static let modelFileWarning = "You can go on. The room scan is saved, and you can review it and place things in it.\n\n"
         + "The 3D model file (room.usdz) could not be created. To get it, scan the room again later."
 
     /// What is offered under "More": scanning again, for a scan with small findings. It is

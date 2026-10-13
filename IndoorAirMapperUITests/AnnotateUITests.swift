@@ -35,7 +35,7 @@ final class AnnotateUITests: XCTestCase {
     func testAnnotateInARIsNotOfferedWithoutASessionForTheRoom() {
         let app = openDemoRoom()
         XCTAssertFalse(element("room.annotateButton", in: app).exists)
-        XCTAssertFalse(app.buttons["Annotate in AR"].exists)
+        XCTAssertFalse(app.buttons["Place Samplers and Vents"].exists)
         // The demo room was never scanned with the camera, so neither the Annotate action nor a
         // note about it is shown: what is not available is not offered.
         XCTAssertFalse(element("room.sessionEndedNote", in: app).exists)

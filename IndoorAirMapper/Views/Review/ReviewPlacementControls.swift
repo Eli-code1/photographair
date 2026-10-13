@@ -17,7 +17,7 @@ struct ReviewAddMenu: View {
             Menu {
                 hvacTypeButtons { model.beginPlacement(.hvac($0)) }
             } label: {
-                Label("HVAC Feature", systemImage: "fan")
+                Label(AppWords.ventTool, systemImage: "fan")
             }
             .accessibilityIdentifier("review.add.hvac")
             Button("Reference Point", systemImage: "mappin") { model.beginPlacement(.referencePoint) }

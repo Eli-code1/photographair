@@ -54,11 +54,11 @@ struct ReviewRoomPanel: View {
                 }
             }
             Section {
-                DetailsToggle(title: "Annotations", isOpen: $showsCounts, identifier: "review.room.countsGroup")
+                DetailsToggle(title: AppWords.placedGroup, isOpen: $showsCounts, identifier: "review.room.countsGroup")
                 if showsCounts {
                     LabeledContent("Samplers", value: "\(model.annotations.samplers.count)")
                         .accessibilityIdentifier("review.samplerCount")
-                    LabeledContent("HVAC features", value: "\(model.annotations.hvac.count)")
+                    LabeledContent(AppWords.ventsCountLabel, value: "\(model.annotations.hvac.count)")
                 }
             }
             let legend = RoomObjectPresentation.legend(for: model.geometry?.objects ?? [], surfaces: model.geometry?.surfaces ?? [])
@@ -142,7 +142,7 @@ struct ReviewHVACListPanel: View {
     var body: some View {
         List {
             if model.annotations.hvac.isEmpty {
-                Text("No HVAC features in this room yet.").foregroundStyle(.secondary)
+                Text(AppWords.noVentsYet).foregroundStyle(.secondary)
             }
             ForEach(model.annotations.hvac) { hvac in
                 Button {

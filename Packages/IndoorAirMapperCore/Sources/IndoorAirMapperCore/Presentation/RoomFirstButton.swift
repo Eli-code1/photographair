@@ -23,12 +23,12 @@ public struct RoomActionsLayout: Equatable, Sendable {
 
 public enum RoomFirstButtonRule {
     public static let scanAgainTitle = "Scan Again"
-    public static let candidatesTitle = "HVAC Candidates"
+    public static let candidatesTitle = "Vents Found"
 
     public static func title(of button: RoomFirstButton) -> String {
         switch button {
         case .scanRoom: return "Scan Room"
-        case .annotateInAR: return "Annotate in AR"
+        case .annotateInAR: return "Place Samplers and Vents"
         case .reviewIn3D: return "Review in 3D"
         }
     }

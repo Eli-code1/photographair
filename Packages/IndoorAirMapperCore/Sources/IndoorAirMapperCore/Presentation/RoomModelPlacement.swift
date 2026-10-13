@@ -243,9 +243,9 @@ public enum RoomModelPlacementText {
     public static func instruction(for goal: RoomModelPlacementGoal) -> String {
         switch goal {
         case .sampler: return "Tap the spot where the sampler stands."
-        case .hvac(.unknown): return "Tap the center of the HVAC feature."
+        case .hvac(.unknown): return "Tap the center of the vent."
         case .hvac(let type): return "Tap the center of the \(ReviewInspectorFormatter.title(for: type).lowercased()) vent."
-        case .referencePoint: return "Tap a fixed landmark, such as a door frame corner."
+        case .referencePoint: return "Tap a fixed landmark, such as the corner of a door."
         case .moveSampler: return "Tap the new spot for the sampler."
         case .moveHVAC: return "Tap the new spot for the vent."
         }

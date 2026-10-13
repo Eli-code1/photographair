@@ -48,7 +48,7 @@ public enum AnnotateSaveFeedback {
         case .supply: return "supply vent"
         case .returnAir: return "return vent"
         case .exhaust: return "exhaust vent"
-        case .unknown: return "HVAC feature"
+        case .unknown: return "vent"
         }
     }
 

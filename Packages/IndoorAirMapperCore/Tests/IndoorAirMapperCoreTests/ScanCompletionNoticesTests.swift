@@ -193,7 +193,7 @@ final class ScanCompletionNoticesTests: XCTestCase {
         )
         XCTAssertEqual(
             ScanRules.completionMessageWhenPlacingIsOver,
-            "Use Review in 3D to edit annotations and to type positions. "
+            "Use Review in 3D to add or move things. "
                 + "Your room scan is saved. Placing with the camera is not available for this room anymore."
         )
         XCTAssertEqual(
@@ -210,7 +210,7 @@ final class ScanCompletionNoticesTests: XCTestCase {
         )
         XCTAssertEqual(
             ScanRules.modelFileWarning,
-            "You can go on. The room scan is saved and can be reviewed and annotated.\n\n"
+            "You can go on. The room scan is saved, and you can review it and place things in it.\n\n"
                 + "The 3D model file (room.usdz) could not be created. To get it, scan the room again later."
         )
     }

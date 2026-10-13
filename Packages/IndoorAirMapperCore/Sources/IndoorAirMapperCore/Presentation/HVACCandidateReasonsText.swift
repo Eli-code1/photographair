@@ -5,10 +5,10 @@ import Foundation
 /// left the user's screens; they stay in the export, the flight recorder, and here: a row of
 /// Settings, Diagnostics for the researchers.
 public enum HVACCandidateReasonsText {
-    public static let title = "Candidate reasons"
-    public static let none = "No candidates in this room."
+    public static let title = "Vent reasons"
+    public static let none = "No vents found in this room."
 
-    /// "Candidate 2, Ceiling, 0.6 by 0.6 m, Likely".
+    /// "Vent 2, Ceiling, 0.6 by 0.6 m, Likely".
     public static func heading(_ row: HVACCandidateRow) -> String {
         "\(HVACCandidateText.candidateTitle(row.number)), \(row.placeAndSizeText), \(row.confidenceText)"
     }

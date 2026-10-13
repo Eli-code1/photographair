@@ -12,7 +12,7 @@ struct AnnotateToolbar: View {
             Menu {
                 hvacTypeButtons(model: model)
             } label: {
-                Label("HVAC", systemImage: "fan")
+                Label(AppWords.ventTool, systemImage: "fan")
             }
             .disabled(!AnnotateToolbarPolicy.isEnabled(.hvac, state: state))
             .accessibilityIdentifier("annotate.tool.hvac")
@@ -21,7 +21,7 @@ struct AnnotateToolbar: View {
             Menu {
                 Button("Reference Point", systemImage: "mappin") { model.choose(.referencePoint) }
                     .disabled(!AnnotateToolbarPolicy.isEnabled(.referencePoint, state: state))
-                Button("HVAC Candidates", systemImage: "rectangle.dashed") { model.choose(.hvacCandidates) }
+                Button(AppWords.ventsFoundTool, systemImage: "rectangle.dashed") { model.choose(.hvacCandidates) }
                     .disabled(!AnnotateToolbarPolicy.isEnabled(.hvacCandidates, state: state))
             } label: {
                 Label("More", systemImage: "ellipsis.circle")

@@ -567,7 +567,7 @@ final class AnnotateFormsUITests: XCTestCase {
         element("harness.frameUnverified").tap()
         waitFor("markersShown", "false")
         element("annotate.tool.more").tap()
-        XCTAssertFalse(app.buttons["HVAC Candidates"].isEnabled)
+        XCTAssertFalse(app.buttons["Vents Found"].isEnabled)
     }
 
     /// An ID already used in this room blocks Save, with the reason in the form.

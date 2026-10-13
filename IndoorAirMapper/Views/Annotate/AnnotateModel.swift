@@ -359,7 +359,7 @@ final class AnnotateModel {
             roomFloorY = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID))?.spatialContext.floorY
             await refreshScanMarks()
         } catch {
-            message = "The saved annotations could not be read: \(error.localizedDescription) Close and try again."
+            message = AppWords.placedNotReadable(error.localizedDescription)
         }
         AppLog.record("annotate", "prepare roomActive=\(isRoomActive) comesBack=\(comesBack) \(sessionManager.sessionDescription)")
         startRefreshing()

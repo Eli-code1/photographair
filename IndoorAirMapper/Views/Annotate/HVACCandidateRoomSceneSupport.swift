@@ -16,7 +16,7 @@ struct HVACCandidateRoomAccessibilityLayer: View {
             Color.clear
                 .frame(width: 1, height: 1)
                 .accessibilityElement()
-                .accessibilityLabel("Candidates drawn")
+                .accessibilityLabel(AppWords.ventsDrawn)
                 .accessibilityValue("\(model.review.rows.count)")
                 .accessibilityIdentifier("hvacRoom.drawnCount")
             ForEach(model.review.rows) { row in

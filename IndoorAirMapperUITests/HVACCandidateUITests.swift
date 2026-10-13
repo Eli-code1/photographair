@@ -27,7 +27,7 @@ final class HVACCandidateUITests: XCTestCase {
         let candidatesButton = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidatesButton.waitForExistence(timeout: 5))
         candidatesButton.tap()
-        XCTAssertTrue(app.navigationBars["HVAC Features"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vents Found"].waitForExistence(timeout: 5))
         return app
     }
 
@@ -90,14 +90,14 @@ final class HVACCandidateUITests: XCTestCase {
         let app = openReview(seedingCandidates: false)
         XCTAssertTrue(app.staticTexts["Possible features detected: 0"].waitForExistence(timeout: 5))
         XCTAssertTrue(element("hvacReview.emptyState", in: app).exists)
-        XCTAssertTrue(app.staticTexts["No HVAC features were detected automatically."].exists)
+        XCTAssertTrue(app.staticTexts["No vents were found."].exists)
         XCTAssertTrue(app.staticTexts["You can add them manually."].exists)
         attachScreenshot("hvac-review-empty", of: app)
 
         element("hvacReview.addFeatureButton", in: app).tap()
         XCTAssertTrue(app.staticTexts["To place a vent by hand, use Review in 3D."].waitForExistence(timeout: 5))
         app.alerts.buttons["OK"].tap()
-        XCTAssertFalse(app.navigationBars["HVAC Features"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.navigationBars["Vents Found"].waitForExistence(timeout: 2))
     }
 
     /// A scan whose room model may not line up (and no "Continue Anyway"): warning, no Confirm, Reject still works.

@@ -5,7 +5,7 @@ import Foundation
 public enum ReviewAirflowText {
     /// Spec §59, verbatim, with the spec's hard line breaks joined into sentences.
     public static let disclaimerTitle = "ESTIMATED AIR MOVEMENT"
-    public static let disclaimerMessage = "This visualization is a qualitative estimate based on room geometry and annotated HVAC locations.\n\nIt is not a measurement of airflow speed or ventilation rate."
+    public static let disclaimerMessage = "This visualization is a qualitative estimate based on the room model and the vents placed.\n\nIt is not a measurement of airflow speed or ventilation rate."
     public static let continueButton = "Continue"
 
     public static let heading = "Estimated Air Movement"

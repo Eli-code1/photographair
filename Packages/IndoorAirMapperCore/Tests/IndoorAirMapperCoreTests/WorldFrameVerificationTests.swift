@@ -235,7 +235,7 @@ final class WorldFrameVerificationTests: XCTestCase {
         )
         XCTAssertEqual(
             WorldFrameTexts.message(for: .lost, hasGivenUp: true),
-            "Placing in AR is not available for this room anymore. You can still edit annotations and type positions in Review in 3D."
+            "Placing with the camera is not available for this room anymore. You can still place and edit samplers and vents in Review in 3D."
         )
         XCTAssertNil(WorldFrameTexts.message(for: .held, hasGivenUp: false))
         XCTAssertNotNil(WorldFrameTexts.message(for: .lost, hasGivenUp: false))

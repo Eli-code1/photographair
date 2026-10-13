@@ -77,7 +77,7 @@ public enum PhotoCategoryChoices {
         switch category {
         case .roomOverview: return "Room overview"
         case .sampler: return "Sampler"
-        case .hvac: return "HVAC"
+        case .hvac: return AppWords.ventPhotoCategory
         case .doorway: return "Doorway"
         case .window: return "Window"
         case .other: return "Other"

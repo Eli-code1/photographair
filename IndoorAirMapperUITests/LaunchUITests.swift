@@ -28,7 +28,7 @@ final class LaunchUITests: XCTestCase {
 
     func testLaunchShowsProjectsScreen() {
         let app = launch()
-        XCTAssertTrue(app.navigationBars["Indoor Air Mapper"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Projects"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Projects"].exists)
         XCTAssertTrue(app.staticTexts["No Projects Yet"].waitForExistence(timeout: 5))
         attachScreenshot("projects-empty", of: app)

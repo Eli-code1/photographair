@@ -55,7 +55,7 @@ struct HVACCandidatePictureView: View {
         .frame(width: outer.width, height: outer.height)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityElement()
-        .accessibilityLabel("Picture of candidate \(picture.number)")
+        .accessibilityLabel(AppWords.pictureLabel(picture.number))
     }
 
     private func outline(in size: CGSize) -> Path {

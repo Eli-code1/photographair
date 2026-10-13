@@ -23,7 +23,7 @@ final class ReviewInspectorFormatterTests: XCTestCase {
         XCTAssertEqual(ReviewInspectorFormatter.markerLabel(for: .supply), "SUPPLY")
         XCTAssertEqual(ReviewInspectorFormatter.markerLabel(for: .returnAir), "RETURN")
         XCTAssertEqual(ReviewInspectorFormatter.markerLabel(for: .exhaust), "EXHAUST")
-        XCTAssertEqual(ReviewInspectorFormatter.markerLabel(for: .unknown), "HVAC")
+        XCTAssertEqual(ReviewInspectorFormatter.markerLabel(for: .unknown), "VENT")
     }
 
     func testSamplerRowsCoverSpecSection55() throws {

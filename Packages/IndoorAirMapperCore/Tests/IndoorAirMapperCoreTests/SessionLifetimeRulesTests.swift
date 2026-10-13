@@ -58,7 +58,7 @@ final class SessionLifetimeRulesTests: XCTestCase {
     func testNoteWhileTheSessionIsHeld() {
         XCTAssertEqual(
             SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: true),
-            "AR session active for this room. You can place samplers and vents in AR until you leave this room."
+            "You can place with the camera until you leave this room."
         )
     }
 
@@ -100,7 +100,7 @@ final class SessionLifetimeRulesTests: XCTestCase {
         XCTAssertEqual(SessionLifetimeRules.tryAgainButtonTitle, "Try Again")
         XCTAssertEqual(
             SessionLifetimeRules.placeNowNote,
-            "Place samplers and vents now, while the AR session for this room is active."
+            "Place samplers and vents now, while you are in this room."
         )
     }
 }

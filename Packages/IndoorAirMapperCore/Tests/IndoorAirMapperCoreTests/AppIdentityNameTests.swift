@@ -16,7 +16,7 @@ final class AppIdentityNameTests: XCTestCase {
 
     func testTheTextsForTheUserCarryTheName() {
         let denied = ScanError.cameraPermissionDenied.errorDescription ?? ""
-        XCTAssertTrue(denied.contains(AppIdentity.name), denied)
+        XCTAssertTrue(denied.contains(AppIdentity.screenName), denied)
         XCTAssertFalse(denied.contains("\\("), "the name was not put into the text: \(denied)")
     }
 }

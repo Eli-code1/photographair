@@ -4,7 +4,7 @@ import simd
 import IndoorAirMapperCore
 
 enum ReviewSegment: String, CaseIterable, Identifiable {
-    case room = "Room", samplers = "Samplers", hvac = "HVAC", airflow = "Airflow"
+    case room = "Room", samplers = "Samplers", hvac = "Vents", airflow = "Airflow"
     var id: String { rawValue }
 }
 

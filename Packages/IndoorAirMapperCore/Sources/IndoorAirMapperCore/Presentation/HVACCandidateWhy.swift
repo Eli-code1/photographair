@@ -21,7 +21,7 @@ public enum HVACCandidateWhy {
     public static let grilleSeen = "Grille pattern seen"
     public static let looksLikeAPicture = "Looks like a picture"
     public static let manyColors = "Many colors"
-    public static let framed = "Framed like a picture"
+    public static let framed = "Has a border like a picture"
     public static let looksLikeAnAirVent = "Looks like an air vent"
     public static let unlikeAnAirVent = "Unlike an air vent"
     public static let flat = "Flat on its surface"

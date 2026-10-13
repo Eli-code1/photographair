@@ -326,7 +326,7 @@ struct ScanFailureView: View {
 
 #Preview("Failure") {
     ScanFailureView(
-        message: "\(AppIdentity.name) requires a LiDAR-equipped iPad for spatial room scanning.",
+        message: ScanError.unsupportedDevice.errorDescription ?? "",
         onClose: {}
     )
 }

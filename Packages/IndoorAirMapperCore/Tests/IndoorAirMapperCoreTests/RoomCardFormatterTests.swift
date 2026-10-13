@@ -14,8 +14,8 @@ final class RoomCardFormatterTests: XCTestCase {
     }
 
     func testHVACCountPlurals() {
-        XCTAssertEqual(RoomCardFormatter.hvacCount(0), "0 HVAC features")
-        XCTAssertEqual(RoomCardFormatter.hvacCount(1), "1 HVAC feature")
-        XCTAssertEqual(RoomCardFormatter.hvacCount(2), "2 HVAC features")
+        XCTAssertEqual(RoomCardFormatter.hvacCount(0), "0 vents")
+        XCTAssertEqual(RoomCardFormatter.hvacCount(1), "1 vent")
+        XCTAssertEqual(RoomCardFormatter.hvacCount(2), "2 vents")
     }
 }

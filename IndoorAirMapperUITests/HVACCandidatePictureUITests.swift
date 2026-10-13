@@ -45,7 +45,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertTrue(element("hvacReview.picture.1", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("hvacReview.picture.2", in: app).exists)
         XCTAssertFalse(element("hvacReview.picture.3", in: app).exists)
-        XCTAssertTrue(app.staticTexts["No picture was saved for this candidate."].exists)
+        XCTAssertTrue(app.staticTexts["No picture"].exists)
         // Task 56: two lines, where and how big, and one word.
         let place = element("hvacReview.place.1", in: app)
         XCTAssertTrue(place.exists)
@@ -62,7 +62,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertTrue(picture.waitForExistence(timeout: 5))
         picture.tap()
         XCTAssertTrue(element("hvacPicture.large", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.navigationBars["Candidate 1"].exists)
+        XCTAssertTrue(app.navigationBars["Vent 1"].exists)
         attachScreenshot("task18-large-picture", of: app)
         element("hvacPicture.doneButton", in: app).tap()
         XCTAssertTrue(element("hvacPicture.large", in: app).waitForNonExistence(timeout: 5))
@@ -74,13 +74,13 @@ final class HVACCandidatePictureUITests: XCTestCase {
         element("hvacReview.showInRoom.2", in: app).tap()
         let highlighted = element("hvacRoom.highlighted", in: app)
         XCTAssertTrue(highlighted.waitForExistence(timeout: 10))
-        XCTAssertEqual(highlighted.label, "Candidate 2")
+        XCTAssertEqual(highlighted.label, "Vent 2")
         XCTAssertEqual(element("hvacRoom.marker.2", in: app).value as? String, "highlighted")
         // The camera now looks at candidate 2 from close by, so the others may be out of view;
         // they are still drawn.
         XCTAssertEqual(element("hvacRoom.drawnCount", in: app).value as? String, "3", "other candidates are drawn too")
         XCTAssertTrue(element("hvacRoom.miniMap", in: app).exists, "the small map")
-        XCTAssertEqual(element("hvacRoom.miniMap", in: app).value as? String, "Candidate 2")
+        XCTAssertEqual(element("hvacRoom.miniMap", in: app).value as? String, "Vent 2")
         attachScreenshot("task18-show-in-room", of: app)
         let picture = element("hvacRoom.picture", in: app)
         XCTAssertTrue(picture.exists, "the picture beside the place")
@@ -128,7 +128,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
             element("hvacReview.showInRoom.\(number)", in: app).tap()
             let highlighted = element("hvacRoom.highlighted", in: app)
             XCTAssertTrue(highlighted.waitForExistence(timeout: 10), "round \(round)")
-            XCTAssertEqual(highlighted.label, "Candidate \(number)")
+            XCTAssertEqual(highlighted.label, "Vent \(number)")
             if round <= 3 {
                 sleep(1)
                 attachScreenshot("task18-show-in-room-candidate-\(number)", of: app)

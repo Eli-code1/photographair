@@ -57,7 +57,7 @@ struct HVACCandidateRoomView: View {
                         .accessibilityIdentifier("hvacRoom.closeButton")
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Frame", systemImage: "scope") { model.frameHighlighted() }
+                    Button(AppWords.centerOnVent, systemImage: "scope") { model.frameHighlighted() }
                         .accessibilityIdentifier("hvacRoom.frameButton")
                 }
             }
@@ -101,7 +101,7 @@ struct HVACCandidateRoomView: View {
                 realityView
                 CameraGestureHost(
                     accessibilityIdentifier: "hvacRoom.scene",
-                    accessibilityLabel: "3D room model with HVAC candidates",
+                    accessibilityLabel: AppWords.roomModelLabel,
                     cameraDescription: model.cameraDescription,
                     onOrbit: { delta in
                         model.orbit(deltaAzimuth: -Float(delta.x) * Self.orbitSensitivity, deltaElevation: Float(delta.y) * Self.orbitSensitivity)
@@ -228,7 +228,7 @@ struct HVACCandidateRoomView: View {
                 .accessibilityIdentifier("hvacRoom.rejectButton")
                 }
             } else {
-                Text("Tap a numbered outline to choose a candidate.")
+                Text(AppWords.chooseInRoomHint)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("hvacRoom.noSelection")
                 Spacer()

@@ -24,7 +24,7 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         let candidates = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidates.waitForExistence(timeout: 10))
         candidates.tap()
-        XCTAssertTrue(app.navigationBars["HVAC Features"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Vents Found"].waitForExistence(timeout: 10))
     }
 
     func testARejectedCandidateComesBackAsRejectedBeforeAndCanBeBroughtBack() {

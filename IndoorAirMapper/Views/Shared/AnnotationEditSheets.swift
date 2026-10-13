@@ -170,11 +170,11 @@ struct HVACEditSheet: View {
                     TextField("Notes", text: $form.notes, axis: .vertical)
                         .lineLimit(2...6)
                 } header: {
-                    Text("HVAC feature")
+                    Text(AppWords.ventSection)
                 }
                 ReviewPositionSection(position: $position)
             }
-            .navigationTitle("Edit HVAC Feature")
+            .navigationTitle(AppWords.editVentTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

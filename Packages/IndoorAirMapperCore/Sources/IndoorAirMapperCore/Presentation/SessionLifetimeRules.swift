@@ -34,17 +34,16 @@ public enum SessionLifetimeDecision: Equatable, Sendable {
 /// the user stays in the room, and the session ends only when the user leaves the room, starts
 /// a scan of another room, or asks for it.
 public enum SessionLifetimeRules {
-    public static let sessionActiveNote = "AR session active for this room. "
-        + "You can place samplers and vents in AR until you leave this room."
+    public static let sessionActiveNote = "You can place with the camera until you leave this room."
 
     /// The one note of the room screen for a scanned room whose session has ended.
     public static let sessionEndedNote = "To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."
 
     /// Task 53: the note of the room screen for a room whose session has ended and that has the
     /// map of its scan, so "Annotate in AR" can find the room again.
-    public static let comeBackNote = "AR placing opens again when the app finds the room. Open Annotate in AR and look around."
+    public static let comeBackNote = "Place with the camera again: open it and look around the room."
 
-    public static let placeNowNote = "Place samplers and vents now, while the AR session for this room is active."
+    public static let placeNowNote = "Place samplers and vents now, while you are in this room."
 
     public static let endSessionButtonTitle = "End AR Session"
     public static let doneButtonTitle = "Done"

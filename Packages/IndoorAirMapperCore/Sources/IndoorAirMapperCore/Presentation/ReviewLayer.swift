@@ -15,7 +15,7 @@ public enum ReviewLayer: String, CaseIterable, Sendable, Identifiable {
         case .furniture: return "Furniture"
         case .chairs: return "Chairs"
         case .samplers: return "Samplers"
-        case .hvac: return "HVAC"
+        case .hvac: return AppWords.ventsLayer
         case .airflow: return "Airflow estimate"
         }
     }
