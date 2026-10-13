@@ -121,6 +121,8 @@ final class AppMessagesTests: XCTestCase {
         .settingsSharePictures: .information,
         // Design B: the scan complete screen in three lines.
         .scanCompleteLines: .information,
+        // Design B: the room screen's labels and History row.
+        .roomScreenLines: .information,
     ]
 
     func testEveryMessageHasItsKind() {

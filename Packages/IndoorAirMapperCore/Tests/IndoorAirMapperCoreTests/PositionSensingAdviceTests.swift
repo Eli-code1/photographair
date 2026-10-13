@@ -179,7 +179,7 @@ final class PositionSensingAdviceTests: XCTestCase {
             ScanRules.completionMessageWhilePositionIsNotConfirmed, ScanRules.scanAgainReplacesNote,
             ScanRules.rescanBlockedMessage,
             SessionLifetimeRules.sessionActiveNote, SessionLifetimeRules.sessionEndedNote,
-            SessionLifetimeRules.endSessionButtonTitle, SessionLifetimeRules.tryAgainButtonTitle,
+            SessionLifetimeRules.tryAgainButtonTitle,
         ]
         for text in texts {
             assertPlain(text, "scan flow text")

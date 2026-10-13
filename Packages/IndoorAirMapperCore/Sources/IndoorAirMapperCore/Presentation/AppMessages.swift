@@ -96,6 +96,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case settingsSharePictures
     // Design B: the scan complete screen in three lines.
     case scanCompleteLines
+    // Design B: the room screen's labels and History row.
+    case roomScreenLines
 
     public var kind: MessageKind {
         switch self {
@@ -154,7 +156,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventAirQuestion, .ventsMarkedDuringScan, .settingsCandidateReasons, .settingsSharePictures:
             return .information
         // Design B.
-        case .scanCompleteLines:
+        case .scanCompleteLines, .roomScreenLines:
             return .information
         }
     }
@@ -217,6 +219,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Design B.
         case .scanCompleteLines:
             return .scanCompletion
+        case .roomScreenLines:
+            return .roomScreen
         }
     }
 
@@ -355,6 +359,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.lookingForVents, ScanCompletionText.notesTitle(count: 2),
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton]
+        case .roomScreenLines:
+            return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.historyTitle,
+                    RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3)]
         }
     }
 

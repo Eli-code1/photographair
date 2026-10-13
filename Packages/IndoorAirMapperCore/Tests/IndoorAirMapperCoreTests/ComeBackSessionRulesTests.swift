@@ -26,7 +26,7 @@ final class ComeBackSessionRulesTests: XCTestCase {
     func testTheRoomScreenSaysHowToComeBack() {
         XCTAssertEqual(
             SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: false, canComeBack: true),
-            "AR placing opens again when the app finds the room. Open Annotate in AR and look around."
+            "Place with the camera again: open it and look around the room."
         )
         XCTAssertEqual(SessionLifetimeRules.comeBackNote, AppMessage.roomComeBack.texts.first)
         XCTAssertEqual(AppMessage.roomComeBack.kind, .information)

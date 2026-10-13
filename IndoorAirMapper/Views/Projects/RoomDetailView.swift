@@ -39,10 +39,6 @@ struct RoomDetailView: View {
     @State private var hasWorldMap = false
     /// Task 53: "Scan Again" on the annotation screen, when the room was not found.
     @State private var scansAfterAnnotation = false
-    /// Task 59: the scan pictures the room keeps for the owner's dataset, nil without the folder.
-    @State private var datasetPictureCount: Int?
-    /// Task 62: how many pictures of answered candidates the room keeps. Nil without the folder.
-    @State private var answeredPictureCount: Int?
     /// Task 66: the room has a room model, so it counts as scanned.
     @State private var hasRoomModel = false
 
@@ -114,26 +110,31 @@ struct RoomDetailView: View {
     @ViewBuilder
     private var actionsSection: some View {
         let layout = layout
-        // Task 66: the step the room needs next, one big filled button at the top.
+        // Task 66: the step the room needs next, one big filled button at the top, alone.
+        // Design batch B: the line that this iPad cannot scan, once, under it.
         Section {
             firstButton(layout.first)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
-            if layout.first == .scanRoom, !environment.isLiDARSupported {
+            if RoomScreenRules.showsCannotScanLine(isLiDARSupported: environment.isLiDARSupported, layout: layout) {
                 Text(ScanError.unsupportedDevice.localizedDescription)
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
                     .accessibilityIdentifier("room.unsupportedDeviceMessage")
             }
         }
         Section {
+            ForEach(RoomScreenRules.rows(of: layout), id: \.self) { row in
+                actionRow(row)
+            }
             if isModelFileMissing {
                 Text(ScanRules.modelFileMissingNote)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("room.modelFileMissingNote")
             }
-            // Task 10: whether samplers and vents can be placed in AR, and "End AR Session".
+            // Task 10: whether samplers and vents can be placed with the camera.
             RoomSessionRows(
                 roomID: roomID,
                 scanStatus: scanState.status,
@@ -142,46 +143,8 @@ struct RoomDetailView: View {
                 frameMessage: environment.arSessionManager.frameMessage,
                 olderScanNote: environment.arSessionManager.hasPassedPositionCheck
                     && environment.arSessionManager.activeRoomID == roomID ? nil : olderScanNote,
-                canComeBack: canComeBack,
-                onEndSession: { RoomSessionController(environment: environment).handle(.endSessionTapped, roomID: roomID) }
+                canComeBack: canComeBack
             )
-            if layout.showsScanAgainRow {
-                Button(RoomFirstButtonRule.scanAgainTitle, systemImage: "camera.viewfinder") { open(.scan) }
-                    .disabled(!environment.isLiDARSupported)
-                    .accessibilityIdentifier("room.scanButton")
-                if !environment.isLiDARSupported {
-                    Text(ScanError.unsupportedDevice.localizedDescription)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("room.unsupportedDeviceMessage")
-                }
-            }
-            if layout.showsCandidates {
-                NavigationLink(value: AppRoute.hvacCandidates(projectID: projectID, roomID: roomID)) {
-                    Label(RoomFirstButtonRule.candidatesTitle, systemImage: "fan")
-                }
-                .accessibilityIdentifier("room.hvacCandidatesButton")
-            }
-            if layout.showsReviewRow {
-                NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
-                    Label(RoomFirstButtonRule.title(of: .reviewIn3D), systemImage: "cube")
-                }
-                .accessibilityIdentifier("room.reviewButton")
-            }
-            // Task 59: information, only when the room has the folder.
-            if let datasetPictureCount {
-                Text(DatasetFrames.savedLine(count: datasetPictureCount))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("room.datasetPictures")
-            }
-            // Task 62: information, only when the room has the folder.
-            if let answeredPictureCount {
-                Text(HVACAnsweredPictures.keptLine(count: answeredPictureCount))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("room.answeredPictures")
-            }
             ForEach(duplicateSamplerLines, id: \.self) { line in
                 NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
                     Text(line)
@@ -191,7 +154,27 @@ struct RoomDetailView: View {
                 .accessibilityIdentifier("room.duplicateSamplerID")
             }
         }
-        .font(.headline)
+    }
+
+    /// A plain row under the big button (`RoomScreenRules.rows`).
+    @ViewBuilder
+    private func actionRow(_ row: RoomScreenRow) -> some View {
+        switch row {
+        case .reviewIn3D:
+            NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
+                Label(RoomFirstButtonRule.title(of: .reviewIn3D), systemImage: "cube")
+            }
+            .accessibilityIdentifier("room.reviewButton")
+        case .vents:
+            NavigationLink(value: AppRoute.hvacCandidates(projectID: projectID, roomID: roomID)) {
+                Label(RoomFirstButtonRule.candidatesTitle, systemImage: "fan")
+            }
+            .accessibilityIdentifier("room.hvacCandidatesButton")
+        case .scanAgain:
+            Button(RoomFirstButtonRule.scanAgainTitle, systemImage: "camera.viewfinder") { open(.scan) }
+                .disabled(!environment.isLiDARSupported)
+                .accessibilityIdentifier("room.scanButton")
+        }
     }
 
     /// Full width and filled, so it is the first thing the eye finds on the screen.
@@ -276,13 +259,6 @@ struct RoomDetailView: View {
             )
             olderScanNote = await RoomSessionController(environment: environment).olderScanNote(projectID: projectID, roomID: roomID)
             hasWorldMap = await WorldMapFiles.read(store: store, projectID: projectID, roomID: roomID) != nil
-            let roomDirectory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID)
-            datasetPictureCount = await Task.detached(priority: .utility) {
-                roomDirectory.flatMap { DatasetFrames.savedCount(inRoomDirectory: $0) }
-            }.value
-            answeredPictureCount = await Task.detached(priority: .utility) {
-                roomDirectory.flatMap { HVACAnsweredPictures.keptCount(inRoomDirectory: $0) }
-            }.value
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -337,10 +313,18 @@ private struct RoomMetadataFields: View {
     private var issues: [RoomMetadataIssue] { RoomMetadataForm.issues(for: values) }
 
     var body: some View {
+        // Design batch B (E12): a value keeps its label once the placeholder is gone.
         Section {
-            TextField("Room name", text: $values.name)
-            TextField("Room number", text: $values.roomNumber)
-                .accessibilityIdentifier("room.roomNumberField")
+            LabeledContent(RoomScreenText.nameLabel) {
+                TextField(RoomScreenText.nameLabel, text: $values.name, prompt: Text(""))
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityIdentifier("room.nameField")
+            }
+            LabeledContent(RoomScreenText.numberLabel) {
+                TextField(RoomScreenText.numberLabel, text: $values.roomNumber, prompt: Text(""))
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityIdentifier("room.roomNumberField")
+            }
         } header: {
             Text("Room")
         } footer: {
@@ -354,9 +338,8 @@ private struct RoomMetadataFields: View {
             statePicker(RoomMetadataForm.windowQuestion, identifier: "room.windowQuestion", selection: $values.windowState, options: RoomMetadataForm.openingChoices, title: RoomMetadataForm.title(for:))
             statePicker(RoomMetadataForm.hvacQuestion, identifier: "room.hvacQuestion", selection: $values.hvacOperatingState, options: RoomMetadataForm.hvacChoices, title: RoomMetadataForm.title(for:))
         } header: {
+            // Design batch B (E14): no footer; "Not sure" covers what the iPad cannot tell.
             Text("Conditions")
-        } footer: {
-            Text("Record what you observe. The iPad cannot tell whether the heating or air conditioning is running.")
         }
 
         Section {

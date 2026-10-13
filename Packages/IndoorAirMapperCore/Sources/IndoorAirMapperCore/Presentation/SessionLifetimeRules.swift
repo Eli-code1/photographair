@@ -9,8 +9,6 @@ public enum SessionLifetimeEvent: Equatable, Sendable {
     /// was pushed or presented on top of it (Review in 3D, the scan flow, annotation).
     case roomScreenDisappeared(roomIsStillOnNavigationPath: Bool)
     case scanOfAnotherRoomBegan
-    /// "End AR Session" on the room screen.
-    case endSessionTapped
     /// The app went to the background or the screen was locked.
     case appBackgrounded
     /// Task 53: the annotation screen of a visit that came back with the saved map was closed
@@ -31,20 +29,18 @@ public enum SessionLifetimeDecision: Equatable, Sendable {
 /// Measured on the device: once the camera was switched off, ARKit did not find its place in the
 /// room again (tracking stayed in "relocalizing"), so the coordinate frame of the scan was lost.
 /// The ordinary workflow must not depend on that. The camera therefore stays on for as long as
-/// the user stays in the room, and the session ends only when the user leaves the room, starts
-/// a scan of another room, or asks for it.
+/// the user stays in the room, and the session ends only when the user leaves the room or starts
+/// a scan of another room. Design batch B: there is no button to end it by hand; leaving does it.
 public enum SessionLifetimeRules {
-    public static let sessionActiveNote = "AR session active for this room. "
-        + "You can place samplers and vents in AR until you leave this room."
+    public static let sessionActiveNote = "You can place with the camera until you leave this room."
 
     /// The one note of the room screen for a scanned room whose session has ended.
     public static let sessionEndedNote = "To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."
 
     /// Task 53: the note of the room screen for a room whose session has ended and that has the
     /// map of its scan, so "Annotate in AR" can find the room again.
-    public static let comeBackNote = "AR placing opens again when the app finds the room. Open Annotate in AR and look around."
+    public static let comeBackNote = "Place with the camera again: open it and look around the room."
 
-    public static let endSessionButtonTitle = "End AR Session"
     public static let tryAgainButtonTitle = "Try Again"
 
     /// `sessionHoldsThisRoom` is about the room the event belongs to. An event of a room the
@@ -81,7 +77,7 @@ public enum SessionLifetimeRules {
             return .keep
         case .roomScreenDisappeared(let roomIsStillOnNavigationPath):
             return roomIsStillOnNavigationPath ? .keep : .end
-        case .endSessionTapped, .scanOfAnotherRoomBegan, .annotationClosedBeforeTheRoomWasFound:
+        case .scanOfAnotherRoomBegan, .annotationClosedBeforeTheRoomWasFound:
             return .end
         case .appBackgrounded:
             return .keepAndVerifyFrameAgain

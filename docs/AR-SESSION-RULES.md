@@ -241,7 +241,7 @@ camera stays on for as long as the user stays in the room. The decisions are in
 | Another screen covers the room screen (Review in 3D, scan flow, annotation) | kept |
 | The user leaves the room screen (navigation back) | ended |
 | A scan of another room begins | ended |
-| "End AR Session" on the room screen | ended |
+| (Design batch B: there is no "End AR Session" button any more; leaving the room ends the session.) | |
 | The app goes to the background or the screen locks | kept, but the frame is `unverified` afterwards. The position is confirmed against the real room before anything can be placed (rule 11) |
 
 What this means for a screen:
