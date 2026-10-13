@@ -4,8 +4,6 @@ import SwiftUI
 /// Shown after a scan was saved (spec §18).
 struct ScanCompleteView: View {
     static let title = ScanRules.completionTitle
-    static let geometryText = "Room geometry captured."
-    static let hvacSearchText = "Searching for possible HVAC features..."
 
     let warnings: [String]
     /// Verdict of the check that the room model lines up with the camera view.
@@ -28,8 +26,6 @@ struct ScanCompleteView: View {
     var renameError: String?
     var onSameRoom: () -> Void = {}
     var onAnotherRoom: (String) -> Void = { _ in }
-    /// True while the AR session of this room is active.
-    var sessionIsActive = true
     /// The search line is shown only while automatic HVAC detection is switched on, so the screen never claims a search that is not happening.
     let searchesForHVAC: Bool
     let onContinue: () -> Void
@@ -45,9 +41,9 @@ struct ScanCompleteView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            // Task 39, point 8: the green check mark and "Room scan complete" are for a scan that
-            // can be used as it is. Every other scan has a neutral sign in grey and "Room
-            // scanned". No sign is a warning sign (`ScanCompletionSign`).
+            // Task 39, point 8: the green check mark is for a scan that can be used as it is.
+            // Every other scan has a neutral sign in grey. No sign is a warning sign
+            // (`ScanCompletionSign`). Design batch B: every saved scan is "Room Scanned".
             Image(systemName: screen.sign.symbolName)
                 .font(.system(size: 56))
                 .foregroundStyle(screen.sign.isGreen ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
@@ -55,10 +51,15 @@ struct ScanCompleteView: View {
             Text(screen.title)
                 .font(.title.bold())
                 .accessibilityIdentifier("scan.completeTitle")
-            Text(Self.geometryText)
+            // Design batch B: the search runs until the room is left; a spinner and three words.
             if searchesForHVAC {
-                Text(Self.hvacSearchText)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(ScanCompletionText.lookingForVents)
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("scan.lookingForVents")
             }
             if let otherRoomQuestion {
                 otherRoomBox(otherRoomQuestion)
@@ -66,39 +67,21 @@ struct ScanCompleteView: View {
             if frameIsLost {
                 positionNotice
             }
-            // Task 35: one headline that says what to do, the other notices under "More".
+            // Task 35: one headline that says what to do, the other notices folded.
             // Task 38: a scan that is fine has no warning.
-            // Task 39: a scan with small findings only looks like a scan that is fine. What
-            // was found is one plain line each under "More", and "Scan Again" is there too.
-            // Task 39, point 7: only what must be acted on looks like a warning. What the check
-            // of the scan found is one calm line where the user decides.
+            // Task 39, point 7: only what must be acted on looks like a warning.
             if let headline = notices.headline {
                 noticeBox(headline)
                     .accessibilityIdentifier(identifier(of: headline))
             }
-            if screen.hasMore {
-                // The word and its chevron hug each other and sit centred like the lines above
-                // (the owner, 2026-10-11: "More" looked oddly placed on this screen).
-                DetailsToggle(title: "More", isOpen: $showsMore, identifier: "scan.moreNotices")
-                    .font(.callout.weight(.medium))
-                    .fixedSize()
-                if showsMore {
-                    ForEach(Array(notices.more.enumerated()), id: \.offset) { _, notice in
-                        noticeBox(notice)
-                            .accessibilityIdentifier(identifier(of: notice))
-                    }
-                    ForEach(Array(screen.actionsUnderMore.enumerated()), id: \.offset) { _, action in
-                        button(for: action)
-                            .disabled(isCheckingPosition)
-                    }
+            if let notesTitle = screen.notesTitle {
+                notesFold(notesTitle)
+            } else {
+                // Nothing to fold: the buttons that would wait under the notes are shown plainly.
+                ForEach(Array(screen.actionsUnderMore.enumerated()), id: \.offset) { _, action in
+                    button(for: action)
+                        .disabled(isCheckingPosition)
                 }
-            }
-            if screen.showsPlaceNowNote {
-                // Placing in AR is only possible while this session is active. Not shown next
-                // to the advice to scan again.
-                Text(SessionLifetimeRules.placeNowNote)
-                    .font(.callout.weight(.medium))
-                    .accessibilityIdentifier("scan.placeNowNote")
             }
             buttons
         }
@@ -111,6 +94,29 @@ struct ScanCompleteView: View {
             Button("Save") { onAnotherRoom(typedName) }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    /// Design batch B: the notes under "2 notes", left aligned with their text (the owner,
+    /// 2026-10-11: "More" looked oddly placed). Scan Again of a scan with small findings folds
+    /// with them.
+    private func notesFold(_ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DetailsToggle(title: title, isOpen: $showsMore, identifier: "scan.moreNotices")
+                .font(.callout.weight(.medium))
+                .fixedSize()
+            if showsMore {
+                ForEach(Array(notices.more.enumerated()), id: \.offset) { _, notice in
+                    noticeBox(notice)
+                        .accessibilityIdentifier(identifier(of: notice))
+                }
+                ForEach(Array(screen.actionsUnderMore.enumerated()), id: \.offset) { _, action in
+                    button(for: action)
+                        .disabled(isCheckingPosition)
+                }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Asked after "Scan as New Room" when the scan does not look like the room it was
@@ -145,8 +151,7 @@ struct ScanCompleteView: View {
     private var screen: ScanCompletionScreen {
         ScanCompletionScreen.of(
             choiceError: choiceError, verdict: verdict, notChecked: notChecked, result: alignmentResult,
-            positionIsConfirmed: !frameIsLost, canCheckPosition: offersTryAgain, warnings: warnings,
-            sessionIsActive: sessionIsActive
+            positionIsConfirmed: !frameIsLost, canCheckPosition: offersTryAgain, warnings: warnings
         )
     }
 

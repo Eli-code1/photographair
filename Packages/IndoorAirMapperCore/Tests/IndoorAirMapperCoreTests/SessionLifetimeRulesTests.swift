@@ -29,10 +29,6 @@ final class SessionLifetimeRulesTests: XCTestCase {
         XCTAssertEqual(decision(.scanOfAnotherRoomBegan), .end)
     }
 
-    func testEndARSessionEndsTheSession() {
-        XCTAssertEqual(decision(.endSessionTapped), .end)
-    }
-
     func testTheAppGoingToTheBackgroundKeepsTheSessionAndVerifiesTheFrameAgain() {
         XCTAssertEqual(decision(.appBackgrounded), .keepAndVerifyFrameAgain)
     }
@@ -42,7 +38,7 @@ final class SessionLifetimeRulesTests: XCTestCase {
             .scanCompletionClosed, .annotationClosed,
             .roomScreenDisappeared(roomIsStillOnNavigationPath: false),
             .roomScreenDisappeared(roomIsStillOnNavigationPath: true),
-            .endSessionTapped, .appBackgrounded,
+            .appBackgrounded,
         ]
         for event in events {
             XCTAssertEqual(decision(event, sessionHoldsThisRoom: false), .keep, "\(event)")
@@ -58,7 +54,7 @@ final class SessionLifetimeRulesTests: XCTestCase {
     func testNoteWhileTheSessionIsHeld() {
         XCTAssertEqual(
             SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: true),
-            "AR session active for this room. You can place samplers and vents in AR until you leave this room."
+            "You can place with the camera until you leave this room."
         )
     }
 
@@ -95,12 +91,6 @@ final class SessionLifetimeRulesTests: XCTestCase {
     }
 
     func testTexts() {
-        XCTAssertEqual(SessionLifetimeRules.endSessionButtonTitle, "End AR Session")
-        XCTAssertEqual(SessionLifetimeRules.doneButtonTitle, "Done")
         XCTAssertEqual(SessionLifetimeRules.tryAgainButtonTitle, "Try Again")
-        XCTAssertEqual(
-            SessionLifetimeRules.placeNowNote,
-            "Place samplers and vents now, while the AR session for this room is active."
-        )
     }
 }

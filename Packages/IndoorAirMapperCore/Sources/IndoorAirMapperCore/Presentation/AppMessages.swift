@@ -94,6 +94,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case settingsCandidateReasons
     // Task 71: Settings, Diagnostics, Share pictures for research.
     case settingsSharePictures
+    // Design B: the scan complete screen in three lines.
+    case scanCompleteLines
+    // Design B: the room screen's labels and History row.
+    case roomScreenLines
+    // Design B: the guidance before a scan, three lines.
+    case scanGuidance
 
     public var kind: MessageKind {
         switch self {
@@ -150,6 +156,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .shouldKnow
         // Task 66.
         case .ventAirQuestion, .ventsMarkedDuringScan, .settingsCandidateReasons, .settingsSharePictures:
+            return .information
+        // Design B.
+        case .scanCompleteLines, .roomScreenLines, .scanGuidance:
             return .information
         }
     }
@@ -209,6 +218,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .ventCandidates
         case .settingsCandidateReasons, .settingsSharePictures:
             return .settings
+        // Design B.
+        case .scanCompleteLines:
+            return .scanCompletion
+        case .roomScreenLines:
+            return .roomScreen
+        case .scanGuidance:
+            return .captureScreen
         }
     }
 
@@ -249,7 +265,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [ScanError.cameraPermissionDenied, .trackingFailed, .roomProcessingFailed(reason: "not enough of the room was scanned")]
                 .compactMap(\.errorDescription)
 
-        case .roomSessionActive: return [SessionLifetimeRules.sessionActiveNote, SessionLifetimeRules.placeNowNote]
+        case .roomSessionActive: return [SessionLifetimeRules.sessionActiveNote]
         case .roomSessionEnded: return [SessionLifetimeRules.sessionEndedNote]
         case .roomOlderCheck: return [ScanRules.olderCheckNote]
         case .roomFailsTodaysCheck: return [ScanRules.failsTodaysCheckNote]
@@ -343,6 +359,15 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .settingsSharePictures:
             return [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.sizeLine(bytes: 12_000_000), PicturesForResearch.countsLine(pictures: 12, answered: 3)]
         case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
+        // Design B.
+        case .scanCompleteLines:
+            return [ScanRules.completionTitle, ScanCompletionText.lookingForVents, ScanCompletionText.notesTitle(count: 2),
+                    ScanCompletionText.placeButton, ScanCompletionText.laterButton]
+        case .roomScreenLines:
+            return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.historyTitle,
+                    RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3)]
+        case .scanGuidance:
+            return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)
         }
     }
 

@@ -11,6 +11,9 @@ enum ScanCompleteHarness {
     /// model, one wall has things in front of it).
     static let smallFindingsArgument = "-scanCompleteSmallFindings"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
+    /// Design batch B: the guidance before a scan, which the simulator never reaches (no LiDAR).
+    static let guidanceArgument = "-scanGuidanceHarness"
+    static var showsGuidance: Bool { ProcessInfo.processInfo.arguments.contains(guidanceArgument) }
     static var showsSmallFindings: Bool { ProcessInfo.processInfo.arguments.contains(smallFindingsArgument) }
 
     static var smallFindings: ScanAlignmentResult {
@@ -33,7 +36,10 @@ struct ScanCompleteHarnessGate<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        if ScanCompleteHarness.isRequested {
+        if ScanCompleteHarness.showsGuidance {
+            ScanGuidanceView(onStart: {}, onCancel: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if ScanCompleteHarness.isRequested {
             ScrollView {
                 if ScanCompleteHarness.showsSmallFindings {
                     ScanCompleteView(

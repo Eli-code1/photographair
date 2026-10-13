@@ -1,8 +1,10 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// Task 30: "Changes" on the room screen. Every recorded change of a door, window, or room-wide
-/// answer, newest first, in plain words. A row opens its note and correction actions.
+/// Task 30: the changes of a door, window, or room-wide answer, newest first, in plain words.
+/// Design batch B (review D, E17): on the room form this is one "History" row with the count;
+/// the row opens the log (`RoomHistoryView`). The question whether doors and windows with their
+/// own answer change too stays on the form, where the answer was changed.
 struct RoomChangesSection: View {
     let projectID: UUID
     let roomID: UUID
@@ -16,37 +18,32 @@ struct RoomChangesSection: View {
 
     @Environment(AppEnvironment.self) private var environment
     @State private var model: RoomChangesModel?
-    @State private var isAdding = false
-    @State private var openEntryID: UUID?
     @State private var pendingQuestion: PendingRoomAnswer?
+    @State private var isShowingHistory = false
 
     var body: some View {
         Section {
-            if let model {
-                let rows = model.rows(now: Date())
-                if rows.isEmpty {
-                    Text("No changes recorded yet.")
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("room.changes.empty")
-                }
-                ForEach(rows) { row in
-                    Button {
-                        openEntryID = row.id
-                    } label: {
-                        RoomChangeRowLabel(row: row)
+            Button {
+                isShowingHistory = true
+            } label: {
+                LabeledContent(RoomScreenText.historyTitle) {
+                    HStack(spacing: 6) {
+                        Text(RoomScreenText.historyValue(count: model?.rows(now: Date()).count ?? 0))
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
-                    .foregroundStyle(.primary)
-                    .accessibilityIdentifier("room.changes.row")
                 }
-                if model.canAdd {
-                    Button("Add a Change", systemImage: "plus") { isAdding = true }
-                        .accessibilityIdentifier("room.changes.add")
-                }
+                .contentShape(Rectangle())
             }
-        } header: {
-            Text("Changes")
-        } footer: {
-            Text("Every change of a door, a window, or the heating answer is kept. Entries cannot be deleted. Correct a wrong entry by opening it.")
+            .foregroundStyle(.primary)
+            .accessibilityIdentifier("room.history")
+        }
+        .navigationDestination(isPresented: $isShowingHistory) {
+            if let model {
+                RoomHistoryView(model: model)
+            }
         }
         .task(id: revision) {
             let current = model ?? RoomChangesModel(store: environment.projectStore, projectID: projectID, roomID: roomID)
@@ -71,17 +68,8 @@ struct RoomChangesSection: View {
         } message: { pending in
             Text(pending.question.message)
         }
-        .sheet(isPresented: $isAdding) {
-            if let model {
-                AddOpeningChangeSheet(model: model)
-            }
-        }
-        .sheet(item: Binding(get: { openEntryID.map(EntryID.init) }, set: { openEntryID = $0?.id })) { item in
-            if let model, let entry = model.entry(item.id) {
-                OpeningChangeEntrySheet(model: model, entry: entry)
-            }
-        }
-        .alert("Something Went Wrong", isPresented: Binding(get: { model?.errorMessage != nil }, set: { if !$0 { model?.errorMessage = nil } })) {
+        // The history page shows its own errors while it is open.
+        .alert("Something Went Wrong", isPresented: Binding(get: { !isShowingHistory && model?.errorMessage != nil }, set: { if !$0 { model?.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model?.errorMessage ?? "")
@@ -102,6 +90,59 @@ struct RoomChangesSection: View {
         var answer: OpeningState
         var items: [RoomOpeningItem]
         var question: OpeningStateText.RoomAnswerQuestion
+    }
+
+}
+
+/// The log of changes, opened from the History row of the room screen. A row opens its note and
+/// correction actions; Add a Change records one by hand.
+struct RoomHistoryView: View {
+    let model: RoomChangesModel
+
+    @State private var isAdding = false
+    @State private var openEntryID: UUID?
+
+    var body: some View {
+        List {
+            Section {
+                let rows = model.rows(now: Date())
+                if rows.isEmpty {
+                    Text(RoomScreenText.historyValue(count: 0))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("room.changes.empty")
+                }
+                ForEach(rows) { row in
+                    Button {
+                        openEntryID = row.id
+                    } label: {
+                        RoomChangeRowLabel(row: row)
+                    }
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("room.changes.row")
+                }
+                if model.canAdd {
+                    Button("Add a Change", systemImage: "plus") { isAdding = true }
+                        .accessibilityIdentifier("room.changes.add")
+                }
+            } footer: {
+                Text("Every change of a door, a window, or the heating answer is kept. Entries cannot be deleted. Correct a wrong entry by opening it.")
+            }
+        }
+        .navigationTitle(RoomScreenText.historyTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $isAdding) {
+            AddOpeningChangeSheet(model: model)
+        }
+        .sheet(item: Binding(get: { openEntryID.map(EntryID.init) }, set: { openEntryID = $0?.id })) { item in
+            if let entry = model.entry(item.id) {
+                OpeningChangeEntrySheet(model: model, entry: entry)
+            }
+        }
+        .alert("Something Went Wrong", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
     }
 
     private struct EntryID: Identifiable {
