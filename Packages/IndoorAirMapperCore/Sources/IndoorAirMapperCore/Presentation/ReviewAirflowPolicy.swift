@@ -12,11 +12,12 @@ public enum ReviewAirflowText {
     public static let failureNote = "Estimated Air Movement could not be shown for this room. Everything else in the review still works."
     public static let noVentsNote = "Add a supply, return, or exhaust vent to see Estimated Air Movement."
 
-    /// Task 50: the three things the picture draws. A supply's air as a fan that fades out, a return's or
-    /// exhaust's short draw in a dotted ring, and the rest of the room called mixed.
-    public static let airStreamLegend = "Air from a supply. It fades out: the app does not know how far it goes."
+    /// Task 74: the three things the picture draws. A supply's air as a long jet that follows the surfaces it
+    /// meets and fades with distance, a return's or exhaust's short draw in a dotted ring, and the room air
+    /// called mixed where no jet passes.
+    public static let airStreamLegend = "Air from a supply: strong near the vent, fading as it goes. The app does not know how far it carries."
     public static let returnDrawLegend = "Dotted ring: a return or exhaust draws air only from about this close."
-    public static let roomAirMixedLegend = "Room air: mixed. The app does not know which way the air goes here."
+    public static let roomAirMixedLegend = "Room air: mixed. Where no line passes, the app does not know which way the air goes."
     /// Task 50, point 7: the short words on the picture, the size of a vent's label. The full line is in the legend.
     public static let roomAirMixedPictureLabel = "Room air: mixed"
 
@@ -65,7 +66,8 @@ public enum ReviewAirflowText {
 public enum ReviewAirflowPolicy {
     /// Whether opening the room works the estimate out again. Task 55 (review B, I3): always, also for an
     /// estimate of an older kind (airflow.json version 1), whose pathways led to a return and do not match the
-    /// legend of today. Task 68: and for version 2, whose marks were drawn behind furniture. Nothing is lost: the
+    /// legend of today. Task 68: and for version 2, whose marks were drawn behind furniture. Task 74: and for
+    /// version 3, whose fans were 1 to 4 m short. Nothing is lost: the
     /// settings stay, and the picture is cheap to make. While it is made the review shows "Estimating" and no old
     /// picture.
     public static func recomputesWhenOpened(_ document: AirflowDocument) -> Bool {

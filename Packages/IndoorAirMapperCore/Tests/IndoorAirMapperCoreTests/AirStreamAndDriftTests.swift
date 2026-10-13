@@ -2,8 +2,8 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// A pathway from a supply is its air stream only (task 50: no general drift is drawn on toward a return). Older
-/// files may still carry the index where their drift began.
+/// A pathway from a supply is its jet only (task 50 and 74: no general drift is drawn on toward a return, since a
+/// return draws only from about one grille width). Older files may still carry the index where their drift began.
 final class AirStreamAndDriftTests: XCTestCase {
     private let estimator = QualitativeAirflowEstimator()
 
@@ -24,10 +24,10 @@ final class AirStreamAndDriftTests: XCTestCase {
         XCTAssertNil(try JSONCoding.decoder().decode(AirflowStreamline.self, from: Data(json.utf8)).driftStartIndex)
     }
 
-    func testLegendNamesTheFanTheRingAndTheMixedRoom() {
-        // Task 50: no general drift any more.
-        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air from a supply. It fades out: the app does not know how far it goes.")
+    func testLegendNamesTheJetTheRingAndTheMixedRoom() {
+        // Task 50 and 74: no general drift any more; the jet fades with distance.
+        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air from a supply: strong near the vent, fading as it goes. The app does not know how far it carries.")
         XCTAssertEqual(ReviewAirflowText.returnDrawLegend, "Dotted ring: a return or exhaust draws air only from about this close.")
-        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. The app does not know which way the air goes here.")
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app does not know which way the air goes.")
     }
 }

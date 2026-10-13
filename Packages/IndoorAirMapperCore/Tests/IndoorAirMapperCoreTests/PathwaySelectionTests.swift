@@ -20,8 +20,9 @@ final class PathwaySelectionTests: XCTestCase {
         let result = StreamlineGenerator.pathways(input: input, estimator: estimator)
         let drawn = result.drawn.filter { $0.sourceHVACID == diffuser.id }
         XCTAssertEqual(drawn.count, 4, "one per throw")
-        // Task 50: each is the middle line of its throw's fan, leaving along the throw itself.
-        let throwsOfVent = AirflowVents.dischargeDirections(for: diffuser)
+        // Task 50: each is the middle line of its throw's fan, leaving along the throw itself. Task 74: a ceiling
+        // jet's lines run level along the ceiling, so the throws are compared seen from above.
+        let throwsOfVent = AirflowVents.dischargeDirections(for: diffuser).map { simd_normalize(SIMD3($0.x, 0, $0.z)) }
         for line in drawn {
             let leaving = simd_normalize(line.points[1].simd - line.points[0].simd)
             XCTAssertTrue(throwsOfVent.contains { simd_dot($0, leaving) > 0.9999 }, "\(leaving)")

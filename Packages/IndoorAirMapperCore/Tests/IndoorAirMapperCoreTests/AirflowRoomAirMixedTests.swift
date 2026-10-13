@@ -2,15 +2,15 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 50, point 4: away from the fans the picture says plainly that it does not know which way the air goes,
-/// and the direction arrows are drawn only where a fan reaches.
+/// Task 50, point 4, kept by task 74: where no jet passes the picture says plainly that it does not know which
+/// way the air goes, and the direction arrows are drawn only where a jet passes.
 final class AirflowRoomAirMixedTests: XCTestCase {
     private func estimate(_ hvac: [HVACAnnotation], detail: AirflowDetail = .more) throws -> AirflowEstimate {
         try QualitativeAirflowEstimator().estimate(AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: hvac, settings: AirflowSettings(detail: detail), includeStreamlines: true))
     }
 
     func testTheLineReadsPlainlyAndIsInformation() {
-        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. The app does not know which way the air goes here.")
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app does not know which way the air goes.")
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.kind, .information)
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.place, .review)
         // Task 50, point 7: the full sentence in the legend, the short words on the picture. Both are information.
@@ -23,7 +23,7 @@ final class AirflowRoomAirMixedTests: XCTestCase {
         XCTAssertFalse(ReviewAirflowText.roomAirMixedLegend.contains("\u{2014}"))
     }
 
-    /// A small wall register in a corner: its fan stays in that corner, so the middle of the room is free.
+    /// A small wall register in a corner: its jet runs along the south wall, so the middle of the room is free.
     private func cornerRegister() throws -> HVACAnnotation {
         var register = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.99, 1.5, -2.5), pattern: .linear, surfaceNormal: SIMD3(1, 0, 0))
         register.widthMeters = 0.2
@@ -80,7 +80,7 @@ final class AirflowRoomAirMixedTests: XCTestCase {
     }
 
     func testDirectionArrowsOnlyWhereAFanReaches() throws {
-        // One small wall register in a corner: its fan reaches a short way, the rest of the room gets no arrows.
+        // One small wall register in a corner: its jet runs along the south wall, the rest of the room gets no arrows.
         var register = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.99, 1.5, -2.5), pattern: .linear, surfaceNormal: SIMD3(1, 0, 0))
         register.widthMeters = 0.2
         register.heightMeters = 0.1
@@ -93,7 +93,7 @@ final class AirflowRoomAirMixedTests: XCTestCase {
             let nearest = fanPoints.map { simd_distance($0, origin) }.min() ?? .infinity
             XCTAssertLessThanOrEqual(nearest, AirflowConstants.directionGridFanReachMeters + 1e-4)
         }
-        XCTAssertFalse(arrows.contains { $0.origin.x > 0 }, "nothing in the far half of the room")
+        XCTAssertFalse(arrows.contains { $0.origin.z > -1.5 }, "nothing away from the south wall the jet runs along")
     }
 
     func testOldFilesWithoutTheLineStillDecode() throws {

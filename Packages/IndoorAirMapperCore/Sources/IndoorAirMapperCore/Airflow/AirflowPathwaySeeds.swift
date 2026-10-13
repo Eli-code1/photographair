@@ -11,12 +11,16 @@ struct AirflowPathwaySeed: Equatable, Sendable {
     var throwIndex = 0
     /// Task 68: set for the fan of a floor register at the foot of a wall, whose lines bend into the room.
     var bend: AirflowPathwayBend?
+    /// Task 74: true for the jet of a four-way or slot diffuser in a ceiling, which runs level along the ceiling
+    /// from the start (the Coanda effect) and turns down the wall it meets.
+    var ridesCeiling = false
 }
 
 /// Task 50: every supply's air is drawn as a fan of lines that leaves its face along each of its throws and opens
 /// by the spread of a jet, taken only from what the vent annotation says: its type, measured size, direction,
 /// discharge pattern, and surface (spec §40, §41). The throws themselves come from `AirflowVents`, so the arrows,
-/// the field, and the fan always agree.
+/// the field, and the fan agree. Task 74: the one exception is a ceiling four-way or slot diffuser, whose arrows
+/// dip ten degrees while its lines run level, pressed to the ceiling.
 enum AirflowPathwaySeeds {
     private static let up = SIMD3<Float>(0, 1, 0)
 
@@ -40,8 +44,10 @@ enum AirflowPathwaySeeds {
         let count = isUnknown ? AirflowConstants.pathwaysPerVentMinimum : pathwayCount(for: vent)
         let halfAngle = (isUnknown ? AirflowConstants.unknownPatternHalfAngleDegrees : AirflowConstants.fanHalfAngleDegrees) * .pi / 180
         let lines = perThrow ?? Int((Double(count) / Double(throwsOfVent.count)).rounded(.up))
-        return throwsOfVent.enumerated().flatMap { throwIndex, direction in
-            fan(face, around: direction, count: max(lines, 1), halfAngle: halfAngle, throwIndex: throwIndex)
+        let clings = AirflowVents.clingsToCeiling(vent)
+        return throwsOfVent.enumerated().flatMap { throwIndex, throwDirection in
+            let direction = clings ? (AirflowVents.unit(SIMD3(throwDirection.x, 0, throwDirection.z)) ?? throwDirection) : throwDirection
+            return fan(face, around: direction, count: max(lines, 1), halfAngle: halfAngle, throwIndex: throwIndex, ridesCeiling: clings)
         }
     }
 
@@ -72,7 +78,7 @@ enum AirflowPathwaySeeds {
 
     /// `count` lines opening evenly from `-halfAngle` to `halfAngle` about the throw, in the plane of the throw and
     /// its lateral axis, seeded side by side across the face and at the face's edge the throw leaves from.
-    private static func fan(_ face: AirflowVentFace, around direction: SIMD3<Float>, count: Int, halfAngle: Float, throwIndex: Int) -> [AirflowPathwaySeed] {
+    private static func fan(_ face: AirflowVentFace, around direction: SIMD3<Float>, count: Int, halfAngle: Float, throwIndex: Int, ridesCeiling: Bool) -> [AirflowPathwaySeed] {
         let side = lateral(of: direction, face: face)
         func inFace(_ vector: SIMD3<Float>) -> SIMD3<Float>? { AirflowVents.unit(vector - simd_dot(vector, face.normal) * face.normal) }
         let along = inFace(direction)
@@ -85,7 +91,7 @@ enum AirflowPathwaySeeds {
             let angle = position * halfAngle
             let leaving = simd_normalize(cos(angle) * direction + sin(angle) * side)
             let point = face.center + AirflowConstants.seedFaceFraction * (edge + position * width)
-            return AirflowPathwaySeed(hvacID: face.hvacID, facePoint: point, direction: leaving, throwIndex: throwIndex)
+            return AirflowPathwaySeed(hvacID: face.hvacID, facePoint: point, direction: leaving, throwIndex: throwIndex, ridesCeiling: ridesCeiling)
         }
     }
 }

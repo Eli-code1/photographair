@@ -2,9 +2,9 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 50, point 2: every supply's air is a fan of short lines that opens by about 22 degrees, leaves by its
-/// pattern (along the ceiling for a ceiling diffuser, rising from a floor register, level from a wall register),
-/// and is as long as the vent is large, shorter where a wall is in the way.
+/// Task 50, point 2, kept by task 74: every supply's air is a fan of lines that opens by about 22 degrees and
+/// leaves by its pattern (level along the ceiling for a ceiling diffuser, rising from a floor register, level from a
+/// wall register). Since task 74 the lines are long and follow surfaces (AirflowLongJetTests).
 final class AirflowSupplyFanTests: XCTestCase {
     private let estimator = QualitativeAirflowEstimator()
 
@@ -69,7 +69,8 @@ final class AirflowSupplyFanTests: XCTestCase {
     // MARK: Which way it leaves, by pattern
 
     func testCeilingDiffusersClingToTheCeilingAndDownwardDipsSteeper() throws {
-        let cases: [(DischargePattern, Float, Int)] = [(.fourWay, 10, 4), (.linear, 10, 2), (.downward, 30, 4)]
+        // Task 74: a four-way or slot jet is pressed to the ceiling, so its lines run level; the downward one drops.
+        let cases: [(DischargePattern, Float, Int)] = [(.fourWay, 0, 4), (.linear, 0, 2), (.downward, 30, 4)]
         for (pattern, dip, throwCount) in cases {
             let vent = sized(try AirflowTestRooms.vent(.supply, at: SIMD3(0, 2.99, 0), pattern: pattern), 0.6, 0.2)
             let fan = try lines([vent], detail: .less)
@@ -111,25 +112,20 @@ final class AirflowSupplyFanTests: XCTestCase {
 
     // MARK: Length
 
-    func testTheLengthIsSixTimesTheLongerSideWithinOneToFourMeters() throws {
-        let vent = try AirflowTestRooms.vent(.supply, at: .zero)
-        XCTAssertEqual(StreamlineGenerator.throwLengthMeters(of: sized(vent, 0.3, 0.1)), 1.8, accuracy: 1e-5)
-        XCTAssertEqual(StreamlineGenerator.throwLengthMeters(of: sized(vent, 0.1, 0.05)), 1.0, accuracy: 1e-5)
-        XCTAssertEqual(StreamlineGenerator.throwLengthMeters(of: sized(vent, 1.26, 0.14)), 4.0, accuracy: 1e-5)
-        XCTAssertEqual(StreamlineGenerator.throwLengthMeters(of: sized(vent, nil, nil)), 1.0, accuracy: 1e-5, "not measured: the shortest")
-    }
+    // The length rule itself is in AirflowLongJetTests (task 74).
 
     func testALineInFreeAirIsExactlyItsThrowLong() throws {
+        // 0.3 m: 4.5 m by its size, well short of the far wall 8 m away.
         let register = try wallRegister(width: 0.3, height: 0.3)
         for line in try lines([register], detail: .less) {
             XCTAssertEqual(line.termination, .throwSpent)
             let fromFace = simd_distance(register.transform.position, line.points[0].simd) + length(line)
-            XCTAssertEqual(fromFace, 1.8, accuracy: 0.02)
+            XCTAssertEqual(fromFace, 4.5, accuracy: 0.02)
         }
     }
 
     func testAWallInTheWayMakesTheLineShorter() throws {
-        // 4 m long by its size, but the east wall is 1.5 m away.
+        // 12 m long by its size, but the east wall is 1.5 m away, met head on.
         let register = sized(try AirflowTestRooms.vent(.supply, at: SIMD3(2.5, 1.5, 0), pattern: .linear, surfaceNormal: SIMD3(1, 0, 0)), 1.0, 0.2)
         let line = try XCTUnwrap(try lines([register], detail: .less).first)
         XCTAssertEqual(line.termination, .hitWall)
@@ -146,15 +142,16 @@ final class AirflowSupplyFanTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(line.points.last).x, -2.3, accuracy: 0.01)
     }
 
-    func testAlongTheCeilingTheLineFollowsItToTheWall() throws {
-        // Chosen direction up and toward +x: it meets the 3 m ceiling and runs along it to the east wall.
-        // 0.2 m tall and 1.0 m wide, so 4 m long by its size.
+    func testAlongTheCeilingTheLineFollowsItToTheWallAndDownIt() throws {
+        // Chosen direction up and toward +x: it meets the 3 m ceiling, runs along it to the east wall, and turns
+        // down the wall (task 74). 0.2 m tall and 1.0 m wide, so 12 m long by its size: enough to reach the floor.
         let vent = sized(try AirflowTestRooms.vent(.supply, at: SIMD3(3, 2.5, 0), pattern: .linear, direction: simd_normalize(SIMD3(1, 1, 0)), surfaceNormal: SIMD3(1, 0, 0)), 0.2, 1.0)
         let line = try XCTUnwrap(try lines([vent], detail: .less).first)
         XCTAssertEqual(line.termination, .hitWall)
+        XCTAssertTrue(line.points.contains { $0.y > 2.95 && $0.x > 3.7 }, "along the ceiling to the wall")
         let last = try XCTUnwrap(line.points.last)
         XCTAssertEqual(last.x, 4, accuracy: 0.01)
-        XCTAssertEqual(last.y, 3, accuracy: 0.01)
+        XCTAssertEqual(last.y, 0, accuracy: 0.01, "down the wall to the floor")
         XCTAssertTrue(line.points.allSatisfy { $0.y <= 3.0001 })
     }
 
@@ -164,7 +161,8 @@ final class AirflowSupplyFanTests: XCTestCase {
     }
 }
 
-/// Task 50, point 2: a fan line fades out and claims no end. Its arrow heads sit along the first third only.
+/// Task 50, point 2, kept by task 74: a jet line fades and claims no end. Where its arrow heads sit is in
+/// AirflowLongJetTests.
 final class AirflowFanFadeTests: XCTestCase {
     func testTheOpacityFallsAlongTheLine() {
         XCTAssertEqual(AirflowFanDrawing.opacity(atShare: 0), 1, accuracy: 1e-6)
@@ -186,12 +184,4 @@ final class AirflowFanFadeTests: XCTestCase {
         XCTAssertEqual(AirflowFanDrawing.stepOpacities.count, steps)
     }
 
-    func testArrowHeadsSitOnlyAlongTheFirstThirdAndNeverAtTheEnd() {
-        for length: Float in [0.3, 1.0, 1.8, 4.0] {
-            let heads = AirflowFanDrawing.arrowHeadDistances(lineLength: length)
-            XCTAssertFalse(heads.isEmpty, "\(length)")
-            XCTAssertTrue(heads.allSatisfy { $0 > 0 && $0 <= length / 3 + 1e-5 }, "\(length): \(heads)")
-        }
-        XCTAssertEqual(AirflowFanDrawing.arrowHeadDistances(lineLength: 4.0).count, 3, "every 0.5 m from 0.25 m")
-    }
 }

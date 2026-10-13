@@ -104,8 +104,9 @@ final class AirflowPathwaySeedTests: XCTestCase {
             let onSide = seeds.filter { simd_dot(simd_normalize(SIMD3($0.direction.x, 0, $0.direction.z)), side) > 0.9 }
             XCTAssertEqual(onSide.count, perThrow, "side \(side)")
             for seed in onSide {
-                // Along the ceiling: mostly sideways and only a little down.
-                XCTAssertLessThan(seed.direction.y, 0)
+                // Task 74: pressed to the ceiling, the jet's lines run level along it.
+                XCTAssertEqual(seed.direction.y, 0, accuracy: 1e-5)
+                XCTAssertTrue(seed.ridesCeiling)
                 XCTAssertGreaterThan(simd_dot(seed.direction, side), 0.9)
                 // Seeded on the face, on the edge the throw leaves from.
                 let offset = seed.facePoint - diffuser.transform.position

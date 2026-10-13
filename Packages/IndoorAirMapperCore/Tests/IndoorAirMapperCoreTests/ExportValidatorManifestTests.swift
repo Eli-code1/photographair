@@ -114,8 +114,8 @@ final class ExportValidatorManifestTests: ExportServiceTestCase {
             let report = try await report(changing: path) { $0["schemaVersion"] = 2 }
             assertFails(report, mentioning: path, "schema version 2")
         }
-        // Task 50: airflow.json may be version 1 or 2. Task 68: or 3, nothing else.
+        // Task 50: airflow.json may be version 1 or 2. Task 68: or 3. Task 74: or 4, nothing else.
         let airflow = "\(roomFolder)/airflow.json"
-        assertFails(try await report(changing: airflow) { $0["schemaVersion"] = 4 }, mentioning: airflow, "schema version 4")
+        assertFails(try await report(changing: airflow) { $0["schemaVersion"] = 5 }, mentioning: airflow, "schema version 5")
     }
 }

@@ -5,6 +5,7 @@ import simd
 /// Magnitudes are dimensionless relative weights used only to pick a direction. They are never a speed.
 struct AirflowField: Sendable {
     private struct Supply: Sendable {
+        var id: UUID
         var position: SIMD3<Float>
         var directions: [SIMD3<Float>]
     }
@@ -31,10 +32,10 @@ struct AirflowField: Sendable {
         supplies = input.hvac.compactMap { vent in
             // Task 68: a floor register at the foot of a wall sends its air up and into the room, as its fan does.
             if let space, let into = AirflowWallFootRegister.intoRoom(for: vent, space: space) {
-                return Supply(position: vent.transform.position, directions: [AirflowWallFootRegister.axis(into: into)])
+                return Supply(id: vent.id, position: vent.transform.position, directions: [AirflowWallFootRegister.axis(into: into)])
             }
             let directions = AirflowVents.dischargeDirections(for: vent)
-            return directions.isEmpty ? nil : Supply(position: vent.transform.position, directions: directions)
+            return directions.isEmpty ? nil : Supply(id: vent.id, position: vent.transform.position, directions: directions)
         }
         sinkVents = input.hvac.filter(AirflowVents.isSink).map { Sink(position: $0.transform.position, reach: AirflowVents.sinkReach(of: $0)) }
         self.space = space
@@ -75,6 +76,27 @@ struct AirflowField: Sendable {
         return total
     }
 
+    /// Task 74: the relative strength of a supply's own jet this far along its line: 1 at the vent, one half at
+    /// `decayDistanceMeters`. The line is the jet, so there is no angle to measure.
+    static func jetStrength(afterMeters travelled: Float) -> Float {
+        decay(travelled)
+    }
+
+    /// Task 74: true when some other supply's jet is stronger at `point` than the jet of `ownID` with `ownStrength`
+    /// there: that other supply's strength falls with the distance from it and with how far `point` lies off its
+    /// throws. Where another jet is stronger, a line ends.
+    func isAnotherJetStronger(than ownID: UUID, ownStrength: Float, at point: SIMD3<Float>) -> Bool {
+        supplies.contains { supply in
+            guard supply.id != ownID else { return false }
+            let offset = point - supply.position
+            let distance = simd_length(offset)
+            let alignment: Float = distance > AirflowConstants.degenerateLength
+                ? supply.directions.map { max(0, simd_dot($0, offset / distance)) }.max() ?? 0
+                : 1
+            return Self.decay(distance) * alignment > ownStrength
+        }
+    }
+
     /// A return's or exhaust's pull: one half at one grille width (`reach`), then falling with the fourth power of
     /// distance, so two grille widths out it is about a twentieth. Air approaches a return from all sides, so its
     /// pull is gone within about one grille size (CIBSE; Int-Hout).
@@ -100,7 +122,7 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         // Vents just outside the simplified room model are taken onto its surfaces, for the estimate only.
         let (input, moved) = AirflowVentPlacement.placed(input)
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
-        // Task 68: the fan lines are traced even when they are not drawn, because where a supply's air is decides
+        // Task 68: the jet lines are traced even when they are not drawn, because where a supply's air is decides
         // which places walls hide from it.
         let fans = StreamlineGenerator.pathways(input: input, estimator: self)
         let pathways = input.includeStreamlines ? fans : StreamlineGenerator.Pathways()

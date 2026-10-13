@@ -20,6 +20,8 @@ public enum AirflowConstants {
     /// Since task 50 no pathway is led to a sink or ends there; this only keeps the field finite.
     public static let sinkClampDistanceMeters: Float = 0.30
     public static let streamlineStepMeters: Float = 0.10
+    /// Task 74: no line is longer than this, whatever surfaces it follows. The length of an ordinary room and back.
+    public static let streamlineMaximumLengthMeters: Float = 15
     /// A fan line starts on the vent's face, this far into the room, so it is never on the vent's own surface.
     static let fanStartStandoffMeters: Float = 0.01
     /// A fan line stopped before it got this far (aimed into its own wall) is not drawn.
@@ -52,18 +54,25 @@ public enum AirflowConstants {
     public static let fanHalfAngleDegrees: Float = 11
     /// A throw that rises or falls less than this share per unit length counts as level: its fan opens sideways.
     static let levelThrowMaximumRise: Float = 0.7
-    /// A line stopped this close below the top of the room model has met the ceiling and follows it.
+    /// A line stopped this close below the top of the room model has met the ceiling and follows it; this close
+    /// above the floor it has met the floor and follows that.
     static let ceilingToleranceMeters: Float = 0.05
+    /// A surface whose normal is this level or more is a wall (not the floor, not the ceiling).
+    static let wallFacingMaximumRise: Float = 0.3
     /// A vent whose face points down at least this much hangs in a ceiling.
     static let ceilingFacingMinimum: Float = 0.7
     /// Choice (task 50): a downward diffuser in a ceiling leaves this far below the ceiling plane, steeper than a
     /// four-way or slot one.
     public static let ceilingDownwardTiltDegrees: Float = 30
-    /// Choice (task 50): a fan line is this many times the longer side of its vent long, within the range. A scan
-    /// cannot see how far a real throw goes (that needs the flow rate), so the length only says "near the vent",
-    /// and the line fades out instead of claiming an end. A vent whose size is not known gets the shortest.
-    public static let throwLengthPerLongerSide: Float = 6
-    public static let throwLengthRangeMeters: ClosedRange<Float> = 1.0...4.0
+    /// Task 74: a supply's jet is drawn this many times the longer side of its vent long, within the range, and
+    /// fades over that length. A jet is real and travels (CIBSE, the literature check), but how far depends on the
+    /// flow rate, which a scan cannot see: a jet's speed falls about in proportion to the distance over the size of
+    /// its opening, and catalog throws of grilles and diffusers run to some ten to thirty opening sizes. Fifteen is
+    /// a middle value; the range keeps the picture inside an ordinary room. A vent whose size is not known gets
+    /// the shortest. Along a ceiling a jet runs on to the wall whatever its length (the Coanda effect extends the
+    /// throw, CIBSE). A picture choice with the literature as its source, never a measured throw.
+    public static let throwLengthPerLongerSide: Float = 15
+    public static let throwLengthRangeMeters: ClosedRange<Float> = 3.0...12.0
     /// The smaller opening of the bundle for a vent whose discharge pattern is not known.
     public static let unknownPatternHalfAngleDegrees: Float = 5
     /// A four-way or slot diffuser in a ceiling sends its air along the ceiling (the Coanda effect, CIBSE), so its
@@ -170,6 +179,13 @@ extension AirflowConstants {
     static let wallStandoffMeters: Float = 0.001
     /// Keeps the standoff finite for a segment that runs almost parallel to the surface it touches.
     static let minimumApproachCosine: Float = 0.01
+    /// Task 74: a jet that meets a surface turns along it only when at least this share of its direction already
+    /// runs along the surface (about 3 degrees off head on). Head on, the air spreads every way along the surface
+    /// and no one direction is better than another; only a jet pressed to the ceiling or the floor then turns down
+    /// or up the wall it meets.
+    static let surfaceRedirectMinimumTangent: Float = 0.05
+    /// Task 74: a line that comes back this close to a point it already passed is going round, and ends.
+    static let surfaceRevisitDistanceMeters: Float = 0.05
     /// RoomPlan places openings and doors a few centimeters off their parent wall's plane (wall thickness),
     /// so a passage this close behind a wall crossing still counts as the way through.
     static let passageCoplanarToleranceMeters: Float = 0.05

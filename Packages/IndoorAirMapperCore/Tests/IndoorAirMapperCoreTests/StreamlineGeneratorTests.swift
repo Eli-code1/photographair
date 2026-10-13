@@ -88,7 +88,7 @@ final class StreamlineGeneratorTests: XCTestCase {
 
         // Task 50: the downward diffuser in the ceiling throws to four sides, the four-way to four, the wall slot one.
         XCTAssertEqual(result.count, 9)
-        let allowed: Set<StreamlineTermination> = [.maximumLength, .hitWall, .stagnated, .throwSpent]
+        let allowed: Set<StreamlineTermination> = [.maximumLength, .hitWall, .stagnated, .throwSpent, .metAnotherJet]
         for streamline in result {
             XCTAssertTrue(allowed.contains(streamline.termination), "\(streamline.termination)")
             for point in streamline.points {

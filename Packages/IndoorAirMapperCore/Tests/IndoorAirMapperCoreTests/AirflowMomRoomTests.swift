@@ -84,17 +84,20 @@ final class AirflowMomRoomTests: XCTestCase {
     }
 
     func testTheFanOfMomStartsUpwardAndBendsIntoTheRoom() throws {
+        // Task 74: the lines are long now and go on along the ceiling; the bend over the first half meter is what
+        // task 68 made, and it stays.
         let lines = StreamlineGenerator.streamlines(input: try mom(), estimator: estimator).filter { $0.sourceHVACID == AirflowMomRoom.supplyID }
         XCTAssertFalse(lines.isEmpty)
         for line in lines {
             let points = line.points.map(\.simd)
             let first = simd_normalize(points[1] - points[0])
-            let last = simd_normalize(points[points.count - 1] - points[points.count - 2])
             XCTAssertGreaterThan(first.y, 0.9, "it starts upward")
-            XCTAssertLessThan(last.z, -0.4, "it ends leaning into the room")
-            XCTAssertGreaterThan(last.y, 0.3, "still rising")
-            XCTAssertLessThan(points[points.count - 1].z, -1.45, "its end is out in the room, not on the wall at z = -1.01")
-            XCTAssertLessThan(points.map(\.y).max() ?? 0, AirflowMomRoom.floorY + 2.0, "it does not climb the wall to the ceiling")
+            // After the bend (0.5 m, six steps) it leans into the room and still rises.
+            let bent = simd_normalize(points[7] - points[6])
+            XCTAssertLessThan(bent.z, -0.4, "it leans into the room: \(bent)")
+            XCTAssertGreaterThan(bent.y, 0.3, "still rising: \(bent)")
+            XCTAssertTrue(points.contains { $0.z < -1.45 }, "it gets out into the room, off the wall at z = -1.01")
+            XCTAssertFalse(points.prefix(15).contains { $0.y > AirflowMomRoom.floorY + 2.0 }, "it does not climb the wall straight to the ceiling")
         }
     }
 

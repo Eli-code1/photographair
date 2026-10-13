@@ -1,8 +1,8 @@
 import Foundation
 
 /// How much of the Estimated Air Movement the review draws. Less is one pathway per supply throw,
-/// Normal a bundle per supply, More adds pathways into returns and exhausts and a room-wide layer
-/// of direction arrows. It changes only how much is drawn, never what the estimate claims.
+/// Normal a bundle per supply, More adds a room-wide layer of direction arrows where the jets pass.
+/// It changes only how much is drawn, never what the estimate claims.
 public enum AirflowDetail: String, Codable, Sendable, CaseIterable {
     case less, normal, more
 }
@@ -46,12 +46,15 @@ public struct AirflowProvenance: Codable, Equatable, Sendable {
     public var estimated: Bool
     public var measured: Bool
 
-    /// Task 50: a fan per supply, a short draw per return or exhaust, the rest of the room mixed.
+    /// Task 74: a long jet per supply that follows the surfaces it meets and fades with distance, a short draw per
+    /// return or exhaust, the rest of the room mixed.
+    public static let jetAndDrawMethod = "qualitativeJetAndDraw"
+    /// Estimates of task 50 to 73: a fan of short lines per supply, 1 to 4 m. Still read.
     public static let fanAndDrawMethod = "qualitativeFanAndDraw"
     /// Estimates before task 50: a source and sink field with pathways led on to a return. Still read.
     public static let potentialFieldMethod = "qualitativePotentialField"
 
-    public init(method: String = AirflowProvenance.fanAndDrawMethod, estimated: Bool = true, measured: Bool = false) {
+    public init(method: String = AirflowProvenance.jetAndDrawMethod, estimated: Bool = true, measured: Bool = false) {
         self.method = method
         self.estimated = estimated
         self.measured = measured
@@ -129,6 +132,8 @@ public enum StreamlineTermination: String, Codable, Sendable {
     /// Task 50: the supply's throw is spent. Estimates since then never end a line at a return or exhaust, so
     /// `reachedSink` appears only in files written before.
     case throwSpent
+    /// Task 74: the line came to where another supply's jet is the stronger one, and ends there.
+    case metAnotherJet
 }
 
 public struct AirflowStreamline: Codable, Hashable, Sendable {
@@ -139,17 +144,21 @@ public struct AirflowStreamline: Codable, Hashable, Sendable {
     /// Whether the pathway leaves a supply or runs into a return or exhaust. Optional in airflow.json:
     /// files written before it existed have only supply pathways.
     public var kind: AirflowArrowKind?
-    /// Index into `points` where the air stream (inside the supply's throw) ends and general drift begins:
-    /// the likely way that air moves on toward a return or exhaust. Nil when the whole pathway is air stream,
-    /// and in files written before it existed.
+    /// Only in files written before task 50: the index into `points` where the air stream ended and the general
+    /// drift toward a return began. Estimates since then draw no drift, and have none.
     public var driftStartIndex: Int?
+    /// Task 74: the length the line fades over, the plausible upper throw of its vent (or the way a ceiling jet
+    /// went to the wall when that is longer). A line stopped earlier by a wall or furniture is drawn as far along
+    /// its fade as it got. A picture choice, never a measured throw. Nil in files written before it existed.
+    public var throwLengthMeters: Float?
 
-    public init(sourceHVACID: UUID, points: [CodableVector3], termination: StreamlineTermination, kind: AirflowArrowKind? = nil, driftStartIndex: Int? = nil) {
+    public init(sourceHVACID: UUID, points: [CodableVector3], termination: StreamlineTermination, kind: AirflowArrowKind? = nil, driftStartIndex: Int? = nil, throwLengthMeters: Float? = nil) {
         self.sourceHVACID = sourceHVACID
         self.points = points
         self.termination = termination
         self.kind = kind
         self.driftStartIndex = driftStartIndex
+        self.throwLengthMeters = throwLengthMeters
     }
 }
 
@@ -230,16 +239,22 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
 }
 
 extension AirflowEstimate {
-    /// True for an estimate of task 50 and later, drawn as fans that fade out. An older one keeps its own picture.
+    /// True for an estimate of task 74 and later: long jets that fade with distance.
+    public var isJetAndDraw: Bool { provenance.method == AirflowProvenance.jetAndDrawMethod }
+    /// True for an estimate of task 50 to 73: short fans that fade out.
     public var isFanAndDraw: Bool { provenance.method == AirflowProvenance.fanAndDrawMethod }
+    /// True when the lines are drawn fading (the fan and the jet pictures). An estimate before task 50 keeps its
+    /// own picture of a solid stream and a dashed drift.
+    public var fadesWithDistance: Bool { isJetAndDraw || isFanAndDraw }
 }
 
 /// Root of airflow.json
 public struct AirflowDocument: Codable, Equatable, Sendable, SchemaVersionedDocument {
     /// Task 50: airflow.json version 2, the fan picture. Task 68: version 3, where only walls hide a place
     /// (`lessSurePoints`, `roomNotEstimated`), a floor register at the foot of a wall bends into the room, and
-    /// the short-way note counts the height. Older files are read as they are and worked out again on open.
-    public static let currentSchemaVersion = 3
+    /// the short-way note counts the height. Task 74: version 4, the long jets that follow surfaces and fade
+    /// (`throwLengthMeters`, `metAnotherJet`). Older files are read as they are and worked out again on open.
+    public static let currentSchemaVersion = 4
 
     public var schemaVersion: Int
     public var roomID: UUID
@@ -247,7 +262,7 @@ public struct AirflowDocument: Codable, Equatable, Sendable, SchemaVersionedDocu
     /// A new estimate in an older file raises the file to the current version, since it now holds the new picture.
     public var estimate: AirflowEstimate? {
         didSet {
-            if estimate?.isFanAndDraw == true { schemaVersion = max(schemaVersion, Self.currentSchemaVersion) }
+            if estimate?.isJetAndDraw == true { schemaVersion = max(schemaVersion, Self.currentSchemaVersion) }
         }
     }
 

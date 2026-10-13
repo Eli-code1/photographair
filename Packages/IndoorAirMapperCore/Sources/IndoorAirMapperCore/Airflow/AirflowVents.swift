@@ -26,8 +26,7 @@ enum AirflowVents {
         let chosen = VentDischargeDirections.directions(for: vent)
         if !chosen.isEmpty { return chosen }
         let face = AirflowVentFace(vent)
-        // Only a vent whose own surface faces down is taken to hang in a ceiling; without a surface nothing says so.
-        let inCeiling = (unit(vent.surfaceNormal?.simd)?.y ?? 0) < -AirflowConstants.ceilingFacingMinimum
+        let inCeiling = isInCeiling(vent)
         switch vent.dischargePattern {
         case .fourWay:
             return fourWayDirections(for: vent, tiltDegrees: AirflowConstants.ceilingThrowTiltDegrees)
@@ -44,6 +43,18 @@ enum AirflowVents {
         case .custom, .unknown:
             return [unit(vent.surfaceNormal?.simd) ?? down]
         }
+    }
+
+    /// Only a vent whose own surface faces down is taken to hang in a ceiling; without a surface nothing says so.
+    static func isInCeiling(_ vent: HVACAnnotation) -> Bool {
+        (unit(vent.surfaceNormal?.simd)?.y ?? 0) < -AirflowConstants.ceilingFacingMinimum
+    }
+
+    /// Task 74: a four-way or slot diffuser in a ceiling, with no direction chosen by the user, sends a jet that is
+    /// pressed to the ceiling (the Coanda effect, CIBSE). Its lines run level along the ceiling to the wall.
+    static func clingsToCeiling(_ vent: HVACAnnotation) -> Bool {
+        guard vent.type == .supply, VentDischargeDirections.directions(for: vent).isEmpty, isInCeiling(vent) else { return false }
+        return vent.dischargePattern == .fourWay || vent.dischargePattern == .linear
     }
 
     /// The two throws of a ceiling slot: level across its longer side, just below the ceiling plane.

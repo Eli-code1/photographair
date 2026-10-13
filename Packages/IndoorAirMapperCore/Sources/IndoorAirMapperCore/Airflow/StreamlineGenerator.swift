@@ -1,13 +1,18 @@
 import Foundation
 import simd
 
-/// Readable estimated pathways (spec §66), since task 50 a fan of short lines per supply: one line per throw at
+/// Readable estimated pathways (spec §66), since task 74 a bundle of long jets per supply: one line per throw at
 /// the Less detail level, the whole fan at Normal and More.
 ///
-/// A line leaves the vent's face along its seed direction in fixed steps and ends where its throw length is used
-/// up, or earlier at a wall, the floor, or large furniture. Along a ceiling it follows the ceiling to the wall.
-/// It is never led to a return or exhaust, and it never bends toward one: a return draws air only from about one
-/// grille width. Point spacing says nothing about how fast air moves. It is a path, never a speed.
+/// A line leaves the vent's face along its seed direction in fixed steps and keeps the fan's shape: the spread of
+/// a jet is physics, its length is not (the literature check). It runs along the room's surfaces it meets: a
+/// ceiling jet is pressed to the ceiling until the wall and turns down the wall there; a jet that meets a wall or
+/// the floor at an angle runs on along it; one that meets a wall head on ends, since nothing says which way along
+/// the wall it spreads. Furniture larger than `obstacleMinimumSizeMeters` ends it (task 68), and so does the place
+/// where another supply's jet is the stronger one. It ends at the plausible upper throw of its vent
+/// (`throwLengthMeters`) and is drawn fading over that length. It is never led to a return or exhaust and never
+/// bends toward one: a return draws air only from about one grille width. Point spacing says nothing about how
+/// fast air moves. It is a path, never a speed.
 public enum StreamlineGenerator {
     /// Empty when there is no usable geometry, because without walls a pathway would run through them (spec §64).
     public static func streamlines(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> [AirflowStreamline] {
@@ -23,7 +28,8 @@ public enum StreamlineGenerator {
 
     static func pathways(input: AirflowInput, estimator: QualitativeAirflowEstimator) -> Pathways {
         let input = AirflowVentPlacement.placed(input).input
-        guard let space = estimator.field(for: input).space else { return Pathways() }
+        let field = estimator.field(for: input)
+        guard let space = field.space else { return Pathways() }
         var result = Pathways()
         var groups: [[AirflowStreamline]] = []
         for vent in input.hvac {
@@ -33,7 +39,7 @@ public enum StreamlineGenerator {
             }
             let ignored = space.obstacles(containingAnyOf: [vent.transform.position], tolerance: AirflowConstants.ventInsideObjectToleranceMeters)
             let length = throwLengthMeters(of: vent)
-            let traced = seeds.compactMap { trace(from: $0, of: vent, length: length, space: space, ignoring: ignored) }
+            let traced = seeds.compactMap { trace(from: $0, of: vent, length: length, field: field, space: space, ignoring: ignored) }
             result.traced += traced
             // Longest first, so dropping copies and thinning keep the most telling line of the vent.
             if !traced.isEmpty { groups.append(AirflowPathwaySpread.spread(AirflowPathwaySelection.ranked(traced))) }
@@ -42,23 +48,29 @@ public enum StreamlineGenerator {
         return result
     }
 
-    /// How long a supply's fan lines are: `throwLengthPerLongerSide` times the longer side of the vent, within
-    /// `throwLengthRangeMeters`; the shortest when the size is not known. A choice for the picture, not a throw.
+    /// The plausible upper throw of a supply, the length its lines are drawn and fade over:
+    /// `throwLengthPerLongerSide` times the longer side of the vent, within `throwLengthRangeMeters`; the shortest
+    /// when the size is not known. A choice for the picture, not a measured throw.
     static func throwLengthMeters(of vent: HVACAnnotation) -> Float {
         let range = AirflowConstants.throwLengthRangeMeters
         guard let longer = [vent.widthMeters, vent.heightMeters].compactMap(AirflowVentFace.length).max() else { return range.lowerBound }
         return min(max(longer * AirflowConstants.throwLengthPerLongerSide, range.lowerBound), range.upperBound)
     }
 
-    /// The seed point counts toward the limit.
+    /// The seed point counts toward the limit: 15 m in 0.10 m steps gives at most 151 points.
     static var maximumPointCount: Int {
-        Int((AirflowConstants.throwLengthRangeMeters.upperBound / AirflowConstants.streamlineStepMeters).rounded(.up)) + 2
+        Int((AirflowConstants.streamlineMaximumLengthMeters / AirflowConstants.streamlineStepMeters).rounded()) + 1
     }
 
-    /// One fan line. A vent inside a piece of furniture's box (a floor register under a sofa) sees that furniture
+    /// The surface a line runs along, which decides which way it turns at a wall it meets head on.
+    enum RiddenSurface: Equatable {
+        case none, ceiling, floor
+    }
+
+    /// One jet line. A vent inside a piece of furniture's box (a floor register under a sofa) sees that furniture
     /// removed until its air has left the box, because RoomPlan's one box per object is not proof of a solid there.
     /// Nil when the line cannot start: a supply aimed into its own wall, or placed outside the scanned room.
-    static func trace(from seed: AirflowPathwaySeed, of vent: HVACAnnotation, length: Float, space room: AirflowSpace, ignoring ignored: Set<Int>) -> AirflowStreamline? {
+    static func trace(from seed: AirflowPathwaySeed, of vent: HVACAnnotation, length: Float, field: AirflowField, space room: AirflowSpace, ignoring ignored: Set<Int>) -> AirflowStreamline? {
         var space = ignored.isEmpty ? room : room.ignoring(ignored)
         var isIgnoringFurniture = !ignored.isEmpty
         // The line starts on the face, a hair into the room, so a throw that heads into the ceiling it hangs on
@@ -70,47 +82,58 @@ public enum StreamlineGenerator {
         guard space.isUsable(start),
               space.trace(from: vent.transform.position, to: start, ignoringFirstMeters: AirflowConstants.mountingSurfaceToleranceMeters) == .clear
         else {
-            AppLog.airflow.debug("Skipped a fan line whose start is not in usable room space")
+            AppLog.airflow.debug("Skipped a jet line whose start is not in usable room space")
             return nil
         }
         var points = [start]
         var current = start
         var direction = seed.direction
         var travelled: Float = 0
-        // A line along the ceiling stops bending: it follows the ceiling from there.
+        // A line along a surface stops bending: it follows the surface from there.
         var bend = seed.bend
+        var riding: RiddenSurface = seed.ridesCeiling ? .ceiling : .none
         func finish(_ termination: StreamlineTermination) -> AirflowStreamline? {
             // A line that is stopped at once (a supply aimed into its own wall) says nothing, and is not drawn.
             guard travelled >= AirflowConstants.fanMinimumLineMeters else { return nil }
-            return AirflowStreamline(sourceHVACID: seed.hvacID, points: points.map(CodableVector3.init), termination: termination, kind: .supplyDischarge, driftStartIndex: nil)
+            // A ceiling jet that ran on to the wall past its upper throw fades over the way it went.
+            return AirflowStreamline(sourceHVACID: seed.hvacID, points: points.map(CodableVector3.init), termination: termination, kind: .supplyDischarge, driftStartIndex: nil, throwLengthMeters: max(length, travelled))
         }
-        while travelled < length - AirflowConstants.degenerateLength {
+        func isSpent() -> Bool { travelled >= length - AirflowConstants.degenerateLength }
+        // Along the ceiling the jet runs on to the wall whatever its length (the Coanda effect extends the throw).
+        while !isSpent() || riding == .ceiling {
             guard points.count < maximumPointCount else { return finish(.maximumLength) }
             if isIgnoringFurniture, !room.isInside(current, anyOf: ignored) {
                 space = room
                 isIgnoringFurniture = false
             }
             if let bend { direction = bend.direction(afterMeters: travelled) }
-            let step = min(AirflowConstants.streamlineStepMeters, length - travelled)
+            let step = isSpent() ? AirflowConstants.streamlineStepMeters : min(AirflowConstants.streamlineStepMeters, length - travelled)
             let next = current + direction * step
             switch space.trace(from: current, to: next) {
             case .clear:
+                guard !revisits(next, points) else { return finish(.stagnated) }
                 points.append(next)
                 current = next
                 travelled += step
+                // Where another supply's jet is the stronger one, this line ends (task 74).
+                if field.isAnotherJetStronger(than: vent.id, ownStrength: AirflowField.jetStrength(afterMeters: travelled), at: next) {
+                    return finish(.metAnotherJet)
+                }
             case .blocked(let stop, let normal):
                 let moved = simd_distance(current, stop)
                 guard !makesNoProgress(moved: moved, direction: direction) else { return finish(.hitWall) }
+                let isRoomSurface = isRoomSurface(stop, from: current, to: next, room: room)
                 travelled += moved
                 appendIfDistinct(stop, to: &points)
                 current = stop
-                // The ceiling (the top of the room model) is followed to the wall; anything else ends the line.
-                let atCeiling = normal.y < -AirflowConstants.ceilingFacingMinimum
-                    && stop.y >= space.bounds.maximum.y - AirflowConstants.ceilingToleranceMeters
-                guard atCeiling, let level = AirflowVents.unit(SIMD3(direction.x, 0, direction.z)), abs(direction.y) < 1 - AirflowConstants.degenerateLength
-                else { return finish(.hitWall) }
-                direction = level
+                if isSpent() { return finish(.throwSpent) }
+                // A jet stopped at once is aimed into its own wall; its side lines do not graze along that wall.
+                guard travelled >= AirflowConstants.fanMinimumLineMeters else { return finish(.hitWall) }
+                // Furniture ends the jet (task 68); the room's surfaces turn it.
+                guard isRoomSurface, let turned = turned(direction, onSurfaceWith: normal, riding: riding) else { return finish(.hitWall) }
+                direction = turned
                 bend = nil
+                riding = surface(at: stop, normal: normal, space: space)
             case .leftRoom(let exit):
                 travelled += simd_distance(current, exit)
                 appendIfDistinct(exit, to: &points)
@@ -124,6 +147,41 @@ public enum StreamlineGenerator {
     /// level would come back to the same spot forever, so it ends the line.
     static func makesNoProgress(moved: Float, direction: SIMD3<Float>) -> Bool {
         moved <= AirflowConstants.degenerateLength && abs(direction.y) <= AirflowConstants.degenerateLength
+    }
+
+    /// Task 74: a line that comes back to a point it already passed is going round on a surface, and ends.
+    static func revisits(_ point: SIMD3<Float>, _ points: [SIMD3<Float>]) -> Bool {
+        points.dropLast(2).contains { simd_distance($0, point) < AirflowConstants.surfaceRevisitDistanceMeters }
+    }
+
+    /// True when the step was stopped by a wall, the floor, a closed door or window, or the top of the room, and
+    /// not by furniture: the same step traced without furniture stops at the same place.
+    static func isRoomSurface(_ stop: SIMD3<Float>, from current: SIMD3<Float>, to next: SIMD3<Float>, room: AirflowSpace) -> Bool {
+        guard case .blocked(let wallStop, _) = room.withoutObstacles.trace(from: current, to: next) else { return false }
+        return simd_distance(wallStop, stop) <= AirflowConstants.wallStandoffMeters * 5
+    }
+
+    /// Which surface a stopped line is on: the top of the room model, the floor, or a wall (`none`).
+    static func surface(at stop: SIMD3<Float>, normal: SIMD3<Float>, space: AirflowSpace) -> RiddenSurface {
+        if normal.y < -AirflowConstants.ceilingFacingMinimum, stop.y >= space.bounds.maximum.y - AirflowConstants.ceilingToleranceMeters { return .ceiling }
+        if normal.y > AirflowConstants.ceilingFacingMinimum, stop.y <= space.bounds.minimum.y + AirflowConstants.ceilingToleranceMeters { return .floor }
+        return .none
+    }
+
+    /// The way a jet goes on along the surface it met: along the surface where it arrived at an angle; down the wall
+    /// from the ceiling it rode, or up the wall from the floor, where it arrived head on. Nil where nothing says
+    /// which way: a free jet head on at a wall, or any jet head on at the floor or the ceiling.
+    static func turned(_ direction: SIMD3<Float>, onSurfaceWith normal: SIMD3<Float>, riding: RiddenSurface) -> SIMD3<Float>? {
+        let alongSurface = direction - simd_dot(direction, normal) * normal
+        if simd_length(alongSurface) >= AirflowConstants.surfaceRedirectMinimumTangent, let along = AirflowVents.unit(alongSurface) {
+            return along
+        }
+        guard abs(normal.y) < AirflowConstants.wallFacingMaximumRise else { return nil }
+        switch riding {
+        case .ceiling: return SIMD3(0, -1, 0)
+        case .floor: return SIMD3(0, 1, 0)
+        case .none: return nil
+        }
     }
 
     static func appendIfDistinct(_ point: SIMD3<Float>, to points: inout [SIMD3<Float>]) {

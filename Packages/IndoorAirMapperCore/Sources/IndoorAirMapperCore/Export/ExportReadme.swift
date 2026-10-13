@@ -224,19 +224,25 @@ enum ExportReadme {
             AIRFLOW
 
             Airflow content is a qualitative estimate from a simple software model
-            (qualitativeFanAndDraw). It is not a measurement. It contains no air speeds, flow
-            rates, or air change rates, and it must not be used as a substitute for measured airflow.
-            What the picture claims: air leaves each supply as a fan of short lines that opens by
-            about 22 degrees and fades out, a return or exhaust draws air only from about
-            one grille width, and the rest of the room is called mixed. What it does not claim: how
-            far a supply's air goes, which way the air moves in the rest of the room, or any path
-            from a supply to a return. The length of a fan line is six times the longer side of
-            its vent, 1 to 4 m, a choice for the picture. Files written before this picture say
-            qualitativePotentialField: their lines were led on to a return, and they are exported
-            as they were saved. The app works the picture out again when such a room is opened.
-            airflow.json version 3 (task 68): only walls hide a place, a floor register at the
-            foot of a wall bends its air into the room, and a return counts as close to a supply
-            only within 1.5 m in a straight line. Versions 1 and 2 are worked out again on open.
+            (qualitativeJetAndDraw). It is not a measurement. It contains no air speeds, flow
+            rates, or air change rates, and it must not be used as a substitute for measured
+            airflow. What the picture claims: air leaves each supply as a jet, a bundle of lines
+            that opens by about 22 degrees, runs along the surfaces it meets (a ceiling jet is
+            pressed to the ceiling until the wall and turns down the wall there; a jet that meets
+            a wall or the floor at an angle runs on along it), and fades with distance: strong
+            near the vent, lighter and thinner further on. A return or exhaust draws air only from
+            about one grille width, and where no jet passes the room air is called mixed. What it
+            does not claim: how far a supply's air really goes (that needs the flow rate, which a
+            scan cannot see), which way the air moves where no jet passes, or any path from a
+            supply to a return. The length a line fades over is fifteen times the longer side of
+            its vent, 3 to 12 m, a choice for the picture; along a ceiling a line runs on to the
+            wall whatever that length. A jet ends at large furniture, where it meets a wall head
+            on, and where another supply's jet is the stronger one. Files written before this
+            picture say qualitativeFanAndDraw (task 50 to 73, fans of short lines, 1 to 4 m) or
+            qualitativePotentialField (before task 50, lines led on to a return); they are
+            exported as they were saved, and the app works the picture out again when such a room
+            is opened. airflow.json version 4 (task 74) holds the jet picture; versions 1 to 3 are
+            worked out again on open.
 
             airflow.json, under estimate:
               arrows             One or more per vent: where air leaves a supply or enters a return
@@ -244,10 +250,13 @@ enum ExportReadme {
                                  is only how long the arrow is drawn, never a speed.
               streamlines        Pathways, each a list of points. kind says whether the pathway
                                  leaves a supply or runs into a return or exhaust. termination
-                                 says how it ended: throwSpent (it fades out there), hitWall,
-                                 leftRoom, maximumLength, or stagnated. Older files may also have
-                                 reachedSink, and a driftStartIndex: the point where their air
-                                 stream ended and general drift began, counted from 0.
+                                 says how it ended: throwSpent (its upper throw is used up),
+                                 hitWall (a wall head on, or furniture), metAnotherJet, leftRoom,
+                                 maximumLength, or stagnated. throwLengthMeters is the length the
+                                 line fades over, a picture choice, never a measured throw. Older
+                                 files may also have reachedSink, and a driftStartIndex: the point
+                                 where their air stream ended and general drift began, counted
+                                 from 0.
               drawRings          One per return or exhaust: center, normal, and radiusMeters, the
                                  grille's longer side. Its arrows start on this ring.
               roomAirMixedLabelPosition  Where the picture says once that the room air is mixed.
@@ -329,9 +338,10 @@ enum ExportReadme {
                                    suggestedThenTurnedByUser, setByUser), or missing.
                                    The facing is in the transform: its third column is the front.
             derived                Computed by the app from other stored values (derivedMetrics).
-            qualitativeFanAndDraw  The airflow model. qualitativePotentialField in a file
-                                   written before task 50. Airflow provenance always says
-                                   estimated true and measured false.
+            qualitativeJetAndDraw  The airflow model. qualitativeFanAndDraw in a file written by
+                                   task 50 to 73, qualitativePotentialField in one written before
+                                   task 50. Airflow provenance always says estimated true and
+                                   measured false.
             """
     }
 }

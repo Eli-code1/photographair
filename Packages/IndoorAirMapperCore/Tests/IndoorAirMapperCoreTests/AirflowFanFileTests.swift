@@ -1,8 +1,8 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 50, point 5: the new picture has its own method name and a newer airflow.json schema. Older files are
-/// read as before and keep their own picture until the user turns the estimate off and on.
+/// Task 50, point 5, and task 74, point 3: the new picture has its own method name and a newer airflow.json
+/// schema. Older files are read as before and worked out again when the room opens.
 final class AirflowFanFileTests: XCTestCase {
     private static let oldFile = #"""
     {"schemaVersion": 1, "roomID": "7F9619FF-8B86-D011-B42D-00C04FC964FF",
@@ -16,23 +16,24 @@ final class AirflowFanFileTests: XCTestCase {
     """#
 
     func testTheNewEstimateNamesItsMethodAndNeverClaimsAMeasurement() throws {
-        XCTAssertEqual(AirflowProvenance().method, "qualitativeFanAndDraw")
-        XCTAssertEqual(AirflowProvenance.fanAndDrawMethod, "qualitativeFanAndDraw")
+        XCTAssertEqual(AirflowProvenance().method, "qualitativeJetAndDraw")
+        XCTAssertEqual(AirflowProvenance.fanAndDrawMethod, "qualitativeFanAndDraw", "the method of task 50 to 73, still read")
         let estimate = try QualitativeAirflowEstimator().estimate(AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: try AirflowTestRooms.leftSupplyRightReturn(), includeStreamlines: true))
-        XCTAssertEqual(estimate.provenance.method, "qualitativeFanAndDraw")
+        XCTAssertEqual(estimate.provenance.method, "qualitativeJetAndDraw")
         XCTAssertTrue(estimate.provenance.estimated)
         XCTAssertFalse(estimate.provenance.measured)
-        XCTAssertTrue(estimate.isFanAndDraw)
+        XCTAssertTrue(estimate.isJetAndDraw)
+        XCTAssertFalse(estimate.isFanAndDraw)
     }
 
     func testAirflowJSONHasANewerSchema() throws {
-        // Task 68: version 3, the picture where furniture no longer hides a place.
-        XCTAssertEqual(AirflowDocument.currentSchemaVersion, 3)
+        // Task 74: version 4, the long jets that fade.
+        XCTAssertEqual(AirflowDocument.currentSchemaVersion, 4)
         XCTAssertGreaterThan(AirflowDocument.currentSchemaVersion, SchemaVersion.current)
         let document = AirflowDocument(roomID: UUID())
-        XCTAssertEqual(document.schemaVersion, 3)
+        XCTAssertEqual(document.schemaVersion, 4)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: try JSONCoding.encoder().encode(document)) as? [String: Any])
-        XCTAssertEqual(object["schemaVersion"] as? Int, 3)
+        XCTAssertEqual(object["schemaVersion"] as? Int, 4)
     }
 
     func testAnOldFileIsReadAsBeforeAndKeepsItsPicture() throws {
@@ -41,6 +42,7 @@ final class AirflowFanFileTests: XCTestCase {
         let estimate = try XCTUnwrap(document.estimate)
         XCTAssertEqual(estimate.provenance.method, "qualitativePotentialField")
         XCTAssertFalse(estimate.isFanAndDraw)
+        XCTAssertFalse(estimate.fadesWithDistance, "it keeps its solid stream and dashed drift")
         XCTAssertEqual(estimate.streamlines.first?.termination, .reachedSink)
         XCTAssertEqual(estimate.streamlines.first?.driftStartIndex, 1)
         XCTAssertNil(estimate.drawRings)
@@ -58,11 +60,11 @@ final class AirflowFanFileTests: XCTestCase {
     func testANewEstimateInAnOldFileRaisesItsSchema() throws {
         var document = try JSONCoding.decoder().decode(AirflowDocument.self, from: Data(Self.oldFile.utf8))
         document.estimate = try QualitativeAirflowEstimator().estimate(AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: try AirflowTestRooms.leftSupplyRightReturn(), includeStreamlines: true))
-        XCTAssertEqual(document.schemaVersion, 3)
+        XCTAssertEqual(document.schemaVersion, 4)
     }
 
-    /// Task 68, point 4: a file of version 2 (task 50's fan, with furniture that hid places) is read, worked out
-    /// again when the room opens, and saved as version 3.
+    /// Task 68, point 4, and task 74: a file of version 2 (task 50's fan, with furniture that hid places) is read,
+    /// worked out again when the room opens, and saved as the current version.
     func testAVersionTwoFileIsWorkedOutAgainAndRaised() throws {
         let file = #"""
         {"schemaVersion": 2, "roomID": "7F9619FF-8B86-D011-B42D-00C04FC964FF",
@@ -78,25 +80,49 @@ final class AirflowFanFileTests: XCTestCase {
         XCTAssertNil(document.estimate?.roomNotEstimated)
         XCTAssertTrue(ReviewAirflowPolicy.recomputesWhenOpened(document))
         document.estimate = try QualitativeAirflowEstimator().estimate(try AirflowMomRoom.input())
-        XCTAssertEqual(document.schemaVersion, 3)
+        XCTAssertEqual(document.schemaVersion, 4)
         XCTAssertEqual(document.settings.detail, .more, "the settings stay")
     }
 
-    func testVersionThreeIsReadOnlyForAirflowJSON() throws {
+    /// Task 74: a file of version 3 (task 68's fan) is read and its estimate is a fan, not a jet, until it is worked
+    /// out again when the room opens.
+    func testAVersionThreeFileIsReadAsAFanAndWorkedOutAgain() throws {
+        let file = #"""
+        {"schemaVersion": 3, "roomID": "7F9619FF-8B86-D011-B42D-00C04FC964FF",
+         "settings": {"isEnabled": true, "disclaimerAcknowledged": true, "showStreamlines": true, "gridResolutionMeters": 0.35, "detail": "normal"},
+         "estimate": {"label": "Estimated Air Movement",
+           "provenance": {"method": "qualitativeFanAndDraw", "estimated": true, "measured": false},
+           "arrows": [], "streamlines": [{"sourceHVACID": "7F9619FF-8B86-D011-B42D-00C04FC964FF", "points": [{"x": 0, "y": 1, "z": 0}, {"x": 1, "y": 1, "z": 0}], "termination": "throwSpent", "kind": "supplyDischarge"}],
+           "generatedAt": "2026-10-12T19:59:04Z"}}
+        """#
+        let document = try SchemaMigration.decode(AirflowDocument.self, from: Data(file.utf8), file: "airflow.json")
+        XCTAssertEqual(document.schemaVersion, 3)
+        let estimate = try XCTUnwrap(document.estimate)
+        XCTAssertTrue(estimate.isFanAndDraw)
+        XCTAssertFalse(estimate.isJetAndDraw)
+        XCTAssertTrue(estimate.fadesWithDistance)
+        XCTAssertNil(estimate.streamlines.first?.throwLengthMeters, "fades over its own length when drawn")
+        XCTAssertTrue(ReviewAirflowPolicy.recomputesWhenOpened(document))
+    }
+
+    func testVersionFourIsReadOnlyForAirflowJSON() throws {
         let airflow = try JSONCoding.encoder().encode(AirflowDocument(roomID: UUID()))
-        XCTAssertEqual(try SchemaMigration.decode(AirflowDocument.self, from: airflow, file: "airflow.json").schemaVersion, 3)
+        XCTAssertEqual(try SchemaMigration.decode(AirflowDocument.self, from: airflow, file: "airflow.json").schemaVersion, 4)
         var annotations = try XCTUnwrap(JSONSerialization.jsonObject(with: try JSONCoding.encoder().encode(RoomAnnotations(roomID: UUID()))) as? [String: Any])
-        annotations["schemaVersion"] = 3
+        annotations["schemaVersion"] = 4
         let data = try JSONSerialization.data(withJSONObject: annotations)
         XCTAssertThrowsError(try SchemaMigration.decode(RoomAnnotations.self, from: data, file: "annotations.json"))
     }
 
     func testTheExportSaysWhatThePictureClaimsAndWhatNot() {
         let readme = ExportReadme.text(projectName: "Example", appVersion: "1.0", exportedAt: Date(timeIntervalSince1970: 0))
-        XCTAssertTrue(readme.contains("qualitativeFanAndDraw"))
-        XCTAssertTrue(readme.contains("fades out"))
+        XCTAssertTrue(readme.contains("qualitativeJetAndDraw"))
+        XCTAssertTrue(readme.contains("fades with distance"))
         XCTAssertTrue(readme.contains("one grille width"))
         XCTAssertTrue(readme.contains("mixed"))
+        XCTAssertTrue(readme.contains("throwLengthMeters"))
+        XCTAssertTrue(readme.contains("metAnotherJet"))
+        XCTAssertTrue(readme.contains("qualitativeFanAndDraw"), "the files of task 50 to 73 are still explained")
         XCTAssertTrue(readme.contains("qualitativePotentialField"), "older files are still explained")
     }
 }
