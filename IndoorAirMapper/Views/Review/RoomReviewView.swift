@@ -9,7 +9,6 @@ struct RoomReviewView: View {
     let roomID: UUID
 
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.dismiss) private var dismiss
     @State private var model: RoomReviewModel?
     @State private var segment: ReviewSegment = .room
 
@@ -26,13 +25,11 @@ struct RoomReviewView: View {
                 ProgressView()
             }
         }
-        .navigationTitle("Room Review")
+        // Design D (review D, J1, J2): the title names the room, and the standard Back leads out
+        // (the screen is pushed).
+        .navigationTitle(ReviewListText.title(roomName: model?.room?.name))
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden()
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }
-            }
             if let model {
                 ToolbarItem(placement: .primaryAction) {
                     ReviewAddMenu(model: model)
@@ -124,13 +121,6 @@ private struct ReviewContent: View {
                 }
             }
         }
-        .alert(ReviewAirflowText.disclaimerTitle, isPresented: $model.isShowingAirflowDisclaimer) {
-            Button(ReviewAirflowText.continueButton) { model.acknowledgeAirflowDisclaimer() }
-                .accessibilityIdentifier("review.airflowDisclaimer.continue")
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(ReviewAirflowText.disclaimerMessage)
-        }
         // While a placement form is open it shows the error itself.
         .alert("Something Went Wrong", isPresented: Binding(get: { model.errorMessage != nil && model.placementForm == nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -215,8 +205,8 @@ private struct ReviewSceneOverlay: View {
 /// It starts open the first time the Airflow legend is shown in a launch.
 @MainActor
 enum ReviewAirflowLegendMemory {
-    /// Task 35: starts folded to its heading and the sentence that it is an estimate, so it does not
-    /// cover the room; a tap opens the rest.
+    /// Task 35: starts folded to the one line that it is an estimate, so it does not cover the
+    /// room; a tap opens the rest.
     static var isFolded = true
 }
 
@@ -235,7 +225,7 @@ struct ReviewAirflowLegend: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("review.airflowLegend")
                 .accessibilityValue(drawnDescription ?? "")
-            // Folding keeps the heading and the sentence that this is an estimate on screen at all times.
+            // Folding keeps the line that this is an estimate on screen at all times.
             Button {
                 isFolded.toggle()
                 ReviewAirflowLegendMemory.isFolded = isFolded
@@ -253,17 +243,15 @@ struct ReviewAirflowLegend: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
     }
 
+    /// Design D (review D, J32): folded, one line that says what it is; the fold keeps the rest.
     private var text: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text(ReviewAirflowText.heading).font(.headline)
+                Text(ReviewAirflowText.legend).font(.callout)
             } icon: {
                 Image(systemName: "arrow.right")
                     .foregroundStyle(Color(RenderStyle.airflow))
             }
-            Text(ReviewAirflowText.legend)
-                .font(.callout)
-                .foregroundStyle(.secondary)
             if saysRoomNotEstimated {
                 // Should know (task 39): one line in the normal text color, no box and no sign. Shown folded too.
                 Text(ReviewAirflowText.roomNotEstimatedLine)
@@ -329,7 +317,7 @@ private struct ReviewAirflowLegendRow: View {
     }
 }
 
-/// The spec §54 "Show" menu. The airflow toggle goes through the model so the disclaimer is asked first.
+/// The spec §54 "Show" menu: what is drawn. Airflow is switched on in the Airflow tab only (design D, J4).
 private struct ReviewShowMenu: View {
     @Bindable var model: RoomReviewModel
 
@@ -345,12 +333,6 @@ private struct ReviewShowMenu: View {
                 // Task 45: a plain line, so a faint chair does not look like a fault.
                 Text(FurnitureLookRule.chairsFaintNote)
                     .accessibilityIdentifier("review.show.chairsFaintNote")
-            }
-            if model.isAirflowAvailable {
-                Toggle(ReviewLayer.airflow.title, isOn: Binding(
-                    get: { model.isAirflowEnabled },
-                    set: { model.setAirflowEnabled($0) }
-                ))
             }
         } label: {
             Label("Show", systemImage: "eye")

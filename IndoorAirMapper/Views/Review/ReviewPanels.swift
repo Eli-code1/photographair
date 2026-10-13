@@ -1,28 +1,20 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// Room summary: dimensions and volume from the stored geometry (spec §56).
+/// Design D (review D, rank 11, J7): the Room tab as one plain list with the values showing: the
+/// size, floor area and volume, the doors and windows, and the objects. The counts are the other
+/// tabs; Supply to return is in the Vents tab.
 struct ReviewRoomPanel: View {
     let model: RoomReviewModel
-
-    // Task 35: the first view is the room's name and size; the rest is in groups, closed at first.
-    // Kept for the launch (`ReviewRoomPanelMemory`), so a group opened before looking at a door is
-    // still open when the door's inspector is closed.
-    @State private var showsSize = ReviewRoomPanelMemory.open.contains("size")
-    @State private var showsOpenings = ReviewRoomPanelMemory.open.contains("openings")
-    @State private var showsCounts = ReviewRoomPanelMemory.open.contains("counts")
-    @State private var showsObjects = ReviewRoomPanelMemory.open.contains("objects")
-    @State private var showsSupplyToReturn = ReviewRoomPanelMemory.open.contains("supplyToReturn")
 
     var body: some View {
         List {
             Section {
-                if let room = model.room {
-                    LabeledContent("Room", value: room.name)
-                }
                 if let dimensions = model.geometry?.dimensions {
-                    LabeledContent("Size", value: ReviewInspectorFormatter.roomSizeLine(dimensions))
-                        .accessibilityIdentifier("review.room.sizeLine")
+                    ForEach(ReviewListText.roomRows(dimensions)) { row in
+                        LabeledContent(row.label, value: row.value)
+                            .accessibilityIdentifier(row.label == "Size" ? "review.room.sizeLine" : "review.room.\(row.label)")
+                    }
                 } else {
                     Text("No room scan yet. Samplers and vents are shown at their saved positions.")
                         .foregroundStyle(.secondary)
@@ -30,81 +22,39 @@ struct ReviewRoomPanel: View {
             } header: {
                 Text("Room")
             }
-            if let dimensions = model.geometry?.dimensions {
-                Section {
-                    DetailsToggle(title: "Size and volume", isOpen: $showsSize, identifier: "review.room.sizeGroup")
-                    if showsSize {
-                        ForEach(ReviewInspectorFormatter.roomSummaryRows(dimensions)) { row in
-                            LabeledContent(row.label, value: row.value)
-                        }
-                    }
-                }
-            }
             if !model.openings.items.isEmpty {
                 Section {
-                    DetailsToggle(title: "Doors and windows", isOpen: $showsOpenings, identifier: "review.room.openingsGroup")
-                    if showsOpenings {
-                        ReviewOpeningsRows(model: model)
-                    }
+                    ReviewOpeningsRows(model: model)
+                } header: {
+                    Text("Doors and windows")
                 } footer: {
-                    if showsOpenings {
-                        Text(OpeningStateText.legend)
-                            .accessibilityIdentifier("review.openingLegend")
-                    }
-                }
-            }
-            Section {
-                DetailsToggle(title: AppWords.placedGroup, isOpen: $showsCounts, identifier: "review.room.countsGroup")
-                if showsCounts {
-                    LabeledContent("Samplers", value: "\(model.annotations.samplers.count)")
-                        .accessibilityIdentifier("review.samplerCount")
-                    LabeledContent(AppWords.ventsCountLabel, value: "\(model.annotations.hvac.count)")
+                    Text(OpeningStateText.legend)
+                        .accessibilityIdentifier("review.openingLegend")
                 }
             }
             let legend = RoomObjectPresentation.legend(for: model.geometry?.objects ?? [], surfaces: model.geometry?.surfaces ?? [])
             if !legend.isEmpty {
                 Section {
-                    DetailsToggle(title: "Detected objects", isOpen: $showsObjects, identifier: "review.room.objectsGroup")
-                    if showsObjects {
-                        ForEach(legend, id: \.presentation.displayName) { entry in
-                            LabeledContent {
-                                Text("\(entry.count)")
-                            } label: {
-                                Label {
-                                    Text(entry.presentation.displayName)
-                                } icon: {
-                                    Image(systemName: entry.presentation.symbolName)
-                                        .foregroundStyle(Color(uiColor: SamplerModelFactory.color(entry.presentation.colorHex)))
-                                }
+                    ForEach(legend, id: \.presentation.displayName) { entry in
+                        LabeledContent {
+                            Text("\(entry.count)")
+                        } label: {
+                            Label {
+                                Text(entry.presentation.displayName)
+                            } icon: {
+                                Image(systemName: entry.presentation.symbolName)
+                                    .foregroundStyle(Color(uiColor: SamplerModelFactory.color(entry.presentation.colorHex)))
                             }
-                            .accessibilityIdentifier("review.objectLegend.\(entry.presentation.displayName)")
                         }
+                        .accessibilityIdentifier("review.objectLegend.\(entry.presentation.displayName)")
                     }
-                }
-            }
-            let pairs = DerivedMetrics.supplyToReturnDistances(annotations: model.annotations)
-            if !pairs.isEmpty {
-                Section {
-                    DetailsToggle(title: "Supply to return", isOpen: $showsSupplyToReturn, identifier: "review.room.supplyToReturnGroup")
-                    if showsSupplyToReturn {
-                        ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
-                            LabeledContent("\(ReviewInspectorFormatter.ventName(pair.supplyID, in: model.annotations.hvac)) to \(ReviewInspectorFormatter.ventName(pair.returnID, in: model.annotations.hvac))", value: ReviewInspectorFormatter.distance(pair.meters))
-                        }
-                    }
+                } header: {
+                    Text("Objects")
                 }
             }
         }
         .accessibilityIdentifier("review.roomPanel")
-        .onChange(of: [showsSize, showsOpenings, showsCounts, showsObjects, showsSupplyToReturn]) { _, open in
-            ReviewRoomPanelMemory.open = Set(zip(["size", "openings", "counts", "objects", "supplyToReturn"], open).filter(\.1).map(\.0))
-        }
     }
-}
-
-/// Which groups of the room tab are open, for the rest of the launch. All closed at first.
-@MainActor
-enum ReviewRoomPanelMemory {
-    static var open: Set<String> = []
 }
 
 struct ReviewSamplerListPanel: View {
@@ -122,9 +72,14 @@ struct ReviewSamplerListPanel: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(sampler.samplerID).font(.headline)
-                        Text(ReviewInspectorFormatter.position(sampler.transform.position))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        // Design D (J10): type, what it stands on, and the intake height; no X, Y, Z.
+                        Text(ReviewListText.samplerLine(
+                            type: sampler.samplerType,
+                            plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry),
+                            heightAboveFloorMeters: model.metrics(for: sampler).heightAboveFloorMeters
+                        ))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityIdentifier("review.samplerRow.\(sampler.samplerID)")
@@ -147,37 +102,44 @@ struct ReviewHVACListPanel: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ReviewInspectorFormatter.ventName(hvac.id, in: model.annotations.hvac)).font(.headline)
-                        Text(ReviewInspectorFormatter.position(hvac.transform.position))
+                        // Design D (J12): where it is and how big; no X, Y, Z.
+                        Text(ReviewListText.ventLine(hvac, floorY: model.geometry?.spatialContext.floorY))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityIdentifier("review.hvacRow")
             }
+            // Design D (J7): moved here from the Room tab.
+            let pairs = DerivedMetrics.supplyToReturnDistances(annotations: model.annotations)
+            if !pairs.isEmpty {
+                Section {
+                    ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
+                        LabeledContent("\(ReviewInspectorFormatter.ventName(pair.supplyID, in: model.annotations.hvac)) to \(ReviewInspectorFormatter.ventName(pair.returnID, in: model.annotations.hvac))", value: ReviewInspectorFormatter.distance(pair.meters))
+                    }
+                } header: {
+                    Text("Supply to return")
+                }
+                .accessibilityIdentifier("review.supplyToReturn")
+            }
         }
     }
 }
 
-/// The airflow controls. The estimate is always titled "Estimated Air Movement" and carries its
-/// legend, and it never shows a number (spec §57, §67).
+/// The airflow controls. Design D (review D, J4, J32, J33): one switch, "Show airflow" (only here,
+/// no longer in the Show menu or in Settings), and the amount as Less, Normal, More. The legend over
+/// the room says in one line that it is an estimate; it never shows a number (spec §57, §67).
 struct ReviewAirflowPanel: View {
     let model: RoomReviewModel
 
     var body: some View {
         List {
             Section {
-                Toggle(ReviewAirflowText.heading, isOn: Binding(
+                Toggle(ReviewAirflowText.showSwitch, isOn: Binding(
                     get: { model.isAirflowEnabled },
                     set: { model.setAirflowEnabled($0) }
                 ))
                 .accessibilityIdentifier("review.airflowToggle")
-                if model.streamlinesAllowed {
-                    Toggle("Show streamlines", isOn: Binding(
-                        get: { model.airflowDocument.settings.showStreamlines },
-                        set: { model.setShowStreamlines($0) }
-                    ))
-                    .disabled(!model.isAirflowEnabled)
-                }
                 // MARK: Task 27 detail control
                 Picker(ReviewAirflowText.detailLabel, selection: Binding(
                     get: { model.airflowDocument.settings.detail },
@@ -191,8 +153,6 @@ struct ReviewAirflowPanel: View {
                 .disabled(!model.isAirflowEnabled)
                 .accessibilityIdentifier("review.airflowDetail")
                 // MARK: End of task 27 detail control
-            } footer: {
-                Text(ReviewAirflowText.legend)
             }
             // MARK: Task 27 vent notes
             // A vent the picture treats specially always says why, under the vent's name.
