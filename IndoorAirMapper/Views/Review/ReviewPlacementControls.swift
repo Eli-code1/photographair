@@ -1,8 +1,8 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// "Add" in the review's toolbar: what to place on the room model. HVAC asks for the type in a
-/// submenu, as the AR screen's HVAC menu does.
+/// "Add" in the review's toolbar: what to place on the room model. Vent asks the three answers in a
+/// submenu, as the camera screen's Vent menu does (design D); the finer type is under More in the form.
 struct ReviewAddMenu: View {
     let model: RoomReviewModel
 
@@ -15,13 +15,11 @@ struct ReviewAddMenu: View {
             }
             .accessibilityIdentifier("review.add.sampler")
             Menu {
-                hvacTypeButtons { model.beginPlacement(.hvac($0)) }
+                ventAnswerButtons { model.beginPlacement(.hvac($0)) }
             } label: {
                 Label(AppWords.ventTool, systemImage: "fan")
             }
             .accessibilityIdentifier("review.add.hvac")
-            Button("Reference Point", systemImage: "mappin") { model.beginPlacement(.referencePoint) }
-                .accessibilityIdentifier("review.add.referencePoint")
         } label: {
             Label("Add", systemImage: "plus")
         }

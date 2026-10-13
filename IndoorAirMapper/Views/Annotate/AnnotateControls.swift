@@ -1,28 +1,24 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// Spec §19: `[ Sampler ] [ HVAC ] [ Measure ] [ Photo ]` plus More (Reference Point, HVAC Candidates).
+/// Design D (review D, rank 10, G5 to G7): Sampler, Vent, Photo and Vents Found, the tasks of the
+/// room in reach; More holds Measure (`AnnotateToolbarPolicy.mainTools`, `moreTools`). The
+/// Reference Point tool is gone; points saved before stay in the room and the export.
 struct AnnotateToolbar: View {
     let model: AnnotateModel
 
     var body: some View {
         let state = model.toolbarState
         HStack(spacing: 12) {
-            toolButton("Sampler", systemImage: "sensor", tool: .sampler, state: state)
-            Menu {
-                hvacTypeButtons(model: model)
-            } label: {
-                Label(AppWords.ventTool, systemImage: "fan")
+            ForEach(AnnotateToolbarPolicy.mainTools, id: \.self) { tool in
+                mainTool(tool, state: state)
             }
-            .disabled(!AnnotateToolbarPolicy.isEnabled(.hvac, state: state))
-            .accessibilityIdentifier("annotate.tool.hvac")
-            toolButton("Measure", systemImage: "ruler", tool: .measure, state: state)
-            toolButton("Photo", systemImage: "camera", tool: .photo, state: state)
             Menu {
-                Button("Reference Point", systemImage: "mappin") { model.choose(.referencePoint) }
-                    .disabled(!AnnotateToolbarPolicy.isEnabled(.referencePoint, state: state))
-                Button(AppWords.ventsFoundTool, systemImage: "rectangle.dashed") { model.choose(.hvacCandidates) }
-                    .disabled(!AnnotateToolbarPolicy.isEnabled(.hvacCandidates, state: state))
+                ForEach(AnnotateToolbarPolicy.moreTools, id: \.self) { tool in
+                    Button(title(tool), systemImage: symbol(tool)) { model.choose(tool) }
+                        .disabled(!AnnotateToolbarPolicy.isEnabled(tool, state: state))
+                        .accessibilityIdentifier("annotate.tool.\(tool.rawValue)")
+                }
             } label: {
                 Label("More", systemImage: "ellipsis.circle")
             }
@@ -35,15 +31,46 @@ struct AnnotateToolbar: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 
-    private func toolButton(_ title: String, systemImage: String, tool: AnnotateTool, state: AnnotateToolbarState) -> some View {
-        Button(title, systemImage: systemImage) { model.choose(tool) }
-            .disabled(!AnnotateToolbarPolicy.isEnabled(tool, state: state))
-            .accessibilityIdentifier("annotate.tool.\(tool.rawValue)")
+    @ViewBuilder
+    private func mainTool(_ tool: AnnotateTool, state: AnnotateToolbarState) -> some View {
+        if tool == .hvac {
+            Menu {
+                hvacTypeButtons(model: model)
+            } label: {
+                Label(title(tool), systemImage: symbol(tool))
+            }
+            .disabled(!AnnotateToolbarPolicy.isEnabled(.hvac, state: state))
+            .accessibilityIdentifier("annotate.tool.hvac")
+        } else {
+            Button(title(tool), systemImage: symbol(tool)) { model.choose(tool) }
+                .disabled(!AnnotateToolbarPolicy.isEnabled(tool, state: state))
+                .accessibilityIdentifier("annotate.tool.\(tool.rawValue)")
+        }
+    }
+
+    private func title(_ tool: AnnotateTool) -> String {
+        switch tool {
+        case .sampler: return "Sampler"
+        case .hvac: return AppWords.ventTool
+        case .measure: return "Measure"
+        case .photo: return "Photo"
+        case .hvacCandidates: return AnnotateToolbarPolicy.ventsFoundTitle(count: model.highlightableCandidates.count)
+        }
+    }
+
+    private func symbol(_ tool: AnnotateTool) -> String {
+        switch tool {
+        case .sampler: return "sensor"
+        case .hvac: return "fan"
+        case .measure: return "ruler"
+        case .photo: return "camera"
+        case .hvacCandidates: return "rectangle.dashed"
+        }
     }
 }
 
-/// The four HVAC choices of spec §36, used by the toolbar menu and by manual placement from the
-/// candidate review.
+/// The three answers of the Vent menu (design A), used by the toolbar menu and by manual placement
+/// from the candidate review.
 @MainActor
 func hvacTypeButtons(model: AnnotateModel) -> some View {
     ventAnswerButtons { model.chooseHVACType($0) }
@@ -197,7 +224,8 @@ struct AnnotateReticle: View {
     }
 }
 
-/// Makes saving obvious: the confirmation after each save, the autosave note, and what the room has.
+/// The confirmation after each save and what the room has. Design D (review D, G3): no standing
+/// "saved automatically" line; the green line after each save says it.
 struct AnnotateSaveStatus: View {
     let model: AnnotateModel
 
@@ -216,9 +244,6 @@ struct AnnotateSaveStatus: View {
                     .accessibilityLabel(Text(confirmation))
                     .accessibilityIdentifier("annotate.savedConfirmation")
             }
-            Text(AnnotateSaveFeedback.autosaveNote)
-                .font(.footnote)
-                .accessibilityIdentifier("annotate.autosaveNote")
             Text(model.countsText)
                 .font(.footnote.monospacedDigit())
                 .accessibilityIdentifier("annotate.counts")

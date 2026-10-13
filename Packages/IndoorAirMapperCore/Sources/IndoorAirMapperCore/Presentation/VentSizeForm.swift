@@ -26,9 +26,14 @@ public struct VentSizeForm: Equatable, Sendable {
 
     /// The form for a vent that has no size yet, for example one placed a moment ago.
     public static func unmeasured(type: HVACType, transform: SpatialTransform) -> VentSizeForm {
+        VentSizeForm(hvac: unmeasuredAnnotation(type: type, transform: transform))
+    }
+
+    /// A vent without a size, only to build a form from.
+    static func unmeasuredAnnotation(type: HVACType = .unknown, transform: SpatialTransform) -> HVACAnnotation {
         let provenance = AnnotationProvenance(placementMethod: .lidarRaycast, classificationMethod: .userEntered, detectionMethod: .manual, estimated: false)
         let date = Date(timeIntervalSince1970: 0)
-        return VentSizeForm(hvac: HVACAnnotation(type: type, transform: transform, detectionMethod: .manual, detectionScore: nil, userConfirmed: true, createdAt: date, updatedAt: date, provenance: provenance))
+        return HVACAnnotation(type: type, transform: transform, detectionMethod: .manual, detectionScore: nil, userConfirmed: true, createdAt: date, updatedAt: date, provenance: provenance)
     }
 
     public init(hvac: HVACAnnotation) {

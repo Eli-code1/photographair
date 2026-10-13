@@ -40,8 +40,7 @@ final class OpeningStateUITests: XCTestCase {
         let row = element("review.openingRow.Door 1", in: app)
         let panel = element("review.roomPanel", in: app)
         XCTAssertTrue(panel.waitForExistence(timeout: 10))
-        // Task 35: the doors and windows are in the room tab's closed group.
-        app.openDetails("review.room.openingsGroup", scrolling: panel)
+        // Design D: the doors and windows are in the Room tab's plain list.
         for _ in 0..<5 where !(row.exists && row.isHittable) {
             panel.swipeUp()
         }
@@ -102,7 +101,7 @@ final class OpeningStateUITests: XCTestCase {
         XCTAssertTrue(drawn(in: app).hasPrefix("open leaf=80"), "the door is drawn swung open: \(drawn(in: app))")
         screenshot("02-door1-drawn-open")
 
-        app.navigationBars.buttons["Close"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         var rows = changeRows(in: app, count: 1)
         XCTAssertEqual(rows.count, 1)
         XCTAssertTrue(rows.element(boundBy: 0).label.contains("Door 1 opened"), rows.element(boundBy: 0).label)
@@ -117,7 +116,7 @@ final class OpeningStateUITests: XCTestCase {
         XCTAssertTrue(drawn(in: app).hasPrefix("closed leaf=0"), drawn(in: app))
         screenshot("04-door1-drawn-closed")
 
-        app.navigationBars.buttons["Close"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         rows = changeRows(in: app, count: 2)
         XCTAssertEqual(rows.count, 2)
         // Newest first.

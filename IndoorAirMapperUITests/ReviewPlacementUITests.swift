@@ -77,20 +77,14 @@ final class ReviewPlacementUITests: XCTestCase {
         return text.label
     }
 
-    /// Label and value of the room summary's sampler count row.
-    /// The row is below the doors and windows (Task 30), so on a short panel it is scrolled to.
+    /// How many samplers the Samplers tab lists (design D: the Room tab has no counts).
     private func samplerCount(in app: XCUIApplication) -> String {
-        let row = element("review.samplerCount", in: app)
-        let panel = element("review.roomPanel", in: app)
-        XCTAssertTrue(panel.waitForExistence(timeout: 5))
-        // Task 35: the counts are in the room tab's closed "Annotations" group.
-        app.openDetails("review.room.countsGroup", scrolling: panel)
-        for _ in 0..<6 where !(row.exists && row.isHittable) {
-            panel.swipeUp()
-        }
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        let texts = row.descendants(matching: .staticText).allElementsBoundByIndex.map(\.label)
-        return ([row.label, (row.value as? String) ?? ""] + texts).joined(separator: " ")
+        element("review.segment.Samplers", in: app).tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.samplerRow.'"))
+        _ = rows.firstMatch.waitForExistence(timeout: 5)
+        let count = rows.count
+        element("review.segment.Room", in: app).tap()
+        return "\(count)"
     }
 
     private func revealInInspector(_ text: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
@@ -163,7 +157,7 @@ final class ReviewPlacementUITests: XCTestCase {
         let hvac = element("review.add.hvac", in: app)
         XCTAssertTrue(hvac.waitForExistence(timeout: 5))
         hvac.tap()
-        let supply = app.buttons["Supply"]
+        let supply = app.buttons["Air comes out"]
         XCTAssertTrue(supply.waitForExistence(timeout: 5))
         supply.tap()
         XCTAssertEqual(element("review.place.instruction", in: app).label, "Tap the center of the supply vent.")
@@ -176,7 +170,7 @@ final class ReviewPlacementUITests: XCTestCase {
         element("review.place.confirm", in: app).tap()
         let save = element("review.place.hvac.save", in: app)
         XCTAssertTrue(save.waitForExistence(timeout: 5))
-        XCTAssertTrue(element("review.place.hvac.direction.current", in: app).exists, "Supplies are asked which way the air blows, as in AR")
+        XCTAssertTrue(element("review.place.hvac.direction.row", in: app).exists, "Supplies are asked which way the air blows, as in AR")
         save.tap()
 
         revealInInspector("Supply vent", in: app)
@@ -227,7 +221,15 @@ final class ReviewPlacementUITests: XCTestCase {
 
     func testTapOutsideTheModelSaysSoAndChangesNothing() {
         let app = openDemoReview()
-        add("referencePoint", in: app)
+        // Design D: the Reference Point tool is gone; a vent shows the same miss.
+        element("review.add", in: app).tap()
+        let hvac = element("review.add.hvac", in: app)
+        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        hvac.tap()
+        let notSure = app.buttons["Not sure"]
+        XCTAssertTrue(notSure.waitForExistence(timeout: 5))
+        notSure.tap()
+        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
         tapProbe("miss", in: app)
         let message = element("review.place.message", in: app)
         XCTAssertTrue(message.waitForExistence(timeout: 5))

@@ -3,13 +3,12 @@ import Foundation
 /// Fixed wording for the airflow estimate in the 3D review. None of it may ever contain a speed,
 /// flow rate, or air change rate (spec §57, §67).
 public enum ReviewAirflowText {
-    /// Spec §59, verbatim, with the spec's hard line breaks joined into sentences.
-    public static let disclaimerTitle = "ESTIMATED AIR MOVEMENT"
-    public static let disclaimerMessage = "This visualization is a qualitative estimate based on the room model and the vents placed.\n\nIt is not a measurement of airflow speed or ventilation rate."
-    public static let continueButton = "Continue"
-
     public static let heading = "Estimated Air Movement"
-    public static let legend = "Qualitative estimate. Not a measurement of airflow speed or ventilation rate."
+    /// Design D (review D, J31, J32): no alert before the airflow; the legend over the room says in
+    /// one line that it is an estimate, and the fold keeps the rest.
+    public static let legend = "Estimated air movement."
+    /// J4, J33: the one switch, in the Airflow tab only.
+    public static let showSwitch = "Show airflow"
     public static let failureNote = "Estimated Air Movement could not be shown for this room. Everything else in the review still works."
     public static let noVentsNote = "Add a supply, return, or exhaust vent to see Estimated Air Movement."
 
@@ -77,16 +76,15 @@ public enum ReviewAirflowPolicy {
         flags.qualitativeAirflow
     }
 
-    /// The disclaimer is shown the first time airflow is switched on for a room, then remembered in airflow.json.
-    public static func needsDisclaimer(_ settings: AirflowSettings) -> Bool {
-        !settings.disclaimerAcknowledged
+    /// Design D (review D, L5, J33): the supply's lines are always drawn; Less draws fewer of them.
+    /// An older file that hid them (`showStreamlines` false) shows them again.
+    public static func includesStreamlines(_ settings: AirflowSettings) -> Bool {
+        true
     }
 
-    public static func includesStreamlines(flags: FeatureFlags, settings: AirflowSettings) -> Bool {
-        flags.airflowStreamlines && settings.showStreamlines
-    }
-
-    public static func acknowledgedAndEnabled(_ settings: AirflowSettings) -> AirflowSettings {
+    /// Switching airflow on shows it at once (no alert, J31). `disclaimerAcknowledged` is still
+    /// written, so the file says the estimate was shown, as it did before.
+    public static func switchedOn(_ settings: AirflowSettings) -> AirflowSettings {
         var updated = settings
         updated.disclaimerAcknowledged = true
         updated.isEnabled = true

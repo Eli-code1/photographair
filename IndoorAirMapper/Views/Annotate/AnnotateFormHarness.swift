@@ -265,10 +265,6 @@ private struct HarnessControls: View {
                 model.chooseHVACType(.supply)
                 model.place()
             }
-            button("harness.referencePointForm", "Reference Point Form") {
-                model.choose(.referencePoint)
-                model.place()
-            }
             button("harness.photoForm", "Photo Form") {
                 // The pose and its token go through the same decisions as a real photo.
                 model.presentPhoto(EncodedPhoto(data: Data("harness photo".utf8), fileExtension: "jpg"), pose: model.cameraPoseForPhoto(), token: frameSource.positionToken(for: model.roomID))

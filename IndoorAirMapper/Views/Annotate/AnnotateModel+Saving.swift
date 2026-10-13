@@ -34,8 +34,8 @@ extension AnnotateModel {
                 type: pending.type,
                 transform: pending.savedTransform,
                 surfaceNormal: pending.placement.surfaceNormal,
-                widthMeters: size.width,
-                heightMeters: size.height,
+                widthMeters: size.widthMeters,
+                heightMeters: size.heightMeters,
                 trackingQuality: pending.trackingQuality,
                 now: Date(),
                 dischargePattern: blowing.dischargePattern,
@@ -75,15 +75,5 @@ extension AnnotateModel {
             measurement.discard()
             mode = .idle
         }
-    }
-
-    func saveReferencePoint() async -> Bool {
-        guard let pending = pendingReferencePoint else { return false }
-        let item = AnnotateSaveFeedback.Item.referencePoint(label: pending.label.trimmingCharacters(in: .whitespacesAndNewlines))
-        let saved = await performPlacementSave(token: aimToken, feedback: item) {
-            try await self.editor.addReferencePoint(label: pending.label, transform: pending.hit.transform, trackingQuality: pending.hit.trackingQuality, now: Date())
-        }
-        if saved { pendingReferencePoint = nil }
-        return saved
     }
 }

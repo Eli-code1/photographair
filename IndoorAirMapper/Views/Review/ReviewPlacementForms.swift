@@ -11,7 +11,6 @@ struct ReviewPlacementFormSheet: View {
         switch form {
         case .sampler: ReviewSamplerPlacementForm(model: model)
         case .hvac: ReviewHVACPlacementForm(model: model)
-        case .referencePoint: ReviewReferencePointPlacementForm(model: model)
         }
     }
 }
@@ -45,81 +44,54 @@ private struct ReviewSamplerPlacementForm: View {
 
 private struct ReviewHVACPlacementForm: View {
     let model: RoomReviewModel
+    @State private var airChoice: VentAirChoice
     @State private var direction: VentDirectionForm
     @State private var notes = ""
-    @State private var size: VentSizeForm
+    @State private var size: VentFormSize
     private let landmarks: [VentDialLandmark]
-    private let position: SIMD3<Float>
+    private let likely: VentAirAnswer?
 
-    /// Framed by the pose the vent will be saved with, on the surface of the room model it was placed on.
+    /// Framed by the pose the vent will be saved with, on the surface of the room model it was
+    /// placed on. Design D: opens on the answer chosen in the Add a Vent menu, with the tiles and
+    /// More, as the camera screen's form does.
     init(model: RoomReviewModel) {
         self.model = model
         let placement = model.placementSession?.placement
         let transform = (try? placement?.transform()) ?? .identity
         let form = VentDirectionForm.newPlacement(transform: transform, normal: placement?.normal)
         _direction = State(initialValue: form)
-        _size = State(initialValue: VentSizeForm.unmeasured(type: .unknown, transform: transform))
-        position = transform.position
+        _size = State(initialValue: VentFormSize(transform: transform))
+        var chosen = HVACType.unknown
+        if case .hvac(let type) = model.placementSession?.goal { chosen = type }
+        _airChoice = State(initialValue: VentAirChoice.chosenBeforeAiming(chosen))
+        likely = VentAirAnswerRule.likely(position: transform.position, normal: placement?.normal, floorY: model.geometry?.spatialContext.floorY)
         landmarks = VentDialLandmarks.landmarks(ventPosition: transform.position, frame: form.frame, geometry: model.geometry)
     }
 
-    /// A size set with the sliders or a common size. What the app saw (task 36) is taken in
-    /// `saveNewHVAC` instead when the person chose it.
-    private var sizeToSave: (width: Double, height: Double, source: VentSizeSource)? {
-        guard size.isKnown else { return nil }
-        return (LengthSliderScale.meters(fromCentimeters: size.centimeters(.width)), LengthSliderScale.meters(fromCentimeters: size.centimeters(.height)), .userEntered)
-    }
-
-    private var type: HVACType {
-        if case .hvac(let type) = model.placementSession?.goal { return type }
-        return .unknown
-    }
-
-    /// The vent is saved turned as the app measured it, so the dial is turned with it.
+    /// The vent is saved turned as the app measured it, so the dial is turned with it, and its
+    /// size becomes the size row's value.
     private func useSeenCandidate() {
         guard let placement = model.placementSession?.placement, let candidate = model.seenCandidate?.candidate,
               let rectangle = HVACSeenCandidateFinder.rectangle(of: candidate, at: placement.position, surfaceNormal: placement.normal) else { return }
         model.usesSeenCandidate = true
         direction = direction.reframed(transform: rectangle.transform, normal: placement.normal)
+        size.setMeasured(VentMeasuredSize(widthMeters: rectangle.widthMeters, heightMeters: rectangle.heightMeters, source: .measuredByApp))
     }
 
     var body: some View {
         ReviewPlacementFormShell(model: model, title: AppWords.placeVentTitle, saveIdentifier: "review.place.hvac.save", canSave: true) {
-            HVACPlacementFieldsSection(type: type, direction: $direction, landmarks: landmarks, notes: $notes, identifierPrefix: "review.place.hvac")
+            HVACPlacementFieldsSection(
+                airChoice: $airChoice, likely: likely, size: $size, direction: $direction, landmarks: landmarks, notes: $notes,
+                identifierPrefix: "review.place.hvac"
+            )
             if let seen = model.seenCandidate {
                 HVACSeenCandidateSection(
                     seen: seen, isUsed: model.usesSeenCandidate, identifierPrefix: "review.place.hvac",
                     onUse: useSeenCandidate, onDecline: { model.seenCandidate = nil }
                 )
             }
-            Section {
-                if model.usesSeenCandidate, let candidate = model.seenCandidate?.candidate {
-                    LabeledContent("Width", value: LocalizedNumberParser.formatMeters(Double(candidate.widthMeters)))
-                    LabeledContent("Height", value: LocalizedNumberParser.formatMeters(Double(candidate.heightMeters)))
-                    Text("Measured by the app when it saw this vent. You can correct the values later in Edit.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    // Task 37: without what the app saw, the common sizes and the sliders.
-                    VentSizeFields(size: $size, identifierPrefix: "review.place.hvac")
-                }
-            } header: {
-                Text("Size")
-            }
         } save: {
-            await model.saveNewHVAC(direction: direction.storedValues, notes: notes, size: sizeToSave)
-        }
-    }
-}
-
-private struct ReviewReferencePointPlacementForm: View {
-    let model: RoomReviewModel
-    @State private var label = ""
-
-    var body: some View {
-        ReviewPlacementFormShell(model: model, title: "Reference Point", saveIdentifier: "review.place.referencePoint.save", canSave: !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-            ReferencePointFieldsSection(label: $label, identifierPrefix: "review.place.referencePoint")
-        } save: {
-            await model.saveNewReferencePoint(label: label)
+            await model.saveNewHVAC(type: airChoice.storedType(shape: .rectangle), airAnswer: airChoice.answer, direction: direction.storedValues, notes: notes, size: size.toSave)
         }
     }
 }

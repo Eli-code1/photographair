@@ -90,22 +90,17 @@ final class CalmScreensTourUITests: XCTestCase {
         for (button, field, name) in [
             ("harness.samplerForm", "annotate.sampler.samplerID", "annotate-sampler-form"),
             ("harness.hvacForm", "annotate.hvac.notes", "annotate-hvac-form"),
-            ("harness.referencePointForm", "annotate.referencePoint.label", "annotate-reference-point-form"),
             ("harness.photoForm", "annotate.photo.note", "annotate-photo-form"),
         ] {
             let open = element(button, in: app)
             XCTAssertTrue(open.waitForExistence(timeout: 15))
             open.tap()
-            // Design A: the vent form is taller than the sheet since task 66 (the type question
-            // and the size): its Notes field is found by scrolling, the picture is taken at the top.
+            // Design D (review D, rank 8): every form is short enough that its last field is on
+            // the first view, the vent form too (the size and the direction are folded).
             let target = element(field, in: app)
-            if !target.waitForExistence(timeout: 5) {
-                capture(name)
-                for _ in 0..<4 where !target.exists { app.swipeUp() }
-                XCTAssertTrue(target.waitForExistence(timeout: 5), field)
-            } else {
-                capture(name)
-            }
+            XCTAssertTrue(target.waitForExistence(timeout: 5), field)
+            XCTAssertTrue(target.isHittable, "\(field) is visible without scrolling")
+            capture(name)
             element("annotate.form.cancel", in: app).tap()
             sleep(1)
         }
@@ -146,7 +141,6 @@ final class CalmScreensTourUITests: XCTestCase {
         element("review.segment.Room", in: app).tap()
         let door = element("review.openingRow.Door 1", in: app)
         let panel = element("review.roomPanel", in: app)
-        app.openDetails("review.room.openingsGroup", scrolling: panel)
         for _ in 0..<5 where !(door.exists && door.isHittable) { panel.swipeUp() }
         door.tap()
         XCTAssertTrue(element("opening.inspector", in: app).waitForExistence(timeout: 5))
@@ -182,8 +176,6 @@ final class CalmScreensTourUITests: XCTestCase {
         let toggle = app.switches["review.airflowToggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        let disclaimer = app.alerts["ESTIMATED AIR MOVEMENT"]
-        if disclaimer.waitForExistence(timeout: 5) { disclaimer.buttons["Continue"].firstMatch.tap() }
         XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
         capture("airflow")
     }

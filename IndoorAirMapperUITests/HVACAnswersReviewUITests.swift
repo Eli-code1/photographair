@@ -58,7 +58,7 @@ final class HVACAnswersReviewUITests: XCTestCase {
         let hvac = element("review.add.hvac", in: app)
         XCTAssertTrue(hvac.waitForExistence(timeout: 5))
         hvac.tap()
-        let supply = app.buttons["Supply"]
+        let supply = app.buttons["Air comes out"]
         XCTAssertTrue(supply.waitForExistence(timeout: 5))
         supply.tap()
         element("review.debug.lookUpFromInside", in: app).tap()
@@ -72,9 +72,8 @@ final class HVACAnswersReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 10), "the saved vent is selected")
         sleep(1)
 
-        // Back to the projects: Close the review, then back from the room and the project.
-        app.navigationBars.buttons["Close"].tap()
-        for _ in 0..<3 {
+        // Back to the projects: back from the review, the room and the project.
+        for _ in 0..<4 {
             let back = app.navigationBars.buttons.element(boundBy: 0)
             if element("projects.settingsButton", in: app).exists { break }
             if back.exists { back.tap() }
