@@ -65,10 +65,22 @@ func samplerTypeButtons(identifierPrefix: String, choose: @escaping (String?) ->
     }
 }
 
-/// One button per HVAC type, for the "Add a Vent" choice on both placing screens.
+/// One button per HVAC type, for the "Add a Vent" choice of the 3D review, whose placing form
+/// shows the type as a line and has no More.
 @MainActor
 func hvacTypeButtons(choose: @escaping (HVACType) -> Void) -> some View {
     ForEach(HVACType.allCases, id: \.self) { type in
         Button(type == .unknown ? AppWords.notSure : ReviewInspectorFormatter.title(for: type)) { choose(type) }
+    }
+}
+
+/// The "Add a Vent" choice of the camera screen. Design A (review D, rank 2): the same three
+/// answers as the question (Air comes out, Air goes in, Not sure); the form that follows has the
+/// tiles again and the finer type under More.
+@MainActor
+func ventAnswerButtons(choose: @escaping (HVACType) -> Void) -> some View {
+    ForEach(VentAirAnswer.asked, id: \.self) { answer in
+        Button(VentAirQuestionText.title(answer)) { choose(VentAirAnswerRule.typeBeforeAiming(answer)) }
+            .accessibilityIdentifier("addVent.\(answer.rawValue)")
     }
 }

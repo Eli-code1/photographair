@@ -86,7 +86,9 @@ final class AnnotateModel {
             self.type = type
             self.placement = placement
             self.trackingQuality = trackingQuality
-            airChoice = VentAirChoice(type: type, answer: nil)
+            // Design A: the answer given in the menu before aiming is the person's answer.
+            airChoice = VentAirChoice.chosenBeforeAiming(type)
+            answerWasChosen = true
             direction = VentDirectionForm.newPlacement(transform: placement.transform, normal: placement.surfaceNormal)
             enteredSize = VentSizeForm.unmeasured(type: type, transform: placement.transform)
         }

@@ -4,8 +4,18 @@ import simd
 /// Task 66, point 3. The owner: "it is really hard for users to tell what type of vent it is." The
 /// type is asked as one question with four answers and a picture each. Only out or in changes
 /// anything downstream: the airflow treats a return and an exhaust alike, and only a supply blows.
+///
+/// Design A (review D, I13): three tiles are asked, "Air comes out", "Air goes in", "Not sure".
+/// "The system is off" is no longer asked (the room form records whether the heating runs); a
+/// file that holds it still reads, and it opens as Not sure. The raw values stay as they were.
 public enum VentAirAnswer: String, Codable, Sendable, CaseIterable {
     case airComesOut, airGoesIn, cannotTell, systemOff
+
+    /// The tiles of the question, in their order.
+    public static let asked: [VentAirAnswer] = [.airComesOut, .airGoesIn, .cannotTell]
+
+    /// What a tile shows for this answer: an older "system is off" shows as Not sure.
+    public var shown: VentAirAnswer { self == .systemOff ? .cannotTell : self }
 }
 
 /// The texts of the question (`AppMessage.ventAirQuestion`).
@@ -18,8 +28,7 @@ public enum VentAirQuestionText {
         switch answer {
         case .airComesOut: return "Air comes out"
         case .airGoesIn: return "Air goes in"
-        case .cannotTell: return "I can't tell"
-        case .systemOff: return "The system is off"
+        case .cannotTell, .systemOff: return AppWords.notSure
         }
     }
 }
@@ -30,15 +39,32 @@ public struct VentAirChoice: Equatable, Sendable {
     /// From "More". Nil unless chosen; it then wins over the answer's own type.
     public var moreType: HVACType?
 
+    /// Design A: the answer was put there by the app from the place and the shape (the suggested
+    /// tile), not chosen by the person. A later suggestion may move it; a choice never.
+    public private(set) var isPreselected = false
+
     public init(answer: VentAirAnswer? = nil, moreType: HVACType? = nil) {
         self.answer = answer
         self.moreType = moreType
     }
 
+    /// Design A (review D, I14): the suggested tile is chosen for the person until he chooses one.
+    /// Nothing happens to a choice he made or to a stored vent's answer.
+    public mutating func preselect(_ likely: VentAirAnswer?) {
+        guard answer == nil || isPreselected, moreType == nil else { return }
+        answer = likely
+        isPreselected = likely != nil
+    }
+
+    /// The answer given in the menu before aiming (the same three answers), as the form opens.
+    public static func chosenBeforeAiming(_ type: HVACType) -> VentAirChoice {
+        type == .unknown ? VentAirChoice(answer: .cannotTell) : VentAirChoice(type: type, answer: nil)
+    }
+
     /// A stored vent opens with its answer. A vent stored before the question has its type only:
     /// the answer is read from it, and "More" keeps a type the answer alone would not give.
     public init(type: HVACType, answer: VentAirAnswer?) {
-        let read = answer ?? VentAirAnswerRule.answer(for: type)
+        let read = answer?.shown ?? VentAirAnswerRule.answer(for: type)
         self.answer = read
         moreType = VentAirAnswerRule.storedType(answer: read, shape: .rectangle) == type ? nil : type
     }
@@ -51,12 +77,14 @@ public struct VentAirChoice: Equatable, Sendable {
     /// A new answer keeps a finer type only when that type fits it.
     public mutating func choose(_ newAnswer: VentAirAnswer) {
         answer = newAnswer
+        isPreselected = false
         if let moreType, !VentAirAnswerRule.fits(moreType, newAnswer) { self.moreType = nil }
     }
 
     /// A finer type that says the other way changes the answer to agree with it.
     public mutating func chooseMore(_ type: HVACType) {
         moreType = type
+        isPreselected = false
         if let answer, VentAirAnswerRule.fits(type, answer) { return }
         answer = VentAirAnswerRule.answer(for: type) ?? .cannotTell
     }
@@ -69,7 +97,12 @@ public enum VentAirAnswerRule {
     /// Above this it is high on the wall.
     public static let upperWallAboveMeters: Float = 1.8
 
-    /// "I can't tell" and "The system is off" store type unknown, and the answer says why.
+    /// The type a menu answer before aiming starts the vent with.
+    public static func typeBeforeAiming(_ answer: VentAirAnswer) -> HVACType {
+        storedType(answer: answer, shape: .rectangle)
+    }
+
+    /// "Not sure" (and an older "The system is off") store type unknown.
     /// "Air goes in" is a return, or an exhaust when the app saw a fan.
     public static func storedType(answer: VentAirAnswer?, shape: HVACCandidateShape) -> HVACType {
         switch answer {

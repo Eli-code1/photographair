@@ -349,7 +349,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .reviewAirNotEstimated: return [ReviewAirflowText.roomNotEstimatedLine]
         // Task 66.
         case .ventAirQuestion:
-            return [VentAirQuestionText.question] + VentAirAnswer.allCases.map(VentAirQuestionText.title) + [VentAirQuestionText.more]
+            return [VentAirQuestionText.question] + VentAirAnswer.asked.map(VentAirQuestionText.title) + [VentAirQuestionText.more]
         case .ventsMarkedDuringScan: return [HVACScanMarks.groupTitle(count: 2)]
         case .settingsSharePictures:
             return [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.sizeLine(bytes: 12_000_000), PicturesForResearch.countsLine(pictures: 12, answered: 3)]

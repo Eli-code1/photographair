@@ -46,7 +46,7 @@ struct AnnotateToolbar: View {
 /// candidate review.
 @MainActor
 func hvacTypeButtons(model: AnnotateModel) -> some View {
-    hvacTypeButtons { model.chooseHVACType($0) }
+    ventAnswerButtons { model.chooseHVACType($0) }
 }
 
 /// The hint, the Place button, and Cancel for the tool in use.
