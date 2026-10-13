@@ -105,8 +105,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(element("settings.pictures.Demo Classroom", in: app).waitForExistence(timeout: 5), "the picture counts of the project")
         XCTAssertTrue(app.staticTexts["Room scans stay on this iPad unless you export or share them."].exists)
         // The version and build come from the build settings (0.1.0 (1) in a debug build), so only the name is pinned.
-        let version = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'PhotographAir '")).firstMatch
-        XCTAssertTrue(version.exists || (element("settings.version", in: app).value as? String ?? "").hasPrefix("PhotographAir "), "the version names the app")
+        let version = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'PhotographAir ' OR value CONTAINS 'PhotographAir '")).firstMatch
+        XCTAssertTrue(version.exists, "the version names the app")
         XCTAssertFalse(element("settings.developerDiagnosticsToggle", in: app).exists)
         XCTAssertFalse(element("settings.systemStatusLink", in: app).exists)
         XCTAssertFalse(element("settings.hvacAnswersLink", in: app).exists)

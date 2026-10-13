@@ -65,8 +65,10 @@ final class WhatsNewUITests: XCTestCase {
         save("whats-new-pictures-end", of: app)
     }
 
+    /// A first install has no last seen build. The simulator keeps the one an earlier run stored, so
+    /// the test hands an empty one, which reads as none.
     func testNoCardOnAFirstInstall() {
-        let app = launch(seen: nil)
+        let app = launch(seen: "")
         XCTAssertTrue(element("projects.list", in: app).waitForExistence(timeout: 10))
         XCTAssertFalse(element("whatsNew.title", in: app).waitForExistence(timeout: 2))
     }
