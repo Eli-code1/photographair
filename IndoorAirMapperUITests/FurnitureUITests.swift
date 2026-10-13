@@ -59,6 +59,12 @@ final class FurnitureUITests: XCTestCase {
         for category in categories {
             element("furniturePreview.category", in: app).tap()
             let option = app.buttons[category].firstMatch
+            // Design D: the menu holds 18 choices and is taller than the room under the picker, so
+            // the lower ones ("oven" and on) are scrolled to inside the menu, from a visible choice.
+            for _ in 0..<4 where !(option.exists && option.isHittable) {
+                let visible = (["All"] + categories).map { app.buttons[$0].firstMatch }.last { $0.exists && $0.isHittable }
+                visible?.swipeUp(velocity: .slow)
+            }
             XCTAssertTrue(option.waitForExistence(timeout: 5), category)
             option.tap()
             // A freshly created RealityView takes a moment to draw its first frame.
@@ -77,8 +83,7 @@ final class FurnitureUITests: XCTestCase {
         room.tap()
         element("room.reviewButton", in: app).tap()
         XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
-        // Task 35: the objects are in the room tab's closed "Detected objects" group.
-        app.openDetails("review.room.objectsGroup", scrolling: element("review.roomPanel", in: app))
+        // Design D: the objects are in the Room tab's plain list.
         let table = element("review.objectLegend.Table", in: app)
         for _ in 0..<4 where !table.exists { element("review.roomPanel", in: app).swipeUp() }
         XCTAssertTrue(table.waitForExistence(timeout: 5))
