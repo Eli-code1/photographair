@@ -80,14 +80,15 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(target.waitForExistence(timeout: 3), "\(text) is not in the inspector", file: file, line: line)
     }
 
-    /// Label and value of the room summary's sampler count row.
+    /// How many samplers the Samplers tab lists. Design D (review D, J7): the Room tab has no
+    /// counts any more; the tabs are the counts.
     private func samplerCountText(in app: XCUIApplication) -> String {
-        let row = element("review.samplerCount", in: app)
-        // Task 35: the counts are in the room tab's closed "Annotations" group.
-        app.openDetails("review.room.countsGroup", scrolling: element("review.roomPanel", in: app))
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        let texts = row.descendants(matching: .staticText).allElementsBoundByIndex.map(\.label)
-        return ([row.label, (row.value as? String) ?? ""] + texts).joined(separator: " ")
+        segment("Samplers", in: app).tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.samplerRow.'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+        let count = rows.count
+        segment("Room", in: app).tap()
+        return "\(count) samplers"
     }
 
     private func enableAirflow(in app: XCUIApplication) {
@@ -96,12 +97,6 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         // A tap on the middle of a list row does not flip a switch, so tap the switch itself at the trailing edge.
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-    }
-
-    private func acceptDisclaimer(in app: XCUIApplication) {
-        let disclaimer = app.alerts["ESTIMATED AIR MOVEMENT"]
-        XCTAssertTrue(disclaimer.waitForExistence(timeout: 5))
-        disclaimer.buttons["Continue"].firstMatch.tap()
     }
 
     /// A tap at the marker's projected point, through the real gesture view (the accessibility
@@ -153,25 +148,28 @@ final class ReviewUITests: XCTestCase {
         XCTAssertFalse(element("review.noScanNote", in: app).exists, "The demo room has geometry.")
     }
 
-    func testAirflowDisclaimerAppearsFirstAndContinueDismissesIt() {
+    /// Design D (review D, J31, J4, J33): one switch shows the airflow at once, with no alert;
+    /// it is only in the Airflow tab, and the amount is Less, Normal, More.
+    func testShowAirflowShowsItAtOnceWithoutAnAlert() {
         let app = openDemoReview()
+        element("review.showMenu", in: app).tap()
+        XCTAssertFalse(app.switches["Airflow"].waitForExistence(timeout: 2), "the Show menu has no airflow switch")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
         enableAirflow(in: app)
-        let disclaimer = app.alerts["ESTIMATED AIR MOVEMENT"]
-        XCTAssertTrue(disclaimer.waitForExistence(timeout: 5))
-        let message = disclaimer.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "This visualization is a qualitative estimate based on room geometry and annotated HVAC locations.", "It is not a measurement of airflow speed or ventilation rate."))
-        XCTAssertTrue(message.firstMatch.exists)
-        XCTAssertFalse(element("review.airflowLegend", in: app).exists, "Nothing is drawn before the disclaimer is accepted.")
-        disclaimer.buttons["Continue"].firstMatch.tap()
-        XCTAssertFalse(disclaimer.waitForExistence(timeout: 2))
         XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Estimated Air Movement"].exists)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "no alert before the airflow")
+        XCTAssertTrue(element("review.airflowLegend", in: app).label.contains("Likely air movement. An estimate."))
+        XCTAssertFalse(app.switches["Show streamlines"].exists, "one switch only")
+        for detail in ["Less", "Normal", "More"] {
+            XCTAssertTrue(element("review.airflowDetail", in: app).buttons[detail].exists, detail)
+        }
+        capture("design-d-airflow", of: app)
     }
 
     func testNoAirflowNumbersAnywhereOnTheReviewScreen() {
         let app = openDemoReview()
         assertNoAirflowQuantities(in: app)
         enableAirflow(in: app)
-        acceptDisclaimer(in: app)
         XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
         assertNoAirflowQuantities(in: app)
         for name in ["Room", "Samplers", "Vents"] {
@@ -183,7 +181,6 @@ final class ReviewUITests: XCTestCase {
     func testFailedAirflowEstimateHidesAirflowAndKeepsTheReviewWorking() {
         let app = openDemoReview(extraArguments: ["-forceAirflowFailure"])
         enableAirflow(in: app)
-        acceptDisclaimer(in: app)
         let note = element("review.airflowFailureNote", in: app)
         XCTAssertTrue(note.waitForExistence(timeout: 10))
         XCTAssertFalse(element("review.airflowLegend", in: app).exists, "The airflow layer is hidden.")
@@ -200,8 +197,7 @@ final class ReviewUITests: XCTestCase {
     /// Task 17: RoomPlan objects are listed with their icon, name, and count, with the scan caveat.
     func testRoomPanelListsDetectedObjects() {
         let app = openDemoReview()
-        // Task 35: the objects are in the room tab's closed "Detected objects" group.
-        app.openDetails("review.room.objectsGroup", scrolling: element("review.roomPanel", in: app))
+        // Design D (review D, J7): the objects show in the Room tab's one plain list.
         for name in ["Table", "Storage"] {
             let row = element("review.objectLegend.\(name)", in: app)
             for _ in 0..<3 where !row.exists {
@@ -209,7 +205,7 @@ final class ReviewUITests: XCTestCase {
             }
             XCTAssertTrue(row.waitForExistence(timeout: 5), name)
         }
-        XCTAssertTrue(app.staticTexts["Detected objects"].exists || app.staticTexts["DETECTED OBJECTS"].exists)
+        XCTAssertTrue(app.staticTexts["Objects"].exists || app.staticTexts["OBJECTS"].exists)
         XCTAssertFalse(app.staticTexts["Detected by the room scan. Sizes and positions are approximate."].exists, "Design batch C: the disclaimer is cut (J8)")
     }
 
@@ -351,6 +347,11 @@ final class ReviewUITests: XCTestCase {
 
     func testSwitchingTabsCancelsAnUnconfirmedMoveWithoutSaving() {
         let app = openDemoReview()
+        segment("Samplers", in: app).tap()
+        let before = element("review.samplerRow.AE-104", in: app)
+        XCTAssertTrue(before.waitForExistence(timeout: 5))
+        let placeBefore = before.label
+        segment("Room", in: app).tap()
         tapMarker("review.marker.AE-104", in: app)
         element("review.inspector.move", in: app).tap()
         XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
@@ -360,8 +361,9 @@ final class ReviewUITests: XCTestCase {
         segment("Samplers", in: app).tap()
         let row = element("review.samplerRow.AE-104", in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        // AE-104 stands on the demo table top (task 35b).
-        XCTAssertTrue(row.label.contains("X 0.50 m") && row.label.contains("Y 1.12 m"), "AE-104 stayed where it was: \(row.label)")
+        // AE-104 stands on the demo table top (task 35b). Design D: the row says it in words.
+        XCTAssertEqual(row.label, placeBefore, "AE-104 stayed where it was")
+        XCTAssertTrue(row.label.contains("on the table"), row.label)
     }
 
     // MARK: Markers, inspector, editing
@@ -390,7 +392,7 @@ final class ReviewUITests: XCTestCase {
         revealInInspector("Near the storage cabinet", in: app)
 
         // Leave the review and come back, so the note is read back from the store.
-        app.navigationBars.buttons["Close"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         openReview(in: app)
         tapMarker("review.marker.AE-105", in: app)
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
@@ -500,8 +502,7 @@ final class ReviewUITests: XCTestCase {
             capture("\(prefix)-sampler-inspector", of: app)
             element("review.inspector.done", in: app).tap()
             enableAirflow(in: app)
-            acceptDisclaimer(in: app)
-            XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
+                XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
             settle()
             capture("\(prefix)-airflow", of: app)
             app.terminate()
@@ -543,7 +544,6 @@ final class ReviewUITests: XCTestCase {
     private func openDemoAirflow() -> XCUIApplication {
         let app = openDemoReview()
         enableAirflow(in: app)
-        acceptDisclaimer(in: app)
         XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
         return app
     }
@@ -561,7 +561,7 @@ final class ReviewUITests: XCTestCase {
         assertNoAirflowQuantities(in: app)
     }
 
-    /// The legend starts folded to its heading and the estimate sentence, which always stay (task 35),
+    /// The legend starts folded to the one line that it is an estimate, which always stays (task 35, design D),
     /// opens on a tap, and stays as it was left for the rest of the launch.
     func testAirflowLegendFoldsAndIsRememberedForTheLaunch() {
         let app = openDemoAirflow()
@@ -569,8 +569,7 @@ final class ReviewUITests: XCTestCase {
         let fold = element("review.airflowLegendFold", in: app)
         let folded = legend.label
         XCTAssertFalse(folded.contains(ReviewUITests.airStreamLine), "starts folded: \(folded)")
-        XCTAssertTrue(folded.contains("Estimated Air Movement"))
-        XCTAssertTrue(folded.contains("Qualitative estimate"))
+        XCTAssertTrue(folded.contains("Likely air movement. An estimate."), folded)
 
         fold.tap()
         XCTAssertTrue(legend.waitForExistence(timeout: 5))
@@ -579,7 +578,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertFalse(legend.label.contains(ReviewUITests.airStreamLine), "folds again: \(legend.label)")
 
         // Leave the review and come back in the same launch: still folded.
-        app.navigationBars.buttons["Close"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         openReview(in: app)
         segment("Airflow", in: app).tap()
         XCTAssertTrue(legend.waitForExistence(timeout: 15))

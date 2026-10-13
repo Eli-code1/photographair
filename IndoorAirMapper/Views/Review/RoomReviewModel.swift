@@ -42,7 +42,6 @@ enum ReviewAirflowStatus: Equatable {
     private(set) var camera = ReviewCameraFraming.defaultCamera
     var visibility = ReviewLayerVisibility()
     var selection: ReviewSelection?
-    var isShowingAirflowDisclaimer = false
     var errorMessage: String?
     /// Placing or moving an annotation by tapping the room model. See RoomReviewModel+Placement.swift.
     var placementSession: ReviewPlacementSession?
@@ -86,7 +85,6 @@ enum ReviewAirflowStatus: Equatable {
     var isAirflowAvailable: Bool { ReviewAirflowPolicy.isAvailable(flags: flags) }
     var airflowEstimate: AirflowEstimate? { airflowStatus == .shown ? airflowDocument.estimate : nil }
     var isAirflowEnabled: Bool { airflowDocument.settings.isEnabled }
-    var streamlinesAllowed: Bool { flags.airflowStreamlines }
     var hasNoAirflowVents: Bool {
         guard let estimate = airflowEstimate else { return false }
         return estimate.arrows.isEmpty && estimate.streamlines.isEmpty
@@ -343,30 +341,12 @@ enum ReviewAirflowStatus: Equatable {
 
     // MARK: Airflow
 
-    /// Switching on asks for the spec §59 disclaimer the first time for this room.
+    /// Design D (review D, J31): switching on shows the estimate at once, without an alert first;
+    /// the panel's one line and the legend say it is an estimate.
     func setAirflowEnabled(_ enabled: Bool) {
         guard isAirflowAvailable else { return }
-        if enabled, ReviewAirflowPolicy.needsDisclaimer(airflowDocument.settings) {
-            isShowingAirflowDisclaimer = true
-            return
-        }
-        Task { await applyAirflowEnabled(enabled, settings: airflowDocument.settings) }
-    }
-
-    func acknowledgeAirflowDisclaimer() {
-        isShowingAirflowDisclaimer = false
-        Task { await applyAirflowEnabled(true, settings: ReviewAirflowPolicy.acknowledgedAndEnabled(airflowDocument.settings)) }
-    }
-
-    func setShowStreamlines(_ show: Bool) {
-        airflowDocument.settings.showStreamlines = show
-        Task {
-            if airflowDocument.settings.isEnabled {
-                await recomputeAirflow()
-            } else {
-                await saveAirflowDocument()
-            }
-        }
+        let settings = enabled ? ReviewAirflowPolicy.switchedOn(airflowDocument.settings) : airflowDocument.settings
+        Task { await applyAirflowEnabled(enabled, settings: settings) }
     }
 
     // MARK: Task 27 airflow detail
@@ -417,7 +397,7 @@ enum ReviewAirflowStatus: Equatable {
             geometry: openings.currentGeometry(geometry),
             hvac: annotations.hvac,
             settings: airflowDocument.settings,
-            includeStreamlines: ReviewAirflowPolicy.includesStreamlines(flags: flags, settings: airflowDocument.settings)
+            includeStreamlines: ReviewAirflowPolicy.includesStreamlines(airflowDocument.settings)
         )
         switch await AirflowEstimationRunner.estimate(input, using: estimator) {
         case .success(let estimate):

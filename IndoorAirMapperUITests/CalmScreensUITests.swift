@@ -32,19 +32,16 @@ final class CalmScreensUITests: XCTestCase {
         return app
     }
 
-    func testTheRoomTabShowsNameAndSizeFirstAndTheRestInClosedGroups() {
+    /// Design D (review D, J7): the Room tab is one plain list with the values showing.
+    func testTheRoomTabIsOnePlainListWithTheValuesShowing() {
         let app = openReview()
         XCTAssertTrue(element("review.room.sizeLine", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("review.room.sizeLine", in: app).label.contains("8.00 m"), element("review.room.sizeLine", in: app).label)
-        for hidden in ["review.samplerCount", "review.openingRow.Door 1", "review.objectLegend.Table"] {
-            XCTAssertFalse(element(hidden, in: app).exists, "\(hidden) waits behind a tap")
-        }
-        XCTAssertFalse(text("Floor area", in: app).exists)
-        let panel = element("review.roomPanel", in: app)
-        app.openDetails("review.room.countsGroup", scrolling: panel)
-        XCTAssertTrue(element("review.samplerCount", in: app).waitForExistence(timeout: 5))
-        app.openDetails("review.room.sizeGroup", scrolling: panel)
-        XCTAssertTrue(text("Floor area", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text("Floor area", in: app).exists)
+        XCTAssertTrue(text("Volume", in: app).exists)
+        XCTAssertFalse(element("review.samplerCount", in: app).exists, "the counts are the other tabs")
+        XCTAssertFalse(element("review.room.countsGroup", in: app).exists)
+        XCTAssertFalse(element("review.room.sizeGroup", in: app).exists, "no closed boxes")
     }
 
     func testTheSamplerInspectorShowsFourThingsAndTheRestUnderDetails() {
@@ -84,11 +81,9 @@ final class CalmScreensUITests: XCTestCase {
         let toggle = app.switches["review.airflowToggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        let disclaimer = app.alerts["ESTIMATED AIR MOVEMENT"]
-        if disclaimer.waitForExistence(timeout: 5) { disclaimer.buttons["Continue"].firstMatch.tap() }
         let legend = element("review.airflowLegend", in: app)
         XCTAssertTrue(legend.waitForExistence(timeout: 15))
-        XCTAssertTrue(legend.label.contains("Qualitative estimate"), legend.label)
+        XCTAssertTrue(legend.label.contains("Likely air movement. An estimate."), legend.label)
         XCTAssertFalse(legend.label.contains("Air from a supply"), "folded: \(legend.label)")
         element("review.airflowLegendFold", in: app).tap()
         XCTAssertTrue(legend.label.contains("Air from a supply"), "open: \(legend.label)")

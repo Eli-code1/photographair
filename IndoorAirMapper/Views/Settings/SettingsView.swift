@@ -46,8 +46,6 @@ struct SettingsView: View {
             Section {
                 Toggle(AppWords.findVentsSwitch, isOn: $environment.featureFlags.automaticHVACDetection)
                 Toggle("Estimated Air Movement", isOn: $environment.featureFlags.qualitativeAirflow)
-                Toggle("Air movement streamlines", isOn: $environment.featureFlags.airflowStreamlines)
-                    .disabled(!environment.featureFlags.qualitativeAirflow)
                 Toggle(AppWords.saveVentPicturesSwitch, isOn: $environment.featureFlags.hvacTrainingDataCapture)
             } header: {
                 Text(AppWords.partsSection)
