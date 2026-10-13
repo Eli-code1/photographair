@@ -178,7 +178,10 @@ final class ReviewSuggestionUITests: XCTestCase {
         whyButton.tap()
         let why = element("review.why", in: app)
         XCTAssertTrue(why.waitForExistence(timeout: 5))
-        XCTAssertTrue(element("review.why.principle.1", in: app).waitForExistence(timeout: 5))
+        // Design batch C: the stand and the note sit above the principles now, so scroll to them.
+        let principle = element("review.why.principle.1", in: app)
+        for _ in 0..<4 where !principle.waitForExistence(timeout: 2) { why.swipeUp() }
+        XCTAssertTrue(principle.exists)
         let breathing = element("review.why.principle.1", in: app)
         XCTAssertTrue(breathing.label.contains("Breathing height"), breathing.label)
         XCTAssertTrue(["Fits", "Weak", "Not suggested", "Not known"].contains { breathing.label.contains($0) }, breathing.label)
