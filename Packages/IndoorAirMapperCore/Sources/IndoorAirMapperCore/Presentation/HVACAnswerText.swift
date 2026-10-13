@@ -16,7 +16,7 @@ public enum HVACAnswerText {
     public static let factorsSection = "What the answers do"
     public static let missedSection = "Vents you added that the app had seen"
     public static let noMissed = "None so far."
-    public static let recordFailed = "An answer about a vent could not be kept for learning. Your project is still saved."
+    public static let recordFailed = "An answer about a vent couldn't be kept for learning; your project is still saved."
 
     public static func count(_ outcome: HVACAnswerOutcome) -> String {
         switch outcome {

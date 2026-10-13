@@ -125,7 +125,7 @@ final class SettingsUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(element("sharePictures.shareButton", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("sharePictures.sizeLine", in: app).exists)
-        XCTAssertTrue(app.staticTexts["Pictures and room files only. No notes, names of people, or project notes are included."].exists)
+        XCTAssertTrue(app.staticTexts["Pictures and room files only, with no notes or names of people."].exists)
         attachScreenshot("share-pictures", of: app)
     }
 }

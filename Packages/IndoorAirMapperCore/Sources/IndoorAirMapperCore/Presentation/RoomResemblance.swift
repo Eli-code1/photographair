@@ -28,7 +28,7 @@ public enum RoomResemblance {
 
     public static let sameRoomTitle = "Same room"
     public static let anotherRoomTitle = "Another room: give it a name"
-    public static let nameNotUsableMessage = "Type a name that no other room of this project has."
+    public static let nameNotUsableMessage = "Pick a name that no other room in this project has."
 
     /// `originalName` is the room the scan was started from. A "(rescan)" at its end is left out.
     public static func question(originalName: String) -> String {

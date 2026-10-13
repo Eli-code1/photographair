@@ -92,7 +92,7 @@ final class ExportUITests: XCTestCase {
 
         let errorMessage = element("export.errorMessage", in: app)
         XCTAssertTrue(errorMessage.waitForExistence(timeout: 10))
-        XCTAssertTrue(errorMessage.label.contains("Export could not be completed."), errorMessage.label)
+        XCTAssertTrue(errorMessage.label.contains("The export couldn't be completed."), errorMessage.label)
         XCTAssertTrue(errorMessage.label.contains("Your project is still saved."), errorMessage.label)
         XCTAssertTrue(element("export.retryButton", in: app).exists)
         attachScreenshot("export-failure", of: app)

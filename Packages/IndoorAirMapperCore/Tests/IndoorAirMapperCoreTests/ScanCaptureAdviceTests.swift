@@ -91,14 +91,14 @@ final class ScanCaptureAdviceTests: XCTestCase {
         XCTAssertEqual(problems(tracking: .insufficientFeatures, notNormalFor: 2), [.tooLittleDetail])
         XCTAssertEqual(problems(tracking: .relocalizing, notNormalFor: 2), [.positionLost])
         XCTAssertEqual(problems(tracking: .notAvailable, notNormalFor: 2), [.positionLost])
-        XCTAssertEqual(ScanCaptureAdvice.warning(for: [.movingTooFast]), "Move the iPad more slowly.")
+        XCTAssertEqual(ScanCaptureAdvice.warning(for: [.movingTooFast]), "Move the iPad a bit more slowly.")
         XCTAssertEqual(
             ScanCaptureAdvice.warning(for: [.tooLittleDetail]),
             "Point the iPad at something with more detail, like furniture or a doorway."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.warning(for: [.positionLost]),
-            "The iPad lost its place in the room. Point it at a part of the room you already scanned."
+            "The iPad lost its place in the room. Point it back at a part of the room you've already scanned."
         )
     }
 
@@ -160,18 +160,18 @@ final class ScanCaptureAdviceTests: XCTestCase {
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.secondWallDirectionMissing, .floorMissing]),
-            "Still missing: walls on a second side, the floor. Without them the app cannot check the scan."
+            "Still missing: walls on a second side, the floor. Without them the scan can't be checked."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.floorMissing]),
             // Changed with task 38: without the floor the check goes by the walls.
-            "Still missing: the floor. Without it the app cannot check the height of the floor."
+            "Still missing: the floor. Without it the floor height can't be checked."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.positionLost]),
-            "Wait until the iPad has found its place again before you finish."
+            "Wait for the iPad to find its place again before you finish."
         )
-        XCTAssertEqual(ScanCaptureAdvice.finishHint(for: [.startingUp]), "Wait until the iPad is ready before you finish.")
+        XCTAssertEqual(ScanCaptureAdvice.finishHint(for: [.startingUp]), "Give the iPad a moment to get ready before you finish.")
     }
 
     func testFinishingIsNotAllowedWhileThePlaceIsLostOrTheCaptureIsTooShort() {
@@ -235,12 +235,12 @@ final class ScanCaptureAdviceTests: XCTestCase {
         XCTAssertEqual(
             ScanRules.completionMessageWhilePositionIsNotConfirmed,
             // Changed with task 38, here and below: what to do comes first.
-            "Tap Check Position and look around slowly at the walls and the floor. "
-                + "Your room scan is saved. Nothing can be placed until the app knows where the iPad is in the room."
+            "Tap Check Position and look around slowly at the walls and the floor, so the iPad can find its place in the room. "
+                + "Your scan is saved, and placing opens once the iPad has its place."
         )
         XCTAssertEqual(
             ScanRules.scanAgainReplacesNote,
-            "Use Scan Again only when Check Position does not help. It replaces this scan."
+            "Scan Again replaces this scan, so try Check Position first."
         )
     }
 }
@@ -258,16 +258,16 @@ extension ScanCaptureAdviceTests {
         XCTAssertFalse(ScanCaptureAdvice.isFinishAllowed(with: [.positionLost, .tooShort(secondsLeft: 2)], troubleSeconds: limit + 5))
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.positionLost], troubleSeconds: limit + 0.1),
-            "The iPad has not found its place again. You can finish: the app checks the scan afterwards."
+            "The iPad hasn't found its place again. You can still finish (the scan gets checked afterwards)."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.positionLost], troubleSeconds: 3),
-            "Wait until the iPad has found its place again before you finish."
+            "Wait for the iPad to find its place again before you finish."
         )
     }
 
     func testTheNoteAboutScanAgainWhenThePositionCanNoLongerBeChecked() {
         XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: true), ScanRules.scanAgainReplacesNote)
-        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Use Scan Again to make a new scan. It replaces this scan.")
+        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Scan Again makes a new scan in place of this one.")
     }
 }

@@ -129,7 +129,7 @@ final class ReviewPlacementUITests: XCTestCase {
         // An AerosolSense stands on its surface and cannot go on a tripod: no raise arrows, and the
         // banner says why (guidance version 5).
         XCTAssertFalse(element("review.place.nudge.up", in: app).exists)
-        XCTAssertEqual(element("review.place.noRaise", in: app).label, "An AerosolSense stands on a surface. It cannot go on a tripod.")
+        XCTAssertEqual(element("review.place.noRaise", in: app).label, "An AerosolSense stands on a surface; it can't go on a tripod.")
         // Design batch C: no nudge pad; dragging moves it along the floor.
         XCTAssertFalse(element("review.place.nudge", in: app).exists, "No nudge pad")
         XCTAssertFalse(element("review.place.nudge.left", in: app).exists)
@@ -233,7 +233,7 @@ final class ReviewPlacementUITests: XCTestCase {
         tapProbe("miss", in: app)
         let message = element("review.place.message", in: app)
         XCTAssertTrue(message.waitForExistence(timeout: 5))
-        XCTAssertTrue(message.label.contains("That spot is outside the room model. Tap a surface."), message.label)
+        XCTAssertTrue(message.label.contains("That spot is outside the room model. Tap a surface instead."), message.label)
         XCTAssertFalse(element("review.place.description", in: app).exists, "No ghost")
         XCTAssertFalse(element("review.place.confirm", in: app).isEnabled)
 

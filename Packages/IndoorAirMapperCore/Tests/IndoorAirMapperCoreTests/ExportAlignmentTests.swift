@@ -130,7 +130,7 @@ final class ExportAlignmentTests: ExportServiceTestCase {
         XCTAssertTrue(note.passed)
         XCTAssertEqual(
             note.detail,
-            "Room Room 214: The app could not read the height of the floor well. Heights above the floor come from the room model."
+            "Room Room 214: The floor height couldn't be read well, so heights above the floor come from the room model."
         )
         XCTAssertEqual(ExportChecklistRowStyle.style(for: note), .note)
         // The files say what they said: the record is not changed.
@@ -336,7 +336,7 @@ final class ExportAlignmentTests: ExportServiceTestCase {
         let porch = ScanAlignmentResult(sampleCount: 34, agreeingCount: 9, ignoredSampleCount: 0, medianDistanceMeters: 0.997, verdict: .aligned)
         XCTAssertEqual(
             ScanRules.olderScanNote(for: document(porch), positionWasConfirmedInThisSession: false),
-            "The room model of this scan may not line up with the positions. Look at them in Review in 3D."
+            "This scan's room model may not line up with the positions, so take a look at them in Review in 3D."
         )
         let older = ScanAlignmentResult(sampleCount: 167, agreeingCount: 121, ignoredSampleCount: 0, medianDistanceMeters: 0.042, verdict: .aligned)
         XCTAssertEqual(ScanRules.olderScanNote(for: document(older), positionWasConfirmedInThisSession: false), ScanRules.olderCheckNote)

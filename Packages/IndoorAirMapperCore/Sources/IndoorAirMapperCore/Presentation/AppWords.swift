@@ -20,10 +20,10 @@ public enum AppWords {
     public static let ventSection = "Vent"
     public static let editVentTitle = "Edit Vent"
     public static let deleteVent = "Delete Vent"
-    public static let cameraNotAvailable = "Placing with the camera is available right after scanning this room. "
-        + "To change samplers and vents later, use Review in 3D."
+    public static let cameraNotAvailable = "Placing with the camera works right after scanning this room. "
+        + "Later on, use Review in 3D to change samplers and vents."
     public static func placedNotReadable(_ reason: String) -> String {
-        "The saved samplers and vents could not be read: \(reason) Close and try again."
+        "The saved samplers and vents couldn't be read: \(reason) Close and try again."
     }
     /// I15: the type the person cannot tell.
     public static let notSure = "Not sure"

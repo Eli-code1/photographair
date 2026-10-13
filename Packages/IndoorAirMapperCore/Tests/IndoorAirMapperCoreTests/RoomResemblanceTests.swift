@@ -97,7 +97,7 @@ final class RoomResemblanceTests: XCTestCase {
         XCTAssertNil(RoomResemblance.usableName("Porch (rescan)", existingNames: existing, currentName: "Porch (rescan)"), "that is the name it has")
         XCTAssertEqual(
             RoomResemblance.nameNotUsableMessage,
-            "Type a name that no other room of this project has."
+            "Pick a name that no other room in this project has."
         )
     }
 }

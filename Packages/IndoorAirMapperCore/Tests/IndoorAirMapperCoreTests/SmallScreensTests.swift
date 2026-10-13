@@ -52,7 +52,7 @@ final class SmallScreensTests: XCTestCase {
             XCTAssertFalse(text.contains("\n"), text)
         }
         XCTAssertEqual(ExportError.validationFailed(details: ["a.json failed validation."]).errorDescription,
-                       "Export could not be completed. a.json failed validation. Your project is still saved. Try exporting again.")
+                       "The export couldn't be completed. a.json failed validation. Your project is still saved. Try exporting again.")
     }
 
     // MARK: Rank 21, Show in Room opens on the room (I12)

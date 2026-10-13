@@ -119,8 +119,8 @@ public enum RoomFindingButton: String, Equatable, Sendable, CaseIterable {
 
 public enum RoomFindingTexts {
     public static let lookAround = "Look around the room slowly, the way you did when you scanned it."
-    public static let notFoundYet = "The app could not find this room yet. Keep looking around, or place in the 3D review instead."
-    public static let notFound = "The app could not find this room. Place in the 3D review, or scan the room again."
+    public static let notFoundYet = "The iPad hasn't found this room yet. Keep looking around, or place in Review in 3D instead."
+    public static let notFound = "The iPad couldn't find this room. Place in Review in 3D, or scan the room again."
 }
 
 /// Where a visit that came back to a room stands, for the screen and the flight recorder.

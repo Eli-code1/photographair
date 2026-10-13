@@ -272,7 +272,7 @@ final class ScanAlignmentMajorityTests: XCTestCase {
         XCTAssertTrue(ScanRules.needsPositionCheckBeforePlacing(document(porch()), positionWasConfirmedInThisSession: false))
         XCTAssertEqual(
             ScanRules.olderCheckNote,
-            "This scan was checked with an older version. Check the position before placing anything."
+            "This scan was checked by an older version of the app, so check the position before placing anything."
         )
     }
 

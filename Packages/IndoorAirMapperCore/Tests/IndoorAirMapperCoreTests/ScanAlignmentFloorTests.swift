@@ -197,14 +197,14 @@ final class ScanAlignmentFloorTests: XCTestCase {
             ScanRules.alignmentMessage(for: result(.suspect, .floorHeightDoesNotMatch, offset: 0.46)),
             // Changed with task 38: what to do comes first.
             "Scan the room again and point the iPad at the floor for a moment. "
-                + "The floor of the room model is not at the height where the camera finds the floor (0.46 m apart), "
-                + "so things placed now could end up at the wrong height."
+                + "The room model's floor isn't where the camera finds the floor (0.46 m apart), "
+                + "so anything placed now could end up at the wrong height."
         )
         XCTAssertEqual(
             ScanRules.alignmentMessage(for: result(.insufficientData, .tooFewFloorSamples)),
-            "Continue, then look at the positions in Review in 3D. "
-                + "The app could not check the height of the floor, because too little of the floor was seen. "
-                + "To have it checked, scan again and point the iPad at the floor too."
+            "Continue, then check the positions in Review in 3D. "
+                + "The floor height couldn't be checked: the iPad saw too little of the floor. "
+                + "For a check, scan again and point it at the floor too."
         )
         XCTAssertEqual(ScanRules.alignmentMessage(for: result(.insufficientData, .tooFewWallSamples)), ScanRules.alignmentUncheckedMessage(reason: nil))
     }

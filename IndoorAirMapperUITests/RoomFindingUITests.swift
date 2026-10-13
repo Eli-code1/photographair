@@ -51,7 +51,7 @@ final class RoomFindingUITests: XCTestCase {
         XCTAssertFalse(element("annotate.tool.sampler").exists, "nothing to place while the app looks")
 
         element("harness.findingPlus60").tap()
-        waitForLine("The app could not find this room yet. Keep looking around, or place in the 3D review instead.")
+        waitForLine("The iPad hasn't found this room yet. Keep looking around, or place in Review in 3D instead.")
         XCTAssertEqual(element("annotate.findingRoom.keepLooking").label, "Keep Looking")
         XCTAssertEqual(element("annotate.findingRoom.openReview").label, "Open 3D Review")
         XCTAssertFalse(element("annotate.findingRoom.scanAgain").exists)
@@ -61,7 +61,7 @@ final class RoomFindingUITests: XCTestCase {
 
         element("harness.findingPlus60").tap()
         element("harness.findingPlus60").tap()
-        waitForLine("The app could not find this room. Place in the 3D review, or scan the room again.")
+        waitForLine("The iPad couldn't find this room. Place in Review in 3D, or scan the room again.")
         XCTAssertEqual(element("annotate.findingRoom.openReview").label, "Open 3D Review")
         XCTAssertEqual(element("annotate.findingRoom.scanAgain").label, "Scan Again")
         XCTAssertFalse(element("annotate.findingRoom.keepLooking").exists)

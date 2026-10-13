@@ -40,16 +40,16 @@ public enum ExportCheckNames {
     }
 
     public static func alignmentOverriddenLine(room: String) -> String {
-        "Room \(room): the room model may not line up with the positions, and the user continued anyway."
+        "Room \(room): the room model may not line up with the positions, and you continued anyway."
     }
 
     public static func alignmentFailsTodaysCheckLine(room: String) -> String {
-        "Room \(room): the scan was called fine when it was made. By the check of today the room model may not line up with the positions."
+        "Room \(room): the scan passed when it was made, but by today's check the room model may not line up with the positions."
     }
 
     public static func alignmentCheckedByOlderRuleLine(room: String) -> String {
-        "Room \(room): the scan was checked with an older version of the app. "
-            + "The check of today cannot say whether its positions line up with the room model."
+        "Room \(room): the scan was checked by an older version of the app, "
+            + "so today's check can't say whether its positions line up with the room model."
     }
 
     /// What the check of the scan found in a room that can be used as it is, in the words of

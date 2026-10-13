@@ -33,7 +33,7 @@ final class RoomFindingTests: XCTestCase {
         var finding = RoomFinding()
         finding.observe(secondsSinceStart: RoomFinding.askAfterSeconds, isMatched: false)
         XCTAssertEqual(finding.phase, .notFoundYet)
-        XCTAssertEqual(finding.line, "The app could not find this room yet. Keep looking around, or place in the 3D review instead.")
+        XCTAssertEqual(finding.line, "The iPad hasn't found this room yet. Keep looking around, or place in Review in 3D instead.")
         XCTAssertEqual(finding.kind, .shouldKnow)
         XCTAssertEqual(finding.buttons, [.keepLooking, .openReview])
         XCTAssertEqual(finding.buttons.map(\.title), ["Keep Looking", "Open 3D Review"])

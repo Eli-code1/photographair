@@ -231,7 +231,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
     func testWithoutAStandAndWithoutFurnitureNothingIsSuggestedAndTheResultSaysWhy() throws {
         let result = adviseWithoutStand(try AirflowTestRooms.standardRoom())
         XCTAssertTrue(result.suggestions.isEmpty)
-        XCTAssertEqual(result.summary, "No table or shelf at a usable height was found. Without a tripod the sampler would stand on the floor, below breathing height.")
+        XCTAssertEqual(result.summary, "No table or shelf at a usable height was found, so without a tripod the sampler would stand on the floor, below breathing height.")
     }
 
     func testWithAStandOneFurnitureTopIsKeptAsTheNoTripodAlternative() throws {

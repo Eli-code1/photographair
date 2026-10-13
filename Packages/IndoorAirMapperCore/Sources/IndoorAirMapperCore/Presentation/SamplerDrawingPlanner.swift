@@ -144,7 +144,7 @@ public enum SamplerDrawingPlanner {
 
     /// One quiet line when the model is drawn more than 5 cm from where it was marked.
     /// The inspector's line for a sampler that cannot go on a tripod but is stored above the surface.
-    public static let aboveSurfaceNote = "Stored above the surface. An AerosolSense stands on a surface: set it down with Move."
+    public static let aboveSurfaceNote = "Saved floating above the surface. An AerosolSense stands on a surface, so set it down with Move."
 
     public static func note(for plan: SamplerDrawingPlan, locale: Locale = .current) -> String? {
         if plan.stance == .aboveSurface { return aboveSurfaceNote }

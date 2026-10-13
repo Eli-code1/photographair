@@ -409,7 +409,7 @@ final class AnnotateFormsUITests: XCTestCase {
         waitFor("markersShown", "true")
         element("annotate.place").tap()
         XCTAssertTrue(element("annotate.form.refusal").waitForExistence(timeout: 5), "no refusal after the frame changed")
-        XCTAssertTrue(element("annotate.form.refusal").label.contains("What you typed is kept."))
+        XCTAssertTrue(element("annotate.form.refusal").label.contains("(what you typed is kept)"))
         // The notes row may be scrolled out of the hierarchy; the form's own value is read instead.
         XCTAssertEqual(readout()["pendingNotes"], "keep_me")
     }
@@ -683,7 +683,7 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertFalse(element("annotate.hvac.sizeNotKnown").exists, "the sliders are folded")
         element("annotate.hvac.size.change").tap()
         scrollTo("annotate.hvac.outlineNotFound")
-        XCTAssertEqual(element("annotate.hvac.outlineNotFound").label, "The app could not find the edges. Pick a size or set it with the sliders.")
+        XCTAssertEqual(element("annotate.hvac.outlineNotFound").label, "The edges couldn't be found. Pick a size, or set it with the sliders.")
         scrollTo("annotate.hvac.sizeNotKnown")
         saveT37Screenshot("outline-not-found")
     }
@@ -696,7 +696,7 @@ final class AnnotateFormsUITests: XCTestCase {
         let size = element("annotate.outline.size")
         XCTAssertTrue(size.waitForExistence(timeout: 8), "no outline offered")
         XCTAssertEqual(size.label, "30 × 30 cm", "a ceiling outline of the common size")
-        XCTAssertEqual(element("annotate.outline.hint").label, "The app could not find the edges. Pull the corners to the edges of the vent.")
+        XCTAssertEqual(element("annotate.outline.hint").label, "The edges couldn't be found. Pull the corners out to the vent's edges.")
         XCTAssertTrue(element("annotate.outline.looksRight").exists)
         XCTAssertTrue(element("annotate.outline.setSizeMyself").exists)
         saveT47Screenshot("outline-offered")
@@ -707,7 +707,7 @@ final class AnnotateFormsUITests: XCTestCase {
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != '30 × 30 cm'"), object: size)
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "the size did not follow the corner")
         let dragged = size.label
-        XCTAssertEqual(element("annotate.outline.hint").label, "The app could not find the edges. Pull the corners to the edges of the vent.")
+        XCTAssertEqual(element("annotate.outline.hint").label, "The edges couldn't be found. Pull the corners out to the vent's edges.")
         saveT47Screenshot("outline-offered-dragged")
 
         element("annotate.outline.looksRight").tap()

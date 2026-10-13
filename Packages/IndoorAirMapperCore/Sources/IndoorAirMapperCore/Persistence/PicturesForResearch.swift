@@ -18,8 +18,8 @@ public enum PicturesForResearch {
     public static let rowTitle = "Share pictures for research"
     public static let sheetTitle = "Pictures for research"
     public static let shareButtonTitle = "Share"
-    public static let noteLine = "Pictures and room files only. No notes, names of people, or project notes are included."
-    public static let noProjectsLine = "There are no projects yet."
+    public static let noteLine = "Pictures and room files only, with no notes or names of people."
+    public static let noProjectsLine = "No projects yet."
 
     static let archivePrefix = "PhotographAir-pictures-"
     static let manifestFileName = "manifest.json"

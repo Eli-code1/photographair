@@ -57,7 +57,7 @@ final class ScanCompletionNoticesTests: XCTestCase {
         // know that things stand in front of the wall, so the line names what it may be.
         XCTAssertEqual(
             ScanRules.clutteredWallNote,
-            "One wall could not be read well. It may have glass, slats, or things in front of it. It does not change the result."
+            "One wall couldn't be read well (glass, slats, or things in front of it, probably). It doesn't change the result."
         )
     }
 
@@ -71,7 +71,7 @@ final class ScanCompletionNoticesTests: XCTestCase {
         XCTAssertEqual(shown.more, [ScanCompletionNotice(text: ScanRules.floorNotJudgedNote, kind: .note)])
         XCTAssertEqual(
             ScanRules.floorNotJudgedNote,
-            "The floor was hardly seen. Heights above the floor come from the room model."
+            "The floor was barely seen, so heights above the floor come from the room model."
         )
     }
 
@@ -130,88 +130,88 @@ final class ScanCompletionNoticesTests: XCTestCase {
     func testTheTextsOfTheCheck() {
         XCTAssertEqual(
             ScanRules.alignmentSuspectMessage,
-            "Scan the room again, moving slowly for at least 15 seconds. "
-                + "The room model may not line up with what the camera sees, so things placed now could end up in the wrong place."
+            "Scan the room again, slowly, for at least 15 seconds. "
+                + "The room model may not line up with what the camera sees, so anything placed now could land in the wrong spot."
         )
         XCTAssertEqual(
             ScanRules.alignmentMessage(for: result(.suspect, reason: .floorHeightDoesNotMatch, floorOffset: 0.46)),
             "Scan the room again and point the iPad at the floor for a moment. "
-                + "The floor of the room model is not at the height where the camera finds the floor (0.46 m apart), "
-                + "so things placed now could end up at the wrong height."
+                + "The room model's floor isn't where the camera finds the floor (0.46 m apart), "
+                + "so anything placed now could end up at the wrong height."
         )
         XCTAssertEqual(
             ScanRules.alignmentMessage(for: result(.insufficientData, reason: .tooFewFloorSamples)),
-            "Continue, then look at the positions in Review in 3D. "
-                + "The app could not check the height of the floor, because too little of the floor was seen. "
-                + "To have it checked, scan again and point the iPad at the floor too."
+            "Continue, then check the positions in Review in 3D. "
+                + "The floor height couldn't be checked: the iPad saw too little of the floor. "
+                + "For a check, scan again and point it at the floor too."
         )
         XCTAssertEqual(
             ScanRules.alignmentMessage(for: result(.insufficientData, reason: .tooFewWallDirections)),
-            "Continue, then look at the positions in Review in 3D. "
-                + "The app could not check the scan, because walls on one side only were seen. "
-                + "To have it checked, scan again and point the iPad at walls on different sides of the room."
+            "Continue, then check the positions in Review in 3D. "
+                + "The scan couldn't be checked: the iPad only saw walls on one side. "
+                + "For a check, scan again and point it at walls on different sides of the room."
         )
         XCTAssertEqual(
             ScanRules.alignmentMessage(for: result(.insufficientData, reason: .noDepthData)),
-            "Scan again, or continue and look at the positions in Review in 3D. "
-                + "The app could not check the scan, because the depth sensor of the iPad gave no data."
+            "Scan again, or continue and check the positions in Review in 3D. "
+                + "The scan couldn't be checked: the iPad's depth sensor gave no data."
         )
         XCTAssertEqual(
             ScanRules.alignmentUncheckedMessage(reason: nil),
-            "Continue, then look at the positions in Review in 3D. "
-                + "The app could not check the scan, because too few walls were seen. "
-                + "To have it checked, scan again and point the iPad at the walls."
+            "Continue, then check the positions in Review in 3D. "
+                + "The scan couldn't be checked: the iPad saw too few walls. "
+                + "For a check, scan again and point it at the walls."
         )
         XCTAssertEqual(
             ScanRules.alignmentUncheckedMessage(reason: .frameNotHeld),
-            "Scan again, or continue and look at the positions in Review in 3D. "
-                + "The app could not check the scan, because the iPad lost its place in the room at the end of the scan."
+            "Scan again, or continue and check the positions in Review in 3D. "
+                + "The scan couldn't be checked: the iPad lost its place in the room at the end."
         )
         XCTAssertEqual(
             ScanRules.alignmentUncheckedMessage(reason: .simulatedCapture),
-            "Nothing to do. This capture was simulated, so there was nothing to check."
+            "Nothing to do here: this capture was simulated, so there was nothing to check."
         )
         XCTAssertEqual(
             ScanRules.alignmentMissingMessage,
-            "Scan the room again. The result of the check of this scan is missing, so nothing can be placed in this room."
+            "Scan the room again: the result of this scan's check is missing, so nothing can be placed in the room yet."
         )
         XCTAssertEqual(
             ScanRules.choiceNotSavedMessage,
-            "Free up storage space on the iPad and try again. Your choice could not be saved, so nothing can be placed yet."
+            "Free up some storage on the iPad and try again. Your choice couldn't be saved, so nothing can be placed yet."
         )
     }
 
     func testTheTextsAboutThePosition() {
         XCTAssertEqual(
             ScanRules.completionMessageWhilePositionIsNotConfirmed,
-            "Tap Check Position and look around slowly at the walls and the floor. "
-                + "Your room scan is saved. Nothing can be placed until the app knows where the iPad is in the room."
+            "Tap Check Position and look around slowly at the walls and the floor, so the iPad can find its place in the room. "
+                + "Your scan is saved, and placing opens once the iPad has its place."
         )
         XCTAssertEqual(
             ScanRules.completionMessageWhileCheckingPosition,
-            "Look around slowly at the walls and the floor. The app is finding the iPad's place in the room."
+            "Look around slowly at the walls and the floor while the iPad finds its place in the room."
         )
         XCTAssertEqual(
             ScanRules.completionMessageWhenPlacingIsOver,
-            "Use Review in 3D to add or move things. "
-                + "Your room scan is saved. Placing with the camera is not available for this room anymore."
+            "Use Review in 3D to add or move things: "
+                + "placing with the camera is over for this room, but the scan is saved."
         )
         XCTAssertEqual(
             ScanRules.scanAgainNote(canCheckPosition: true),
-            "Use Scan Again only when Check Position does not help. It replaces this scan."
+            "Scan Again replaces this scan, so try Check Position first."
         )
-        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Use Scan Again to make a new scan. It replaces this scan.")
+        XCTAssertEqual(ScanRules.scanAgainNote(canCheckPosition: false), "Scan Again makes a new scan in place of this one.")
     }
 
     func testTheWarningsAboutWhatWasSaved() {
         XCTAssertEqual(
             ScanRules.emptyScanWarning,
-            "Scan the room again and walk around the whole room.\n\nNo walls or floor were found in this scan."
+            "Scan the room again and walk the whole way around it this time.\n\nThis scan found no walls or floor."
         )
         XCTAssertEqual(
             ScanRules.modelFileWarning,
-            "You can go on. The room scan is saved, and you can review it and place things in it.\n\n"
-                + "The 3D model file (room.usdz) could not be created. To get it, scan the room again later."
+            "You can go on: the scan is saved, and you can review it and place things in it.\n\n"
+                + "The 3D model file (room.usdz) couldn't be made this time. Scanning the room again later will create it."
         )
     }
 
@@ -252,7 +252,7 @@ final class ScanCompletionNoticesTests: XCTestCase {
     func testEveryTextSaysFirstWhatToDo() {
         // The first sentence begins with what the user does, or says that there is nothing to do.
         let beginnings = [
-            "Scan ", "Continue, ", "Tap ", "Free up ", "Use ", "Look ", "No need to ", "Nothing to do.", "You can go on.",
+            "Scan ", "Continue, ", "Tap ", "Free up ", "Use ", "Look ", "No need to ", "Nothing to do", "You can go on",
         ]
         for text in everyText {
             XCTAssertTrue(beginnings.contains { text.hasPrefix($0) }, text)

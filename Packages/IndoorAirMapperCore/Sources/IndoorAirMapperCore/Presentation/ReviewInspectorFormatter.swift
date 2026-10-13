@@ -145,7 +145,7 @@ public enum ReviewInspectorFormatter {
 
     private static func size(_ hvac: HVACAnnotation, locale: Locale) -> String {
         guard let width = hvac.widthMeters, let height = hvac.heightMeters else {
-            return "Not recorded. Shown at a placeholder size."
+            return "Not recorded, shown at a placeholder size."
         }
         return "\(LocalizedNumberParser.formatMeters(width, locale: locale)) × \(LocalizedNumberParser.formatMeters(height, locale: locale))"
     }

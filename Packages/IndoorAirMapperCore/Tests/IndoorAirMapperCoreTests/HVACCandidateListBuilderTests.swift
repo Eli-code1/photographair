@@ -180,7 +180,7 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         XCTAssertEqual(HVACCandidateText.confirmSheetTitle, "Is This a Vent?")
         XCTAssertEqual(HVACCandidateText.manualNoteTitle, "Add a Vent by Hand")
         XCTAssertEqual(HVACCandidateText.errorTitle, "Change Not Saved")
-        XCTAssertEqual(HVACCandidateText.detectionPausedMessage, "Finding vents is paused because the saved samplers and vents could not be read.")
+        XCTAssertEqual(HVACCandidateText.detectionPausedMessage, "Finding vents is paused because the saved samplers and vents couldn't be read.")
     }
 
     // MARK: Task 18 rules

@@ -103,7 +103,7 @@ final class ScanFindingsTests: XCTestCase {
         XCTAssertEqual(shown.notices.more, [ScanCompletionNotice(text: ScanRules.floorHeightNote, kind: .note)])
         XCTAssertEqual(
             ScanRules.floorHeightNote,
-            "The app could not read the height of the floor well. Heights above the floor come from the room model."
+            "The floor height couldn't be read well, so heights above the floor come from the room model."
         )
         XCTAssertEqual(shown.actions, [.continueToAnnotation, .done])
         XCTAssertEqual(shown.actionsUnderMore, [.scanAgain])

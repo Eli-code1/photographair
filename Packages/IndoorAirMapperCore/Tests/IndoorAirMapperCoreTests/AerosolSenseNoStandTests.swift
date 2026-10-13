@@ -102,7 +102,7 @@ final class AerosolSenseNoStandTests: XCTestCase {
         XCTAssertEqual(plan.stance, .aboveSurface)
         XCTAssertFalse(plan.drawsStand)
         XCTAssertEqual(plan.drawnIntake.y, 1.2, accuracy: 1e-5, "Drawn at its stored position")
-        XCTAssertEqual(SamplerDrawingPlanner.note(for: plan), "Stored above the surface. An AerosolSense stands on a surface: set it down with Move.")
+        XCTAssertEqual(SamplerDrawingPlanner.note(for: plan), "Saved floating above the surface. An AerosolSense stands on a surface, so set it down with Move.")
         XCTAssertNil(SamplerStand.pole(intake: raised.transform.position, samplerType: "AerosolSense", surfaceNormal: nil, geometry: geometry))
         // An Apollo at the same spot is on a tripod as before.
         let apollo = try XCTUnwrap(SamplerDrawingPlanner.plan(for: try sampler("Apollo", at: SIMD3(2.5, 1.2, 1.5)), geometry: geometry))
@@ -131,7 +131,7 @@ final class AerosolSenseNoStandTests: XCTestCase {
         placement.nudge(.up, stepMeters: 0.5, cameraRight: SIMD3(1, 0, 0), geometry: nil)
         XCTAssertEqual(placement.position, before)
         XCTAssertFalse(RoomModelPlacementText.canBeRaised(placement))
-        XCTAssertEqual(RoomModelPlacementText.cannotBeRaised, "An AerosolSense stands on a surface. It cannot go on a tripod.")
+        XCTAssertEqual(RoomModelPlacementText.cannotBeRaised, "An AerosolSense stands on a surface; it can't go on a tripod.")
         var apollo = RoomModelPlacement(hit: hit, kind: .sampler(type: "Apollo"), geometry: nil)
         XCTAssertTrue(apollo.canNudge(.up, geometry: nil))
         apollo.nudge(.up, stepMeters: 0.5, cameraRight: SIMD3(1, 0, 0), geometry: nil)

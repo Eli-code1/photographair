@@ -120,7 +120,7 @@ final class ScanLookUpReminderTests: XCTestCase {
     }
 
     func testTheTextAndItsKind() {
-        XCTAssertEqual(ScanLookUpReminder.text, "Look up at the ceiling once, so the app can find vents there.")
+        XCTAssertEqual(ScanLookUpReminder.text, "Look up at the ceiling once so the app can find the vents up there.")
         XCTAssertEqual(AppMessage.captureLookUp.kind, .information)
         XCTAssertEqual(AppMessage.captureLookUp.place, .captureScreen)
         XCTAssertEqual(AppMessage.captureLookUp.texts, [ScanLookUpReminder.text])

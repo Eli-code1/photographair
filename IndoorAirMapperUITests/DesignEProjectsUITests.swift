@@ -37,7 +37,7 @@ final class DesignEProjectsUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'Projects'")).count <= 1, true, "a second Projects header")
         let line = element("projects.noScanner.line", in: app)
         XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertEqual(line.label, "This iPad cannot scan rooms. You can still review rooms in 3D and export.")
+        XCTAssertEqual(line.label, "This iPad can't scan rooms, but you can still review rooms in 3D and export.")
         XCTAssertFalse(app.staticTexts["PhotographAir needs an iPad with a LiDAR scanner."].exists, "the old yellow box")
         shot("projects", of: app)
         element("projects.noScanner.detailsButton", in: app).tap()

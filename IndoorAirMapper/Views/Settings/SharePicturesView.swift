@@ -55,7 +55,7 @@ struct SharePicturesView: View {
                     .disabled(chosenBytes == 0 || packing)
                     .accessibilityIdentifier("sharePictures.shareButton")
                     if failed {
-                        Text("The file could not be made. Try again.").font(.footnote).foregroundStyle(.secondary)
+                        Text("The file couldn't be made. Try again.").font(.footnote).foregroundStyle(.secondary)
                     }
                 } footer: {
                     Text(PicturesForResearch.noteLine)

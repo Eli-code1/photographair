@@ -4,7 +4,7 @@ import Foundation
 enum PlacementGuidanceText {
     static let scanFirst = "Scan the room first to get suggested placements."
     static let noSpotFits = "No level surface or open floor in the scan fits the sampler."
-    static let noFurnitureWithoutStand = "No table or shelf at a usable height was found. Without a tripod the sampler would stand on the floor, below breathing height."
+    static let noFurnitureWithoutStand = "No table or shelf at a usable height was found, so without a tripod the sampler would stand on the floor, below breathing height."
     static let noTripodNeeded = "No tripod needed"
     static let noSpotAfterRelaxing = "No spot in this room meets the rules that are never relaxed: breathing height, free air, a stable reachable spot, and distance from other samplers."
 

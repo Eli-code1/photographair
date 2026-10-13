@@ -140,7 +140,7 @@ final class SteadyVerdictTests: XCTestCase {
         // a recessed door. The line says so, and that nothing is to be done.
         XCTAssertEqual(
             ScanRules.clutteredWallNote,
-            "One wall could not be read well. It may have glass, slats, or things in front of it. It does not change the result."
+            "One wall couldn't be read well (glass, slats, or things in front of it, probably). It doesn't change the result."
         )
         XCTAssertEqual(ScanRules.note(for: .clutteredWall), ScanRules.clutteredWallNote)
         let lowered = ScanRules.clutteredWallNote.lowercased()

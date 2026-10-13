@@ -161,16 +161,16 @@ public enum VentOutlineMeasurement {
 
 /// The texts of the one-tap size. Plain words, no technical terms.
 public enum VentOutlineTexts {
-    public static let findingHint = "Looking for the edges of the vent. Hold the iPad still."
-    public static let notFoundMessage = "The app could not find the edges. Pick a size or set it with the sliders."
+    public static let findingHint = "Looking for the vent's edges. Hold the iPad still."
+    public static let notFoundMessage = "The edges couldn't be found. Pick a size, or set it with the sliders."
     /// Task 47: over an outline the app offers when it found none.
-    public static let offeredMessage = "The app could not find the edges. Pull the corners to the edges of the vent."
+    public static let offeredMessage = "The edges couldn't be found. Pull the corners out to the vent's edges."
     /// In the form, for the size of an offered outline taken with "Looks right".
     public static let setByYouNote = "Set by you from the outline."
     public static let looksRightTitle = "Looks right"
     public static let setSizeMyselfTitle = "Set size myself"
     public static let measureByCornersTitle = "Measure by corners"
-    public static let measuredNote = "Measured by the app from the vent's edges."
+    public static let measuredNote = "Measured from the vent's edges."
     public static let dragHint = "Drag a corner if the outline is off."
     /// The Diagnostics switch for the outlines drawn over the scan.
     public static let scanOverlayToggle = "Show vent outlines during the scan"

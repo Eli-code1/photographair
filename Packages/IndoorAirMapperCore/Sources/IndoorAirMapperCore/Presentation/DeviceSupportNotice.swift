@@ -10,17 +10,17 @@ public enum DeviceSupportNotice {
     }
 
     public struct Notice: Equatable, Sendable {
-        public let headline = "This iPad cannot scan rooms."
+        public let headline = "This iPad can't scan rooms."
         public var firstLine: String { "\(AppIdentity.screenName) needs an iPad with a LiDAR scanner." }
         /// Design E (review D, A3): the one quiet line under the project list.
-        public let quietLine = "This iPad cannot scan rooms. You can still review rooms in 3D and export."
+        public let quietLine = "This iPad can't scan rooms, but you can still review rooms in 3D and export."
         public let detailsTitle = "Which iPads work?"
         public let models = [
             "iPad Pro 11-inch, 2nd generation (2020) or newer",
             "iPad Pro 12.9-inch, 4th generation (2020) or newer",
             "iPad Pro 13-inch (M4) or newer",
         ]
-        public let whatStillWorks = "On this iPad you can still look at rooms in 3D and make exports. "
-            + "Scanning a room and placing with the camera are not possible."
+        public let whatStillWorks = "On this iPad you can still look at rooms in 3D and make exports; "
+            + "scanning a room and placing with the camera aren't possible."
     }
 }
