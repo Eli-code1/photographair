@@ -2,10 +2,10 @@
  {
   "build": 65,
   "date": "2026-10-13",
-  "title": "The rest of the design pass",
+  "title": "Simpler forms, lists and Settings",
   "lines": [
-   "The vent form asks the type with three answers and shows the measured size as a value.",
-   "The airflow picture opens without an alert, with one switch and a one-line legend.",
+   "The vent form asks the type with three answers and just shows the measured size.",
+   "The airflow picture opens straight away, with one switch and a one-line legend.",
    "The camera toolbar has Sampler, Vent, Photo and Vents Found; Measure sits under More.",
    "The 3D review lists say what each thing is and where it stands.",
    "Settings has four short sections; the test switches live in Diagnostics.",
@@ -16,20 +16,20 @@
    {
     "image": "whatsnew-vents-found",
     "title": "Simpler everywhere",
-    "text": "Forms, lists, Settings and export say less and ask only what you decide."
+    "text": "Forms, lists, Settings and Export say less, and only ask what is yours to decide."
    }
   ]
  },
  {
   "build": 64,
   "date": "2026-10-12",
-  "title": "Simpler screens, from the design review",
+  "title": "Simpler screens",
   "lines": [
    "The vent list says only what you decide: Vent or Not a Vent, and Show in Room.",
    "The type question has three answers: air comes out, air goes in, not sure.",
    "Tap an outlined vent during the scan and pick its type right there.",
    "One set of words everywhere: PhotographAir, vents, placing with the camera.",
-   "Scan complete is three lines and one button. The room screen keeps the big button alone at the top.",
+   "Scan complete is three lines and one button, and the room screen keeps the big button alone at the top.",
    "Placing in 3D has one raise and lower column and the dial; the small nudge arrows are gone.",
    "Suggest a Spot says why in one line per spot and places with one tap."
   ],
@@ -46,8 +46,7 @@
   "date": "2026-10-12",
   "title": "Send pictures for research",
   "lines": [
-   "Settings, Diagnostics, Share pictures for research packs a project's saved scan pictures and vent pictures into one file for AirDrop or Mail. No notes or names of people are included.",
-   "The documentation was brought up to date."
+   "Settings, Diagnostics, Share pictures for research packs a project's saved scan and vent pictures into one file for AirDrop or Mail (no notes or names of people go in)."
   ],
   "highlights": [
    {
@@ -60,22 +59,22 @@
  {
   "build": 62,
   "date": "2026-10-11",
-  "title": "What is new, shown with pictures",
+  "title": "What's new, with pictures",
   "lines": [
-   "The first launch of a new build shows a card with pictures of what changed.",
+   "The first launch of a new build shows this card, with pictures of what changed.",
    "A room not yet scanned no longer offers Review in 3D.",
-   "The More control on the scan complete screen sits centred."
+   "The More control on the scan complete screen is centred now."
   ],
   "highlights": [
    {
     "image": "whatsnew-scan-first",
     "title": "Scan first",
-    "text": "A room that is not scanned yet shows one big Scan Room button."
+    "text": "A room that isn't scanned yet shows one big Scan Room button."
    },
    {
     "image": "whatsnew-marked-vents",
     "title": "Keep a vent with a tap",
-    "text": "Tap an outlined vent during the scan. After the scan it waits under Marked during the scan, with one question to set its type."
+    "text": "Tap an outlined vent during the scan and it waits for you afterwards under Marked during the scan, with one question to set its type."
    },
    {
     "image": "whatsnew-type-question",
