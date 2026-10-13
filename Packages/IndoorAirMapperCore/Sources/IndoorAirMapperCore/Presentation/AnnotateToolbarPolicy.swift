@@ -1,8 +1,10 @@
 import Foundation
 
 /// The tools of the live annotation screen (spec §19): the bottom toolbar plus the More menu.
+/// Design D (review D, G6): the Reference Point tool is gone; points saved before stay in the room,
+/// the 3D model and the export.
 public enum AnnotateTool: String, CaseIterable, Sendable {
-    case sampler, hvac, measure, photo, referencePoint, hvacCandidates
+    case sampler, hvac, measure, photo, hvacCandidates
 }
 
 public struct AnnotateToolbarState: Equatable, Sendable {
@@ -30,13 +32,24 @@ public struct AnnotateToolbarState: Equatable, Sendable {
 }
 
 public enum AnnotateToolbarPolicy {
+    /// Design D (review D, rank 10, G5, G7): the tasks of the room in reach, then Vents Found.
+    public static let mainTools: [AnnotateTool] = [.sampler, .hvac, .photo, .hvacCandidates]
+    /// Under More: Measure, rarely needed (the distances to the vents are worked out anyway).
+    public static let moreTools: [AnnotateTool] = [.measure]
+
+    /// "Vents Found (3)" when the app found some, as the list's own title says.
+    public static func ventsFoundTitle(count: Int?) -> String {
+        guard let count, count > 0 else { return AppWords.ventsFoundTool }
+        return HVACCandidateText.listTitle(count: count)
+    }
+
     /// Whether a tool can be chosen. Choosing a placing tool stays possible while placing is not
     /// allowed, so the user sees the hint and the reason; the Place button itself is gated by
     /// `canPlace`.
     public static func isEnabled(_ tool: AnnotateTool, state: AnnotateToolbarState) -> Bool {
         guard !state.isBusy else { return false }
         switch tool {
-        case .sampler, .hvac, .measure, .referencePoint:
+        case .sampler, .hvac, .measure:
             return state.isRoomActive && state.isFrameVerified
         case .photo:
             // A reference photo is useful even while the frame is being verified; it is then

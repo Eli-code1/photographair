@@ -218,8 +218,6 @@ struct AnnotateScreen: View {
             SamplerPlacementForm(model: model)
         case .hvacForm:
             HVACPlacementForm(model: model)
-        case .referencePointForm:
-            ReferencePointForm(model: model)
         case .photoForm:
             PhotoForm(model: model)
         case .editSampler:

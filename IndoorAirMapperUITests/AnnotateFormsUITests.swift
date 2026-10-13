@@ -93,7 +93,6 @@ final class AnnotateFormsUITests: XCTestCase {
     private let forms: [(button: String, field: String)] = [
         ("harness.samplerForm", "annotate.sampler.samplerID"),
         ("harness.hvacForm", "annotate.hvac.notes"),
-        ("harness.referencePointForm", "annotate.referencePoint.label"),
         ("harness.photoForm", "annotate.photo.note"),
     ]
 
@@ -143,15 +142,6 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(count("hvac"), before + 1)
     }
 
-    func testReferencePointFormSaves() {
-        let before = count("referencePoints")
-        open("harness.referencePointForm", field: "annotate.referencePoint.label")
-        type("Door frame", into: "annotate.referencePoint.label")
-        element("annotate.referencePoint.save").tap()
-        waitForSheetGone("annotate.referencePoint.label")
-        XCTAssertEqual(count("referencePoints"), before + 1)
-    }
-
     func testPhotoFormSaves() {
         let before = count("photos")
         open("harness.photoForm", field: "annotate.photo.note")
@@ -193,7 +183,7 @@ final class AnnotateFormsUITests: XCTestCase {
         assertAppAlive()
         element("harness.hvacTypes").tap()
         XCTAssertTrue(app.buttons["Air comes out"].waitForExistence(timeout: 5))
-        app.buttons["Air comes out"].tap()
+        app.buttons["Air comes out"].firstMatch.tap()
         assertAppAlive()
         XCTAssertEqual(readout()["mode"], "busy")
         XCTAssertTrue(element("annotate.hint").waitForExistence(timeout: 5))
@@ -257,7 +247,8 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(element("annotate.done").exists)
         XCTAssertEqual(element("annotate.done").label, "Done")
         XCTAssertFalse(app.buttons["Close"].exists)
-        XCTAssertEqual(element("annotate.autosaveNote").label, "Everything is saved automatically.")
+        // Design D (review D, G3): no standing "saved automatically" line, the counts stay.
+        XCTAssertFalse(element("annotate.autosaveNote").exists)
         let counts = element("annotate.counts").label
         XCTAssertTrue(counts.contains("sampler") && counts.contains("vent") && counts.contains("photo"), counts)
         saveScreenshot("annotate-done-button")
@@ -277,10 +268,6 @@ final class AnnotateFormsUITests: XCTestCase {
         open("harness.hvacForm", field: "annotate.hvac.notes")
         element("annotate.hvac.save").tap()
         assertSavedConfirmation("Saved: supply vent")
-        open("harness.referencePointForm", field: "annotate.referencePoint.label")
-        type("Door frame", into: "annotate.referencePoint.label")
-        element("annotate.referencePoint.save").tap()
-        assertSavedConfirmation("Saved: reference point Door frame")
         open("harness.photoForm", field: "annotate.photo.note")
         element("annotate.photo.save").tap()
         assertSavedConfirmation("Saved: photo")
@@ -375,20 +362,11 @@ final class AnnotateFormsUITests: XCTestCase {
         assertRefusedInForm(field: "annotate.hvac.notes", save: "annotate.hvac.save", countKey: "hvac", before: before, typed: "n")
     }
 
-    func testReferencePointRefusedWhenTheFrameIsLostAfterAiming() {
-        let before = count("referencePoints")
-        open("harness.referencePointForm", field: "annotate.referencePoint.label")
-        type("Door", into: "annotate.referencePoint.label")
-        assertRefusedInForm(field: "annotate.referencePoint.label", save: "annotate.referencePoint.save", countKey: "referencePoints", before: before, typed: "Door")
-    }
-
-    /// "Measure by corners" lives under Details of the vent form (task 37).
+    /// Design D: "Measure by corners" is with the sliders, under the size row's Change.
     private func openMeasureByCorners() {
         if !element("annotate.hvac.measureByCorners").exists {
-            let header = app.buttons["Details"]
-            var swipes = 0
-            while !(header.exists && header.isHittable), swipes < 6 { app.swipeUp(); swipes += 1 }
-            header.tap()
+            scrollTo("annotate.hvac.size.change")
+            element("annotate.hvac.size.change").tap()
         }
         scrollTo("annotate.hvac.measureByCorners")
         element("annotate.hvac.measureByCorners").tap()
@@ -454,8 +432,12 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(count("samplers"), before + 1)
     }
 
+    /// Design D (review D, G7): Measure is under More.
     private func measureTwoPoints() {
-        element("annotate.tool.measure").tap()
+        element("annotate.tool.more").tap()
+        let measure = element("annotate.tool.measure")
+        XCTAssertTrue(measure.waitForExistence(timeout: 5))
+        measure.tap()
         for _ in 0..<2 {
             XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
             element("annotate.place").tap()
@@ -570,8 +552,8 @@ final class AnnotateFormsUITests: XCTestCase {
     func testCandidatesToolIsOffWhileUnverified() {
         element("harness.frameUnverified").tap()
         waitFor("markersShown", "false")
-        element("annotate.tool.more").tap()
-        XCTAssertFalse(app.buttons["Vents Found"].isEnabled)
+        // Design D: Vents Found is on the toolbar itself.
+        XCTAssertFalse(element("annotate.tool.hvacCandidates").isEnabled)
     }
 
     /// An ID already used in this room blocks Save, with the reason in the form.
@@ -694,9 +676,12 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":userEntered") ?? false, readout()["lastHVACSize"] ?? "")
     }
 
-    /// No outline: the form says so and offers the sizes.
+    /// No outline: the size is "Not known"; Change offers the sizes and says the edges were not found.
     func testNoOutlineOpensTheFormWithTheSizesAndSaysSo() {
         open("harness.hvacForm", field: "annotate.hvac.save")
+        XCTAssertEqual(element("annotate.hvac.measuredSize").label, "Not known")
+        XCTAssertFalse(element("annotate.hvac.sizeNotKnown").exists, "the sliders are folded")
+        element("annotate.hvac.size.change").tap()
         scrollTo("annotate.hvac.outlineNotFound")
         XCTAssertEqual(element("annotate.hvac.outlineNotFound").label, "The app could not find the edges. Pick a size or set it with the sliders.")
         scrollTo("annotate.hvac.sizeNotKnown")

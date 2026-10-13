@@ -53,7 +53,7 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let scanFromRow = element("project.scanRoom.Room 102", in: app)
         XCTAssertTrue(scanFromRow.waitForExistence(timeout: 5), "the new room's row offers Scan Room")
-        XCTAssertFalse(element("project.scanRoom.Classroom 101", in: app).exists, "a scanned room offers View Room")
+        XCTAssertFalse(element("project.scanRoom.Classroom 101", in: app).exists, "a scanned room has no Scan Room on its row")
         save("t66-project-rows", app)
 
         element("project.viewRoom.Classroom 101", in: app).tap()

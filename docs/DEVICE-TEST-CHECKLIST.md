@@ -109,7 +109,7 @@ With a project that has a room, a sampler, and an HVAC feature: export it, save 
 - [ ] **Test C, persistence:** scan a room, save, force-quit the app (swipe it away in the App Switcher, do not just background it), relaunch, open the project, open the room. The room and its model should still be there.
 - [ ] **Test D, sampler:** with a physical sampler sitting on a table, enter sampler placement mode, place it as TEST-001, walk around the room, confirm the marker stays correctly positioned the whole time, save, then force-quit and reopen the project. TEST-001 should still be correctly aligned in the model.
 - [ ] **Test E, manual HVAC:** add a manual supply vent and a manual return vent, save, review the model, restart the app, and confirm both features are still there.
-- [ ] **Test I, airflow:** set up a room with a supply vent, a sampler, and a return vent roughly in a line. Turn on Estimated Air Movement. Confirm arrows or streamlines appear, that they visibly respect walls (do not pass straight through one), that the sampler marker is still visible, and that nothing on screen shows a speed in m/s, a flow rate in CFM, or any other invented number: everything should be clearly labeled as an estimate.
+- [ ] **Test I, airflow:** set up a room with a supply vent, a sampler, and a return vent roughly in a line. In the Airflow tab turn on Show airflow (no alert comes first). Confirm arrows or streamlines appear, that they visibly respect walls (do not pass straight through one), that the sampler marker is still visible, and that nothing on screen shows a speed in m/s, a flow rate in CFM, or any other invented number: everything should be clearly labeled as an estimate.
 
 ## Full end-to-end field test (spec §169)
 
@@ -149,3 +149,12 @@ If anything above fails, or behaves unexpectedly, please include:
 - **A screenshot of Settings > System Status.**
 - **The exact text of any error message or alert** the app showed (a screenshot is fine, or copy it out if you can).
 - Roughly what you were doing right before it happened (which step in this checklist, what room, how big it was, and anything unusual about the room, like lots of glass or very low light).
+
+## Design D: the vent form, airflow, the camera toolbar, the 3D lists
+- [ ] Camera screen: the toolbar reads Sampler, Vent, Photo, Vents Found (with the count when vents were found), More; More holds Measure only; no Reference Point; no "Everything is saved automatically." line (the green Saved line after a save stays).
+- [ ] Place a vent with the camera: the form shows the three tiles, Size as a value with Change, Direction as one row (for air that comes out), and Notes, all without scrolling in portrait. After Looks right the size is the outline's; Change opens the sliders on it, and a moved slider saves the new size.
+- [ ] Measure by corners is under Change and still sets the size.
+- [ ] 3D review: Add > Vent offers Air comes out, Air goes in, Not sure; the form has the tiles and More (Exhaust under More).
+- [ ] 3D review: the title is the room's name and Back leads to the room. The Room tab is one list (size, floor area, volume, doors and windows, objects). Sampler rows read like "AerosolSense, on the table, 1.12 m"; vent rows like "On the ceiling, 30 × 30 cm"; Supply to return is in the Vents tab.
+- [ ] Airflow tab: one switch "Show airflow", Less / Normal / More; the Show menu has no airflow switch; Settings has no streamlines switch.
+- [ ] A room with reference points from an older build still draws them, and they are in the export.

@@ -44,7 +44,7 @@ final class AnnotateFramePresentationTests: XCTestCase {
         toolbar.isFrameVerified = false
         XCTAssertFalse(AnnotateToolbarPolicy.recordsCameraPose(state: toolbar))
         XCTAssertFalse(AnnotateToolbarPolicy.canPlace(state: toolbar))
-        for tool in [AnnotateTool.sampler, .hvac, .measure, .referencePoint] {
+        for tool in [AnnotateTool.sampler, .hvac, .measure] {
             XCTAssertFalse(AnnotateToolbarPolicy.isEnabled(tool, state: toolbar), "\(tool)")
         }
         toolbar.isFrameVerified = true

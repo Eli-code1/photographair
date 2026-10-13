@@ -3,7 +3,6 @@ import Foundation
 /// What the live annotation screen says after each save, so it is obvious that every change is
 /// already stored and closing loses nothing (owner: "it should be clearer that it saves").
 public enum AnnotateSaveFeedback {
-    public static let autosaveNote = "Everything is saved automatically."
     /// How long the confirmation stays on screen before it goes away by itself.
     public static let displaySeconds: TimeInterval = 2
 

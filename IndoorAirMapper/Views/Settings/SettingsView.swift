@@ -38,12 +38,6 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.sharePictures")
             }
 
-            // Batch D's switch (review D, L5): it leaves Settings with batch D's airflow change.
-            Section {
-                Toggle("Air movement streamlines", isOn: $environment.featureFlags.airflowStreamlines)
-                    .disabled(!environment.featureFlags.qualitativeAirflow)
-            }
-
             Section(SettingsText.title(of: .demo)) {
                 Button(SettingsText.loadDemoButton, systemImage: "tray.and.arrow.down") {
                     Task { await loadDemo() }

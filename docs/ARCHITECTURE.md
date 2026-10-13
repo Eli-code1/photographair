@@ -102,7 +102,7 @@ For an automatically found HVAC feature, its heuristic confidence is exported se
 |---|---|---|
 | Find vents during the scan (`automaticHVACDetection`) | on | Settings > Diagnostics > Trying out |
 | Estimated Air Movement | on | Settings > Diagnostics > Trying out |
-| Air movement streamlines | on | Settings (design batch D takes it out) |
+| Air movement streamlines (`airflowStreamlines`) | on, no switch since design D; not read (Less in the Airflow tab draws fewer lines) | stored only |
 | Save vent pictures (`hvacTrainingDataCapture`) | off (it is opt-in, since it saves extra images to disk) | Settings > Research pictures |
 | Vent type suggestions | on | Settings > Vent types |
 | World map saved with each scan (`worldMapPersistence`) | on, no screen switch | stored only |

@@ -60,8 +60,9 @@ struct SamplerPlacementForm: View {
     }
 }
 
-/// Spec §36, §38, §41: a vent placed by hand. The size is optional and comes only from the
-/// "Measure size" step; the discharge pattern is asked for supplies.
+/// Spec §36, §38, §41: a vent placed by hand. Design D (review D, rank 8): the three tiles, the
+/// size as a value with Change (the sliders, the common sizes and Measure by corners unfold under
+/// it), Direction folded for supplies, Notes, then what the app saw here.
 struct HVACPlacementForm: View {
     @Bindable var model: AnnotateModel
     @State private var isSaving = false
@@ -74,66 +75,33 @@ struct HVACPlacementForm: View {
                     let binding = Binding.pending($model.pendingHVAC, current: current)
                     let pending = binding.wrappedValue
                     HVACPlacementFieldsSection(
-                        type: pending.type,
                         airChoice: binding.airChoice,
                         likely: VentAirAnswerRule.likely(
                             position: pending.placement.transform.position, normal: pending.placement.surfaceNormal,
                             floorY: model.roomFloorY
                         ),
+                        size: binding.size,
                         direction: binding.direction,
                         notes: binding.notes,
                         identifierPrefix: "annotate.hvac",
                         footerNote: pending.placement.surfaceNormal == nil ? ManualHVACPlacement.normalNotMeasuredNote : nil
-                    )
+                    ) {
+                        // With the sliders: the edges not found, and the three corner taps.
+                        if pending.outlineNotFound, pending.size.measured == nil {
+                            Text(VentOutlineTexts.notFoundMessage)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("annotate.hvac.outlineNotFound")
+                        }
+                        Button(VentOutlineTexts.measureByCornersTitle) { model.beginVentSizeMeasurement() }
+                            .disabled(pending.placement.surfaceNormal == nil)
+                            .accessibilityIdentifier("annotate.hvac.measureByCorners")
+                    }
                     if let seen = pending.seen {
                         HVACSeenCandidateSection(
                             seen: seen, isUsed: pending.usesSeen, identifierPrefix: "annotate.hvac",
                             onUse: { model.pendingHVAC?.useSeen() }, onDecline: { model.pendingHVAC?.seen = nil }
                         )
-                    }
-                    Section {
-                        if let outline = pending.outline {
-                            LabeledContent("Size", value: VentOutlineTexts.size(widthMeters: outline.widthMeters, heightMeters: outline.heightMeters))
-                                .accessibilityIdentifier("annotate.hvac.measuredSize")
-                            if pending.outlineOrigin.sizeSource == .measuredByApp {
-                                Label(VentOutlineTexts.measuredNote, systemImage: "ruler")
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("annotate.hvac.sizeMeasured")
-                            } else {
-                                // Task 47: an offered outline, or one whose corners were dragged
-                                // (review A, I3), was pulled into shape by the user, not measured.
-                                Text(VentOutlineTexts.setByYouNote)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("annotate.hvac.sizeSetByYou")
-                            }
-                        } else if let rectangle = pending.rectangle {
-                            LabeledContent("Width", value: LocalizedNumberParser.formatMeters(rectangle.widthMeters))
-                            LabeledContent("Height", value: LocalizedNumberParser.formatMeters(rectangle.heightMeters))
-                        } else {
-                            if pending.outlineNotFound {
-                                Text(VentOutlineTexts.notFoundMessage)
-                                    .accessibilityIdentifier("annotate.hvac.outlineNotFound")
-                            }
-                            VentSizeFields(size: binding.enteredSize, identifierPrefix: "annotate.hvac")
-                        }
-                    } header: {
-                        Text("Size")
-                    } footer: {
-                        if pending.usesSeen {
-                            Text("Measured by the app when it saw this vent. You can correct the values later in Edit.")
-                        }
-                    }
-                    Section {
-                        DisclosureGroup("Details") {
-                            Button(VentOutlineTexts.measureByCornersTitle) { model.beginVentSizeMeasurement() }
-                                .disabled(pending.placement.surfaceNormal == nil)
-                                .accessibilityIdentifier("annotate.hvac.measureByCorners")
-                            if pending.placement.surfaceNormal == nil {
-                                Text("The size cannot be measured without the surface direction.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
                     }
                     PlacementQualitySection(trackingQuality: pending.trackingQuality)
                 }
@@ -155,44 +123,6 @@ struct HVACPlacementForm: View {
                     }
                     .disabled(isSaving)
                     .accessibilityIdentifier("annotate.hvac.save")
-                }
-            }
-        }
-        .interactiveDismissDisabled()
-    }
-}
-
-struct ReferencePointForm: View {
-    @Bindable var model: AnnotateModel
-    @State private var isSaving = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                FormRefusalSection(text: model.formRefusal, onAimAgain: model.aimAgain)
-                if let current = model.pendingReferencePoint {
-                    let binding = Binding.pending($model.pendingReferencePoint, current: current)
-                    ReferencePointFieldsSection(label: binding.label, identifierPrefix: "annotate.referencePoint")
-                    PlacementQualitySection(trackingQuality: binding.wrappedValue.hit.trackingQuality)
-                }
-            }
-            .navigationTitle("Reference Point")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { model.discardPending() }
-                        .accessibilityIdentifier("annotate.form.cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        isSaving = true
-                        Task {
-                            if await model.saveReferencePoint() { model.sheet = nil }
-                            isSaving = false
-                        }
-                    }
-                    .disabled(isSaving || (model.pendingReferencePoint?.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true))
-                    .accessibilityIdentifier("annotate.referencePoint.save")
                 }
             }
         }
