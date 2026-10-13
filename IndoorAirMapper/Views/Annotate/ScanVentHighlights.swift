@@ -16,6 +16,8 @@ import UIKit
 final class ScanVentHighlights {
     private(set) var highlights: [VentHighlight] = []
     private(set) var markedIDs: [UUID] = []
+    /// Design A (review D, change 22): the outline whose small type chooser is open, at most one.
+    private(set) var chooserID: UUID?
     @ObservationIgnored private let sessionManager: ARSessionManager
     @ObservationIgnored private let pipeline: HVACDetectionPipeline
     @ObservationIgnored private let roomID: () -> UUID
@@ -38,6 +40,9 @@ final class ScanVentHighlights {
     @ObservationIgnored private(set) var outlinedStyles: [UUID: VentHighlightStyle] = [:]
     /// Task 58: how often the X was tapped in this capture, for the same self test.
     @ObservationIgnored private(set) var dismissCount = 0
+    /// Design A: how often the chooser opened, and how often a tile of it was tapped.
+    @ObservationIgnored private(set) var chooserCount = 0
+    @ObservationIgnored private(set) var answerCount = 0
     /// The overlay drawn over RoomPlan's view now, read by that self test.
     static weak var running: ScanVentHighlights?
     #endif
@@ -55,8 +60,11 @@ final class ScanVentHighlights {
     func start() {
         guard task == nil else { return }
         markedIDs = []
+        chooserID = nil
         #if DEBUG
         dismissCount = 0
+        chooserCount = 0
+        answerCount = 0
         Self.running = self
         #endif
         task = Task { [weak self] in
@@ -71,6 +79,7 @@ final class ScanVentHighlights {
         task?.cancel()
         task = nil
         highlights = []
+        chooserID = nil
         #if DEBUG
         if Self.running === self { Self.running = nil }
         #endif
@@ -84,9 +93,30 @@ final class ScanVentHighlights {
         let isMarked = markedIDs.contains(id)
         if isMarked { pipeline.markDuringScan(id, roomID: roomID()) }
         highlights = highlights.map { var h = $0; h.isMarked = markedIDs.contains(h.candidateID); return h }
+        // Design A: a tap that marks opens the small chooser near the outline.
+        chooserID = ScanTypeChooserRule.afterTap(on: id, isMarkedNow: isMarked, open: chooserID)
+        #if DEBUG
+        if isMarked { chooserCount += 1 }
+        #endif
         // Task 66: stored at once, so Continue loses nothing.
         let store = store, projectID = projectID, room = roomID()
         Task { await HVACScanMarkStore.set(id, marked: isMarked, store: store, projectID: projectID, roomID: room) }
+    }
+
+    /// Design A: a tile of the chooser. The answer is stored with the mark at once and the chooser
+    /// goes; the scan goes on.
+    func answer(_ answer: VentAirAnswer, for id: UUID) {
+        chooserID = nil
+        #if DEBUG
+        answerCount += 1
+        #endif
+        let store = store, projectID = projectID, room = roomID()
+        Task { await HVACScanMarkStore.answer(id, answer, store: store, projectID: projectID, roomID: room) }
+    }
+
+    /// Design A: the close X of the chooser. The mark stays, without an answer.
+    func closeChooser() {
+        chooserID = nil
     }
 
     /// Task 58, the X: the candidate is rejected now and its outline goes away at once. The scan
@@ -95,6 +125,7 @@ final class ScanVentHighlights {
         guard let candidate = lastScan.candidates.first(where: { $0.id == id }) else { return }
         markedIDs.removeAll { $0 == id }
         highlights.removeAll { $0.candidateID == id }
+        chooserID = ScanTypeChooserRule.stillOpen(chooserID, shown: highlights.map(\.candidateID))
         #if DEBUG
         dismissCount += 1
         #endif
@@ -128,6 +159,7 @@ final class ScanVentHighlights {
         let next = VentHighlightPlanner.scanHighlights(candidates: scan.candidates, context: scan.context, camera: camera, marked: markedIDs)
         if next != highlights {
             highlights = next
+            chooserID = ScanTypeChooserRule.stillOpen(chooserID, shown: next.map(\.candidateID))
             #if DEBUG
             outlinedCandidates = scan.candidates.filter { candidate in next.contains { $0.candidateID == candidate.id } }
             outlinedStyles = Dictionary(next.map { ($0.candidateID, $0.style) }, uniquingKeysWith: { first, _ in first })
@@ -150,6 +182,16 @@ struct ScanVentHighlightLayer: View {
                 onDismiss: { highlights.dismiss($0) },
                 keptClear: keptClear.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
             ) { highlights.tap($0) }
+                .overlay {
+                    // Design A: the small type chooser near the outline it was opened for.
+                    if let id = highlights.chooserID, let highlight = highlights.highlights.first(where: { $0.candidateID == id }) {
+                        ScanTypeChooser(highlight: highlight, safeArea: geometry.safeAreaInsets, size: geometry.size) { answer in
+                            highlights.answer(answer, for: id)
+                        } onClose: {
+                            highlights.closeChooser()
+                        }
+                    }
+                }
                 .onAppear {
                     highlights.viewportSize = geometry.size
                     highlights.start()

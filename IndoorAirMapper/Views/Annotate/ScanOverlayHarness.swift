@@ -5,7 +5,8 @@ import SwiftUI
 /// UI tests only (`-scanOverlayHarness`): the outlines of the scan over a grey stand-in for
 /// RoomPlan's view, since the simulator cannot scan a room (task 58). One sure outline (solid) and
 /// one likely outline (dashed), each with its badge, driven by the real overlay. The outlines here
-/// are made up and placed by hand; nothing is detected, rejected or stored.
+/// are made up and placed by hand; nothing is detected, rejected or stored. Design A: a tap that
+/// marks opens the small type chooser; its answers show in the readout.
 enum ScanOverlayHarness {
     static let launchArgument = "-scanOverlayHarness"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
@@ -43,6 +44,9 @@ struct ScanOverlayHarnessGate<Content: View>: View {
 private struct ScanOverlayHarnessView: View {
     @State private var marked: [UUID] = []
     @State private var dismissed: [UUID] = []
+    /// Design A: the small type chooser, and the answers given in it.
+    @State private var chooser: UUID?
+    @State private var answers: [UUID: VentAirAnswer] = [:]
 
     var body: some View {
         GeometryReader { geometry in
@@ -58,14 +62,41 @@ private struct ScanOverlayHarnessView: View {
                     .ignoresSafeArea()
                 VentHighlightOverlay(
                     highlights: shown, style: .scan, safeArea: geometry.safeAreaInsets,
-                    onDismiss: { dismissed.append($0) }
-                ) { marked = VentHighlightPlanner.toggled(marked, $0) }
+                    onDismiss: { id in
+                        dismissed.append(id)
+                        marked.removeAll { $0 == id }
+                        answers[id] = nil
+                        chooser = ScanTypeChooserRule.stillOpen(chooser, shown: shown.map(\.candidateID).filter { $0 != id })
+                    }
+                ) { id in
+                    marked = VentHighlightPlanner.toggled(marked, id)
+                    if !marked.contains(id) { answers[id] = nil }
+                    chooser = ScanTypeChooserRule.afterTap(on: id, isMarkedNow: marked.contains(id), open: chooser)
+                }
+                .overlay {
+                    if let id = chooser, let highlight = shown.first(where: { $0.candidateID == id }) {
+                        ScanTypeChooser(highlight: highlight, safeArea: geometry.safeAreaInsets, size: geometry.size) { answer in
+                            answers[id] = answer
+                            chooser = nil
+                        } onClose: {
+                            chooser = nil
+                        }
+                    }
+                }
+                VStack(spacing: 2) {
+                Text("chooser=\(chooser == nil ? "closed" : "open") answers=\(answers.values.map(\.rawValue).sorted().joined(separator: "|"))")
+                    .font(.caption.monospaced())
+                    .padding(6)
+                    .background(.black.opacity(0.4))
+                    .foregroundStyle(.white)
+                    .accessibilityIdentifier("harness.chooserReadout")
                 Text("marked=\(marked.count) dismissed=\(dismissed.count) shown=\(shown.count)")
                     .font(.caption.monospaced())
                     .padding(6)
                     .background(.black.opacity(0.4))
                     .foregroundStyle(.white)
                     .accessibilityIdentifier("harness.readout")
+                }
             }
         }
         .ignoresSafeArea()

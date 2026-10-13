@@ -166,7 +166,8 @@ struct HVACCandidateReviewView: View {
     }
 
     /// Task 66: what was tapped during the scan, at the top. Each row has its picture, where and
-    /// how big, and one step: the type question. The answer saves the vent.
+    /// how big, and one step: the type question. The answer saves the vent. Design A: an answer
+    /// given in the chooser during the scan is already set.
     private func markedSection(_ rows: [HVACCandidateRow], _ model: HVACCandidateReviewModel) -> some View {
         Section {
             ForEach(rows) { row in
@@ -184,13 +185,25 @@ struct HVACCandidateReviewView: View {
                             .font(.headline)
                             .accessibilityIdentifier("hvacReview.markedPlace.\(row.number)")
                     }
+                    // Design A: the answer given during the scan is set, one tap on another tile
+                    // changes it; without one the suggested tile is preselected. A tap on a tile
+                    // saves the vent with that answer, and Vent saves it with the one shown.
+                    let shown = model.markedRowState(for: row).shownChoice
                     VentAirQuestion(
-                        choice: .constant(VentAirChoice()), likely: model.likelyAnswer(for: row),
-                        identifierPrefix: "hvacReview.marked.\(row.number)", showsMore: false
+                        choice: .constant(shown), likely: nil,
+                        identifierPrefix: "hvacReview.marked.\(row.number)", showsMore: false, preselects: false
                     ) { answer in
                         Task { await model.saveMarked(row, answer: answer) }
                     }
                     .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
+                    if let answer = shown.answer {
+                        Button(HVACCandidateText.ventButton) {
+                            Task { await model.saveMarked(row, answer: answer) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
+                        .accessibilityIdentifier("hvacReview.marked.\(row.number).save")
+                    }
                 }
                 .padding(.vertical, 4)
             }
