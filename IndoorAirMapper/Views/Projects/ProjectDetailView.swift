@@ -167,5 +167,8 @@ private struct RoomRow: View {
                     .accessibilityIdentifier("project.scanRoom.\(summary.room.name)")
             }
         }
+        // The list draws a row's divider from its leading text; with the Scan Room button last in
+        // the row it picked the button's label, so the line ran only under the button.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
 }
