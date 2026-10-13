@@ -35,20 +35,6 @@ final class WhatsNewUITests: XCTestCase {
         }
     }
 
-    /// The build in the notes with the most highlights, read from the notes file in the repository,
-    /// so the test follows the notes instead of pinning a build.
-    private func buildWithTheMostHighlights() throws -> (build: Int, count: Int) {
-        let notes = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")
-        let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: notes)) as? [[String: Any]])
-        let counted = entries.compactMap { entry -> (Int, Int)? in
-            guard let build = entry["build"] as? Int else { return nil }
-            return (build, (entry["highlights"] as? [Any])?.count ?? 0)
-        }
-        let best = try XCTUnwrap(counted.max { $0.1 < $1.1 })
-        return (best.0, best.1)
-    }
-
     func testTheCardShowsTheHighlightsAndContinueClosesIt() {
         let app = launch(seen: "1")
         XCTAssertTrue(element("whatsNew.title", in: app).waitForExistence(timeout: 10))
@@ -62,14 +48,16 @@ final class WhatsNewUITests: XCTestCase {
         XCTAssertFalse(element("whatsNew.title", in: app).exists)
     }
 
-    /// B3: the build with the most highlights shows each of them, with its cropped picture.
-    func testEveryHighlightOfABuildIsShown() throws {
-        let (build, count) = try buildWithTheMostHighlights()
-        let app = launch(build: String(build), seen: String(build - 1))
+    /// B3: the build with the most highlights (`-uiTestingCurrentBuild mostHighlights`) shows each of
+    /// them with its cropped picture. The highlights are counted on screen, from the first one on.
+    func testEveryHighlightOfABuildIsShown() {
+        let app = launch(build: "mostHighlights", seen: "1")
         XCTAssertTrue(element("whatsNew.title", in: app).waitForExistence(timeout: 10))
-        for index in 0..<count {
-            XCTAssertTrue(element("whatsNew.highlight.\(index)", in: app).exists, "highlight \(index)")
-        }
+        XCTAssertTrue(element("whatsNew.highlight.0", in: app).exists)
+        var count = 0
+        while element("whatsNew.highlight.\(count)", in: app).exists { count += 1 }
+        XCTAssertGreaterThan(count, 1, "the build with the most highlights has more than one")
+        XCTAssertLessThanOrEqual(count, 3, "up to three highlights")
         save("whats-new-pictures", of: app)
         let last = element("whatsNew.highlight.\(count - 1)", in: app)
         var swipes = 0

@@ -122,13 +122,15 @@ struct ProjectsListView: View {
     }
 
     /// Launch argument for the UI tests: `-uiTestingCurrentBuild N` pretends the build number;
-    /// `-uiTestingCurrentBuild newest` pretends the build of the newest notes entry, so a test pins
+    /// `-uiTestingCurrentBuild newest` pretends the build of the newest notes entry and
+    /// `-uiTestingCurrentBuild mostHighlights` the build with the most highlights, so a test pins
     /// no build number.
     private static func currentBuild() -> Int? {
         let arguments = ProcessInfo.processInfo.arguments
         if let at = arguments.firstIndex(of: "-uiTestingCurrentBuild"), arguments.indices.contains(at + 1) {
             let value = arguments[at + 1]
             if value == "newest", let newest = ReleaseNotesFile.load()?.newest?.build { return newest }
+            if value == "mostHighlights", let most = ReleaseNotesFile.load()?.entries.max(by: { $0.highlights.count < $1.highlights.count })?.build { return most }
             if let build = Int(value) { return build }
         }
         return (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init)
