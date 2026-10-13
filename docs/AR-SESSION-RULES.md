@@ -56,9 +56,12 @@ and the real floor agree with the saved room model (rule 11).
    `await arSessionManager.waitForWorldFrame()`.
    `runAnnotationConfiguration()` does nothing when the session already runs the annotation
    configuration, because every run moves the world origin.
-   When a screen that used the camera is closed, call `arSessionManager.suspendForScreenClose()`.
-   It does nothing while the session holds the frame of a room (see "How long the session of a
-   room lives"). `arSessionManager.pause()` is the old name of the same function.
+   When a screen that used the camera is closed, report it:
+   `RoomSessionController(environment:).handle(.annotationClosed, roomID:)` (the scan flow
+   reports `.scanCompletionClosed`). The rules end the session of the room and the camera stops
+   with the screen (see "How long the session of a room lives"). `suspendForScreenClose()` and
+   its old name `pause()` switch the camera off only when no room holds the session; while a
+   room holds it they do nothing, so that the frame is never half gone.
 3. **`ARView`:** set `arView.automaticallyConfigureSession = false` BEFORE assigning
    `arView.session = environment.arSessionManager.session`. Otherwise RealityKit runs its own
    configuration and the frame of the scan is gone.
@@ -228,41 +231,63 @@ The self test `confirmSheet` shows it on the iPad (see `DeviceSelfTestConfirmShe
 
 ## How long the session of a room lives
 
-Measured on the device: once the camera was switched off, ARKit did not find its place in the
-room again (tracking stayed in "relocalizing" for 30 seconds in three attempts), and the
-coordinate frame of the scan was lost. So the ordinary workflow must not depend on that. The
-camera stays on for as long as the user stays in the room. The decisions are in
-`SessionLifetimeRules` (package, tested), and `RoomSessionController` applies them.
+The camera runs only while a camera screen shows: the scan flow (capture, processing, the scan
+complete screen) and the screen that places samplers and vents with the camera. Closing such a
+screen ends the session of the room, and the camera stops with it. Between camera screens the
+map saved with the scan brings the iPad back: the next camera screen starts the session from
+the map and ARKit finds the room again ("Coming back to a room"). The decisions are in
+`SessionLifetimeRules` (package, tested), and `RoomSessionController.handle` applies them
+(`hvacPipeline.stop()`, `endRoom()`).
+
+Before task 73 the camera stayed on for as long as the user stayed in the room, because a
+session that was switched off did not find its place again without a map (measured: tracking
+stayed in "relocalizing" for 30 seconds in three attempts). The room screen then showed where
+the iPad stood ("lost its place", "looking around", the position check). The owner's word
+(2026-10-13): if the iPad loses its position, do not show that on the room page; stop the camera
+when we are not on it. Since the scan saves its map (task 53), the saved map is the way back.
 
 | Event | What happens to the session of the room |
 |---|---|
-| "Done" on the scan completion screen | kept |
-| The annotation screen is closed | kept |
-| Another screen covers the room screen (Review in 3D, scan flow, annotation) | kept |
+| "Later" on the scan complete screen | ended, the camera stops |
+| The annotation screen is closed ("Done", "Open 3D Review", "Scan Again") | ended, the camera stops |
+| The annotation screen is closed before the room was found (a come back) | ended |
+| Another screen covers the room screen (Review in 3D) | kept (there is nothing to keep: no camera screen leaves a session behind) |
 | The user leaves the room screen (navigation back) | ended |
-| A scan of another room begins | ended |
-| (Design batch B: there is no "End AR Session" button any more; leaving the room ends the session.) | |
-| The app goes to the background or the screen locks | kept, but the frame is `unverified` afterwards. The position is confirmed against the real room before anything can be placed (rule 11) |
+| A scan of another room begins | ended, whatever the session held |
+| The app goes to the background or the screen locks while a camera screen shows | kept, but the frame is `unverified` afterwards. The position is confirmed against the real room before anything can be placed (rule 11) |
+
+Design batch B: there is no "End AR Session" button; leaving a camera screen does it.
 
 What this means for a screen:
 
-- Do not switch the camera off when your screen closes. Call `suspendForScreenClose()` and
-  report the event: `RoomSessionController(environment:).handle(.annotationClosed, roomID:)`.
+- When your camera screen closes, report it: `RoomSessionController(environment:).handle(.annotationClosed, roomID:)`.
+  The session ends and the camera stops. Do not call `session.pause()` yourself (rule 2).
+- When your camera screen opens for a room the session does not hold, come back with the saved
+  map: `RoomSessionController(environment:).beginComeBack(projectID:roomID:)`, then show the
+  camera and the one line that says to look around (`RoomFinding`). The annotation screen does
+  this (`AnnotateModel`, `comesBack`). A room without a map cannot come back; the room screen
+  does not offer the camera for it (`RoomActionsPolicy.showsAnnotateInAR`,
+  `SessionLifetimeRules.canComeBack`).
 - Before your screen lets the user place anything, call
   `RoomSessionController(environment:).prepareForPlacing(projectID:roomID:)`. It returns the
   text to show when placing is not possible (session ended, frame unverified or lost, alignment
   lock), nil when it is. It never switches the camera on again for a room whose session has
-  ended. When the frame is unverified it makes one attempt to confirm the position, which takes
-  up to 10 seconds, so call it from the screen that shows the camera, and show
-  `arSessionManager.frameMessage` meanwhile. The room screen has no camera, so it calls it with
-  `confirmingPosition: false` when "Annotate in AR" is tapped.
+  ended: that is `beginComeBack`. When the frame is unverified it makes one attempt to confirm
+  the position, which takes up to 10 seconds, so call it from the screen that shows the camera,
+  and show `arSessionManager.frameMessage` meanwhile.
 - "Try Again" is the same call. Offer it while `arSessionManager.offersTryAgainForFrame` is true.
 - Calling `ScanAlignmentGate.prepareForPlacement` after `waitForWorldFrame()` returned true
   still works, but it does not confirm the position. `waitForWorldFrame()` returns false while
   the frame is unverified.
-- A session that has ended does not come back, unless the room has the map of its scan (see
-  "Coming back to a room"). The room screen then says the note of `SessionLifetimeRules`
-  (`sessionEndedNote` without a map, `comeBackNote` with one).
+- The room screen shows nothing about the iPad's place: no frame message, no "session active"
+  line, no come-back line. Its one line about the camera is `SessionLifetimeRules.sessionEndedNote`,
+  for a scanned room without the map of its scan (scanned before task 53): "To add or move
+  things, use Review in 3D. To place with the camera again, scan the room as a new room."
+  `RoomSessionRows` draws it. The `frameMessage` belongs to camera screens only.
+- The world map is saved once, at the end of the scan. Placing afterwards changes nothing in
+  it: positions are stored in the room's files, not as anchors of the session, and the only
+  anchor of the app is the marker on the origin of the scan, which the map carries since the
+  scan. So the map on disk is complete before any camera screen closes, also after placing.
 
 ## Coming back to a room (task 53)
 
@@ -279,9 +304,10 @@ the app can find this room again later." when the scan could be finished and the
 weak (`WorldMapCaptureHint`, information, never blocks finishing). A rescan replaces both
 files. Rooms without the files work as before.
 
-A room with the map can come back (`SessionLifetimeRules.canComeBack`): "Annotate in AR" is
-offered again on the room screen, and its note says "AR placing opens again when the app finds
-the room. Open Annotate in AR and look around."
+A room with the map can come back (`SessionLifetimeRules.canComeBack`): "Place Samplers and
+Vents" is offered on the room screen as for a held room, and the room screen says nothing more
+(task 73). Since task 73 this is the ordinary way to the camera: every camera screen that closes
+ends the session, so every later opening comes back with the map.
 
 What happens then, in this order:
 
@@ -304,9 +330,9 @@ What happens then, in this order:
 4. After 60 s without a match the line becomes "The app could not find this room yet. Keep
    looking around, or place in the 3D review instead." with "Keep Looking" and "Open 3D Review".
    After 180 s in all only "Open 3D Review" and "Scan Again" are offered.
-5. Closing the screen before the room was found ends the visit
-   (`.annotationClosedBeforeTheRoomWasFound`). Once found, the session lives by the table
-   above, like the session of a scan.
+5. Closing the screen ends the visit, before the room was found
+   (`.annotationClosedBeforeTheRoomWasFound`) and after it (`.annotationClosed`, task 73), like
+   the session of a scan. The next opening comes back with the map again.
 
 Positions placed in such a visit are stored in the frame of the scan like any other, and their
 provenance says `placedAfterRelocalization: true`.
@@ -647,7 +673,7 @@ finding of the scan check.
 | `worldFrameState == .unverified` | The map of ARKit may have moved against the room | Hide markers, store no camera pose, disable placing. Show `frameMessage` ("The iPad's position in the room could not be confirmed. Look around slowly at the walls and the floor.") with a "Try Again" button that calls `RoomSessionController.prepareForPlacing` |
 | `worldFrameState == .lost` and `hasGivenUpOnFrame` | The position could not be confirmed in 3 attempts | Show `frameMessage` ("Placing in AR is not available for this room anymore. You can still edit annotations and type positions in Review in 3D."). No "Try Again" |
 | `worldFrameState == .lost` otherwise | The marker could not be read or kept jumping | Show `frameMessage` ("The iPad lost its position in the room. Your room scan and everything you placed are saved. Tap Try Again, then look around slowly at the walls and the floor.") with the one button "Try Again", which calls `RoomSessionController.prepareForPlacing` |
-| `worldFrameState == .notEstablished` or `activeRoomID != roomID` | This session has no scan of this room (for example after the app was restarted) | Placing in AR is not possible. Editing typed positions in the review screen still is |
+| `worldFrameState == .notEstablished` or `activeRoomID != roomID` | This session has no scan of this room (a camera screen was closed, the app was restarted) | A camera screen comes back with the saved map (`beginComeBack`, "Coming back to a room"). Without a map placing in AR is not possible; editing typed positions in the review screen still is |
 | `placementBlockMessage != nil` | The room model may not line up with the camera view, or could not be checked, and the user has not chosen to continue. Or the room has no `scan-alignment.json` | Show the message. Offer what the scan completion screen offers: scan again, or continue (`ScanAlignmentGate.recordChoice`, which writes the choice into the file first) |
 | `trackingMessage != nil` | The iPad has had trouble knowing where it is for longer than 1.5 seconds (3 seconds while it gets ready) | Show the message as it is. It is one short sentence that says what to do. Whether placing is allowed is a separate question (`isPlacementAllowed`), and the quality is recorded with the position as before |
 
