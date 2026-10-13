@@ -3,9 +3,9 @@ import XCTest
 
 /// Task 39, point 8: the screen of a serious finding does not say two things.
 ///
-/// A green check mark and "Place samplers and vents now" next to the advice to scan again
-/// contradict each other. Calm does not mean that the screen says two things. The green check
-/// mark and "Room scan complete" are for a scan that is fine or has small findings only.
+/// The green check mark is for a scan that is fine or has small findings only. Design batch B:
+/// every saved scan is titled "Room Scanned", the sign tells them apart, and the line that
+/// invited to place now is gone (the button says it).
 final class ScanCompletionHeadTests: XCTestCase {
     private func result(
         _ verdict: ScanAlignmentVerdict, reason: ScanAlignmentReason? = nil, agreeing: Int = 600, floorOffset: Double = 0.01
@@ -21,11 +21,11 @@ final class ScanCompletionHeadTests: XCTestCase {
 
     private func screen(
         _ result: ScanAlignmentResult?, verdict: ScanAlignmentVerdict? = nil, notChecked: ScanAlignmentNotCheckedReason? = nil,
-        positionIsConfirmed: Bool = true, sessionIsActive: Bool = true
+        positionIsConfirmed: Bool = true
     ) -> ScanCompletionScreen {
         ScanCompletionScreen.of(
             choiceError: nil, verdict: verdict ?? result?.verdict, notChecked: notChecked, result: result,
-            positionIsConfirmed: positionIsConfirmed, canCheckPosition: true, warnings: [], sessionIsActive: sessionIsActive
+            positionIsConfirmed: positionIsConfirmed, canCheckPosition: true, warnings: []
         )
     }
 
@@ -39,54 +39,40 @@ final class ScanCompletionHeadTests: XCTestCase {
     func testAScanThatIsFineHasTheGreenCheckMark() {
         let shown = screen(fine)
         XCTAssertEqual(shown.sign, .done)
-        XCTAssertEqual(shown.title, "Room scan complete")
-        XCTAssertTrue(shown.showsPlaceNowNote)
+        XCTAssertEqual(shown.title, "Room Scanned")
     }
 
     func testAScanWithSmallFindingsOnlyHasTheGreenCheckMarkToo() {
         let shown = screen(small)
         XCTAssertEqual(shown.findingKind, .small)
         XCTAssertEqual(shown.sign, .done)
-        XCTAssertEqual(shown.title, "Room scan complete")
-        XCTAssertTrue(shown.showsPlaceNowNote)
+        XCTAssertEqual(shown.title, "Room Scanned")
     }
 
-    func testASeriousFindingHasANeutralSignAndNoInvitationToPlace() {
+    func testASeriousFindingHasANeutralSign() {
         let shown = screen(serious)
         XCTAssertEqual(shown.findingKind, .serious)
         XCTAssertEqual(shown.sign, .again)
-        XCTAssertEqual(shown.title, "Room scanned")
-        XCTAssertFalse(shown.showsPlaceNowNote, "the advice is to scan again, so the screen does not invite to place")
+        XCTAssertEqual(shown.title, "Room Scanned")
         // Everything else stays.
         XCTAssertEqual(shown.notices.headline?.text, ScanRules.alignmentSuspectMessage)
         XCTAssertEqual(shown.notices.headline?.messageKind, .shouldKnow)
         XCTAssertEqual(shown.actions, [.scanAgain, .continueAnyway, .done])
     }
 
-    func testAScanThatCouldNotBeCheckedHasANeutralSignAndKeepsTheInvitation() {
+    func testAScanThatCouldNotBeCheckedHasANeutralSign() {
         for shown in [screen(unchecked), screen(nil, verdict: .insufficientData, notChecked: .frameNotHeld)] {
             XCTAssertEqual(shown.sign, .information)
-            XCTAssertEqual(shown.title, "Room scanned")
-            XCTAssertTrue(shown.showsPlaceNowNote, "going on is the main button there")
+            XCTAssertEqual(shown.title, "Room Scanned")
             XCTAssertEqual(shown.actions, [.continueUnchecked, .scanAgain, .done])
         }
     }
 
-    func testAScanWithoutAResultHasNoGreenCheckMarkAndNoInvitation() {
+    func testAScanWithoutAResultHasNoGreenCheckMark() {
         // Nothing can be placed then.
         let shown = screen(nil, verdict: nil)
         XCTAssertEqual(shown.sign, .again)
-        XCTAssertEqual(shown.title, "Room scanned")
-        XCTAssertFalse(shown.showsPlaceNowNote)
-    }
-
-    // MARK: - The invitation to place
-
-    func testTheInvitationNeedsAPositionThatIsConfirmedAndASessionThatIsActive() {
-        XCTAssertFalse(screen(fine, positionIsConfirmed: false).showsPlaceNowNote)
-        XCTAssertFalse(screen(fine, sessionIsActive: false).showsPlaceNowNote)
-        XCTAssertFalse(screen(unchecked, sessionIsActive: false).showsPlaceNowNote)
-        XCTAssertFalse(screen(serious, positionIsConfirmed: false).showsPlaceNowNote)
+        XCTAssertEqual(shown.title, "Room Scanned")
     }
 
     // MARK: - No sign of alarm
@@ -105,11 +91,10 @@ final class ScanCompletionHeadTests: XCTestCase {
     }
 
     func testTheHeadlinesNameNoAlarm() {
-        for title in [ScanRules.completionTitle, ScanRules.completionTitleWhenNotFine] {
+        for title in [ScanRules.completionTitle] {
             for word in ["warning", "problem", "error", "suspect", "failed", "!", "\u{2014}", "tracking", "frame", "coordinate"] {
                 XCTAssertFalse(title.lowercased().contains(word), "\"\(word)\" in: \(title)")
             }
         }
-        XCTAssertNotEqual(ScanRules.completionTitle, ScanRules.completionTitleWhenNotFine)
     }
 }

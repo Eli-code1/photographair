@@ -119,6 +119,8 @@ final class AppMessagesTests: XCTestCase {
         // Task 66: the reasons of a candidate, for the researchers in Settings, Diagnostics only.
         .settingsCandidateReasons: .information,
         .settingsSharePictures: .information,
+        // Design B: the scan complete screen in three lines.
+        .scanCompleteLines: .information,
     ]
 
     func testEveryMessageHasItsKind() {

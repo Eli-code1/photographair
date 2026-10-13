@@ -630,11 +630,12 @@ compile.
 A message that is quiet on the screen is still written to the recording and to the files.
 
 Calm does not mean that a screen says two things. The scan completion screen has the green
-check mark, "Room scan complete", and the invitation to place only for a scan that is fine or
-has small findings only. A serious finding has a neutral sign in grey (an arrow in a circle),
-"Room scanned", and no invitation to place next to the advice to scan again. A scan that
-could not be checked has the information sign in grey, "Room scanned", and keeps the
-invitation, because going on is its main button (`ScanCompletionSign`, `ScanCompletionScreen`).
+check mark only for a scan that is fine or has small findings only. A serious finding has a
+neutral sign in grey (an arrow in a circle); a scan that could not be checked has the
+information sign in grey (`ScanCompletionSign`, `ScanCompletionScreen`). Design batch B: every
+saved scan is titled "Room Scanned", with "Looking for vents" while the search runs, the big
+"Place Samplers and Vents" (when going on is the main button) and a plain "Later"; the other
+notices fold under "N notes". The line that invited to place now is gone: the button says it.
 The words "rescan" and "Scan Again" are on a first view only for "must act" and for a serious
 finding of the scan check.
 

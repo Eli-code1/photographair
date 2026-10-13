@@ -2,7 +2,7 @@ import Foundation
 
 /// Something the user or the system does that could end the AR session of a room.
 public enum SessionLifetimeEvent: Equatable, Sendable {
-    /// "Done" on the scan completion screen.
+    /// "Later" on the scan completion screen.
     case scanCompletionClosed
     case annotationClosed
     /// The room screen went out of view. It is still on the navigation path when another screen
@@ -44,10 +44,7 @@ public enum SessionLifetimeRules {
     /// map of its scan, so "Annotate in AR" can find the room again.
     public static let comeBackNote = "AR placing opens again when the app finds the room. Open Annotate in AR and look around."
 
-    public static let placeNowNote = "Place samplers and vents now, while the AR session for this room is active."
-
     public static let endSessionButtonTitle = "End AR Session"
-    public static let doneButtonTitle = "Done"
     public static let tryAgainButtonTitle = "Try Again"
 
     /// `sessionHoldsThisRoom` is about the room the event belongs to. An event of a room the

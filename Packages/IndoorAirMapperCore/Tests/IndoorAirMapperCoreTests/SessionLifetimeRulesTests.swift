@@ -96,11 +96,6 @@ final class SessionLifetimeRulesTests: XCTestCase {
 
     func testTexts() {
         XCTAssertEqual(SessionLifetimeRules.endSessionButtonTitle, "End AR Session")
-        XCTAssertEqual(SessionLifetimeRules.doneButtonTitle, "Done")
         XCTAssertEqual(SessionLifetimeRules.tryAgainButtonTitle, "Try Again")
-        XCTAssertEqual(
-            SessionLifetimeRules.placeNowNote,
-            "Place samplers and vents now, while the AR session for this room is active."
-        )
     }
 }
