@@ -59,6 +59,26 @@ Everything the app keeps for a project, in this order of importance:
 
 The share-for-research zip of Settings stays as it is: that one is for a tester without a relay.
 
+## Capture everything (owner's rule, 2026-10-13: "data maximalists")
+
+The relay only moves what the iPad keeps, so the iPad must keep more. Today a scan keeps one camera picture every 2 seconds, at most 150, with the pose and intrinsics. With the relay in place the app keeps, per scan:
+
+| What | Today | With the relay | Size per 5-minute scan |
+|---|---|---|---|
+| Camera pictures with pose and intrinsics | every 2 s, at most 150 | every 0.5 s, no cap (decide: every frame at 1 s would be the same count at twice the size) | about 600 pictures, 300 to 500 MB |
+| Depth map and its confidence map per saved picture | not kept | kept as 16-bit PNGs next to the picture (the LiDAR depth ARKit already produces for the vent search) | about 150 MB |
+| The room mesh ARKit builds during the scan | not kept | kept once at the end as an OBJ, with the RoomPlan model that is kept already | 5 to 20 MB |
+| ARKit's world map | kept | kept, sent on its own, not only inside the export | 5 to 30 MB |
+| Every vent sighting the tracker made, with its box, scores and picture crop | the flight recorder keeps the facts, crops only for candidates | all kept as today's `hvac-candidates.json` plus a crop per sighting | 10 to 40 MB |
+| The scan marks the person tapped and every answer given | kept | kept, and the time of each tap | small |
+| The flight recorder of the scan and the self-test logs | kept | kept | small |
+| The device: model, iPadOS, app build, free space, battery at the start and end of the scan | not kept | kept in the scan's `scan.json` | small |
+| The iPad's motion during the scan (pose at 10 Hz, independent of the pictures) | not kept | kept as one CSV | small |
+
+Per room that is 0.5 to 0.8 GB. A project of ten rooms is 5 to 8 GB, which an iPad holds easily and the relay moves overnight on Wi-Fi. LabKey's file storage is the lab's; the LabKey admin should hear the number. The rule that pictures are never exported into the project ZIP stays; the relay carries them on its own.
+
+What changes on the iPad for this: the capture rate and cap (constants in `DatasetFrames`), a depth writer next to the picture writer, the mesh and motion writers in the scan flow, and `scan.json`. The screens change nothing; "Save scan pictures" in Settings stays the one switch and is on.
+
 A decision for the owner: send project notes and investigator names too? The export ZIP has them. The lab server is inside the university and the folder is the lab's, so the proposal is yes, everything. The research share zip keeps leaving them out.
 
 ## The iPad side
@@ -89,7 +109,7 @@ Screens follow the product rules: calm texts, nothing about how vents are chosen
 
 ## The relay
 
-A small service in Python (FastAPI, the `labkey` Python client for rows, plain HTTPS for WebDAV), its own SQLite file, run as one container or one launchd job. Decide where it runs (section "Decisions"). Why Python and not Swift: the LabKey client library exists for Python and the lab already runs Python; the relay has no user screens.
+A small service in Python (FastAPI, the `labkey` Python client for rows, plain HTTPS for WebDAV), its own SQLite file, run as one Docker container on a Google Cloud VM (section "Decisions"). The VM is only a door: it holds a file until LabKey confirms it, then drops its copy, so a lost VM loses nothing that LabKey already has, and the relay's own SQLite file is copied to the LabKey folder nightly as a record. Why Python and not Swift: the LabKey client library exists for Python and the lab already runs Python; the relay has no user screens.
 
 Endpoints, all under `/v1`, all with the device token in a header:
 
@@ -142,8 +162,8 @@ Why lists and the file repository, not assays or sample types: the data is rooms
 
 | Decision | Proposal | Why |
 |---|---|---|
-| Where the relay runs | the Mac Studio at home to start; a lab VM later with only a URL change in Settings | the team works from one house; the iPad syncs whenever it is home on Wi-Fi, like a photo backup. A lab VM lets a tester's iPad sync from anywhere |
-| Reachable from outside the house? | not at first | needs a public hostname and HTTPS; add when a second iPad is out in the field |
+| Where the relay runs | a small Google Cloud VM (owner's decision, 2026-10-13): one e2-small, a 200 GB disk, Docker, a hostname with HTTPS from Let's Encrypt | reachable from anywhere, so any paired iPad syncs from the field; nothing to keep awake at home. About 20 to 30 dollars a month with the disk; the relay keeps only what LabKey has not confirmed yet, so the disk stays small |
+| Reachable from outside the house? | yes, from the start | a GCP VM has a public address; the relay accepts only paired devices and the admin password |
 | Names and notes in LabKey | yes, everything | the folder is the lab's own |
 | Pictures deleted from the iPad | by hand, in Settings, only those LabKey holds | nothing is lost by a relay failure |
 | Language of the relay | Python | the LabKey client library; no screens |

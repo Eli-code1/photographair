@@ -220,7 +220,8 @@ struct ReviewAirflowLegend: View {
     @State private var isFolded = ReviewAirflowLegendMemory.isFolded
 
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
+        // The chevron sits on the first line's baseline, next to "Estimated air movement", folded or not.
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             text
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("review.airflowLegend")
@@ -232,7 +233,7 @@ struct ReviewAirflowLegend: View {
             } label: {
                 Image(systemName: isFolded ? "chevron.down" : "chevron.up")
                     .font(.callout.weight(.semibold))
-                    .frame(width: 28, height: 28)
+                    .frame(width: 28)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(isFolded ? "Show the whole legend" : "Fold the legend")
