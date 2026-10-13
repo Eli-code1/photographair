@@ -397,6 +397,29 @@ final class ReviewUITests: XCTestCase {
         revealInInspector("Near the storage cabinet", in: app)
     }
 
+    /// Design batch C (review D, J13): in the portrait side panel Edit, Move and Delete sit in one row,
+    /// one line each ("Edi t" and "Mo ve" were seen before), at least 44 points high.
+    func testTheInspectorButtonsStayInOneRowInPortrait() {
+        let app = openDemoReview()
+        for marker in ["review.marker.AE-104", "review.marker.AE-105"] {
+            tapMarker(marker, in: app)
+            XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+            let buttons = ["edit", "move", "delete"].map { element("review.inspector.\($0)", in: app) }
+            for button in buttons {
+                XCTAssertTrue(button.exists)
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44, button.identifier)
+            }
+            XCTAssertEqual(buttons[0].frame.minY, buttons[1].frame.minY, accuracy: 1, "One row")
+            XCTAssertEqual(buttons[1].frame.minY, buttons[2].frame.minY, accuracy: 1, "One row")
+            XCTAssertEqual(buttons[0].frame.height, buttons[2].frame.height, accuracy: 1, "No word wrapped onto a second line")
+            XCTAssertEqual(buttons[0].label, "Edit")
+            XCTAssertEqual(buttons[1].label, "Move")
+            XCTAssertEqual(buttons[2].label, "Delete")
+            capture("c-inspector-buttons-portrait-\(marker.split(separator: ".").last ?? "")", of: app)
+            element("review.inspector.done", in: app).tap()
+        }
+    }
+
     /// Design batch C (review D, J15): the edit sheet shows the position as a value, no typed X, Y, Z.
     func testTheEditSheetShowsThePositionWithoutTypedFields() {
         let app = openDemoReview(extraArguments: ["-\(TypedPositionRepairKey.value)", "NO"])
