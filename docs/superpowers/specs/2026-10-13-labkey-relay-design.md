@@ -102,13 +102,13 @@ New in Settings, a section "Sync":
 
 | Row | What it does |
 |---|---|
-| Relay | "Not paired" with a Pair button; paired shows the relay name and "Unpair" |
+| Sync | on by default; a switch to pause it (for a day without Wi-Fi, say) |
 | Status | "Everything sent", "Sending, 42 files left", "Waiting for the relay" (not reachable), "Paused" |
 | Sync now | sends at once instead of waiting for the next chance |
 | Free space | "Delete 312 pictures LabKey already holds" with the size; the app deletes nothing on its own (decide: automatic after 30 days?) |
 | Last sent | date, files, size |
 
-Pairing: the relay's admin page shows a six-character code and a QR code; the person types the code or scans it in Settings. The relay answers with a device token the app keeps in the keychain. A device can be revoked on the relay's admin page.
+No pairing, no code (owner, 2026-10-13: "syncing should be automatic by default"). The TestFlight build carries the relay's address and an enrollment secret. On first launch the app enrolls itself: it sends the secret and its own device id, and the relay answers with a device token the app keeps in the keychain. From then on it sends on its own. The person sees the device appear on the relay's admin page and can revoke it there; a revoked iPad stops at once and Settings says so. The cost of no code: anyone with the TestFlight build can upload, which is what a research tool wants; the relay still checks every file and every device is named.
 
 The queue: a package rule lists what a room owns that is not yet sent, by content hash (SHA-256), in the order above. The app sends with a background URLSession, so sending continues with the app closed and across cable moves. Nothing changes in the scan or the room screens; the detection pictures are written as they are today.
 
@@ -130,7 +130,7 @@ Endpoints, all under `/v1`, all with the device token in a header:
 
 | Call | Does |
 |---|---|
-| `POST /pair` with the code | gives the device its token (the only call without a token) |
+| `POST /enroll` with the build's secret and the device id | gives the device its token (the only call without a token) |
 | `POST /batches` with a manifest (files: path, bytes, SHA-256, kind, project, room) | answers which hashes are new; opens a batch |
 | `PUT /batches/{id}/files/{sha256}` with the bytes, `Content-Range` for a resume | stores the file; answers the bytes held so far |
 | `POST /batches/{id}/complete` | the relay checks every hash, then pushes to LabKey |
@@ -147,7 +147,7 @@ The push into LabKey:
 
 Also a command line for the Mac: `relay import <folder>` sends an existing device pull (the `roomMapper-device-data` folders) through the same door, so every scan already on the Mac lands in LabKey too.
 
-Admin page on the relay: pairing codes, devices, the last 50 batches, a Retry button. Behind the same HTTPS, sign-in with one password set at install.
+Admin page on the relay: devices with a Revoke button, the last 50 batches, a Retry button. Behind the same HTTPS, sign-in with one password set at install.
 
 ## The LabKey side
 
@@ -162,6 +162,10 @@ Lists in the folder, made once (by the admin, or by the owner once he is folder 
 | Vents | vent row id | roomID, type, x, y, z, width, height, source (found or by hand), marked during scan, reference picture |
 | Pictures | picture row id | roomID, kind (scan, answered, photo), file path, taken at, pose (16 numbers), answer (vent type or not a vent), bytes, SHA-256 |
 | Uploads | batch id | device, started, finished, files, bytes, outcome |
+
+### Click a room, see it in 3D (owner, 2026-10-13)
+
+Every row of the Rooms list carries a "View in 3D" link (a URL column of the list, built from the room id). It opens a page of the `photographair` module that draws the room in the browser: the walls, doors, windows and furniture from the room's `room-geometry.json`, the samplers and vents from `annotations.json`, read straight from the file repository, drawn with a small 3D library shipped inside the module (the same picture the app's "Export 3D Models With Samplers and Vents" gives, with orbit, zoom and a click on a sampler or vent to see its facts). Next to it, a link to the room's `room.usdz`, which an iPad or a Mac opens in Quick Look for the scanned model itself. The file browser gets the same link on each room folder through the module's file view. Nothing is converted on the relay; the browser draws from the files as they are.
 
 Queries and a dashboard web part, delivered as a small file-based module `photographair` (queries and views only, no Java) so they live in files the owner can change: rooms per site with counts, vents per type, pictures per room, uploads of the last week. The module needs the admin to drop it into the server's module folder once; until then the same queries can be saved by hand in the folder.
 
@@ -192,7 +196,7 @@ Why lists and the file repository, not assays or sample types: the data is rooms
 | 2 | Relay v1: pair, batches, files with resume, complete, status, push to LabKey, the import command; tests against a pretend LabKey; runs on the Mac Studio | 2 days |
 | 3 | App: the package rules (what to send, hashes, the project version), the queue on a background session, Settings > Sync with pairing; UI tests | 2 days |
 | 4 | End to end on the owner's iPad: pair, scan a room, watch it land; import every pull on the Mac; a build to TestFlight | half a day |
-| 5 | The LabKey module with queries and the dashboard | 1 day |
+| 5 | The LabKey module with queries, the dashboard, and the 3D room page with its links from the Rooms list and the file browser | 2 days |
 
 Steps 1 and 2 can run while the app work waits; steps 2 and 3 can run side by side (different repositories). The relay gets its own repository, `photographair-relay`, next to the app's, so the app repository stays Swift only.
 
