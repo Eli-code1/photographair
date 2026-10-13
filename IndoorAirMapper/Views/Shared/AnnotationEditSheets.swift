@@ -1,7 +1,7 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// Edit a sampler: all metadata plus a typed X/Y/Z position (D8). Shared by the 3D review and the
+/// Edit a sampler: all metadata, and its position as a value (typed X/Y/Z only for repairs, D8). Shared by the 3D review and the
 /// live AR screen, so each screen passes what the sheet needs and saves through its own model.
 struct SamplerEditSheet: View {
     typealias Save = (_ values: SamplerFormValues, _ originalValues: SamplerFormValues, _ position: ReviewPositionForm) async -> Bool
@@ -197,25 +197,34 @@ struct HVACEditSheet: View {
     }
 }
 
-/// Typed X/Y/Z in the room's stored coordinates. A typed position is saved as "typed by hand", never
-/// as a LiDAR placement (spec §4, D8).
+/// The position as a value. Review D, J15: it is changed by Move on the room model; the typed X/Y/Z
+/// fields come back only when Settings > Diagnostics turns on repairs (`TypedPositionRepair`). A
+/// typed position is saved as "typed by hand", never as a LiDAR placement (spec §4, D8).
 private struct ReviewPositionSection: View {
     @Binding var position: ReviewPositionForm
+    @AppStorage(TypedPositionRepair.storageKey) private var typesPositions = TypedPositionRepair.isOnByDefault
 
     var body: some View {
-        Section {
-            axisField("X", text: $position.xText, identifier: "review.edit.x")
-            axisField("Y (height)", text: $position.yText, identifier: "review.edit.y")
-            axisField("Z", text: $position.zText, identifier: "review.edit.z")
-        } header: {
-            Text("Position in meters")
-        } footer: {
-            if let issue = position.issue() {
-                Text(issue).foregroundStyle(.red)
-            } else if position.isEdited {
-                Text("This position will be saved as typed by hand, not as a LiDAR placement.")
-            } else {
-                Text("Room coordinates from the scan. Change a value only if you know the correct position.")
+        if typesPositions {
+            Section {
+                axisField("X", text: $position.xText, identifier: "review.edit.x")
+                axisField("Y (height)", text: $position.yText, identifier: "review.edit.y")
+                axisField("Z", text: $position.zText, identifier: "review.edit.z")
+            } header: {
+                Text("Position in meters")
+            } footer: {
+                if let issue = position.issue() {
+                    Text(issue).foregroundStyle(.red)
+                } else if position.isEdited {
+                    Text("This position will be saved as typed by hand, not as a LiDAR placement.")
+                }
+            }
+        } else {
+            Section {
+                LabeledContent("Position", value: position.parsedPosition().map { ReviewInspectorFormatter.position($0) } ?? ReviewInspectorFormatter.notAvailable)
+                    .accessibilityIdentifier("review.edit.position")
+            } footer: {
+                Text(TypedPositionRepair.movesOnTheModel)
             }
         }
     }

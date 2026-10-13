@@ -210,7 +210,7 @@ final class ReviewUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 5), name)
         }
         XCTAssertTrue(app.staticTexts["Detected objects"].exists || app.staticTexts["DETECTED OBJECTS"].exists)
-        XCTAssertTrue(app.staticTexts["Detected by the room scan. Sizes and positions are approximate."].exists)
+        XCTAssertFalse(app.staticTexts["Detected by the room scan. Sizes and positions are approximate."].exists, "Design batch C: the disclaimer is cut (J8)")
     }
 
     // MARK: Camera gestures
@@ -397,8 +397,48 @@ final class ReviewUITests: XCTestCase {
         revealInInspector("Near the storage cabinet", in: app)
     }
 
-    func testTypedPositionMovesTheMarkerAndIsMarkedTypedByHand() {
+    /// Design batch C (review D, J13): in the portrait side panel Edit, Move and Delete sit in one row,
+    /// one line each ("Edi t" and "Mo ve" were seen before), at least 44 points high.
+    func testTheInspectorButtonsStayInOneRowInPortrait() {
         let app = openDemoReview()
+        for marker in ["review.marker.AE-104", "review.marker.AE-105"] {
+            tapMarker(marker, in: app)
+            XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+            let buttons = ["edit", "move", "delete"].map { element("review.inspector.\($0)", in: app) }
+            for button in buttons {
+                XCTAssertTrue(button.exists)
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44, button.identifier)
+            }
+            XCTAssertEqual(buttons[0].frame.minY, buttons[1].frame.minY, accuracy: 1, "One row")
+            XCTAssertEqual(buttons[1].frame.minY, buttons[2].frame.minY, accuracy: 1, "One row")
+            XCTAssertEqual(buttons[0].frame.height, buttons[2].frame.height, accuracy: 1, "No word wrapped onto a second line")
+            XCTAssertEqual(buttons[0].label, "Edit")
+            XCTAssertEqual(buttons[1].label, "Move")
+            XCTAssertEqual(buttons[2].label, "Delete")
+            capture("c-inspector-buttons-portrait-\(marker.split(separator: ".").last ?? "")", of: app)
+            element("review.inspector.done", in: app).tap()
+        }
+    }
+
+    /// Design batch C (review D, J15): the edit sheet shows the position as a value, no typed X, Y, Z.
+    func testTheEditSheetShowsThePositionWithoutTypedFields() {
+        let app = openDemoReview(extraArguments: ["-\(TypedPositionRepairKey.value)", "NO"])
+        tapMarker("review.marker.AE-104", in: app)
+        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        element("review.inspector.edit", in: app).tap()
+        XCTAssertTrue(element("review.edit.save", in: app).waitForExistence(timeout: 5))
+        let sheet = app.descendants(matching: .any).matching(identifier: "review.edit.position").firstMatch
+        for _ in 0..<4 where !sheet.exists { app.swipeUp() }
+        XCTAssertTrue(sheet.exists, "The position shows as a value")
+        XCTAssertFalse(element("review.edit.x", in: app).exists, "No typed X")
+        XCTAssertFalse(app.staticTexts["Position in meters"].exists)
+        XCTAssertTrue(app.staticTexts["To change where it is, use Move in the 3D review."].exists)
+        capture("c-edit-sampler-no-typed-position", of: app)
+    }
+
+    /// For repairs, Diagnostics brings the typed fields back (`TypedPositionRepair`).
+    func testTypedPositionMovesTheMarkerAndIsMarkedTypedByHand() {
+        let app = openDemoReview(extraArguments: ["-\(TypedPositionRepairKey.value)", "YES"])
         let marker = element("review.marker.AE-104", in: app)
         XCTAssertTrue(marker.waitForExistence(timeout: 5))
         let before = marker.frame
@@ -565,4 +605,9 @@ final class ReviewUITests: XCTestCase {
             capture("t27-\(title.lowercased())-top", of: app)
         }
     }
+}
+
+/// The defaults key of the Diagnostics repair switch (`TypedPositionRepair.storageKey` in the package).
+enum TypedPositionRepairKey {
+    static let value = "diagnostics.typedPositions"
 }

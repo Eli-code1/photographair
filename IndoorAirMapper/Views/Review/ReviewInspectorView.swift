@@ -14,14 +14,11 @@ struct ReviewInspectorView: View {
         List {
             // Actions first, so they stay on screen when the panel is short (portrait layout).
             Section {
-                HStack(spacing: 12) {
-                    Button("Edit", systemImage: "pencil") { isEditing = true }
-                        .accessibilityIdentifier("review.inspector.edit")
-                    Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") { model.beginMoveOfSelection() }
-                        .disabled(!model.canPlaceOnModel)
-                        .accessibilityIdentifier("review.inspector.move")
-                    Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
-                        .accessibilityIdentifier("review.inspector.delete")
+                // Design batch C (review D, J13): one row of icon-over-label buttons of equal width.
+                // A word never wraps; in a panel too narrow for the row they stack.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { actionButtons }
+                    VStack(spacing: 8) { actionButtons }
                 }
                 .buttonStyle(.bordered)
             } header: {
@@ -89,6 +86,17 @@ struct ReviewInspectorView: View {
         }
     }
 
+    @ViewBuilder
+    private var actionButtons: some View {
+        Button { isEditing = true } label: { ReviewInspectorActionLabel(title: "Edit", systemImage: "pencil") }
+            .accessibilityIdentifier("review.inspector.edit")
+        Button { model.beginMoveOfSelection() } label: { ReviewInspectorActionLabel(title: "Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") }
+            .disabled(!model.canPlaceOnModel)
+            .accessibilityIdentifier("review.inspector.move")
+        Button(role: .destructive) { isConfirmingDelete = true } label: { ReviewInspectorActionLabel(title: "Delete", systemImage: "trash") }
+            .accessibilityIdentifier("review.inspector.delete")
+    }
+
     private var title: String {
         if let sampler = model.selectedSampler { return "Sampler \(sampler.samplerID)" }
         if let hvac = model.selectedHVAC { return "\(ReviewInspectorFormatter.title(for: hvac.type)) vent" }
@@ -119,5 +127,25 @@ struct ReviewInspectorView: View {
             return ReviewInspectorFormatter.hvacDetailRows(hvac)
         }
         return []
+    }
+}
+
+/// The symbol over its word, on one line that never breaks inside the word, at least 44 points high.
+private struct ReviewInspectorActionLabel: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .font(.body)
+            Text(title)
+                .font(.callout)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
     }
 }

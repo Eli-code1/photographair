@@ -236,7 +236,7 @@ public enum RoomModelPlacementText {
     public static func canBeRaised(_ placement: RoomModelPlacement) -> Bool { placement.canBeRaised }
 
     public static let missMessage = "That spot is outside the room model. Tap a surface."
-    public static let adjustHint = "Drag it, tap somewhere else, or use Nudge for small steps."
+    public static let adjustHint = "Drag it, or tap somewhere else."
     public static let ceilingHint = "For a vent on the ceiling, choose Ceiling and tap from any view."
     public static let orbitHint = "Drag to turn the view, pinch to zoom."
 

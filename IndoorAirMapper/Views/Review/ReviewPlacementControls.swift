@@ -30,25 +30,19 @@ struct ReviewAddMenu: View {
     }
 }
 
-/// Drawn over the 3D view while placing: the banner with what to do and what was hit, the large
-/// up and down arrows beside it (the main way to raise a sampler onto its stand), and the smaller
-/// horizontal nudges. Orbit, pan, and zoom keep working around them.
+/// Drawn over the 3D view while placing: the banner with what to do and what was hit, and beside it
+/// one column with the raise and lower arrows and the dial (design batch C). Moving along the floor
+/// is done by dragging the ghost; orbit, pan, and zoom keep working around them.
 struct ReviewPlacementOverlay: View {
     let model: RoomReviewModel
 
     var body: some View {
         if let session = model.placementSession {
-            VStack(alignment: .trailing, spacing: 12) {
-                HStack(alignment: .top, spacing: 10) {
-                    if session.placement != nil {
-                        ReviewHeightControls(model: model)
-                    }
-                    ReviewPlacementBanner(model: model, session: session)
-                }
-                Spacer()
+            HStack(alignment: .top, spacing: 10) {
                 if session.placement != nil {
-                    ReviewHorizontalNudgeControls(model: model)
+                    ReviewHeightControls(model: model)
                 }
+                ReviewPlacementBanner(model: model, session: session)
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -90,9 +84,13 @@ private struct ReviewPlacementBanner: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                Text(RoomModelPlacementText.orbitHint)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                // Design batch C: only until it was seen once.
+                if model.showsGestureHint {
+                    Text(ReviewGestureHint.text)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("review.place.gestureHint")
+                }
             }
             if let placement = session.placement, !placement.canBeRaised {
                 Text(RoomModelPlacementText.cannotBeRaised)
@@ -121,9 +119,10 @@ private struct ReviewPlacementBanner: View {
     }
 }
 
-/// Up and down, large enough for a thumb. One tap is 1 cm; holding repeats and after about a
-/// second moves 5 cm per step (`NudgeHold`). The 10 cm buttons are for big jumps. A button is
-/// disabled at its limit (the surface below, the ceiling above).
+/// Design batch C: one column, the raise arrow, the height above the floor, the lower arrow, then
+/// the dial. One tap is 1 cm; holding repeats and after about a second moves 5 cm per step
+/// (`NudgeHold`). An arrow is disabled at its limit (the surface below, the ceiling above). Every
+/// control is at least 44 points.
 private struct ReviewHeightControls: View {
     let model: RoomReviewModel
 
@@ -133,18 +132,18 @@ private struct ReviewHeightControls: View {
             let raisable = model.placementSession?.placement?.canBeRaised ?? true
             if raisable {
                 NudgeHoldButton(model: model, direction: .up, systemImage: "arrow.up", label: "Raise", accelerates: true, size: 56)
-                Text("1 cm").font(.caption2).foregroundStyle(.secondary)
+                if let height = model.placementHeightValue {
+                    Text(height)
+                        .font(.callout.monospacedDigit().weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .accessibilityLabel("\(ReviewHeightColumn.label), \(height)")
+                        .accessibilityIdentifier("review.place.heightValue")
+                }
                 NudgeHoldButton(model: model, direction: .down, systemImage: "arrow.down", label: "Lower", accelerates: true, size: 56)
-                Divider().frame(width: 44)
-                stepButton(.up, title: "+10 cm", identifier: "up10")
-                stepButton(.down, title: "-10 cm", identifier: "down10")
             }
             if model.placementSession?.placement?.facing != nil {
                 if raisable { Divider().frame(width: 44) }
-                HStack(spacing: 6) {
-                    turnButton(.left, systemImage: "arrow.counterclockwise", label: "Turn left")
-                    turnButton(.right, systemImage: "arrow.clockwise", label: "Turn right")
-                }
                 ReviewFacingDial(model: model)
             }
         }
@@ -152,51 +151,6 @@ private struct ReviewHeightControls: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review.place.height")
-    }
-
-    /// 15 degrees per tap about the vertical axis; holding repeats. The device stays upright.
-    private func turnButton(_ direction: PlacementTurn, systemImage: String, label: String) -> some View {
-        Button { model.turnPlacement(direction) } label: {
-            Image(systemName: systemImage).font(.title3).frame(width: 44, height: 44)
-        }
-        .buttonStyle(.bordered)
-        .buttonRepeatBehavior(.enabled)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier("review.place.turn.\(direction.rawValue)")
-    }
-
-    private func stepButton(_ direction: PlacementNudge, title: String, identifier: String) -> some View {
-        // The size is on the label, inside the bordered shape, so the whole 44 point button is drawn and takes taps.
-        Button { model.nudgePlacement(direction, stepMeters: RoomModelPlacement.largeNudgeStepMeters) } label: {
-            Text(title).frame(minWidth: 44, minHeight: 44)
-        }
-            .font(.callout.monospacedDigit())
-            .buttonStyle(.bordered)
-            .disabled(!model.canNudgePlacement(direction))
-            .accessibilityLabel(direction == .up ? "Raise 10 centimeters" : "Lower 10 centimeters")
-            .accessibilityIdentifier("review.place.nudge.\(identifier)")
-    }
-}
-
-/// Along the floor, following the screen. Smaller than the height controls on purpose.
-private struct ReviewHorizontalNudgeControls: View {
-    let model: RoomReviewModel
-
-    var body: some View {
-        // No spacing: each arrow's touch area is 44 points, larger than the arrow it holds.
-        VStack(spacing: 0) {
-            Text("Nudge 1 cm").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            NudgeHoldButton(model: model, direction: .away, systemImage: "arrow.up", label: "Away, toward the top of the screen", accelerates: false, size: 34)
-            HStack(spacing: 0) {
-                NudgeHoldButton(model: model, direction: .left, systemImage: "arrow.left", label: "Left on the screen", accelerates: false, size: 34)
-                NudgeHoldButton(model: model, direction: .right, systemImage: "arrow.right", label: "Right on the screen", accelerates: false, size: 34)
-            }
-            NudgeHoldButton(model: model, direction: .toward, systemImage: "arrow.down", label: "Closer, toward the bottom of the screen", accelerates: false, size: 34)
-        }
-        .padding(8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("review.place.nudge")
     }
 }
 

@@ -62,20 +62,20 @@ final class CalmScreensUITests: XCTestCase {
         XCTAssertTrue(nearest.waitForExistence(timeout: 5))
     }
 
-    func testASuggestionShowsItsLabelAndOneLineAndTheRestUnderDetails() {
+    /// Design batch C: one line per spot and "Why here?", no Details fold and no disclaimer.
+    func testASuggestionShowsItsLabelOneLineAndWhyHere() {
         let app = openReview()
         element("review.segment.Samplers", in: app).tap()
         element("review.suggest", in: app).tap()
         app.buttons["Apollo"].tap()
         let row = element("review.suggestion.row.0", in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 20))
-        XCTAssertFalse(element("review.suggestion.sentence.0", in: app).exists)
-        XCTAssertFalse(element("review.suggestion.why.0", in: app).exists)
-        XCTAssertFalse(element("review.suggestion.notKnown.0", in: app).exists)
-        XCTAssertTrue(element("review.suggestion.note", in: app).exists, "The note that this is not a measurement stays")
-        app.openDetails("review.suggestion.details.0")
-        XCTAssertTrue(element("review.suggestion.sentence.0", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("review.suggestion.why.0", in: app).exists)
+        XCTAssertTrue(element("review.suggestion.why.0", in: app).exists, "Why here? on the first view")
+        XCTAssertFalse(element("review.suggestion.details.0", in: app).exists, "No Details fold")
+        XCTAssertFalse(element("review.suggestion.notKnownGroup", in: app).exists, "No fold of what the app did not know")
+        XCTAssertFalse(element("review.suggestion.note", in: app).exists, "No disclaimer (J23)")
+        XCTAssertFalse(app.staticTexts["A suggestion, not a measurement. You decide."].exists)
+        XCTAssertFalse(element("review.suggestion.about", in: app).exists, "No About sheet (J27)")
     }
 
     func testTheAirflowLegendStartsFolded() {

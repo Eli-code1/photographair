@@ -6,6 +6,16 @@ extension PlacementGuidanceResult {
     public var noVentsMarked: Bool {
         notKnown.contains(PlacementGuidanceAdvisor.noVentsSentence)
     }
+
+    /// Design batch C (review D, J25): the panel's one line about the vents, only when one is
+    /// missing. What else the room lacked stays in "Why here?", principle by principle.
+    public var ventLine: String? {
+        if noVentsMarked { return "Mark the vents for better spots." }
+        if notKnown.contains(PlacementGuidanceAdvisor.noSupplySentence) || notKnown.contains(PlacementGuidanceAdvisor.noReturnSentence) {
+            return "Set the vent types for better spots."
+        }
+        return nil
+    }
 }
 
 extension PlacementPrincipleMark {

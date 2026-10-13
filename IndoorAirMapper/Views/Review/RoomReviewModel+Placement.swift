@@ -43,6 +43,8 @@ struct ReviewPlacementSession: Equatable {
     var surface: PlacementSurface?
     /// True once the person picked a surface, so the app no longer picks one for them.
     var userChoseSurface = false
+    /// Design batch C: "Drag to turn the view, pinch to zoom." in this placing, decided when it begins.
+    var showsGestureHint = false
 
     var surfaceChoices: [PlacementSurface] { PlacementSurfaceChoice.choices(for: goal.textGoal) }
 }
@@ -66,6 +68,13 @@ extension RoomReviewModel {
         suggestionState = nil
         var session = ReviewPlacementSession(goal: goal, kind: placedKind(for: goal))
         session.surface = PlacementSurfaceChoice.initial(for: goal.textGoal, viewMode: viewMode)
+        // Design batch C: the gesture hint the first time only. This placing shows it to its end.
+        #if DEBUG
+        ReviewGestureHintReset.resetOnceIfAsked()
+        #endif
+        let seenBefore = UserDefaults.standard.bool(forKey: ReviewGestureHint.storageKey)
+        session.showsGestureHint = ReviewGestureHint.shows(seenBefore: seenBefore)
+        UserDefaults.standard.set(ReviewGestureHint.seenAfterPlacing(seenBefore: seenBefore, wasShown: session.showsGestureHint), forKey: ReviewGestureHint.storageKey)
         placementSession = session
     }
 
@@ -106,10 +115,6 @@ extension RoomReviewModel {
         guard placementSession?.placement != nil else { return }
         let right = camera.transformMatrix.columns.0
         placementSession?.placement?.nudge(direction, stepMeters: stepMeters, cameraRight: SIMD3<Float>(right.x, right.y, right.z), geometry: geometry)
-    }
-
-    func turnPlacement(_ direction: PlacementTurn) {
-        placementSession?.placement?.turn(direction)
     }
 
     var placementFacingText: String? {
@@ -162,6 +167,13 @@ extension RoomReviewModel {
             SamplerStand.pole(intake: sampler.transform.position, samplerType: sampler.samplerType, surfaceNormal: sampler.surfaceNormal?.simd, geometry: geometry)
                 .map { (sampler.samplerID, $0) }
         }
+    }
+
+    var showsGestureHint: Bool { placementSession?.showsGestureHint ?? false }
+
+    /// "1.20 m" between the raise and lower arrows.
+    var placementHeightValue: String? {
+        placementSession?.placement.map { ReviewHeightColumn.value(of: $0, geometry: geometry) }
     }
 
     var placementDescription: String? {
@@ -316,3 +328,20 @@ extension RoomReviewModel {
         try await editor.relocateHVAC(id: id, to: relocation.transform, surfaceNormal: relocation.surfaceNormal, trackingQuality: Self.roomModelTrackingQuality, clearsSize: false, now: Date(), placementMethod: .roomModelTap)
     }
 }
+
+#if DEBUG
+/// UI tests only: `-resetGestureHint` forgets that the hint was seen, once per launch, so a test can
+/// see it the first time and not the second.
+@MainActor
+enum ReviewGestureHintReset {
+    private static var done = false
+
+    static func resetOnceIfAsked() {
+        guard !done else { return }
+        done = true
+        if ProcessInfo.processInfo.arguments.contains("-resetGestureHint") {
+            UserDefaults.standard.removeObject(forKey: ReviewGestureHint.storageKey)
+        }
+    }
+}
+#endif

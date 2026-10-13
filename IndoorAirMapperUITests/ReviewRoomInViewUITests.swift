@@ -75,7 +75,7 @@ final class ReviewRoomInViewUITests: XCTestCase {
         capture(name, pixels)
         guard let pixels else { return XCTFail("\(name): no pixels", file: file, line: line) }
         // Controls drawn over the model are left out: they are not the room.
-        let covers = ["review.place.banner", "review.place.height", "review.place.nudge", "review.viewMode", "review.resetButton"]
+        let covers = ["review.place.banner", "review.place.height", "review.viewMode", "review.resetButton"]
             .map { element($0, in: app) }.filter(\.exists).map(\.frame)
         let area = room.intersection(view)
         var drawn = 0

@@ -29,6 +29,16 @@ struct ReviewWhyHereSheet: View {
                 }
                 Section {
                     Text(item.suggestion.sentence)
+                        .accessibilityIdentifier("review.why.sentence")
+                    // Design batch C: these were in the panel row's Details fold, which went.
+                    if let standLine = item.suggestion.standLine {
+                        Text(standLine)
+                            .font(.callout.weight(.medium))
+                    }
+                    if let note = item.suggestion.note {
+                        Text(note)
+                            .font(.callout.weight(.medium))
+                    }
                 } header: {
                     Text(item.suggestion.label)
                 }

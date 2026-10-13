@@ -1,13 +1,13 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// The side panel while "Suggest a Spot" is open: the package's suggestions in its order, what
-/// the room lacked, and the fixed note. Every word comes from `PlacementGuidanceResult`.
+/// The side panel while "Suggest a Spot" is open: the package's suggestions in its order, one line
+/// each with "Why here?", and one line when a vent or its type is missing. Design batch C: no
+/// disclaimer, no About sheet, no fold of what the room lacked (Why here? says it per principle).
+/// Every word comes from `PlacementGuidanceResult`.
 struct ReviewSuggestionPanel: View {
     let model: RoomReviewModel
     @State private var whyHere: ReviewWhyHereItem?
-    @State private var isShowingAbout = false
-    @State private var showsNotKnown = false
 
     var body: some View {
         List {
@@ -23,9 +23,6 @@ struct ReviewSuggestionPanel: View {
         .task(id: model.suggestionInput) { await model.computeSuggestions() }
         .sheet(item: $whyHere) { item in
             ReviewWhyHereSheet(item: item)
-        }
-        .sheet(isPresented: $isShowingAbout) {
-            ReviewAboutGuidanceSheet(guidance: .generalGuidance, note: PlacementGuidanceAdvisor.note)
         }
     }
 
@@ -51,12 +48,6 @@ struct ReviewSuggestionPanel: View {
             if let result = state.result {
                 Text(result.summary)
                     .accessibilityIdentifier("review.suggestion.summary")
-                // The fixed note in one line, always on the first view; the whole note is in About
-                // This Guidance and in Why Here?.
-                Text(PlacementGuidanceAdvisor.shortNote)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("review.suggestion.note")
             }
         } header: {
             HStack {
@@ -69,16 +60,12 @@ struct ReviewSuggestionPanel: View {
         }
         if let result = state.result {
             suggestionRows(result, selectedID: state.selectedID)
-            notKnownSection(result)
-            if result.suggestions.isEmpty, model.placementSession != nil {
+            ventSection(result)
+            if model.placementSession != nil {
                 Section {
                     Button("Place by Hand", systemImage: ReviewSuggestionSymbols.placeByHand) { model.closeSuggestions() }
                         .accessibilityIdentifier("review.suggestion.placeByHand")
                 }
-            }
-            Section {
-                Button("About This Guidance", systemImage: ReviewSuggestionSymbols.about) { isShowingAbout = true }
-                    .accessibilityIdentifier("review.suggestion.about")
             }
         }
     }
@@ -96,18 +83,13 @@ struct ReviewSuggestionPanel: View {
         }
     }
 
+    /// Review D, J25: one line only when a vent or its type is missing, with Mark a Vent when none is marked.
     @ViewBuilder
-    private func notKnownSection(_ result: PlacementGuidanceResult) -> some View {
-        if !result.notKnown.isEmpty {
+    private func ventSection(_ result: PlacementGuidanceResult) -> some View {
+        if let line = result.ventLine {
             Section {
-                // Task 35: what the app did not know, on request. Marking a vent stays on the first view.
-                DetailsToggle(title: "What the app did not know", isOpen: $showsNotKnown, identifier: "review.suggestion.notKnownGroup")
-                if showsNotKnown {
-                    ForEach(Array(result.notKnown.enumerated()), id: \.offset) { index, sentence in
-                        Label(sentence, systemImage: ReviewSuggestionSymbols.notKnown)
-                            .accessibilityIdentifier("review.suggestion.notKnown.\(index)")
-                    }
-                }
+                Text(line)
+                    .accessibilityIdentifier("review.suggestion.ventLine")
                 if result.noVentsMarked {
                     Menu {
                         hvacTypeButtons { model.beginPlacement(.hvac($0)) }
@@ -122,21 +104,21 @@ struct ReviewSuggestionPanel: View {
     }
 }
 
+/// One spot: its label and one line, and "Why here?" for the principles of that spot (design batch
+/// C: no Details fold; the stand, the note, and the facing are in Why here?).
 private struct ReviewSuggestionRow: View {
     let model: RoomReviewModel
     let suggestion: PlacementGuidanceSuggestion
     let index: Int
     let isSelected: Bool
     let showWhyHere: () -> Void
-    @State private var showsDetails = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             // Two buttons in one list row: each needs its own style, or the whole row becomes one button.
             Button {
                 model.selectSuggestion(suggestion.id)
             } label: {
-                // Task 35: the label and one line; the rest under "Details".
                 VStack(alignment: .leading, spacing: 4) {
                     Label(suggestion.label, systemImage: isSelected ? ReviewSuggestionSymbols.selectedRow : ReviewSuggestionSymbols.row)
                         .font(.headline)
@@ -152,35 +134,11 @@ private struct ReviewSuggestionRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityIdentifier("review.suggestion.row.\(index)")
-            DetailsToggle(title: "Details", isOpen: $showsDetails, identifier: "review.suggestion.details.\(index)")
+            Button("Why here?", action: showWhyHere)
+                .buttonStyle(.borderless)
                 .font(.callout)
-            if showsDetails {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(suggestion.sentence)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("review.suggestion.sentence.\(index)")
-                    if let standLine = suggestion.standLine {
-                        Text(standLine)
-                            .font(.callout.weight(.medium))
-                    }
-                    if let note = suggestion.note {
-                        Text(note)
-                            .font(.callout.weight(.medium))
-                    }
-                    if let facing = suggestion.facing {
-                        Label(facing.sentence, systemImage: ReviewSuggestionSymbols.facing)
-                            .font(.callout)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("review.suggestion.facing.\(index)")
-                    }
-                    Button("Why here?", systemImage: ReviewSuggestionSymbols.whyHere, action: showWhyHere)
-                        .buttonStyle(.borderless)
-                        .font(.callout)
-                        .accessibilityIdentifier("review.suggestion.why.\(index)")
-                }
-            }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("review.suggestion.why.\(index)")
         }
         .listRowBackground(isSelected ? Color.accentColor.opacity(0.12) : nil)
     }
@@ -233,9 +191,8 @@ struct ReviewSuggestionPlates: View {
             if let state = model.suggestionState, let suggestions = state.result?.suggestions {
                 ZStack {
                     ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
-                        if suggestion.id != state.acceptedID {
-                            plate(suggestion, index: index, isSelected: suggestion.id == state.selectedID, size: geometry.size)
-                        }
+                        // Kept over the spot in use too, so every suggested spot stays named.
+                        plate(suggestion, index: index, isSelected: suggestion.id == state.selectedID, size: geometry.size)
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
