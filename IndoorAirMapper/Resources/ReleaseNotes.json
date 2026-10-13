@@ -1,5 +1,26 @@
 [
  {
+  "build": 64,
+  "date": "2026-10-12",
+  "title": "Simpler screens, from the design review",
+  "lines": [
+   "The vent list says only what you decide: Vent or Not a Vent, and Show in Room.",
+   "The type question has three answers: air comes out, air goes in, not sure.",
+   "Tap an outlined vent during the scan and pick its type right there.",
+   "One set of words everywhere: PhotographAir, vents, placing with the camera.",
+   "Scan complete is three lines and one button. The room screen keeps the big button alone at the top.",
+   "Placing in 3D has one raise and lower column and the dial; the small nudge arrows are gone.",
+   "Suggest a Spot says why in one line per spot and places with one tap."
+  ],
+  "highlights": [
+   {
+    "image": "whatsnew-vents-found",
+    "title": "Vent or not a vent",
+    "text": "The list of vents found asks only what you decide, with one tap each."
+   }
+  ]
+ },
+ {
   "build": 63,
   "date": "2026-10-12",
   "title": "Send pictures for research",
