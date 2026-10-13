@@ -37,7 +37,7 @@ Pick B. The relay is small on purpose: one process, one SQLite file of its own s
 iPad (PhotographAir)                 relay (lab machine)                      LabKey folder photographair
 -------------------                  -------------------                      ----------------------------
 Settings > Sync                      HTTPS, device tokens                     @files/ (the file repository)
-  pairs once with a code   ----->    accepts files by content hash   ----->     devices/<device>/projects/<project>/rooms/<room>/...
+  enrolls itself, first run ----->    accepts files by content hash   ----->     devices/<device>/projects/<project>/rooms/<room>/...
   queues every new file              verifies size and hash                    exports/<project>-<date>.zip
   sends when it can reach            keeps a copy until LabKey holds it      lists (rows): Devices, Projects, Rooms, Samplers,
   shows "Sent, N waiting"            pushes files by WebDAV, rows by API        Vents, Pictures, Uploads
@@ -194,7 +194,7 @@ Why lists and the file repository, not assays or sample types: the data is rooms
 | 0 | Owner answers the decisions; the admin asks go out | owner |
 | 1 | LabKey: seven lists, file repository on, the layout folder made; checked with one picture and one row by hand | half a day, after the admin |
 | 2 | Relay v1: pair, batches, files with resume, complete, status, push to LabKey, the import command; tests against a pretend LabKey; runs on the Mac Studio | 2 days |
-| 3 | App: the package rules (what to send, hashes, the project version), the queue on a background session, Settings > Sync with pairing; UI tests | 2 days |
+| 3 | App: the package rules (what to send, hashes, the project version), the queue on a background session, Settings > Sync (on by default, a pause switch); UI tests | 2 days |
 | 4 | End to end on the owner's iPad: pair, scan a room, watch it land; import every pull on the Mac; a build to TestFlight | half a day |
 | 5 | The LabKey module with queries, the dashboard, and the 3D room page with its links from the Rooms list and the file browser | 2 days |
 
