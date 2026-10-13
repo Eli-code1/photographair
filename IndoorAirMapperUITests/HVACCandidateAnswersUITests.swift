@@ -69,6 +69,8 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         let settings = element("projects.settingsButton", in: app)
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
+        // Design batch E: the learned answers are in Settings, Diagnostics.
+        element("settings.diagnosticsLink", in: app).tap()
         let answers = element("settings.hvacAnswersLink", in: app)
         XCTAssertTrue(answers.waitForExistence(timeout: 5))
         answers.tap()

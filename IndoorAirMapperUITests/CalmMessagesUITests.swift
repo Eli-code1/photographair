@@ -93,7 +93,7 @@ final class CalmMessagesUITests: XCTestCase {
         element("export.startButton", in: app).tap()
         let summary = element("export.checklist.summary", in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 60))
-        XCTAssertTrue(summary.label.hasPrefix("All checks passed"), summary.label)
+        XCTAssertTrue(summary.label.hasPrefix("Checked"), summary.label)
         XCTAssertTrue(summary.label.contains("note"), summary.label)
         XCTAssertFalse(summary.label.lowercased().contains("warning"), summary.label)
         save("export-check-list-first-view")

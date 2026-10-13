@@ -1,12 +1,23 @@
 import IndoorAirMapperCore
 import SwiftUI
+import UIKit
 
 /// Task 70: the card shown once on the projects screen on the first launch of a new build. The
-/// highlights of the build, one under the other, each with its picture, title and text.
+/// highlights of the build, one under the other, each with its picture, title and text. Design
+/// batch E (review D, B3, B4): each picture is a crop of the one control that changed, shown at its
+/// own size (at most 440 points wide) so its words can be read; the Release Notes page and its link
+/// are gone.
 struct WhatsNewView: View {
     let highlights: [ReleaseNoteHighlight]
-    let onSeeAll: () -> Void
     let onContinue: () -> Void
+
+    /// The pictures are cropped at 2x from the simulator's screenshots, at most 880 pixels wide.
+    static let pictureMaxWidth: CGFloat = 440
+
+    /// A picture at its own size in points, never wider than `pictureMaxWidth`, so it is not blown up.
+    static func pictureWidth(_ name: String) -> CGFloat {
+        min(UIImage(named: name)?.size.width ?? 280, pictureMaxWidth)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,7 +32,7 @@ struct WhatsNewView: View {
                             Image(highlight.image)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(width: 280)
+                                .frame(width: Self.pictureWidth(highlight.image))
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
                                 .accessibilityHidden(true)
@@ -44,8 +55,6 @@ struct WhatsNewView: View {
                 .frame(maxWidth: .infinity)
             }
             VStack(spacing: 12) {
-                Button(ReleaseNotesText.seeAll, action: onSeeAll)
-                    .accessibilityIdentifier("whatsNew.seeAll")
                 Button(action: onContinue) {
                     Text(ReleaseNotesText.continueButton)
                         .font(.headline)
@@ -61,5 +70,15 @@ struct WhatsNewView: View {
             .background(.bar)
         }
         .interactiveDismissDisabled()
+    }
+}
+
+/// Task 69: the release notes, read from Resources/ReleaseNotes.json (the controller adds an
+/// entry per build). Only the What's new card reads them since design batch E.
+enum ReleaseNotesFile {
+    static func load() -> ReleaseNotes? {
+        Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json")
+            .flatMap { try? Data(contentsOf: $0) }
+            .flatMap { try? ReleaseNotes(data: $0) }
     }
 }

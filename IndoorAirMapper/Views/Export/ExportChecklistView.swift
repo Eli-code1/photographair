@@ -5,7 +5,7 @@ import IndoorAirMapperCore
 /// by the package's `ExportChecklistRowStyle`, not by comparing strings here, so the Export screen
 /// and the validator that produces the checks can never drift apart on what "Rooms skipped" means.
 ///
-/// Task 35: one line first ("All checks passed", "2 checks failed"), the list on request. It opens
+/// Task 35: one line first ("Checked" since design E, "2 checks failed"), the list on request. It opens
 /// by itself only when a check failed (`ExportChecklistSummary`).
 struct ExportChecklistView: View {
     let checks: [ExportCheck]

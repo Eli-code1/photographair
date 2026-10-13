@@ -12,6 +12,8 @@ struct ProjectDetailView: View {
     @State private var isAskingForRoomName = false
     @State private var newRoomName = ""
     @State private var errorMessage: String?
+    /// Design E (review D, N1): the alert's title says what failed.
+    @State private var errorTitle = AlertTitles.projectNotLoaded
     /// Task 66: the room whose scan was opened from this screen; its room screen follows the scan.
     @State private var scanning: ScanTarget?
     @State private var scannedRoomID: UUID?
@@ -33,7 +35,7 @@ struct ProjectDetailView: View {
             }
             Section {
                 if rooms.isEmpty {
-                    Text("No rooms yet. Scan a room to get started.")
+                    Text(ProjectScreenText.noRoomsYet)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(rooms) { summary in
@@ -42,23 +44,9 @@ struct ProjectDetailView: View {
                     }
                 }
             } header: {
-                Text("Rooms")
-                    .font(.title2.bold())
-                    .foregroundStyle(.primary)
-                    .textCase(nil)
+                // Design batch E (review D, D2): a normal section header.
+                Text(ProjectScreenText.roomsHeader)
             }
-            Section {
-                Button("Scan Another Room", systemImage: "plus.viewfinder") {
-                    newRoomName = ""
-                    isAskingForRoomName = true
-                }
-                .accessibilityIdentifier("project.addRoomButton")
-                NavigationLink(value: AppRoute.export(projectID: projectID)) {
-                    Label("Export Project", systemImage: "square.and.arrow.up")
-                }
-                .accessibilityIdentifier("project.exportButton")
-            }
-            .font(.headline)
         }
         .accessibilityIdentifier("project.roomsList")
         // Task 66: "Scan Room" straight from this screen; the room screen follows, where the next
@@ -76,16 +64,38 @@ struct ProjectDetailView: View {
             if let roomID { scannedRoomID = roomID }
         }
         .navigationTitle(project?.name ?? "")
+        // Design batch E (review D, D6, D8): Add Room and Export in the toolbar. The iPadOS 26
+        // toolbar shows only the icon of a Label, so icon and title are laid out by hand.
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    newRoomName = ""
+                    isAskingForRoomName = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus")
+                        Text(ProjectScreenText.addRoom)
+                    }
+                }
+                .accessibilityIdentifier("project.addRoomButton")
+                NavigationLink(value: AppRoute.export(projectID: projectID)) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.up")
+                        Text(ProjectScreenText.export)
+                    }
+                }
+                .accessibilityIdentifier("project.exportButton")
+            }
+        }
         .alert("New Room", isPresented: $isAskingForRoomName) {
-            TextField("Room name", text: $newRoomName)
+            // D7: the example is the placeholder; no sentence under the title.
+            TextField(ProjectScreenText.newRoomPlaceholder, text: $newRoomName)
                 .accessibilityIdentifier("project.newRoomNameField")
             Button("Create") { Task { await createRoom() } }
                 .disabled(newRoomName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Name the room you are about to scan, for example Room 214.")
         }
-        .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+        .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
@@ -102,6 +112,7 @@ struct ProjectDetailView: View {
             project = try await environment.projectStore.loadProject(id: projectID)
             rooms = try await environment.projectStore.roomSummaries(projectID: projectID)
         } catch {
+            errorTitle = AlertTitles.projectNotLoaded
             errorMessage = error.localizedDescription
         }
     }
@@ -117,48 +128,41 @@ struct ProjectDetailView: View {
                 router.path.append(.room(projectID: projectID, roomID: room.id))
             }
         } catch {
+            errorTitle = AlertTitles.roomNotCreated
             errorMessage = error.localizedDescription
         }
     }
 }
 
+/// Design batch E (review D, D3 to D5): the name and one line, "Scanned, 2 samplers, 3 vents";
+/// no "View Room" (the row is the link); a room not yet scanned offers a bordered Scan Room, so
+/// only the room screen has the filled button.
 private struct RoomRow: View {
     let summary: RoomSummary
     let projectID: UUID
     var canScan = true
     var onScan: () -> Void = {}
 
-    private var isScanned: Bool { summary.room.scanStatus == .complete }
+    private var scanAction: String? { RoomFirstButtonRule.projectRowAction(scanStatus: summary.room.scanStatus) }
 
     var body: some View {
         HStack(spacing: 16) {
             NavigationLink(value: AppRoute.room(projectID: projectID, roomID: summary.id)) {
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(summary.room.name)
-                            .font(.headline)
-                        Text(RoomCardFormatter.scanStatus(summary.room.scanStatus))
-                            .foregroundStyle(summary.room.scanStatus == .complete ? .green : .secondary)
-                        Text(RoomCardFormatter.samplerCount(summary.samplerCount))
-                            .foregroundStyle(.secondary)
-                        Text(RoomCardFormatter.hvacCount(summary.hvacCount))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if isScanned {
-                        Text(RoomFirstButtonRule.projectRowAction(scanStatus: summary.room.scanStatus))
-                            .font(.headline)
-                            .foregroundStyle(.tint)
-                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(summary.room.name)
+                        .font(.headline)
+                    Text(RoomCardFormatter.rowLine(scanStatus: summary.room.scanStatus, samplerCount: summary.samplerCount, ventCount: summary.hvacCount))
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityIdentifier("project.viewRoom.\(summary.room.name)")
             // Task 66: a room not yet scanned offers its scan directly.
-            if !isScanned {
-                Button(RoomFirstButtonRule.projectRowAction(scanStatus: summary.room.scanStatus), systemImage: "camera.viewfinder", action: onScan)
+            if let scanAction {
+                Button(scanAction, systemImage: "camera.viewfinder", action: onScan)
                     .font(.headline)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
                     .disabled(!canScan)
                     .accessibilityIdentifier("project.scanRoom.\(summary.room.name)")
             }

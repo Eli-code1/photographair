@@ -18,11 +18,8 @@ struct ExportResultView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Validation")
-                        .font(.headline)
-                    ExportChecklistView(checks: result.report.checks)
-                }
+                // Design batch E (review D, K3): "Checked" and the checks one tap away; no heading.
+                ExportChecklistView(checks: result.report.checks)
 
                 ShareLink(item: result.archiveURL) {
                     Label("Share", systemImage: "square.and.arrow.up")

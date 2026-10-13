@@ -83,8 +83,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 62: the pictures of answered candidates kept for the owner's dataset.
     case roomAnsweredPictures
 
-    // Task 69: the release notes page, and the one line about a new build on the first screen.
-    case settingsReleaseNotes, releaseNotesWhatsNew
+    // Task 69, 70: the What's new card on the first screen. Design E cut the Release Notes page.
+    case releaseNotesWhatsNew
     // Task 68: a room whose air could mostly not be estimated.
     case reviewAirNotEstimated
     // Task 66: the type as one picture question, and the group of what was tapped during the scan.
@@ -102,6 +102,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomScreenLines
     // Design B: the guidance before a scan, three lines.
     case scanGuidance
+    // Design E: the Export screen's three choices, and the titles of the alerts that say what failed.
+    case exportChoices, alertTitles
 
     public var kind: MessageKind {
         switch self {
@@ -111,8 +113,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateRefused,
              .ventsCouldNotBeLoadedOrSaved,
              .exportFailed, .exportCheckFailed,
-             .statusCritical,
-             .deviceCannotScan:
+             .statusCritical:
             return .mustAct
         // Going on is fine, and the user would want to know.
         case .captureFinishQuestion,
@@ -136,6 +137,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
              .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .information
+        // Design E (review D, A3): nothing to do now, so a quiet line, not a warning.
+        case .deviceCannotScan:
+            return .information
         // Task 53.
         case .captureFindAgainLater, .annotateFindingTheRoom, .roomComeBack:
             return .information
@@ -151,7 +155,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomAnsweredPictures:
             return .information
         // Task 69.
-        case .settingsReleaseNotes, .releaseNotesWhatsNew:
+        case .releaseNotesWhatsNew:
             return .information
         // Task 68.
         case .reviewAirNotEstimated:
@@ -165,6 +169,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Design B.
         case .scanCompleteLines, .roomScreenLines, .scanGuidance:
             return .information
+        // Design E.
+        case .exportChoices:
+            return .information
+        case .alertTitles:
+            return .shouldKnow
         }
     }
 
@@ -193,7 +202,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
              .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
             return .export
-        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements, .settingsReleaseNotes:
+        case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .settings
         case .deviceCannotScan, .releaseNotesWhatsNew:
             return .firstScreen
@@ -237,6 +246,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .roomScreen
         case .scanGuidance:
             return .captureScreen
+        // Design E.
+        case .exportChoices:
+            return .export
+        case .alertTitles:
+            return .firstScreen
         }
     }
 
@@ -339,7 +353,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         case .deviceCannotScan:
             guard let notice = DeviceSupportNotice.notice(scannerAvailable: false) else { return [] }
-            return [notice.headline, notice.firstLine]
+            return [notice.quietLine, notice.detailsTitle]
 
         // Task 53.
         case .captureFindAgainLater: return [WorldMapCaptureHint.text]
@@ -360,8 +374,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomAnsweredPictures: return [HVACAnsweredPictures.keptLine(count: 12)]
 
         // Task 69.
-        case .settingsReleaseNotes: return [ReleaseNotesText.title]
-        case .releaseNotesWhatsNew: return [ReleaseNotesText.whatsNewTitle, ReleaseNotesText.seeAll, ReleaseNotesText.continueButton]
+        case .releaseNotesWhatsNew: return [ReleaseNotesText.whatsNewTitle, ReleaseNotesText.continueButton]
         case .reviewAirNotEstimated: return [ReviewAirflowText.roomNotEstimatedLine]
         // Task 66.
         case .ventAirQuestion:
@@ -373,7 +386,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         // Design A.
         case .projectsWords:
-            return [AppWords.projectsTitle, RoomCardFormatter.hvacCount(3), ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 2, hvacCount: 3, photoCount: 0)]
+            return [AppWords.projectsTitle, RoomCardFormatter.hvacCount(3), ExportSummaryFormatter.counts(roomCount: 1, samplerCount: 2, hvacCount: 3, photoCount: 0),
+                    RoomCardFormatter.rowLine(scanStatus: .complete, samplerCount: 2, ventCount: 3), RoomCardFormatter.rowLine(scanStatus: .notScanned, samplerCount: 0, ventCount: 0)]
+                + ProjectScreenText.allTexts
         case .roomWords:
             return RoomFirstButton.allCases.map(RoomFirstButtonRule.title(of:)) + [RoomFirstButtonRule.candidatesTitle]
         case .annotationWords:
@@ -399,7 +414,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
                     AppWords.centerOnVent, AppWords.roomModelLabel, AppWords.ventsDrawn, AppWords.chooseInRoomHint, AppWords.pictureLabel(2)]
                 + HVACCandidateText.typeChoices.map(\.title)
         case .settingsWords:
-            return [AppWords.findVentsSwitch, AppWords.saveVentPicturesSwitch, AppWords.partsSection, AppWords.partsFooter]
+            // Design E: the Settings screen, and the switch that moved to Diagnostics.
+            return SettingsText.allTexts + [AppWords.findVentsSwitch]
         // Design B.
         case .scanCompleteLines:
             return [ScanRules.completionTitle, ScanCompletionText.lookingForVents, ScanCompletionText.notesTitle(count: 2),
@@ -409,6 +425,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
                     RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3)]
         case .scanGuidance:
             return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)
+        // Design E.
+        case .exportChoices:
+            return ExportChoiceText.allTexts
+        case .alertTitles:
+            return AlertTitles.all
         }
     }
 

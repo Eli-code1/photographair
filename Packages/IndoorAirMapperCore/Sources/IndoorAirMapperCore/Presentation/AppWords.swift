@@ -45,9 +45,6 @@ public enum AppWords {
     public static let chooseInRoomHint = "Tap a numbered outline to choose a vent."
     public static func pictureLabel(_ number: Int) -> String { "Picture of vent \(number)" }
 
-    // Settings.
+    // Settings, Diagnostics, Trying out (design E; the other Settings words are `SettingsText`).
     public static let findVentsSwitch = "Find vents during the scan"
-    public static let saveVentPicturesSwitch = "Save vent training pictures"
-    public static let partsSection = "Parts of the app"
-    public static let partsFooter = "Turn one off if it gets in the way. The rest of the app keeps working. Training pictures are kept on this iPad."
 }

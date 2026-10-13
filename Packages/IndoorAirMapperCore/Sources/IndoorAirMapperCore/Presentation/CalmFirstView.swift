@@ -17,9 +17,10 @@ public enum ExportChecklistSummary {
         let failed = styles.filter { $0 == .failed }.count
         let warnings = styles.filter { $0 == .note }.count
         if failed > 0 { return failed == 1 ? "1 check failed" : "\(failed) checks failed" }
-        // Task 39: notes, not warnings. Every one of these checks has passed.
-        if warnings > 0 { return "All checks passed, \(warnings == 1 ? "1 note" : "\(warnings) notes")" }
-        return "All checks passed"
+        // Task 39: notes, not warnings. Every one of these checks has passed. Design E (review D,
+        // K3): "Checked", since people only need to know when it does not succeed.
+        if warnings > 0 { return "Checked, \(warnings == 1 ? "1 note" : "\(warnings) notes")" }
+        return "Checked"
     }
 
     /// The list opens by itself only when a check failed.

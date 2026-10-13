@@ -14,10 +14,14 @@ final class HVACCandidatePictureUITests: XCTestCase {
     }
 
     private func attachScreenshot(_ name: String, of app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let shot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["DESIGN_E_SCREENSHOT_DIR"] {
+            try? shot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
     }
 
     private func openReview() -> XCUIApplication {
@@ -77,8 +81,8 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertTrue(highlighted.waitForExistence(timeout: 10))
         XCTAssertEqual(highlighted.label, "Vent 2")
         XCTAssertEqual(element("hvacRoom.marker.2", in: app).value as? String, "highlighted")
-        // The camera now looks at candidate 2 from close by, so the others may be out of view;
-        // they are still drawn.
+        // Design batch E (review D, I12): the view opens on the whole room with candidate 2
+        // highlighted in it; Center goes close. Every candidate is drawn.
         XCTAssertEqual(element("hvacRoom.drawnCount", in: app).value as? String, "3", "other candidates are drawn too")
         XCTAssertTrue(element("hvacRoom.miniMap", in: app).exists, "the small map")
         XCTAssertEqual(element("hvacRoom.miniMap", in: app).value as? String, "Vent 2")

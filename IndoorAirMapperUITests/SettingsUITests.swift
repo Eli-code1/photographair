@@ -18,17 +18,31 @@ final class SettingsUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    /// Kept in the result bundle so each screen can be checked by eye after a run.
+    /// Kept in the result bundle so each screen can be checked by eye after a run, and written to
+    /// DESIGN_E_SCREENSHOT_DIR when it is set.
     private func attachScreenshot(_ name: String, of app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let shot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["DESIGN_E_SCREENSHOT_DIR"] {
+            try? shot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    /// Design batch E: System Status and the learned answers are in Settings, Diagnostics.
+    private func openDiagnostics(in app: XCUIApplication) {
+        element("projects.settingsButton", in: app).tap()
+        let link = element("settings.diagnosticsLink", in: app)
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        link.tap()
+        XCTAssertTrue(element("diagnostics.list", in: app).waitForExistence(timeout: 5))
     }
 
     func testSystemStatusOpensAndShowsTheLiDARRow() {
         let app = launch()
-        element("projects.settingsButton", in: app).tap()
+        openDiagnostics(in: app)
         element("settings.systemStatusLink", in: app).tap()
         XCTAssertTrue(app.navigationBars["System Status"].waitForExistence(timeout: 5))
         XCTAssertTrue(element("systemStatus.row.lidar", in: app).waitForExistence(timeout: 5))
@@ -39,7 +53,7 @@ final class SettingsUITests: XCTestCase {
     /// a warning or a cross: this is the everyday state of the field-readiness checklist in CI.
     func testSystemStatusListsEveryRow() {
         let app = launch()
-        element("projects.settingsButton", in: app).tap()
+        openDiagnostics(in: app)
         element("settings.systemStatusLink", in: app).tap()
         XCTAssertTrue(element("systemStatus.list", in: app).waitForExistence(timeout: 5))
         for id in ["lidar", "camera", "sceneReconstruction", "storageAvailable", "storageWritable", "automaticHVAC", "airflow"] {
@@ -61,62 +75,57 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(element("projects.storageWarning", in: app).exists)
     }
 
-    /// The UI test bundle only ever runs against a Debug build, so Diagnostics is reachable without
-    /// touching the "Developer diagnostics" toggle first.
-    func testDiagnosticsIsReachableInDebug() {
+    /// Design batch E (review D, L3): the Diagnostics row is always there, with no switch before it.
+    /// System Status, the learned answers and the feature switches are in it.
+    func testDiagnosticsIsTheLastRowAndHoldsWhatLeftSettings() {
         let app = launch()
-        element("projects.settingsButton", in: app).tap()
-        let diagnosticsLink = element("settings.diagnosticsLink", in: app)
-        XCTAssertTrue(diagnosticsLink.waitForExistence(timeout: 5))
-        diagnosticsLink.tap()
-        XCTAssertTrue(app.navigationBars["Diagnostics"].waitForExistence(timeout: 5))
-        XCTAssertTrue(element("diagnostics.list", in: app).exists)
-        attachScreenshot("diagnostics", of: app)
+        openDiagnostics(in: app)
+        XCTAssertTrue(app.navigationBars["Diagnostics"].exists)
+        XCTAssertTrue(element("settings.systemStatusLink", in: app).exists)
+        XCTAssertTrue(element("settings.hvacAnswersLink", in: app).exists)
+        let list = element("diagnostics.list", in: app)
+        let tryingOut = element("diagnostics.automaticHVACDetection", in: app)
+        var swipes = 0
+        while !tryingOut.exists && swipes < 12 { list.swipeUp(); swipes += 1 }
+        XCTAssertTrue(tryingOut.exists, "the feature switches are in Trying out")
+        XCTAssertTrue(element("diagnostics.qualitativeAirflow", in: app).exists)
+        attachScreenshot("diagnostics-trying-out", of: app)
     }
 
-    func testDeveloperDiagnosticsToggleExistsInSettings() {
-        let app = launch()
+    /// Design batch E (review D, rank 12): Vent types, Research pictures, Demo and About, the
+    /// Diagnostics row at the bottom; no Developer diagnostics switch, no System Status, no Release Notes.
+    func testSettingsHasFourShortSections() {
+        let app = launch(extraArguments: ["-seedDemoProject"])
         element("projects.settingsButton", in: app).tap()
-        XCTAssertTrue(element("settings.developerDiagnosticsToggle", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("settings.diagnosticsLink", in: app).waitForExistence(timeout: 5))
+        for header in ["Vent types", "Research pictures", "Demo", "About"] {
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", header)).firstMatch.exists, "missing section \(header)")
+        }
+        XCTAssertTrue(element("settings.sharePictures", in: app).exists)
+        XCTAssertTrue(element("settings.pictures.Demo Classroom", in: app).waitForExistence(timeout: 5), "the picture counts of the project")
+        XCTAssertTrue(app.staticTexts["Room scans stay on this iPad unless you export or share them."].exists)
+        // The version and build come from the build settings (0.1.0 (1) in a debug build), so only the name is pinned.
+        let version = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'PhotographAir ' OR value CONTAINS 'PhotographAir '")).firstMatch
+        XCTAssertTrue(version.exists, "the version names the app")
+        XCTAssertFalse(element("settings.developerDiagnosticsToggle", in: app).exists)
+        XCTAssertFalse(element("settings.systemStatusLink", in: app).exists)
+        XCTAssertFalse(element("settings.hvacAnswersLink", in: app).exists)
+        XCTAssertFalse(element("settings.releaseNotesLink", in: app).exists)
+        attachScreenshot("settings", of: app)
     }
 
-    /// Task 71: Diagnostics > Share pictures for research opens the sheet with the projects, the size
-    /// line, the Share button and the kind line. The screenshot also goes to SHARE_PICTURES_SCREENSHOT_DIR
-    /// when it is set.
+    /// Task 71, design batch E (review D, L12): Settings, Research pictures, Share pictures for research
+    /// opens the sheet with the projects, the size line, the Share button and the kind line.
     func testSharePicturesSheetOpens() {
         let app = launch(extraArguments: ["-seedDemoProject"])
         element("projects.settingsButton", in: app).tap()
-        let diagnosticsLink = element("settings.diagnosticsLink", in: app)
-        XCTAssertTrue(diagnosticsLink.waitForExistence(timeout: 5))
-        diagnosticsLink.tap()
-        let row = element("diagnostics.sharePictures", in: app)
+        let row = element("settings.sharePictures", in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
         XCTAssertTrue(element("sharePictures.shareButton", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("sharePictures.sizeLine", in: app).exists)
         XCTAssertTrue(app.staticTexts["Pictures and room files only. No notes, names of people, or project notes are included."].exists)
         attachScreenshot("share-pictures", of: app)
-        if let directory = ProcessInfo.processInfo.environment["SHARE_PICTURES_SCREENSHOT_DIR"] {
-            try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("share-pictures.png"))
-        }
-    }
-
-    /// Task 69: Settings > About > Release Notes lists the builds, newest first. The screenshot also
-    /// goes to RELEASE_NOTES_SCREENSHOT_DIR when it is set.
-    func testReleaseNotesListsTheBuildsNewestFirst() {
-        let app = launch()
-        element("projects.settingsButton", in: app).tap()
-        let link = element("settings.releaseNotesLink", in: app)
-        XCTAssertTrue(link.waitForExistence(timeout: 5))
-        link.tap()
-        XCTAssertTrue(app.navigationBars["Release Notes"].waitForExistence(timeout: 5))
-        // The newest build's header is first; its number changes at every build, so it is not pinned.
-        let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Build '")).firstMatch
-        XCTAssertTrue(newest.waitForExistence(timeout: 5))
-        XCTAssertTrue(newest.label.contains("October 2026:"), newest.label)
-        attachScreenshot("release-notes", of: app)
-        if let directory = ProcessInfo.processInfo.environment["RELEASE_NOTES_SCREENSHOT_DIR"] {
-            try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("release-notes.png"))
-        }
     }
 }

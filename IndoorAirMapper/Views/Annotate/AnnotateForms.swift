@@ -1,10 +1,13 @@
 import IndoorAirMapperCore
 import SwiftUI
+import UIKit
 
 /// Spec §21: the "AIR SAMPLER" form right after the raycast. Only the sampler ID is required.
 struct SamplerPlacementForm: View {
     @Bindable var model: AnnotateModel
     @State private var isSaving = false
+    /// Design batch E (review D, H1): no red line before Save was tapped.
+    @State private var saveTapped = false
 
     var body: some View {
         NavigationStack {
@@ -15,7 +18,8 @@ struct SamplerPlacementForm: View {
                     SamplerFieldsSection(
                         values: binding.values,
                         issues: issues(for: binding.wrappedValue.values),
-                        identifierPrefix: "annotate.sampler"
+                        identifierPrefix: "annotate.sampler",
+                        saveTapped: saveTapped
                     )
                     PlacementQualitySection(trackingQuality: binding.wrappedValue.hit.trackingQuality)
                 }
@@ -29,13 +33,16 @@ struct SamplerPlacementForm: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        saveTapped = true
+                        // Save stays tappable; with an issue it says what is missing instead.
+                        guard canSave else { return }
                         isSaving = true
                         Task {
                             if await model.saveSampler() { model.sheet = nil }
                             isSaving = false
                         }
                     }
-                    .disabled(!canSave)
+                    .disabled(isSaving)
                     .accessibilityIdentifier("annotate.sampler.save")
                 }
             }
@@ -133,6 +140,18 @@ struct PhotoForm: View {
             Form {
                 if let current = model.pendingPhoto {
                     let binding = Binding.pending($model.pendingPhoto, current: current)
+                    // Design batch E (review D, H11): the photo itself, so the person sees what he saves.
+                    if let image = UIImage(data: current.photo.data) {
+                        Section {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: 360)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .accessibilityLabel("The photo")
+                                .accessibilityIdentifier("annotate.photo.picture")
+                        }
+                    }
                     Section {
                         Picker("Category", selection: binding.category) {
                             ForEach(PhotoCategoryChoices.all, id: \.self) { Text(PhotoCategoryChoices.displayName($0)).tag($0) }
@@ -141,10 +160,11 @@ struct PhotoForm: View {
                             .accessibilityIdentifier("annotate.photo.note")
                             .lineLimit(2...6)
                     } footer: {
-                        Text(model.photoPoseWillBeStored
-                            ? "The camera position is saved with this photo."
-                            : "The camera position is not saved with this photo, because the iPad's position in the room was not certain.")
-                            .accessibilityIdentifier("annotate.photo.poseNote")
+                        // H11: no footer when the position is saved; the one line only when it is not.
+                        if !model.photoPoseWillBeStored {
+                            Text("The camera position is not saved with this photo, because the iPad's position in the room was not certain.")
+                                .accessibilityIdentifier("annotate.photo.poseNote")
+                        }
                     }
                 }
             }

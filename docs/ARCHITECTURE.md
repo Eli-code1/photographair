@@ -100,15 +100,15 @@ For an automatically found HVAC feature, its heuristic confidence is exported se
 
 | Switch | Default | Where |
 |---|---|---|
-| Automatic HVAC detection | on | Settings > Features |
-| Estimated Air Movement | on | Settings > Features |
+| Find vents during the scan (`automaticHVACDetection`) | on | Settings > Diagnostics > Trying out |
+| Estimated Air Movement | on | Settings > Diagnostics > Trying out |
 | Air movement streamlines (`airflowStreamlines`) | on, no switch since design D; not read (Less in the Airflow tab draws fewer lines) | stored only |
-| Save HVAC training images | off (it is opt-in, since it saves extra images to disk) | Settings > Features |
+| Save vent pictures (`hvacTrainingDataCapture`) | off (it is opt-in, since it saves extra images to disk) | Settings > Research pictures |
 | Vent type suggestions | on | Settings > Vent types |
 | World map saved with each scan (`worldMapPersistence`) | on, no screen switch | stored only |
 | Show vent outlines during the scan | on | Settings > Diagnostics > Trying out |
 | Trained vent detector | on | Settings > Diagnostics > Trying out |
-| Save scan pictures for the dataset | on | Settings > Diagnostics > Trying out |
+| Save scan pictures (`datasetFrameCapture`) | on | Settings > Research pictures |
 
 Automatic HVAC detection and qualitative airflow are treated as **experimental**, while project creation, scanning, sampler placement, manual HVAC placement, saving, and exporting are treated as **core** (spec §135). If an experimental system throws an error or its flag is off, the app hides that feature and the core workflow keeps working: automatic HVAC failing still allows manual HVAC placement, airflow failing just hides the airflow view, and so on (spec §134).
 

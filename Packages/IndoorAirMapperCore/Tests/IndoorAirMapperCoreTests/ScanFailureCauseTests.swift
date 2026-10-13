@@ -27,6 +27,6 @@ final class ScanFailureCauseTests: XCTestCase {
 
     func testTheWholeMessageSaysTheReasonThatTheProjectIsSavedAndWhatToDo() throws {
         let message = try XCTUnwrap(ScanFailureCause.deviceTooHot.scanError.errorDescription)
-        XCTAssertEqual(message, "The room scan could not be processed (the iPad was too hot to keep scanning).\n\nYour project is still saved.\n\nTry scanning the room again.")
+        XCTAssertEqual(message, "The room scan could not be processed (the iPad was too hot to keep scanning). Your project is still saved. Try scanning the room again.")
     }
 }

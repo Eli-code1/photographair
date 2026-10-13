@@ -9,12 +9,13 @@ struct ProjectsListView: View {
     @State private var isShowingNewProject = false
     @State private var pendingDeletion: ProjectSummary?
     @State private var errorMessage: String?
+    /// Design E (review D, A10): the alert's title says what failed.
+    @State private var errorTitle = AlertTitles.projectsNotLoaded
     @State private var whatsNew: WhatsNewContent?
-    @State private var opensReleaseNotes = false
-    @Environment(AppRouter.self) private var router
 
     var body: some View {
         List {
+            // Design E (review D, A2): no "Projects" header under the "Projects" title.
             Section {
                 ForEach(summaries) { summary in
                     NavigationLink(value: AppRoute.project(summary.id)) {
@@ -26,11 +27,12 @@ struct ProjectsListView: View {
                             .tint(.red)
                     }
                 }
-            } header: {
-                Text("Projects")
-                    .font(.title2.bold())
-                    .foregroundStyle(.primary)
-                    .textCase(nil)
+            } footer: {
+                // A3: one quiet line under the list on an iPad without the scanner.
+                if hasLoaded, !summaries.isEmpty, let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
+                    NoScannerNoticeView(notice: notice)
+                        .padding(.top, 8)
+                }
             }
         }
         .accessibilityIdentifier("projects.list")
@@ -45,21 +47,19 @@ struct ProjectsListView: View {
                         .background(Color.red)
                         .accessibilityIdentifier("projects.storageWarning")
                 }
-                if let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
-                    NoScannerNoticeView(notice: notice)
-                }
             }
         }
         .overlay {
             if hasLoaded && summaries.isEmpty {
                 ContentUnavailableView {
-                    Label("No Projects Yet", systemImage: "square.stack.3d.up")
+                    Label(ProjectScreenText.noProjectsTitle, systemImage: "square.stack.3d.up")
                 } description: {
-                    VStack(spacing: 8) {
-                        Text("Create a project for each site you document, then scan its rooms.")
-                        Text(SettingsView.privacyText)
-                            .font(.footnote)
-                            .accessibilityIdentifier("projects.emptyState.privacyText")
+                    // A9: the privacy sentence is in Settings, About. A3: the quiet line here too.
+                    VStack(spacing: 12) {
+                        Text(ProjectScreenText.noProjectsLine)
+                        if let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
+                            NoScannerNoticeView(notice: notice)
+                        }
                     }
                 } actions: {
                     Button("New Project", systemImage: "plus") { isShowingNewProject = true }
@@ -90,18 +90,8 @@ struct ProjectsListView: View {
             }
         }
         // Task 70: the "What's new" card on the first launch of a new build. Closing it records the build as seen.
-        .sheet(item: $whatsNew, onDismiss: {
-            if opensReleaseNotes {
-                opensReleaseNotes = false
-                router.path.append(.settings)
-                router.path.append(.releaseNotes)
-            }
-        }) { content in
-            WhatsNewView(
-                highlights: content.highlights,
-                onSeeAll: { opensReleaseNotes = true; closeWhatsNew(content) },
-                onContinue: { closeWhatsNew(content) }
-            )
+        .sheet(item: $whatsNew) { content in
+            WhatsNewView(highlights: content.highlights, onContinue: { closeWhatsNew(content) })
         }
         .sheet(isPresented: $isShowingNewProject, onDismiss: { Task { await load() } }) {
             NewProjectView()
@@ -119,7 +109,7 @@ struct ProjectsListView: View {
         } message: { _ in
             Text("This removes the project, its rooms, and their photos from this iPad. It cannot be undone.")
         }
-        .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+        .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
@@ -131,11 +121,18 @@ struct ProjectsListView: View {
         }
     }
 
-    /// Launch argument for the UI tests: `-uiTestingCurrentBuild N` pretends the build number.
+    /// Launch argument for the UI tests: `-uiTestingCurrentBuild N` pretends the build number;
+    /// `-uiTestingCurrentBuild newest` pretends the build of the newest notes entry and
+    /// `-uiTestingCurrentBuild mostHighlights` the build with the most highlights, so a test pins
+    /// no build number.
     private static func currentBuild() -> Int? {
         let arguments = ProcessInfo.processInfo.arguments
-        if let at = arguments.firstIndex(of: "-uiTestingCurrentBuild"), arguments.indices.contains(at + 1),
-           let build = Int(arguments[at + 1]) { return build }
+        if let at = arguments.firstIndex(of: "-uiTestingCurrentBuild"), arguments.indices.contains(at + 1) {
+            let value = arguments[at + 1]
+            if value == "newest", let newest = ReleaseNotesFile.load()?.newest?.build { return newest }
+            if value == "mostHighlights", let most = ReleaseNotesFile.load()?.entries.max(by: { $0.highlights.count < $1.highlights.count })?.build { return most }
+            if let build = Int(value) { return build }
+        }
         return (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init)
     }
 
@@ -144,7 +141,7 @@ struct ProjectsListView: View {
         guard let build = Self.currentBuild() else { return }
         let lastSeen = ReleaseNotesRule.lastSeenBuild(in: defaults)
         if ReleaseNotesRule.showsNewInBuild(lastSeen: lastSeen, current: build),
-           let highlights = ReleaseNotesView.load()?.highlights(forBuild: build), !highlights.isEmpty {
+           let highlights = ReleaseNotesFile.load()?.highlights(forBuild: build), !highlights.isEmpty {
             whatsNew = WhatsNewContent(build: build, highlights: highlights)
             return
         }
@@ -160,6 +157,7 @@ struct ProjectsListView: View {
         do {
             summaries = try await environment.projectStore.listProjects()
         } catch {
+            errorTitle = AlertTitles.projectsNotLoaded
             errorMessage = error.localizedDescription
         }
         hasLoaded = true
@@ -169,6 +167,7 @@ struct ProjectsListView: View {
         do {
             try await environment.projectStore.deleteProject(id: summary.id)
         } catch {
+            errorTitle = AlertTitles.projectNotDeleted
             errorMessage = error.localizedDescription
         }
         await load()

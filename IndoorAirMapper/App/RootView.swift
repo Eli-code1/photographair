@@ -55,8 +55,6 @@ struct RootView: View {
             ExportView(projectID: projectID)
         case .settings:
             SettingsView()
-        case .releaseNotes:
-            ReleaseNotesView()
         }
     }
 }

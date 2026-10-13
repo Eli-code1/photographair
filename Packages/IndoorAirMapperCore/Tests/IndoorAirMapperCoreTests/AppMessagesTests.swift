@@ -92,7 +92,7 @@ final class AppMessagesTests: XCTestCase {
         // Task 52: the duties of Apple's model license, one tap away in Settings.
         .settingsAcknowledgements: .information,
         // The first screen
-        .deviceCannotScan: .mustAct,
+        .deviceCannotScan: .information,
         // Task 53: coming back to a room later.
         .captureFindAgainLater: .information,
         .annotateFindingTheRoom: .information,
@@ -108,7 +108,6 @@ final class AppMessagesTests: XCTestCase {
         // Task 62: how many pictures of answered candidates the room keeps.
         .roomAnsweredPictures: .information,
         // Task 69: the release notes page and the line about a new build.
-        .settingsReleaseNotes: .information,
         .releaseNotesWhatsNew: .information,
         // Task 66: the type as one picture question, and the group of what was tapped during the scan.
         .ventAirQuestion: .information,
@@ -129,6 +128,9 @@ final class AppMessagesTests: XCTestCase {
         .roomScreenLines: .information,
         // Design B: the guidance before a scan.
         .scanGuidance: .information,
+        // Design E.
+        .exportChoices: .information,
+        .alertTitles: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {
@@ -247,9 +249,9 @@ final class AppMessagesTests: XCTestCase {
         let passed = ExportCheck(name: "manifest.json parses", passed: true, detail: nil)
         let note = ExportCheck(name: ExportCheckNames.roomsSkipped, passed: true, detail: "Room A")
         let other = ExportCheck(name: ExportCheckNames.alignmentNotRecorded, passed: true, detail: "Room B")
-        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed]), "All checks passed")
-        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note]), "All checks passed, 1 note")
-        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note, other]), "All checks passed, 2 notes")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed]), "Checked")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note]), "Checked, 1 note")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note, other]), "Checked, 2 notes")
         XCTAssertEqual(ExportChecklistRowStyle.style(for: note), .note)
         XCTAssertEqual(ExportChecklistRowStyle.style(for: note).messageKind, .information)
         XCTAssertEqual(ExportChecklistRowStyle.failed.messageKind, .mustAct)

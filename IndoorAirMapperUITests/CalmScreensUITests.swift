@@ -113,7 +113,7 @@ final class CalmScreensUITests: XCTestCase {
         element("export.startButton", in: app).tap()
         let summary = element("export.checklist.summary", in: app)
         XCTAssertTrue(summary.waitForExistence(timeout: 60))
-        XCTAssertEqual(summary.label, "All checks passed")
+        XCTAssertEqual(summary.label, "Checked")
         XCTAssertFalse(text("manifest.json exists", in: app).exists, "The list waits behind a tap when all passed")
         app.openDetails("export.checklist.toggle")
         XCTAssertTrue(text("manifest.json exists", in: app).waitForExistence(timeout: 5))

@@ -267,7 +267,8 @@ private struct HarnessControls: View {
             }
             button("harness.photoForm", "Photo Form") {
                 // The pose and its token go through the same decisions as a real photo.
-                model.presentPhoto(EncodedPhoto(data: Data("harness photo".utf8), fileExtension: "jpg"), pose: model.cameraPoseForPhoto(), token: frameSource.positionToken(for: model.roomID))
+                // Design batch E: a real small picture, so the form can show the photo.
+                model.presentPhoto(EncodedPhoto(data: HarnessControls.harnessPhoto(), fileExtension: "jpg"), pose: model.cameraPoseForPhoto(), token: frameSource.positionToken(for: model.roomID))
             }
             button("harness.editSampler", "Edit Sampler") {
                 model.selectedID = model.annotations.samplers.first?.id
@@ -300,6 +301,23 @@ private struct HarnessControls: View {
 
     private func button(_ identifier: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action).accessibilityIdentifier(identifier)
+    }
+
+    /// A plain picture of a wall with a vent on it, drawn here, as a JPEG.
+    static func harnessPhoto() -> Data {
+        let size = CGSize(width: 800, height: 600)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor(white: 0.86, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor(white: 0.62, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 470, width: size.width, height: 130))
+            UIColor(white: 0.97, alpha: 1).setFill()
+            let vent = CGRect(x: 300, y: 120, width: 200, height: 120)
+            context.fill(vent)
+            UIColor(white: 0.55, alpha: 1).setFill()
+            for row in 0..<6 { context.fill(CGRect(x: vent.minX + 14, y: vent.minY + 14 + CGFloat(row) * 16, width: vent.width - 28, height: 5)) }
+        }
+        return image.jpegData(compressionQuality: 0.8) ?? Data()
     }
 }
 

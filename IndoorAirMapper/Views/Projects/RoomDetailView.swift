@@ -23,6 +23,8 @@ struct RoomDetailView: View {
     @State private var saveTask: Task<Void, Never>?
     @State private var fullScreenFlow: FullScreenFlow?
     @State private var errorMessage: String?
+    /// Design batch E (review D, N1): the alert's title says what failed.
+    @State private var errorTitle = AlertTitles.roomNotLoaded
     /// Task 10: true when the room was scanned but its room.usdz is not on disk.
     @State private var isModelFileMissing = false
     /// Task 10: what the verdict of today says about a scan of an older rule, nil for nothing.
@@ -66,7 +68,7 @@ struct RoomDetailView: View {
             case .annotate: AnnotateView(projectID: projectID, roomID: roomID, onScanAgain: { scansAfterAnnotation = true })
             }
         }
-        .alert("Something Went Wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+        .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
@@ -261,6 +263,7 @@ struct RoomDetailView: View {
             olderScanNote = await RoomSessionController(environment: environment).olderScanNote(projectID: projectID, roomID: roomID)
             hasWorldMap = await WorldMapFiles.read(store: store, projectID: projectID, roomID: roomID) != nil
         } catch {
+            errorTitle = AlertTitles.roomNotLoaded
             errorMessage = error.localizedDescription
         }
     }
@@ -302,6 +305,7 @@ struct RoomDetailView: View {
             }
         } catch {
             AppLog.persistence.error("Room metadata save failed: \(error.localizedDescription, privacy: .public)")
+            errorTitle = AlertTitles.roomNotSaved
             errorMessage = error.localizedDescription
             environment.diagnostics.recordSave(succeeded: false, what: "room")
         }

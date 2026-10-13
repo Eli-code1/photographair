@@ -1,6 +1,6 @@
 # The trained vent detector in Indoor Air Mapper
 
-Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. From build 55 the detector is on by default, by the owner's decision (task 60); Settings, Diagnostics, "Trained vent detector" turns it off. Diagnostics, "Trying out", has three switches, all on by default and all kept across launches: "Show vent outlines during the scan", "Trained vent detector", and "Save scan pictures for the dataset". A stored setting without the key of a switch reads it as on. Diagnostics is reached through Settings, "Developer diagnostics" in a TestFlight build.
+Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. From build 55 the detector is on by default, by the owner's decision (task 60); Settings, Diagnostics, "Trained vent detector" turns it off. Diagnostics, "Trying out", has among its switches "Show vent outlines during the scan" and "Trained vent detector"; Settings, "Research pictures", has "Save scan pictures" (design batch E). All three are on by default and kept across launches. A stored setting without the key of a switch reads it as on. Diagnostics is the last row of Settings in every build.
 
 ## What the model is
 
@@ -71,7 +71,7 @@ A tap inside an outline during the scan keeps that vent: the mark is stored at o
 
 ## Scan pictures for the dataset
 
-Settings, Diagnostics, "Save scan pictures for the dataset" (on by default, as the scan outlines and the detector are). While it is on, a scan saves one camera picture every 2 seconds, at most 150 per scan:
+Settings, Research pictures, "Save scan pictures" (on by default, as the scan outlines and the detector are). While it is on, a scan saves one camera picture every 2 seconds, at most 150 per scan:
 
 - into the room folder, `rooms/<room-id>/dataset-frames/frame-0001.jpg`, `frame-0001.json`, and so on; a later scan of the room goes on with the next number;
 - the camera image at its own size (1920 by 1440 on the iPads of the project, in the camera's own landscape orientation, not turned), JPEG quality 0.85, nothing of the detection drawn on it;
@@ -85,7 +85,7 @@ The room screen says "N scan pictures saved for the dataset." when the folder ex
 
 1. Check that "Save scan pictures for the dataset" is on (and, to compare in the app, "Trained vent detector"), and scan the rooms.
 2. Pull the room folders from the iPad and copy each `dataset-frames/` out of the repository, and with it each `answered-pictures/` (task 62: the picture of every answered candidate, `<answerID>.jpg` with a sidecar of the answer, a labeled real crop).
-   A tester without a cable sends them from Settings, Diagnostics, "Share pictures for research" (task 71): one zip, `PhotographAir-pictures-<date>.zip`, with both folders, each room's annotations.json, room-geometry.json and hvac-candidates.json, and a manifest.json; unzip it and take the folders from `projects/<id>/rooms/<id>/`.
+   A tester without a cable sends them from Settings, Research pictures, "Share pictures for research" (task 71; moved there from Diagnostics in design batch E): one zip, `PhotographAir-pictures-<date>.zip`, with both folders, each room's annotations.json, room-geometry.json and hvac-candidates.json, and a manifest.json; unzip it and take the folders from `projects/<id>/rooms/<id>/`.
 3. Box the vents by hand in Create ML's annotation format (see `Scripts/VentDetector/train.swift`), with the six labels; a frame with no vent keeps an empty list. Note the look-alikes too, as the spikes did.
 4. Run the detector on the frames, as the app does:
 

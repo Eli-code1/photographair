@@ -22,7 +22,7 @@ final class CalmFirstViewTests: XCTestCase {
 
     func testTheCheckListSaysOneLineAndOpensByItselfOnlyWhenACheckFailed() {
         let passed = [ExportCheck(name: "Room 1 saved", passed: true), ExportCheck(name: "Room 1 model", passed: true)]
-        XCTAssertEqual(ExportChecklistSummary.headline(for: passed), "All checks passed")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: passed), "Checked")
         XCTAssertFalse(ExportChecklistSummary.opensByItself(passed))
         let oneFailed = passed + [ExportCheck(name: "Room 2 model", passed: false)]
         XCTAssertEqual(ExportChecklistSummary.headline(for: oneFailed), "1 check failed")
@@ -30,7 +30,7 @@ final class CalmFirstViewTests: XCTestCase {
         let twoFailed = oneFailed + [ExportCheck(name: "Room 3 model", passed: false)]
         XCTAssertEqual(ExportChecklistSummary.headline(for: twoFailed), "2 checks failed")
         let warning = passed + [ExportCheck(name: ExportCheckNames.warnings.sorted().first ?? "", passed: true)]
-        XCTAssertEqual(ExportChecklistSummary.headline(for: warning), "All checks passed, 1 note")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: warning), "Checked, 1 note")
         XCTAssertFalse(ExportChecklistSummary.opensByItself(warning))
     }
 

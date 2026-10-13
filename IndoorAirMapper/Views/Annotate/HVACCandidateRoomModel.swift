@@ -16,6 +16,9 @@ final class HVACCandidateRoomModel {
     private(set) var viewportSize: CGSize = .zero
     /// True until the person moves the camera, so a rotation or resize re-frames only an untouched camera.
     private(set) var isCameraFramed = true
+    /// Design batch E (review D, I12): the view opens on the whole room with the vent in it; Center
+    /// goes close to the vent. A re-frame keeps what was chosen last.
+    private(set) var isFramedOnVent = false
 
     /// Same field of view as the 3D review, so framing and taps use the same math.
     static let verticalFOVDegrees = RoomReviewModel.verticalFOVDegrees
@@ -47,11 +50,25 @@ final class HVACCandidateRoomModel {
     func updateViewport(_ size: CGSize) {
         guard size != viewportSize, size.width > 0, size.height > 0 else { return }
         viewportSize = size
-        if isCameraFramed { frameHighlighted() }
+        if isCameraFramed { isFramedOnVent ? frameHighlighted() : frameRoom() }
+    }
+
+    /// The whole room, with every vent drawn in view (the first view of Show in Room).
+    func frameRoom() {
+        camera = HVACCandidateRoomFraming.roomCamera(
+            geometry: review.geometry,
+            annotations: review.annotations,
+            candidates: review.rows.map(\.candidate),
+            viewportAspect: viewportAspect,
+            verticalFOVRadians: Self.verticalFOVRadians
+        )
+        isFramedOnVent = false
+        isCameraFramed = true
     }
 
     /// Looks at the highlighted candidate from the side it faces, or at the whole room without one.
     func frameHighlighted() {
+        isFramedOnVent = true
         if let row = highlightedRow {
             camera = HVACCandidateCameraPose.camera(for: row.candidate, room: review.geometry, viewportAspect: viewportAspect, verticalFOVRadians: Self.verticalFOVRadians)
         } else if let bounds = ReviewSceneBounds.bounds(geometry: review.geometry, annotations: review.annotations) {

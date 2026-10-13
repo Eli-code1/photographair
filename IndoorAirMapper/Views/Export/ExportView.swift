@@ -8,9 +8,9 @@ struct ExportView: View {
     let projectID: UUID
 
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.dismiss) private var dismiss
     @State private var viewModel: ExportViewModel?
     @State private var summary: ExportProjectCounts?
+    @State private var projectName: String?
     @State private var loadErrorMessage: String?
 
     init(projectID: UUID) {
@@ -25,14 +25,10 @@ struct ExportView: View {
                 ProgressView()
             }
         }
-        .navigationTitle("Export Project")
-        .navigationBarBackButtonHidden()
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }
-            }
-        }
-        .alert("Something Went Wrong", isPresented: Binding(get: { loadErrorMessage != nil }, set: { if !$0 { loadErrorMessage = nil } })) {
+        // Design batch E (review D, K2): the screen's name and the standard Back.
+        .navigationTitle(ExportChoiceText.screenTitle)
+        // Design E (review D, N1): the alert's title says what failed.
+        .alert(AlertTitles.projectNotLoaded, isPresented: Binding(get: { loadErrorMessage != nil }, set: { if !$0 { loadErrorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(loadErrorMessage ?? "")
@@ -44,7 +40,7 @@ struct ExportView: View {
     private func phaseView(_ viewModel: ExportViewModel) -> some View {
         switch viewModel.flowState {
         case .idle:
-            ExportSummaryView(projectID: projectID, summary: summary) {
+            ExportSummaryView(projectID: projectID, projectName: projectName, summary: summary) {
                 Task { await viewModel.startExport() }
             }
         case .exporting:
@@ -74,6 +70,7 @@ struct ExportView: View {
 
     private func loadSummary() async {
         do {
+            projectName = try? await environment.projectStore.loadProject(id: projectID).name
             let rooms = try await environment.projectStore.roomSummaries(projectID: projectID)
             summary = ExportProjectCounts(
                 roomCount: rooms.count,
@@ -95,55 +92,78 @@ struct ExportProjectCounts: Equatable {
     var photoCount: Int
 }
 
+/// Design batch E (review D, K1): the three exports as three rows of one list, each with a short
+/// subtitle, one look for one set.
 private struct ExportSummaryView: View {
     let projectID: UUID
+    let projectName: String?
     let summary: ExportProjectCounts?
     let start: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("This will export:")
-                .font(.headline)
-            if let summary {
-                Text(ExportSummaryFormatter.counts(
-                    roomCount: summary.roomCount,
-                    samplerCount: summary.samplerCount,
-                    hvacCount: summary.hvacCount,
-                    photoCount: summary.photoCount
-                ))
-                .foregroundStyle(.secondary)
-            } else {
-                ProgressView()
-            }
-            Button("Export Project", action: start)
-                .buttonStyle(.borderedProminent)
+        List {
+            Section {
+                Button(action: start) {
+                    ExportChoiceRow(choice: .projectFiles)
+                }
                 .accessibilityIdentifier("export.startButton")
-
-            Divider()
-            // For somebody who wants to open the model of a room and has no use for the data files.
-            NavigationLink {
-                ModelExportView(projectID: projectID)
-            } label: {
-                Label(RoomModelExportText.buttonTitle, systemImage: "cube")
+                NavigationLink {
+                    ModelExportView(projectID: projectID)
+                } label: {
+                    ExportChoiceRow(choice: .modelsOnly)
+                }
+                .accessibilityIdentifier("export.modelsButton")
+                NavigationLink {
+                    ModelExportView(projectID: projectID, kind: .withAnnotations)
+                } label: {
+                    ExportChoiceRow(choice: .modelsWithPlacements)
+                }
+                .accessibilityIdentifier("export.annotatedModelsButton")
+            } header: {
+                if let summary {
+                    Text(ExportChoiceText.summary(
+                        projectName: projectName,
+                        counts: ExportSummaryFormatter.counts(
+                            roomCount: summary.roomCount,
+                            samplerCount: summary.samplerCount,
+                            hvacCount: summary.hvacCount,
+                            photoCount: summary.photoCount
+                        )
+                    ))
+                    .textCase(nil)
+                    .accessibilityIdentifier("export.summary")
+                } else {
+                    ProgressView()
+                }
             }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("export.modelsButton")
-            Text(RoomModelExportText.explanation)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-
-            NavigationLink {
-                ModelExportView(projectID: projectID, kind: .withAnnotations)
-            } label: {
-                Label(RoomModelExportText.annotatedButtonTitle, systemImage: "cube.transparent")
-            }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("export.annotatedModelsButton")
-            Text(RoomModelExportText.annotatedExplanation)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Spacer()
         }
-        .padding()
+        .accessibilityIdentifier("export.choices")
+    }
+}
+
+private struct ExportChoiceRow: View {
+    let choice: ExportChoice
+
+    private var symbol: String {
+        switch choice {
+        case .projectFiles: return "doc.zipper"
+        case .modelsOnly: return "cube"
+        case .modelsWithPlacements: return "cube.transparent"
+        }
+    }
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ExportChoiceText.title(of: choice))
+                    .foregroundStyle(.primary)
+                Text(ExportChoiceText.subtitle(of: choice))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: symbol)
+        }
+        .padding(.vertical, 4)
     }
 }

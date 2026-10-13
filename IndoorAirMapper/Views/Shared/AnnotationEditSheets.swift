@@ -71,6 +71,9 @@ struct SamplerFieldsSection: View {
     @Binding var values: SamplerFormValues
     let issues: [SamplerFormIssue]
     let identifierPrefix: String
+    /// Design batch E (review D, H1): a missing ID is said only once Save was tapped. Forms that
+    /// do not pass it say it at once, as before.
+    var saveTapped = true
 
     /// The picker and the "Other" text are the user's input and are not derived from
     /// `values.samplerType` while typing: deriving them trimmed every keystroke ("SASS 3100"
@@ -79,10 +82,11 @@ struct SamplerFieldsSection: View {
     @State private var choice: SamplerTypeChoice
     @State private var otherText: String
 
-    init(values: Binding<SamplerFormValues>, issues: [SamplerFormIssue], identifierPrefix: String) {
+    init(values: Binding<SamplerFormValues>, issues: [SamplerFormIssue], identifierPrefix: String, saveTapped: Bool = true) {
         _values = values
         self.issues = issues
         self.identifierPrefix = identifierPrefix
+        self.saveTapped = saveTapped
         let stored = values.wrappedValue.samplerType
         let initial = SamplerTypeChoice(samplerType: stored)
         _choice = State(initialValue: initial)
@@ -97,9 +101,11 @@ struct SamplerFieldsSection: View {
         Section {
             TextField("Sampler ID", text: $values.samplerID)
                 .accessibilityIdentifier("\(identifierPrefix).samplerID")
+            // Design batch E (review D, H2): the three types side by side, one tap.
             Picker("Type", selection: $choice) {
                 ForEach(SamplerTypeChoice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
+            .pickerStyle(.segmented)
             .accessibilityIdentifier("\(identifierPrefix).type")
             .onChange(of: choice) { apply() }
             if choice == .other {
@@ -113,7 +119,7 @@ struct SamplerFieldsSection: View {
         } header: {
             Text("Air sampler")
         } footer: {
-            ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
+            ForEach(Array(SamplerFormValidator.shownIssues(issues, saveTapped: saveTapped).enumerated()), id: \.offset) { _, issue in
                 Text(Self.message(for: issue))
                     .foregroundStyle(SamplerFormValidator.isBlocking(issue) ? .red : .orange)
             }

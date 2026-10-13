@@ -25,9 +25,9 @@ public enum PositionSensingAdvice {
     public static let placeLost = lostPlace + " " + pointAtScannedPart
     public static let gettingReady = "Getting ready. Move the iPad slowly from side to side."
 
-    /// The same as `placeLost`, in the form of the app's error messages: what happened, a blank
-    /// line, what to do. Shown when a position could not be determined.
-    public static let placementRefused = lostPlace + "\n\n" + pointAtScannedPart
+    /// The same as `placeLost`, in the form of the app's error messages: what happened, then what
+    /// to do, in one paragraph (design E, review D, N2). Shown when a position could not be determined.
+    public static let placementRefused = lostPlace + " " + pointAtScannedPart
 
     /// Whether a position may be placed in this condition, as far as the condition goes.
     public static func allowsPlacing(_ condition: TrackingCondition) -> Bool {

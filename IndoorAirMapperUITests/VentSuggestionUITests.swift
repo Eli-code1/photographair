@@ -55,7 +55,10 @@ final class VentSuggestionUITests: XCTestCase {
         scrollTo(toggle, in: app)
         XCTAssertTrue(toggle.exists)
         XCTAssertTrue(app.staticTexts["Suggestions are made on this iPad. Photos of the room never leave the device."].exists)
-        app.swipeDown(); app.swipeDown(); app.swipeDown()
+        // Design batch E: System Status is in Settings, Diagnostics.
+        let diagnostics = element("settings.diagnosticsLink", in: app)
+        scrollTo(diagnostics, in: app)
+        diagnostics.tap()
         element("settings.systemStatusLink", in: app).tap()
         let row = element("systemStatus.row.ventTypeSuggestions", in: app)
         scrollTo(row, in: app)
