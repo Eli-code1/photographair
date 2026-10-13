@@ -59,15 +59,22 @@ final class HVACSeenCandidateUITests: XCTestCase {
         let hvac = element("review.add.hvac", in: app)
         XCTAssertTrue(hvac.waitForExistence(timeout: 5))
         hvac.tap()
-        let exhaust = app.buttons["Exhaust"]
-        XCTAssertTrue(exhaust.waitForExistence(timeout: 5))
-        exhaust.tap()
+        // Design D: the menu asks the three answers; the exhaust is chosen under More in the form.
+        let goesIn = app.buttons["Air goes in"]
+        XCTAssertTrue(goesIn.waitForExistence(timeout: 5))
+        goesIn.tap()
         element("review.debug.lookUpFromInside", in: app).tap()
         let probe = element("review.probe.ceiling", in: app)
         XCTAssertTrue(probe.waitForExistence(timeout: 5))
         probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         element("review.place.confirm", in: app).tap()
 
+        let more = element("review.place.hvac.more", in: app)
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        let exhaust = element("review.place.hvac.moreTypes", in: app).buttons["Exhaust"]
+        XCTAssertTrue(exhaust.waitForExistence(timeout: 5))
+        exhaust.tap()
         let use = element("review.place.hvac.seen.use", in: app)
         XCTAssertTrue(use.waitForExistence(timeout: 10), "the form offers what the app saw here")
         XCTAssertTrue(app.staticTexts["The app saw this here. Use its picture and size?"].exists)
@@ -83,8 +90,7 @@ final class HVACSeenCandidateUITests: XCTestCase {
         sleep(1)
         attachScreenshot("t36-review-seen-saved", of: app)
 
-        app.navigationBars.buttons["Close"].tap()
-        for _ in 0..<3 {
+        for _ in 0..<4 {
             let back = app.navigationBars.buttons.element(boundBy: 0)
             if element("projects.settingsButton", in: app).exists { break }
             if back.exists { back.tap() }

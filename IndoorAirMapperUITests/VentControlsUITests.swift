@@ -129,7 +129,7 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertFalse(element("review.edit.save", in: app).waitForExistence(timeout: 3), "The sheet closes after saving.")
 
         // Leave the review and come back, so everything is read back from the store.
-        app.navigationBars.buttons["Close"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         openReview(in: app)
         editSupply(in: app)
         XCTAssertEqual(label("review.edit.direction.current", in: app), "To one side")
@@ -149,7 +149,7 @@ final class VentControlsUITests: XCTestCase {
         let hvac = element("review.add.hvac", in: app)
         XCTAssertTrue(hvac.waitForExistence(timeout: 5))
         hvac.tap()
-        let supply = app.buttons["Supply"]
+        let supply = app.buttons["Air comes out"]
         XCTAssertTrue(supply.waitForExistence(timeout: 5))
         supply.tap()
         element("review.debug.lookUpFromInside", in: app).tap()
@@ -161,8 +161,10 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 5))
 
         XCTAssertFalse(app.staticTexts["Approximate discharge pattern"].exists, "the old picker is gone")
-        XCTAssertEqual(label("review.place.hvac.direction.current", in: app), "Not sure", "a new vent starts on Not sure")
+        XCTAssertEqual(label("review.place.hvac.direction.value", in: app), "Not sure", "a new vent starts on Not sure")
         capture("t29b-01-place-here-form")
+        // Design D: Direction is one folded row.
+        reveal("review.place.hvac.direction.row", in: app).tap()
         reveal("review.place.hvac.direction.toOneSide", in: app).tap()
         let left = reveal("review.place.hvac.dial.Left", in: app)
         left.tap()
@@ -193,7 +195,7 @@ final class VentControlsUITests: XCTestCase {
         let hvac = element("review.add.hvac", in: app)
         XCTAssertTrue(hvac.waitForExistence(timeout: 5))
         hvac.tap()
-        let supply = app.buttons["Supply"]
+        let supply = app.buttons["Air comes out"]
         XCTAssertTrue(supply.waitForExistence(timeout: 5))
         supply.tap()
         element("review.debug.lookUpFromInside", in: app).tap()
@@ -213,6 +215,7 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(element("review.place.hvac.save", in: app).waitForExistence(timeout: 5))
+        reveal("review.place.hvac.direction.row", in: app).tap()
         reveal("review.place.hvac.direction.toTwoSides", in: app).tap()
         _ = reveal("review.place.hvac.dial.Top", in: app)
         _ = reveal("review.place.hvac.dial.Bottom", in: app)

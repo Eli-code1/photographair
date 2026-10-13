@@ -92,7 +92,7 @@ struct ReviewSuggestionPanel: View {
                     .accessibilityIdentifier("review.suggestion.ventLine")
                 if result.noVentsMarked {
                     Menu {
-                        hvacTypeButtons { model.beginPlacement(.hvac($0)) }
+                        ventAnswerButtons { model.beginPlacement(.hvac($0)) }
                     } label: {
                         Label("Mark a Vent", systemImage: ReviewSuggestionSymbols.markVent)
                     }

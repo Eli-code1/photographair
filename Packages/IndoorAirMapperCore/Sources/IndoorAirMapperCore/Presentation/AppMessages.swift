@@ -379,14 +379,16 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .annotationWords:
             return [AppWords.cameraScreenTitle, AppWords.ventTool, AppWords.ventsFoundTool, AppWords.notPlacedTitle, AppWords.addVentTitle,
                     AppWords.ventFormTitle, AppWords.ventSection, AppWords.cameraNotAvailable, AppWords.placedNotReadable("the file is damaged."), AppWords.editVentTitle, AppWords.deleteVent, AppWords.notSure,
-                    PhotoCategoryChoices.displayName(.hvac)]
+                    PhotoCategoryChoices.displayName(.hvac), VentFormText.sizeTitle, VentFormText.change, VentFormText.done,
+                    VentFormText.notKnown, VentFormText.directionTitle]
                 + HVACType.allCases.map(AnnotateSaveFeedback.ventName)
         case .reviewWords:
             return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
-                    ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.disclaimerMessage, ReviewInspectorFormatter.addedLabel,
+                    ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.legend, ReviewAirflowText.showSwitch, ReviewInspectorFormatter.addedLabel,
                     ReviewInspectorFormatter.foundDuringTheScan, ReviewInspectorFormatter.addedByHand, OpeningStateText.legend]
                 + PlacementMethod.allCases.map(ReviewInspectorFormatter.title(for:))
                 + HVACType.allCases.map { RoomModelPlacementText.instruction(for: .hvac($0)) }
+                + [HVACSurfaceContext.ceiling, .upperWall, .lowerWall, .floor, .unknown].map(ReviewListText.place) + [ReviewListText.wall]
         case .ventListWords:
             return [HVACCandidateText.listTitle(count: 3), HVACCandidateText.othersTitle(count: 4), HVACCandidateText.ventButton,
                     HVACCandidateText.notAVentButton, HVACCandidateText.confirmSheetTitle, HVACCandidateText.noPicture, HVACCandidateText.showInRoom,

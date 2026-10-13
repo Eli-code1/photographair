@@ -88,7 +88,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         let app = openDemoReview()
         element("review.view.top", in: app).tap()
         sleep(1)
-        addVent("Return", in: app)
+        addVent("Air goes in", in: app)
         // From Top a vent starts on the ceiling.
         XCTAssertTrue(app.buttons["Ceiling"].isSelected, "Ceiling is chosen at the start in Top")
         capture("t45-top-ceiling-chosen-portrait")
@@ -118,7 +118,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         let app = openDemoReview()
         element("review.view.top", in: app).tap()
         sleep(1)
-        addVent("Supply", in: app)
+        addVent("Air comes out", in: app)
         // The top left corner of the view is outside the walls of the framed room.
         element("review.scene", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.2)).tap()
         let message = element("review.place.message", in: app)

@@ -21,7 +21,6 @@ final class AnnotateModel {
         /// The three-corner size step for the vent in `pendingHVAC` (spec §38).
         case measuringVentSize(VentCorners)
         case measuring
-        case placingReferencePoint
         case moving(UUID)
         /// One-tap size (task 37): looking for the vent's outline around the tap.
         case findingOutline
@@ -30,7 +29,7 @@ final class AnnotateModel {
     }
 
     enum Sheet: String, Identifiable {
-        case samplerForm, hvacForm, referencePointForm, photoForm, editSampler, editHVAC, hvacCandidates, markedCandidate
+        case samplerForm, hvacForm, photoForm, editSampler, editHVAC, hvacCandidates, markedCandidate
         var id: String { rawValue }
     }
 
@@ -60,8 +59,9 @@ final class AnnotateModel {
         /// the user when the app offered it (task 47) or when its corners were dragged.
         private(set) var outline: VentOutline?
         private(set) var outlineOrigin: VentOutlineOrigin = .found
-        /// A size picked from the common sizes or set with the sliders: set by the user.
-        var enteredSize: VentSizeForm
+        /// Design D: the size row. The measured size (outline or corners) is its value; "Change"
+        /// unfolds the sliders and common sizes, which then set the size.
+        var size: VentFormSize
         /// The outline could not be found, so the form says so above the sizes.
         var outlineNotFound = false
         /// The way the air blows, framed by the pose the vent will be saved with.
@@ -90,7 +90,7 @@ final class AnnotateModel {
             airChoice = VentAirChoice.chosenBeforeAiming(type)
             answerWasChosen = true
             direction = VentDirectionForm.newPlacement(transform: placement.transform, normal: placement.surfaceNormal)
-            enteredSize = VentSizeForm.unmeasured(type: type, transform: placement.transform)
+            size = VentFormSize(transform: placement.transform)
         }
 
         var savedTransform: SpatialTransform { rectangle?.transform ?? outline?.transform ?? placement.transform }
@@ -104,18 +104,21 @@ final class AnnotateModel {
                 usesSeen = false
             }
             direction = direction.reframed(transform: savedTransform, normal: placement.surfaceNormal)
+            refreshMeasuredSize()
         }
 
         /// Width, height, and where they came from, for the one save.
-        var sizeToSave: (width: Double?, height: Double?, source: VentSizeSource?) {
-            if let outline { return (outline.widthMeters, outline.heightMeters, outlineOrigin.sizeSource) }
-            if let rectangle { return (rectangle.widthMeters, rectangle.heightMeters, .measuredByApp) }
-            guard enteredSize.isKnown else { return (nil, nil, nil) }
-            return (
-                LengthSliderScale.meters(fromCentimeters: enteredSize.centimeters(.width)),
-                LengthSliderScale.meters(fromCentimeters: enteredSize.centimeters(.height)),
-                .userEntered
-            )
+        var sizeToSave: VentSizeToSave { size.toSave }
+
+        /// The size row shows what was measured last: the corners, else the outline.
+        private mutating func refreshMeasuredSize() {
+            if let rectangle {
+                size.setMeasured(VentMeasuredSize(widthMeters: rectangle.widthMeters, heightMeters: rectangle.heightMeters, source: .measuredByApp))
+            } else if let outline {
+                size.setMeasured(VentMeasuredSize(widthMeters: outline.widthMeters, heightMeters: outline.heightMeters, source: outlineOrigin.sizeSource))
+            } else if size.measured != nil {
+                size.setMeasured(nil)
+            }
         }
 
         /// A measured rectangle turns the vent to its edges, so the dial is turned with it and
@@ -126,6 +129,7 @@ final class AnnotateModel {
             // A size measured by hand replaces the app's.
             usesSeen = false
             direction = direction.reframed(transform: savedTransform, normal: placement.surfaceNormal)
+            refreshMeasuredSize()
         }
 
         /// Task 36: the vent keeps its place and takes the size, turn, and picture of what the app saw.
@@ -136,11 +140,6 @@ final class AnnotateModel {
             setRectangle(rectangle)
             usesSeen = true
         }
-    }
-
-    struct PendingReferencePoint {
-        var hit: RaycastHit
-        var label = ""
     }
 
     struct PendingPhoto {
@@ -233,7 +232,6 @@ final class AnnotateModel {
     var measurement = MeasurementSession()
     var pendingSampler: PendingSampler?
     var pendingHVAC: PendingHVAC?
-    var pendingReferencePoint: PendingReferencePoint?
     var pendingPhoto: PendingPhoto?
     /// Set by the AR view. The captured image is always in sensor landscape orientation.
     var interfaceOrientation: UIInterfaceOrientation = .landscapeRight
@@ -505,7 +503,6 @@ final class AnnotateModel {
         case .hvac: isChoosingHVACType = true
         case .measure: mode = .measuring
         case .photo: capturePhoto()
-        case .referencePoint: mode = .placingReferencePoint
         case .hvacCandidates:
             mode = .idle
             sheet = .hvacCandidates
@@ -559,7 +556,6 @@ final class AnnotateModel {
         case .hvacForm:
             guard let type = pendingHVAC?.type else { return }
             mode = .placingHVAC(type)
-        case .referencePointForm: mode = .placingReferencePoint
         case .photoForm, .editSampler, .editHVAC, .hvacCandidates, .markedCandidate, nil: return
         }
         reaimingSheet = form
@@ -631,7 +627,6 @@ final class AnnotateModel {
         case .placingHVAC(let type): return "Aim at the center of the \(ReviewInspectorFormatter.title(for: type).lowercased()) vent"
         case .measuringVentSize(let corners): return VentCorners.hints[corners.nextIndex ?? 0]
         case .measuring: return measurement.distanceText ?? "Aim at the first point"
-        case .placingReferencePoint: return "Aim at a fixed landmark, such as a door frame corner"
         case .moving: return "Aim at the new position"
         case .findingOutline: return VentOutlineTexts.findingHint
         case .reviewingOutline: return nil
@@ -656,7 +651,6 @@ final class AnnotateModel {
         case .placingHVAC: return "Place"
         case .measuringVentSize(let corners): return VentCorners.buttonTitles[corners.nextIndex ?? 0]
         case .measuring: return measurement.nextPointTitle
-        case .placingReferencePoint: return "Place Reference Point"
         case .moving: return "Place Here"
         case .findingOutline, .reviewingOutline: return nil
         }
@@ -734,14 +728,6 @@ final class AnnotateModel {
             if !measurement.setPoint(hit.position, trackingQuality: hit.trackingQuality) {
                 message = MeasurementSession.pointsTooCloseMessage
             }
-        case .placingReferencePoint:
-            aimToken = token
-            formRefusal = nil
-            let kept = reaimingSheet == .referencePointForm ? pendingReferencePoint?.label : nil
-            pendingReferencePoint = PendingReferencePoint(hit: hit, label: kept ?? "")
-            reaimingSheet = nil
-            mode = .idle
-            sheet = .referencePointForm
         case .moving(let id):
             mode = .idle
             aimToken = token
@@ -793,7 +779,6 @@ final class AnnotateModel {
         aimToken = nil
         pendingSampler = nil
         pendingHVAC = nil
-        pendingReferencePoint = nil
         pendingPhoto = nil
         sheet = nil
         markerRevision += 1

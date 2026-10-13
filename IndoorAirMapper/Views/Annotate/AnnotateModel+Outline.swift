@@ -110,6 +110,8 @@ extension AnnotateModel {
         reviewedOutline = nil
         reviewedOutlineOrigin = .found
         pendingHVAC?.setOutline(nil)
+        // Design D: the person asked to set the size, so the sliders are open.
+        pendingHVAC?.size.open()
         openVentForm(outlineNotFound: wasOffered)
     }
 

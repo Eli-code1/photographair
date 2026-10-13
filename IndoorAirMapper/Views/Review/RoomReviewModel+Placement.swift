@@ -9,7 +9,6 @@ struct ReviewPlacementSession: Equatable {
         /// The sampler type is chosen first, so the ghost stands on the surface at its true size.
         case sampler(type: String?)
         case hvac(HVACType)
-        case referencePoint
         case moveSampler(UUID)
         case moveHVAC(UUID)
 
@@ -17,7 +16,6 @@ struct ReviewPlacementSession: Equatable {
             switch self {
             case .sampler: return .sampler
             case .hvac(let type): return .hvac(type)
-            case .referencePoint: return .referencePoint
             case .moveSampler: return .moveSampler
             case .moveHVAC: return .moveHVAC
             }
@@ -26,7 +24,7 @@ struct ReviewPlacementSession: Equatable {
         var isMove: Bool {
             switch self {
             case .moveSampler, .moveHVAC: return true
-            case .sampler, .hvac, .referencePoint: return false
+            case .sampler, .hvac: return false
             }
         }
     }
@@ -51,7 +49,7 @@ struct ReviewPlacementSession: Equatable {
 
 /// The form shown by "Place Here" for a new annotation.
 enum ReviewPlacementForm: String, Identifiable {
-    case sampler, hvac, referencePoint
+    case sampler, hvac
     var id: String { rawValue }
 }
 
@@ -82,7 +80,7 @@ extension RoomReviewModel {
         switch goal {
         case .sampler(let type): return .sampler(type: type)
         case .moveSampler(let id): return .sampler(type: annotations.samplers.first { $0.id == id }?.samplerType)
-        case .hvac, .referencePoint, .moveHVAC: return .point
+        case .hvac, .moveHVAC: return .point
         }
     }
 
@@ -190,7 +188,6 @@ extension RoomReviewModel {
             usesSeenCandidate = false
             placementForm = .hvac
             if let position = session.placement?.position { await lookUpSeenCandidate(at: position) }
-        case .referencePoint: placementForm = .referencePoint
         case .moveSampler(let id): await saveMove { try await self.moveSampler(id: id, to: $0) }
         case .moveHVAC(let id): await saveMove { try await self.moveHVAC(id: id, to: $0) }
         }
@@ -219,8 +216,10 @@ extension RoomReviewModel {
 
     /// `size`: from the sliders or a common size (set by the user, task 37), used when the vent does
     /// not take what the app saw there (task 36, measured by the app).
-    func saveNewHVAC(direction: VentDirectionStoredValues, notes: String, size: (width: Double, height: Double, source: VentSizeSource)? = nil) async -> Bool {
-        guard case .hvac(let type) = placementSession?.goal else { return false }
+    /// Design D: the type and the answer come from the form's tiles (the menu's answer, changed
+    /// there or under More); the size from its size row, which holds what the app saw when taken.
+    func saveNewHVAC(type: HVACType, airAnswer: VentAirAnswer?, direction: VentDirectionStoredValues, notes: String, size: VentSizeToSave = .none) async -> Bool {
+        guard case .hvac = placementSession?.goal else { return false }
         let seen = usesSeenCandidate ? seenCandidate : nil
         let saved = await saveNew(affectsAirflow: true) { placement, transform in
             // Task 36: with what the app saw, the vent keeps its place and takes that size and turn.
@@ -229,8 +228,8 @@ extension RoomReviewModel {
                 type: type,
                 transform: rectangle?.transform ?? transform,
                 surfaceNormal: placement.normal,
-                widthMeters: rectangle?.widthMeters ?? size?.width,
-                heightMeters: rectangle?.heightMeters ?? size?.height,
+                widthMeters: size.widthMeters,
+                heightMeters: size.heightMeters,
                 trackingQuality: Self.roomModelTrackingQuality,
                 now: Date(),
                 dischargePattern: direction.forType(type).dischargePattern,
@@ -239,7 +238,8 @@ extension RoomReviewModel {
                 notes: notes,
                 placementMethod: .roomModelTap,
                 referencePhoto: rectangle == nil ? nil : seen?.referencePhoto,
-                sizeSource: rectangle != nil ? .measuredByApp : size?.source
+                sizeSource: size.source,
+                airAnswer: airAnswer
             )
             return .hvac(hvac.id)
         }
@@ -261,13 +261,6 @@ extension RoomReviewModel {
         let seen = await answerRecorder.seenCandidate(near: position, projectID: projectID, roomID: roomID)
         guard placementForm == .hvac, placementSession?.placement?.position == position else { return }
         seenCandidate = seen
-    }
-
-    func saveNewReferencePoint(label: String) async -> Bool {
-        await saveNew { _, transform in
-            _ = try await self.editor.addReferencePoint(label: label, transform: transform, trackingQuality: Self.roomModelTrackingQuality, now: Date(), placementMethod: .roomModelTap)
-            return nil
-        }
     }
 
     /// One save through the editor. On success the ghost goes and what was saved is selected, so
