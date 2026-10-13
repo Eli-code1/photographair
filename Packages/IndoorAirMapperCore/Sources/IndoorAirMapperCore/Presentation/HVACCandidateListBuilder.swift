@@ -8,7 +8,8 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var contextText: String
     /// Task 56, the first line of the row: "Ceiling, 0.6 by 0.6 m".
     public var placeAndSizeText: String
-    /// One word: "Likely", "Possible", "Unlikely".
+    /// One word: "Likely", "Possible", "Unlikely". Design A: for Settings, Diagnostics only, never on
+    /// the list (CLAUDE.md: no scores on user screens).
     public var confidenceText: String
     /// The candidate's number on this screen, in the list, the pictures, and the 3D view.
     public var number: Int
@@ -23,8 +24,9 @@ public struct HVACCandidateRow: Identifiable, Equatable, Sendable {
     public var whyReasons: [String]
     public var id: UUID { candidate.id }
 
-    /// The second line of the row: the one word, or "Rejected before" for such a row.
-    public var secondLineText: String { note ?? confidenceText }
+    /// The second line of the row: "Rejected before" for such a row, and nothing else. Design A
+    /// (review D, I3): the word of confidence left the list.
+    public var secondLineText: String? { note }
 
     public init(candidate: HVACCandidate, score: HVACCandidateScore, contextText: String, placeAndSizeText: String, confidenceText: String, number: Int = 0, note: String? = nil, rejectedBefore: UUID? = nil, whyReasons: [String] = []) {
         self.candidate = candidate
@@ -67,7 +69,8 @@ public struct HVACCandidateList: Equatable, Sendable {
     public var count: Int { countOverride ?? (likely + lessLikely).filter { $0.rejectedBefore == nil }.count }
     /// No row at all, not even one rejected before.
     public var isEmpty: Bool { likely.isEmpty && lessLikely.isEmpty }
-    public var headline: String { HVACCandidateText.detectedCount(count) }
+        /// Design A (review D, I1): the screen's title, "Vents Found (3)". No count in a box of its own.
+    public var headline: String { HVACCandidateText.listTitle(count: count) }
 
     public func row(for candidateID: UUID) -> HVACCandidateRow? {
         (likely + lessLikely).first { $0.id == candidateID }
@@ -269,7 +272,20 @@ public enum HVACCandidateText {
     public static let addFeature = "Add a Vent"
     // Spec §36.
     public static let addMissedFeature = "Add a Vent"
-    public static let lessLikelySection = "Less likely"
+    /// Design A (review D, I5): the rows the app is unsure of, folded at the bottom.
+    public static let lessLikelySection = "Others"
+
+    public static func othersTitle(count: Int) -> String {
+        "\(lessLikelySection) (\(count))"
+    }
+
+    /// Design A (review D, I4): what the user decides, in his words.
+    public static let ventButton = "Vent"
+    public static let notAVentButton = "Not a Vent"
+
+    public static func listTitle(count: Int) -> String {
+        "\(title) (\(count))"
+    }
     /// Task 58: the folded group of what the X dismissed during the scan.
     public static let dismissedSection = "Dismissed during the scan"
     /// Only points to Annotate in AR while that is offered, which is while the session holds the room.
@@ -289,10 +305,6 @@ public enum HVACCandidateText {
     /// Spec §41: the way the air blows is asked, and kept, only for supplies.
     public static func asksDischargePattern(for type: HVACType) -> Bool {
         type == .supply
-    }
-
-    public static func detectedCount(_ count: Int) -> String {
-        "Possible features detected: \(count)"
     }
 
     public static func context(_ context: HVACSurfaceContext) -> String {

@@ -74,16 +74,14 @@ struct HVACCandidatePicturePlaceholder: View {
     let width: CGFloat
 
     var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: "photo").font(.title2)
-            Text(HVACCandidateText.noPicture)
-                .font(.caption2)
-                .multilineTextAlignment(.center)
-        }
-        .foregroundStyle(.secondary)
+        // Design A (review D, I9): a grey picture symbol only; the words are for VoiceOver.
+        Image(systemName: "photo")
+            .font(.title2)
+            .foregroundStyle(.secondary)
         .frame(width: width, height: width * 0.75)
         .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement()
+        .accessibilityLabel(HVACCandidateText.noPicture)
         .accessibilityIdentifier("hvacReview.noPicture")
     }
 }

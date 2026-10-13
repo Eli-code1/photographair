@@ -69,7 +69,7 @@ final class ScanVentDismissUITests: XCTestCase {
         let candidatesButton = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidatesButton.waitForExistence(timeout: 5))
         candidatesButton.tap()
-        XCTAssertTrue(app.staticTexts["Possible features detected: 3"].waitForExistence(timeout: 10), "a dismissed one is not counted")
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitForExistence(timeout: 10), "a dismissed one is not counted")
 
         let title = app.staticTexts["Dismissed during the scan (1)"]
         for _ in 0..<6 where !(title.exists && title.isHittable) { app.swipeUp() }
@@ -85,7 +85,7 @@ final class ScanVentDismissUITests: XCTestCase {
         bringBack.tap()
         let groupGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: title)
         XCTAssertEqual(XCTWaiter.wait(for: [groupGone], timeout: 10), .completed, "the group did not shrink away")
-        for _ in 0..<6 where !app.staticTexts["Possible features detected: 4"].exists { app.swipeDown() }
-        XCTAssertTrue(app.staticTexts["Possible features detected: 4"].waitForExistence(timeout: 5), "not offered again")
+        for _ in 0..<6 where !app.navigationBars["Vents Found (4)"].exists { app.swipeDown() }
+        XCTAssertTrue(app.navigationBars["Vents Found (4)"].waitForExistence(timeout: 5), "not offered again")
     }
 }

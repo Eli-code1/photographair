@@ -58,7 +58,7 @@ final class ReviewInspectorFormatterTests: XCTestCase {
         XCTAssertEqual(byLabel["Type"], "Supply")
         XCTAssertEqual(byLabel["Size"], "0.61 m × 0.25 m")
         XCTAssertEqual(byLabel["Discharge pattern"], "Four-way")
-        XCTAssertEqual(byLabel["Detection"], "Manual")
+        XCTAssertEqual(byLabel["Added"], "By hand")
     }
 
     func testHVACRowsSayWhenTheSizeIsNotRecorded() throws {
@@ -69,11 +69,11 @@ final class ReviewInspectorFormatterTests: XCTestCase {
     /// Spec §31: scores are only ever words, never a number or percent.
     func testDetectionScoreIsShownAsAWordOnly() throws {
         let high = ReviewInspectorFormatter.hvacRows(try makeHVAC(width: 0.5, height: 0.5, score: 82), locale: enUS)
-        XCTAssertEqual(high.first { $0.label == "Detection" }?.value, "Automatic, confidence high")
+        XCTAssertEqual(high.first { $0.label == "Added" }?.value, "Found during the scan", "design A: no confidence on screen")
         let medium = ReviewInspectorFormatter.hvacRows(try makeHVAC(width: 0.5, height: 0.5, score: 50), locale: enUS)
-        XCTAssertEqual(medium.first { $0.label == "Detection" }?.value, "Automatic, confidence medium")
+        XCTAssertEqual(medium.first { $0.label == "Added" }?.value, "Found during the scan")
         let low = ReviewInspectorFormatter.hvacRows(try makeHVAC(width: 0.5, height: 0.5, score: 10), locale: enUS)
-        XCTAssertEqual(low.first { $0.label == "Detection" }?.value, "Automatic, confidence low")
+        XCTAssertEqual(low.first { $0.label == "Added" }?.value, "Found during the scan")
     }
 
     func testDischargePatternRowOnlyForSupplies() throws {
@@ -124,7 +124,7 @@ final class ReviewInspectorFormatterTests: XCTestCase {
     func testNonFiniteScoreIsShownAsManual() throws {
         var hvac = try makeHVAC(width: 0.5, height: 0.5, score: 50)
         hvac.detectionScore = .nan
-        XCTAssertEqual(ReviewInspectorFormatter.hvacRows(hvac, locale: enUS).first { $0.label == "Detection" }?.value, "Automatic, confidence not available")
+        XCTAssertEqual(ReviewInspectorFormatter.hvacRows(hvac, locale: enUS).first { $0.label == "Added" }?.value, "Found during the scan")
     }
 
     // MARK: Helpers

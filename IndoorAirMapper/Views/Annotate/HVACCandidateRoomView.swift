@@ -200,9 +200,11 @@ struct HVACCandidateRoomView: View {
                     // Task 56: the two lines of the row. Task 66: no reasons on this screen; the
                     // researchers read them in Settings, Diagnostics.
                     Text(row.placeAndSizeText).font(.subheadline)
-                    Text(row.secondLineText)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if let note = row.secondLineText {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 if row.rejectedBefore != nil {
@@ -213,11 +215,11 @@ struct HVACCandidateRoomView: View {
                     .disabled(review.savingCandidateID != nil)
                     .accessibilityIdentifier("hvacRoom.bringBackButton")
                 } else {
-                Button("Confirm") { confirmTarget = HVACCandidateConfirmTarget(row: row, review: review) }
+                Button(HVACCandidateText.ventButton) { confirmTarget = HVACCandidateConfirmTarget(row: row, review: review) }
                     .buttonStyle(.borderedProminent)
                     .disabled(review.confirmIsBlocked || review.savingCandidateID != nil)
                     .accessibilityIdentifier("hvacRoom.confirmButton")
-                Button("Reject", role: .destructive) {
+                Button(HVACCandidateText.notAVentButton, role: .destructive) {
                     Task {
                         await review.reject(row)
                         if review.errorMessage == nil { model.didResolveHighlighted() }

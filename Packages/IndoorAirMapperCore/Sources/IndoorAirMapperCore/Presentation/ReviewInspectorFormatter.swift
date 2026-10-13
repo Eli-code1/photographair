@@ -125,7 +125,7 @@ public enum ReviewInspectorFormatter {
             rows.append(ReviewInspectorRow(label: "Discharge pattern", value: title(for: hvac.dischargePattern)))
         }
         rows += [
-            ReviewInspectorRow(label: "Detection", value: detection(hvac)),
+            ReviewInspectorRow(label: addedLabel, value: detection(hvac)),
             ReviewInspectorRow(label: "Placement", value: title(for: hvac.provenance.placementMethod)),
             ReviewInspectorRow(label: "Notes", value: recorded(hvac.notes)),
         ]
@@ -150,11 +150,14 @@ public enum ReviewInspectorFormatter {
         return "\(LocalizedNumberParser.formatMeters(width, locale: locale)) × \(LocalizedNumberParser.formatMeters(height, locale: locale))"
     }
 
-    /// Spec §31: the heuristic score is only ever shown as low, medium, or high, using the one shared mapping.
+    /// Design A (review D, J14): how the vent came, never how sure the app was (CLAUDE.md: no
+    /// scores on user screens). The score stays in the export.
+    public static let addedLabel = "Added"
+    public static let foundDuringTheScan = "Found during the scan"
+    public static let addedByHand = "By hand"
+
     private static func detection(_ hvac: HVACAnnotation) -> String {
-        guard hvac.detectionMethod == .visionAutomatic, let score = hvac.detectionScore else { return "Manual" }
-        guard score.isFinite else { return "Automatic, confidence not available" }
-        return "Automatic, confidence \(HVACConfidenceLevel(score: Int(score)).rawValue)"
+        hvac.detectionMethod == .visionAutomatic ? foundDuringTheScan : addedByHand
     }
 
     private static func recorded(_ text: String?) -> String {

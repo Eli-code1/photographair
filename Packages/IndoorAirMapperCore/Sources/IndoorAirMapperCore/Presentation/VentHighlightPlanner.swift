@@ -41,7 +41,7 @@ public enum VentHighlightPlanner {
     public static let maximumShown = 6
     public static let markedLabel = "Marked as a vent"
     /// The outline's own label for VoiceOver (task 37).
-    public static let possibleLabel = "Possible vent"
+    public static let possibleLabel = "Vent found"
     /// Task 58: the X on an outline during the scan, for VoiceOver.
     public static let dismissLabel = "Not a vent"
 

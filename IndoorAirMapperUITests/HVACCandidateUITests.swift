@@ -27,7 +27,7 @@ final class HVACCandidateUITests: XCTestCase {
         let candidatesButton = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidatesButton.waitForExistence(timeout: 5))
         candidatesButton.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Vents Found")).firstMatch.waitForExistence(timeout: 5))
         return app
     }
 
@@ -44,7 +44,7 @@ final class HVACCandidateUITests: XCTestCase {
 
     func testSeededCandidatesAreListedWithContextSizeAndConfidence() {
         let app = openReview(seedingCandidates: true)
-        XCTAssertTrue(app.staticTexts["Possible features detected: 3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitForExistence(timeout: 5))
         // Task 56: "Ceiling, 0.61 by 0.61 m" and one word. The test room has the demo geometry.
         XCTAssertTrue(app.staticTexts["Ceiling, 0.61 by 0.61 m"].exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", ", 0.84 by 0.25 m")).firstMatch.exists)
@@ -76,11 +76,11 @@ final class HVACCandidateUITests: XCTestCase {
         attachScreenshot("hvac-confirm-supply", of: app)
         element("hvacConfirm.saveButton", in: app).tap()
 
-        XCTAssertTrue(app.staticTexts["Possible features detected: 2"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitForExistence(timeout: 5))
         XCTAssertFalse(element("hvacReview.confirm.\(ceilingVentA)", in: app).exists)
 
         element("hvacReview.reject.\(ceilingVentB)", in: app).tap()
-        XCTAssertTrue(app.staticTexts["Possible features detected: 1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vents Found (1)"].waitForExistence(timeout: 5))
         XCTAssertFalse(element("hvacReview.reject.\(ceilingVentB)", in: app).exists)
         attachScreenshot("hvac-review-after-decisions", of: app)
     }
@@ -88,7 +88,7 @@ final class HVACCandidateUITests: XCTestCase {
     /// Spec §139 text verbatim, and the manual fallback is always offered (spec §36).
     func testEmptyStateOffersManualPlacement() {
         let app = openReview(seedingCandidates: false)
-        XCTAssertTrue(app.staticTexts["Possible features detected: 0"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vents Found (0)"].waitForExistence(timeout: 5))
         XCTAssertTrue(element("hvacReview.emptyState", in: app).exists)
         XCTAssertTrue(app.staticTexts["No vents were found."].exists)
         XCTAssertTrue(app.staticTexts["You can add them manually."].exists)
@@ -97,7 +97,7 @@ final class HVACCandidateUITests: XCTestCase {
         element("hvacReview.addFeatureButton", in: app).tap()
         XCTAssertTrue(app.staticTexts["To place a vent by hand, use Review in 3D."].waitForExistence(timeout: 5))
         app.alerts.buttons["OK"].tap()
-        XCTAssertFalse(app.navigationBars["Vents Found"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Vents Found")).firstMatch.waitForExistence(timeout: 2))
     }
 
     /// A scan whose room model may not line up (and no "Continue Anyway"): warning, no Confirm, Reject still works.
@@ -126,7 +126,7 @@ final class HVACCandidateUITests: XCTestCase {
         attachScreenshot("hvac-confirm-failed", of: app)
 
         element("hvacConfirm.cancelButton", in: app).tap()
-        XCTAssertTrue(app.staticTexts["Possible features detected: 3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "hvacReview.confirm.\(ceilingVentA)").count, 1)
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }

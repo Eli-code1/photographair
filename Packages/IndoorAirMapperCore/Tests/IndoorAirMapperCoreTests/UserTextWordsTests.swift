@@ -35,7 +35,6 @@ final class UserTextWordsTests: XCTestCase {
     /// Both use "features" for things of the app or of the room, not for what the camera sees.
     /// The ruling keeps "HVAC features". Whether these two stay is for their tasks to say.
     static let knownInFilesOfOtherTasks: [(file: String, text: String)] = [
-        (file: "Presentation/HVACCandidateListBuilder.swift", text: #"Possible features detected: \(count)"#),
     ]
 
     enum Kind: Equatable {

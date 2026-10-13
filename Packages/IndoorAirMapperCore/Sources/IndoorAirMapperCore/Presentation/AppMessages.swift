@@ -58,7 +58,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case reviewSamplerAboveItsSurface, reviewCannotBeRaised, reviewRoomAirMixed, reviewOutsideTheWalls, reviewChairsDrawnFaint
 
     case ventsRoomModelMayNotLineUp, ventMayNotBeAVent, ventRejectedBefore, ventsCouldNotBeLoadedOrSaved
-    case ventsDetectionStopped, ventAnswerNotKept, ventConfidence, ventSuggestionCannotTell
+    case ventsDetectionStopped, ventAnswerNotKept, ventSuggestionCannotTell
 
     case exportFailed, exportCheckFailed, exportRoomsLeftOut, exportNoCheckOfTheScan, exportUserWentOn
     case exportFailsTodaysCheck, exportCheckedByAnOlderRule, exportNotesOfTheScan
@@ -125,7 +125,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints,
              .reviewAirflowNotShown, .reviewNoVents, .reviewVentNote, .reviewOutsideTheRoomModel,
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint,
-             .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventSuggestionCannotTell,
+             .ventRejectedBefore, .ventsDetectionStopped, .ventAnswerNotKept, .ventSuggestionCannotTell,
              .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn, .exportFailsTodaysCheck,
              .exportCheckedByAnOlderRule, .exportNotesOfTheScan,
              .statusCameraNotAskedYet, .settingsAcknowledgements:
@@ -179,7 +179,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .reviewSamplerAboveItsSurface, .reviewCannotBeRaised, .reviewRoomAirMixed, .reviewOutsideTheWalls, .reviewChairsDrawnFaint:
             return .review
         case .ventsRoomModelMayNotLineUp, .ventMayNotBeAVent, .ventRejectedBefore, .ventsCouldNotBeLoadedOrSaved,
-             .ventsDetectionStopped, .ventAnswerNotKept, .ventConfidence, .ventSuggestionCannotTell:
+             .ventsDetectionStopped, .ventAnswerNotKept, .ventSuggestionCannotTell:
             return .ventCandidates
         case .exportFailed, .exportCheckFailed, .exportRoomsLeftOut, .exportNoCheckOfTheScan, .exportUserWentOn,
              .exportFailsTodaysCheck, .exportCheckedByAnOlderRule, .exportNotesOfTheScan:
@@ -298,7 +298,6 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .ventsCouldNotBeLoadedOrSaved: return [HVACCandidateText.loadFailedMessage, HVACCandidateText.saveFailedMessage]
         case .ventsDetectionStopped: return [HVACCandidateText.detectionStoppedMessage, HVACCandidateText.detectionPausedMessage]
         case .ventAnswerNotKept: return [HVACAnswerText.recordFailed]
-        case .ventConfidence: return [HVACConfidenceLevel.high, .medium, .low].map(HVACCandidateText.confidence)
         case .ventSuggestionCannotTell: return [VentSuggestionText.cannotTellType]
 
         case .exportFailed:
@@ -368,11 +367,13 @@ public enum AppMessage: String, Sendable, CaseIterable {
                 + HVACType.allCases.map(AnnotateSaveFeedback.ventName)
         case .reviewWords:
             return [AppWords.ventsTab, AppWords.ventsCountLabel, AppWords.placedGroup, AppWords.noVentsYet, AppWords.placeVentTitle,
-                    ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.disclaimerMessage, OpeningStateText.legend]
+                    ReviewInspectorFormatter.markerLabel(for: .unknown), ReviewLayer.hvac.title, ReviewAirflowText.disclaimerMessage, ReviewInspectorFormatter.addedLabel,
+                    ReviewInspectorFormatter.foundDuringTheScan, ReviewInspectorFormatter.addedByHand, OpeningStateText.legend]
                 + PlacementMethod.allCases.map(ReviewInspectorFormatter.title(for:))
                 + HVACType.allCases.map { RoomModelPlacementText.instruction(for: .hvac($0)) }
         case .ventListWords:
-            return [HVACCandidateText.title, HVACCandidateText.confirmSheetTitle, HVACCandidateText.noPicture, HVACCandidateText.showInRoom,
+            return [HVACCandidateText.listTitle(count: 3), HVACCandidateText.othersTitle(count: 4), HVACCandidateText.ventButton,
+                    HVACCandidateText.notAVentButton, HVACCandidateText.confirmSheetTitle, HVACCandidateText.noPicture, HVACCandidateText.showInRoom,
                     HVACCandidateText.roomViewTitle, HVACCandidateText.noRoomModel, HVACCandidateText.candidateTitle(2),
                     HVACCandidateText.manualNoteTitle, HVACCandidateText.emptyTitle, HVACCandidateText.emptyMessage,
                     HVACCandidateText.addFeature, HVACCandidateText.addMissedFeature,
