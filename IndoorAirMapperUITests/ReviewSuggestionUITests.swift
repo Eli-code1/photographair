@@ -159,21 +159,20 @@ final class ReviewSuggestionUITests: XCTestCase {
         sleep(1)
         capture("t28-ghosts-and-panel")
         let use = element("review.suggestion.use", in: app)
-        XCTAssertTrue(use.exists, "Use This Spot is pinned under the list")
+        XCTAssertTrue(use.exists, "Place Here is pinned under the list")
+        XCTAssertEqual(use.label, "Place Here", "Design batch C: in words, no icon (J28)")
         XCTAssertGreaterThanOrEqual(use.frame.height, 50)
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(2)
-        XCTAssertTrue(use.isHittable, "Nothing covers Use This Spot in landscape")
+        XCTAssertTrue(use.isHittable, "Nothing covers Place Here in landscape")
         capture("t28-ghosts-and-panel-landscape")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
         let panel = element("review.suggestion.panel", in: app)
         assertNoForbiddenWords(in: panel)
-        // Task 35: the fixed note, in one line, is on the first view under the summary.
-        XCTAssertTrue(element("review.suggestion.note", in: app).exists, "The fixed note is on the first view")
-
-        // Task 35: "Why here?" is in the row's details.
-        app.openDetails("review.suggestion.details.0")
+        // Design batch C: no disclaimer (J23) and no Details fold; "Why here?" is on the row.
+        XCTAssertFalse(element("review.suggestion.note", in: app).exists, "No disclaimer")
+        XCTAssertFalse(element("review.suggestion.details.0", in: app).exists, "No Details fold")
         let whyButton = element("review.suggestion.why.0", in: app)
         app.scrollAboveUseBar(whyButton, in: panel)
         whyButton.tap()
@@ -188,19 +187,11 @@ final class ReviewSuggestionUITests: XCTestCase {
         element("review.why.done", in: app).tap()
         XCTAssertFalse(why.waitForExistence(timeout: 2))
 
-        let about = element("review.suggestion.about", in: app)
-        for _ in 0..<5 where !(about.exists && about.isHittable) {
-            panel.swipeUp()
-        }
-        about.tap()
-        let aboutSheet = element("review.about", in: app)
-        XCTAssertTrue(aboutSheet.waitForExistence(timeout: 5))
-        // The version comes from the guidance table (3 since build-2's guidance update), so only its form is checked.
-        let version = element("review.about.version", in: app).label
-        XCTAssertNotNil(version.range(of: #"^generalGuidance, version \d+$"#, options: .regularExpression), version)
-        XCTAssertTrue(element("review.about.principle.10", in: app).exists)
-        capture("t28-about-guidance")
-        assertNoForbiddenWords(in: aboutSheet)
+        // Design batch C (J27): no About This Guidance sheet; Why here? shows the principles per spot.
+        for _ in 0..<3 { panel.swipeUp() }
+        XCTAssertFalse(element("review.suggestion.about", in: app).exists, "No About sheet")
+        XCTAssertTrue(element("review.suggestion.placeByHand", in: app).exists, "Place by Hand stays")
+        capture("c-suggestion-panel-bottom")
     }
 
     func testUseThisSpotPlacesASamplerThatSaysTheAppSuggestedIt() {
@@ -221,23 +212,10 @@ final class ReviewSuggestionUITests: XCTestCase {
         first.tap()
         let use = element("review.suggestion.use", in: app)
         XCTAssertTrue(use.waitForExistence(timeout: 5))
+        XCTAssertEqual(use.label, "Place Here")
+        capture("c-suggestion-place-here")
+        // Design batch C: Place Here in the panel puts it at the spot and opens its form at once.
         use.tap()
-
-        let description = element("review.place.description", in: app)
-        XCTAssertTrue(description.waitForExistence(timeout: 5), "The placement banner shows the ghost")
-        XCTAssertNotNil(description.label.range(of: #"Intake \d+[.,]\d+ m above the floor"#, options: .regularExpression), description.label)
-        XCTAssertFalse(element("review.place.nudge.left", in: app).exists, "Design batch C: no nudge pad, it is dragged")
-        XCTAssertFalse(element("review.place.nudge.up", in: app).exists, "An AerosolSense is not raised")
-        XCTAssertFalse(use.isEnabled, "A spot in use cannot be used twice")
-        capture("t28-use-this-spot")
-        XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(2)
-        XCTAssertTrue(element("review.place.confirm", in: app).isHittable)
-        capture("t28-use-this-spot-landscape")
-        XCUIDevice.shared.orientation = .portrait
-        sleep(2)
-
-        element("review.place.confirm", in: app).tap()
         let samplerID = element("review.place.sampler.samplerID", in: app)
         XCTAssertTrue(samplerID.waitForExistence(timeout: 5))
         samplerID.tap()

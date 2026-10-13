@@ -16,10 +16,10 @@ struct ReviewSuggestionState: Equatable {
     var showsProgress = false
     /// The spot tapped on the model or in the list.
     var selectedID: UUID?
-    /// The spot turned into the placement ghost by "Use This Spot". Its pale ghost is hidden,
+    /// The spot turned into the placement ghost by "Place Here" in the panel. Its pale ghost is hidden,
     /// because the placement ghost now stands there.
     var acceptedID: UUID?
-    /// Set when "Use This Spot" found nothing below the spot to stand on.
+    /// Set when "Place Here" in the panel found nothing below the spot to stand on.
     var useFailed = false
 
     var selectedSuggestion: PlacementGuidanceSuggestion? {
@@ -53,7 +53,7 @@ extension RoomReviewModel {
     }
 
     /// Opens the panel for a sampler of `samplerType`. Placing starts too (when the room was
-    /// scanned), so that "Use This Spot" and placing by hand are both one tap away.
+    /// scanned), so that "Place Here" in the panel and placing by hand are both one tap away.
     func suggestSpot(samplerType: String?) {
         guard canSuggestSpot else { return }
         if placementSession == nil {
@@ -114,9 +114,11 @@ extension RoomReviewModel {
         suggestionState?.result = result
         suggestionState?.isComputing = false
         suggestionState?.showsProgress = false
-        // The best spot is picked from the start, so "Use This Spot" is ready at once.
+        // The best spot is picked from the start, so "Place Here" in the panel is ready at once.
         if !result.suggestions.contains(where: { $0.id == suggestionState?.selectedID }) {
             suggestionState?.selectedID = result.suggestions.first?.id
+            // Design batch C: the picked spot is where the ghost stands, ready to adjust.
+            useSelectedSuggestion()
         }
         if isFirstAnswer { frameSuggestions(result.suggestions) }
     }
@@ -128,12 +130,15 @@ extension RoomReviewModel {
 
     var suggestionHiddenGhostID: UUID? { suggestionState?.acceptedID }
 
+    /// Design batch C: picking a spot (in the list or on its plate) moves the placement ghost there,
+    /// so it can be dragged, raised or turned before Place Here.
     func selectSuggestion(_ id: UUID) {
         suggestionState?.selectedID = id
         suggestionState?.useFailed = false
+        if suggestionState?.acceptedID != id { useSelectedSuggestion() }
     }
 
-    /// "Use This Spot" needs a spot picked and a new sampler being placed.
+    /// "Place Here" in the panel needs a spot picked and a new sampler being placed.
     var canUseSelectedSuggestion: Bool {
         guard suggestionState?.selectedSuggestion != nil, let session = placementSession, !session.isSaving else { return false }
         if case .sampler = session.goal { return true }
@@ -145,7 +150,7 @@ extension RoomReviewModel {
     func useSelectedSuggestion() {
         guard canUseSelectedSuggestion, let suggestion = suggestionState?.selectedSuggestion else { return }
         if setGhost(position: suggestion.intakePosition.simd) {
-            // The ghost takes the suggested facing; the turn buttons still change it.
+            // The ghost takes the suggested facing; the dial and two fingers still change it.
             if let yaw = suggestion.facingYawRadians, yaw.isFinite {
                 placementSession?.placement?.setFacing(SIMD3<Float>(sin(yaw), 0, cos(yaw)))
             }
@@ -154,6 +159,16 @@ extension RoomReviewModel {
         } else {
             suggestionState?.useFailed = true
         }
+    }
+
+    /// Design batch C: "Place Here" in the panel does what Place Here in the banner does: the ghost
+    /// (at the picked spot, perhaps adjusted since) is placed and its form opens.
+    func placeAtSelectedSuggestion() async {
+        if suggestionState?.acceptedID == nil || suggestionState?.acceptedID != suggestionState?.selectedID {
+            useSelectedSuggestion()
+        }
+        guard suggestionState?.useFailed == false, suggestionState?.acceptedID != nil else { return }
+        await confirmPlacement()
     }
 
     /// The provenance of a sampler saved at `position` (its intake): the suggestion's while the

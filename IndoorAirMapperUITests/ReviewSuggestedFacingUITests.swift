@@ -57,11 +57,8 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
 
     func testTheGhostsShowTheirFacingAndWhyHereExplainsIt() {
         let app = openSuggestions()
-        // Task 35: the facing line is in the row's details.
-        app.openDetails("review.suggestion.details.0")
-        let facingLine = element("review.suggestion.facing.0", in: app)
-        XCTAssertTrue(facingLine.waitForExistence(timeout: 5))
-        XCTAssertTrue(facingLine.label.contains("Front"), facingLine.label)
+        // Design batch C: the facing line is in Why here? (checked below); the row has one line.
+        XCTAssertFalse(element("review.suggestion.details.0", in: app).exists)
         capture("t32-ghosts-facing-portrait-b")
         assertArrowsStandOutFromTheFloor(in: app, name: "portrait")
         element("review.view.top", in: app).tap()
@@ -91,10 +88,10 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
 
     func testUseThisSpotKeepsTheFacingAndATurnIsRecorded() {
         let app = openSuggestions()
-        element("review.suggestion.use", in: app).tap()
+        // Design batch C: the best spot is already where the ghost stands; Place Here opens the form.
         XCTAssertTrue(element("review.place.description", in: app).waitForExistence(timeout: 5))
-        capture("t32-use-this-spot-facing-b")
-        element("review.place.confirm", in: app).tap()
+        capture("c-suggestion-ghost-at-best-spot")
+        element("review.suggestion.use", in: app).tap()
         let facing = element("review.place.form.facing", in: app)
         XCTAssertTrue(facing.waitForExistence(timeout: 5))
         XCTAssertEqual(facing.label, "Facing: as suggested")
@@ -106,7 +103,6 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         app.buttons["Apollo"].tap()
         element("review.place.suggest", in: app).tap()
         XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
-        element("review.suggestion.use", in: app).tap()
         // Design batch C: turned with the dial (the turn buttons went).
         let dial = element("review.place.dial", in: app)
         XCTAssertTrue(dial.waitForExistence(timeout: 5))
