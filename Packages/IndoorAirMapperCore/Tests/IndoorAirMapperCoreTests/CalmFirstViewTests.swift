@@ -62,10 +62,6 @@ final class CalmFirstViewTests: XCTestCase {
         XCTAssertEqual(suggestion.shortLine, "Weak on breathing height and walls and corners.")
     }
 
-    func testTheFixedNoteHasAOneLineForm() {
-        XCTAssertEqual(PlacementGuidanceAdvisor.shortNote, "A suggestion, not a measurement. You decide.")
-    }
-
     // MARK: Sampler inspector
 
     private func sampler(_ type: String, at position: SIMD3<Float>) throws -> SamplerAnnotation {

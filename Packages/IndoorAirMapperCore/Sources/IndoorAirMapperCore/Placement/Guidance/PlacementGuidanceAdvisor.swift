@@ -77,6 +77,8 @@ public struct PlacementSuggestionRecord: Codable, Hashable, Sendable {
 public enum PlacementGuidanceAdvisor {
     public static let note = "A suggestion from general practice for room air sampling. It is not a measurement and not proven for every room. You decide."
     public static let noVentsSentence = "No vents are marked in this room, so the air supply was not considered. Mark the vents for a better suggestion."
+    public static let noSupplySentence = "No supply vent is marked, so the supply air stream was not considered."
+    public static let noReturnSentence = "No return or exhaust is marked, so the way air leaves the room was not considered."
 
     public static func advise(
         roomID: UUID,
@@ -354,10 +356,10 @@ public enum PlacementGuidanceAdvisor {
             sentences.append(noVentsSentence)
         } else {
             if !room.vents.contains(where: { $0.type == .supply }) {
-                sentences.append("No supply vent is marked, so the supply air stream was not considered.")
+                sentences.append(noSupplySentence)
             }
             if !room.vents.contains(where: { g.ventTypesWhereAirLeaves.contains($0.type) }) {
-                sentences.append("No return or exhaust is marked, so the way air leaves the room was not considered.")
+                sentences.append(noReturnSentence)
             }
             for vent in room.vents where vent.type == .supply && vent.knownDischargeDirections.isEmpty {
                 sentences.append("The discharge direction of \(vent.name) is not set, so its air stream was judged by distance only.")

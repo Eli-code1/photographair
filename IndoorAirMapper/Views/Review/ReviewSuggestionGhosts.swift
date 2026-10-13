@@ -12,9 +12,11 @@ enum ReviewSuggestionGhosts {
     static let name = "suggestionGhosts"
     /// Also the edge of the plates over the ghosts, so both read as the same thing.
     static let color = UIColor(red: 0.55, green: 0.35, blue: 0.85, alpha: 1)
-    /// The best spot stands out; the others are fainter but still clearly a sampler.
-    private static let bestOpacity: Float = 0.8
-    private static let otherOpacity: Float = 0.5
+    /// The best spot stands out; the others are fainter but still clearly a sampler. Design batch C
+    /// (review D, J29): drawn stronger than before (0.8 and 0.5), since the shots report found them
+    /// nearly invisible.
+    private static let bestOpacity: Float = 0.9
+    private static let otherOpacity: Float = 0.7
     private static let intakeRadiusMeters: Float = 0.03
     /// Every spot has a ring on the surface below it; the best spot's is much thicker, so it is
     /// told apart by shape, not by color alone.
@@ -99,7 +101,8 @@ enum ReviewSuggestionGhosts {
         if suggestion.facingYawRadians != nil {
             let style = arrowStyle(isBest: isBest, selected: selected)
             let start = arrowStart(halfFootprint: halfFootprint, isBest: isBest)
-            facingRig.addChild(SamplerFacingArrow.make(start: start, surfaceY: groundPoint.y - intake.y, style: style))
+            // Design batch C (J29): the arrow without the word "Front".
+            facingRig.addChild(SamplerFacingArrow.make(start: start, surfaceY: groundPoint.y - intake.y, style: style, showsWord: false))
             if suggestion.needsStand {
                 facingRig.addChild(SamplerFacingArrow.make(start: halfFootprint + 0.03, surfaceY: -0.02, style: .small(Self.arrowColor), showsWord: false))
             }

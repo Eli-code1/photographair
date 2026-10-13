@@ -7,6 +7,7 @@ import IndoorAirMapperCore
 struct DiagnosticsView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var sharingPictures = false
+    @AppStorage(TypedPositionRepair.storageKey) private var typesPositions = TypedPositionRepair.isOnByDefault
 
     var body: some View {
         let diagnostics = environment.diagnostics
@@ -82,6 +83,15 @@ struct DiagnosticsView: View {
                 // never exported.
                 Toggle(DatasetFrames.switchTitle, isOn: $environment.featureFlags.datasetFrameCapture)
                     .accessibilityIdentifier("diagnostics.datasetFrameCapture")
+            }
+            // Design batch C (review D, J15): the typed X, Y, Z left the edit sheets; for repairs only.
+            Section {
+                Toggle(TypedPositionRepair.switchTitle, isOn: $typesPositions)
+                    .accessibilityIdentifier("diagnostics.typedPositions")
+            } header: {
+                Text("Repairs")
+            } footer: {
+                Text(TypedPositionRepair.switchFooter)
             }
         }
         .accessibilityIdentifier("diagnostics.list")

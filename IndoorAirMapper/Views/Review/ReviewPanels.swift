@@ -79,9 +79,6 @@ struct ReviewRoomPanel: View {
                             }
                             .accessibilityIdentifier("review.objectLegend.\(entry.presentation.displayName)")
                         }
-                        Text("Detected by the room scan. Sizes and positions are approximate.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
                     }
                 }
             }

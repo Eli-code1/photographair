@@ -6,7 +6,6 @@ import IndoorAirMapperCore
 /// does not exist on the iPad draws nothing and leaves a button looking broken.
 enum ReviewSuggestionSymbols {
     static let suggest = "wand.and.stars"
-    static let useSpot = "checkmark.circle.fill"
     static let placeByHand = "hand.point.up.left"
     static let notKnown = "questionmark.circle"
     static let markVent = "fan"
@@ -14,11 +13,10 @@ enum ReviewSuggestionSymbols {
     static let selectedRow = "checkmark.circle.fill"
     static let whyHere = "info.circle"
     static let keepInMind = "exclamationmark.triangle"
-    static let about = "book"
     static let facing = "arrow.up.circle"
 
     static var all: [String] {
-        [suggest, useSpot, placeByHand, notKnown, markVent, row, selectedRow, whyHere, keepInMind, about, facing]
+        [suggest, placeByHand, notKnown, markVent, row, selectedRow, whyHere, keepInMind, facing]
             + [PlacementPrincipleMark.fits, .weak, .notSuggested, .notKnown].map(\.symbolName)
     }
 
@@ -31,9 +29,10 @@ enum ReviewSuggestionSymbols {
     #endif
 }
 
-/// "Use This Spot", the panel's main action: full width, at least 50 points high, pinned under the
-/// list. Its text wraps instead of being cut at large text sizes. While the spots are worked out it
-/// shows progress; once a spot is in use it says so and cannot be tapped again.
+/// "Place Here", the panel's main action: full width, at least 50 points high, pinned under the
+/// list, in words without an icon (design batch C, the owner asked to change the icon). It puts the
+/// sampler at the picked spot and opens its form, as Place Here does after a tap. Its text wraps
+/// instead of being cut at large text sizes. While the spots are worked out it shows progress.
 struct ReviewUseSpotBar: View {
     let model: RoomReviewModel
     private static let minimumHeight: CGFloat = 50
@@ -43,14 +42,12 @@ struct ReviewUseSpotBar: View {
            state.isComputing || !(state.result?.suggestions.isEmpty ?? true) {
             VStack(spacing: 6) {
                 Button {
-                    model.useSelectedSuggestion()
+                    Task { await model.placeAtSelectedSuggestion() }
                 } label: {
                     HStack(spacing: 8) {
                         if state.isComputing {
                             ProgressView()
                                 .tint(.white)
-                        } else {
-                            Image(systemName: ReviewSuggestionSymbols.useSpot)
                         }
                         Text(title(state))
                             .multilineTextAlignment(.center)
@@ -60,7 +57,7 @@ struct ReviewUseSpotBar: View {
                     .frame(maxWidth: .infinity, minHeight: Self.minimumHeight)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(state.isComputing || isInUse(state) || !model.canUseSelectedSuggestion)
+                .disabled(state.isComputing || !model.canUseSelectedSuggestion)
                 .accessibilityIdentifier("review.suggestion.use")
                 hint(state)
                     .font(.callout)
@@ -84,13 +81,8 @@ struct ReviewUseSpotBar: View {
         }
     }
 
-    private func isInUse(_ state: ReviewSuggestionState) -> Bool {
-        state.acceptedID != nil && state.acceptedID == state.selectedID
-    }
-
     private func title(_ state: ReviewSuggestionState) -> String {
-        if state.isComputing { return "Looking for good spots" }
-        return isInUse(state) ? "Spot in Use" : "Use This Spot"
+        state.isComputing ? "Looking for good spots" : "Place Here"
     }
 
     @ViewBuilder
@@ -99,9 +91,6 @@ struct ReviewUseSpotBar: View {
             Text("Nothing on the room model is below this spot, so it cannot be placed there. Tap a surface instead.")
                 .foregroundStyle(.red)
                 .accessibilityIdentifier("review.suggestion.useFailed")
-        } else if isInUse(state) {
-            Text("Adjust it with the arrows if needed, then press Place Here.")
-                .foregroundStyle(.secondary)
         } else if state.selectedID == nil, !state.isComputing {
             Text("Pick a spot on the model or in the list first.")
                 .foregroundStyle(.secondary)

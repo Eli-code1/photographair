@@ -64,6 +64,6 @@ final class PlacementDragTests: XCTestCase {
     }
 
     func testTheHintNamesDragging() {
-        XCTAssertEqual(RoomModelPlacementText.adjustHint, "Drag it, tap somewhere else, or use Nudge for small steps.")
+        XCTAssertEqual(RoomModelPlacementText.adjustHint, "Drag it, or tap somewhere else.")
     }
 }

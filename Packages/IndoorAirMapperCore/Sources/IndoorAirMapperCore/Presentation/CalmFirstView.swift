@@ -42,11 +42,6 @@ extension PlacementGuidanceSuggestion {
     }
 }
 
-extension PlacementGuidanceAdvisor {
-    /// The fixed note in one line, for the first view. The whole note is in "About This Guidance".
-    public static let shortNote = "A suggestion, not a measurement. You decide."
-}
-
 extension ReviewInspectorFormatter {
     /// The sampler inspector's first view: type, height, and one line on where it stands.
     public static func samplerFirstRows(_ sampler: SamplerAnnotation, metrics: SamplerMetrics, plan: SamplerDrawingPlan?, locale: Locale = .current) -> [ReviewInspectorRow] {
