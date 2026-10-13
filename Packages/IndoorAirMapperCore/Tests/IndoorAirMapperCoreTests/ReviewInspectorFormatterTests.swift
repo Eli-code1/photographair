@@ -63,7 +63,7 @@ final class ReviewInspectorFormatterTests: XCTestCase {
 
     func testHVACRowsSayWhenTheSizeIsNotRecorded() throws {
         let rows = ReviewInspectorFormatter.hvacRows(try makeHVAC(width: nil, height: 0.25, score: nil), locale: enUS)
-        XCTAssertEqual(rows.first { $0.label == "Size" }?.value, "Not recorded. Shown at a placeholder size.")
+        XCTAssertEqual(rows.first { $0.label == "Size" }?.value, "Not recorded, shown at a placeholder size.")
     }
 
     /// Spec §31: scores are only ever words, never a number or percent.

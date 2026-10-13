@@ -72,7 +72,7 @@ final class CalmMessagesUITests: XCTestCase {
         let status = element("annotate.status", in: app)
         XCTAssertTrue(status.waitForExistence(timeout: 5))
         // The line says what to do while the app looks for its place. No sign, no color.
-        XCTAssertTrue(status.label.contains("Look around slowly at the walls and the floor."), status.label)
+        XCTAssertTrue(status.label.contains("Look around slowly at the walls and the floor"), status.label)
         for word in ["warning", "suspect", "rescan", "scan again", "lost"] {
             XCTAssertFalse(status.label.lowercased().contains(word), "\"\(word)\" in: \(status.label)")
         }

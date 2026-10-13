@@ -138,7 +138,7 @@ final class ReviewSuggestionUITests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 20), "No suggested spot")
         // An AerosolSense cannot go on a tripod: no switch, one line instead (guidance version 5).
         XCTAssertFalse(element("review.suggestion.tripod", in: app).exists)
-        XCTAssertEqual(element("review.suggestion.noTripod", in: app).label, "An AerosolSense stands on a surface. It cannot go on a tripod.")
+        XCTAssertEqual(element("review.suggestion.noTripod", in: app).label, "An AerosolSense stands on a surface; it can't go on a tripod.")
         XCTAssertTrue(first.label.hasPrefix("Best spot") || first.label.hasPrefix("Best available spot"), first.label)
         XCTAssertGreaterThan(first.label.count, "Best available spot".count + 10, "The row has the sentence: \(first.label)")
         XCTAssertTrue(element("review.suggestion.plate.0", in: app).waitForExistence(timeout: 5), "The ghost's plate")

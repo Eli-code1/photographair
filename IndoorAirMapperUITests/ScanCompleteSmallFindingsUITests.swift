@@ -68,9 +68,9 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         XCTAssertTrue(notes.firstMatch.waitForExistence(timeout: 5))
         let lines = notes.allElementsBoundByIndex.map(\.label)
         XCTAssertEqual(lines.count, 2, "\(lines)")
-        XCTAssertTrue(lines.contains("One wall could not be read well. It may have glass, slats, or things in front of it. It does not change the result."), "\(lines)")
+        XCTAssertTrue(lines.contains("One wall couldn't be read well (glass, slats, or things in front of it, probably). It doesn't change the result."), "\(lines)")
         XCTAssertTrue(
-            lines.contains("The app could not read the height of the floor well. Heights above the floor come from the room model."),
+            lines.contains("The floor height couldn't be read well, so heights above the floor come from the room model."),
             "\(lines)"
         )
         XCTAssertTrue(element("scan.scanAgainButton", in: app).exists)

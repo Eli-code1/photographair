@@ -103,7 +103,7 @@ final class VentOutlineOfferTests: XCTestCase {
     }
 
     func testTheTextsArePlain() {
-        XCTAssertEqual(VentOutlineTexts.offeredMessage, "The app could not find the edges. Pull the corners to the edges of the vent.")
+        XCTAssertEqual(VentOutlineTexts.offeredMessage, "The edges couldn't be found. Pull the corners out to the vent's edges.")
         XCTAssertTrue(AppMessage.annotateEdgesNotFound.texts.contains(VentOutlineTexts.offeredMessage))
         XCTAssertTrue(AppMessage.annotateOutlineHints.texts.contains(VentOutlineTexts.setByYouNote))
         XCTAssertEqual(AppMessage.annotateEdgesNotFound.kind, .information)

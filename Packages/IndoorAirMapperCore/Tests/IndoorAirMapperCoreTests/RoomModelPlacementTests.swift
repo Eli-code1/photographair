@@ -108,7 +108,7 @@ final class RoomModelPlacementTests: XCTestCase {
         XCTAssertEqual(RoomModelPlacementText.instruction(for: .referencePoint), "Tap a fixed landmark, such as the corner of a door.")
         XCTAssertEqual(RoomModelPlacementText.instruction(for: .moveSampler), "Tap the new spot for the sampler.")
         XCTAssertEqual(RoomModelPlacementText.instruction(for: .moveHVAC), "Tap the new spot for the vent.")
-        XCTAssertEqual(RoomModelPlacementText.missMessage, "That spot is outside the room model. Tap a surface.")
+        XCTAssertEqual(RoomModelPlacementText.missMessage, "That spot is outside the room model. Tap a surface instead.")
         // Task 45: the ceiling is a choice now, reached from any view.
         XCTAssertEqual(RoomModelPlacementText.ceilingHint, "For a vent on the ceiling, choose Ceiling and tap from any view.")
         for text in [RoomModelPlacementText.missMessage, RoomModelPlacementText.adjustHint, RoomModelPlacementText.ceilingHint] {

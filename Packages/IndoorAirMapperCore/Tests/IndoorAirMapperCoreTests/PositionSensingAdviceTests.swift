@@ -16,7 +16,7 @@ final class PositionSensingAdviceTests: XCTestCase {
     // MARK: - The texts
 
     func testTheRuledTexts() {
-        XCTAssertEqual(PositionSensingAdvice.message(for: .excessiveMotion, lastingSeconds: 2), "Move the iPad more slowly.")
+        XCTAssertEqual(PositionSensingAdvice.message(for: .excessiveMotion, lastingSeconds: 2), "Move the iPad a bit more slowly.")
         XCTAssertEqual(
             PositionSensingAdvice.message(for: .insufficientFeatures, lastingSeconds: 2),
             "Point the iPad at something with more detail, like furniture or a doorway."
@@ -24,7 +24,7 @@ final class PositionSensingAdviceTests: XCTestCase {
         for condition in [TrackingCondition.relocalizing, .notAvailable] {
             XCTAssertEqual(
                 PositionSensingAdvice.message(for: condition, lastingSeconds: 2),
-                "The iPad lost its place in the room. Point it at a part of the room you already scanned.",
+                "The iPad lost its place in the room. Point it back at a part of the room you've already scanned.",
                 "\(condition)"
             )
         }
@@ -68,7 +68,7 @@ final class PositionSensingAdviceTests: XCTestCase {
         XCTAssertNil(watch.observe(.normal, at: 100))
         XCTAssertNil(watch.observe(.excessiveMotion, at: 101))
         XCTAssertNil(watch.observe(.excessiveMotion, at: 102))
-        XCTAssertEqual(watch.observe(.excessiveMotion, at: 102.6), "Move the iPad more slowly.")
+        XCTAssertEqual(watch.observe(.excessiveMotion, at: 102.6), "Move the iPad a bit more slowly.")
     }
 
     func testALimitationThatGoesAwayByItselfShowsNothingAndStartsAfresh() {
@@ -84,7 +84,7 @@ final class PositionSensingAdviceTests: XCTestCase {
     func testTheTextFollowsWhatIsWrongNow() {
         var watch = PositionSensingWatch()
         _ = watch.observe(.excessiveMotion, at: 100)
-        XCTAssertEqual(watch.observe(.excessiveMotion, at: 102), "Move the iPad more slowly.")
+        XCTAssertEqual(watch.observe(.excessiveMotion, at: 102), "Move the iPad a bit more slowly.")
         XCTAssertEqual(
             watch.observe(.insufficientFeatures, at: 102.1),
             "Point the iPad at something with more detail, like furniture or a doorway."
@@ -192,7 +192,7 @@ final class PositionSensingAdviceTests: XCTestCase {
     func testThePlacementErrorSaysWhatToDo() {
         XCTAssertEqual(
             PlacementError.trackingTooPoor.errorDescription,
-            "The iPad lost its place in the room. Point it at a part of the room you already scanned."
+            "The iPad lost its place in the room. Point it back at a part of the room you've already scanned."
         )
     }
 }

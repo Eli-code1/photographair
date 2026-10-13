@@ -232,10 +232,10 @@ final class UserTextWordsTests: XCTestCase {
     func testTheScannerFindsAForbiddenWord() {
         let source = """
             static let banner = "Tracking quality reduced."
-            static let hint = "Move the iPad more slowly."
+            static let hint = "Move the iPad a bit more slowly."
         """
         let texts = Self.userTexts(in: source)
-        XCTAssertEqual(texts, ["Tracking quality reduced.", "Move the iPad more slowly."])
+        XCTAssertEqual(texts, ["Tracking quality reduced.", "Move the iPad a bit more slowly."])
         XCTAssertEqual(Self.problems(of: texts[0]), ["tracking"])
         XCTAssertEqual(Self.problems(of: texts[1]), [])
     }
@@ -423,9 +423,9 @@ final class UserTextWordsTests: XCTestCase {
             all.formUnion(Self.userTexts(in: try String(contentsOf: file.url, encoding: .utf8)))
         }
         for fragment in [
-            "Check Position", "This scan was checked with an older version. ", "Same room", "Another room: give it a name",
-            "Use Scan Again to make a new scan. It replaces this scan.", "Room name", "Scan Room", "Scan alignment fails today's check",
-            "The iPad has not found its place again. You can finish: the app checks the scan afterwards.",
+            "Check Position", "This scan was checked by an older version of the app, ", "Same room", "Another room: give it a name",
+            "Scan Again makes a new scan in place of this one.", "Room name", "Scan Room", "Scan alignment fails today's check",
+            "The iPad hasn't found its place again. You can still finish (the scan gets checked afterwards).",
         ] {
             XCTAssertTrue(all.contains(fragment), "not found: \(fragment)")
         }

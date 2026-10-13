@@ -15,10 +15,10 @@ final class ScanFinishQuestionTests: XCTestCase {
         let question = ScanCaptureAdvice.finishQuestion(for: [.floorMissing])
         XCTAssertEqual(
             question?.message,
-            "The floor was hardly seen. Point the iPad at the floor for a moment, or finish anyway."
+            "The iPad barely saw the floor. Point it at the floor for a moment, or finish anyway."
         )
-        XCTAssertEqual(question?.title, "The floor was hardly seen.")
-        XCTAssertEqual(question?.advice, "Point the iPad at the floor for a moment, or finish anyway.")
+        XCTAssertEqual(question?.title, "The iPad barely saw the floor.")
+        XCTAssertEqual(question?.advice, "Point it at the floor for a moment, or finish anyway.")
         XCTAssertEqual(question?.keepScanningTitle, "Keep Scanning")
         XCTAssertEqual(question?.finishAnywayTitle, "Finish Anyway")
     }
@@ -26,23 +26,23 @@ final class ScanFinishQuestionTests: XCTestCase {
     func testFinishAsksForTheWallsToo() {
         XCTAssertEqual(
             ScanCaptureAdvice.finishQuestion(for: [.wallsMissing])?.message,
-            "The walls were hardly seen. Point the iPad at the walls for a moment, or finish anyway."
+            "The iPad barely saw the walls. Point it at the walls for a moment, or finish anyway."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishQuestion(for: [.secondWallDirectionMissing])?.message,
-            "Walls on one side only were seen. Point the iPad at the walls on another side for a moment, or finish anyway."
+            "The iPad only saw walls on one side. Point it at the walls on another side for a moment, or finish anyway."
         )
     }
 
     func testOneQuestionNamesAllThatIsMissing() {
         XCTAssertEqual(
             ScanCaptureAdvice.finishQuestion(for: [.wallsMissing, .floorMissing])?.message,
-            "The walls and the floor were hardly seen. Point the iPad at them for a moment, or finish anyway."
+            "The iPad barely saw the walls and the floor. Point it at them for a moment, or finish anyway."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishQuestion(for: [.secondWallDirectionMissing, .floorMissing])?.message,
-            "Walls on one side only were seen, and the floor was hardly seen. "
-                + "Point the iPad at them for a moment, or finish anyway."
+            "The iPad only saw walls on one side, and barely saw the floor. "
+                + "Point it at them for a moment, or finish anyway."
         )
     }
 
@@ -84,19 +84,19 @@ final class ScanFinishQuestionTests: XCTestCase {
         // It can: the check goes by the walls when the floor was not seen.
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.floorMissing]),
-            "Still missing: the floor. Without it the app cannot check the height of the floor."
+            "Still missing: the floor. Without it the floor height can't be checked."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.wallsMissing]),
-            "Still missing: the walls. Without them the app cannot check the scan."
+            "Still missing: the walls. Without them the scan can't be checked."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.secondWallDirectionMissing]),
-            "Still missing: walls on a second side. Without them the app cannot check the scan."
+            "Still missing: walls on a second side. Without them the scan can't be checked."
         )
         XCTAssertEqual(
             ScanCaptureAdvice.finishHint(for: [.secondWallDirectionMissing, .floorMissing]),
-            "Still missing: walls on a second side, the floor. Without them the app cannot check the scan."
+            "Still missing: walls on a second side, the floor. Without them the scan can't be checked."
         )
     }
 

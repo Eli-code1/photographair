@@ -111,7 +111,7 @@ final class VentOutlineMeasurementTests: XCTestCase {
     }
 
     func testTextsArePlain() {
-        XCTAssertEqual(VentOutlineTexts.notFoundMessage, "The app could not find the edges. Pick a size or set it with the sliders.")
+        XCTAssertEqual(VentOutlineTexts.notFoundMessage, "The edges couldn't be found. Pick a size, or set it with the sliders.")
         XCTAssertEqual(VentOutlineConstants.searchSeconds, 3, "task 47: 3 s, was 2")
         for text in [VentOutlineTexts.notFoundMessage, VentOutlineTexts.looksRightTitle, VentOutlineTexts.setSizeMyselfTitle, VentOutlineTexts.measureByCornersTitle, VentOutlineTexts.findingHint, VentOutlineTexts.measuredNote] {
             for word in ["tracking", "limited", "frame", "\u{2014}"] { XCTAssertFalse(text.lowercased().contains(word)) }

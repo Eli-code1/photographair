@@ -11,14 +11,14 @@ final class AnnotateMarkingTextsTests: XCTestCase {
                 XCTAssertFalse(text.lowercased().contains(word), "\(word) in \(text)")
             }
         }
-        XCTAssertEqual(AnnotateMarkingTexts.uncertainPositionNote, "The iPad was not sure of its position when you marked this. Mark it again if the spot looks off.")
-        XCTAssertEqual(AnnotateMarkingTexts.cannotPlaceNowMessage, "Marking is not possible right now. Move the iPad slowly and look around the room.")
+        XCTAssertEqual(AnnotateMarkingTexts.uncertainPositionNote, "The iPad wasn't sure of its position when you marked this, so mark it again if the spot looks off.")
+        XCTAssertEqual(AnnotateMarkingTexts.cannotPlaceNowMessage, "Marking has to wait a moment: move the iPad slowly and look around the room.")
     }
 
     /// The screen's promise when a waiting position is refused.
     func testEveryRefusalSaysWhatYouTypedIsKept() {
         for refusal in PendingPositionRefusal.allCases {
-            XCTAssertTrue(PendingPositionRule.message(for: refusal).contains("What you typed is kept."), "\(refusal)")
+            XCTAssertTrue(PendingPositionRule.message(for: refusal).contains("(what you typed is kept)"), "\(refusal)")
         }
     }
 }

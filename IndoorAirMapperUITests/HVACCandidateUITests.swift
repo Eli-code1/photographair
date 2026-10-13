@@ -103,7 +103,7 @@ final class HVACCandidateUITests: XCTestCase {
     /// A scan whose room model may not line up (and no "Continue Anyway"): warning, no Confirm, Reject still works.
     func testSuspectAlignmentShowsWarningAndDisablesConfirm() {
         let app = openReview(seedingCandidates: true, suspectAlignment: true)
-        let warning = app.staticTexts["The room model may not line up with the camera view. Vents found in this scan may be in the wrong place."]
+        let warning = app.staticTexts["The room model may not line up with the camera view, so vents found in this scan may sit in the wrong place."]
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["hvacReview.confirm.\(ceilingVentA)"].isEnabled)
         XCTAssertTrue(app.buttons["hvacReview.reject.\(ceilingVentA)"].isEnabled)

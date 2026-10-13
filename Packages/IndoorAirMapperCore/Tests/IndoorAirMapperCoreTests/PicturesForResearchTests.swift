@@ -95,7 +95,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
     func testTheTextsAreCalm() {
         XCTAssertEqual(PicturesForResearch.rowTitle, "Share pictures for research")
         XCTAssertEqual(PicturesForResearch.shareButtonTitle, "Share")
-        XCTAssertEqual(PicturesForResearch.noteLine, "Pictures and room files only. No notes, names of people, or project notes are included.")
+        XCTAssertEqual(PicturesForResearch.noteLine, "Pictures and room files only, with no notes or names of people.")
         for text in [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.sizeLine(bytes: 5_000_000),
                      PicturesForResearch.countsLine(pictures: 1, answered: 0), PicturesForResearch.countsLine(pictures: 12, answered: 3)] {
             XCTAssertFalse(text.contains("\u{2014}"), text)
