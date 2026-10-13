@@ -128,6 +128,8 @@ final class AppMessagesTests: XCTestCase {
         .roomScreenLines: .information,
         // Design B: the guidance before a scan.
         .scanGuidance: .information,
+        // Design E.
+        .exportChoices: .information,
     ]
 
     func testEveryMessageHasItsKind() {
@@ -246,9 +248,9 @@ final class AppMessagesTests: XCTestCase {
         let passed = ExportCheck(name: "manifest.json parses", passed: true, detail: nil)
         let note = ExportCheck(name: ExportCheckNames.roomsSkipped, passed: true, detail: "Room A")
         let other = ExportCheck(name: ExportCheckNames.alignmentNotRecorded, passed: true, detail: "Room B")
-        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed]), "All checks passed")
-        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note]), "All checks passed, 1 note")
-        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note, other]), "All checks passed, 2 notes")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed]), "Checked")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note]), "Checked, 1 note")
+        XCTAssertEqual(ExportChecklistSummary.headline(for: [passed, note, other]), "Checked, 2 notes")
         XCTAssertEqual(ExportChecklistRowStyle.style(for: note), .note)
         XCTAssertEqual(ExportChecklistRowStyle.style(for: note).messageKind, .information)
         XCTAssertEqual(ExportChecklistRowStyle.failed.messageKind, .mustAct)

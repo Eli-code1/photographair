@@ -102,6 +102,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomScreenLines
     // Design B: the guidance before a scan, three lines.
     case scanGuidance
+    // Design E: the Export screen's three choices.
+    case exportChoices
 
     public var kind: MessageKind {
         switch self {
@@ -164,6 +166,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         // Design B.
         case .scanCompleteLines, .roomScreenLines, .scanGuidance:
+            return .information
+        // Design E.
+        case .exportChoices:
             return .information
         }
     }
@@ -237,6 +242,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .roomScreen
         case .scanGuidance:
             return .captureScreen
+        // Design E.
+        case .exportChoices:
+            return .export
         }
     }
 
@@ -407,6 +415,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
                     RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3)]
         case .scanGuidance:
             return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)
+        // Design E.
+        case .exportChoices:
+            return ExportChoiceText.allTexts
         }
     }
 

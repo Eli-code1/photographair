@@ -25,7 +25,7 @@ final class ExportUITests: XCTestCase {
         add(attachment)
     }
 
-    /// Opens the demo project and pushes the Export screen, ready to tap "Export Project".
+    /// Opens the demo project and pushes the Export screen, ready to tap Project Files.
     private func openExportScreen(_ app: XCUIApplication) {
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitForExistence(timeout: 10))
