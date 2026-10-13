@@ -4,7 +4,10 @@ import IndoorAirMapperCore
 
 /// Keeps or ends the AR session of a room when the user moves between screens, and gets the
 /// session ready when the user wants to place something. The decisions are in the package
-/// (`SessionLifetimeRules`). Used by the room screen, the scan flow, and the device self test.
+/// (`SessionLifetimeRules`): since task 73 the camera runs only while a camera screen shows, so
+/// closing the scan flow or the annotation screen ends the session (`handle`), and the next
+/// camera screen comes back with the saved map (`beginComeBack`). Used by the room screen, the
+/// scan flow, the annotation screen, and the device self test.
 @MainActor
 struct RoomSessionController {
     let store: any ProjectStoring
@@ -92,11 +95,13 @@ struct RoomSessionController {
     }
 
     /// Call before a screen lets the user place something in `roomID`, for example when
-    /// "Annotate in AR" is tapped, and for "Try Again". Returns the text for the user when
-    /// placing is not possible right now, nil when it is.
+    /// "Place Samplers and Vents" is tapped while the session holds the room, and for "Try
+    /// Again". Returns the text for the user when placing is not possible right now, nil when
+    /// it is.
     ///
     /// The camera is never switched on again here for a room whose session has ended: the frame
-    /// of the scan would not come back.
+    /// of the scan would not come back without the map. That is `beginComeBack`, which the
+    /// annotation screen calls (task 73: the ordinary way after any camera screen was closed).
     ///
     /// When the frame is unverified (the app was in the background, tracking was lost), this
     /// makes one attempt to confirm the position against the real room, which takes up to

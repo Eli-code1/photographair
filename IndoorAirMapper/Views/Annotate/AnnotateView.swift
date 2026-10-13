@@ -94,8 +94,12 @@ struct AnnotateView: View {
         }
     }
 
+    /// Task 73: the camera runs only while a camera screen shows. The screen reports its close,
+    /// and `SessionLifetimeRules` ends the session of the room (the camera stops). The next
+    /// opening comes back with the map saved with the scan.
     private func close() {
         model?.close()
+        RoomSessionController(environment: environment).handle(.annotationClosed, roomID: roomID)
         dismiss()
     }
 

@@ -609,9 +609,9 @@ final class ScanFlowModel {
         }
     }
 
-    /// "Done" on the completion screen. The session of the room is kept: the camera stays on
-    /// until the user leaves the room (`SessionLifetimeRules`), because a session that was
-    /// switched off does not find the coordinate frame of the scan again.
+    /// "Later" on the completion screen. Task 73: the session of the room ends and the camera
+    /// stops (`SessionLifetimeRules`): no camera screen shows afterwards. The map saved with
+    /// the scan brings the iPad back when "Place Samplers and Vents" opens the camera again.
     func closeAfterCompletion() {
         guard case .complete = phase else { return }
         cancelPositionCheck()
