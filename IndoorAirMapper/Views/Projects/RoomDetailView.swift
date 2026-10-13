@@ -116,6 +116,7 @@ struct RoomDetailView: View {
             firstButton(layout.first)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             if RoomScreenRules.showsCannotScanLine(isLiDARSupported: environment.isLiDARSupported, layout: layout) {
                 Text(ScanError.unsupportedDevice.localizedDescription)
                     .font(.callout)
