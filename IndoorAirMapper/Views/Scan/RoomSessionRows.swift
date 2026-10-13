@@ -1,9 +1,9 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// The rows of the room screen that say whether samplers and vents can be placed in AR, and
-/// that let the user end the AR session of the room. They are rows for an existing section of
-/// the room screen's form, not a section of their own.
+/// The rows of the room screen that say whether samplers and vents can be placed with the
+/// camera. They are rows for an existing section of the room screen's form, not a section of
+/// their own. Design batch B: no button ends the session by hand; leaving the room does it.
 struct RoomSessionRows: View {
     let roomID: UUID
     let scanStatus: ScanStatus
@@ -18,7 +18,6 @@ struct RoomSessionRows: View {
     var olderScanNote: String?
     /// Task 53: the room has the map of its scan, so "Annotate in AR" can find it again.
     var canComeBack = false
-    let onEndSession: () -> Void
 
     var body: some View {
         if let olderScanNote {
@@ -36,15 +35,10 @@ struct RoomSessionRows: View {
                 .font(.callout)
                 .foregroundStyle(sessionHoldsThisRoom ? .primary : .secondary)
                 .accessibilityIdentifier(sessionHoldsThisRoom ? "room.sessionActiveNote" : canComeBack ? "room.comeBackNote" : "room.sessionEndedNote")
-            if sessionHoldsThisRoom {
-                if let frameMessage {
-                    Text(frameMessage)
-                        .font(.callout)
-                        .accessibilityIdentifier("room.frameLostMessage")
-                }
-                Button(SessionLifetimeRules.endSessionButtonTitle, role: .destructive, action: onEndSession)
-                    .font(.body)
-                    .accessibilityIdentifier("room.endSessionButton")
+            if sessionHoldsThisRoom, let frameMessage {
+                Text(frameMessage)
+                    .font(.callout)
+                    .accessibilityIdentifier("room.frameLostMessage")
             }
         }
     }

@@ -1,35 +1,28 @@
+import IndoorAirMapperCore
 import SwiftUI
 
-/// Shown before every scan (spec §14). The HVAC line matters because automatic HVAC recognition
-/// partly relies on the camera image, not only on LiDAR.
+/// Shown before every scan. Design batch B: three short lines with symbols
+/// (`ScanGuidanceText`); the hints during the scan say the rest when it matters.
 struct ScanGuidanceView: View {
-    static let heading = "For best results:"
-    static let tips = [
-        "Walk around the entire room.",
-        "Capture every wall.",
-        "Point toward both the floor and ceiling.",
-        "Scan doors and windows.",
-        "Walk around major furniture when possible.",
-        "Slowly view each visible HVAC vent.",
-        "Keep the iPad moving smoothly.",
-        "Keep the room reasonably well lit.",
-    ]
-
-    /// Shown under the tips, for example that the new scan replaces the current one.
+    /// Shown under the lines, for example that the new scan replaces the current one.
     var note: String?
     let onStart: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
         VStack(spacing: 32) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(Self.heading)
+            VStack(alignment: .leading, spacing: 20) {
+                Text(ScanGuidanceText.title)
                     .font(.title2.bold())
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Self.tips, id: \.self) { tip in
-                        Text("• \(tip)")
-                            .font(.body)
+                ForEach(ScanGuidanceText.lines, id: \.text) { line in
+                    Label {
+                        Text(line.text)
+                    } icon: {
+                        Image(systemName: line.symbolName)
+                            .foregroundStyle(.tint)
+                            .frame(width: 32)
                     }
+                    .font(.body)
                 }
             }
             .accessibilityElement(children: .combine)

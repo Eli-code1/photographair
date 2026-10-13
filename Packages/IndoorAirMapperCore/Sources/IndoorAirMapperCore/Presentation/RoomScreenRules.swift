@@ -1,0 +1,43 @@
+import Foundation
+
+/// Design batch B, point 2 (review D, rank 7): the room screen. The big button of task 66 stays
+/// alone at the top; these are the plain rows under it and the words of the form.
+public enum RoomScreenRow: String, Sendable, CaseIterable {
+    case reviewIn3D, vents, scanAgain
+}
+
+public enum RoomScreenRules {
+    /// The rows under the big button, in the order of the work: look at the room in 3D, the
+    /// vents found, and scanning again last.
+    public static func rows(of layout: RoomActionsLayout) -> [RoomScreenRow] {
+        var rows: [RoomScreenRow] = []
+        if layout.showsReviewRow { rows.append(.reviewIn3D) }
+        if layout.showsCandidates { rows.append(.vents) }
+        if layout.showsScanAgainRow { rows.append(.scanAgain) }
+        return rows
+    }
+
+    /// The line that this iPad cannot scan: once, under the big button, only on an iPad without
+    /// the scanner, and only when the screen offers a scan (Scan Room or Scan Again).
+    public static func showsCannotScanLine(isLiDARSupported: Bool, layout: RoomActionsLayout) -> Bool {
+        !isLiDARSupported && (layout.first == .scanRoom || layout.showsScanAgainRow)
+    }
+}
+
+/// The words of the room form. No footers explain the questions ("Not sure" covers what the
+/// iPad cannot tell).
+public enum RoomScreenText {
+    public static let nameLabel = "Name"
+    public static let numberLabel = "Number"
+    /// The one row that opens the log of changes of doors, windows and the heating answer.
+    public static let historyTitle = "History"
+
+    /// The value of the History row: "No changes", "1 change", "3 changes".
+    public static func historyValue(count: Int) -> String {
+        switch count {
+        case 0: return "No changes"
+        case 1: return "1 change"
+        default: return "\(count) changes"
+        }
+    }
+}
