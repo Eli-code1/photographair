@@ -12,7 +12,8 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
 - `Packages/IndoorAirMapperCore`: the pure Swift package with every decision and rule. Tested with
   `swift test --package-path Packages/IndoorAirMapperCore`. New rules go here, tested, red first.
 - `IndoorAirMapper/`: the thin app target (XcodeGen, synchronized folders: new source files need no project change).
-- `docs/`: AR-SESSION-RULES.md (one shared ARSession, nothing pauses it while the user is in a room), EXPORT-FORMAT.md,
+- `docs/`: AR-SESSION-RULES.md (one shared ARSession; the camera runs only while a camera screen shows, and the saved
+  map of the room brings the iPad back between camera screens), EXPORT-FORMAT.md,
   MOBILECLIP.md, VENT-DETECTOR.md, ARCHITECTURE.md, PLACEMENT-GUIDANCE.md (where a sampler should stand),
   TESTFLIGHT.md (builds and uploads), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.

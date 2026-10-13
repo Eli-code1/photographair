@@ -26,19 +26,28 @@ public enum SessionLifetimeDecision: Equatable, Sendable {
 
 /// When the AR session of a room ends.
 ///
-/// Measured on the device: once the camera was switched off, ARKit did not find its place in the
-/// room again (tracking stayed in "relocalizing"), so the coordinate frame of the scan was lost.
-/// The ordinary workflow must not depend on that. The camera therefore stays on for as long as
-/// the user stays in the room, and the session ends only when the user leaves the room or starts
-/// a scan of another room. Design batch B: there is no button to end it by hand; leaving does it.
+/// Task 73: the camera runs only while a camera screen shows (the scan flow, placing with the
+/// camera). Closing such a screen ends the session, and the camera stops with it. Between camera
+/// screens the map saved with the scan brings the iPad back: the next camera screen starts the
+/// session from the map and ARKit finds the room again (`canComeBack`, "Coming back to a room"
+/// in docs/AR-SESSION-RULES.md). Leaving the room and a scan of another room end the session
+/// too, whatever it holds. Design batch B: there is no button to end it by hand.
+///
+/// Before task 73 the camera stayed on for as long as the user stayed in the room, because a
+/// session that was switched off did not find its place again without a map. The room screen
+/// then showed where the iPad stood; now it shows nothing about the iPad's place.
 public enum SessionLifetimeRules {
+    /// Not shown since task 73: the room screen never holds a running session. Kept while
+    /// `AppMessage.roomSessionActive` reads it; the controller removes both together.
     public static let sessionActiveNote = "You can place with the camera until you leave this room."
 
-    /// The one note of the room screen for a scanned room whose session has ended.
+    /// The one note of the room screen about placing with the camera: a scanned room without
+    /// the map of its scan (scanned before task 53) cannot come back, so the button is not there.
     public static let sessionEndedNote = "To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."
 
-    /// Task 53: the note of the room screen for a room whose session has ended and that has the
-    /// map of its scan, so "Annotate in AR" can find the room again.
+    /// Not shown since task 73: the camera screen itself says to look around when it finds the
+    /// room, so the room screen does not repeat it. Kept while `AppMessage.roomComeBack` reads
+    /// it; the controller removes both together.
     public static let comeBackNote = "Place with the camera again: open it and look around the room."
 
     public static let tryAgainButtonTitle = "Try Again"
@@ -73,27 +82,27 @@ public enum SessionLifetimeRules {
         }
         guard sessionHoldsThisRoom else { return .keep }
         switch event {
-        case .scanCompletionClosed, .annotationClosed:
-            return .keep
+        case .scanCompletionClosed, .annotationClosed, .annotationClosedBeforeTheRoomWasFound:
+            // Task 73: no camera screen shows afterwards, so the camera stops.
+            return .end
         case .roomScreenDisappeared(let roomIsStillOnNavigationPath):
             return roomIsStillOnNavigationPath ? .keep : .end
-        case .scanOfAnotherRoomBegan, .annotationClosedBeforeTheRoomWasFound:
+        case .scanOfAnotherRoomBegan:
             return .end
         case .appBackgrounded:
             return .keepAndVerifyFrameAgain
         }
     }
 
-    /// What the room screen says about placing in AR, nil when there is nothing to say
-    /// (a room that was never scanned, or demonstration data).
-    /// `canComeBack` (task 53): the room has the map of its scan (`canComeBack(...)`), and
-    /// the device can use it.
+    /// What the room screen says about placing with the camera, nil when there is nothing to
+    /// say. Task 73: the room screen says nothing about the iPad's place. While the session
+    /// holds the room the button is there; a room that can come back (`canComeBack`, task 53)
+    /// has the button too, and the camera screen says to look around. The one line left is for
+    /// a scanned room without the map of its scan, which has no button.
     public static func roomNote(scanStatus: ScanStatus, geometrySource: GeometrySource?, sessionHoldsThisRoom: Bool, canComeBack: Bool = false) -> String? {
-        if sessionHoldsThisRoom {
-            return sessionActiveNote
-        }
+        guard !sessionHoldsThisRoom, !canComeBack else { return nil }
         guard scanStatus == .complete, geometrySource == .roomPlan else { return nil }
-        return canComeBack ? comeBackNote : sessionEndedNote
+        return sessionEndedNote
     }
 
     /// Task 53: a room that was scanned with RoomPlan and has the map of its scan can come back:

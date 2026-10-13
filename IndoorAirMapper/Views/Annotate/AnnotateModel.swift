@@ -397,9 +397,10 @@ final class AnnotateModel {
         environment.hvacPipeline.resume(projectID: projectID, roomID: roomID)
     }
 
-    /// Done. Everything is already saved. The AR session is NOT paused: the room's coordinate
-    /// frame lives while the user stays in the room, so annotating can continue without a new
-    /// scan (`AnnotateCloseRule`).
+    /// Done. Everything is already saved. The screen (`AnnotateView.close`) then reports
+    /// `.annotationClosed`, and the session of the room ends with the camera screen (task 73,
+    /// `SessionLifetimeRules`); the next opening comes back with the saved map. This model only
+    /// stops what it started (`AnnotateCloseRule`).
     func close() {
         AppLog.record("annotate", "close \(sessionManager.sessionDescription)")
         refreshTask?.cancel()

@@ -912,14 +912,15 @@ final class ARSessionManager {
         placementBlockMessage = message
     }
 
-    /// Call when a screen that used the camera is closed. While the session holds the frame of
-    /// a room, this does NOTHING: the camera stays on.
+    /// Switches the camera off when no room holds the session. While the session holds the
+    /// frame of a room, this does NOTHING: the camera is only switched off together with the
+    /// end of the room's session (`endRoom()`), so that the frame is never half gone.
     ///
-    /// Why: measured on the device, once the camera was switched off ARKit did not find its
-    /// place in the room again (tracking stayed in "relocalizing" for 30 seconds in three
-    /// attempts), and the coordinate frame of the scan was lost. So the camera is only switched
-    /// off together with the end of the room's session (`endRoom()`). When the session ends is
-    /// decided by `SessionLifetimeRules`.
+    /// When the session ends is decided by `SessionLifetimeRules` and applied by
+    /// `RoomSessionController.handle`. Task 73: a camera screen that closes reports its event
+    /// there (`.scanCompletionClosed`, `.annotationClosed`), and the session ends with the
+    /// screen. Measured on the device: once the camera was switched off, ARKit found its place
+    /// in the room again only with the map saved by the scan (`beginComeBack`).
     func suspendForScreenClose() {
         guard activeRoomID == nil else {
             AppLog.ar.info("A screen was closed. The AR session of the room stays active.")

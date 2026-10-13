@@ -10,8 +10,10 @@ final class ComeBackSessionRulesTests: XCTestCase {
         XCTAssertEqual(SessionLifetimeRules.decision(for: .annotationClosedBeforeTheRoomWasFound, sessionHoldsThisRoom: false), .keep)
     }
 
-    func testClosingTheScreenAfterTheRoomWasFoundKeepsTheSessionAsAfterAScan() {
-        XCTAssertEqual(SessionLifetimeRules.decision(for: .annotationClosed, sessionHoldsThisRoom: true), .keep)
+    func testClosingTheScreenAfterTheRoomWasFoundEndsTheSessionAsAfterAScan() {
+        // Task 73: the camera runs only while a camera screen shows. The saved map brings the
+        // iPad back the next time one opens.
+        XCTAssertEqual(SessionLifetimeRules.decision(for: .annotationClosed, sessionHoldsThisRoom: true), .end)
     }
 
     // MARK: - Point 3: a room with a world map can come back
@@ -23,14 +25,10 @@ final class ComeBackSessionRulesTests: XCTestCase {
         XCTAssertFalse(SessionLifetimeRules.canComeBack(scanStatus: .complete, geometrySource: .fixture, hasWorldMap: true))
     }
 
-    func testTheRoomScreenSaysHowToComeBack() {
-        XCTAssertEqual(
-            SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: false, canComeBack: true),
-            "Place with the camera again: open it and look around the room."
-        )
-        XCTAssertEqual(SessionLifetimeRules.comeBackNote, AppMessage.roomComeBack.texts.first)
-        XCTAssertEqual(AppMessage.roomComeBack.kind, .information)
-        XCTAssertEqual(AppMessage.roomComeBack.place, .roomScreen)
+    func testTheRoomScreenSaysNothingAboutComingBack() {
+        // Task 73: "Place Samplers and Vents" is offered, and the camera screen says to look
+        // around. The room screen has no line about the iPad's place.
+        XCTAssertNil(SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: false, canComeBack: true))
     }
 
     func testARoomWithoutAMapKeepsTodaysNote() {
@@ -44,11 +42,8 @@ final class ComeBackSessionRulesTests: XCTestCase {
         )
     }
 
-    func testWhileTheSessionHoldsTheRoomTheActiveNoteStays() {
-        XCTAssertEqual(
-            SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: true, canComeBack: true),
-            SessionLifetimeRules.sessionActiveNote
-        )
+    func testWhileTheSessionHoldsTheRoomThereIsNoNoteEither() {
+        XCTAssertNil(SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: true, canComeBack: true))
     }
 
     func testAnnotateInARIsOfferedAgainForARoomThatCanComeBack() {
