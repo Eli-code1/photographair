@@ -5,7 +5,7 @@ import Foundation
 /// moved into Diagnostics; the Release Notes page is cut (the What's new card stays).
 public enum SettingsText {
     public enum Section: String, CaseIterable, Sendable {
-        case ventTypes, researchPictures, demo, about
+        case about, ventTypes, researchPictures, demo
     }
 
     /// The sections of Settings, in their order on the screen.
@@ -29,6 +29,19 @@ public enum SettingsText {
     public static let saveVentPicturesSwitch = "Save vent pictures"
     public static let loadDemoButton = "Load Demo Project"
     public static let versionLabel = "Version"
+    /// Task 78: the row in About that opens the page of every build's notes.
+    public static let releaseNotesRow = "Release notes"
+    public static let releaseNotesTitle = "Release notes"
+
+    /// The row's value: the newest build with notes, "Build 66". Empty when there are no notes.
+    public static func releaseNotesValue(newestBuild: Int?) -> String {
+        newestBuild.map { "Build \($0)" } ?? ""
+    }
+
+    /// The title of one build's section: "Build 66, Title".
+    public static func releaseNotesEntryTitle(build: Int, title: String) -> String {
+        "Build \(build), \(title)"
+    }
     /// L4: the switches that left Settings, in Diagnostics.
     public static let tryingOutSection = "Trying out"
 
@@ -40,7 +53,7 @@ public enum SettingsText {
     /// Every text of the Settings screen, for the table of `AppMessage`.
     public static var allTexts: [String] {
         sections.map(title(of:)) + [
-            diagnosticsRow, privacyFooter, saveScanPicturesSwitch, saveVentPicturesSwitch, loadDemoButton, versionLabel,
+            diagnosticsRow, privacyFooter, saveScanPicturesSwitch, saveVentPicturesSwitch, loadDemoButton, versionLabel, releaseNotesRow, releaseNotesValue(newestBuild: 66),
             tryingOutSection, versionLine(version: "0.2.0", build: "63"),
             PicturesForResearch.countsLine(pictures: 12, answered: 3), PicturesForResearch.rowTitle,
         ]

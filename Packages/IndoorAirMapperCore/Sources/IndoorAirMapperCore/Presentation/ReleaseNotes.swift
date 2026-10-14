@@ -44,6 +44,12 @@ public struct ReleaseNoteEntry: Codable, Equatable, Sendable {
         return (y, m, d)
     }
 
+    /// "13 October 2026", or the plain `date` when it is not a real ISO date.
+    public var longDate: String {
+        guard let c = dateComponents else { return date }
+        return "\(c.day) \(Self.months[c.month - 1]) \(c.year)"
+    }
+
     /// "Build 59, 11 October 2026: Title", the same wherever the language of the device is.
     public var header: String {
         guard let c = dateComponents else { return "Build \(build): \(title)" }

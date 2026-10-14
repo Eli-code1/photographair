@@ -1,8 +1,8 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// Design batch E (review D, rank 12): four short sections, Vent types, Research pictures, Demo
-/// and About, and the Diagnostics row at the bottom. The feature switches, System Status and the
+/// Design batch E (review D, rank 12): four short sections, About (with the version and the Release notes row, task 78), Vent types,
+/// Research pictures and Demo, and the Diagnostics row at the bottom. The feature switches, System Status and the
 /// learned answers are in Diagnostics.
 struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
@@ -14,6 +14,30 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var environment = environment
         Form {
+            Section {
+                LabeledContent(SettingsText.versionLabel, value: Self.versionLine)
+                    .accessibilityIdentifier("settings.version")
+                // Task 78: the notes of every build, visible without scrolling.
+                NavigationLink {
+                    ReleaseNotesView()
+                } label: {
+                    LabeledContent(SettingsText.releaseNotesRow, value: SettingsText.releaseNotesValue(newestBuild: ReleaseNotesFile.load()?.newest?.build))
+                }
+                .accessibilityIdentifier("settings.releaseNotesRow")
+                // Task 52: the duties of Apple's model license.
+                NavigationLink {
+                    AcknowledgementsView()
+                } label: {
+                    Label(AcknowledgementsText.title, systemImage: "doc.text")
+                }
+                .accessibilityIdentifier("settings.acknowledgementsLink")
+            } header: {
+                Text(SettingsText.title(of: .about))
+            } footer: {
+                Text(SettingsText.privacyFooter)
+                    .accessibilityIdentifier("settings.privacyText")
+            }
+
             Section {
                 Toggle(VentSuggestionText.settingsToggle, isOn: $environment.featureFlags.ventTypeSuggestion)
                     .accessibilityIdentifier("settings.ventTypeSuggestionToggle")
@@ -44,23 +68,6 @@ struct SettingsView: View {
                 }
                 .disabled(isLoadingDemo)
                 .accessibilityIdentifier("settings.loadDemoButton")
-            }
-
-            Section {
-                LabeledContent(SettingsText.versionLabel, value: Self.versionLine)
-                    .accessibilityIdentifier("settings.version")
-                // Task 52: the duties of Apple's model license.
-                NavigationLink {
-                    AcknowledgementsView()
-                } label: {
-                    Label(AcknowledgementsText.title, systemImage: "doc.text")
-                }
-                .accessibilityIdentifier("settings.acknowledgementsLink")
-            } header: {
-                Text(SettingsText.title(of: .about))
-            } footer: {
-                Text(SettingsText.privacyFooter)
-                    .accessibilityIdentifier("settings.privacyText")
             }
 
             // L3: always at the bottom, in every build; no switch hides it.

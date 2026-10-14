@@ -40,6 +40,27 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(element("diagnostics.list", in: app).waitForExistence(timeout: 5))
     }
 
+    /// Task 78: the Release notes row is in the first section, on screen without scrolling, and opens
+    /// the page with the newest build first. Screenshots go to DESIGN_E_SCREENSHOT_DIR when set.
+    func testReleaseNotesRowIsVisibleAndOpensTheNewestEntry() {
+        let app = launch()
+        element("projects.settingsButton", in: app).tap()
+        let row = element("settings.releaseNotesRow", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.isHittable, "visible without scrolling")
+        XCTAssertTrue(row.label.contains("Release notes"))
+        XCTAssertTrue(row.label.contains("Build"))
+        attachScreenshot("settings-release-notes-row", of: app)
+        row.tap()
+        XCTAssertTrue(element("releaseNotes.list", in: app).waitForExistence(timeout: 5))
+        let entries = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'releaseNotes.entry.'"))
+        XCTAssertTrue(entries.firstMatch.waitForExistence(timeout: 5))
+        let first = entries.element(boundBy: 0).identifier
+        let builds = (0..<entries.count).compactMap { Int(entries.element(boundBy: $0).identifier.replacingOccurrences(of: "releaseNotes.entry.", with: "")) }
+        XCTAssertEqual(first, "releaseNotes.entry.\(builds.max() ?? -1)", "newest first")
+        attachScreenshot("release-notes-page", of: app)
+    }
+
     func testSystemStatusOpensAndShowsTheLiDARRow() {
         let app = launch()
         openDiagnostics(in: app)

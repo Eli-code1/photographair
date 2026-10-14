@@ -5,7 +5,7 @@ import XCTest
 /// row at the bottom, no Release Notes page.
 final class SettingsTextTests: XCTestCase {
     func testSettingsHasFourShortSectionsInThisOrder() {
-        XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["Vent types", "Research pictures", "Demo", "About"])
+        XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["About", "Vent types", "Research pictures", "Demo"])
     }
 
     func testTheVersionNamesTheApp() {
@@ -30,5 +30,18 @@ final class SettingsTextTests: XCTestCase {
     func testTheTableReadsTheSettingsTexts() {
         XCTAssertEqual(AppMessage.settingsWords.texts, SettingsText.allTexts + [AppWords.findVentsSwitch])
         XCTAssertEqual(AppMessage.settingsWords.place, .settings)
+    }
+
+    func testTheReleaseNotesRowShowsTheNewestBuild() throws {
+        let data = Data("""
+        [{"build": 3, "date": "2026-10-01", "title": "A", "lines": []},
+         {"build": 9, "date": "2026-10-09", "title": "B", "lines": []}]
+        """.utf8)
+        let notes = try ReleaseNotes(data: data)
+        XCTAssertEqual(SettingsText.releaseNotesRow, "Release notes")
+        XCTAssertEqual(SettingsText.releaseNotesValue(newestBuild: notes.newest?.build), "Build 9")
+        XCTAssertEqual(SettingsText.releaseNotesValue(newestBuild: nil), "")
+        XCTAssertEqual(notes.newest?.longDate, "9 October 2026")
+        XCTAssertEqual(SettingsText.releaseNotesEntryTitle(build: 9, title: "B"), "Build 9, B")
     }
 }
