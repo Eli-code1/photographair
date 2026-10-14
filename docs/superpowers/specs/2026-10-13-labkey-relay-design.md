@@ -122,6 +122,25 @@ Rules for the queue (tested in the package):
 
 Screens follow the product rules: calm texts, nothing about how vents are chosen, no banned words.
 
+### Poor Wi-Fi and no Wi-Fi (owner, 2026-10-13: "it is ok if we don't have immediate upload")
+
+The iPad is the store of record until the relay says LabKey holds a file, so nothing depends on the network at scan time. The queue is built for a bad connection:
+
+| Rule | Why |
+|---|---|
+| Uploads run in a background session the system schedules (`URLSession` background configuration, discretionary) | iOS sends when the iPad is on Wi-Fi and power, keeps going with the app closed, and backs off on its own when the link drops |
+| Wi-Fi only by default; a switch in Settings allows cellular | a 0.6 GB room over a hotspot is a surprise bill; the person decides |
+| Low Data Mode and constrained networks are respected | the system's own signal that the link is poor |
+| Small and important first: room files, taps and answers, the export, answered pictures; scan pictures and depth last | the facts of a room reach the lab in a minute on any link; the bulk follows when it can |
+| Files over 8 MB go in 8 MB parts with `Content-Range`; the relay keeps partial files and answers the bytes held | a dropped link costs at most one part, never the file |
+| Every file is named by its hash; a restart asks the relay what it holds and skips that | an app relaunch or a reinstall never sends twice |
+| Retry with growing waits (1 min, 5, 15, 60) and no limit; the relay refuses nothing for being late | a week offline is fine |
+| Pause under 20 percent battery; resume on power | a scan day is not cut short by syncing |
+| Settings shows "N files waiting, M MB, last sent <time>"; nothing nags | the person can see it is working and otherwise forget it |
+| Pictures are deleted from the iPad only when the person asks, and only ones LabKey holds | a bad week of Wi-Fi fills the iPad but loses nothing |
+
+What a scan day in a building with no usable Wi-Fi looks like: the person scans ten rooms (6 GB), drives home, puts the iPad on its charger on the home Wi-Fi, and it is in LabKey by the morning. The relay on the VM is sized for that burst (the 100 GB disk buffers two weeks of such days even with LabKey down).
+
 ## The relay
 
 A small service in Python (FastAPI, the `labkey` Python client for rows, plain HTTPS for WebDAV), its own SQLite file, run as one Docker container on a Google Cloud VM (section "Decisions"). The VM is only a door: it holds a file until LabKey confirms it, then drops its copy, so a lost VM loses nothing that LabKey already has, and the relay's own SQLite file is copied to the LabKey folder nightly as a record. Why Python and not Swift: the LabKey client library exists for Python and the lab already runs Python; the relay has no user screens.
