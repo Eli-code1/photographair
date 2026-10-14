@@ -139,7 +139,7 @@ The iPad is the store of record until the relay says LabKey holds a file, so not
 | Settings shows "N files waiting, M MB, last sent <time>"; nothing nags | the person can see it is working and otherwise forget it |
 | Pictures are deleted from the iPad only when the person asks, and only ones LabKey holds | a bad week of Wi-Fi fills the iPad but loses nothing |
 
-What a scan day in a building with no usable Wi-Fi looks like: the person scans ten rooms (6 GB), drives home, puts the iPad on its charger on the home Wi-Fi, and it is in LabKey by the morning. The relay on the VM is sized for that burst (the 100 GB disk buffers two weeks of such days even with LabKey down).
+What a scan day in a building with no usable Wi-Fi looks like: the person scans ten rooms (6 GB), drives home, puts the iPad on its charger on the home Wi-Fi, and it is in LabKey by the morning. The relay on the VM holds about ten rooms while LabKey is unreachable (a 10 GB disk, owner's choice); beyond that the iPads wait, and nothing is lost.
 
 ## The relay
 
@@ -200,7 +200,7 @@ Why lists and the file repository, not assays or sample types: the data is rooms
 
 | Decision | Proposal | Why |
 |---|---|---|
-| Where the relay runs | a small Google Cloud VM (owner's decision, 2026-10-13): one e2-small, a 200 GB disk, Docker, a hostname with HTTPS from Let's Encrypt | reachable from anywhere, so any paired iPad syncs from the field; nothing to keep awake at home. About 20 to 30 dollars a month with the disk; the relay keeps only what LabKey has not confirmed yet, so the disk stays small |
+| Where the relay runs | a small Google Cloud VM (owner's decision, 2026-10-13): one e2-micro, a 10 GB disk, Docker, a hostname with HTTPS from Let's Encrypt | reachable from anywhere, so any paired iPad syncs from the field; nothing to keep awake at home. About 14 dollars a month; the relay keeps only what LabKey has not confirmed yet, so about 6 GB of buffer (ten rooms) is enough, and past 90 percent the iPads simply wait |
 | Reachable from outside the house? | yes, from the start | a GCP VM has a public address; the relay accepts only enrolled devices that LabKey's Devices list allows |
 | Names and notes in LabKey | yes, everything | the folder is the lab's own |
 | Pictures deleted from the iPad | by hand, in Settings, only those LabKey holds | nothing is lost by a relay failure |
