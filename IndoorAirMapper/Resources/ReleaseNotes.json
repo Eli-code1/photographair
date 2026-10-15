@@ -1,5 +1,23 @@
 [
   {
+    "build": 67,
+    "date": "2026-10-15",
+    "title": "Release notes in Settings, and coming back feels right",
+    "lines": [
+      "Settings opens with About: the version, a Release notes row that opens every build's notes, and Acknowledgements.",
+      "Coming back to a room waits for the iPad to settle, checks the walls quietly, and says where it is with one line.",
+      "The best map of the room is kept, so the next visit finds it faster.",
+      "Samplers and vents are drawn on the floor the iPad measures, not a few centimetres under it."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-release-notes",
+        "title": "Every build's notes, in Settings",
+        "text": "About now sits at the top of Settings, with a Release notes row for all the builds."
+      }
+    ]
+  },
+  {
     "build": 66,
     "date": "2026-10-13",
     "title": "Long air lines, a vent you can tap, and the camera rests",
