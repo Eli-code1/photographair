@@ -50,6 +50,12 @@ public enum SyncRows {
         return row
     }
 
+    /// The same row from the record's entry, for a picture whose row waits since an earlier run.
+    public static func pictureRow(_ entry: SendRecordEntry, deviceID: String, projectID: UUID, roomID: UUID, batchID: UUID) -> SyncRow {
+        let file = SyncFile(kind: entry.kind, localURL: URL(fileURLWithPath: "/"), relativePath: "", sha256: entry.sha256, bytes: entry.bytes, labKeyPath: entry.labKeyPath, picture: entry.picture)
+        return pictureRow(file, deviceID: deviceID, projectID: projectID, roomID: roomID, batchID: batchID) ?? [:]
+    }
+
     public static func roomVersionRow(room: RoomRecord, samplerCount: Int, ventCount: Int, folder: String, sentAt: Date) -> SyncRow {
         var row: SyncRow = [
             "roomID": .text(room.id.uuidString), "projectID": .text(room.projectID.uuidString), "name": .text(room.name),

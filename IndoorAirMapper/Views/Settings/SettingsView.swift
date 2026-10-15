@@ -1,7 +1,7 @@
 import SwiftUI
 import IndoorAirMapperCore
 
-/// Design batch E (review D, rank 12): four short sections, About (with the version and the Release notes row, task 78), Vent types,
+/// Design batch E (review D, rank 12): short sections, About (with the version and the Release notes row, task 78), Sync (task 81), Vent types,
 /// Research pictures and Demo, and the Diagnostics row at the bottom. The feature switches, System Status and the
 /// learned answers are in Diagnostics.
 struct SettingsView: View {
@@ -13,6 +13,7 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var environment = environment
+        @Bindable var sync = environment.syncEngine
         Form {
             Section {
                 LabeledContent(SettingsText.versionLabel, value: Self.versionLine)
@@ -36,6 +37,27 @@ struct SettingsView: View {
             } footer: {
                 Text(SettingsText.privacyFooter)
                     .accessibilityIdentifier("settings.privacyText")
+            }
+
+            // Task 81: what the iPad sends to the lab, under About. Without a key only the status line.
+            Section {
+                Text(SyncText.statusLine(sync.status))
+                    .accessibilityIdentifier("settings.syncStatus")
+                if sync.isSetUp {
+                    Button(SyncText.syncNowRow, systemImage: "arrow.up.circle") { sync.syncNow() }
+                        .accessibilityIdentifier("settings.syncNow")
+                    Toggle(SyncText.cellularSwitch, isOn: $sync.useCellular)
+                        .accessibilityIdentifier("settings.syncUseCellular")
+                    Toggle(SyncText.pauseSwitch, isOn: $sync.paused)
+                        .accessibilityIdentifier("settings.syncPause")
+                    LabeledContent(SyncText.lastSentLabel, value: SyncText.lastSentValue(sync.lastSentAt))
+                        .accessibilityIdentifier("settings.syncLastSent")
+                }
+            } header: {
+                Text(SettingsText.title(of: .sync))
+            } footer: {
+                Text(sync.isSetUp ? SyncText.footer : SyncText.notSetUpFooter)
+                    .accessibilityIdentifier("settings.syncFooter")
             }
 
             Section {

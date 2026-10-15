@@ -54,6 +54,17 @@ final class SyncRowsTests: XCTestCase {
         XCTAssertEqual(value(try XCTUnwrap(SyncRows.pictureRow(photo, deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: UUID())), "kind") as? String, "photo")
     }
 
+    func testTheRowOfAPictureWaitingInTheRecordIsTheSameRow() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("entry-row"))
+        let picture = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .answeredPicture })
+        var record = SendRecord()
+        record.record(picture, answer: .created, at: SyncTestFixtures.day)
+        let batch = UUID()
+        let fromEntry = SyncRows.pictureRow(try XCTUnwrap(record.picturesWithoutRows.first), deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: batch)
+        let fromFile = SyncRows.pictureRow(picture, deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: batch)
+        XCTAssertEqual(fromEntry, fromFile)
+    }
+
     func testTheRoomVersionRow() {
         let row = SyncRows.roomVersionRow(room: SyncTestFixtures.room(), samplerCount: 1, ventCount: 2, folder: "devices/D/projects/P/rooms/R", sentAt: SyncTestFixtures.laterDay)
         XCTAssertEqual(value(row, "roomID") as? String, SyncTestFixtures.roomID.uuidString)

@@ -91,6 +91,10 @@ enum LaunchArgument {
     let ventTypeSuggestions: VentTypeSuggestionService
     // MARK: - End Task 19 additions
 
+    /// Task 81: sends rooms and their pictures to the lab (docs/SYNC.md). Without a key in the build it
+    /// does nothing and Settings says so.
+    let syncEngine: SyncEngine
+
     init(
         projectStore: any ProjectStoring,
         featureFlags: FeatureFlags,
@@ -99,9 +103,17 @@ enum LaunchArgument {
         developerDiagnostics: Bool = false,
         diagnostics: DiagnosticsModel = DiagnosticsModel(),
         exportService: (any ProjectExporting)? = nil,
-        ventTypeSuggestions: VentTypeSuggestionService? = nil
+        ventTypeSuggestions: VentTypeSuggestionService? = nil,
+        keepsSyncSettings: Bool = false
     ) {
+        // Task 81: every write to the store tells the sync engine a room changed. The engine is made
+        // after the store it reads, so a relay carries the call.
+        let changes = SyncChangeRelay()
+        let projectStore: any ProjectStoring = SyncWatchingStore(projectStore) { changes.fire() }
         self.projectStore = projectStore
+        let syncEngine = SyncEngine.make(arguments: ProcessInfo.processInfo.arguments, store: projectStore, keepsSettings: keepsSyncSettings)
+        self.syncEngine = syncEngine
+        changes.set { Task { @MainActor in syncEngine.roomChanged() } }
         self.featureFlags = featureFlags
         self.isLiDARSupported = isLiDARSupported
         self.storageWarning = storageWarning
@@ -139,6 +151,9 @@ enum LaunchArgument {
         hvacPipeline.observeFeatureFlags()
         // MARK: - End Task 13 additions
 
+        // Task 81: nothing is sent while a camera screen shows.
+        syncEngine.cameraRuns = { [weak self] in self?.arSessionManager.activeRoomID != nil }
+
         // MARK: - Task 19 additions
         self.ventTypeSuggestions.isEnabled = { [weak self] in self?.featureFlags.ventTypeSuggestion ?? false }
         // Task 61: while the session holds a room its camera runs, and the language model would
@@ -167,7 +182,8 @@ enum LaunchArgument {
             featureFlags: loaded.flags,
             isLiDARSupported: DeviceCapability.isLiDARSupported,
             storageWarning: storageWarning,
-            developerDiagnostics: loaded.developerDiagnostics
+            developerDiagnostics: loaded.developerDiagnostics,
+            keepsSyncSettings: true
         )
         environment.featureFlagStorage = storage
         return environment
