@@ -118,7 +118,9 @@ public enum RoomFindingButton: String, Equatable, Sendable, CaseIterable {
 }
 
 public enum RoomFindingTexts {
-    public static let lookAround = "Look around the room slowly, the way you did when you scanned it."
+    /// Task 80: the status first, then what to do. Without looking around ARKit does not match
+    /// its map (measured: 30 s in "relocalizing" with a still iPad).
+    public static let lookAround = WorldFrameTexts.findingTheRoom + ". Look around slowly, the way you did when you scanned it."
     public static let notFoundYet = "The iPad hasn't found this room yet. Keep looking around, or place in Review in 3D instead."
     public static let notFound = "The iPad couldn't find this room. Place in Review in 3D, or scan the room again."
 }

@@ -22,6 +22,8 @@ public enum ScanAccuracyNotes {
         let floorSamples = ScanAlignmentConstants.minimumFloorSampleCount
         let directions = ScanAlignmentConstants.minimumWallDirections
         let margin = Int((ScanAlignmentConstants.openingMarginMeters * 100).rounded())
+        let smallestShift = Int((TrueFloorShift.smallestMeters * 100).rounded())
+        let largestShift = Int((TrueFloorShift.largestMeters * 100).rounded())
 
         return """
         Position accuracy
@@ -55,7 +57,10 @@ public enum ScanAccuracyNotes {
         on it were seen. When it was not compared, floorWasJudged is false in the file and the \
         verdict comes from the walls alone. The same check is repeated with the saved room \
         model whenever the app was interrupted or tracking was lost, before anything can be placed \
-        again. The result of the check after the scan is in \
+        again. When that check passes and finds the floor between \(smallestShift) and \(largestShift) cm \
+        higher or lower than the check of the scan found it, the camera view draws the samplers and \
+        vents of the room shifted up or down by that difference for the visit; the stored positions \
+        and this export are not changed. The result of the check after the scan is in \
         scan-alignment.json of each room. Read it before trusting positions relative to the room model:
 
         verdict "aligned": the room model and the positions line up.

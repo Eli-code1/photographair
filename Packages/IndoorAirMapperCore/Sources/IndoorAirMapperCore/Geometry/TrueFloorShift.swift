@@ -1,0 +1,43 @@
+import Foundation
+
+/// Task 80: the true floor. What the camera view draws is shifted up or down so that it sits
+/// where the depth sensor finds the floor now.
+///
+/// A position check compares the floor the depth sensor finds now with the floor the check of
+/// the scan found (`ScanAlignmentResult.floorChangeSinceScanMeters`). When that check passes
+/// (the walls agree) and the floor reads higher or lower than at the scan, the frame of the
+/// session reads everything that was placed at the scan too low or too high by that much. The
+/// markers of samplers and vents in the camera view are drawn shifted by it for the visit.
+/// Nothing is written to the files of the room, and the export is untouched: the stored
+/// positions stay in the frame of the scan.
+///
+/// Not `floorOffsetMeters`: that is the distance between the floor of the room model and the
+/// floor the depth sensor finds, and it is there at the scan already (0.038 m in the room of the
+/// field finding, 0.055 m on the come back). Positions placed with the camera lie on the real
+/// floor, not on the floor of the room model, so that distance is not theirs. Right after a
+/// scan the frame is the frame of the scan, and nothing is shifted.
+public enum TrueFloorShift {
+    /// Below this the floor agrees, give or take the noise of the depth sensor.
+    public static let smallestMeters: Double = 0.01
+    /// Above this the change is not trusted: a passed check with such a change says that the
+    /// floor of the scan read badly (`positionCheckFloorLimitWhereTheFloorReadsBadlyMeters`).
+    public static let largestMeters: Double = 0.10
+
+    /// The vertical shift for what is drawn, in meters, up when positive. Nil when the check
+    /// says nothing about the height: it did not pass, the floor was not judged, or the floor
+    /// was not compared with the scan. Zero when the floor agrees or the change is too large.
+    public static func shift(after result: ScanAlignmentResult) -> Double? {
+        guard result.passes, result.floorWasJudged, let change = result.floorChangeSinceScanMeters, change.isFinite else {
+            return nil
+        }
+        let size = abs(change)
+        guard size >= smallestMeters, size <= largestMeters else { return 0 }
+        return change
+    }
+
+    /// The shift after `result`, with `inForce` the shift of the visit so far: a check that says
+    /// nothing about the height leaves it as it is.
+    public static func shift(after result: ScanAlignmentResult, inForce: Double) -> Double {
+        shift(after: result) ?? inForce
+    }
+}

@@ -199,7 +199,7 @@ final class FrameCorrectionEstimatorTests: XCTestCase {
     func testTheTextForAFloorThatWasNotSeen() {
         XCTAssertEqual(
             WorldFrameTexts.verifyingMessage(asking: .forTheFloor),
-            "Finding the iPad's place in the room. Point the iPad at the floor."
+            "Point the iPad at the floor"
         )
         XCTAssertEqual(WorldFrameTexts.verifyingMessage(asking: nil), WorldFrameTexts.verifyingMessage)
         XCTAssertEqual(FrameCorrectionEstimate.cannotTell(.floorNotSeen).request, .forTheFloor)

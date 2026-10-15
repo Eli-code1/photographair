@@ -247,7 +247,7 @@ extension FrameVerificationAttemptTests {
     func testTheOneTextWhileTheAppLooksForItsPlace() {
         XCTAssertEqual(
             WorldFrameTexts.verifyingMessage,
-            "Finding the iPad's place in the room. Look around slowly at the walls and the floor."
+            "Checking the walls"
         )
     }
 }

@@ -222,7 +222,7 @@ final class FrameCorrectionCheckTests: XCTestCase {
         XCTAssertEqual(attempt.request(for: result(.insufficientData)), .toLookAround)
         XCTAssertEqual(
             WorldFrameTexts.verifyingMessage(asking: .toLookAround),
-            "Finding the iPad's place in the room. Turn and look at the walls on another side of the room."
+            "Look around slowly"
         )
         attempt.add(batch(lookingDegrees: 60), at: 105, stamp: after)
         var floor = result(.insufficientData)

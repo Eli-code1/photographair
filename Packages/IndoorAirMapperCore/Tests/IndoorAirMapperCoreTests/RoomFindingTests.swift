@@ -23,7 +23,7 @@ final class RoomFindingTests: XCTestCase {
             finding.observe(secondsSinceStart: second, isMatched: false)
             XCTAssertEqual(finding.phase, .lookingAround, "\(second)")
         }
-        XCTAssertEqual(finding.line, "Look around the room slowly, the way you did when you scanned it.")
+        XCTAssertEqual(finding.line, "Finding the room. Look around slowly, the way you did when you scanned it.")
         XCTAssertEqual(finding.kind, .information)
         XCTAssertEqual(finding.buttons, [])
         XCTAssertTrue(finding.showsProgress)

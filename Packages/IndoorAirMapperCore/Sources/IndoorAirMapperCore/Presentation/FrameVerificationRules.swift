@@ -151,6 +151,13 @@ public struct FrameVerificationAttempt: Sendable {
         firstStartedAt = time
     }
 
+    /// Task 80: the check waited for the pose to settle (`PoseSettling`) before it took its
+    /// first sample. The wait is not time of the attempt. With samples in hand the clock stays.
+    public mutating func waitedToSettle(until time: TimeInterval) {
+        guard samples.isEmpty, framesWithDepth == 0 else { return }
+        startedAt = time
+    }
+
     public mutating func add(_ batch: DepthSampleBatch, at time: TimeInterval, stamp current: FrameStamp) {
         if current != stamp {
             samples = []

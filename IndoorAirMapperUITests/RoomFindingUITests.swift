@@ -45,7 +45,7 @@ final class RoomFindingUITests: XCTestCase {
 
     func testTheSearchSaysOneCalmLineThenAsksThenOffersOnlyTheWaysOut() {
         element("harness.comeBack").tap()
-        waitForLine("Look around the room slowly, the way you did when you scanned it.")
+        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
         XCTAssertTrue(element("annotate.findingRoomProgress").exists)
         XCTAssertFalse(element("annotate.findingRoom.keepLooking").exists)
         XCTAssertFalse(element("annotate.tool.sampler").exists, "nothing to place while the app looks")
@@ -57,7 +57,7 @@ final class RoomFindingUITests: XCTestCase {
         XCTAssertFalse(element("annotate.findingRoom.scanAgain").exists)
 
         element("annotate.findingRoom.keepLooking").tap()
-        waitForLine("Look around the room slowly, the way you did when you scanned it.")
+        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
 
         element("harness.findingPlus60").tap()
         element("harness.findingPlus60").tap()
@@ -73,7 +73,7 @@ final class RoomFindingUITests: XCTestCase {
 
     func testWhenTheRoomIsFoundPlacingOpensAndTheSamplerSaysItWasPlacedAfterComingBack() {
         element("harness.comeBack").tap()
-        waitForLine("Look around the room slowly, the way you did when you scanned it.")
+        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
         element("harness.roomFound").tap()
         waitForReadout("finding", "found")
         waitForReadout("markersShown", "true")
@@ -84,7 +84,7 @@ final class RoomFindingUITests: XCTestCase {
 
     func testClosingTheScreenBeforeTheRoomWasFoundEndsTheVisit() {
         element("harness.comeBack").tap()
-        waitForLine("Look around the room slowly, the way you did when you scanned it.")
+        waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")
         element("annotate.done").tap()
         waitForReadout("visitEnded", "true")
     }

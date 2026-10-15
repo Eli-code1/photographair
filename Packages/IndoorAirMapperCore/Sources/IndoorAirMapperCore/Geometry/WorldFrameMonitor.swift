@@ -640,10 +640,20 @@ public enum WorldFrameTexts {
 
     public static let tryAgainButtonTitle = "Try Again"
 
-    private static let finding = "Finding the iPad's place in the room. "
+    // Task 80: one calm line of status over the camera while the app comes back to a room,
+    // one at a time: finding the room, checking the walls, look around slowly when the check
+    // asks for it, then nothing when placing is allowed. No numbers, none of the banned words.
+    /// Until ARKit has found the room in its saved map (`RoomFindingTexts.lookAround` begins with it).
+    public static let findingTheRoom = "Finding the room"
+    /// While the pose settles and the position check runs.
+    public static let checkingTheWalls = "Checking the walls"
+    /// Only when the check asks for walls on another side of the room.
+    public static let lookAroundSlowly = "Look around slowly"
+    /// Only when the check asks for the floor.
+    public static let pointAtTheFloor = "Point the iPad at the floor"
 
     /// The one text while the app confirms the position or puts the frame back.
-    public static let verifyingMessage = finding + "Look around slowly at the walls and the floor."
+    public static let verifyingMessage = checkingTheWalls
 
     /// What the app needs to see next.
     public enum Request: String, Equatable, Sendable {
@@ -652,13 +662,13 @@ public enum WorldFrameTexts {
         case toLookAround
     }
 
-    /// The text while the app looks for its place, with what it needs to see next.
+    /// The text while the app confirms the position, with what it needs to see next.
     public static func verifyingMessage(asking request: Request?) -> String {
         switch request {
         case .forTheFloor:
-            return finding + "Point the iPad at the floor."
+            return pointAtTheFloor
         case .toLookAround:
-            return finding + "Turn and look at the walls on another side of the room."
+            return lookAroundSlowly
         case nil:
             return verifyingMessage
         }

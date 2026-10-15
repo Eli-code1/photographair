@@ -6,7 +6,7 @@ import Foundation
 /// world map. ARKit's own sample saves only at `mapped` or `extending`. This app saves the map
 /// of every scan whatever the status (task 53), because a weak map can still find the room, and
 /// no map cannot. The record says how good the map was.
-public enum WorldMappingStatus: String, Codable, Sendable, CaseIterable {
+public enum WorldMappingStatus: String, Codable, Sendable, CaseIterable, Comparable {
     case notAvailable, limited, extending, mapped
 
     /// Worst first, so the last frames of a scan are judged by their weakest one.
@@ -27,6 +27,20 @@ public enum WorldMappingStatus: String, Codable, Sendable, CaseIterable {
     public static func worst(of statuses: [WorldMappingStatus]) -> WorldMappingStatus {
         statuses.min { $0.rank < $1.rank } ?? .notAvailable
     }
+
+    /// A better map is one with a higher status.
+    public static func < (lhs: WorldMappingStatus, rhs: WorldMappingStatus) -> Bool {
+        lhs.rank < rhs.rank
+    }
+}
+
+/// Task 80: when a map is taken. The map of a scan is saved at the end of the scan, again while
+/// a camera screen of the room shows and the status improves, and once more when the camera
+/// screen closes, keeping the best one.
+public enum WorldMapSaveMoment: String, Codable, Sendable, CaseIterable {
+    case endOfScan
+    case statusImproved
+    case cameraScreenClosed
 }
 
 /// Whether the map of a scan is saved, and what is said about it.
@@ -39,6 +53,24 @@ public struct WorldMapSaveDecision: Equatable, Sendable {
 public enum WorldMapSaveRule {
     public static func decision(for status: WorldMappingStatus) -> WorldMapSaveDecision {
         WorldMapSaveDecision(saves: true, isGoodForComingBack: status.isGoodForComingBack)
+    }
+
+    /// Task 80: whether the map is taken again at `moment`. `kept` is the status of the map on
+    /// disk, nil when its record is missing (it then counts as not available). A new scan always
+    /// saves. While the camera screen shows, only a better status saves again. When the camera
+    /// screen closes, a map as good as the kept one saves too: it has seen more of the room.
+    public static func decision(at moment: WorldMapSaveMoment, kept: WorldMappingStatus?, now: WorldMappingStatus) -> WorldMapSaveDecision {
+        let kept = kept ?? .notAvailable
+        let saves: Bool
+        switch moment {
+        case .endOfScan:
+            saves = true
+        case .statusImproved:
+            saves = now > kept
+        case .cameraScreenClosed:
+            saves = now >= kept && now != .notAvailable
+        }
+        return WorldMapSaveDecision(saves: saves, isGoodForComingBack: now.isGoodForComingBack)
     }
 }
 
@@ -56,6 +88,9 @@ public struct WorldMapRecord: Codable, Equatable, Sendable {
     /// visit cannot put positions into the frame of the scan.
     public var includesTheMarker: Bool
     public var secondsToGetTheMap: Double
+    /// Task 80: when the kept map was taken. Files of earlier builds have only the map of the
+    /// end of the scan.
+    public var savedOn: WorldMapSaveMoment
 
     public init(
         schemaVersion: Int = SchemaVersion.current,
@@ -65,7 +100,8 @@ public struct WorldMapRecord: Codable, Equatable, Sendable {
         bytes: Int,
         anchorCount: Int,
         includesTheMarker: Bool,
-        secondsToGetTheMap: Double
+        secondsToGetTheMap: Double,
+        savedOn: WorldMapSaveMoment = .endOfScan
     ) {
         self.schemaVersion = schemaVersion
         self.roomID = roomID
@@ -75,6 +111,24 @@ public struct WorldMapRecord: Codable, Equatable, Sendable {
         self.anchorCount = anchorCount
         self.includesTheMarker = includesTheMarker
         self.secondsToGetTheMap = secondsToGetTheMap
+        self.savedOn = savedOn
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, roomID, savedAt, mappingStatus, bytes, anchorCount, includesTheMarker, secondsToGetTheMap, savedOn
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        roomID = try container.decode(UUID.self, forKey: .roomID)
+        savedAt = try container.decode(Date.self, forKey: .savedAt)
+        mappingStatus = try container.decode(WorldMappingStatus.self, forKey: .mappingStatus)
+        bytes = try container.decode(Int.self, forKey: .bytes)
+        anchorCount = try container.decode(Int.self, forKey: .anchorCount)
+        includesTheMarker = try container.decode(Bool.self, forKey: .includesTheMarker)
+        secondsToGetTheMap = try container.decode(Double.self, forKey: .secondsToGetTheMap)
+        savedOn = try container.decodeIfPresent(WorldMapSaveMoment.self, forKey: .savedOn) ?? .endOfScan
     }
 
     public var isGoodForComingBack: Bool {
@@ -84,7 +138,7 @@ public struct WorldMapRecord: Codable, Equatable, Sendable {
     /// The one line of the flight recorder.
     public var recordLine: String {
         "world map saved: status=\(mappingStatus.rawValue) bytes=\(bytes) anchors=\(anchorCount) "
-            + "marker=\(includesTheMarker) secondsToGetTheMap=\(String(format: "%.2f", secondsToGetTheMap))"
+            + "marker=\(includesTheMarker) secondsToGetTheMap=\(String(format: "%.2f", secondsToGetTheMap)) savedOn=\(savedOn.rawValue)"
     }
 }
 

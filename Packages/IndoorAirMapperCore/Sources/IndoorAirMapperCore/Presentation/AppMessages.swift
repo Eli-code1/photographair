@@ -298,7 +298,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomModelFileMissing: return [ScanRules.modelFileMissingNote]
         case .roomTwoSamplersOneID: return [SamplerFormValidator.duplicateLine(id: "AE-104", count: 2)]
 
-        case .annotateFindingThePlace: return [WorldFrameTexts.verifyingMessage]
+        case .annotateFindingThePlace: return [WorldFrameTexts.checkingTheWalls, WorldFrameTexts.lookAroundSlowly, WorldFrameTexts.pointAtTheFloor]
         case .annotatePositionNotConfirmed: return [WorldFrameTexts.unverifiedMessage]
         case .annotatePositionLost: return [WorldFrameTexts.lostMessage]
         case .annotatePlacingIsOver: return [WorldFrameTexts.givenUpMessage, AnnotateFramePresentation.useReviewNote]
