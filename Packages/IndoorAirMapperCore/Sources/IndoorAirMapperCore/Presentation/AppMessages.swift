@@ -104,6 +104,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case scanGuidance
     // Design E: the Export screen's three choices, and the titles of the alerts that say what failed.
     case exportChoices, alertTitles
+    // Task 81: Settings, Sync: what the iPad sends to the lab and what the status line says.
+    case settingsSync
 
     public var kind: MessageKind {
         switch self {
@@ -172,6 +174,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Design E.
         case .exportChoices:
             return .information
+        // Task 81.
+        case .settingsSync:
+            return .information
         case .alertTitles:
             return .shouldKnow
         }
@@ -230,7 +235,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 66.
         case .ventAirQuestion, .ventsMarkedDuringScan:
             return .ventCandidates
-        case .settingsCandidateReasons, .settingsSharePictures:
+        case .settingsCandidateReasons, .settingsSharePictures, .settingsSync:
             return .settings
         // Design A.
         case .projectsWords: return .firstScreen
@@ -383,6 +388,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .settingsSharePictures:
             return [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.sizeLine(bytes: 12_000_000), PicturesForResearch.countsLine(pictures: 12, answered: 3)]
         case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
+        // Task 81.
+        case .settingsSync: return SyncText.allTexts
 
         // Design A.
         case .projectsWords:

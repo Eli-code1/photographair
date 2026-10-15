@@ -1,0 +1,135 @@
+import Foundation
+
+/// The lists of the lab's folder, by their exact names on the server.
+public enum SyncList: String, Sendable, CaseIterable {
+    case pictures = "Pictures"
+    case roomVersions = "RoomVersions"
+    case ventVersions = "VentVersions"
+    case samplerVersions = "SamplerVersions"
+    case projectVersions = "ProjectVersions"
+    case uploads = "Uploads"
+    case devices = "Devices"
+}
+
+/// One cell of a row, as JSON writes it.
+public enum SyncRowValue: Equatable, Sendable, Encodable {
+    case text(String), number(Double), integer(Int), bool(Bool)
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .text(let text): try container.encode(text)
+        case .number(let number): try container.encode(number)
+        case .integer(let integer): try container.encode(integer)
+        case .bool(let bool): try container.encode(bool)
+        }
+    }
+}
+
+public typealias SyncRow = [String: SyncRowValue]
+
+/// Task 81: the row dictionaries for each list, from the room's files. Every row carries `sentAt`,
+/// because the lists are append only and the lab's queries show the newest version of each thing.
+/// Dates are ISO 8601 text in UTC, whole seconds; positions are meters in the frame of the scan.
+public enum SyncRows {
+    public static let schemaName = "lists"
+
+    /// Nil for a file that gets no row (sidecars, room files, the map, the model).
+    public static func pictureRow(_ file: SyncFile, deviceID: String, projectID: UUID, roomID: UUID, batchID: UUID) -> SyncRow? {
+        guard let kind = file.kind.pictureKind else { return nil }
+        var row: SyncRow = [
+            "sha256": .text(file.sha256), "roomID": .text(roomID.uuidString), "projectID": .text(projectID.uuidString),
+            "deviceID": .text(deviceID), "batchID": .text(batchID.uuidString), "kind": .text(kind),
+            "filePath": .text(file.labKeyPath), "bytes": .integer(Int(file.bytes)),
+        ]
+        if let facts = file.picture {
+            row["takenAt"] = .text(dateText(facts.takenAt))
+            if let pose = facts.pose, pose.count == 16 { row["pose"] = .text(pose.map(numberText).joined(separator: ",")) }
+            if let answer = facts.answer { row["answer"] = .text(answer) }
+        }
+        return row
+    }
+
+    public static func roomVersionRow(room: RoomRecord, samplerCount: Int, ventCount: Int, folder: String, sentAt: Date) -> SyncRow {
+        var row: SyncRow = [
+            "roomID": .text(room.id.uuidString), "projectID": .text(room.projectID.uuidString), "name": .text(room.name),
+            "scanStatus": .text(room.scanStatus.rawValue), "samplerCount": .integer(samplerCount), "ventCount": .integer(ventCount),
+            "folder": .text(folder), "sentAt": .text(dateText(sentAt)),
+        ]
+        if let scannedAt = room.scanCompletedAt { row["scannedAt"] = .text(dateText(scannedAt)) }
+        return row
+    }
+
+    public static func ventRows(_ annotations: RoomAnnotations, sentAt: Date) -> [SyncRow] {
+        annotations.hvac.map { vent in
+            let position = vent.transform.position
+            var row: SyncRow = [
+                "ventID": .text(vent.id.uuidString), "roomID": .text(annotations.roomID.uuidString), "type": .text(vent.type.rawValue),
+                "x": .number(Double(position.x)), "y": .number(Double(position.y)), "z": .number(Double(position.z)),
+                "source": .text(vent.detectionMethod.rawValue), "markedDuringScan": .bool(vent.provenance.markedDuringScan ?? false),
+                "sentAt": .text(dateText(sentAt)),
+            ]
+            if let width = vent.widthMeters { row["widthMeters"] = .number(width) }
+            if let height = vent.heightMeters { row["heightMeters"] = .number(height) }
+            return row
+        }
+    }
+
+    public static func samplerRows(_ annotations: RoomAnnotations, sentAt: Date) -> [SyncRow] {
+        annotations.samplers.map { sampler in
+            let position = sampler.transform.position
+            var row: SyncRow = [
+                "samplerID": .text(sampler.id.uuidString), "roomID": .text(annotations.roomID.uuidString), "label": .text(sampler.samplerID),
+                "x": .number(Double(position.x)), "y": .number(Double(position.y)), "z": .number(Double(position.z)),
+                "sentAt": .text(dateText(sentAt)),
+            ]
+            if let type = sampler.samplerType { row["type"] = .text(type) }
+            return row
+        }
+    }
+
+    public static func projectVersionRow(_ project: Project, sentAt: Date) -> SyncRow {
+        var row: SyncRow = [
+            "projectID": .text(project.id.uuidString), "name": .text(project.name), "date": .text(dateText(project.date)),
+            "sentAt": .text(dateText(sentAt)),
+        ]
+        if let site = project.site { row["site"] = .text(site) }
+        if let investigator = project.investigator { row["investigator"] = .text(investigator) }
+        if let notes = project.notes { row["notes"] = .text(notes) }
+        return row
+    }
+
+    public static func uploadRow(batchID: UUID, deviceID: String, startedAt: Date, finishedAt: Date, files: Int, bytes: Int64, outcome: String) -> SyncRow {
+        [
+            "batchID": .text(batchID.uuidString), "deviceID": .text(deviceID), "startedAt": .text(dateText(startedAt)),
+            "finishedAt": .text(dateText(finishedAt)), "files": .integer(files), "bytes": .integer(Int(bytes)), "outcome": .text(outcome),
+        ]
+    }
+
+    public static func deviceRow(deviceID: String, name: String, model: String, appBuild: String, enrolledOn: Date) -> SyncRow {
+        ["deviceID": .text(deviceID), "name": .text(name), "model": .text(model), "appBuild": .text(appBuild), "enrolledOn": .text(dateText(enrolledOn))]
+    }
+
+    /// The body of `insertRows.api`: `{"schemaName":"lists","queryName":"Pictures","rows":[...]}`.
+    public static func insertBody(list: SyncList, rows: [SyncRow]) throws -> Data {
+        try JSONCoding.encoder().encode(InsertBody(schemaName: schemaName, queryName: list.rawValue, rows: rows))
+    }
+
+    private struct InsertBody: Encodable {
+        var schemaName: String
+        var queryName: String
+        var rows: [SyncRow]
+    }
+
+    static func dateText(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter.string(from: date)
+    }
+
+    /// "1", "0.5", "-3": the shortest text that reads back as the same number.
+    private static func numberText(_ value: Float) -> String {
+        value == value.rounded() && abs(value) < 1e9 ? String(Int(value)) : String(value)
+    }
+}
