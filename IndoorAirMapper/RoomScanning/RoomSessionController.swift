@@ -89,9 +89,74 @@ struct RoomSessionController {
             handle(.scanOfAnotherRoomBegan, roomID: held)
         }
         AppLog.record("ar", "come back: map of the scan status=\(onDisk.record?.mappingStatus.rawValue ?? "unknown") "
-            + "bytes=\(onDisk.record?.bytes ?? -1) savedAt=\(onDisk.record.map { ISO8601DateFormatter().string(from: $0.savedAt) } ?? "unknown")")
-        sessionManager.beginComeBack(roomID, map: map)
+            + "bytes=\(onDisk.record?.bytes ?? -1) savedAt=\(onDisk.record.map { ISO8601DateFormatter().string(from: $0.savedAt) } ?? "unknown") "
+            + "savedOn=\(onDisk.record?.savedOn.rawValue ?? "unknown")")
+        sessionManager.beginComeBack(roomID, map: map, record: onDisk.record)
+        watchWorldMapImprovement(projectID: projectID, roomID: roomID)
         return true
+    }
+
+    // MARK: - Task 80: a better map
+
+    /// Takes the map of the room and saves it with its record when the rule says so for
+    /// `moment` (`WorldMapSaveRule.decision(at:kept:now:)`). At the end of a scan the map is
+    /// always saved; afterwards only a map at least as good as the kept one. Returns true when a
+    /// map was written. After the end of a scan the watch for a better map is started.
+    @discardableResult
+    func saveWorldMap(at moment: WorldMapSaveMoment, projectID: UUID, roomID: UUID) async -> Bool {
+        guard holdsSession(of: roomID) else { return false }
+        let generation = sessionManager.scanGeneration
+        guard let taken = await sessionManager.takeWorldMap(for: roomID, at: moment) else { return false }
+        guard holdsSession(of: roomID), sessionManager.scanGeneration == generation else {
+            AppLog.record("ar", "world map not saved at \(moment.rawValue): the session moved on while the map was taken")
+            return false
+        }
+        do {
+            try await WorldMapFiles.save(mapData: taken.data, record: taken.record, store: store, projectID: projectID)
+            sessionManager.worldMapWasKept(taken.record)
+        } catch {
+            AppLog.record("scan", "the world map could not be saved at \(moment.rawValue): \(String(describing: error).prefix(200))")
+            return false
+        }
+        if moment == .endOfScan {
+            watchWorldMapImprovement(projectID: projectID, roomID: roomID)
+        }
+        return true
+    }
+
+    /// While a camera screen of the room shows, the map is saved again whenever ARKit's mapping
+    /// status improves over the kept map (extending to mapped). One look a second; the session
+    /// manager keeps the one task and ends it with the visit.
+    func watchWorldMapImprovement(projectID: UUID, roomID: UUID) {
+        let generation = sessionManager.scanGeneration
+        let task = Task { [self] in
+            while !Task.isCancelled, holdsSession(of: roomID), sessionManager.scanGeneration == generation {
+                if sessionManager.worldMapWouldBeKept(at: .statusImproved) {
+                    await saveWorldMap(at: .statusImproved, projectID: projectID, roomID: roomID)
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        sessionManager.keepWorldMapWatch(task)
+    }
+
+    /// A camera screen closes (`.annotationClosed`, `.scanCompletionClosed`). Task 80: when the
+    /// rules end the session, the map is taken once more first, while the camera still runs,
+    /// and kept when it is as good as the kept one. Then the session ends as `handle` ends it.
+    /// Takes a few hundredths of a second (0.02 s to get the map in the field log).
+    func closeCameraScreen(_ event: SessionLifetimeEvent, projectID: UUID, roomID: UUID) async {
+        let decision = SessionLifetimeRules.decision(for: event, sessionHoldsThisRoom: holdsSession(of: roomID))
+        guard decision == .end else {
+            handle(event, roomID: roomID)
+            return
+        }
+        let generation = sessionManager.scanGeneration
+        if sessionManager.worldMapWouldBeKept(at: .cameraScreenClosed) {
+            await saveWorldMap(at: .cameraScreenClosed, projectID: projectID, roomID: roomID)
+        }
+        // Another screen may have begun a scan or a come back of a room while the map was taken.
+        guard holdsSession(of: roomID), sessionManager.scanGeneration == generation else { return }
+        handle(event, roomID: roomID)
     }
 
     /// Call before a screen lets the user place something in `roomID`, for example when
@@ -126,11 +191,49 @@ struct RoomSessionController {
             sessionManager.requirePositionCheck()
         }
         if confirmingPosition, sessionManager.worldFrameState == .unverified {
-            await gate.verifyFrame(projectID: projectID, roomID: roomID)
+            await confirmPosition(projectID: projectID, roomID: roomID)
         }
         guard sessionManager.worldFrameState == .held else {
             return sessionManager.frameMessage ?? WorldFrameTexts.lostMessage
         }
         return await gate.prepareForPlacement(projectID: projectID, roomID: roomID)
+    }
+
+    /// Task 80: the checks run as `PositionCheckSequence` says. The pose settles first
+    /// (`PoseSettling`), the check runs, and a failed check is run again quietly after another
+    /// settle, up to `PositionCheckSequence.quietChecks` in all. Only then does the screen offer
+    /// Try again (`ARSessionManager.offersTryAgainForFrame`). A check that could not run (no
+    /// depth) ends the sequence at once. The screen shows `frameMessage` meanwhile.
+    private func confirmPosition(projectID: UUID, roomID: UUID) async {
+        let generation = sessionManager.scanGeneration
+        sessionManager.positionCheckSequenceBegan()
+        defer { sessionManager.positionCheckSequenceEnded() }
+        var checksRun = 0
+        var lastOutcome: FrameVerificationOutcome?
+        // A pose that does not settle in its time is checked anyway, once.
+        var settleGaveUp = false
+        while holdsSession(of: roomID), sessionManager.scanGeneration == generation,
+              sessionManager.worldFrameState == .unverified, !Task.isCancelled {
+            let step = PositionCheckSequence.step(
+                found: !sessionManager.isFindingRoom(roomID),
+                settled: settleGaveUp || sessionManager.isPoseSettled,
+                checksRun: checksRun,
+                lastOutcome: lastOutcome
+            )
+            AppLog.record("ar", "position check sequence: \(step.rawValue) checksRun=\(checksRun) last=\(lastOutcome?.rawValue ?? "none")")
+            switch step {
+            case .findTheRoom, .offerTryAgain, .done:
+                return
+            case .settle:
+                settleGaveUp = !(await sessionManager.waitForSettledPose())
+            case .check:
+                settleGaveUp = false
+                guard let outcome = await gate.verifyFrame(projectID: projectID, roomID: roomID) else { return }
+                lastOutcome = outcome
+                if outcome.countsAsAttempt {
+                    checksRun += 1
+                }
+            }
+        }
     }
 }

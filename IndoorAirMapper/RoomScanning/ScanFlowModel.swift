@@ -615,7 +615,11 @@ final class ScanFlowModel {
     func closeAfterCompletion() {
         guard case .complete = phase else { return }
         cancelPositionCheck()
-        roomSession.handle(.scanCompletionClosed, roomID: roomID)
+        // Task 80: the map is taken once more while the camera still runs, then the session ends.
+        let roomSession = roomSession
+        let projectID = projectID
+        let roomID = roomID
+        Task { await roomSession.closeCameraScreen(.scanCompletionClosed, projectID: projectID, roomID: roomID) }
     }
 
     /// "Check Position" on the completion screen. The check belongs to this screen: it is
@@ -748,13 +752,10 @@ final class ScanFlowModel {
 
     /// Task 53: saves ARKit's map of the room next to the scan. A scan without a map is a scan
     /// as before: "Annotate in AR" is then available only until the session of the room ends.
+    /// Task 80: the controller saves it, and saves it again when the map gets better.
     private func saveWorldMap() async {
-        guard savesWorldMap, let taken = await sessionManager.takeWorldMap(for: roomID) else { return }
-        do {
-            try await WorldMapFiles.save(mapData: taken.data, record: taken.record, store: store, projectID: projectID)
-        } catch {
-            AppLog.record("scan", "the world map could not be saved: \(String(describing: error).prefix(200))")
-        }
+        guard savesWorldMap else { return }
+        await roomSession.saveWorldMap(at: .endOfScan, projectID: projectID, roomID: roomID)
     }
 
     // MARK: - Is it the same room

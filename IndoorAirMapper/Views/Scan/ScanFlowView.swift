@@ -107,7 +107,7 @@ struct ScanFlowView: View {
                 choiceError: completion.choiceError,
                 frameIsLost: completion.frameIsLost,
                 offersTryAgain: completion.offersTryAgain,
-                isCheckingPosition: environment.arSessionManager.isVerifyingFrame,
+                isCheckingPosition: environment.arSessionManager.isConfirmingPosition,
                 otherRoomQuestion: completion.otherRoomQuestion,
                 renameError: completion.renameError,
                 onSameRoom: { model.answerSameRoom() },

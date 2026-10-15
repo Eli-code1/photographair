@@ -266,6 +266,13 @@ struct AnnotateARView: UIViewRepresentable {
         }
 
         func syncMarkers() {
+            // Task 80: the true floor. When a position check found the floor higher or lower
+            // than at the scan, everything drawn is shifted by that for the visit
+            // (`TrueFloorShift`). The stored positions stay in the frame of the scan.
+            let shift = Float(model.sessionManager.trueFloorShiftMeters)
+            if markerAnchor.position.y != shift {
+                markerAnchor.position = SIMD3<Float>(0, shift, 0)
+            }
             if renderedRevision != model.markerRevision {
                 renderedRevision = model.markerRevision
                 rebuildMarkers()

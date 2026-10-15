@@ -37,6 +37,21 @@ final class ARSessionManager {
     private(set) var hasGivenUpOnFrame = false
     /// True while an attempt to confirm the position runs (`ScanAlignmentGate.verifyFrame`).
     private(set) var isVerifyingFrame = false
+    /// Task 80: true while `RoomSessionController.prepareForPlacing` runs its sequence of
+    /// checks (`PositionCheckSequence`): the settle waits, the checks, and the quiet retries.
+    /// The screen shows one line of status meanwhile and offers no Try again.
+    private(set) var positionCheckSequenceRuns = false
+    /// Task 80: whether the pose has been steady long enough for a check (`PoseSettling`).
+    @ObservationIgnored private var settling = PoseSettling()
+    /// Task 80: the vertical shift of what the camera view draws, in meters, up when positive
+    /// (`TrueFloorShift`). Zero until a position check finds the floor off since the scan.
+    private(set) var trueFloorShiftMeters: Double = 0
+    /// Task 80: the record of the world map kept on disk for the room the session holds, nil
+    /// when none was saved on this visit and none came with the come back.
+    @ObservationIgnored private(set) var keptWorldMap: WorldMapRecord?
+    /// Task 80: saves the map again while a camera screen shows and the status improves
+    /// (`RoomSessionController.watchWorldMapImprovement`).
+    @ObservationIgnored private var worldMapWatch: Task<Void, Never>?
     /// What the last attempt to confirm the position found, for diagnostics.
     @ObservationIgnored private(set) var lastFrameVerification: ScanAlignmentResult?
     @ObservationIgnored private(set) var lastFrameVerificationOutcome: FrameVerificationOutcome?
@@ -233,17 +248,30 @@ final class ARSessionManager {
     }
 
     /// What to tell the user about the coordinate frame, nil when there is nothing to tell.
+    /// Task 80: on a come back it is the one line of status, one at a time: finding the room,
+    /// checking the walls (settling, checking, checking again quietly), look around slowly or
+    /// point at the floor when the check asks for it, nothing once placing is allowed.
     var frameMessage: String? {
-        guard activeRoomID != nil else { return nil }
-        if isVerifyingFrame {
-            return WorldFrameTexts.verifyingMessage(asking: verificationRequest)
+        guard let activeRoomID else { return nil }
+        if isFindingRoom(activeRoomID) {
+            return RoomFindingTexts.lookAround
+        }
+        if isConfirmingPosition {
+            return WorldFrameTexts.verifyingMessage(asking: isVerifyingFrame ? verificationRequest : nil)
         }
         return WorldFrameTexts.message(for: worldFrameState, hasGivenUp: hasGivenUpOnFrame)
     }
 
-    /// Whether "Try Again" (`RoomSessionController.prepareForPlacing`) can help.
+    /// Task 80: true while the position is being confirmed, from the first settle wait to the
+    /// end of the quiet retries (`positionCheckSequenceRuns`), and during any single check.
+    var isConfirmingPosition: Bool {
+        isVerifyingFrame || positionCheckSequenceRuns
+    }
+
+    /// Whether "Try Again" (`RoomSessionController.prepareForPlacing`) can help. Not while the
+    /// checks run on their own.
     var offersTryAgainForFrame: Bool {
-        guard activeRoomID != nil, !isVerifyingFrame else { return false }
+        guard activeRoomID != nil, !isConfirmingPosition else { return false }
         return WorldFrameTexts.offersTryAgain(for: worldFrameState, hasGivenUp: hasGivenUpOnFrame)
     }
 
@@ -266,6 +294,49 @@ final class ARSessionManager {
         verificationRequest = nil
         isVerifyingFrame = true
         AppLog.record("ar", "position check began \(sessionDescription)")
+    }
+
+    // MARK: - Task 80: settle, check, check again quietly
+
+    /// Only `RoomSessionController.prepareForPlacing` calls these two, around its sequence.
+    func positionCheckSequenceBegan() {
+        guard !positionCheckSequenceRuns else { return }
+        positionCheckSequenceRuns = true
+        AppLog.record("ar", "position check sequence began \(sessionDescription)")
+    }
+
+    func positionCheckSequenceEnded() {
+        guard positionCheckSequenceRuns else { return }
+        positionCheckSequenceRuns = false
+        AppLog.record("ar", "position check sequence ended \(sessionDescription)")
+    }
+
+    /// True when tracking has been normal and no correction of the origin above the quiet
+    /// limits has landed for `PoseSettling.settleSeconds` (`PoseSettling`).
+    var isPoseSettled: Bool {
+        settling.isSettled(at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// Suspends until the pose is settled. Returns false when it did not settle within
+    /// `PoseSettling.longestWaitSeconds`, or when the session moved on meanwhile (another room,
+    /// a new scan, the frame no longer unverified, the camera off).
+    func waitForSettledPose() async -> Bool {
+        let room = activeRoomID
+        let generation = scanGeneration
+        let started = ProcessInfo.processInfo.systemUptime
+        while !Task.isCancelled, activeRoomID == room, scanGeneration == generation, worldFrameState == .unverified, isRunning {
+            let now = ProcessInfo.processInfo.systemUptime
+            if settling.isSettled(at: now) {
+                AppLog.record("ar", "pose settled: steady for \(String(format: "%.1f", settling.steadySeconds(at: now) ?? 0)) s, waited \(String(format: "%.1f", now - started)) s")
+                return true
+            }
+            if now - started >= PoseSettling.longestWaitSeconds {
+                AppLog.record("ar", "pose did not settle within \(Int(PoseSettling.longestWaitSeconds)) s, the check begins anyway \(sessionDescription)")
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return false
     }
 
     /// The scan of the room was called aligned by a rule that is no longer trusted
@@ -399,6 +470,14 @@ final class ARSessionManager {
         }
         if outcome == .passed, worldFrameState == .held {
             hasPassedPositionCheck = true
+            if let result {
+                let shift = TrueFloorShift.shift(after: result, inForce: trueFloorShiftMeters)
+                if shift != trueFloorShiftMeters {
+                    trueFloorShiftMeters = shift
+                }
+                AppLog.record("ar", "true floor: drawn things shifted by \(String(format: "%.3f", shift)) m "
+                    + "(floor since the scan \(result.floorChangeSinceScanMeters.map { String(format: "%.3f", $0) } ?? "not compared"))")
+            }
         }
     }
 
@@ -488,6 +567,7 @@ final class ARSessionManager {
         hasPassedPositionCheck = false
         markerIsDueSince = nil
         isVerifyingFrame = false
+        beginVisit(keptWorldMap: nil)
         // RoomPlan starts the session itself, right after this call.
         isRunning = true
         isCapturing = true
@@ -508,7 +588,7 @@ final class ARSessionManager {
     /// `notEstablished` until ARKit reports normal tracking and the marker of the map is back
     /// (`watchComeBack`). Then the origin is put onto the marker, and the position check
     /// decides, as after an interruption. Nothing can be placed before.
-    func beginComeBack(_ roomID: UUID, map: ARWorldMap) {
+    func beginComeBack(_ roomID: UUID, map: ARWorldMap, record: WorldMapRecord? = nil) {
         guard ARWorldTrackingConfiguration.isSupported else { return }
         AppLog.record("ar", "come back: start from the saved map room=\(roomID.uuidString) anchors=\(map.anchors.count) "
             + "marker=\(map.anchors.contains { $0.name == Self.markerName }) \(sessionDescription)")
@@ -534,6 +614,7 @@ final class ARSessionManager {
         isVerifyingFrame = false
         isCapturing = false
         endComeBack()
+        beginVisit(keptWorldMap: record)
         comeBackRoomID = roomID
         comeBackStartedAt = ProcessInfo.processInfo.systemUptime
 
@@ -569,6 +650,43 @@ final class ARSessionManager {
         comeBackMarkerSeen = false
         comeBackLastTracking = nil
         comeBackTrackingStates = []
+    }
+
+    /// Task 80: what a visit of a room starts with (a scan, a come back) and ends without.
+    private func beginVisit(keptWorldMap record: WorldMapRecord?) {
+        positionCheckSequenceRuns = false
+        settling = PoseSettling()
+        if trueFloorShiftMeters != 0 { trueFloorShiftMeters = 0 }
+        keptWorldMap = record
+        worldMapWatch?.cancel()
+        worldMapWatch = nil
+    }
+
+    // MARK: - Task 80: a better map
+
+    /// The mapping status of the last readings, judged by the weakest of them.
+    var currentMappingStatus: WorldMappingStatus {
+        WorldMappingStatus.worst(of: recentWorldMapping)
+    }
+
+    /// True when a map taken now at `moment` would be kept (`WorldMapSaveRule`): the session
+    /// holds a room that was found, the camera delivers frames, no capture runs.
+    func worldMapWouldBeKept(at moment: WorldMapSaveMoment) -> Bool {
+        guard let room = activeRoomID, isCameraLive, !isCapturing, !isFindingRoom(room),
+              worldFrameState == .held || worldFrameState == .unverified else { return false }
+        return WorldMapSaveRule.decision(at: moment, kept: keptWorldMap?.mappingStatus, now: currentMappingStatus).saves
+    }
+
+    /// The map of `record` was written to disk.
+    func worldMapWasKept(_ record: WorldMapRecord) {
+        guard activeRoomID == record.roomID else { return }
+        keptWorldMap = record
+    }
+
+    /// Keeps the one task that watches for a better map; the one before is cancelled.
+    func keepWorldMapWatch(_ task: Task<Void, Never>) {
+        worldMapWatch?.cancel()
+        worldMapWatch = task
     }
 
     /// While the session looks for the room: the tracking states on the way, and the moment
@@ -952,6 +1070,7 @@ final class ARSessionManager {
         removeFrameMarker()
         activeRoomID = nil
         endComeBack()
+        beginVisit(keptWorldMap: nil)
         placementBlockMessage = nil
         isCapturing = false
         isVerifyingFrame = false
@@ -1110,6 +1229,7 @@ final class ARSessionManager {
         guard let frame = currentFrameWhileRunning else { return }
         guard let jump = jumpDetector.observe(pose: frame.camera.transform, frameTime: frame.timestamp) else { return }
         cameraJumpedSinceLastReading = true
+        settling.disturbed(at: ProcessInfo.processInfo.systemUptime)
         AppLog.record("ar", "camera jump: moved \(jump.movedMeters) m and turned \(jump.turnedDegrees) degrees "
             + "in \(jump.seconds) s between two frames, limit passed: \(jump.exceeded.rawValue) \(sessionDescription)")
     }
@@ -1118,6 +1238,7 @@ final class ARSessionManager {
     /// vouch for the frame any more, and the frame becomes unverified.
     private func watchTracking(_ reported: TrackingCondition) {
         guard isRunning, activeRoomID != nil else { return }
+        settling.trackingObserved(reported, at: ProcessInfo.processInfo.systemUptime)
         handle(.trackingObserved(reported))
     }
 
@@ -1151,6 +1272,8 @@ final class ARSessionManager {
         if action == .correctOrigin {
             session.setWorldOrigin(relativeTransform: WorldOriginChange.ontoTheMarker(at: marker.transform))
             originChangedAtFrameTime = frame.timestamp
+            // Task 80: a correction above the quiet limits starts the settle wait again.
+            settling.originCorrected(by: deviation, at: ProcessInfo.processInfo.systemUptime)
             // The move of the origin shows as a break in the camera pose. It is no jump.
             jumpDetector.appChangedTheFrame(atFrameTime: frame.timestamp, by: .movingTheOrigin)
             cameraJumpedSinceLastReading = false
@@ -1179,7 +1302,21 @@ final class ARSessionManager {
 
     @discardableResult
     private func handle(_ event: WorldFrameEvent) -> WorldFrameAction {
-        let action = frameMachine.handle(event, at: ProcessInfo.processInfo.systemUptime)
+        let now = ProcessInfo.processInfo.systemUptime
+        let disturbancesBefore = frameMachine.disturbances
+        let action = frameMachine.handle(event, at: now)
+        // Task 80: whatever moved the frame starts the settle wait again. A reading of the
+        // marker is judged by its deviation where the origin is put back (`checkWorldFrame`),
+        // and tracking by its condition (`watchTracking`).
+        switch event {
+        case .markerRead, .trackingObserved:
+            break
+        case .roomBegan, .roomEnded, .configurationChanged, .interrupted, .resumed, .markerMissing, .timePassed,
+             .physicalVerification, .positionCheckRequired, .framePutBack, .cameBackFromTheSavedMap:
+            if frameMachine.disturbances != disturbancesBefore {
+                settling.disturbed(at: now)
+            }
+        }
         if worldFrameState != frameMachine.state {
             AppLog.ar.info("World frame: \(self.worldFrameState.rawValue, privacy: .public) to \(self.frameMachine.state.rawValue, privacy: .public)")
             AppLog.record("ar", "world frame \(worldFrameState.rawValue) to \(frameMachine.state.rawValue) on \(String(describing: event).prefix(260))")

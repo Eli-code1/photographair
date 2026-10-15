@@ -80,8 +80,12 @@ struct ScanAlignmentGate {
 
     /// One attempt to confirm that the coordinate frame of the session is still the frame of
     /// the scan of this room. Takes samples of the walls and the floor for a few seconds, while
-    /// the user looks around, and compares them with the SAVED room model. Returns true when
-    /// the frame is verified afterwards.
+    /// the user looks around, and compares them with the SAVED room model. Returns how the
+    /// attempt ended, nil when it did not run (the frame is not unverified, or a check runs).
+    ///
+    /// Task 80: the samples are taken only while the pose is settled (`PoseSettling`): before
+    /// the first sample, and again after a correction of the origin landed during the attempt
+    /// (the attempt then starts over as before). The wait is not time of the attempt.
     ///
     /// The result that was stored after the scan is never used here, and the result of this
     /// attempt is not stored: it is about the session, not about the scan.
@@ -89,10 +93,10 @@ struct ScanAlignmentGate {
     /// Does nothing when the frame is not `unverified`. Show `sessionManager.frameMessage`
     /// while it runs and after it failed.
     @discardableResult
-    func verifyFrame(projectID: UUID, roomID: UUID) async -> Bool {
+    func verifyFrame(projectID: UUID, roomID: UUID) async -> FrameVerificationOutcome? {
         guard sessionManager.activeRoomID == roomID, sessionManager.worldFrameState == .unverified,
               !sessionManager.isVerifyingFrame else {
-            return sessionManager.isFrameVerified(for: roomID)
+            return nil
         }
         let generation = sessionManager.scanGeneration
         func canGoOn() -> Bool {
@@ -105,7 +109,7 @@ struct ScanAlignmentGate {
             // Not the user's failure, so it does not count as an attempt.
             AppLog.scan.error("The position could not be confirmed: the room model could not be read")
             sessionManager.frameVerificationEnded(outcome: .couldNotRun, result: nil)
-            return false
+            return .couldNotRun
         }
 
         // The question is whether the frame is still the one of the scan, so the check
@@ -115,7 +119,16 @@ struct ScanAlignmentGate {
         AppLog.record("ar", "position check rule: share at least \(String(format: "%.2f", rule.minimumShare)), median at most \(String(format: "%.2f", rule.largestMedianMeters)) m")
         var attempt = FrameVerificationAttempt(at: ProcessInfo.processInfo.systemUptime, stamp: sessionManager.frameStamp)
         var result = ScanAlignmentCheck.evaluate(samples: [], geometry: geometry, rule: rule)
+        // A pose that does not settle in its time is sampled anyway, and not waited for again.
+        var waitsToSettle = true
         while canGoOn() {
+            if waitsToSettle, !sessionManager.isPoseSettled {
+                AppLog.record("ar", "position check waits for the pose to settle \(sessionManager.sessionDescription)")
+                waitsToSettle = await sessionManager.waitForSettledPose()
+                guard canGoOn() else { break }
+                attempt.waitedToSettle(until: ProcessInfo.processInfo.systemUptime)
+                continue
+            }
             let now = ProcessInfo.processInfo.systemUptime
             let restartsBefore = attempt.restarts
             // A change of the frame since the last samples throws them away and starts over.
@@ -148,13 +161,13 @@ struct ScanAlignmentGate {
             sessionManager.frameVerificationEnded(
                 outcome: outcome, result: result, measuredUnder: sessionManager.frameStamp, judgedBy: attempt.rule(basedOn: rule)
             )
-            return sessionManager.isFrameVerified(for: roomID)
+            return outcome
         }
         // The session moved on, the app was interrupted again, or the screen of the check was
         // closed. The attempt does not count. A correction that was not confirmed does not stay.
         takeBackIfNeeded(attempt, endingWith: .brokenOff)
         sessionManager.frameVerificationEnded(outcome: .brokenOff, result: result, judgedBy: attempt.rule(basedOn: rule))
-        return false
+        return .brokenOff
     }
 
     /// Only a check that passed keeps a correction.

@@ -284,10 +284,17 @@ What this means for a screen:
   for a scanned room without the map of its scan (scanned before task 53): "To add or move
   things, use Review in 3D. To place with the camera again, scan the room as a new room."
   `RoomSessionRows` draws it. The `frameMessage` belongs to camera screens only.
-- The world map is saved once, at the end of the scan. Placing afterwards changes nothing in
-  it: positions are stored in the room's files, not as anchors of the session, and the only
-  anchor of the app is the marker on the origin of the scan, which the map carries since the
-  scan. So the map on disk is complete before any camera screen closes, also after placing.
+- The world map is saved at the end of the scan, and since task 80 again whenever ARKit's
+  mapping status improves while a camera screen of the room shows (extending to mapped, one
+  look a second), and once more when the camera screen closes, when the map is as good as the
+  kept one (`WorldMapSaveRule.decision(at:kept:now:)`, `WorldMapSaveMoment`,
+  `RoomSessionController.saveWorldMap`, `watchWorldMapImprovement`, `closeCameraScreen`).
+  `world-map.json` says the status, the time, and the moment of the kept map (`savedOn`). A
+  camera screen that closes calls `RoomSessionController.closeCameraScreen(_:projectID:roomID:)`,
+  which takes the map while the camera still runs and then ends the session as `handle` does.
+  Placing changes nothing in the map: positions are stored in the room's files, not as anchors
+  of the session, and the only anchor of the app is the marker on the origin of the scan, which
+  the map carries since the scan.
 
 ## Coming back to a room (task 53)
 
@@ -316,9 +323,9 @@ What happens then, in this order:
    `.removeExistingAnchors` (`ARSessionManager.beginComeBack`). This is the one other place,
    besides the start of a scan, where the session is reset on purpose. The session holds the
    room, and the state of the frame is `notEstablished`: nothing can be placed.
-2. The screen shows the camera and one calm line, "Look around the room slowly, the way you did
-   when you scanned it." (`RoomFinding`). ARKit reports "relocalizing" until it has matched the
-   map.
+2. The screen shows the camera and one calm line, "Finding the room. Look around slowly, the
+   way you did when you scanned it." (`RoomFinding`, the status first since task 80). ARKit
+   reports "relocalizing" until it has matched the map.
 3. The room is found when tracking is normal AND the marker of the map is in the frame
    (`RoomFinding.isMatched`). The marker of the map becomes the marker of the session, and the
    state machine gets `.cameBackFromTheSavedMap`: the origin is put onto the marker as after a
@@ -327,6 +334,18 @@ What happens then, in this order:
    saved room model, as after an interruption, and the alignment gate decides. When it passes,
    the screen is the same as after a scan. Three rejected checks close placing for this visit
    with the existing line and "Open 3D Review".
+   Task 80 (field finding 26: the check began 0.3 s after the room was found and failed, ARKit
+   put the origin back by 3 cm two seconds later, the check started over and passed 12 s after
+   that): the check waits until the pose has been steady for 2 s (`PoseSettling.settleSeconds`:
+   tracking normal, no correction of the origin above 1 cm or 0.1 degrees), and waits again
+   when a correction lands during the check. A failed check is run again quietly after another
+   settle, two checks in all (`PositionCheckSequence.quietChecks`, never all three attempts);
+   only then does the screen offer Try again. The line over the camera says where it is, one
+   line at a time from `frameMessage`: "Finding the room", "Checking the walls" (settling,
+   checking, checking again), "Look around slowly" or "Point the iPad at the floor" only when
+   the check asks for it, nothing once placing is allowed (`WorldFrameTexts`,
+   `ARSessionManager.isConfirmingPosition`). The recorder has "position check sequence" and
+   "pose settled" lines.
 4. After 60 s without a match the line becomes "The app could not find this room yet. Keep
    looking around, or place in the 3D review instead." with "Keep Looking" and "Open 3D Review".
    After 180 s in all only "Open 3D Review" and "Scan Again" are offered.
@@ -669,7 +688,7 @@ finding of the scan check.
 |---|---|---|
 | `worldFrameState == .held` and `isPlacementAllowed` | Positions are in the frame of the scan | Allow placing |
 | `worldFrameState == .restoring` | The frame is being verified (after a configuration change or after the app came back to the foreground). Usually under one second | Disable placing, no message needed |
-| `isVerifyingFrame` | The app confirms the position, and puts the frame back when it can | Show `frameMessage` ("Finding the iPad's place in the room. Look around slowly at the walls and the floor."), hide markers, disable placing. When it ends well, `isFrameVerified` becomes true and the markers return by themselves |
+| `isConfirmingPosition` (`isVerifyingFrame`, or the sequence of checks runs) | The app confirms the position: the pose settles, the check runs, a failed check runs again quietly | Show `frameMessage` ("Checking the walls", or "Look around slowly" or "Point the iPad at the floor" when the check asks for it), hide markers, disable placing, no "Try Again". When it ends well, `isFrameVerified` becomes true and the markers return by themselves. Task 80: a check that passed with the floor 1 to 10 cm higher or lower than the check of the scan found it shifts the drawn markers by that much for the visit (`TrueFloorShift`, `ARSessionManager.trueFloorShiftMeters`); the stored positions do not change |
 | `worldFrameState == .unverified` | The map of ARKit may have moved against the room | Hide markers, store no camera pose, disable placing. Show `frameMessage` ("The iPad's position in the room could not be confirmed. Look around slowly at the walls and the floor.") with a "Try Again" button that calls `RoomSessionController.prepareForPlacing` |
 | `worldFrameState == .lost` and `hasGivenUpOnFrame` | The position could not be confirmed in 3 attempts | Show `frameMessage` ("Placing in AR is not available for this room anymore. You can still edit annotations and type positions in Review in 3D."). No "Try Again" |
 | `worldFrameState == .lost` otherwise | The marker could not be read or kept jumping | Show `frameMessage` ("The iPad lost its position in the room. Your room scan and everything you placed are saved. Tap Try Again, then look around slowly at the walls and the floor.") with the one button "Try Again", which calls `RoomSessionController.prepareForPlacing` |
@@ -711,6 +730,11 @@ and the diagnostics screen are not affected.
   file that records what the session did. Every change of state writes a line (`AppLog.record`).
 - `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/FrameVerificationRules.swift`:
   how an attempt to confirm the position is run.
+- `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Presentation/ComeBackSettling.swift`:
+  when the pose is steady enough for a check (`PoseSettling`), and how the checks follow one
+  another before Try again is offered (`PositionCheckSequence`). Task 80.
+- `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Geometry/TrueFloorShift.swift`: by
+  how much the camera view draws the markers higher or lower after a position check. Task 80.
 - `IndoorAirMapper/App/DeviceSelfTest.swift`: how to run the checks on a real iPad from the Mac
   (debug builds; the top of the file lists every mode, `-deviceSelfTest <mode>`, with its optional arguments).
   `IndoorAirMapper/App/DeviceSelfTestWalk.swift`: the walk test, which needs a person.

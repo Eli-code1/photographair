@@ -99,7 +99,12 @@ struct AnnotateView: View {
     /// opening comes back with the map saved with the scan.
     private func close() {
         model?.close()
-        RoomSessionController(environment: environment).handle(.annotationClosed, roomID: roomID)
+        // Task 80: the map of the room is taken once more while the camera still runs, then the
+        // session ends. The screen does not wait for it.
+        let controller = RoomSessionController(environment: environment)
+        let projectID = projectID
+        let roomID = roomID
+        Task { await controller.closeCameraScreen(.annotationClosed, projectID: projectID, roomID: roomID) }
         dismiss()
     }
 

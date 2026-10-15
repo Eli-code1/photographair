@@ -17,6 +17,9 @@ protocol AnnotateFrameSource: AnyObject {
     func verifiedCameraTransform(for roomID: UUID) -> simd_float4x4?
     var frameMessage: String? { get }
     var offersTryAgainForFrame: Bool { get }
+    /// True while the position is being confirmed. Task 80: also between the checks of the
+    /// sequence (`ARSessionManager.isConfirmingPosition`), so the screen shows the one line of
+    /// status and no Try again meanwhile.
     var isVerifyingFrame: Bool { get }
     var hasGivenUpOnFrame: Bool { get }
     /// Opening the screen and "Try Again". Returns the text to show, nil when placing is possible.
@@ -124,7 +127,7 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     var frameMessage: String? { sessionManager.frameMessage }
     var offersTryAgainForFrame: Bool { sessionManager.offersTryAgainForFrame }
-    var isVerifyingFrame: Bool { sessionManager.isVerifyingFrame }
+    var isVerifyingFrame: Bool { sessionManager.isConfirmingPosition }
     var hasGivenUpOnFrame: Bool { sessionManager.hasGivenUpOnFrame }
 
     func prepareForPlacing(projectID: UUID, roomID: UUID) async -> String? {
