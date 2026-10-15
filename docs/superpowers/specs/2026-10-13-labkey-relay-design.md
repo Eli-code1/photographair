@@ -225,3 +225,25 @@ Steps 1 and 2 can run while the app work waits; steps 2 and 3 can run side by si
 - No change to how the scan works or what it saves.
 - No deletion on the iPad without the person asking.
 - The research share zip stays for testers without a relay.
+
+## The direct path (owner, 2026-10-15: "avoid authed backend services whenever possible, and I don't want auth")
+
+The relay goes away. The app writes straight into the LabKey folder with one service account that can only insert
+(the Submitter role: write, never read, never change). Everything the app does is an append, and LabKey queries show
+the current state.
+
+| Piece | Direct path |
+|---|---|
+| The key | the service account's API key, put into the build at build time from the Mac's Keychain (a build setting, never a file in the repository). Anyone with the build can read it out, and all it can do is add |
+| Files | WebDAV PUT to `@files/devices/<device>/projects/<project>/rooms/<room>/<kind>/<sha256>.<ext>`. Names are the file's hash, so a second send of the same bytes lands on the same name and a refusal there means "already there". Nothing is ever read back; the app trusts the 201 |
+| Pictures | `insertRows` into Pictures, keyed by sha256; a refusal for a duplicate key means done |
+| Rooms, Vents, Samplers, Projects | append-only lists `RoomVersions`, `VentVersions`, `SamplerVersions`, `ProjectVersions` (auto key, the ids, `sentAt`); saved queries `Rooms`, `Vents`, `Samplers`, `Projects` show the newest version of each |
+| Uploads | the app appends one row per batch it sent |
+| Devices | the app appends a row on first launch (device id, name, model, build); there is no gate: an iPad cannot be paused from the server, only by its own Settings switch |
+| Dedupe and resume | the app keeps its own record of what it sent (hash, where, when). Big files go whole; a failed send is sent again whole. No parts, since the server cannot be asked what it holds |
+| Verification | none from the server; the app logs each answer and Settings shows "N files waiting" from its own record |
+| Hosting | nothing to run anywhere |
+
+What it costs against the relay: no server-side check that a file arrived whole, no pause per iPad, no resume of a half-sent world map, and a key in every tester's pocket that can add rows to the lab's lists. What it saves: a service, a host, and every token.
+
+The LabKey side for this path: the four append-only lists and their four queries, made with the owner's folder admin key; the Submitter role on the service account, set by the admin; the Pictures list keyed by sha256 (made new, since the existing list has an auto key). The relay's lists and files stay as they are; the queries read both.
