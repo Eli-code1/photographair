@@ -153,6 +153,10 @@ struct ReviewAirflowPanel: View {
                 .disabled(!model.isAirflowEnabled)
                 .accessibilityIdentifier("review.airflowDetail")
                 // MARK: End of task 27 detail control
+            } footer: {
+                // The owner's note (2026-10-15): what the picture is and is not.
+                Text(ReviewAirflowText.estimateNotice)
+                    .accessibilityIdentifier("review.airflowEstimateNotice")
             }
             // MARK: Task 27 vent notes
             // A vent the picture treats specially always says why, under the vent's name.

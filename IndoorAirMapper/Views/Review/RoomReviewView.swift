@@ -289,6 +289,10 @@ struct ReviewAirflowLegend: View {
                 Text(ReviewAirflowText.noLineLegend)
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                Text(ReviewAirflowText.estimateNotice)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("review.airflowEstimateNoticeLegend")
                 if showsTemperatureLine {
                     Text(ReviewAirflowText.temperatureLegend)
                         .font(.callout)
