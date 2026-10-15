@@ -5,9 +5,10 @@
 //   2. Replace DEVELOPMENT_TEAM below with that team's 10 character ID.
 //   3. Change APP_BUNDLE_IDENTIFIER to the ID you want to ship under.
 //
-// The default is the a free personal team with a ".dev" bundle ID, so the
-// production bundle ID is never claimed by a personal team by accident.
-DEVELOPMENT_TEAM = 
+// Since 2026-10-15 the development build is signed by a second developer team too (the owner's word: "use
+// a second developer team to develop the thing instead of my personal license"), still under the ".dev" bundle ID
+// so it sits next to PhotographAir on the same iPad. The personal team was .
+DEVELOPMENT_TEAM = YOURTEAMID
 APP_BUNDLE_IDENTIFIER = edu.wisc.pathology.IndoorAirMapper.dev
 CODE_SIGN_STYLE = Automatic
 
