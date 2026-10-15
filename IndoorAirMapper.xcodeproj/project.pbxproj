@@ -234,7 +234,7 @@
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Indoor Air Mapper uses the camera and LiDAR scanner to capture room geometry, place samplers and vents, and take reference photos. Scans stay on this iPad unless you export them.";
 				INFOPLIST_KEY_UIFileSharingEnabled = NO;
-				INFOPLIST_KEY_LabKeyAPIKey = "$(LABKEY_API_KEY)";
+				INFOPLIST_FILE = Config/Info.plist;
 				LABKEY_API_KEY = "";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
@@ -263,7 +263,7 @@
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Indoor Air Mapper uses the camera and LiDAR scanner to capture room geometry, place samplers and vents, and take reference photos. Scans stay on this iPad unless you export them.";
 				INFOPLIST_KEY_UIFileSharingEnabled = NO;
-				INFOPLIST_KEY_LabKeyAPIKey = "$(LABKEY_API_KEY)";
+				INFOPLIST_FILE = Config/Info.plist;
 				LABKEY_API_KEY = "";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;

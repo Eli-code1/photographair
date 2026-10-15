@@ -50,7 +50,8 @@ targets:
         # Task 81: the key the app sends to the lab with. Empty in an ordinary build (sync is off and Settings
         # says so). Scripts/build-photographair.sh fills LABKEY_API_KEY from the Mac's Keychain; it is never in a file.
         LABKEY_API_KEY: ""
-        INFOPLIST_KEY_LabKeyAPIKey: $(LABKEY_API_KEY)
+        # Xcode merges this file (the one custom key) with the generated entries above.
+        INFOPLIST_FILE: Config/Info.plist
         ENABLE_PREVIEWS: YES
   IndoorAirMapperUITests:
     type: bundle.ui-testing

@@ -1,0 +1,147 @@
+# Sync: the app sends everything straight into the lab's LabKey folder
+
+Task 81, 2026-10-15. The owner: "prepare the direct path if we can do it entirely by writing. Basically I wanna avoid
+authed backend services whenever possible, and I don't want auth." So there is no relay and nothing to run anywhere:
+the iPad writes into the folder `dho/projects/evirus/photographair` on `dholk.primate.wisc.edu` with one service
+account that can only add. Everything the app does is an append; the lab's saved queries show the current state.
+The design is in `docs/superpowers/specs/2026-10-13-labkey-relay-design.md`, section "The direct path". Where this
+document and the code disagree, the code is right and this document has to be corrected.
+
+The rules live in the package, `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Sync/`; the engine that runs
+them on the iPad is `IndoorAirMapper/Sync/`.
+
+## What the person sees
+
+Settings has a section "Sync", under About.
+
+| Row | What it does |
+|---|---|
+| The status line | "Everything sent", "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
+| Sync now | sends at once, also on cellular and on a low battery. Not while paused. |
+| Use cellular | off. On, the iPad sends over cellular too. |
+| Pause sync | off. On, nothing leaves the iPad until it is off again. |
+| Last sent | the date and time of the last file sent, "Nothing yet" before the first. |
+
+Nothing nags. The person taps nothing special: the iPad sends on its own when it can.
+
+## When the iPad sends (`SyncPolicy`)
+
+| Rule | What it means |
+|---|---|
+| A key in the build | without one the engine does nothing |
+| Not paused | the Settings switch |
+| Wi-Fi, or cellular with the switch on | a 0.6 GB room over a hotspot is a surprise bill |
+| Not in Low Data Mode | the system's own sign that the link is poor |
+| Battery at 20 percent or more, or on power | a scan day is not cut short by sending |
+| No camera screen showing | the scan and placing have the iPad to themselves; it looks again every 30 seconds |
+
+It runs at launch, when a room changed (5 seconds after the last save), when the app comes to the front, when the
+connection changes, when the system wakes the app because the background session finished, and at once from
+"Sync now". After a failure it tries again after 1 minute, then 5, 15, and every hour, with no limit.
+
+## What is sent, in what order (`SyncManifest`)
+
+Per room, in this order, so the facts of a room reach the lab in a minute on any link and the bulk follows:
+
+| Order | What | Kind folder on the server |
+|---|---|---|
+| 1 | the room's JSON files: room.json, annotations.json, airflow.json, room-geometry.json, hvac-candidates.json, hvac-scan-marks.json, scan-alignment.json, world-map.json, captured-room.json and the rest, by name | `room` |
+| 2 | the answered vent pictures with their sidecars (task 62) | `answered-pictures` |
+| 3 | the person's photos of the room | `photos` |
+| 4 | the scan pictures with their sidecars (task 59) | `dataset-frames` |
+| 5 | the world map | `worldmap` |
+| 6 | the room model, room.usdz | `model` |
+
+And per project, project.json under the project's folder (`project`), sent before its rooms.
+
+Files go to `devices/<deviceID>/projects/<projectID>/rooms/<roomID>/<kind folder>/<sha256>.<ext>`. The name is the
+SHA-256 of the bytes, so a second send of the same bytes lands on the same name and a refusal there means "already
+there". A sidecar is named after its picture (`<picture sha256>.json`), so the two sit together. A picture counts only
+with its sidecar. Out: `sync-record.json`, half written files, hidden files, the candidate thumbnails and the training
+folder (the research export carries those). A file that cannot be read is tried again next run.
+
+Batches: at most 200 files or 500 MB (`SyncPolicy.batches`). A file bigger than that goes alone, whole; there are no
+parts, since the server cannot be asked what it holds. The engine PUTs the files of a batch one by one, appends the rows
+after the files, and appends one Uploads row per batch.
+
+## The record (`SendRecord`)
+
+Each room folder (and each project folder) keeps `sync-record.json`: every file the lab holds (its hash, its name on
+the server, when, the server's answer), whether its Pictures row is in, and per list the hash of the source file whose
+version rows were last appended. A file in the record is never sent again. The record is written after every answer, so
+a closed app or a dropped link costs at most the file in flight, which is sent again whole and answered "already there".
+A deleted or unreadable record only means files are sent again.
+
+## The lists and their rows (`SyncRows`)
+
+Rows are appended with `POST /query/dho/projects/evirus/photographair/insertRows.api` and the body
+`{"schemaName":"lists","queryName":"<list>","rows":[...]}`. Dates are ISO 8601 text in UTC; positions are meters in the
+frame of the scan.
+
+| List | When a row is appended | Columns |
+|---|---|---|
+| Pictures (key sha256) | one per picture, after its file | sha256, roomID, projectID, deviceID, batchID, kind (scan, answered, photo), filePath, bytes, pose (16 numbers as text, from the sidecar), takenAt, answer ("confirmed supply", "rejected", "addedByHand returnAir") |
+| RoomVersions | when room.json changed since the last row | roomID, projectID, name, scanStatus, scannedAt, samplerCount, ventCount, folder, sentAt |
+| VentVersions | when annotations.json changed, one per vent | ventID, roomID, type, x, y, z, widthMeters, heightMeters, source (visionAutomatic or manual), markedDuringScan, sentAt |
+| SamplerVersions | when annotations.json changed, one per sampler | samplerID, roomID, label, type, x, y, z, sentAt |
+| ProjectVersions | when project.json changed | projectID, name, site, investigator, date, notes, sentAt |
+| Uploads (key batchID) | one per batch | batchID, deviceID, startedAt, finishedAt, files, bytes, outcome (sent, stopped, rows not appended) |
+| Devices (key deviceID) | once, on the first run with a key | deviceID (`identifierForVendor`), name, model, appBuild, enrolledOn |
+
+A refusal of an insert for a duplicate key (Pictures, Uploads, Devices) means done.
+
+## The key, at build time
+
+The app reads the key from `Bundle.main`, Info.plist entry `LabKeyAPIKey`, which `Config/Info.plist` fills from the
+build setting `LABKEY_API_KEY` (Xcode merges that one file with the generated Info.plist). An ordinary build leaves the
+setting empty: sync is off and Settings says "Sync is not set up in this build".
+
+`Scripts/build-photographair.sh` reads the key from the Mac's Keychain, account `app`, service
+`photographair-app-api-key`, and hands it to xcodebuild through a temporary xcconfig that is removed when the script
+ends (xcodebuild echoes settings given on its command line, so the key never goes there). Without the Keychain item the
+script prints one line, "No key in the Keychain (photographair-app-api-key): building with sync off.", and builds all the
+same. The owner adds the item once the lab has the account:
+
+```bash
+security add-generic-password -a app -s photographair-app-api-key -w
+```
+
+A device build by hand takes the same road:
+
+```bash
+xcodebuild -project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -destination 'generic/platform=iOS' \
+  -xcconfig <a temporary xcconfig with: LABKEY_API_KEY = $(security find-generic-password -a app -s photographair-app-api-key -w)> build
+```
+
+The key is never in a file of the repository, never printed, never logged, never part of an error. Anyone with the
+build can read it out of the app, and all it can do is add.
+
+## What the account can do
+
+Insert only (the Submitter role): write, never read, never change, never delete. The app never reads back (it trusts the
+201), never updates, never deletes. The WebDAV PUT carries `If-None-Match: *`, so an existing name is refused, never
+replaced; 201, 200 and 204 are "created", 412, 409 and 405 are "already there", 401 and 403 are "the key was not
+accepted" (the run stops and tries again later), anything else is a refusal with the start of what the server said.
+
+## Where it is written down
+
+The flight recorder (Settings, Diagnostics) gets one line per run, per batch (`batch <id> files=12 bytes=34000000
+outcome=sent`), per refusal (status and the server's words, never the key), and one when the Devices row went in.
+
+## What the controller does on the server before the first real send
+
+1. The LabKey admin makes the service account and gives it the Submitter role on the folder.
+2. With the owner's folder admin key, make the lists with the columns above: Pictures keyed by sha256 (new, the
+   existing list has an auto key), RoomVersions, VentVersions, SamplerVersions, ProjectVersions (auto key),
+   Uploads keyed by batchID, Devices keyed by deviceID. Column types: text for ids, names, pose, kind, filePath,
+   answer, outcome, source; integer for bytes, files, samplerCount, ventCount; double for x, y, z, widthMeters,
+   heightMeters; dateTime for takenAt, scannedAt, sentAt, startedAt, finishedAt, date, enrolledOn; boolean for
+   markedDuringScan. Every column but the keys and `sentAt` should allow blanks.
+3. The saved queries Rooms, Vents, Samplers, Projects that show the newest version of each thing.
+4. Make sure the account's key can PUT under `/_webdav/dho/projects/evirus/photographair/@files/devices/`.
+5. Put the key in the Keychain item above and make a build with `Scripts/build-photographair.sh`.
+
+## What stays as it is
+
+Scanning, detection, the room screens and the export change nothing. The research share zip of Settings stays, for a
+tester with a build without a key. Pictures are never deleted from the iPad by the sync.
