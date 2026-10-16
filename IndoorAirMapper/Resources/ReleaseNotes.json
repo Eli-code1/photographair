@@ -1,5 +1,20 @@
 [
   {
+    "build": 69,
+    "date": "2026-10-15",
+    "title": "A fix for the Changes page",
+    "lines": [
+      "Build 68 had a slip: with the new Sync section in place, the Changes page lost its Add button and vent answers were not written down. Both work again. Build 68 was never installed or sent to testers."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-sync",
+        "title": "Sync, in Settings",
+        "text": "Rooms and pictures go to the lab on their own once the lab's key is in the build. Until then the section just says so."
+      }
+    ]
+  },
+  {
     "build": 68,
     "date": "2026-10-15",
     "title": "Sync to the lab, and a note on airflow",
