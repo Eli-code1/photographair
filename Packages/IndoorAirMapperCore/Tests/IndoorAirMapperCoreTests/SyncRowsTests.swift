@@ -1,0 +1,146 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// Task 81: the rows for each LabKey list, with the server's exact column names.
+final class SyncRowsTests: XCTestCase {
+    private func json(_ data: Data) throws -> [String: Any] {
+        try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    private func value(_ row: SyncRow, _ key: String) -> Any? {
+        switch row[key] {
+        case .text(let text): return text
+        case .number(let number): return number
+        case .integer(let integer): return integer
+        case .bool(let bool): return bool
+        case nil: return nil
+        }
+    }
+
+    func testThePictureRowOfAScanPicture() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("picture-row"))
+        let picture = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .scanPicture })
+        let batch = UUID()
+        let row = try XCTUnwrap(SyncRows.pictureRow(picture, deviceID: "DEVICE-1", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: batch))
+        XCTAssertEqual(value(row, "sha256") as? String, picture.sha256)
+        XCTAssertEqual(value(row, "roomID") as? String, SyncTestFixtures.roomID.uuidString)
+        XCTAssertEqual(value(row, "projectID") as? String, SyncTestFixtures.projectID.uuidString)
+        XCTAssertEqual(value(row, "deviceID") as? String, "DEVICE-1")
+        XCTAssertEqual(value(row, "batchID") as? String, batch.uuidString)
+        XCTAssertEqual(value(row, "kind") as? String, "scan")
+        XCTAssertEqual(value(row, "filePath") as? String, picture.labKeyPath)
+        XCTAssertEqual(value(row, "bytes") as? Int, 5)
+        XCTAssertEqual(value(row, "takenAt") as? String, "2026-10-14T01:00:00Z")
+        let pose = try XCTUnwrap(value(row, "pose") as? String)
+        XCTAssertEqual(pose.split(separator: ",").count, 16, "16 numbers as text")
+        XCTAssertTrue(pose.hasPrefix("1,0,0,0,"))
+        XCTAssertNil(row["answer"])
+        XCTAssertEqual(Set(row.keys), ["sha256", "roomID", "projectID", "deviceID", "batchID", "kind", "filePath", "bytes", "pose", "takenAt"])
+    }
+
+    func testTheAnsweredPictureRowCarriesTheAnswerAndNoRowForASidecarOrTheMap() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("answer-row"))
+        let files = SyncTestFixtures.roomFiles(in: room)
+        let answered = try XCTUnwrap(files.first { $0.kind == .answeredPicture })
+        let row = try XCTUnwrap(SyncRows.pictureRow(answered, deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: UUID()))
+        XCTAssertEqual(value(row, "kind") as? String, "answered")
+        XCTAssertEqual(value(row, "answer") as? String, "confirmed supply")
+        XCTAssertNil(row["pose"])
+        for kind in [SyncFileKind.scanPictureSidecar, .answeredPictureSidecar, .roomFile, .worldMap, .model] {
+            let file = try XCTUnwrap(files.first { $0.kind == kind })
+            XCTAssertNil(SyncRows.pictureRow(file, deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: UUID()), kind.rawValue)
+        }
+        let photo = try XCTUnwrap(files.first { $0.kind == .photo })
+        XCTAssertEqual(value(try XCTUnwrap(SyncRows.pictureRow(photo, deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: UUID())), "kind") as? String, "photo")
+    }
+
+    func testTheRowOfAPictureWaitingInTheRecordIsTheSameRow() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("entry-row"))
+        let picture = try XCTUnwrap(SyncTestFixtures.roomFiles(in: room).first { $0.kind == .answeredPicture })
+        var record = SendRecord()
+        record.record(picture, answer: .created, at: SyncTestFixtures.day)
+        let batch = UUID()
+        let fromEntry = SyncRows.pictureRow(try XCTUnwrap(record.picturesWithoutRows.first), deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: batch)
+        let fromFile = SyncRows.pictureRow(picture, deviceID: "D", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID, batchID: batch)
+        XCTAssertEqual(fromEntry, fromFile)
+    }
+
+    func testTheRoomVersionRow() {
+        let row = SyncRows.roomVersionRow(room: SyncTestFixtures.room(), samplerCount: 1, ventCount: 2, folder: "devices/D/projects/P/rooms/R", sentAt: SyncTestFixtures.laterDay)
+        XCTAssertEqual(value(row, "roomID") as? String, SyncTestFixtures.roomID.uuidString)
+        XCTAssertEqual(value(row, "projectID") as? String, SyncTestFixtures.projectID.uuidString)
+        XCTAssertEqual(value(row, "name") as? String, "Room 214")
+        XCTAssertEqual(value(row, "scanStatus") as? String, "complete")
+        XCTAssertEqual(value(row, "scannedAt") as? String, "2026-10-14T01:00:00Z")
+        XCTAssertEqual(value(row, "samplerCount") as? Int, 1)
+        XCTAssertEqual(value(row, "ventCount") as? Int, 2)
+        XCTAssertEqual(value(row, "folder") as? String, "devices/D/projects/P/rooms/R")
+        XCTAssertEqual(value(row, "sentAt") as? String, "2026-10-14T01:00:00Z")
+        var unscanned = SyncTestFixtures.room()
+        unscanned.scanStatus = .notScanned
+        unscanned.scanCompletedAt = nil
+        XCTAssertNil(SyncRows.roomVersionRow(room: unscanned, samplerCount: 0, ventCount: 0, folder: "f", sentAt: SyncTestFixtures.day)["scannedAt"])
+    }
+
+    func testTheVentAndSamplerRows() throws {
+        let annotations = try SyncTestFixtures.annotations()
+        let vents = SyncRows.ventRows(annotations, sentAt: SyncTestFixtures.day)
+        XCTAssertEqual(vents.count, 1)
+        let vent = vents[0]
+        XCTAssertEqual(value(vent, "ventID") as? String, SyncTestFixtures.ventID.uuidString)
+        XCTAssertEqual(value(vent, "roomID") as? String, SyncTestFixtures.roomID.uuidString)
+        XCTAssertEqual(value(vent, "type") as? String, "supply")
+        XCTAssertEqual(value(vent, "x") as? Double, 1)
+        XCTAssertEqual(value(vent, "y") as? Double, 2.5)
+        XCTAssertEqual(value(vent, "z") as? Double, -3)
+        XCTAssertEqual(value(vent, "widthMeters") as? Double, 0.6)
+        XCTAssertEqual(value(vent, "heightMeters") as? Double, 0.3)
+        XCTAssertEqual(value(vent, "source") as? String, "visionAutomatic")
+        XCTAssertEqual(value(vent, "markedDuringScan") as? Bool, true)
+        XCTAssertEqual(value(vent, "sentAt") as? String, "2026-10-14T00:00:00Z")
+        let samplers = SyncRows.samplerRows(annotations, sentAt: SyncTestFixtures.day)
+        XCTAssertEqual(samplers.count, 1)
+        let sampler = samplers[0]
+        XCTAssertEqual(value(sampler, "samplerID") as? String, SyncTestFixtures.samplerID.uuidString)
+        XCTAssertEqual(value(sampler, "label") as? String, "S1")
+        XCTAssertEqual(value(sampler, "type") as? String, "AerosolSense")
+        XCTAssertEqual(value(sampler, "x") as? Double, 0.5)
+        XCTAssertEqual(value(sampler, "z") as? Double, 0.25)
+        XCTAssertEqual(Set(sampler.keys), ["samplerID", "roomID", "label", "type", "x", "y", "z", "sentAt"])
+    }
+
+    func testTheProjectUploadsAndDevicesRows() {
+        let project = SyncRows.projectVersionRow(SyncTestFixtures.project(), sentAt: SyncTestFixtures.day)
+        XCTAssertEqual(value(project, "projectID") as? String, SyncTestFixtures.projectID.uuidString)
+        XCTAssertEqual(value(project, "name") as? String, "Engineering")
+        XCTAssertEqual(value(project, "site") as? String, "Madison")
+        XCTAssertEqual(value(project, "investigator") as? String, "Eli")
+        XCTAssertEqual(value(project, "date") as? String, "2026-10-14T00:00:00Z")
+        XCTAssertEqual(value(project, "notes") as? String, "first visit")
+        XCTAssertEqual(value(project, "sentAt") as? String, "2026-10-14T00:00:00Z")
+
+        let batch = UUID()
+        let upload = SyncRows.uploadRow(batchID: batch, deviceID: "D", startedAt: SyncTestFixtures.day, finishedAt: SyncTestFixtures.laterDay, files: 12, bytes: 34_000_000, outcome: "sent")
+        XCTAssertEqual(value(upload, "batchID") as? String, batch.uuidString)
+        XCTAssertEqual(value(upload, "files") as? Int, 12)
+        XCTAssertEqual(value(upload, "bytes") as? Int, 34_000_000)
+        XCTAssertEqual(value(upload, "outcome") as? String, "sent")
+        XCTAssertEqual(Set(upload.keys), ["batchID", "deviceID", "startedAt", "finishedAt", "files", "bytes", "outcome"])
+
+        let device = SyncRows.deviceRow(deviceID: "D", name: "Lab iPad", model: "iPad16,3", appBuild: "68", enrolledOn: SyncTestFixtures.day)
+        XCTAssertEqual(Set(device.keys), ["deviceID", "name", "model", "appBuild", "enrolledOn"])
+        XCTAssertEqual(value(device, "appBuild") as? String, "68")
+    }
+
+    func testTheInsertBodyNamesTheListsSchemaAndTheRows() throws {
+        let rows = [SyncRows.deviceRow(deviceID: "D", name: "Lab iPad", model: "iPad16,3", appBuild: "68", enrolledOn: SyncTestFixtures.day)]
+        let body = try json(try SyncRows.insertBody(list: .devices, rows: rows))
+        XCTAssertEqual(body["schemaName"] as? String, "lists")
+        XCTAssertEqual(body["queryName"] as? String, "Devices")
+        let sent = try XCTUnwrap(body["rows"] as? [[String: Any]])
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent[0]["deviceID"] as? String, "D")
+        XCTAssertEqual(sent[0]["enrolledOn"] as? String, "2026-10-14T00:00:00Z")
+        XCTAssertEqual(SyncList.allCases.map(\.rawValue), ["Pictures", "RoomVersions", "VentVersions", "SamplerVersions", "ProjectVersions", "Uploads", "Devices"])
+    }
+}

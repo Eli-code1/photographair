@@ -5,7 +5,7 @@ import Foundation
 /// moved into Diagnostics; the Release Notes page is cut (the What's new card stays).
 public enum SettingsText {
     public enum Section: String, CaseIterable, Sendable {
-        case about, ventTypes, researchPictures, demo
+        case about, sync, ventTypes, researchPictures, demo
     }
 
     /// The sections of Settings, in their order on the screen.
@@ -17,6 +17,8 @@ public enum SettingsText {
         case .researchPictures: return "Research pictures"
         case .demo: return "Demo"
         case .about: return "About"
+        // Task 81: what the iPad sends to the lab, under About.
+        case .sync: return SyncText.sectionTitle
         }
     }
 

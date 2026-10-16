@@ -1,0 +1,102 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// Task 81: what a room owns that is worth sending, in the design's order, named by hash.
+final class SyncManifestTests: XCTestCase {
+    static let helloSHA256 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+
+    func testTheFilesComeInTheOrderOfTheDesign() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("order"))
+        let files = SyncTestFixtures.roomFiles(in: room)
+        XCTAssertEqual(files.map(\.relativePath), [
+            "annotations.json", "hvac-candidates.json", "room.json",
+            "answered-pictures/\(SyncTestFixtures.answerID.uuidString).jpg", "answered-pictures/\(SyncTestFixtures.answerID.uuidString).json",
+            "photos/001.heic",
+            "dataset-frames/frame-0001.jpg", "dataset-frames/frame-0001.json",
+            "world-map.arworldmap", "room.usdz",
+        ])
+        XCTAssertEqual(files.map(\.kind), [
+            .roomFile, .roomFile, .roomFile, .answeredPicture, .answeredPictureSidecar, .photo, .scanPicture, .scanPictureSidecar, .worldMap, .model,
+        ])
+    }
+
+    func testWhatStaysOut() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("out"))
+        let paths = SyncTestFixtures.roomFiles(in: room).map(\.relativePath)
+        XCTAssertFalse(paths.contains("dataset-frames/frame-0002.jpg"), "a picture without its sidecar is what a stopped save left")
+        XCTAssertFalse(paths.contains(SendRecord.fileName), "the record of what was sent is the iPad's own")
+        XCTAssertFalse(paths.contains { $0.contains(".tmp-") }, "a half written file")
+        XCTAssertFalse(paths.contains { $0.hasPrefix(".") }, "hidden files")
+    }
+
+    func testEveryFileIsNamedByItsHashUnderTheRoomFolder() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("names"))
+        let files = SyncTestFixtures.roomFiles(in: room)
+        let folder = "devices/DEVICE-1/projects/\(SyncTestFixtures.projectID.uuidString)/rooms/\(SyncTestFixtures.roomID.uuidString)"
+        XCTAssertEqual(SyncManifest.roomFolder(deviceID: "DEVICE-1", projectID: SyncTestFixtures.projectID, roomID: SyncTestFixtures.roomID), folder)
+        let picture = try XCTUnwrap(files.first { $0.relativePath == "dataset-frames/frame-0001.jpg" })
+        XCTAssertEqual(picture.sha256, Self.helloSHA256)
+        XCTAssertEqual(picture.bytes, 5)
+        XCTAssertEqual(picture.labKeyPath, folder + "/dataset-frames/" + Self.helloSHA256 + ".jpg")
+        let roomFile = try XCTUnwrap(files.first { $0.relativePath == "room.json" })
+        XCTAssertEqual(roomFile.labKeyPath, folder + "/room/" + roomFile.sha256 + ".json")
+        XCTAssertEqual(try XCTUnwrap(files.first { $0.kind == .worldMap }).labKeyPath.hasPrefix(folder + "/worldmap/"), true)
+        XCTAssertEqual(try XCTUnwrap(files.first { $0.kind == .model }).labKeyPath.hasSuffix(".usdz"), true)
+        XCTAssertEqual(try XCTUnwrap(files.first { $0.kind == .photo }).labKeyPath.hasPrefix(folder + "/photos/"), true)
+        XCTAssertEqual(Set(files.map(\.labKeyPath)).count, files.count, "no two files share a name")
+    }
+
+    func testASidecarIsNamedAfterItsPicture() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("sidecar"))
+        let files = SyncTestFixtures.roomFiles(in: room)
+        let sidecar = try XCTUnwrap(files.first { $0.kind == .scanPictureSidecar })
+        XCTAssertTrue(sidecar.labKeyPath.hasSuffix("/dataset-frames/" + Self.helloSHA256 + ".json"), "the sidecar lands next to its picture under the picture's name")
+        XCTAssertNotEqual(sidecar.sha256, Self.helloSHA256, "its own hash is still its own")
+        XCTAssertNil(sidecar.picture, "no Pictures row for a sidecar")
+    }
+
+    func testAPictureCarriesTheFactsOfItsSidecar() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("facts"))
+        let files = SyncTestFixtures.roomFiles(in: room)
+        let scan = try XCTUnwrap(files.first { $0.kind == .scanPicture }?.picture)
+        XCTAssertEqual(scan.pose?.count, 16)
+        XCTAssertEqual(scan.pose?[12], 1)
+        XCTAssertEqual(scan.pose?[14], 3)
+        XCTAssertEqual(scan.takenAt, SyncTestFixtures.laterDay)
+        XCTAssertNil(scan.answer)
+        let answered = try XCTUnwrap(files.first { $0.kind == .answeredPicture }?.picture)
+        XCTAssertEqual(answered.answer, "confirmed supply")
+        XCTAssertEqual(answered.takenAt, SyncTestFixtures.laterDay)
+        XCTAssertNil(answered.pose)
+        let photo = try XCTUnwrap(files.first { $0.kind == .photo }?.picture)
+        XCTAssertEqual(photo.takenAt, SyncTestFixtures.laterDay, "from annotations.json")
+        XCTAssertEqual(photo.pose?[12], 7)
+        XCTAssertNil(files.first { $0.kind == .roomFile }?.picture)
+    }
+
+    func testAnEmptyRoomFolderGivesNothingAndAMissingOneToo() throws {
+        let empty = try SyncTestFixtures.temporaryDirectory("empty")
+        XCTAssertEqual(SyncTestFixtures.roomFiles(in: empty), [])
+        XCTAssertEqual(SyncTestFixtures.roomFiles(in: empty.appendingPathComponent("missing")), [])
+    }
+
+    func testTheProjectFileGoesUnderTheProjectFolder() throws {
+        let project = try SyncTestFixtures.temporaryDirectory("project")
+        try JSONCoding.encoder().encode(SyncTestFixtures.project()).write(to: project.appendingPathComponent("project.json"))
+        try Data("{}".utf8).write(to: project.appendingPathComponent(SendRecord.fileName))
+        let files = SyncManifest.files(forProjectDirectory: project, deviceID: "DEVICE-1", projectID: SyncTestFixtures.projectID)
+        XCTAssertEqual(files.map(\.relativePath), ["project.json"])
+        XCTAssertEqual(files.first?.kind, .projectFile)
+        XCTAssertEqual(files.first?.labKeyPath, "devices/DEVICE-1/projects/\(SyncTestFixtures.projectID.uuidString)/project/\(files.first?.sha256 ?? "").json")
+    }
+
+    func testTheHashIsSHA256OfTheBytes() throws {
+        let folder = try SyncTestFixtures.temporaryDirectory("hash")
+        let file = folder.appendingPathComponent("a.bin")
+        try Data("hello".utf8).write(to: file)
+        XCTAssertEqual(try SyncManifest.sha256(ofFileAt: file), Self.helloSHA256)
+        let big = folder.appendingPathComponent("big.bin")
+        try Data(repeating: 7, count: 3_000_000).write(to: big)
+        XCTAssertEqual(try SyncManifest.sha256(ofFileAt: big).count, 64)
+    }
+}

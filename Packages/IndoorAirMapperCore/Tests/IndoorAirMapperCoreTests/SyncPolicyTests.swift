@@ -1,0 +1,102 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// Task 81: when the iPad sends, how long it waits after a failure, how big a batch is, and what Settings says.
+final class SyncPolicyTests: XCTestCase {
+    private let ready = SyncConditions(hasKey: true, paused: false, onWiFi: true, onCellular: false, cellularAllowed: false, lowDataMode: false, batteryFraction: 0.8, onPower: false)
+
+    func testOnWiFiWithChargeItSends() {
+        XCTAssertNil(SyncPolicy.hold(ready))
+    }
+
+    func testNoKeyPausedAndNoConnectionComeFirstInThatOrder() {
+        var conditions = ready
+        conditions.hasKey = false
+        conditions.paused = true
+        XCTAssertEqual(SyncPolicy.hold(conditions), .notSetUp)
+        conditions.hasKey = true
+        XCTAssertEqual(SyncPolicy.hold(conditions), .paused)
+        conditions.paused = false
+        conditions.onWiFi = false
+        XCTAssertEqual(SyncPolicy.hold(conditions), .noConnection)
+    }
+
+    func testCellularOnlyWithTheSwitch() {
+        var conditions = ready
+        conditions.onWiFi = false
+        conditions.onCellular = true
+        XCTAssertEqual(SyncPolicy.hold(conditions), .wiFiOnly)
+        conditions.cellularAllowed = true
+        XCTAssertNil(SyncPolicy.hold(conditions))
+    }
+
+    func testLowDataModeIsRespected() {
+        var conditions = ready
+        conditions.lowDataMode = true
+        XCTAssertEqual(SyncPolicy.hold(conditions), .lowDataMode)
+    }
+
+    func testUnderTwentyPercentWaitsForPower() {
+        var conditions = ready
+        conditions.batteryFraction = 0.19
+        XCTAssertEqual(SyncPolicy.hold(conditions), .lowBattery)
+        conditions.onPower = true
+        XCTAssertNil(SyncPolicy.hold(conditions))
+        conditions.onPower = false
+        conditions.batteryFraction = 0.2
+        XCTAssertNil(SyncPolicy.hold(conditions), "20 percent itself is enough")
+        conditions.batteryFraction = -1
+        XCTAssertNil(SyncPolicy.hold(conditions), "an unknown level (the simulator) does not hold")
+    }
+
+    func testTheRetryWaitsGrowAndStopAtAnHour() {
+        XCTAssertEqual(SyncPolicy.retryWaitsSeconds, [60, 300, 900, 3600])
+        XCTAssertEqual(SyncPolicy.retryWait(afterFailures: 1), 60)
+        XCTAssertEqual(SyncPolicy.retryWait(afterFailures: 2), 300)
+        XCTAssertEqual(SyncPolicy.retryWait(afterFailures: 3), 900)
+        XCTAssertEqual(SyncPolicy.retryWait(afterFailures: 4), 3600)
+        XCTAssertEqual(SyncPolicy.retryWait(afterFailures: 40), 3600, "no limit on tries, the wait stays an hour")
+        XCTAssertEqual(SyncPolicy.retryWait(afterFailures: 0), 0)
+    }
+
+    private func file(_ name: String, bytes: Int64) -> SyncFile {
+        SyncFile(kind: .scanPicture, localURL: URL(fileURLWithPath: "/tmp/" + name), relativePath: name, sha256: name, bytes: bytes, labKeyPath: "x/" + name, picture: nil)
+    }
+
+    func testBatchesHoldAtMost200FilesOr500MB() {
+        let many = (0..<450).map { file("f\($0)", bytes: 10) }
+        let batches = SyncPolicy.batches(many)
+        XCTAssertEqual(batches.map(\.count), [200, 200, 50])
+        XCTAssertEqual(batches.flatMap { $0 }, many, "the order is kept")
+
+        let big = [file("a", bytes: 300_000_000), file("b", bytes: 300_000_000), file("c", bytes: 100_000_000), file("d", bytes: 600_000_000), file("e", bytes: 1)]
+        let byBytes = SyncPolicy.batches(big)
+        XCTAssertEqual(byBytes.map { $0.map(\.relativePath) }, [["a"], ["b", "c"], ["d"], ["e"]], "a file bigger than a batch still goes, alone")
+        XCTAssertEqual(SyncPolicy.batches([]), [])
+    }
+
+    func testTheStatusLines() {
+        XCTAssertEqual(SyncText.statusLine(.everythingSent), "Everything sent")
+        XCTAssertEqual(SyncText.statusLine(.sending(filesLeft: 42)), "Sending, 42 files left")
+        XCTAssertEqual(SyncText.statusLine(.sending(filesLeft: 1)), "Sending, 1 file left")
+        XCTAssertEqual(SyncText.statusLine(.waitingForWiFi), "Waiting for Wi-Fi")
+        XCTAssertEqual(SyncText.statusLine(.paused), "Paused")
+        XCTAssertEqual(SyncText.statusLine(.notSetUp), "Sync is not set up in this build")
+        XCTAssertEqual(SyncText.statusLine(.held(.noConnection, filesLeft: 3)), "Waiting for a connection, 3 files left")
+        XCTAssertEqual(SyncText.statusLine(.held(.lowBattery, filesLeft: 3)), "Waiting for power, 3 files left")
+        XCTAssertEqual(SyncText.statusLine(.held(.lowDataMode, filesLeft: 3)), "Waiting for Low Data Mode to end, 3 files left")
+        XCTAssertEqual(SyncText.statusLine(.held(.wiFiOnly, filesLeft: 3)), "Waiting for Wi-Fi")
+        XCTAssertEqual(SyncText.statusLine(.tryingAgain(filesLeft: 7)), "7 files left, trying again soon")
+    }
+
+    func testTheStatusFollowsTheHoldAndTheCount() {
+        XCTAssertEqual(SyncStatus(hold: .notSetUp, filesLeft: 0, isSending: false, failedBefore: false), .notSetUp)
+        XCTAssertEqual(SyncStatus(hold: .paused, filesLeft: 9, isSending: false, failedBefore: false), .paused)
+        XCTAssertEqual(SyncStatus(hold: .wiFiOnly, filesLeft: 0, isSending: false, failedBefore: false), .everythingSent, "nothing to send: no waiting")
+        XCTAssertEqual(SyncStatus(hold: .wiFiOnly, filesLeft: 4, isSending: false, failedBefore: false), .waitingForWiFi)
+        XCTAssertEqual(SyncStatus(hold: .noConnection, filesLeft: 4, isSending: false, failedBefore: false), .held(.noConnection, filesLeft: 4))
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: true, failedBefore: false), .sending(filesLeft: 4))
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: false, failedBefore: true), .tryingAgain(filesLeft: 4))
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: true), .everythingSent)
+    }
+}

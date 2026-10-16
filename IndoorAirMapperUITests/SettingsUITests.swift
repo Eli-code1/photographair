@@ -136,6 +136,39 @@ final class SettingsUITests: XCTestCase {
         attachScreenshot("settings", of: app)
     }
 
+    /// Task 81: a build without a key says so in the Sync section and shows no rows.
+    func testSyncSaysItIsNotSetUpWithoutAKey() {
+        let app = launch()
+        element("projects.settingsButton", in: app).tap()
+        let status = element("settings.syncStatus", in: app)
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertEqual(status.label, "Sync is not set up in this build")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Sync")).firstMatch.exists, "the section header")
+        XCTAssertFalse(element("settings.syncNow", in: app).exists)
+        XCTAssertFalse(element("settings.syncPause", in: app).exists)
+        attachScreenshot("settings-sync-not-set-up", of: app)
+    }
+
+    /// Task 81: with a key (a fake one, every request answered by a stub inside the app) the section
+    /// has the status line, Sync now, the two switches off, and Last sent. The in-memory store owns
+    /// no files, so everything is sent once the device row is in.
+    func testSyncWithAKeyShowsTheStatusAndTheRows() {
+        let app = launch(extraArguments: ["-uiTestingLabKeyKey", "uitest-not-a-real-key"])
+        element("projects.settingsButton", in: app).tap()
+        let status = element("settings.syncStatus", in: app)
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        expectation(for: NSPredicate(format: "label == %@", "Everything sent"), evaluatedWith: status)
+        waitForExpectations(timeout: 15)
+        XCTAssertTrue(element("settings.syncNow", in: app).exists)
+        for identifier in ["settings.syncUseCellular", "settings.syncPause"] {
+            let toggle = element(identifier, in: app)
+            XCTAssertTrue(toggle.exists, identifier)
+            XCTAssertEqual(toggle.value as? String, "0", "\(identifier) is off")
+        }
+        XCTAssertTrue(element("settings.syncLastSent", in: app).label.contains("Last sent"))
+        attachScreenshot("settings-sync", of: app)
+    }
+
     /// Task 71, design batch E (review D, L12): Settings, Research pictures, Share pictures for research
     /// opens the sheet with the projects, the size line, the Share button and the kind line.
     func testSharePicturesSheetOpens() {

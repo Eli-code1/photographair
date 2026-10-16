@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Task 81: the key the app sends to the lab with (docs/SYNC.md). Xcode fills it from the build setting
+	     LABKEY_API_KEY, which Scripts/build-photographair.sh takes from the Mac's Keychain. Empty in an ordinary build:
+	     sync is then off and Settings says so. Every other Info.plist entry is generated from the build settings
+	     (GENERATE_INFOPLIST_FILE) and merged with this file. -->
+	<key>LabKeyAPIKey</key>
+	<string>$(LABKEY_API_KEY)</string>
+</dict>
+</plist>

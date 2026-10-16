@@ -15,7 +15,26 @@ MODE="${1:-device}"
 # use; the version is 0.2.0 since build 59. Give both: Scripts/build-photographair.sh archive 63 0.2.0
 BUILD_NUMBER="${2:?give the build number, for example 63}"
 MARKETING="${3:-0.2.0}"
-COMMON=(-project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -xcconfig Config/PhotographAir.xcconfig -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MARKETING")
+# Task 81: the key the app sends to the lab with (docs/SYNC.md). It lives in the Mac's Keychain only, never in a
+# file of the repository, and it is never printed: xcodebuild echoes settings given on its command line, so the key
+# goes in through a temporary xcconfig (readable by the owner only, removed when the script ends) that includes the
+# PhotographAir one. Without the Keychain item the build is made all the same, with sync off: Settings then says
+# "Sync is not set up in this build". The owner adds the item once the lab has a write-only account:
+#   security add-generic-password -a app -s photographair-app-api-key -w
+LABKEY_API_KEY="$(security find-generic-password -a app -s photographair-app-api-key -w 2>/dev/null || true)"
+if [ -z "$LABKEY_API_KEY" ]; then
+  echo "No key in the Keychain (photographair-app-api-key): building with sync off."
+fi
+SETTINGS_DIR="$(mktemp -d -t photographair-build)"
+SETTINGS="$SETTINGS_DIR/settings.xcconfig"
+trap 'rm -f "$SETTINGS"; rmdir "$SETTINGS_DIR"' EXIT
+(umask 077; : > "$SETTINGS")
+{
+  echo "#include \"$PWD/Config/PhotographAir.xcconfig\""
+  echo "LABKEY_API_KEY = $LABKEY_API_KEY"
+} > "$SETTINGS"
+unset LABKEY_API_KEY
+COMMON=(-project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -xcconfig "$SETTINGS" -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MARKETING")
 case "$MODE" in
   device)
     xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS' -derivedDataPath .derivedData-photographair build

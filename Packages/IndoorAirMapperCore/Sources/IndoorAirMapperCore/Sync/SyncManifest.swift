@@ -1,0 +1,221 @@
+import CryptoKit
+import simd
+import Foundation
+
+/// Task 81: what kind of file a room's file is, and which folder of the lab's file store it goes to.
+/// The folders follow docs/SYNC.md: `devices/<device>/projects/<project>/rooms/<room>/<folder>/<sha256>.<ext>`.
+public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
+    /// The room's own JSON files: room.json, annotations.json, airflow.json, hvac-candidates.json and the rest.
+    case roomFile
+    /// Task 62: the picture of an answered vent candidate, and its sidecar.
+    case answeredPicture, answeredPictureSidecar
+    /// The person's own photos of the room.
+    case photo
+    /// Task 59: the camera pictures saved during the scan, and their sidecars.
+    case scanPicture, scanPictureSidecar
+    case worldMap
+    /// The RoomPlan model, room.usdz.
+    case model
+    /// project.json, under the project's folder.
+    case projectFile
+
+    public var folder: String {
+        switch self {
+        case .roomFile: return "room"
+        case .answeredPicture, .answeredPictureSidecar: return HVACAnsweredPictures.folderName
+        case .photo: return StoreFileNaming.photosFolder
+        case .scanPicture, .scanPictureSidecar: return DatasetFrames.folderName
+        case .worldMap: return "worldmap"
+        case .model: return "model"
+        case .projectFile: return "project"
+        }
+    }
+
+    /// The `kind` of the Pictures row. Nil for a file that gets no row.
+    public var pictureKind: String? {
+        switch self {
+        case .scanPicture: return "scan"
+        case .answeredPicture: return "answered"
+        case .photo: return "photo"
+        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile: return nil
+        }
+    }
+}
+
+/// What the Pictures row says about a picture, read from its sidecar (or, for a photo, from annotations.json).
+public struct SyncPictureFacts: Codable, Equatable, Sendable {
+    /// Camera to world in the frame of the scan, column major, 16 numbers. Nil when the sidecar has none.
+    public var pose: [Float]?
+    public var takenAt: Date
+    /// For an answered picture: the answer, "confirmed supply", "rejected", "addedByHand returnAir".
+    public var answer: String?
+
+    public init(pose: [Float]?, takenAt: Date, answer: String?) {
+        self.pose = pose
+        self.takenAt = takenAt
+        self.answer = answer
+    }
+}
+
+/// One file a room owns that is worth sending.
+public struct SyncFile: Equatable, Sendable, Identifiable {
+    public var id: String { labKeyPath }
+    public var kind: SyncFileKind
+    public var localURL: URL
+    /// Relative to the room (or project) folder on the iPad, "dataset-frames/frame-0001.jpg".
+    public var relativePath: String
+    /// SHA-256 of the bytes, lowercase hex.
+    public var sha256: String
+    public var bytes: Int64
+    /// Where it goes under the lab's file root, named by hash. A sidecar is named after its picture.
+    public var labKeyPath: String
+    /// Set for a picture that gets a Pictures row.
+    public var picture: SyncPictureFacts?
+
+    public init(kind: SyncFileKind, localURL: URL, relativePath: String, sha256: String, bytes: Int64, labKeyPath: String, picture: SyncPictureFacts?) {
+        self.kind = kind
+        self.localURL = localURL
+        self.relativePath = relativePath
+        self.sha256 = sha256
+        self.bytes = bytes
+        self.labKeyPath = labKeyPath
+        self.picture = picture
+    }
+}
+
+/// Task 81: what a room owns that is worth sending, in the order of the design: the room's files
+/// first (the facts of a room reach the lab in a minute on any link), then the answered pictures,
+/// the photos, the scan pictures with their sidecars, the world map, the model. Every file is
+/// named by its hash, so a second send of the same bytes lands on the same name and the refusal
+/// means "already there".
+///
+/// A picture counts only with its sidecar (a picture without one is what a stopped save left
+/// behind). The record of what was sent (`SendRecord.fileName`), half written files
+/// (`FileStore.temporaryMarker`) and hidden files stay out. A file that cannot be read is left out
+/// of this run and tried again next time.
+public enum SyncManifest {
+    public static func projectFolder(deviceID: String, projectID: UUID) -> String {
+        "devices/\(deviceID)/projects/\(projectID.uuidString)"
+    }
+
+    public static func roomFolder(deviceID: String, projectID: UUID, roomID: UUID) -> String {
+        projectFolder(deviceID: deviceID, projectID: projectID) + "/rooms/" + roomID.uuidString
+    }
+
+    public static func files(forRoomDirectory room: URL, deviceID: String, projectID: UUID, roomID: UUID) -> [SyncFile] {
+        guard isDirectory(room) else { return [] }
+        let base = roomFolder(deviceID: deviceID, projectID: projectID, roomID: roomID)
+        let annotations = try? FileStore().read(RoomAnnotations.self, from: room.appendingPathComponent("annotations.json"))
+        var result: [SyncFile] = []
+        for name in regularFileNames(in: room) where name.hasSuffix(".json") && name != SendRecord.fileName {
+            result += file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil)
+        }
+        result += pictures(in: room, kind: .answeredPicture, sidecarKind: .answeredPictureSidecar, base: base) { sidecar in
+            guard let answer = try? FileStore().read(HVACAnsweredPictureSidecar.self, from: sidecar) else { return nil }
+            let text = [answer.outcome.rawValue, answer.assignedType?.rawValue].compactMap { $0 }.joined(separator: " ")
+            return SyncPictureFacts(pose: nil, takenAt: answer.date, answer: text)
+        }
+        let photos = room.appendingPathComponent(StoreFileNaming.photosFolder, isDirectory: true)
+        for name in regularFileNames(in: photos) {
+            let relativePath = StoreFileNaming.photosFolder + "/" + name
+            let url = photos.appendingPathComponent(name)
+            let annotation = annotations?.photos.first { $0.relativePath == relativePath }
+            let takenAt = annotation?.capturedAt ?? modificationDate(of: url)
+            let facts = SyncPictureFacts(pose: annotation?.cameraTransform?.matrix, takenAt: takenAt, answer: nil)
+            result += file(.photo, at: url, relativePath: relativePath, base: base, facts: facts)
+        }
+        result += pictures(in: room, kind: .scanPicture, sidecarKind: .scanPictureSidecar, base: base) { sidecar in
+            guard let frame = try? FileStore().read(DatasetFrameSidecar.self, from: sidecar) else { return nil }
+            return SyncPictureFacts(pose: frame.cameraTransform.map(flatten), takenAt: frame.savedAt, answer: nil)
+        }
+        let worldMap = room.appendingPathComponent(RoomArtifact.worldMap.fileName)
+        if isRegularFile(worldMap) {
+            result += file(.worldMap, at: worldMap, relativePath: RoomArtifact.worldMap.fileName, base: base, facts: nil)
+        }
+        let model = room.appendingPathComponent(RoomArtifact.usdz.fileName)
+        if isRegularFile(model) {
+            result += file(.model, at: model, relativePath: RoomArtifact.usdz.fileName, base: base, facts: nil)
+        }
+        return result
+    }
+
+    /// The project's own file, project.json, under `devices/<device>/projects/<project>/project/`.
+    public static func files(forProjectDirectory project: URL, deviceID: String, projectID: UUID) -> [SyncFile] {
+        let url = project.appendingPathComponent("project.json")
+        guard isRegularFile(url) else { return [] }
+        return file(.projectFile, at: url, relativePath: "project.json", base: projectFolder(deviceID: deviceID, projectID: projectID), facts: nil)
+    }
+
+    /// SHA-256 of the file's bytes, read in pieces so a world map of 30 MB is not loaded whole.
+    public static func sha256(ofFileAt url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: Helpers
+
+    /// The picture, then its sidecar, for every pair in the folder, by name.
+    private static func pictures(in room: URL, kind: SyncFileKind, sidecarKind: SyncFileKind, base: String, facts: (URL) -> SyncPictureFacts?) -> [SyncFile] {
+        let folder = room.appendingPathComponent(kind.folder, isDirectory: true)
+        let names = regularFileNames(in: folder)
+        let pictures = Set(names.filter { $0.hasSuffix(".jpg") }.map { String($0.dropLast(4)) })
+        let sidecars = Set(names.filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) })
+        var result: [SyncFile] = []
+        for stem in pictures.intersection(sidecars).sorted() {
+            let pictureURL = folder.appendingPathComponent(stem + ".jpg")
+            let sidecarURL = folder.appendingPathComponent(stem + ".json")
+            let sent = file(kind, at: pictureURL, relativePath: kind.folder + "/" + stem + ".jpg", base: base, facts: facts(sidecarURL))
+            guard let picture = sent.first else { continue }
+            result.append(picture)
+            // The sidecar takes its picture's name, so the two sit together on the server.
+            guard let hash = try? sha256(ofFileAt: sidecarURL), let bytes = byteCount(of: sidecarURL) else { continue }
+            result.append(SyncFile(
+                kind: sidecarKind, localURL: sidecarURL, relativePath: kind.folder + "/" + stem + ".json", sha256: hash, bytes: bytes,
+                labKeyPath: base + "/" + kind.folder + "/" + picture.sha256 + ".json", picture: nil
+            ))
+        }
+        return result
+    }
+
+    /// Empty when the file cannot be read.
+    private static func file(_ kind: SyncFileKind, at url: URL, relativePath: String, base: String, facts: SyncPictureFacts?) -> [SyncFile] {
+        guard let hash = try? sha256(ofFileAt: url), let bytes = byteCount(of: url) else { return [] }
+        let fileExtension = url.pathExtension.lowercased()
+        let name = fileExtension.isEmpty ? hash : hash + "." + fileExtension
+        return [SyncFile(kind: kind, localURL: url, relativePath: relativePath, sha256: hash, bytes: bytes, labKeyPath: base + "/" + kind.folder + "/" + name, picture: facts)]
+    }
+
+    private static func flatten(_ matrix: simd_float4x4) -> [Float] {
+        [matrix.columns.0, matrix.columns.1, matrix.columns.2, matrix.columns.3].flatMap { [$0.x, $0.y, $0.z, $0.w] }
+    }
+
+    /// Sorted names of the regular files of a folder, without hidden files and half written ones.
+    private static func regularFileNames(in folder: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && !$0.contains(FileStore.temporaryMarker) && isRegularFile(folder.appendingPathComponent($0)) }
+            .sorted()
+    }
+
+    private static func isRegularFile(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { return false }
+        return values.isRegularFile == true && values.isSymbolicLink != true
+    }
+
+    private static func isDirectory(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    private static func byteCount(of url: URL) -> Int64? {
+        (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
+    }
+
+    private static func modificationDate(of url: URL) -> Date {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date(timeIntervalSince1970: 0)
+    }
+}

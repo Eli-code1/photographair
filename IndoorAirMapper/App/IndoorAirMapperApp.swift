@@ -6,17 +6,25 @@ struct IndoorAirMapperApp: App {
     @State private var environment = AppEnvironment.forLaunchArguments(ProcessInfo.processInfo.arguments)
     @State private var router = AppRouter()
     @Environment(\.scenePhase) private var scenePhase
+    /// Task 81: the system's wake when the background session finished sending.
+    @UIApplicationDelegateAdaptor(SyncAppDelegate.self) private var syncDelegate
 
     var body: some Scene {
         WindowGroup {
             rootView
                 .environment(environment)
                 .environment(router)
-                .onAppear { keepScreenAwake() }
+                .onAppear {
+                    keepScreenAwake()
+                    environment.syncEngine.start()
+                }
                 .preferredColorScheme(Self.uiTestColorScheme)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { keepScreenAwake() }
+            if phase == .active {
+                keepScreenAwake()
+                environment.syncEngine.appBecameActive()
+            }
         }
     }
 

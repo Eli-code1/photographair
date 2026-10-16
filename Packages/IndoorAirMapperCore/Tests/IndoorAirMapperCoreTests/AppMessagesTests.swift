@@ -131,6 +131,8 @@ final class AppMessagesTests: XCTestCase {
         // Design E.
         .exportChoices: .information,
         .alertTitles: .shouldKnow,
+        // Task 81.
+        .settingsSync: .information,
     ]
 
     func testEveryMessageHasItsKind() {

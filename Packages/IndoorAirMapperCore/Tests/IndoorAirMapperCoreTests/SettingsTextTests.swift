@@ -4,8 +4,8 @@ import XCTest
 /// Design batch E, point 1 (review D, rank 12): Settings in four short sections, the Diagnostics
 /// row at the bottom, no Release Notes page.
 final class SettingsTextTests: XCTestCase {
-    func testSettingsHasFourShortSectionsInThisOrder() {
-        XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["About", "Vent types", "Research pictures", "Demo"])
+    func testSettingsHasFiveShortSectionsInThisOrder() {
+        XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["About", "Sync", "Vent types", "Research pictures", "Demo"])
     }
 
     func testTheVersionNamesTheApp() {

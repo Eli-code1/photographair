@@ -1,0 +1,95 @@
+import Foundation
+
+/// What the iPad knows about its link and its battery when it thinks of sending.
+public struct SyncConditions: Equatable, Sendable {
+    public var hasKey: Bool
+    public var paused: Bool
+    public var onWiFi: Bool
+    public var onCellular: Bool
+    public var cellularAllowed: Bool
+    public var lowDataMode: Bool
+    /// 0 to 1; negative when unknown (the simulator, a Mac).
+    public var batteryFraction: Double
+    public var onPower: Bool
+
+    public init(hasKey: Bool, paused: Bool, onWiFi: Bool, onCellular: Bool, cellularAllowed: Bool, lowDataMode: Bool, batteryFraction: Double, onPower: Bool) {
+        self.hasKey = hasKey
+        self.paused = paused
+        self.onWiFi = onWiFi
+        self.onCellular = onCellular
+        self.cellularAllowed = cellularAllowed
+        self.lowDataMode = lowDataMode
+        self.batteryFraction = batteryFraction
+        self.onPower = onPower
+    }
+}
+
+/// Why the iPad is not sending right now.
+public enum SyncHold: String, Equatable, Sendable {
+    case notSetUp, paused, noConnection, wiFiOnly, lowDataMode, lowBattery
+}
+
+/// Task 81: when to send, the retry waits, the size of a batch.
+public enum SyncPolicy {
+    public static let lowBatteryFraction = 0.2
+    /// After the first failure one minute, then 5, 15, and an hour for every failure after.
+    public static let retryWaitsSeconds: [TimeInterval] = [60, 300, 900, 3600]
+    public static let maximumFilesPerBatch = 200
+    public static let maximumBytesPerBatch: Int64 = 500_000_000
+
+    /// Nil means send. The first reason that holds wins.
+    public static func hold(_ conditions: SyncConditions) -> SyncHold? {
+        if !conditions.hasKey { return .notSetUp }
+        if conditions.paused { return .paused }
+        if !conditions.onWiFi && !conditions.onCellular { return .noConnection }
+        if !conditions.onWiFi && !conditions.cellularAllowed { return .wiFiOnly }
+        if conditions.lowDataMode { return .lowDataMode }
+        if conditions.batteryFraction >= 0 && conditions.batteryFraction < lowBatteryFraction && !conditions.onPower { return .lowBattery }
+        return nil
+    }
+
+    public static func retryWait(afterFailures failures: Int) -> TimeInterval {
+        guard failures > 0 else { return 0 }
+        return retryWaitsSeconds[min(failures, retryWaitsSeconds.count) - 1]
+    }
+
+    /// Cuts the files into batches of at most 200 files or 500 MB, in the given order. A file
+    /// bigger than a batch goes alone.
+    public static func batches(_ files: [SyncFile]) -> [[SyncFile]] {
+        var result: [[SyncFile]] = []
+        var current: [SyncFile] = []
+        var currentBytes: Int64 = 0
+        for file in files {
+            let full = current.count >= maximumFilesPerBatch || (!current.isEmpty && currentBytes + file.bytes > maximumBytesPerBatch)
+            if full {
+                result.append(current)
+                current = []
+                currentBytes = 0
+            }
+            current.append(file)
+            currentBytes += file.bytes
+        }
+        if !current.isEmpty { result.append(current) }
+        return result
+    }
+}
+
+/// What the Settings status line shows.
+public enum SyncStatus: Equatable, Sendable {
+    case notSetUp, paused, waitingForWiFi
+    case held(SyncHold, filesLeft: Int)
+    case sending(filesLeft: Int)
+    case tryingAgain(filesLeft: Int)
+    case everythingSent
+
+    public init(hold: SyncHold?, filesLeft: Int, isSending: Bool, failedBefore: Bool) {
+        switch hold {
+        case .notSetUp: self = .notSetUp
+        case .paused: self = .paused
+        case .wiFiOnly: self = filesLeft == 0 ? .everythingSent : .waitingForWiFi
+        case .some(let reason): self = filesLeft == 0 ? .everythingSent : .held(reason, filesLeft: filesLeft)
+        case nil:
+            if isSending { self = .sending(filesLeft: filesLeft) } else if filesLeft == 0 { self = .everythingSent } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
+        }
+    }
+}
