@@ -1,5 +1,22 @@
 [
   {
+    "build": 68,
+    "date": "2026-10-15",
+    "title": "Sync to the lab, and a note on airflow",
+    "lines": [
+      "Settings has a Sync section: rooms and their pictures go to the lab on their own over Wi-Fi, with Sync now, a cellular switch and a pause switch. In this build nothing is sent yet; the lab's key comes with a later one.",
+      "The Airflow tab says in one line what the picture is: an estimation, not CFD.",
+      "The development build is signed by a second developer team."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-sync",
+        "title": "Sync, in Settings",
+        "text": "When the lab's key is in the build, every room and picture reaches the lab on its own. Until then the section just says so."
+      }
+    ]
+  },
+  {
     "build": 67,
     "date": "2026-10-15",
     "title": "Release notes in Settings, and coming back feels right",
