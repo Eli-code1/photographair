@@ -74,7 +74,8 @@ final class RoomScreenDesignUITests: XCTestCase {
 
         history.tap()
         XCTAssertTrue(element("room.changes.empty", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("room.changes.add", in: app).exists)
+        // The Add button appears once the room's editor has loaded, a moment after the page.
+        XCTAssertTrue(element("room.changes.add", in: app).waitForExistence(timeout: 5))
         save("design-b-room-history")
     }
 
