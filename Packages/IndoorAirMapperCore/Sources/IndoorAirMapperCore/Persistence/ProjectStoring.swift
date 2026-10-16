@@ -79,3 +79,24 @@ public protocol ProjectStoring: Sendable {
     /// Nil for stores with no disk backing.
     func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL?
 }
+
+/// A store that wraps another store and forwards to it (the app's sync watcher is one). Rules that look
+/// for a capability of the store, such as the change log or the vent answer log, look through wrappers
+/// with `ProjectStoreUnwrapping.innermost` instead of casting the wrapper itself (seen 2026-10-15: the
+/// wrapper hid both logs, and the Changes page lost its Add button).
+public protocol ProjectStoreWrapping {
+    var wrappedProjectStore: any ProjectStoring { get }
+}
+
+public enum ProjectStoreUnwrapping {
+    /// The store under every wrapper, or the store itself.
+    public static func innermost(_ store: any ProjectStoring) -> any ProjectStoring {
+        var current = store
+        var depth = 0
+        while let wrapper = current as? any ProjectStoreWrapping, depth < 8 {
+            current = wrapper.wrappedProjectStore
+            depth += 1
+        }
+        return current
+    }
+}

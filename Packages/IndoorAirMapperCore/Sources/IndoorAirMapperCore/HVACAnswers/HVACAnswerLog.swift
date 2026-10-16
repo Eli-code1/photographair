@@ -287,7 +287,7 @@ public protocol HVACAnswerLogStoring: Sendable {
 public enum HVACAnswerLogStorage {
     /// The store's answer log, nil for a store that has none (a test double).
     public static func logStore(for store: any ProjectStoring) -> (any HVACAnswerLogStoring)? {
-        store as? any HVACAnswerLogStoring
+        ProjectStoreUnwrapping.innermost(store) as? any HVACAnswerLogStoring
     }
 }
 

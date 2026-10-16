@@ -14,7 +14,7 @@ public protocol OpeningStateLogStoring: Sendable {
 public enum OpeningStateLogStorage {
     /// The store's log support, nil for a store that has none (a test double).
     public static func logStore(for store: any ProjectStoring) -> (any OpeningStateLogStoring)? {
-        store as? any OpeningStateLogStoring
+        ProjectStoreUnwrapping.innermost(store) as? any OpeningStateLogStoring
     }
 }
 
