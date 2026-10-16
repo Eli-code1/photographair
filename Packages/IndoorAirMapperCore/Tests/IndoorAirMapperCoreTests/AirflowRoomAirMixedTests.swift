@@ -19,6 +19,8 @@ final class AirflowRoomAirMixedTests: XCTestCase {
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.texts, [
             ReviewAirflowText.roomAirMixedLegend, ReviewAirflowText.roomAirMixedPictureLabel,
             ReviewAirflowText.airStreamLegend, ReviewAirflowText.returnDrawLegend,
+            // The owner's note (2026-10-15): an estimation, not CFD.
+            ReviewAirflowText.estimateNotice,
         ])
         XCTAssertFalse(ReviewAirflowText.roomAirMixedLegend.contains("\u{2014}"))
     }
