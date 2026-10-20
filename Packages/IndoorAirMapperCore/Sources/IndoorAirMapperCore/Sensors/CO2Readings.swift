@@ -1,0 +1,232 @@
+import Foundation
+
+/// Where a reading came from: seen in passing in the sensor's advertisement while a screen of the
+/// room was open, or downloaded from the sensor's own log.
+public enum CO2ReadingSource: String, Codable, Sendable, CaseIterable {
+    case live, history
+}
+
+/// One reading of a CO2 sensor in a room. Times are whole seconds.
+public struct CO2Reading: Equatable, Hashable, Sendable, Codable {
+    public var time: Date
+    public var co2PPM: Int?
+    public var temperatureCelsius: Double?
+    public var humidityPercent: Double?
+    public var pressureHPa: Double?
+    /// The sensor's name as it advertises it, "Aranet4 12345".
+    public var sensorID: String
+    public var source: CO2ReadingSource
+
+    public init(time: Date, co2PPM: Int?, temperatureCelsius: Double?, humidityPercent: Double?, pressureHPa: Double?, sensorID: String, source: CO2ReadingSource) {
+        self.time = Date(timeIntervalSince1970: time.timeIntervalSince1970.rounded(.down))
+        self.co2PPM = co2PPM
+        self.temperatureCelsius = temperatureCelsius
+        self.humidityPercent = humidityPercent
+        self.pressureHPa = pressureHPa
+        self.sensorID = sensorID
+        self.source = source
+    }
+
+    /// From a current reading or an advertisement: the time is `now` less the reading's age.
+    public init?(_ reading: AranetReading, sensorID: String, now: Date) {
+        guard let time = reading.measuredAt(now: now) else { return nil }
+        self.init(time: time, co2PPM: reading.co2PPM, temperatureCelsius: reading.temperatureCelsius, humidityPercent: reading.humidityPercent, pressureHPa: reading.pressureHPa, sensorID: sensorID, source: .live)
+    }
+
+    public init(_ entry: AranetHistoryEntry, sensorID: String) {
+        self.init(time: entry.time, co2PPM: entry.co2PPM, temperatureCelsius: entry.temperatureCelsius, humidityPercent: entry.humidityPercent, pressureHPa: entry.pressureHPa, sensorID: sensorID, source: .history)
+    }
+
+    /// What tells two readings apart: the sensor and the second.
+    public var key: CO2ReadingKey { CO2ReadingKey(sensorID: sensorID, time: time) }
+}
+
+public struct CO2ReadingKey: Hashable, Sendable {
+    public var sensorID: String
+    public var time: Date
+}
+
+/// Task 82: the per room file `co2-readings.csv`. Append only: a reading, once in the file, stays;
+/// a reading with the sensor and the second of one already there is not written again. Rows are
+/// in the order they were added, so a reader who wants time order sorts by the first column.
+///
+/// Columns: time (ISO 8601, UTC, whole seconds), co2_ppm (whole number), temperature_c (two
+/// decimals, the sensor counts twentieths), humidity_percent (one decimal), pressure_hpa (one
+/// decimal), sensor_id, source (live or history). A value the sensor had none for is an empty
+/// field. RFC 4180, CRLF, UTF-8, like the other CSV files of the export.
+public enum CO2ReadingsFile {
+    public static let fileName = "co2-readings.csv"
+    public static let header = "time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source"
+    static let lineEnding = "\r\n"
+    private static let numberLocale = Locale(identifier: "en_US_POSIX")
+
+    public static func csv(_ readings: [CO2Reading]) -> String {
+        ([header] + readings.map(line)).joined(separator: lineEnding) + lineEnding
+    }
+
+    public static func line(_ reading: CO2Reading) -> String {
+        [
+            timeText(reading.time),
+            reading.co2PPM.map(String.init) ?? "",
+            number(reading.temperatureCelsius, decimals: 2),
+            number(reading.humidityPercent, decimals: 1),
+            number(reading.pressureHPa, decimals: 1),
+            CSVExporter.escape(reading.sensorID),
+            reading.source.rawValue,
+        ].joined(separator: ",")
+    }
+
+    /// The readings of a file's text. A line that does not read as a reading is skipped, so one
+    /// damaged line never hides the rest. The header is recognised and skipped wherever it stands.
+    public static func parse(_ text: String) -> [CO2Reading] {
+        text.components(separatedBy: lineEnding).flatMap { $0.components(separatedBy: "\n") }.compactMap(reading(fromLine:))
+    }
+
+    static func reading(fromLine line: String) -> CO2Reading? {
+        guard !line.isEmpty, line != header else { return nil }
+        let fields = CSVFields.split(line)
+        guard fields.count == 7, let time = CSVFields.date(fields[0]), let source = CO2ReadingSource(rawValue: fields[6]), !fields[5].isEmpty else { return nil }
+        return CO2Reading(
+            time: time, co2PPM: fields[1].isEmpty ? nil : Int(fields[1]), temperatureCelsius: CSVFields.double(fields[2]),
+            humidityPercent: CSVFields.double(fields[3]), pressureHPa: CSVFields.double(fields[4]), sensorID: fields[5], source: source
+        )
+    }
+
+    /// The readings of `new` that `existing` does not have, by sensor and second, in their order,
+    /// without repeats among themselves. This is what an append writes.
+    public static func additions(to existing: [CO2Reading], adding new: [CO2Reading]) -> [CO2Reading] {
+        var seen = Set(existing.map(\.key))
+        var result: [CO2Reading] = []
+        for reading in new where !seen.contains(reading.key) {
+            seen.insert(reading.key)
+            result.append(reading)
+        }
+        return result
+    }
+
+    /// The readings of the room folder's file; none when the room has no file. A file that exists
+    /// but cannot be read is an error, so nothing is written over it.
+    public static func load(from directory: URL) throws -> [CO2Reading] {
+        let url = directory.appendingPathComponent(fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let data = try Data(contentsOf: url)
+        return parse(String(decoding: data, as: UTF8.self))
+    }
+
+    /// Appends the new readings (deduplicated against the file) and returns how many were added.
+    /// The whole file is written again atomically: it is small, and a half written file would
+    /// lose everything after the cut.
+    @discardableResult
+    public static func append(_ new: [CO2Reading], to directory: URL) throws -> Int {
+        let existing = try load(from: directory)
+        let added = additions(to: existing, adding: new)
+        guard !added.isEmpty || !FileManager.default.fileExists(atPath: directory.appendingPathComponent(fileName).path) else { return 0 }
+        try FileStore().writeAtomically(data: Data(csv(existing + added).utf8), to: directory.appendingPathComponent(fileName))
+        return added.count
+    }
+
+    static func timeText(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter.string(from: date)
+    }
+
+    private static func number(_ value: Double?, decimals: Int) -> String {
+        guard let value, value.isFinite else { return "" }
+        return String(format: "%.\(decimals)f", locale: numberLocale, value)
+    }
+}
+
+/// The fields of one CSV line (RFC 4180: quotes around a field with a comma, quotes doubled).
+enum CSVFields {
+    static func split(_ line: String) -> [String] {
+        var fields: [String] = []
+        var field = ""
+        var quoted = false
+        var previousQuote = false
+        for character in line {
+            if quoted {
+                if character == "\"" {
+                    if previousQuote {
+                        field.append("\"")
+                        previousQuote = false
+                    } else {
+                        previousQuote = true
+                    }
+                } else if previousQuote {
+                    quoted = false
+                    previousQuote = false
+                    if character == "," {
+                        fields.append(field)
+                        field = ""
+                    } else {
+                        field.append(character)
+                    }
+                } else {
+                    field.append(character)
+                }
+            } else if character == "\"", field.isEmpty {
+                quoted = true
+            } else if character == "," {
+                fields.append(field)
+                field = ""
+            } else {
+                field.append(character)
+            }
+        }
+        fields.append(field)
+        return fields
+    }
+
+    static func date(_ text: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: text)
+    }
+
+    static func double(_ text: String) -> Double? {
+        text.isEmpty ? nil : Double(text)
+    }
+}
+
+/// How the sensor's log and the readings seen in passing become one series. A reading seen in
+/// passing is the newest reading of the sensor at that moment, timed from its age; the log holds
+/// the same reading at the sensor's own spacing. Two readings of one sensor within 30 seconds are
+/// the same measurement, and the log's one wins.
+public enum CO2ReadingsJoin {
+    public static let sameMeasurementSeconds: TimeInterval = 30
+
+    /// The series, oldest first: every reading of the log, and the readings seen in passing that
+    /// no reading of the log is within 30 seconds of.
+    public static func joined(_ readings: [CO2Reading]) -> [CO2Reading] {
+        let sorted = readings.sorted { $0.time < $1.time }
+        let history = sorted.filter { $0.source == .history }
+        let live = sorted.filter { $0.source == .live }
+        let kept = live.filter { reading in
+            !history.contains { $0.sensorID == reading.sensorID && abs($0.time.timeIntervalSince(reading.time)) < sameMeasurementSeconds }
+        }
+        return (history + kept).sorted { $0.time < $1.time }
+    }
+
+    /// A reading seen in passing is a new measurement when the last one noted was 30 seconds or
+    /// more before it (the sensor advertises the same reading many times).
+    public static func isNewMeasurement(lastTime: Date?, time: Date) -> Bool {
+        guard let lastTime else { return true }
+        return time.timeIntervalSince(lastTime) >= sameMeasurementSeconds
+    }
+}
+
+/// What the room screen says: how many readings the room has, and the span they cover.
+public struct CO2ReadingsSummary: Equatable, Sendable {
+    public var count: Int
+    public var first: Date?
+    public var last: Date?
+
+    public init(_ readings: [CO2Reading]) {
+        let series = CO2ReadingsJoin.joined(readings)
+        count = series.count
+        first = series.first?.time
+        last = series.last?.time
+    }
+}

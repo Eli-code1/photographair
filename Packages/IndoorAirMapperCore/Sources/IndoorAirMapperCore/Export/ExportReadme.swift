@@ -138,6 +138,10 @@ enum ExportReadme {
                                   row per change (see DOOR AND WINDOW STATES).
               opening-states.json The same changes, plus the state of every door and window at
                                   export time.
+              co2-readings.csv    The readings of the room's CO2 sensor, one row per reading: time,
+                                  co2_ppm, temperature_c, humidity_percent, pressure_hpa, sensor_id,
+                                  source (see CO2 READINGS). The header alone for a room without
+                                  a sensor.
               room.usdz           3D model of the room from the RoomPlan scan. Missing for rooms that
                                   were not scanned with RoomPlan (manifest.json says hasUSDZ false).
               room-geometry.json  Walls, doors, windows, openings, floor, and furniture as boxes and
@@ -220,6 +224,8 @@ enum ExportReadme {
             shown on top of the room model, should not be trusted for that room.
 
             \(OpeningStateExport.readmeSection)
+
+            \(CO2ReadingsExport.readmeSection)
 
             AIRFLOW
 

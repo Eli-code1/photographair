@@ -106,6 +106,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case exportChoices, alertTitles
     // Task 81: Settings, Sync: what the iPad sends to the lab and what the status line says.
     case settingsSync
+    // Task 82: the CO2 sensor row of the room screen and its sheet; the line when Bluetooth is off
+    // or refused; the line when the sensor's log could not be read.
+    case roomCO2Sensor, roomCO2SensorBluetooth, roomCO2SensorLogNotRead
 
     public var kind: MessageKind {
         switch self {
@@ -178,6 +181,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .settingsSync:
             return .information
         case .alertTitles:
+            return .shouldKnow
+        // Task 82.
+        case .roomCO2Sensor:
+            return .information
+        case .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead:
             return .shouldKnow
         }
     }
@@ -256,6 +264,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .export
         case .alertTitles:
             return .firstScreen
+        // Task 82.
+        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead:
+            return .roomScreen
         }
     }
 
@@ -391,6 +402,15 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
         // Task 81.
         case .settingsSync: return SyncText.allTexts
+        // Task 82.
+        case .roomCO2Sensor:
+            return [CO2SensorText.rowTitle, CO2SensorText.noneChosen, CO2SensorText.chosenValue(name: "Aranet4 12345", co2PPM: 612, ageSeconds: 130),
+                    CO2SensorText.chosenValue(name: "Aranet4 12345", co2PPM: nil, ageSeconds: nil), CO2SensorText.fetchHistory, CO2SensorText.fetching,
+                    CO2SensorText.historyValue(count: 612, sinceText: "Oct 19, 9:14 AM"), CO2SensorText.noReadingsYet, CO2SensorText.sheetTitle,
+                    CO2SensorText.noneRow, CO2SensorText.noneInRange, CO2SensorText.noReadingsShared, CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true)]
+        case .roomCO2SensorBluetooth:
+            return [CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.bluetoothUnavailable, CO2SensorText.openSettings]
+        case .roomCO2SensorLogNotRead: return [CO2SensorText.logNotRead]
 
         // Design A.
         case .projectsWords:

@@ -109,6 +109,9 @@ struct ProjectPackager: Sendable {
         for file in try await OpeningStateExport.files(store: store, room: room, projectID: projectID, folderName: folderName, geometry: geometry, annotations: annotations) {
             try write(file.data, to: directory.appendingPathComponent(file.name))
         }
+        // Task 82: the CO2 readings of the room, the header alone for a room without a sensor.
+        let readings = try await CO2ReadingsExport.file(store: store, room: room, projectID: projectID)
+        try write(readings.data, to: directory.appendingPathComponent(readings.name))
         if let geometry {
             try write(try encode(geometry, file: "room-geometry.json"), to: directory.appendingPathComponent("room-geometry.json"))
         }

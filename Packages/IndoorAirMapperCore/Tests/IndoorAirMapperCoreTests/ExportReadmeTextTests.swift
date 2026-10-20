@@ -80,7 +80,7 @@ final class ExportReadmeTextTests: XCTestCase {
 
     func testListOfFilesNamesEveryFileOfARoom() throws {
         let files = try section("FILES").joined(separator: "\n")
-        for name in ["room.json", "annotations.json", "samplers.csv", "hvac.csv", "airflow.json", "opening-states.csv", "opening-states.json", "room.usdz", "room-geometry.json", "captured-room.json", "captured-room-data.json", "scan-alignment.json", "photos/", "training/"] {
+        for name in ["room.json", "annotations.json", "samplers.csv", "hvac.csv", "airflow.json", "opening-states.csv", "opening-states.json", "co2-readings.csv", "room.usdz", "room-geometry.json", "captured-room.json", "captured-room-data.json", "scan-alignment.json", "photos/", "training/"] {
             XCTAssertTrue(files.contains(name), "FILES does not list \(name)")
         }
     }

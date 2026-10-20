@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-10-15 (build 69: build 68 plus the fix for the store wrapper that hid the change log and the vent answer log). Update this line and
+Last checked by the controller: 2026-10-19 (build 70: Aranet4 CO2 sensors on the room screen, plus everything of 68 and 69). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -18,11 +18,16 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   TESTFLIGHT.md (builds and uploads), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 69 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 70 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
   in `Assets.xcassets/WhatsNew`). See docs/TESTFLIGHT.md.
+
+## Before anything goes on the iPad (the owner's rule, 2026-10-19)
+Everything is proved in the simulator first: the full package suite, the FULL UI suite (every class), and a walk of
+each new or changed screen with screenshots the controller looks at. Only then a device build, the archive, the
+install. "I want you to be able to do everything well via the simulator before we install it onto the iPad."
 
 ## The one build queue (this Mac builds one heavy job at a time)
 Every package test run, simulator run, device compile and training run goes through

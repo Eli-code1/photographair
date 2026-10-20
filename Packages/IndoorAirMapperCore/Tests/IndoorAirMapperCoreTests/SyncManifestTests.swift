@@ -20,6 +20,20 @@ final class SyncManifestTests: XCTestCase {
         ])
     }
 
+    /// Task 82: the readings come right after the room's files, as their own kind.
+    func testTheCO2ReadingsFollowTheRoomFilesAsKindSensor() throws {
+        let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("sensor"))
+        try Data(CO2ReadingsFile.csv([CO2ReadingsTests.reading(0)]).utf8).write(to: room.appendingPathComponent(CO2ReadingsFile.fileName))
+        let files = SyncTestFixtures.roomFiles(in: room)
+        XCTAssertEqual(files.map(\.relativePath).prefix(5), ["annotations.json", "hvac-candidates.json", "room.json", "co2-readings.csv", "answered-pictures/\(SyncTestFixtures.answerID.uuidString).jpg"])
+        let readings = try XCTUnwrap(files.first { $0.kind == .sensor })
+        XCTAssertEqual(readings.relativePath, CO2ReadingsFile.fileName)
+        XCTAssertTrue(readings.labKeyPath.contains("/sensor/"), readings.labKeyPath)
+        XCTAssertTrue(readings.labKeyPath.hasSuffix(".csv"), readings.labKeyPath)
+        XCTAssertNil(readings.picture)
+        XCTAssertNil(SyncFileKind.sensor.pictureKind)
+    }
+
     func testWhatStaysOut() throws {
         let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("out"))
         let paths = SyncTestFixtures.roomFiles(in: room).map(\.relativePath)

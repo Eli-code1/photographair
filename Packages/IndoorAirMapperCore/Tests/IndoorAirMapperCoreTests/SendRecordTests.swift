@@ -69,6 +69,25 @@ final class SendRecordTests: XCTestCase {
         XCTAssertEqual(record.entries.first { $0.kind == .photo }?.rowSentAt, SyncTestFixtures.laterDay)
     }
 
+    /// Task 82: the file is append only, so a count says which readings have their rows in.
+    func testCO2RowsAreCountedAndTheRestIsStillToSend() throws {
+        var record = SendRecord()
+        let readings = (0..<5).map { CO2ReadingsTests.reading(Double($0) * 60) }
+        XCTAssertEqual(record.unsentCO2Readings(of: readings).count, 5)
+        record.recordCO2Rows(sent: 3)
+        XCTAssertEqual(record.unsentCO2Readings(of: readings).map(\.time), Array(readings.dropFirst(3)).map(\.time))
+        record.recordCO2Rows(sent: 2)
+        XCTAssertEqual(record.unsentCO2Readings(of: readings), [])
+        let directory = try SyncTestFixtures.temporaryDirectory("co2-record")
+        try record.save(toDirectory: directory)
+        XCTAssertEqual(SendRecord.load(fromDirectory: directory).co2ReadingsSent, 5)
+        let older = Data("""
+        {"schemaVersion":1,"entries":[],"versions":{}}
+        """.utf8)
+        try older.write(to: directory.appendingPathComponent(SendRecord.fileName))
+        XCTAssertEqual(SendRecord.load(fromDirectory: directory).unsentCO2Readings(of: readings).count, 5, "an older record means no rows yet")
+    }
+
     func testVersionRowsAreAppendedOncePerVersionOfTheSourceFile() {
         var record = SendRecord()
         XCTAssertTrue(record.needsRows(of: .roomVersions, sourceHash: "a"))

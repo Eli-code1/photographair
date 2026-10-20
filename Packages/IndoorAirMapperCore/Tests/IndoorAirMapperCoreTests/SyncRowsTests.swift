@@ -132,6 +132,28 @@ final class SyncRowsTests: XCTestCase {
         XCTAssertEqual(value(device, "appBuild") as? String, "68")
     }
 
+    /// Task 82: one CO2Readings row per reading; a value the sensor had none for is left out.
+    func testTheCO2ReadingRows() throws {
+        let roomID = SyncTestFixtures.roomID
+        let full = CO2ReadingsTests.reading(0)
+        let bare = CO2Reading(time: CO2ReadingsTests.t0.addingTimeInterval(60), co2PPM: nil, temperatureCelsius: nil, humidityPercent: nil, pressureHPa: nil, sensorID: "Aranet4 12345", source: .history)
+        let rows = SyncRows.co2ReadingRows([full, bare], roomID: roomID, sentAt: SyncTestFixtures.laterDay)
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows[0]["roomID"], .text(roomID.uuidString))
+        XCTAssertEqual(rows[0]["sensorID"], .text("Aranet4 12345"))
+        XCTAssertEqual(rows[0]["time"], .text("2026-10-14T17:46:40Z"))
+        XCTAssertEqual(rows[0]["co2"], .integer(612))
+        XCTAssertEqual(rows[0]["temperature"], .number(20.75))
+        XCTAssertEqual(rows[0]["humidity"], .number(53))
+        XCTAssertEqual(rows[0]["pressure"], .number(1012.3))
+        XCTAssertEqual(rows[0]["source"], .text("live"))
+        XCTAssertNotNil(rows[0]["sentAt"])
+        XCTAssertNil(rows[1]["co2"])
+        XCTAssertNil(rows[1]["temperature"])
+        XCTAssertEqual(rows[1]["source"], .text("history"))
+        XCTAssertEqual(SyncList.co2Readings.rawValue, "CO2Readings")
+    }
+
     func testTheInsertBodyNamesTheListsSchemaAndTheRows() throws {
         let rows = [SyncRows.deviceRow(deviceID: "D", name: "Lab iPad", model: "iPad16,3", appBuild: "68", enrolledOn: SyncTestFixtures.day)]
         let body = try json(try SyncRows.insertBody(list: .devices, rows: rows))
@@ -141,6 +163,6 @@ final class SyncRowsTests: XCTestCase {
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(sent[0]["deviceID"] as? String, "D")
         XCTAssertEqual(sent[0]["enrolledOn"] as? String, "2026-10-14T00:00:00Z")
-        XCTAssertEqual(SyncList.allCases.map(\.rawValue), ["Pictures", "RoomVersions", "VentVersions", "SamplerVersions", "ProjectVersions", "Uploads", "Devices"])
+        XCTAssertEqual(SyncList.allCases.map(\.rawValue), ["Pictures", "RoomVersions", "VentVersions", "SamplerVersions", "ProjectVersions", "Uploads", "Devices", "CO2Readings"])
     }
 }

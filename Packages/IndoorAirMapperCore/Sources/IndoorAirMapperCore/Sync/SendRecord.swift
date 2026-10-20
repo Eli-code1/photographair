@@ -23,6 +23,7 @@ public struct SendRecordEntry: Codable, Equatable, Sendable {
 /// `versions` remembers, per list, the hash of the source file whose rows were last appended
 /// (RoomVersions from room.json, VentVersions and SamplerVersions from annotations.json,
 /// ProjectVersions from project.json): a change in the file means a new version row.
+/// `co2ReadingsSent` counts the CO2Readings rows that are in (task 82).
 public struct SendRecord: Codable, Equatable, Sendable {
     public static let fileName = "sync-record.json"
     public static let currentSchemaVersion = 1
@@ -31,11 +32,24 @@ public struct SendRecord: Codable, Equatable, Sendable {
     public var entries: [SendRecordEntry]
     public var versions: [String: String]
     public var lastSentAt: Date?
+    /// Task 82: how many readings of co2-readings.csv have their CO2Readings row in. The file is
+    /// append only, so the readings after that many are the ones still to send. Absent in older
+    /// records, which means none yet.
+    public var co2ReadingsSent: Int?
 
     public init() {
         schemaVersion = Self.currentSchemaVersion
         entries = []
         versions = [:]
+    }
+
+    /// The readings of the file whose rows are not in yet.
+    public func unsentCO2Readings(of readings: [CO2Reading]) -> [CO2Reading] {
+        Array(readings.dropFirst(co2ReadingsSent ?? 0))
+    }
+
+    public mutating func recordCO2Rows(sent count: Int) {
+        co2ReadingsSent = (co2ReadingsSent ?? 0) + count
     }
 
     /// Empty when there is no record, or it cannot be read (then files are sent again, which costs

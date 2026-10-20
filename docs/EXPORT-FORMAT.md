@@ -78,6 +78,7 @@ IndoorAirMapper-<ProjectName>/
         ├── airflow.json
         ├── opening-states.csv
         ├── opening-states.json
+        ├── co2-readings.csv
         ├── room-geometry.json          (when the room has geometry)
         ├── room.usdz                   (when the scan wrote a model)
         ├── captured-room.json          (when RoomPlan produced one)
@@ -89,9 +90,9 @@ IndoorAirMapper-<ProjectName>/
         └── training/                   (only when training data capture was turned on)
 ```
 
-The first seven files are in every room folder, also for a room that was never scanned.
+The first eight files are in every room folder, also for a room that was never scanned.
 
-The pictures of answered vent candidates that the iPad keeps in a room's `answered-pictures/` folder (task 62) are the owner's raw pictures and are not in the export. The same holds for the scan pictures of `dataset-frames/` (docs/VENT-DETECTOR.md), the candidate pictures, `hvac-candidates.json`, and `hvac-scan-marks.json` (the outlines the person tapped during the scan; what they became is in `annotations.json` as `markedDuringScan`). None of these is in the ZIP.
+The pictures of answered vent candidates that the iPad keeps in a room's `answered-pictures/` folder (task 62) are the owner's raw pictures and are not in the export. The same holds for the scan pictures of `dataset-frames/` (docs/VENT-DETECTOR.md), the candidate pictures, `hvac-candidates.json`, `hvac-scan-marks.json` (the outlines the person tapped during the scan; what they became is in `annotations.json` as `markedDuringScan`), and `co2-sensor.json` (the iPad's own handle for the room's CO2 sensor, task 82; the sensor's name is in `co2-readings.csv`). None of these is in the ZIP.
 
 How the room name becomes the folder name: letters with accents lose the accent, everything is made lowercase, every character that is not a letter or digit becomes a hyphen, several hyphens become one, hyphens at both ends are removed, and the result is cut at 48 characters. "Room 214" gives `room-214`, and "Café Lab / 2nd floor!" gives `cafe-lab-2nd-floor`. A name with nothing left gives `room`. When two rooms would get the same folder name, the later ones get `-2`, `-3`, and so on.
 
@@ -376,6 +377,32 @@ An entry has `id`, `kind`, `target` (`{kind, surfaceID}`, where `surfaceID` is p
 `currentStates` has one entry per door and window of the room model, doors first: `surfaceID`, `name`, `surfaceKind`, `state`, and `basis`. `basis` says where the state comes from: `"own"` (set for this door or window), `"roomWide"` (the answer for the whole room), `"scan"` (from the room scan), or `"none"` (not known).
 
 The name a user gave a door or window, and whether the user flipped the hinge or the swing of the drawing, are in the list `openings` of `annotations.json`.
+
+### `co2-readings.csv`
+
+Task 82. The readings of the room's CO2 sensor, an Aranet4 chosen for the room on its screen. In every room folder; a room without a sensor has the header line only.
+
+While a screen of the room is open (the room screen, or a camera screen of a room with a chosen sensor, after the camera's first 15 seconds) the iPad notes the sensor's current reading as the sensor announces it over Bluetooth, no connection needed. "Fetch history" on the room screen connects once and downloads the sensor's own log, so the series covers the whole event also while the iPad was elsewhere. The file on the iPad is append only: a reading, once written, stays, and a reading with the sensor and the second of one already there is not written again.
+
+Columns, in this order:
+
+```
+time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source
+```
+
+| Column | Meaning |
+|---|---|
+| `time` | ISO 8601 in UTC, whole seconds. For a reading of the sensor's log: worked out from the sensor's interval and the age of its newest reading at the time of the download (the newest reading is that age before the download, the others one interval apart before it). For a reading seen in passing: the time of the announcement less the age the sensor gave. |
+| `co2_ppm` | Whole parts per million. |
+| `temperature_c` | Degrees Celsius, two decimals (the sensor counts twentieths). |
+| `humidity_percent` | Relative humidity, one decimal. |
+| `pressure_hpa` | Hectopascal, one decimal. |
+| `sensor_id` | The sensor's name as it announces it, for example `Aranet4 12345`. |
+| `source` | `live`: seen in passing while a screen of the room was open. `history`: from the sensor's log. |
+
+A value the sensor had none for is an empty field (the sensor stores such numbers while it calibrates). The rows are in the order the iPad got them, not in time order. The same measurement can be in the file twice, once `live` and once `history`, a few seconds apart: two readings of one sensor within 30 seconds are one measurement, and the `history` one is the one to keep (its times have the sensor's own spacing). The numbers of this file keep the sensor's own precision, not the four decimals of the position files.
+
+The LabKey list `CO2Readings` gets one row per reading (docs/SYNC.md).
 
 ### `room-geometry.json`
 
