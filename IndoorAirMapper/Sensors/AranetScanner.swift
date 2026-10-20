@@ -99,25 +99,27 @@ import Observation
     }
 }
 
-extension AranetScanner: CBCentralManagerDelegate {
-    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        MainActor.assumeIsolated { noteState(central.state) }
+// `@preconcurrency`: the delegate's requirements are not isolated, the manager calls on the main
+// queue (`queue: nil`), and the runtime checks that at each call.
+extension AranetScanner: @preconcurrency CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        noteState(central.state)
     }
 
-    nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        MainActor.assumeIsolated { noteAdvertisement(peripheral, advertisementData) }
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        noteAdvertisement(peripheral, advertisementData)
     }
 
-    nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        MainActor.assumeIsolated { download?.connected(peripheral) }
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        download?.connected(peripheral)
     }
 
-    nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
-        MainActor.assumeIsolated { download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "did not connect") }
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
+        download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "did not connect")
     }
 
-    nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
-        MainActor.assumeIsolated { download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "disconnected") }
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
+        download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "disconnected")
     }
 }
 
@@ -293,59 +295,51 @@ final class AranetHistoryDownload: NSObject {
     }
 }
 
-extension AranetHistoryDownload: CBPeripheralDelegate {
-    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
-        MainActor.assumeIsolated {
-            if let error {
-                failed(.noLog, detail: "services: \(error.localizedDescription)")
-                return
-            }
-            let services = peripheral.services ?? []
-            servicesLeft = services.count
-            guard !services.isEmpty else {
-                failed(.noLog, detail: "no service")
-                return
-            }
-            for service in services { peripheral.discoverCharacteristics(nil, for: service) }
+extension AranetHistoryDownload: @preconcurrency CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
+        if let error {
+            failed(.noLog, detail: "services: \(error.localizedDescription)")
+            return
+        }
+        let services = peripheral.services ?? []
+        servicesLeft = services.count
+        guard !services.isEmpty else {
+            failed(.noLog, detail: "no service")
+            return
+        }
+        for service in services { peripheral.discoverCharacteristics(nil, for: service) }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
+        for characteristic in service.characteristics ?? [] {
+            characteristics[key(characteristic)] = characteristic
+        }
+        servicesLeft -= 1
+        if servicesLeft <= 0 { discovery.finish(.success(())) }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
+        let uuid = key(characteristic)
+        if uuid == AranetBluetooth.historyV1Characteristic {
+            if let data = characteristic.value, let chunk = AranetHistoryChunk.decodeV1(data) { notifications.append(chunk) }
+            notified.finish(.success(()))
+            return
+        }
+        guard let answer = reads.removeValue(forKey: uuid) else { return }
+        if let error {
+            answer.finish(.failure(CO2SensorError.noLog))
+            AppLog.record("sensor", "read refused characteristic=\(uuid): \(error.localizedDescription)")
+        } else {
+            answer.finish(.success(characteristic.value ?? Data()))
         }
     }
 
-    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
-        MainActor.assumeIsolated {
-            for characteristic in service.characteristics ?? [] {
-                characteristics[key(characteristic)] = characteristic
-            }
-            servicesLeft -= 1
-            if servicesLeft <= 0 { discovery.finish(.success(())) }
-        }
-    }
-
-    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
-        MainActor.assumeIsolated {
-            let uuid = key(characteristic)
-            if uuid == AranetBluetooth.historyV1Characteristic {
-                if let data = characteristic.value, let chunk = AranetHistoryChunk.decodeV1(data) { notifications.append(chunk) }
-                notified.finish(.success(()))
-                return
-            }
-            guard let answer = reads.removeValue(forKey: uuid) else { return }
-            if let error {
-                answer.finish(.failure(CO2SensorError.noLog))
-                AppLog.record("sensor", "read refused characteristic=\(uuid): \(error.localizedDescription)")
-            } else {
-                answer.finish(.success(characteristic.value ?? Data()))
-            }
-        }
-    }
-
-    nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?) {
-        MainActor.assumeIsolated {
-            if let error {
-                AppLog.record("sensor", "write refused: \(error.localizedDescription)")
-                write.finish(.failure(CO2SensorError.noLog))
-            } else {
-                write.finish(.success(()))
-            }
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?) {
+        if let error {
+            AppLog.record("sensor", "write refused: \(error.localizedDescription)")
+            write.finish(.failure(CO2SensorError.noLog))
+        } else {
+            write.finish(.success(()))
         }
     }
 }
