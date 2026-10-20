@@ -9,26 +9,47 @@ struct AnnotateToolbar: View {
 
     var body: some View {
         let state = model.toolbarState
-        HStack(spacing: 12) {
-            ForEach(AnnotateToolbarPolicy.mainTools, id: \.self) { tool in
-                mainTool(tool, state: state)
+        // Task 85: one row where it fits (the iPad). On an iPhone the tools stand in two rows,
+        // so no word is cut: the three placing tools, then Vents Found and More.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                tools(AnnotateToolbarPolicy.mainTools, state: state)
+                moreMenu(state: state)
             }
-            Menu {
-                ForEach(AnnotateToolbarPolicy.moreTools, id: \.self) { tool in
-                    Button(title(tool), systemImage: symbol(tool)) { model.choose(tool) }
-                        .disabled(!AnnotateToolbarPolicy.isEnabled(tool, state: state))
-                        .accessibilityIdentifier("annotate.tool.\(tool.rawValue)")
+            VStack(spacing: 10) {
+                HStack(spacing: 12) {
+                    tools(Array(AnnotateToolbarPolicy.mainTools.prefix(3)), state: state)
                 }
-            } label: {
-                Label("More", systemImage: "ellipsis.circle")
+                HStack(spacing: 12) {
+                    tools(Array(AnnotateToolbarPolicy.mainTools.dropFirst(3)), state: state)
+                    moreMenu(state: state)
+                }
             }
-            .disabled(state.isBusy)
-            .accessibilityIdentifier("annotate.tool.more")
         }
         .buttonStyle(.bordered)
         .labelStyle(.titleAndIcon)
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func tools(_ tools: [AnnotateTool], state: AnnotateToolbarState) -> some View {
+        ForEach(tools, id: \.self) { tool in
+            mainTool(tool, state: state)
+        }
+    }
+
+    private func moreMenu(state: AnnotateToolbarState) -> some View {
+        Menu {
+            ForEach(AnnotateToolbarPolicy.moreTools, id: \.self) { tool in
+                Button(title(tool), systemImage: symbol(tool)) { model.choose(tool) }
+                    .disabled(!AnnotateToolbarPolicy.isEnabled(tool, state: state))
+                    .accessibilityIdentifier("annotate.tool.\(tool.rawValue)")
+            }
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
+        }
+        .disabled(state.isBusy)
+        .accessibilityIdentifier("annotate.tool.more")
     }
 
     @ViewBuilder
@@ -123,21 +144,25 @@ struct AnnotateSelectionPanel: View {
                     Spacer()
                     Button("Done") { model.select(annotationID: nil) }
                 }
-                HStack(spacing: 10) {
-                    if isMovable(selected) {
-                        Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") { model.beginMove() }
-                            .accessibilityIdentifier("annotate.selection.move")
-                        Button("Rotate Left", systemImage: "rotate.left") { Task { await model.rotate(steps: 1) } }
-                            .labelStyle(.iconOnly)
-                            .disabled(!model.canRotateSelection)
-                        Button("Rotate Right", systemImage: "rotate.right") { Task { await model.rotate(steps: -1) } }
-                            .labelStyle(.iconOnly)
-                            .disabled(!model.canRotateSelection)
-                        Button("Edit", systemImage: "pencil") { model.beginEdit() }
-                        .accessibilityIdentifier("annotate.selection.edit")
+                // Task 85: one row where it fits (the iPad); on an iPhone Move and the turns stand
+                // over Edit and Delete, so no word is cut.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        if isMovable(selected) {
+                            moveButtons
+                            editButton
+                        }
+                        deleteButton
                     }
-                    Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
-                        .accessibilityIdentifier("annotate.selection.delete")
+                    VStack(spacing: 10) {
+                        if isMovable(selected) {
+                            HStack(spacing: 10) { moveButtons }
+                        }
+                        HStack(spacing: 10) {
+                            if isMovable(selected) { editButton }
+                            deleteButton
+                        }
+                    }
                 }
                 .buttonStyle(.bordered)
                 .disabled(model.isSaving)
@@ -153,6 +178,28 @@ struct AnnotateSelectionPanel: View {
                 Text("This removes it from the saved room. It cannot be undone.")
             }
         }
+    }
+
+    @ViewBuilder
+    private var moveButtons: some View {
+        Button("Move", systemImage: "arrow.up.and.down.and.arrow.left.and.right") { model.beginMove() }
+            .accessibilityIdentifier("annotate.selection.move")
+        Button("Rotate Left", systemImage: "rotate.left") { Task { await model.rotate(steps: 1) } }
+            .labelStyle(.iconOnly)
+            .disabled(!model.canRotateSelection)
+        Button("Rotate Right", systemImage: "rotate.right") { Task { await model.rotate(steps: -1) } }
+            .labelStyle(.iconOnly)
+            .disabled(!model.canRotateSelection)
+    }
+
+    private var editButton: some View {
+        Button("Edit", systemImage: "pencil") { model.beginEdit() }
+            .accessibilityIdentifier("annotate.selection.edit")
+    }
+
+    private var deleteButton: some View {
+        Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+            .accessibilityIdentifier("annotate.selection.delete")
     }
 
     /// Move and Rotate change a stored pose; the editor supports that for samplers and vents.

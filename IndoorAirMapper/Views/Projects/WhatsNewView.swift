@@ -5,8 +5,8 @@ import UIKit
 /// Task 70: the card shown once on the projects screen on the first launch of a new build. The
 /// highlights of the build, one under the other, each with its picture, title and text. Design
 /// batch E (review D, B3, B4): each picture is a crop of the one control that changed, shown at its
-/// own size (at most 440 points wide) so its words can be read; the Release Notes page and its link
-/// are gone.
+/// own size (at most 440 points wide, and never wider than the screen: task 85, the iPhone) so its
+/// words can be read; the Release Notes page and its link are gone.
 struct WhatsNewView: View {
     let highlights: [ReleaseNoteHighlight]
     let onContinue: () -> Void
@@ -32,7 +32,7 @@ struct WhatsNewView: View {
                             Image(highlight.image)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(width: Self.pictureWidth(highlight.image))
+                                .frame(maxWidth: Self.pictureWidth(highlight.image))
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
                                 .accessibilityHidden(true)
