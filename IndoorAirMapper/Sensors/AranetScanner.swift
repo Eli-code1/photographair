@@ -233,16 +233,20 @@ final class AranetHistoryDownload: NSObject {
         peripheral.setNotifyValue(true, for: characteristic)
         try await writeCommand(AranetHistoryCommand.v1(parameter, start: 1, end: history.totalReadings))
         while !history.isComplete(parameter) {
-            notified = AranetAnswer<Void>()
-            do {
-                try await notified.wait(seconds: Self.answerSeconds)
-            } catch CO2SensorError.timedOut {
-                break
+            // A notification that came while the last ones were taken in waits in the list.
+            if notifications.isEmpty {
+                notified = AranetAnswer<Void>()
+                do {
+                    try await notified.wait(seconds: Self.answerSeconds)
+                } catch CO2SensorError.timedOut {
+                    break
+                }
             }
-            for chunk in notifications where chunk.parameter == parameter {
+            let pending = notifications
+            notifications = []
+            for chunk in pending where chunk.parameter == parameter {
                 history.add(chunk)
             }
-            notifications = []
         }
         peripheral.setNotifyValue(false, for: characteristic)
     }
