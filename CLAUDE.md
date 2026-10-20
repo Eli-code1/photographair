@@ -24,6 +24,11 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
   in `Assets.xcassets/WhatsNew`). See docs/TESTFLIGHT.md.
 
+## Before anything goes on the iPad (the owner's rule, 2026-10-19)
+Everything is proved in the simulator first: the full package suite, the FULL UI suite (every class), and a walk of
+each new or changed screen with screenshots the controller looks at. Only then a device build, the archive, the
+install. "I want you to be able to do everything well via the simulator before we install it onto the iPad."
+
 ## The one build queue (this Mac builds one heavy job at a time)
 Every package test run, simulator run, device compile and training run goes through
 `/Users/eli/Downloads/roomMapper-tools/with-sim-lock.sh <label> <command>`. A package run's command starts with `swift`.
