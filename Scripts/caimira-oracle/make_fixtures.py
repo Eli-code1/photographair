@@ -542,9 +542,14 @@ def main():
     parser.add_argument("--only", help="one case name")
     parser.add_argument("--reference-samples", type=int, default=REFERENCE_SAMPLES)
     parser.add_argument("--test-samples", type=int, default=TEST_SAMPLES)
+    parser.add_argument("--cases-file", help="a JSON list of extra cases in the same shape (the owner's rooms, kept out of the repository)")
     args = parser.parse_args()
 
-    for case in all_cases():
+    cases = all_cases()
+    if args.cases_file:
+        with open(args.cases_file) as handle:
+            cases += json.load(handle)
+    for case in cases:
         if args.only and case["name"] != args.only:
             continue
         deterministic = evaluate(deterministic_exposure_model(case), case["times"], float)
