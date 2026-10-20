@@ -114,9 +114,12 @@ final class SettingsUITests: XCTestCase {
         let app = launch()
         openDiagnostics(in: app)
         XCTAssertTrue(app.navigationBars["Diagnostics"].exists)
-        XCTAssertTrue(element("settings.systemStatusLink", in: app).exists)
-        XCTAssertTrue(element("settings.hvacAnswersLink", in: app).exists)
         let list = element("diagnostics.list", in: app)
+        // Task 85: the Status rows are below the fold of an iPhone.
+        for link in ["settings.systemStatusLink", "settings.hvacAnswersLink"] {
+            app.scrollGently(to: element(link, in: app), in: list)
+            XCTAssertTrue(element(link, in: app).exists, link)
+        }
         let tryingOut = element("diagnostics.automaticHVACDetection", in: app)
         app.scrollGently(to: tryingOut, in: list, steps: 12)
         XCTAssertTrue(tryingOut.exists, "the feature switches are in Trying out")

@@ -465,6 +465,9 @@ final class ReviewUITests: XCTestCase {
         let xField = element("review.edit.x", in: app)
         XCTAssertTrue(xField.waitForExistence(timeout: 5))
         replaceText(in: xField, with: "-3")
+        // Task 85: on an iPhone the first keys can land before the field has the keyboard.
+        if (xField.value as? String) != "-3" { replaceText(in: xField, with: "-3") }
+        XCTAssertEqual(xField.value as? String, "-3", "the typed X")
         element("review.edit.save", in: app).tap()
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
         // Position is near the top of the list and Placement further down, so check them in that order.
