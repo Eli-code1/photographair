@@ -57,9 +57,13 @@ over its local HTTP interface.
 1. Sensors: Aranet4 over Bluetooth, the readings file, export, the LabKey list. Two to three days.
 2. Risk inputs sheet per room: every CAiMIRA input with its value and source (scanned, logged, sensed, default, typed),
    editable where typed. Two days.
-3. The model in Swift: long-range concentration, CO2 fitting, dose and probability, checked against CAiMIRA's outputs;
-   a "Risk" tab in Review in 3D with the number, the inputs and a calm sentence on what it is and is not (as the airflow
-   note). One to two weeks.
+3. The model in Swift, the whole of it, not a subset (owner, 2026-10-19: "use models properly"): the long-range
+   concentration with its Monte Carlo over the biological parameters and particle sizes, the short-range jet, the CO2
+   fitting, dose and probability, each piece checked against the real `caimira` package run on this Mac as the oracle
+   (its test suite and example cases, plus cases built from the owner's rooms). A "Risk" tab in Review in 3D with the
+   number, the inputs with their sources, and a calm sentence on what it is and is not (as the airflow note). Two to
+   three weeks. Needs the CAiMIRA source on this Mac (a clone of the GitLab repository) and the package in a virtual
+   environment, both with the owner's say.
 4. The LabKey Python report, when the admin installs the package.
 
 Sources: CAiMIRA docs home and model, fitting and REST pages (caimira.docs.cern.ch), the CAiMIRA repository
