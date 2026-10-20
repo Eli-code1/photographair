@@ -31,6 +31,10 @@ struct CO2SensorSection: View {
             }
             .foregroundStyle(.primary)
             .accessibilityIdentifier("room.co2Sensor")
+            // The sheet hangs on the row, not on the section: a section is no view of its own.
+            .sheet(isPresented: $isShowingSheet) {
+                CO2SensorSheet(model: model)
+            }
             if model.chosen != nil {
                 HStack {
                     Button(CO2SensorText.fetchHistory) {
@@ -52,9 +56,6 @@ struct CO2SensorSection: View {
                 }
             }
             CO2SensorAccessLine(access: model.access)
-        }
-        .sheet(isPresented: $isShowingSheet) {
-            CO2SensorSheet(model: model)
         }
     }
 

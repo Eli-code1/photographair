@@ -46,8 +46,8 @@ final class AranetReadingTests: XCTestCase {
         XCTAssertEqual(old.firmwareVersion, "0.4.10")
         XCTAssertFalse(old.integrationsOn)
         XCTAssertNil(old.reading)
-        // manufacturer_data_short: one byte short of a reading.
-        let short = try XCTUnwrap(AranetAdvertisement.decode(manufacturerData: Data(Self.companyID + Self.advertisementPayload.dropLast()), name: "Aranet4 12345"))
+        // manufacturer_data_short: the client's fixture without its last two bytes, 20 bytes, short of a reading.
+        let short = try XCTUnwrap(AranetAdvertisement.decode(manufacturerData: Data(Self.companyID + Self.advertisementPayload.dropLast(2)), name: "Aranet4 12345"))
         XCTAssertFalse(short.integrationsOn)
         XCTAssertNil(short.reading)
         // manufacturer_data_bad: too short to be anything.

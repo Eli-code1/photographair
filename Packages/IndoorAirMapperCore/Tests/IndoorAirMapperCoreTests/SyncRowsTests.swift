@@ -163,6 +163,6 @@ final class SyncRowsTests: XCTestCase {
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(sent[0]["deviceID"] as? String, "D")
         XCTAssertEqual(sent[0]["enrolledOn"] as? String, "2026-10-14T00:00:00Z")
-        XCTAssertEqual(SyncList.allCases.map(\.rawValue), ["Pictures", "RoomVersions", "VentVersions", "SamplerVersions", "ProjectVersions", "Uploads", "Devices"])
+        XCTAssertEqual(SyncList.allCases.map(\.rawValue), ["Pictures", "RoomVersions", "VentVersions", "SamplerVersions", "ProjectVersions", "Uploads", "Devices", "CO2Readings"])
     }
 }

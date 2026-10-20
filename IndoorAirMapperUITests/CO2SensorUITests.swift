@@ -67,8 +67,10 @@ final class CO2SensorUITests: XCTestCase {
         XCTAssertFalse(element("room.co2LogNotRead", in: app).exists)
 
         // The choice can be cleared again.
+        scrollTo(row, in: app)
         row.tap()
-        let none = element("room.co2Sensor.sheet.none", in: app)
+        XCTAssertTrue(element("room.co2Sensor.sheet.done", in: app).waitForExistence(timeout: 5))
+        let none = app.buttons["room.co2Sensor.sheet.none"]
         XCTAssertTrue(none.waitForExistence(timeout: 5))
         none.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
