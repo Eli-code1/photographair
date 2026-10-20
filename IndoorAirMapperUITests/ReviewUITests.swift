@@ -74,10 +74,22 @@ final class ReviewUITests: XCTestCase {
         if !target.exists, app.descendants(matching: .any).matching(identifier: "review.inspector.details").firstMatch.exists {
             app.openDetails("review.inspector.details")
         }
-        for _ in 0..<4 where !(target.exists && target.isHittable) {
-            inspector.swipeUp()
-        }
+        // Task 85: slow drags, up and then down; a flick shot an iPhone's short inspector past the row.
+        app.scrollGently(to: target, in: inspector)
         XCTAssertTrue(target.waitForExistence(timeout: 3), "\(text) is not in the inspector", file: file, line: line)
+    }
+
+    /// Task 85: on an iPhone a tap on a field of a sheet still sliding in can miss it, and typing
+    /// then fails for want of the keyboard. The tap is repeated until the field has it.
+    private func focus(_ field: XCUIElement) {
+        for _ in 0..<3 {
+            field.tap()
+            let deadline = Date().addingTimeInterval(1.5)
+            while Date() < deadline {
+                if (field.value(forKey: "hasKeyboardFocus") as? Bool) == true { return }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+        }
     }
 
     /// How many samplers the Samplers tab lists. Design D (review D, J7): the Room tab has no
@@ -108,7 +120,7 @@ final class ReviewUITests: XCTestCase {
     }
 
     private func replaceText(in field: XCUIElement, with text: String) {
-        field.tap()
+        focus(field)
         let existing = (field.value as? String) ?? ""
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + text)
     }
@@ -385,7 +397,7 @@ final class ReviewUITests: XCTestCase {
         element("review.inspector.edit", in: app).tap()
         let notes = element("review.edit.notes", in: app)
         XCTAssertTrue(notes.waitForExistence(timeout: 5))
-        notes.tap()
+        focus(notes)
         notes.typeText("Near the storage cabinet")
         element("review.edit.save", in: app).tap()
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))

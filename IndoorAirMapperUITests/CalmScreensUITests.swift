@@ -68,7 +68,7 @@ final class CalmScreensUITests: XCTestCase {
         XCTAssertFalse(text("Nearest supply", in: app).exists, "The distances are details")
         app.openDetails("review.inspector.details", scrolling: inspector)
         let nearest = text("Nearest supply", in: app)
-        for _ in 0..<4 where !(nearest.exists && nearest.isHittable) { inspector.swipeUp() }
+        app.scrollGently(to: nearest, in: inspector)
         XCTAssertTrue(nearest.waitForExistence(timeout: 5))
         save("calm-review-inspector-details", of: app)
     }

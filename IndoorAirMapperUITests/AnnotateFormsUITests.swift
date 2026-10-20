@@ -60,21 +60,31 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(element(field).waitForExistence(timeout: 10), "\(field) did not appear")
     }
 
-    /// Form rows below the fold are not in the hierarchy until scrolled to.
+    /// Form rows below the fold are not in the hierarchy until scrolled to. Task 85: slow drags,
+    /// up and then down; a flick shot an iPhone's form past the row.
     private func scrollTo(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let target = element(identifier)
-        var swipes = 0
-        while !(target.exists && target.isHittable), swipes < 6 {
-            app.swipeUp()
-            swipes += 1
-        }
+        app.scrollGently(to: target, in: app)
         XCTAssertTrue(target.exists, "\(identifier) not found", file: file, line: line)
     }
 
     private func type(_ text: String, into identifier: String) {
         let field = element(identifier)
-        field.tap()
+        focus(field)
         field.typeText(text)
+    }
+
+    /// Task 85: on an iPhone a tap on a field of a sheet still sliding in can miss it, and typing
+    /// then fails for want of the keyboard. The tap is repeated until the field has it.
+    private func focus(_ field: XCUIElement) {
+        for _ in 0..<3 {
+            field.tap()
+            let deadline = Date().addingTimeInterval(1.5)
+            while Date() < deadline {
+                if (field.value(forKey: "hasKeyboardFocus") as? Bool) == true { return }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+        }
     }
 
     /// Dismisses a confirmation dialog without choosing: a Cancel button on iPhone-style

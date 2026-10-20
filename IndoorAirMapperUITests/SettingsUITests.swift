@@ -31,10 +31,22 @@ final class SettingsUITests: XCTestCase {
         }
     }
 
+    /// Task 85: Settings is longer than an iPhone's screen, and a row below the fold is not in the
+    /// tree until it is scrolled to. Nothing moves on an iPad, where the row is already there.
+    private func scrollTo(_ target: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        app.scrollGently(to: target, in: app)
+    }
+
+    private func header(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", title)).firstMatch
+    }
+
     /// Design batch E: System Status and the learned answers are in Settings, Diagnostics.
     private func openDiagnostics(in app: XCUIApplication) {
         element("projects.settingsButton", in: app).tap()
         let link = element("settings.diagnosticsLink", in: app)
+        scrollTo(link, in: app)
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         link.tap()
         XCTAssertTrue(element("diagnostics.list", in: app).waitForExistence(timeout: 5))
@@ -118,17 +130,26 @@ final class SettingsUITests: XCTestCase {
     func testSettingsHasFourShortSections() {
         let app = launch(extraArguments: ["-seedDemoProject"])
         element("projects.settingsButton", in: app).tap()
-        XCTAssertTrue(element("settings.diagnosticsLink", in: app).waitForExistence(timeout: 5))
-        for header in ["Vent types", "Research pictures", "Demo", "About"] {
-            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", header)).firstMatch.exists, "missing section \(header)")
-        }
-        XCTAssertTrue(element("settings.sharePictures", in: app).exists)
-        XCTAssertTrue(element("settings.pictures.Demo Classroom", in: app).waitForExistence(timeout: 5), "the picture counts of the project")
+        // Task 85: from the top down, each row scrolled to where an iPhone needs it.
+        XCTAssertTrue(header("About", in: app).waitForExistence(timeout: 5), "missing section About")
         XCTAssertTrue(app.staticTexts["Room scans stay on this iPad unless you export or share them."].exists)
         // The version and build come from the build settings (0.1.0 (1) in a debug build), so only the name is pinned.
         let version = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS 'PhotographAir ' OR value CONTAINS 'PhotographAir '")).firstMatch
         XCTAssertTrue(version.exists, "the version names the app")
+        for title in ["Vent types", "Research pictures"] {
+            scrollTo(header(title, in: app), in: app)
+            XCTAssertTrue(header(title, in: app).exists, "missing section \(title)")
+        }
+        let counts = element("settings.pictures.Demo Classroom", in: app)
+        scrollTo(counts, in: app)
+        XCTAssertTrue(counts.waitForExistence(timeout: 5), "the picture counts of the project")
+        scrollTo(element("settings.sharePictures", in: app), in: app)
+        XCTAssertTrue(element("settings.sharePictures", in: app).exists)
+        scrollTo(header("Demo", in: app), in: app)
+        XCTAssertTrue(header("Demo", in: app).exists, "missing section Demo")
+        scrollTo(element("settings.diagnosticsLink", in: app), in: app)
+        XCTAssertTrue(element("settings.diagnosticsLink", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(element("settings.developerDiagnosticsToggle", in: app).exists)
         XCTAssertFalse(element("settings.systemStatusLink", in: app).exists)
         XCTAssertFalse(element("settings.hvacAnswersLink", in: app).exists)
@@ -175,7 +196,8 @@ final class SettingsUITests: XCTestCase {
         let app = launch(extraArguments: ["-seedDemoProject"])
         element("projects.settingsButton", in: app).tap()
         let row = element("settings.sharePictures", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        scrollTo(row, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(element("sharePictures.shareButton", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("sharePictures.sizeLine", in: app).exists)
