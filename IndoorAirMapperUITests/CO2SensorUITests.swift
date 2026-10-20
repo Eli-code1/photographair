@@ -18,6 +18,18 @@ final class CO2SensorUITests: XCTestCase {
         for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
     }
 
+    /// Screenshots go to SENSOR_SCREENSHOT_DIR when it is set (TEST_RUNNER_ in front of it on the xcodebuild side).
+    private func save(_ name: String, of app: XCUIApplication) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["SENSOR_SCREENSHOT_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
     func testTheRowOpensTheSheetAndATapChoosesTheSensor() {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub"]
@@ -39,6 +51,7 @@ final class CO2SensorUITests: XCTestCase {
 
         let first = element("room.co2Sensor.sheet.Aranet4 12345", in: app)
         XCTAssertTrue(first.waitForExistence(timeout: 5))
+        save("sensor-sheet", of: app)
         XCTAssertTrue(first.label.contains("612 ppm"), first.label)
         let second = element("room.co2Sensor.sheet.Aranet4 2A7F1", in: app)
         XCTAssertTrue(second.exists)
@@ -55,6 +68,7 @@ final class CO2SensorUITests: XCTestCase {
         XCTAssertTrue(row.label.contains("2 min ago"), row.label)
         let fetch = element("room.co2FetchHistory", in: app)
         XCTAssertTrue(fetch.waitForExistence(timeout: 5))
+        save("sensor-row-chosen", of: app)
         let history = element("room.co2History", in: app)
         XCTAssertTrue(history.exists)
         // The reading seen in passing counts already.

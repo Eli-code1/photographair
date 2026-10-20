@@ -1,5 +1,22 @@
 [
   {
+    "build": 70,
+    "date": "2026-10-19",
+    "title": "CO2 sensors in the room",
+    "lines": [
+      "The room screen has a CO2 sensor row: pick the Aranet4 in the room and the app notes its readings while you're there, with Fetch history to pull the sensor's own log.",
+      "The readings go into the export with the room and, when sync is set up, to the lab.",
+      "Builds 68 and 69 were never installed; this one holds them: Sync in Settings, the airflow note, the a second developer team signing."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-sensor",
+        "title": "A CO2 sensor on the room screen",
+        "text": "Choose the Aranet4 in the room once. Its readings ride along with the room from then on."
+      }
+    ]
+  },
+  {
     "build": 69,
     "date": "2026-10-15",
     "title": "A fix for the Changes page",
