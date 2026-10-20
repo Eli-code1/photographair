@@ -479,6 +479,15 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(samplerCountText(in: app).contains("2"))
         tapMarker("review.marker.AE-105", in: app)
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        // Task 85: on an iPhone's small model the markers stand close, and the tap through the
+        // scene can pick the neighbour; then AE-105 is chosen from the list instead.
+        if !app.staticTexts["Sampler AE-105"].waitForExistence(timeout: 2) {
+            element("review.inspector.done", in: app).tap()
+            segment("Samplers", in: app).tap()
+            element("review.samplerRow.AE-105", in: app).tap()
+            XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Sampler AE-105"].waitForExistence(timeout: 5))
+        }
         element("review.inspector.delete", in: app).tap()
         let confirm = app.buttons["Delete Sampler"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))

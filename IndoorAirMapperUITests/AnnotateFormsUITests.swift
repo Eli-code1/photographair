@@ -278,9 +278,13 @@ final class AnnotateFormsUITests: XCTestCase {
         open("harness.hvacForm", field: "annotate.hvac.notes")
         element("annotate.hvac.save").tap()
         assertSavedConfirmation("Saved: supply vent")
+        // Task 85: each sheet is gone before the next is asked for. On an iPhone a sheet slides
+        // out longer, and a form asked for meanwhile was dropped.
+        waitForSheetGone("annotate.hvac.save")
         open("harness.photoForm", field: "annotate.photo.note")
         element("annotate.photo.save").tap()
         assertSavedConfirmation("Saved: photo")
+        waitForSheetGone("annotate.photo.save")
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type("UI-002", into: "annotate.sampler.samplerID")
         element("annotate.sampler.save").tap()
@@ -759,7 +763,11 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [two], timeout: 5), .completed, "fewer than two outlines")
         saveT37Screenshot("highlights")
         // The one in the open middle of the picture, clear of the harness buttons at the sides.
-        let free = outlines.allElementsBoundByIndex.first { $0.frame.midX > 400 && $0.frame.midX < 1000 } ?? outlines.element(boundBy: 0)
+        // Task 85: on an iPhone, clear of the harness column at the left and the strip at the top.
+        let wide = app.frame.width > 800
+        let free = outlines.allElementsBoundByIndex.first {
+            wide ? ($0.frame.midX > 400 && $0.frame.midX < 1000) : ($0.frame.midX > 170 && $0.frame.midY > 220)
+        } ?? outlines.element(boundBy: 0)
         free.tap()
         XCTAssertTrue(element("hvacConfirm.saveButton").waitForExistence(timeout: 10), "the confirm sheet did not open")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'cm' OR label CONTAINS ' m'")).firstMatch.exists, "no size in the confirm sheet")

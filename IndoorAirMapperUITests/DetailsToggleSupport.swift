@@ -21,13 +21,20 @@ extension XCUIApplication {
         if up { container.swipeUp(velocity: .slow) } else { container.swipeDown(velocity: .slow) }
     }
 
-    /// Scrolls `container` gently until `target` is in the tree and can be tapped: up first, then
-    /// back down. Nothing moves when the target is already there.
+    /// Scrolls `container` gently until `target` is in the tree: up first, then back down. A row
+    /// on the edge of the list gets one or two swipes more, until it is wholly inside the list.
+    /// Nothing moves when the target is already there. (A text inside a combined row is never
+    /// "hittable" for XCUITest, so that is not the test.)
     @MainActor
     func scrollGently(to target: XCUIElement, in container: XCUIElement, steps: Int = 8) {
         for up in [true, false] {
-            for _ in 0..<steps where !(target.exists && target.isHittable) { scrollGently(container, up: up) }
-            if target.exists && target.isHittable { return }
+            for _ in 0..<steps where !target.exists { scrollGently(container, up: up) }
+            if target.exists {
+                for _ in 0..<2 where target.exists && !container.frame.insetBy(dx: 0, dy: 8).contains(target.frame) {
+                    scrollGently(container, up: up)
+                }
+                return
+            }
         }
     }
 
