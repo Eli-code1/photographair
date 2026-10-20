@@ -18,10 +18,13 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
     case model
     /// project.json, under the project's folder.
     case projectFile
+    /// Task 82: the room's CO2 readings, co2-readings.csv.
+    case sensor
 
     public var folder: String {
         switch self {
         case .roomFile: return "room"
+        case .sensor: return "sensor"
         case .answeredPicture, .answeredPictureSidecar: return HVACAnsweredPictures.folderName
         case .photo: return StoreFileNaming.photosFolder
         case .scanPicture, .scanPictureSidecar: return DatasetFrames.folderName
@@ -37,7 +40,7 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
         case .scanPicture: return "scan"
         case .answeredPicture: return "answered"
         case .photo: return "photo"
-        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile: return nil
+        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor: return nil
         }
     }
 }
@@ -84,8 +87,9 @@ public struct SyncFile: Equatable, Sendable, Identifiable {
 }
 
 /// Task 81: what a room owns that is worth sending, in the order of the design: the room's files
-/// first (the facts of a room reach the lab in a minute on any link), then the answered pictures,
-/// the photos, the scan pictures with their sidecars, the world map, the model. Every file is
+/// first (the facts of a room reach the lab in a minute on any link), the CO2 readings (task 82),
+/// then the answered pictures, the photos, the scan pictures with their sidecars, the world map,
+/// the model. Every file is
 /// named by its hash, so a second send of the same bytes lands on the same name and the refusal
 /// means "already there".
 ///
@@ -109,6 +113,11 @@ public enum SyncManifest {
         var result: [SyncFile] = []
         for name in regularFileNames(in: room) where name.hasSuffix(".json") && name != SendRecord.fileName {
             result += file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil)
+        }
+        // Task 82: the CO2 readings, right after the room's files: they are small and the lab wants them soon.
+        let readings = room.appendingPathComponent(CO2ReadingsFile.fileName)
+        if isRegularFile(readings) {
+            result += file(.sensor, at: readings, relativePath: CO2ReadingsFile.fileName, base: base, facts: nil)
         }
         result += pictures(in: room, kind: .answeredPicture, sidecarKind: .answeredPictureSidecar, base: base) { sidecar in
             guard let answer = try? FileStore().read(HVACAnsweredPictureSidecar.self, from: sidecar) else { return nil }

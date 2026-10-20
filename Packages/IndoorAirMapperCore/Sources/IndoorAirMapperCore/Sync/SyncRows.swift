@@ -9,6 +9,8 @@ public enum SyncList: String, Sendable, CaseIterable {
     case projectVersions = "ProjectVersions"
     case uploads = "Uploads"
     case devices = "Devices"
+    /// Task 82: one row per CO2 reading of a room.
+    case co2Readings = "CO2Readings"
 }
 
 /// One cell of a row, as JSON writes it.
@@ -103,6 +105,21 @@ public enum SyncRows {
         if let investigator = project.investigator { row["investigator"] = .text(investigator) }
         if let notes = project.notes { row["notes"] = .text(notes) }
         return row
+    }
+
+    /// Task 82: one row per reading of co2-readings.csv. A value the sensor had none for is left out.
+    public static func co2ReadingRows(_ readings: [CO2Reading], roomID: UUID, sentAt: Date) -> [SyncRow] {
+        readings.map { reading in
+            var row: SyncRow = [
+                "roomID": .text(roomID.uuidString), "sensorID": .text(reading.sensorID), "time": .text(dateText(reading.time)),
+                "source": .text(reading.source.rawValue), "sentAt": .text(dateText(sentAt)),
+            ]
+            if let co2 = reading.co2PPM { row["co2"] = .integer(co2) }
+            if let temperature = reading.temperatureCelsius { row["temperature"] = .number(temperature) }
+            if let humidity = reading.humidityPercent { row["humidity"] = .number(humidity) }
+            if let pressure = reading.pressureHPa { row["pressure"] = .number(pressure) }
+            return row
+        }
     }
 
     public static func uploadRow(batchID: UUID, deviceID: String, startedAt: Date, finishedAt: Date, files: Int, bytes: Int64, outcome: String) -> SyncRow {

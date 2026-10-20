@@ -45,12 +45,13 @@ Per room, in this order, so the facts of a room reach the lab in a minute on any
 
 | Order | What | Kind folder on the server |
 |---|---|---|
-| 1 | the room's JSON files: room.json, annotations.json, airflow.json, room-geometry.json, hvac-candidates.json, hvac-scan-marks.json, scan-alignment.json, world-map.json, captured-room.json and the rest, by name | `room` |
-| 2 | the answered vent pictures with their sidecars (task 62) | `answered-pictures` |
-| 3 | the person's photos of the room | `photos` |
-| 4 | the scan pictures with their sidecars (task 59) | `dataset-frames` |
-| 5 | the world map | `worldmap` |
-| 6 | the room model, room.usdz | `model` |
+| 1 | the room's JSON files: room.json, annotations.json, airflow.json, room-geometry.json, hvac-candidates.json, hvac-scan-marks.json, scan-alignment.json, world-map.json, captured-room.json, co2-sensor.json and the rest, by name | `room` |
+| 2 | the room's CO2 readings, co2-readings.csv (task 82), when the room has the file | `sensor` |
+| 3 | the answered vent pictures with their sidecars (task 62) | `answered-pictures` |
+| 4 | the person's photos of the room | `photos` |
+| 5 | the scan pictures with their sidecars (task 59) | `dataset-frames` |
+| 6 | the world map | `worldmap` |
+| 7 | the room model, room.usdz | `model` |
 
 And per project, project.json under the project's folder (`project`), sent before its rooms.
 
@@ -67,8 +68,8 @@ after the files, and appends one Uploads row per batch.
 ## The record (`SendRecord`)
 
 Each room folder (and each project folder) keeps `sync-record.json`: every file the lab holds (its hash, its name on
-the server, when, the server's answer), whether its Pictures row is in, and per list the hash of the source file whose
-version rows were last appended. A file in the record is never sent again. The record is written after every answer, so
+the server, when, the server's answer), whether its Pictures row is in, per list the hash of the source file whose
+version rows were last appended, and how many readings of co2-readings.csv have their CO2Readings row in (task 82). A file in the record is never sent again. The record is written after every answer, so
 a closed app or a dropped link costs at most the file in flight, which is sent again whole and answered "already there".
 A deleted or unreadable record only means files are sent again.
 
@@ -87,6 +88,7 @@ frame of the scan.
 | ProjectVersions | when project.json changed | projectID, name, site, investigator, date, notes, sentAt |
 | Uploads (key batchID) | one per batch | batchID, deviceID, startedAt, finishedAt, files, bytes, outcome (sent, stopped, rows not appended) |
 | Devices (key deviceID) | once, on the first run with a key | deviceID (`identifierForVendor`), name, model, appBuild, enrolledOn |
+| CO2Readings | task 82: one per reading of co2-readings.csv not sent yet (the record counts the rows that are in: the file is append only) | roomID, sensorID, time, co2, temperature, humidity, pressure, source (live, history), sentAt |
 
 A refusal of an insert for a duplicate key (Pictures, Uploads, Devices) means done.
 
@@ -133,10 +135,11 @@ outcome=sent`), per refusal (status and the server's words, never the key), and 
 1. The LabKey admin makes the service account and gives it the Submitter role on the folder.
 2. With the owner's folder admin key, make the lists with the columns above: Pictures keyed by sha256 (new, the
    existing list has an auto key), RoomVersions, VentVersions, SamplerVersions, ProjectVersions (auto key),
-   Uploads keyed by batchID, Devices keyed by deviceID. Column types: text for ids, names, pose, kind, filePath,
-   answer, outcome, source; integer for bytes, files, samplerCount, ventCount; double for x, y, z, widthMeters,
-   heightMeters; dateTime for takenAt, scannedAt, sentAt, startedAt, finishedAt, date, enrolledOn; boolean for
-   markedDuringScan. Every column but the keys and `sentAt` should allow blanks.
+   Uploads keyed by batchID, Devices keyed by deviceID, CO2Readings (auto key, task 82). Column types: text for ids,
+   names, pose, kind, filePath, answer, outcome, source, sensorID; integer for bytes, files, samplerCount, ventCount,
+   co2; double for x, y, z, widthMeters, heightMeters, temperature, humidity, pressure; dateTime for takenAt,
+   scannedAt, sentAt, startedAt, finishedAt, date, enrolledOn, time; boolean for markedDuringScan. Every column but
+   the keys and `sentAt` should allow blanks.
 3. The saved queries Rooms, Vents, Samplers, Projects that show the newest version of each thing.
 4. Make sure the account's key can PUT under `/_webdav/dho/projects/evirus/photographair/@files/devices/`.
 5. Put the key in the Keychain item above and make a build with `Scripts/build-photographair.sh`.
