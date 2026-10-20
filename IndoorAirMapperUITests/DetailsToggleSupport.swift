@@ -13,27 +13,33 @@ extension XCUIApplication {
         if (toggle.value as? String) != "open" { toggle.tap() }
     }
 
-    /// Task 85: one slow swipe over `container`, so the list stops where the finger stops. A plain
-    /// swipe flicked an iPhone's short list straight to its end, and the row looked for was gone
-    /// from the tree again (a press and drag did not scroll a list at all).
+    /// Task 85: one swipe over `container` at a middling speed, so the list stops near where the
+    /// finger stops. A flick (the default) sent an iPhone's short list straight to its end, and
+    /// the row looked for was gone from the tree again; a slow swipe did not move the list at all.
     @MainActor
     func scrollGently(_ container: XCUIElement, up: Bool = true) {
-        if up { container.swipeUp(velocity: .slow) } else { container.swipeDown(velocity: .slow) }
+        let velocity = XCUIGestureVelocity(300)
+        if up { container.swipeUp(velocity: velocity) } else { container.swipeDown(velocity: velocity) }
     }
 
     /// Scrolls `container` gently until `target` is in the tree: up first, then back down. A row
-    /// on the edge of the list gets one or two swipes more, until it is wholly inside the list.
-    /// Nothing moves when the target is already there. (A text inside a combined row is never
-    /// "hittable" for XCUITest, so that is not the test.)
+    /// on the edge of the list gets a swipe more towards the inside, at most two. Nothing moves
+    /// when the target is already there. (A text inside a combined row is never "hittable" for
+    /// XCUITest, so that is not the test.)
     @MainActor
     func scrollGently(to target: XCUIElement, in container: XCUIElement, steps: Int = 8) {
         for up in [true, false] {
             for _ in 0..<steps where !target.exists { scrollGently(container, up: up) }
-            if target.exists {
-                for _ in 0..<2 where target.exists && !container.frame.insetBy(dx: 0, dy: 8).contains(target.frame) {
-                    scrollGently(container, up: up)
-                }
-                return
+            if target.exists { break }
+        }
+        for _ in 0..<2 where target.exists {
+            let inside = container.frame.insetBy(dx: 0, dy: 8)
+            if target.frame.minY < inside.minY {
+                scrollGently(container, up: false)
+            } else if target.frame.maxY > inside.maxY {
+                scrollGently(container, up: true)
+            } else {
+                break
             }
         }
     }
