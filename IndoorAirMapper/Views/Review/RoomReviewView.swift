@@ -61,6 +61,7 @@ struct RoomReviewView: View {
 private struct ReviewContent: View {
     @Bindable var model: RoomReviewModel
     @Binding var segment: ReviewSegment
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     /// Below this width a side panel would squeeze the model, so the panel goes underneath instead.
     private static let stackedLayoutMaximumWidth: CGFloat = 1000
@@ -111,10 +112,13 @@ private struct ReviewContent: View {
                 // one stayed empty until something in the room changed (the owner's landscape picture).
                 let stacked = geometry.size.width < Self.stackedLayoutMaximumWidth
                 let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                // Task 85: on an iPhone the list under the model gets half the height, so a few
+                // rows can be read without scrolling.
+                let sceneShare: CGFloat = horizontalSizeClass == .compact ? 0.5 : 0.6
                 layout {
                     // Portrait: the model gets the full width and most of the height.
                     scene
-                        .frame(height: stacked ? geometry.size.height * 0.6 : nil)
+                        .frame(height: stacked ? geometry.size.height * sceneShare : nil)
                     Divider()
                     sidePanel
                         .frame(width: stacked ? nil : min(geometry.size.width * 0.34, Self.sidePanelMaximumWidth))

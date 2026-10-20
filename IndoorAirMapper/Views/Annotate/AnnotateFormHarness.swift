@@ -334,8 +334,14 @@ private struct HarnessFrameControls: View {
     /// "screen=N highlights=M" after "Camera Moves".
     @State private var redraws = "none"
 
+    /// Task 85: on an iPhone the buttons stand in rows across the top of the screen, because a
+    /// column at the right side sat over the trailing controls of the full-width sheets (Change,
+    /// the size switch) and over the corners of a found outline, and swallowed their taps.
+    private var compact: Bool { HarnessOverlay.isCompact }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let layout = compact ? AnyLayout(HarnessFlowRows()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+        layout {
             button("harness.frameVerified", "Verified") { frameSource.state = .verified }
             button("harness.frameVerifying", "Verifying") { frameSource.state = .verifying }
             button("harness.frameUnverified", "Unverified") { frameSource.state = .unverified }
@@ -384,6 +390,7 @@ private struct HarnessFrameControls: View {
         .buttonStyle(.bordered)
         .controlSize(.mini)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea()
     }
 
     private var readout: String {
@@ -409,7 +416,35 @@ private struct HarnessFrameControls: View {
     }
 
     private func button(_ identifier: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).accessibilityIdentifier(identifier).font(.caption2)
+        Button(title, action: action).accessibilityIdentifier(identifier).font(compact ? .system(size: 9) : .caption2)
+    }
+}
+
+/// Task 85: the harness buttons in rows that wrap at the width, for the strip across an iPhone.
+private struct HarnessFlowRows: Layout {
+    var spacing: CGFloat = 3
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 400
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: width, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX { x = bounds.minX; y += rowHeight + spacing; rowHeight = 0 }
+            subview.place(at: CGPoint(x: x, y: y), proposal: .unspecified)
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }
 
@@ -426,14 +461,26 @@ final class HarnessEvents {
 final class HarnessOverlay {
     private var window: UIWindow?
 
+    /// Task 85: an iPhone (one compact width; the iPad's narrowest window is wider).
+    static var isCompact: Bool {
+        let bounds = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.coordinateSpace.bounds }.first
+        return (bounds?.width ?? 1000) < 500
+    }
+
     func show(_ root: some View) {
         guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
         let bounds = scene.coordinateSpace.bounds
         let width: CGFloat = 112
         let overlay = UIWindow(windowScene: scene)
-        overlay.frame = CGRect(x: bounds.width - width - 4, y: 270, width: width, height: 420)
+        // Task 85: a strip across the top on an iPhone (see `HarnessFrameControls`), the column at
+        // the right side on an iPad. The strip ends above the Cancel and Save of a sheet.
+        overlay.frame = Self.isCompact
+            ? CGRect(x: 0, y: 0, width: bounds.width, height: 78)
+            : CGRect(x: bounds.width - width - 4, y: 270, width: width, height: 420)
         overlay.windowLevel = .alert + 1
         let host = UIHostingController(rootView: root)
+        // The keyboard is no safe area here: it moved the buttons out of the window on an iPhone.
+        host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         overlay.rootViewController = host
         overlay.isHidden = false

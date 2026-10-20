@@ -375,10 +375,16 @@ private struct RoomMetadataFields: View {
         }
 
         Section {
-            LabeledContent("Approximate occupants") {
+            LabeledContent {
                 TextField("Approximate occupants", text: $values.occupancyText, prompt: Text("24"))
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
+                    // Task 85: the field takes what the label leaves, so the label is whole on an iPhone.
+                    .layoutPriority(-1)
+                    .frame(minWidth: 60)
+            } label: {
+                Text("Approximate occupants")
+                    .fixedSize(horizontal: false, vertical: true)
             }
             LabeledContent("Activity") {
                 TextField("Activity", text: $values.activity, prompt: Text("Classroom / seated"))
