@@ -83,7 +83,13 @@ final class OpeningStateUITests: XCTestCase {
     /// Back from the History page to the room screen.
     private func leaveHistory(in app: XCUIApplication) {
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element("room.history", in: app).waitForExistence(timeout: 5))
+        // The room page is long and the list is lazy: after the pop the History row may be off
+        // screen and not in the tree, so scroll down and then back up to find it.
+        let history = element("room.history", in: app)
+        _ = history.waitForExistence(timeout: 5)
+        for _ in 0..<8 where !history.exists { app.swipeUp() }
+        for _ in 0..<8 where !history.exists { app.swipeDown() }
+        XCTAssertTrue(history.waitForExistence(timeout: 5), "back on the room page, the History row is found after scrolling")
     }
 
     func testOpeningAndClosingDoor1IsDrawnAndListedAsTwoChanges() {
