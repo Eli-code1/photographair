@@ -226,7 +226,7 @@ private struct AnnotateFormHarnessView: View {
             outlineFinder.model = created
             await created.prepare()
             model = created
-            overlay.show(HarnessFrameControls(model: created, frameSource: frameSource, raycaster: fakeRaycaster, events: events, outlineFinder: outlineFinder))
+            overlay.show(HarnessFrameControls(model: created, frameSource: frameSource, raycaster: fakeRaycaster, events: events, outlineFinder: outlineFinder, regions: overlay.regions))
         }
     }
 }
@@ -295,7 +295,8 @@ private struct HarnessControls: View {
             button("harness.alert", "Alert") { model.message = "Harness message" }
         }
         .buttonStyle(.bordered)
-        .padding(.top, 60)
+        // Task 85: under the strip of frame buttons on an iPhone.
+        .padding(.top, HarnessOverlay.isCompact ? 210 : 60)
         .padding(.leading, 12)
     }
 
@@ -331,12 +332,15 @@ private struct HarnessFrameControls: View {
     let raycaster: HarnessRaycaster?
     let events: HarnessEvents
     let outlineFinder: HarnessOutlineFinder
+    /// Task 85: where each button is, so the overlay window takes only the taps on a button.
+    let regions: HarnessHitRegions
     /// "screen=N highlights=M" after "Camera Moves".
     @State private var redraws = "none"
 
-    /// Task 85: on an iPhone the buttons stand in rows across the top of the screen, because a
-    /// column at the right side sat over the trailing controls of the full-width sheets (Change,
-    /// the size switch) and over the corners of a found outline, and swallowed their taps.
+    /// Task 85: on an iPhone the buttons stand in rows across the screen under the nav bar of a
+    /// sheet, because a column at the right side sat over the trailing controls of the full-width
+    /// sheets (Change, the size switch) and over the corners of a found outline, and swallowed
+    /// their taps. The rows cannot be at the very top: taps there go to the status bar.
     private var compact: Bool { HarnessOverlay.isCompact }
 
     var body: some View {
@@ -416,7 +420,27 @@ private struct HarnessFrameControls: View {
     }
 
     private func button(_ identifier: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).accessibilityIdentifier(identifier).font(compact ? .system(size: 9) : .caption2)
+        Button(title, action: action)
+            .accessibilityIdentifier(identifier)
+            .font(compact ? .system(size: 9) : .caption2)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { regions.rects[identifier] = $0 }
+    }
+}
+
+/// Task 85: the frames of the harness buttons in the overlay window, for its hit test.
+@MainActor
+final class HarnessHitRegions {
+    var rects: [String: CGRect] = [:]
+}
+
+/// Task 85: on an iPhone the overlay window lies over the rows of the full-width sheets, so it
+/// takes only the taps that land on one of its buttons; every other touch falls through.
+private final class HarnessPassThroughWindow: UIWindow {
+    var regions: HarnessHitRegions?
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let regions, !regions.rects.values.contains(where: { $0.insetBy(dx: -2, dy: -2).contains(point) }) { return nil }
+        return super.hitTest(point, with: event)
     }
 }
 
@@ -460,6 +484,7 @@ final class HarnessEvents {
 @MainActor
 final class HarnessOverlay {
     private var window: UIWindow?
+    let regions = HarnessHitRegions()
 
     /// Task 85: an iPhone (one compact width; the iPad's narrowest window is wider).
     static var isCompact: Bool {
@@ -471,12 +496,15 @@ final class HarnessOverlay {
         guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
         let bounds = scene.coordinateSpace.bounds
         let width: CGFloat = 112
-        let overlay = UIWindow(windowScene: scene)
-        // Task 85: a strip across the top on an iPhone (see `HarnessFrameControls`), the column at
-        // the right side on an iPad. The strip ends above the Cancel and Save of a sheet.
-        overlay.frame = Self.isCompact
-            ? CGRect(x: 0, y: 0, width: bounds.width, height: 78)
-            : CGRect(x: bounds.width - width - 4, y: 270, width: width, height: 420)
+        let overlay = HarnessPassThroughWindow(windowScene: scene)
+        // Task 85: a strip across an iPhone under the nav bar of a sheet (see `HarnessFrameControls`),
+        // taking only the taps on its buttons; the column at the right side on an iPad, as before.
+        if Self.isCompact {
+            overlay.frame = CGRect(x: 0, y: 120, width: bounds.width, height: 80)
+            overlay.regions = regions
+        } else {
+            overlay.frame = CGRect(x: bounds.width - width - 4, y: 270, width: width, height: 420)
+        }
         overlay.windowLevel = .alert + 1
         let host = UIHostingController(rootView: root)
         // The keyboard is no safe area here: it moved the buttons out of the window on an iPhone.

@@ -13,13 +13,12 @@ extension XCUIApplication {
         if (toggle.value as? String) != "open" { toggle.tap() }
     }
 
-    /// Task 85: one slow drag over half of `container`, with no flick. On an iPhone a flick sent a
-    /// short list straight to its end, and the row looked for was gone from the tree again.
+    /// Task 85: one slow swipe over `container`, so the list stops where the finger stops. A plain
+    /// swipe flicked an iPhone's short list straight to its end, and the row looked for was gone
+    /// from the tree again (a press and drag did not scroll a list at all).
     @MainActor
     func scrollGently(_ container: XCUIElement, up: Bool = true, atX x: CGFloat = 0.5) {
-        let from = container.coordinate(withNormalizedOffset: CGVector(dx: x, dy: up ? 0.75 : 0.25))
-        let to = container.coordinate(withNormalizedOffset: CGVector(dx: x, dy: up ? 0.25 : 0.75))
-        from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)
+        if up { container.swipeUp(velocity: .slow) } else { container.swipeDown(velocity: .slow) }
     }
 
     /// Scrolls `container` gently until `target` is in the tree and can be tapped: up first, then

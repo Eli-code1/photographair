@@ -485,7 +485,9 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.marker.AE-105", in: app).exists, "Nothing is deleted before confirming.")
         confirm.tap()
         XCTAssertFalse(element("review.inspector", in: app).waitForExistence(timeout: 2))
-        XCTAssertFalse(element("review.marker.AE-105", in: app).exists)
+        // Task 85: the marker goes once the room is saved, a moment later on a slow run.
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element("review.marker.AE-105", in: app))
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed, "the marker is still there")
         segment("Samplers", in: app).tap()
         XCTAssertTrue(element("review.samplerRow.AE-104", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(element("review.samplerRow.AE-105", in: app).exists)

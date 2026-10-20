@@ -118,8 +118,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(element("settings.hvacAnswersLink", in: app).exists)
         let list = element("diagnostics.list", in: app)
         let tryingOut = element("diagnostics.automaticHVACDetection", in: app)
-        var swipes = 0
-        while !tryingOut.exists && swipes < 12 { list.swipeUp(); swipes += 1 }
+        app.scrollGently(to: tryingOut, in: list, steps: 12)
         XCTAssertTrue(tryingOut.exists, "the feature switches are in Trying out")
         XCTAssertTrue(element("diagnostics.qualitativeAirflow", in: app).exists)
         attachScreenshot("diagnostics-trying-out", of: app)
