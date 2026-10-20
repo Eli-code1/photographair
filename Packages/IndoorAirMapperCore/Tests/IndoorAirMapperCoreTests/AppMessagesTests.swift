@@ -133,6 +133,10 @@ final class AppMessagesTests: XCTestCase {
         .alertTitles: .shouldKnow,
         // Task 81.
         .settingsSync: .information,
+        // Task 82.
+        .roomCO2Sensor: .information,
+        .roomCO2SensorBluetooth: .shouldKnow,
+        .roomCO2SensorLogNotRead: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {
