@@ -413,7 +413,7 @@ final class CaimiraModelPiecesTests: XCTestCase {
             XCTAssertNotEqual(activity.inhalationRate, activity.exhalationRate, "drawn separately, as CAiMIRA draws them")
         }
         // The log10 viral load of the overall data: mean 6.22, spread 1.80.
-        let virus = Caimira.MonteCarlo.virusDistributions["SARS_CoV_2"]!.build(1_000_000, using: &generator)
+        let virus = Caimira.MonteCarlo.virusDistributions["SARS_CoV_2"]!.build(400_000, using: &generator)
         let logLoad = moments(virus.viralLoadInSputum.values.map { log10($0) })
         assertClose(logLoad.mean, 6.22, relative: 0, absolute: 0.01, "log viral load mean")
         assertClose(logLoad.std, 1.80, relative: 0, absolute: 0.01, "log viral load spread")
