@@ -354,7 +354,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .statusLowStorage: return Self.statusRows.filter { $0.messageKind == .shouldKnow }.map(\.detail)
         case .statusCameraNotAskedYet: return Self.statusRows.filter { $0.messageKind == .information }.map(\.detail)
         case .settingsAcknowledgements:
-            return [AcknowledgementsText.modelNotice, AcknowledgementsText.modelUse, AcknowledgementsText.codeUse, AcknowledgementsText.licenseUnreadable]
+            return [AcknowledgementsText.modelNotice, AcknowledgementsText.modelUse, AcknowledgementsText.codeUse,
+                    AcknowledgementsText.caimiraNotice, AcknowledgementsText.caimiraUse, AcknowledgementsText.licenseUnreadable]
 
         case .deviceCannotScan:
             guard let notice = DeviceSupportNotice.notice(scannerAvailable: false) else { return [] }

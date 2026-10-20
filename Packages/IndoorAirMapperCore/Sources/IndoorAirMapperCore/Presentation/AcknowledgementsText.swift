@@ -10,6 +10,10 @@ public enum AcknowledgementsText {
     public static let modelUse = "\(AppIdentity.screenName) uses Apple's MobileCLIP-S2 image model, unchanged, on this iPad to see how much a picture taken during the scan looks like an air vent. It is used for university research only."
     public static let codeSection = "MobileCLIP code"
     public static let codeUse = "The words the pictures are compared with were turned into numbers once, on a Mac, with Apple's MobileCLIP code. That code is under this license."
+    /// Task 84a: the NOTICE the Apache License, Version 2.0 asks for (docs/CAIMIRA.md).
+    public static let caimiraSection = "CAiMIRA airborne risk model"
+    public static let caimiraNotice = "The airborne infection risk model in \(AppIdentity.screenName) is a Swift port of CAiMIRA (CERN Airborne Model for Indoor Risk Assessment), version 4.19.0. Copyright 2020 CERN. Licensed under the Apache License, Version 2.0."
+    public static let caimiraUse = "The model runs on this iPad, in Swift, checked number by number against the original. It is used for university research only."
     /// When a license file is missing from the app, which a correct build never is.
     public static let licenseUnreadable = "The license text is not available in this copy of the app."
 }
