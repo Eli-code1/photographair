@@ -121,6 +121,9 @@ final class ReviewUITests: XCTestCase {
 
     private func replaceText(in field: XCUIElement, with text: String) {
         focus(field)
+        // Task 85: on an iPhone the tap put the cursor inside the number, so the deletes left part
+        // of it ("-330.5"). A tap at the field's end puts the cursor after the last digit.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         let existing = (field.value as? String) ?? ""
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + text)
     }
@@ -465,8 +468,6 @@ final class ReviewUITests: XCTestCase {
         let xField = element("review.edit.x", in: app)
         XCTAssertTrue(xField.waitForExistence(timeout: 5))
         replaceText(in: xField, with: "-3")
-        // Task 85: on an iPhone the first keys can land before the field has the keyboard.
-        if (xField.value as? String) != "-3" { replaceText(in: xField, with: "-3") }
         XCTAssertEqual(xField.value as? String, "-3", "the typed X")
         element("review.edit.save", in: app).tap()
         XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
