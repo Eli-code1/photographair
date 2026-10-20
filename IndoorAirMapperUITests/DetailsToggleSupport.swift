@@ -17,16 +17,16 @@ extension XCUIApplication {
     /// swipe flicked an iPhone's short list straight to its end, and the row looked for was gone
     /// from the tree again (a press and drag did not scroll a list at all).
     @MainActor
-    func scrollGently(_ container: XCUIElement, up: Bool = true, atX x: CGFloat = 0.5) {
+    func scrollGently(_ container: XCUIElement, up: Bool = true) {
         if up { container.swipeUp(velocity: .slow) } else { container.swipeDown(velocity: .slow) }
     }
 
     /// Scrolls `container` gently until `target` is in the tree and can be tapped: up first, then
     /// back down. Nothing moves when the target is already there.
     @MainActor
-    func scrollGently(to target: XCUIElement, in container: XCUIElement, atX x: CGFloat = 0.5, steps: Int = 8) {
+    func scrollGently(to target: XCUIElement, in container: XCUIElement, steps: Int = 8) {
         for up in [true, false] {
-            for _ in 0..<steps where !(target.exists && target.isHittable) { scrollGently(container, up: up, atX: x) }
+            for _ in 0..<steps where !(target.exists && target.isHittable) { scrollGently(container, up: up) }
             if target.exists && target.isHittable { return }
         }
     }
