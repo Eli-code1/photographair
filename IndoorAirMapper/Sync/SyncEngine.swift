@@ -382,6 +382,18 @@ struct SyncDeviceFacts: Sendable {
                 record.recordRows(of: .samplerVersions, sourceHash: annotationsHash)
             }
         }
+        // Task 82: one CO2Readings row per reading not sent yet. The file is append only, so the
+        // record's count says where to go on.
+        if work.manifest.contains(where: { $0.kind == .sensor }) {
+            let readings = try CO2ReadingsFile.load(from: work.directory)
+            let unsent = record.unsentCO2Readings(of: readings)
+            for chunk in stride(from: 0, to: unsent.count, by: Self.rowsPerInsert).map({ Array(unsent[$0..<min($0 + Self.rowsPerInsert, unsent.count)]) }) {
+                _ = try await client.insertRows(into: .co2Readings, rows: SyncRows.co2ReadingRows(chunk, roomID: work.room.id, sentAt: now))
+                record.recordCO2Rows(sent: chunk.count)
+                try? record.save(toDirectory: work.directory)
+            }
+            if !unsent.isEmpty { AppLog.record("sync", "CO2Readings rows appended room=\(work.room.id.uuidString) rows=\(unsent.count)") }
+        }
     }
 
     private func appendProjectRows(_ client: LabKeyClient, work: ProjectWork, record: inout SendRecord) async throws {

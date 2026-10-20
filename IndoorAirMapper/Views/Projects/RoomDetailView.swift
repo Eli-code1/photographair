@@ -43,10 +43,16 @@ struct RoomDetailView: View {
     @State private var scansAfterAnnotation = false
     /// Task 66: the room has a room model, so it counts as scanned.
     @State private var hasRoomModel = false
+    /// Task 82: the room's CO2 sensor and its readings.
+    @State private var sensors: RoomSensorModel?
 
     var body: some View {
         Form {
             actionsSection
+            // Task 82: the CO2 sensor of the room, under the actions.
+            if let sensors {
+                CO2SensorSection(model: sensors)
+            }
             // `Binding($values)` force unwraps on every read; `Binding.pending` never traps.
             if let current = values {
                 RoomMetadataFields(values: Binding.pending($values, current: current))
@@ -84,8 +90,17 @@ struct RoomDetailView: View {
             guard newPhase != .active else { return }
             flushPendingSave()
         }
+        // Task 82: the iPad listens for the sensor on the room screen, and on a camera screen of a
+        // room with a chosen sensor after the camera's first seconds (`AranetScanRules`).
+        .onChange(of: environment.arSessionManager.activeRoomID) { _, active in
+            sensors?.cameraRuns(active == roomID)
+        }
+        .onAppear {
+            sensors?.roomScreenAppeared()
+        }
         .onDisappear {
             flushPendingSave()
+            sensors?.roomScreenDisappeared()
             // Task 10: leaving the room ends its AR session, covering the room screen does not.
             RoomSessionController(environment: environment).handle(
                 .roomScreenDisappeared(roomIsStillOnNavigationPath: router.path.contains(.room(projectID: projectID, roomID: roomID))),
@@ -97,6 +112,16 @@ struct RoomDetailView: View {
             environment.diagnostics.currentRoomID = roomID
             guard values == nil else { return }
             await load()
+            if sensors == nil {
+                let syncEngine = environment.syncEngine
+                let model = RoomSensorModel(projectID: projectID, roomID: roomID, store: environment.projectStore, scanner: environment.co2Sensors) {
+                    syncEngine.roomChanged()
+                }
+                await model.load()
+                model.roomScreenAppeared()
+                if environment.arSessionManager.activeRoomID == roomID { model.cameraRuns(true) }
+                sensors = model
+            }
         }
     }
 

@@ -42,6 +42,8 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_CFBundleDisplayName: Indoor Air Mapper
         INFOPLIST_KEY_NSCameraUsageDescription: Indoor Air Mapper uses the camera and LiDAR scanner to capture room geometry, place samplers and vents, and take reference photos. Scans stay on this iPad unless you export them.
+        # Task 82: the Aranet4 CO2 sensor over Bluetooth.
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Indoor Air Mapper uses Bluetooth to read the CO2 sensor in the room.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UIRequiresFullScreen: YES

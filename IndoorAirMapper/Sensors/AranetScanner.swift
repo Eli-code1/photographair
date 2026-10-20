@@ -1,0 +1,351 @@
+import CoreBluetooth
+import Foundation
+import IndoorAirMapperCore
+import Observation
+
+/// Task 82: the Aranet4 over Core Bluetooth. Scanning reads the current reading out of each
+/// sensor's advertisement (no connection); "Fetch history" connects to one sensor, reads the
+/// count, the interval and the age of its log, asks for each parameter and reads the chunks
+/// (`AranetHistory`), then disconnects. Nothing here touches the AR session: Core Bluetooth is
+/// its own radio, and the rule when to listen is `AranetScanRules`.
+///
+/// The central manager is made on the first start, because making it is what asks the person
+/// for Bluetooth. Every callback arrives on the main queue (`queue: nil`).
+@MainActor @Observable final class AranetScanner: NSObject, CO2SensorScanning {
+    private(set) var access: CO2SensorAccess = .unknown
+    private(set) var sensorsInRange: [CO2SensorInRange] = []
+    @ObservationIgnored var onAdvertisement: ((CO2SensorInRange) -> Void)?
+
+    @ObservationIgnored private var central: CBCentralManager?
+    @ObservationIgnored private var wantsScanning = false
+    @ObservationIgnored private var peripherals: [String: CBPeripheral] = [:]
+    @ObservationIgnored private var download: AranetHistoryDownload?
+
+    static let serviceUUIDs = [CBUUID(string: AranetBluetooth.serviceUUID), CBUUID(string: AranetBluetooth.legacyServiceUUID)]
+    /// Sensors not heard for this long leave the list.
+    static let keepSeconds: TimeInterval = 300
+
+    func startScanning(askingPermission: Bool) {
+        wantsScanning = true
+        if central == nil {
+            guard askingPermission || CBCentralManager.authorization != .notDetermined else { return }
+            central = CBCentralManager(delegate: self, queue: nil, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+            AppLog.record("sensor", "bluetooth asked authorization=\(CBCentralManager.authorization.rawValue)")
+        }
+        scanIfReady()
+    }
+
+    func stopScanning() {
+        wantsScanning = false
+        if central?.isScanning == true { central?.stopScan() }
+    }
+
+    private func scanIfReady() {
+        guard let central, wantsScanning, central.state == .poweredOn, !central.isScanning, download == nil else { return }
+        // Duplicates on purpose: every advertisement can carry a newer reading.
+        central.scanForPeripherals(withServices: Self.serviceUUIDs, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+    }
+
+    func fetchHistory(of sensorID: String) async throws -> [CO2Reading] {
+        guard download == nil else { throw CO2SensorError.busy }
+        guard let central, central.state == .poweredOn else { throw CO2SensorError.notReady }
+        guard let peripheral = peripherals[sensorID] else { throw CO2SensorError.notInRange }
+        // The scan slows a connection; it starts again when the download ends.
+        if central.isScanning { central.stopScan() }
+        let session = AranetHistoryDownload(peripheral: peripheral, sensorID: sensorID)
+        download = session
+        defer {
+            download = nil
+            central.cancelPeripheralConnection(peripheral)
+            scanIfReady()
+        }
+        return try await session.run(central: central, now: Date())
+    }
+
+    // MARK: The advertisement
+
+    private func noteAdvertisement(_ peripheral: CBPeripheral, _ advertisementData: [String: Any]) {
+        let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name
+        guard let data = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
+              let advertisement = AranetAdvertisement.decode(manufacturerData: data, name: name) else { return }
+        // A passive scan can bring no name; the sensor is then named by this iPad's handle for it.
+        let sensorName = name ?? AranetBluetooth.aranet4NamePrefix + " " + peripheral.identifier.uuidString.prefix(5)
+        peripherals[sensorName] = peripheral
+        let now = Date()
+        let sensor = CO2SensorInRange(
+            name: sensorName, peripheralID: peripheral.identifier.uuidString, reading: advertisement.reading,
+            sharesReadings: advertisement.integrationsOn, seenAt: now, firmwareVersion: advertisement.firmwareVersion
+        )
+        var list = sensorsInRange.filter { $0.name != sensorName && now.timeIntervalSince($0.seenAt) < Self.keepSeconds }
+        list.append(sensor)
+        sensorsInRange = list.sorted { $0.name < $1.name }
+        onAdvertisement?(sensor)
+    }
+
+    private func noteState(_ state: CBManagerState) {
+        switch state {
+        case .poweredOn: access = .ready
+        case .poweredOff: access = .off
+        case .unauthorized: access = .refused
+        case .unsupported: access = .unavailable
+        case .resetting, .unknown: access = .unknown
+        @unknown default: access = .unknown
+        }
+        AppLog.record("sensor", "bluetooth state=\(state.rawValue) access=\(access)")
+        if access == .refused || access == .off {
+            AppLog.record("sensor", "refusal: \(access == .off ? "bluetooth is off" : "bluetooth refused for the app")")
+        }
+        scanIfReady()
+    }
+}
+
+extension AranetScanner: CBCentralManagerDelegate {
+    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        MainActor.assumeIsolated { noteState(central.state) }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        MainActor.assumeIsolated { noteAdvertisement(peripheral, advertisementData) }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        MainActor.assumeIsolated { download?.connected(peripheral) }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
+        MainActor.assumeIsolated { download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "did not connect") }
+    }
+
+    nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
+        MainActor.assumeIsolated { download?.failed(CO2SensorError.disconnected, detail: error?.localizedDescription ?? "disconnected") }
+    }
+}
+
+/// One answer awaited from the sensor, with a time limit.
+@MainActor
+final class AranetAnswer<Value: Sendable> {
+    private var continuation: CheckedContinuation<Value, any Error>?
+    private var timer: Task<Void, Never>?
+
+    func wait(seconds: TimeInterval) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            timer = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled else { return }
+                self?.finish(.failure(CO2SensorError.timedOut))
+            }
+        }
+    }
+
+    func finish(_ result: Result<Value, any Error>) {
+        timer?.cancel()
+        timer = nil
+        guard let continuation else { return }
+        self.continuation = nil
+        continuation.resume(with: result)
+    }
+}
+
+/// One download of a sensor's log, start to end, over one connection.
+@MainActor
+final class AranetHistoryDownload: NSObject {
+    static let answerSeconds: TimeInterval = 15
+    static let parameters: [AranetHistoryParameter] = [.co2, .temperature, .humidity, .pressure]
+    /// Reads of the V2 characteristic that bring nothing new before the request is made again.
+    static let emptyReadsBeforeAsking = 3
+    static let askingsPerParameter = 3
+
+    private let peripheral: CBPeripheral
+    private let sensorID: String
+    private var characteristics: [String: CBCharacteristic] = [:]
+    private var connection = AranetAnswer<Void>()
+    private var discovery = AranetAnswer<Void>()
+    private var reads: [String: AranetAnswer<Data>] = [:]
+    private var write = AranetAnswer<Void>()
+    private var servicesLeft = 0
+    /// V1: the notifications of one parameter, collected until the log is complete.
+    private var notifications: [AranetHistoryChunk] = []
+    private var notified = AranetAnswer<Void>()
+    private var failure: (CO2SensorError, String)?
+
+    init(peripheral: CBPeripheral, sensorID: String) {
+        self.peripheral = peripheral
+        self.sensorID = sensorID
+    }
+
+    func run(central: CBCentralManager, now: Date) async throws -> [CO2Reading] {
+        AppLog.record("sensor", "history fetch starts sensor=\(sensorID)")
+        peripheral.delegate = self
+        central.connect(peripheral, options: nil)
+        try await connection.wait(seconds: Self.answerSeconds)
+        servicesLeft = 0
+        peripheral.discoverServices(AranetScanner.serviceUUIDs)
+        try await discovery.wait(seconds: Self.answerSeconds)
+
+        let total = Int(try await readUInt16(AranetBluetooth.totalReadingsCharacteristic))
+        let interval = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
+        let age = Int(try await readUInt16(AranetBluetooth.secondsSinceUpdateCharacteristic))
+        var history = AranetHistory(totalReadings: total, intervalSeconds: interval, ageSeconds: age)
+        let usesV2 = characteristics[AranetBluetooth.historyV2Characteristic] != nil
+        AppLog.record("sensor", "history sensor=\(sensorID) total=\(total) interval=\(interval) age=\(age) way=\(usesV2 ? "v2" : "v1")")
+        guard total > 0 else { return [] }
+        for parameter in Self.parameters {
+            if usesV2 {
+                try await downloadV2(parameter, into: &history)
+            } else {
+                try await downloadV1(parameter, into: &history)
+            }
+            AppLog.record("sensor", "history parameter=\(parameter) received=\(history.received(parameter)) of \(total)")
+        }
+        return history.entries(now: now).map { CO2Reading($0, sensorID: sensorID) }
+    }
+
+    /// Writes 0x61 with the parameter, then reads the V2 characteristic chunk after chunk. A chunk
+    /// of another parameter or without values is the sensor not ready yet: a short wait, then
+    /// again. After three reads that brought nothing new the request is written again from the
+    /// first missing index, three times at most.
+    private func downloadV2(_ parameter: AranetHistoryParameter, into history: inout AranetHistory) async throws {
+        var askings = 0
+        while !history.isComplete(parameter), askings < Self.askingsPerParameter {
+            askings += 1
+            try await writeCommand(AranetHistoryCommand.v2(parameter, start: history.nextStart(parameter)))
+            var emptyReads = 0
+            while !history.isComplete(parameter), emptyReads < Self.emptyReadsBeforeAsking {
+                let data = try await read(AranetBluetooth.historyV2Characteristic)
+                guard let chunk = AranetHistoryChunk.decodeV2(data), chunk.parameter == parameter, !chunk.values.isEmpty, history.add(chunk) > 0 else {
+                    emptyReads += 1
+                    try? await Task.sleep(for: .milliseconds(100))
+                    continue
+                }
+                emptyReads = 0
+            }
+        }
+    }
+
+    /// Turns notifications on for the V1 characteristic, writes 0x82 with the parameter and the
+    /// whole range, and collects the notifications until the log is complete or they stop.
+    private func downloadV1(_ parameter: AranetHistoryParameter, into history: inout AranetHistory) async throws {
+        guard let characteristic = characteristics[AranetBluetooth.historyV1Characteristic] else { throw CO2SensorError.noCharacteristic(AranetBluetooth.historyV1Characteristic) }
+        notifications = []
+        peripheral.setNotifyValue(true, for: characteristic)
+        try await writeCommand(AranetHistoryCommand.v1(parameter, start: 1, end: history.totalReadings))
+        while !history.isComplete(parameter) {
+            notified = AranetAnswer<Void>()
+            do {
+                try await notified.wait(seconds: Self.answerSeconds)
+            } catch CO2SensorError.timedOut {
+                break
+            }
+            for chunk in notifications where chunk.parameter == parameter {
+                history.add(chunk)
+            }
+            notifications = []
+        }
+        peripheral.setNotifyValue(false, for: characteristic)
+    }
+
+    // MARK: One answer at a time
+
+    private func readUInt16(_ uuid: String) async throws -> UInt16 {
+        let data = try await read(uuid)
+        let bytes = Array(data)
+        guard bytes.count >= 2 else { throw CO2SensorError.noLog }
+        return UInt16(bytes[0]) | UInt16(bytes[1]) << 8
+    }
+
+    private func read(_ uuid: String) async throws -> Data {
+        if let failure { throw failure.0 }
+        guard let characteristic = characteristics[uuid] else { throw CO2SensorError.noCharacteristic(uuid) }
+        let answer = AranetAnswer<Data>()
+        reads[uuid] = answer
+        peripheral.readValue(for: characteristic)
+        return try await answer.wait(seconds: Self.answerSeconds)
+    }
+
+    private func writeCommand(_ data: Data) async throws {
+        if let failure { throw failure.0 }
+        guard let characteristic = characteristics[AranetBluetooth.commandCharacteristic] else { throw CO2SensorError.noCharacteristic(AranetBluetooth.commandCharacteristic) }
+        write = AranetAnswer<Void>()
+        peripheral.writeValue(data, for: characteristic, type: .withResponse)
+        try await write.wait(seconds: Self.answerSeconds)
+    }
+
+    func connected(_ peripheral: CBPeripheral) {
+        guard peripheral == self.peripheral else { return }
+        connection.finish(.success(()))
+    }
+
+    /// The connection is gone: every wait ends with the error, and the fetch reports it.
+    func failed(_ error: CO2SensorError, detail: String) {
+        failure = (error, detail)
+        AppLog.record("sensor", "history refused sensor=\(sensorID): \(detail)")
+        connection.finish(.failure(error))
+        discovery.finish(.failure(error))
+        write.finish(.failure(error))
+        notified.finish(.failure(error))
+        for answer in reads.values { answer.finish(.failure(error)) }
+        reads = [:]
+    }
+
+    private func key(_ characteristic: CBCharacteristic) -> String {
+        characteristic.uuid.uuidString.lowercased()
+    }
+}
+
+extension AranetHistoryDownload: CBPeripheralDelegate {
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
+        MainActor.assumeIsolated {
+            if let error {
+                failed(.noLog, detail: "services: \(error.localizedDescription)")
+                return
+            }
+            let services = peripheral.services ?? []
+            servicesLeft = services.count
+            guard !services.isEmpty else {
+                failed(.noLog, detail: "no service")
+                return
+            }
+            for service in services { peripheral.discoverCharacteristics(nil, for: service) }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
+        MainActor.assumeIsolated {
+            for characteristic in service.characteristics ?? [] {
+                characteristics[key(characteristic)] = characteristic
+            }
+            servicesLeft -= 1
+            if servicesLeft <= 0 { discovery.finish(.success(())) }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
+        MainActor.assumeIsolated {
+            let uuid = key(characteristic)
+            if uuid == AranetBluetooth.historyV1Characteristic {
+                if let data = characteristic.value, let chunk = AranetHistoryChunk.decodeV1(data) { notifications.append(chunk) }
+                notified.finish(.success(()))
+                return
+            }
+            guard let answer = reads.removeValue(forKey: uuid) else { return }
+            if let error {
+                answer.finish(.failure(CO2SensorError.noLog))
+                AppLog.record("sensor", "read refused characteristic=\(uuid): \(error.localizedDescription)")
+            } else {
+                answer.finish(.success(characteristic.value ?? Data()))
+            }
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?) {
+        MainActor.assumeIsolated {
+            if let error {
+                AppLog.record("sensor", "write refused: \(error.localizedDescription)")
+                write.finish(.failure(CO2SensorError.noLog))
+            } else {
+                write.finish(.success(()))
+            }
+        }
+    }
+}

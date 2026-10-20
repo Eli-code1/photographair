@@ -95,6 +95,11 @@ enum LaunchArgument {
     /// does nothing and Settings says so.
     let syncEngine: SyncEngine
 
+    /// Task 82: the CO2 sensors in range, over Bluetooth. The radio is first asked for when a room
+    /// screen has a reason (its sheet was opened, or it has a chosen sensor). UI tests pass
+    /// `-uiTestingAranetStub` and get two sensors that never touch the radio.
+    let co2Sensors: any CO2SensorScanning
+
     init(
         projectStore: any ProjectStoring,
         featureFlags: FeatureFlags,
@@ -114,6 +119,7 @@ enum LaunchArgument {
         let syncEngine = SyncEngine.make(arguments: ProcessInfo.processInfo.arguments, store: projectStore, keepsSettings: keepsSyncSettings)
         self.syncEngine = syncEngine
         changes.set { Task { @MainActor in syncEngine.roomChanged() } }
+        co2Sensors = Self.makeCO2Sensors(arguments: ProcessInfo.processInfo.arguments)
         self.featureFlags = featureFlags
         self.isLiDARSupported = isLiDARSupported
         self.storageWarning = storageWarning
@@ -160,6 +166,13 @@ enum LaunchArgument {
         // take the Neural Engine from ARKit's depth and mesh. The rules answer then.
         self.ventTypeSuggestions.cameraRunsInARoom = { [weak self] in self?.arSessionManager.activeRoomID != nil }
         // MARK: - End Task 19 additions
+    }
+
+    private static func makeCO2Sensors(arguments: [String]) -> any CO2SensorScanning {
+        #if DEBUG
+        if arguments.contains(AranetStubScanner.launchArgument) { return AranetStubScanner() }
+        #endif
+        return AranetScanner()
     }
 
     static func live() -> AppEnvironment {
