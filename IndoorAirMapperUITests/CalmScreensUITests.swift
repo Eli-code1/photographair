@@ -1,12 +1,24 @@
 import XCTest
 
 /// Task 35: each changed screen's first view holds no more than the rule allows, and its details
-/// open with one tap.
+/// open with one tap. Task 85: each screen is saved to CALM_SCREENS_SCREENSHOT_DIR when it is set
+/// (TEST_RUNNER_ in front of it on the xcodebuild side), for a look at the iPhone's layout.
 @MainActor
 final class CalmScreensUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func save(_ name: String, of app: XCUIApplication) {
+        let screenshot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["CALM_SCREENS_SCREENSHOT_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
@@ -42,6 +54,7 @@ final class CalmScreensUITests: XCTestCase {
         XCTAssertFalse(element("review.samplerCount", in: app).exists, "the counts are the other tabs")
         XCTAssertFalse(element("review.room.countsGroup", in: app).exists)
         XCTAssertFalse(element("review.room.sizeGroup", in: app).exists, "no closed boxes")
+        save("calm-review-room", of: app)
     }
 
     func testTheSamplerInspectorShowsFourThingsAndTheRestUnderDetails() {
@@ -57,6 +70,7 @@ final class CalmScreensUITests: XCTestCase {
         let nearest = text("Nearest supply", in: app)
         for _ in 0..<4 where !(nearest.exists && nearest.isHittable) { inspector.swipeUp() }
         XCTAssertTrue(nearest.waitForExistence(timeout: 5))
+        save("calm-review-inspector-details", of: app)
     }
 
     /// Design batch C: one line per spot and "Why here?", no Details fold and no disclaimer.
@@ -73,6 +87,7 @@ final class CalmScreensUITests: XCTestCase {
         XCTAssertFalse(element("review.suggestion.note", in: app).exists, "No disclaimer (J23)")
         XCTAssertFalse(app.staticTexts["A suggestion, not a measurement. You decide."].exists)
         XCTAssertFalse(element("review.suggestion.about", in: app).exists, "No About sheet (J27)")
+        save("calm-review-suggestions", of: app)
     }
 
     func testTheAirflowLegendStartsFolded() {
@@ -87,6 +102,7 @@ final class CalmScreensUITests: XCTestCase {
         XCTAssertFalse(legend.label.contains("Air from a supply"), "folded: \(legend.label)")
         element("review.airflowLegendFold", in: app).tap()
         XCTAssertTrue(legend.label.contains("Air from a supply"), "open: \(legend.label)")
+        save("calm-review-airflow-legend", of: app)
     }
 
     func testTheScanCompletionShowsOneHeadlineAndTheRestUnderMore() {
@@ -100,6 +116,7 @@ final class CalmScreensUITests: XCTestCase {
         XCTAssertTrue(element("scan.alignmentWarning", in: app).exists, "The check of the scan says what to do first")
         app.openDetails("scan.moreNotices")
         XCTAssertEqual(notices.count, 3, "The others one tap away")
+        save("calm-scan-complete-notices", of: app)
     }
 
     func testTheExportCheckListIsOneLineUntilAsked() {
@@ -117,5 +134,6 @@ final class CalmScreensUITests: XCTestCase {
         XCTAssertFalse(text("manifest.json exists", in: app).exists, "The list waits behind a tap when all passed")
         app.openDetails("export.checklist.toggle")
         XCTAssertTrue(text("manifest.json exists", in: app).waitForExistence(timeout: 5))
+        save("calm-export-checklist", of: app)
     }
 }
