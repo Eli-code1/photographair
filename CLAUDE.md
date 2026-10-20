@@ -33,6 +33,8 @@ install. "I want you to be able to do everything well via the simulator before w
 Every package test run, simulator run, device compile and training run goes through
 `/Users/eli/Downloads/roomMapper-tools/with-sim-lock.sh <label> <command>`. A package run's command starts with `swift`.
 Check `uptime` right before a simulator run and start only under a load of 30; shut the simulator down afterwards.
+Never leave a simulator booted while you wait for the lock or between runs: an idle booted simulator ran its media
+daemon at 200 percent CPU for three hours on 2026-10-20 and pushed the load past 300. Boot inside the locked command, shut down at its end.
 Never poll with sleep loops: the script blocks until the job runs.
 
 ## Helper rules
