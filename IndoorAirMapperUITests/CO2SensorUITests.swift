@@ -60,7 +60,8 @@ final class CO2SensorUITests: XCTestCase {
         // The reading seen in passing counts already.
         XCTAssertTrue(history.label.hasPrefix("1 reading since"), history.label)
         fetch.tap()
-        let predicate = NSPredicate(format: "label BEGINSWITH %@", "12 readings since")
+        // The twelve of the log and the one seen in passing (two minutes old, so not one of the log's).
+        let predicate = NSPredicate(format: "label BEGINSWITH %@", "13 readings since")
         let fetched = app.staticTexts.matching(identifier: "room.co2History").matching(predicate).firstMatch
         XCTAssertTrue(fetched.waitForExistence(timeout: 10), history.label)
         XCTAssertFalse(element("room.co2LogNotRead", in: app).exists)
