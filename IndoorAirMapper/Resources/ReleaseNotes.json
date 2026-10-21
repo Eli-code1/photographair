@@ -1,5 +1,22 @@
 [
   {
+    "build": 71,
+    "date": "2026-10-20",
+    "title": "iPhones, and sync to the lab",
+    "lines": [
+      "PhotographAir runs on iPhones too. An iPhone Pro scans; other iPhones review, export, read the CO2 sensor and sync.",
+      "This build carries the lab's key, so rooms and their pictures go to the lab on their own over Wi-Fi.",
+      "The airborne risk model from CERN (CAiMIRA) is in the app and checked against the real one; its screen comes in a later build."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-iphone",
+        "title": "On iPhone too",
+        "text": "The same app at phone size. Scanning needs an iPhone Pro; everything else works on any iPhone."
+      }
+    ]
+  },
+  {
     "build": 70,
     "date": "2026-10-19",
     "title": "CO2 sensors in the room",
