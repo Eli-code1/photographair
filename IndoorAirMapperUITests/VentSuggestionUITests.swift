@@ -44,7 +44,9 @@ final class VentSuggestionUITests: XCTestCase {
         let diagnostics = element("settings.diagnosticsLink", in: app)
         scrollTo(diagnostics, in: app)
         diagnostics.tap()
-        element("diagnostics.ventSuggestionTestLink", in: app).tap()
+        let testLink = element("diagnostics.ventSuggestionTestLink", in: app)
+        scrollTo(testLink, in: app)
+        testLink.tap()
         XCTAssertTrue(element("ventTest.list", in: app).waitForExistence(timeout: 5))
     }
 
@@ -82,10 +84,13 @@ final class VentSuggestionUITests: XCTestCase {
         scrollTo(diagnostics, in: app)
         diagnostics.tap()
         for _ in 0..<5 {
-            element("diagnostics.ventSuggestionTestLink", in: app).tap()
+            let testLink = element("diagnostics.ventSuggestionTestLink", in: app)
+            scrollTo(testLink, in: app)
+            testLink.tap()
             XCTAssertTrue(element("ventTest.rules.sample0", in: app).waitForExistence(timeout: 5))
             app.navigationBars.buttons.element(boundBy: 0).tap()
-            XCTAssertTrue(element("diagnostics.ventSuggestionTestLink", in: app).waitForExistence(timeout: 5))
+            XCTAssertTrue(element("diagnostics.ventSuggestionTestLink", in: app).waitForExistence(timeout: 5)
+                || element("diagnostics.ventSuggestionTestLink", in: app).exists)
         }
     }
 

@@ -60,7 +60,9 @@ final class CalmScreensUITests: XCTestCase {
     func testTheSamplerInspectorShowsFourThingsAndTheRestUnderDetails() {
         let app = openReview()
         element("review.segment.Samplers", in: app).tap()
-        element("review.samplerRow.AE-104", in: app).tap()
+        let samplerRow = element("review.samplerRow.AE-104", in: app)
+        XCTAssertTrue(samplerRow.waitForExistence(timeout: 10), "the Samplers panel lists AE-104")
+        samplerRow.tap()
         let inspector = element("review.inspector", in: app)
         XCTAssertTrue(inspector.waitForExistence(timeout: 5))
         XCTAssertTrue(text("Height above floor", in: app).exists)
