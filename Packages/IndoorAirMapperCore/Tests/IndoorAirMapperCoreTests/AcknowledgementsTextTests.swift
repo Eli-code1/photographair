@@ -10,11 +10,21 @@ final class AcknowledgementsTextTests: XCTestCase {
         XCTAssertEqual(AcknowledgementsText.title, "Acknowledgements")
     }
 
+    /// Task 84a: the Apache 2.0 NOTICE line for the CAiMIRA port names the model, CERN and the license.
+    func testTheCaimiraNoticeNamesTheModelItsAuthorsAndTheLicense() {
+        XCTAssertEqual(AcknowledgementsText.caimiraSection, "CAiMIRA airborne risk model")
+        for word in ["CAiMIRA", "CERN", "Apache License, Version 2.0", "4.19.0"] {
+            XCTAssertTrue(AcknowledgementsText.caimiraNotice.contains(word), word)
+        }
+        XCTAssertTrue(AcknowledgementsText.caimiraUse.contains("Swift"))
+    }
+
     func testTheLinesArePlainInformationInSettings() {
         XCTAssertEqual(AppMessage.settingsAcknowledgements.kind, .information)
         XCTAssertEqual(AppMessage.settingsAcknowledgements.place, .settings)
         XCTAssertEqual(AppMessage.settingsAcknowledgements.texts, [
-            AcknowledgementsText.modelNotice, AcknowledgementsText.modelUse, AcknowledgementsText.codeUse, AcknowledgementsText.licenseUnreadable,
+            AcknowledgementsText.modelNotice, AcknowledgementsText.modelUse, AcknowledgementsText.codeUse,
+            AcknowledgementsText.caimiraNotice, AcknowledgementsText.caimiraUse, AcknowledgementsText.licenseUnreadable,
         ])
         for text in AppMessage.settingsAcknowledgements.texts {
             XCTAssertFalse(text.contains("\u{2014}"), text)

@@ -1,0 +1,98 @@
+# CAiMIRA in Swift: the airborne risk model
+
+CAiMIRA (CERN Airborne Model for Indoor Risk Assessment, formerly CARA) is CERN's open model of airborne infection
+risk in a room: a well-mixed mass balance of virus in the air (emission against ventilation, settling and
+inactivation), a short-range jet for face to face, an exponential dose response, all sampled over uncertain biology.
+Authors: Andre Henriques and the CAiMIRA team at CERN (A. Henriques et al., "Modelling airborne transmission of
+SARS-CoV-2 using CARA", Interface Focus 2022, https://doi.org/10.1098/rsfs.2021.0076; CERN-OPEN-2021-004).
+Repository: https://gitlab.cern.ch/caimira/caimira. Documentation: https://caimira.docs.cern.ch/.
+
+License: Apache License, Version 2.0. Copyright 2020 CERN. The app's Acknowledgements carry the NOTICE line
+(`AcknowledgementsText.caimiraNotice`). Nothing of CAiMIRA's source is copied into this repository: the Swift is a
+port written from its code, and the fixtures are numbers it computed.
+
+The owner's words (2026-10-19): "use models properly", "run locally on the devices". So the whole model is ported,
+not a subset, and every piece is checked against the real package.
+
+## What is ported (part 1, task 84a) and where
+
+Everything lives in `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Risk/` under the `Caimira` namespace.
+Each Swift type's doc comment names the CAiMIRA class it mirrors (all in `caimira.calculator.models.models` unless
+said otherwise), so a reader can hold both side by side.
+
+| Swift (`Caimira.`) | CAiMIRA | File |
+|---|---|---|
+| `VectorisedFloat` | `_VectorisedFloat` (one number or one per sample, NumPy broadcasting) | CaimiraVectorised.swift |
+| `Interval`, `SpecificInterval`, `PeriodicInterval`, `PiecewiseConstant`, `IntPiecewiseConstant` | the same names | CaimiraIntervals.swift |
+| `Data` | `DataRegistry` (the constants the long-range model reads) | CaimiraData.swift |
+| `Room`, `VentilationModel`, `AirChange`, `HVACMechanical`, `HEPAFilter`, `CustomVentilation`, `MultipleVentilation`, `WindowOpening`, `SlidingWindow`, `HingedWindow` | `Room`, `_VentilationBase` and its subclasses | CaimiraRoomAndVentilation.swift |
+| `Virus` (with `types`), `Mask` (with `types`), `Particle` | `Virus` and `SARSCoV2`, `Mask`, `Particle` | CaimiraVirusMaskParticle.swift |
+| `ExpirationModel`, `Expiration`, `MultipleExpiration`, `Activity` | `_ExpirationBase`, `Expiration`, `MultipleExpiration`, `Activity` | CaimiraExpirationActivity.swift |
+| `Occupancy`, `PopulationModel`, `SimplePopulation`, `Population`, `InfectedPopulation` (with `Emission`) | `SimplePopulation`, `Population`, `InfectedPopulation` and `EmittingPopulation` | CaimiraPopulations.swift |
+| `Cases` | `Cases` (the binomial of scipy's `binom.pmf` through log-gamma) | CaimiraCases.swift |
+| `ConcentrationModel` | `_ConcentrationModelBase` and `ConcentrationModel` | CaimiraConcentrationModel.swift |
+| `ExposureModel` | `ExposureModel` (long-range part) | CaimiraExposureModel.swift |
+| `SeededGenerator`, `SampleableDistribution`, `Normal`, `Uniform`, `LogNormal`, `Custom`, `LogCustom`, `CustomKernel`, `LogCustomKernel`, `Sampleable` | `monte_carlo.sampleable` | CaimiraSampleable.swift |
+| `MonteCarlo.*` (Room, Virus, Mask, Expiration, Activity, Population, InfectedPopulation, ConcentrationModel, ExposureModel with `build`), `BLOModel`, `activityDistributions`, `virusDistributions`, `maskDistributions`, `expirationDistribution`, `blendedExpiration` | `monte_carlo.models` (generated classes) and `monte_carlo.data`, plus `virus_validator.build_expiration` | CaimiraMonteCarlo.swift |
+
+Three places read differently from the Python, on purpose:
+
+| Where | CAiMIRA | The port |
+|---|---|---|
+| The concentration recursion | `method_cache` per instance, computed on demand | the value at every state change is computed once when the model is built; the same recursion, the same numbers |
+| `InfectedPopulation` and `EmittingPopulation` | two subclasses | one struct with an `Emission` (a way of breathing, or a known rate per person) |
+| `ExposureModel` with a `MultipleExpiration` | fails (its check reads `expiration.diameter`, which a blend has not got) | the check reads `particle.diameter`, so a blend is accepted; the fixtures' deterministic twins of blended cases still use one preset, so they match CAiMIRA |
+
+Two things CAiMIRA 4.19.0 cannot answer for a varying infected number (an `IntPiecewiseConstant`): the total
+probability rule is not implemented (the port throws `ModelError.notImplemented`, as CAiMIRA raises), and the
+reproduction number fails inside its nested replace (the port computes it as the code intends: one infected over the
+same presence). The fixture records null for both.
+
+## Part 2 still owes
+The short-range jet (`ShortRangeModel`, the dilution factor, the short-range expiration distributions and
+distances, the short-range terms of `ExposureModel.concentration` and `deposited_exposure`), `CO2ConcentrationModel`
+and `CO2DataModel` (the CO2 fitting), `ExposureModelGroup`, the vaccine host immunity tables and the weather data
+(the app has its own outside temperature sources). Nothing on any screen yet: part 1 is the package only.
+
+## How the port is checked
+
+The oracle `Scripts/caimira-oracle/make_fixtures.py` runs the real package (version 4.19.0, installed in
+`/Users/eli/Downloads/roomMapper-tools/caimira-venv`, Python 3.13) and writes one JSON per case into
+`Packages/IndoorAirMapperCore/Tests/IndoorAirMapperCoreTests/Fixtures/caimira/`. Run it from the repository root:
+
+    /Users/eli/Downloads/roomMapper-tools/caimira-venv/bin/python -I Scripts/caimira-oracle/make_fixtures.py
+
+(`--probe` prints the Monte Carlo spread and writes nothing.) Each fixture holds the case's inputs, and three sets of
+CAiMIRA's numbers at a dozen time points (the concentration, the cumulative dose, the probability of infection, the
+removal rate and the air exchange) plus the totals (emission rate per person, dose, probability, expected new cases,
+reproduction number, total probability rule):
+
+| Layer | Built with | The Swift test checks | Tolerance |
+|---|---|---|---|
+| `deterministic` | CAiMIRA's fixed presets (`Virus.types`, `Activity.types`, `Mask.types`, `Expiration.types`) | the same presets | 1e-6 relative |
+| `recordedSamples` | CAiMIRA's own 100 Monte Carlo draws, recorded with the numbers they give | the vectorised model built from those very numbers | 1e-6 relative (the arithmetic and the integration over droplet sizes, no random generator in the way) |
+| `monteCarlo` | CAiMIRA's distributions at 1 000 000 samples | a seeded Swift run at 5 000 samples | per quantity: at least CAiMIRA's own 5 percent (its `test_monte_carlo_full_models.py` takes 5 percent at 500 000 samples with retries), or four standard deviations of the mean at 5 000 samples plus four of the reference, measured over sixteen seeds, where the viral load's heavy tail makes the mean wider (about 15 percent spread for the emission rate and the concentration, 2 to 4 percent for the dose and the probability) |
+
+The random streams of NumPy and Swift differ, so the Monte Carlo layer can only agree statistically; the recorded
+samples are what make the check exact. The samplers themselves are checked on their moments, as CAiMIRA's own tests do
+(`CaimiraModelPiecesTests`): the breathing rates against Henriques et al. table 3, the log viral load against mean 6.22
+and spread 1.80, the sampled droplet sizes against the analytic BLO volume integral.
+
+The cases (the two forms are CAiMIRA's own; the rooms vary volume and ventilation):
+
+| Case | Room | Ventilation | People |
+|---|---|---|---|
+| form-defaults | 75 m3 | none besides 0.25 ACH infiltration | CAiMIRA's form with the values of `validators/defaults.py` (the fields without a default take the test baseline's) |
+| form-baseline | 75 m3, Geneva, January | one sliding window open all day, infiltration | `baseline_raw_form_data`: ten in an office, lunch, four coffee breaks |
+| small-office-no-ventilation | 30 m3 | none at all | two seated, speaking, Type I masks |
+| classroom-ach-1 | 160 m3 | 1 ACH | a teacher speaking, 19 pupils |
+| meeting-ach-3 | 60 m3 | 3 ACH from 08 to 18, infiltration | four in cloth masks, a blend of speaking and breathing |
+| gym-ach-6 | 300 m3 | 6 ACH | two infected in heavy exercise, 28 exposed |
+| lab-mechanical-flow | 120 m3 | 500 m3/h from 07 to 19, infiltration | Type I masks, a vaccinated exposed group |
+| window-cold-day | 75 m3 | a sliding window open two hours, a cold outside warming through the day, infiltration | standing, shouting |
+| hinged-window-periodic | 50 m3 | two hinged windows 15 minutes every hour, infiltration | seated, speaking |
+| hepa-unit | 50 m3 | a HEPA unit 250 m3/h, infiltration | Omicron, half immune exposed, with local incidence |
+| varying-temperature-and-occupancy | 90 m3, warmer after noon | 2 ACH | two infected in the morning, one in the afternoon (a piecewise number) |
+
+Fixtures are plain numbers. The outside temperatures of the Geneva form case are the values CAiMIRA's own weather
+data gives, written as a piecewise constant; nothing else of its data files is in the repository.

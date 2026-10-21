@@ -15,6 +15,13 @@ struct AcknowledgementsView: View {
                 licenseText("MobileCLIP-LICENSE_MODELS")
                     .accessibilityIdentifier("acknowledgements.modelLicense")
             }
+            // Task 84a: the CAiMIRA model, ported into the app (docs/CAIMIRA.md).
+            Section(AcknowledgementsText.caimiraSection) {
+                Text(AcknowledgementsText.caimiraNotice)
+                    .accessibilityIdentifier("acknowledgements.caimiraNotice")
+                Text(AcknowledgementsText.caimiraUse)
+                    .foregroundStyle(.secondary)
+            }
             Section(AcknowledgementsText.codeSection) {
                 Text(AcknowledgementsText.codeUse)
                     .foregroundStyle(.secondary)
