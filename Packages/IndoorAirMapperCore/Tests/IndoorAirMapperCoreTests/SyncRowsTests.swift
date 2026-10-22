@@ -66,7 +66,7 @@ final class SyncRowsTests: XCTestCase {
     }
 
     func testTheRoomVersionRow() {
-        let row = SyncRows.roomVersionRow(room: SyncTestFixtures.room(), samplerCount: 1, ventCount: 2, folder: "devices/D/projects/P/rooms/R", sentAt: SyncTestFixtures.laterDay)
+        let row = SyncRows.roomVersionRow(room: SyncTestFixtures.room(), samplerCount: 1, ventCount: 2, deviceID: "D", sentAt: SyncTestFixtures.laterDay)
         XCTAssertEqual(value(row, "roomID") as? String, SyncTestFixtures.roomID.uuidString)
         XCTAssertEqual(value(row, "projectID") as? String, SyncTestFixtures.projectID.uuidString)
         XCTAssertEqual(value(row, "name") as? String, "Room 214")
@@ -74,12 +74,25 @@ final class SyncRowsTests: XCTestCase {
         XCTAssertEqual(value(row, "scannedAt") as? String, "2026-10-14T01:00:00Z")
         XCTAssertEqual(value(row, "samplerCount") as? Int, 1)
         XCTAssertEqual(value(row, "ventCount") as? Int, 2)
-        XCTAssertEqual(value(row, "folder") as? String, "devices/D/projects/P/rooms/R")
+        let folder = "devices/D/projects/\(SyncTestFixtures.projectID.uuidString)/rooms/\(SyncTestFixtures.roomID.uuidString)"
+        XCTAssertEqual(value(row, "folder") as? String, folder)
+        XCTAssertEqual(value(row, "roomFolder") as? String, folder, "the same, should the lab take a column named folder for its own")
         XCTAssertEqual(value(row, "sentAt") as? String, "2026-10-14T01:00:00Z")
         var unscanned = SyncTestFixtures.room()
         unscanned.scanStatus = .notScanned
         unscanned.scanCompletedAt = nil
-        XCTAssertNil(SyncRows.roomVersionRow(room: unscanned, samplerCount: 0, ventCount: 0, folder: "f", sentAt: SyncTestFixtures.day)["scannedAt"])
+        XCTAssertNil(SyncRows.roomVersionRow(room: unscanned, samplerCount: 0, ventCount: 0, deviceID: "D", sentAt: SyncTestFixtures.day)["scannedAt"])
+    }
+
+    /// Task 88: the folder came out empty in the lab. It is in the body the client sends, under both names.
+    func testTheRoomFolderIsInTheBodyThatIsSent() throws {
+        let row = SyncRows.roomVersionRow(room: SyncTestFixtures.room(), samplerCount: 0, ventCount: 0, deviceID: "D", sentAt: SyncTestFixtures.day)
+        let body = try SyncRows.insertBody(list: .roomVersions, rows: [row])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let sent = try XCTUnwrap((object["rows"] as? [[String: Any]])?.first)
+        let folder = "devices/D/projects/\(SyncTestFixtures.projectID.uuidString)/rooms/\(SyncTestFixtures.roomID.uuidString)"
+        XCTAssertEqual(sent["folder"] as? String, folder)
+        XCTAssertEqual(sent["roomFolder"] as? String, folder)
     }
 
     func testTheVentAndSamplerRows() throws {

@@ -60,11 +60,14 @@ public enum SyncRows {
         return pictureRow(file, deviceID: deviceID, projectID: projectID, roomID: roomID, batchID: batchID) ?? [:]
     }
 
-    public static func roomVersionRow(room: RoomRecord, samplerCount: Int, ventCount: Int, folder: String, sentAt: Date) -> SyncRow {
+    /// Task 88: `folder` (and `roomFolder`, the same, should the lab take a column named folder for
+    /// its own) is the room's folder in the lab, `devices/<device>/projects/<project>/rooms/<room>`.
+    public static func roomVersionRow(room: RoomRecord, samplerCount: Int, ventCount: Int, deviceID: String, sentAt: Date) -> SyncRow {
+        let folder = SyncManifest.roomFolder(deviceID: deviceID, projectID: room.projectID, roomID: room.id)
         var row: SyncRow = [
             "roomID": .text(room.id.uuidString), "projectID": .text(room.projectID.uuidString), "name": .text(room.name),
             "scanStatus": .text(room.scanStatus.rawValue), "samplerCount": .integer(samplerCount), "ventCount": .integer(ventCount),
-            "folder": .text(folder), "sentAt": .text(dateText(sentAt)),
+            "folder": .text(folder), "roomFolder": .text(folder), "sentAt": .text(dateText(sentAt)),
         ]
         if let scannedAt = room.scanCompletedAt { row["scannedAt"] = .text(dateText(scannedAt)) }
         return row
