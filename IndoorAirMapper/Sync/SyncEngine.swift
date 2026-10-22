@@ -28,8 +28,13 @@ struct SyncDeviceFacts: Sendable {
 /// (docs/SYNC.md). It walks every room, builds the manifest minus the record of what was sent, cuts
 /// it into batches, puts the files one by one, appends the rows after the files of a batch, writes
 /// the record after every answer, and appends one Uploads row per batch. It runs on launch, when a
-/// room changes (a few seconds after the last save), when the app comes to the front, on the
-/// system's background wake, and at once from "Sync now". It never runs while a camera screen shows.
+/// room changes (a few seconds after the last save, so also after a scan), when the app comes to
+/// the front, and at once from "Sync now". It never runs while a camera screen shows.
+///
+/// Task 88: an ordinary session, not a background one (that one failed on the first request
+/// against the real lab). The iPad sends while the app is open and for the little while after it
+/// leaves the front that the system gives (`SyncBackgroundTime`); when that time runs out the run is
+/// cancelled, the record already holds every file answered, and the next run goes on from there.
 ///
 /// Without a key in the build there is no client: `isSetUp` is false and Settings says so.
 ///
@@ -38,8 +43,9 @@ struct SyncDeviceFacts: Sendable {
 /// again with the policy's waits; the status line says the lab did not take the last send. A
 /// refused key or a lost link still stops the run. Each run also sends the app's own logs (the
 /// flight recorder and the self tests, `SyncLogs`), and the end of a session sends the rest of the
-/// live one. In a DEBUG build `-syncTestAgainstLab` runs one sync of the demo project against the
-/// real lab and prints what each list and kind of file answered (docs/SYNC.md, "The check").
+/// live one. In a DEBUG build `-syncTestAgainstLab` runs one sync of the check projects
+/// (`SyncCheckSeed`) against the real lab and prints what each list and kind of file answered
+/// (docs/SYNC.md, "The check").
 @MainActor @Observable final class SyncEngine {
     static let changeQuietSeconds: Double = 5
     static let cameraRecheckSeconds: Double = 30
@@ -86,7 +92,11 @@ struct SyncDeviceFacts: Sendable {
     /// Where `log-send-record.json` is kept.
     @ObservationIgnored private let logRecordDirectory: URL?
     @ObservationIgnored private let launchedAt = Date()
-    @ObservationIgnored private var logTaskID = UIBackgroundTaskIdentifier.invalid
+    /// Task 88: the time asked of the system when the app leaves the front mid-run.
+    @ObservationIgnored private var backgroundTime: SyncBackgroundTime!
+    /// The run (or the end of session send of the logs) going now, cancelled when that time runs out.
+    @ObservationIgnored private var workTask: Task<Void, Never>?
+    @ObservationIgnored private var stoppedForBackground = false
     /// `-syncTestAgainstLab`: one run of the demo project, printed, nothing else.
     @ObservationIgnored private let checkMode: Bool
 
@@ -104,6 +114,9 @@ struct SyncDeviceFacts: Sendable {
         paused = saved.paused
         lastSentAt = saved.lastSentAt
         deviceRowSentAt = saved.deviceRowSentAt
+        backgroundTime = SyncBackgroundTime(system: SystemBackgroundTime()) { [weak self] in
+            self?.backgroundTimeRanOut()
+        }
     }
 
     /// The key comes from the build (`LabKeyAPIKey` in Info.plist, filled from the Keychain by the build
@@ -137,19 +150,10 @@ struct SyncDeviceFacts: Sendable {
             device = SyncDeviceFacts.current(deviceID: "simulator-check-" + Self.checkDay(Date()))
             logRecordDirectory = folder
         }
-        // Diagnosis (2026-10-22): the same run on an ordinary session instead of the background one.
-        if arguments.contains("-syncForegroundSession"), configuration == nil {
-            configuration = URLSessionConfiguration.default
-        }
         #endif
         var client: LabKeyClient?
         if !key.isEmpty {
-            let background = configuration ?? {
-                let background = URLSessionConfiguration.background(withIdentifier: LabKeyClient.backgroundSessionIdentifier)
-                background.sessionSendsLaunchEvents = true
-                return background
-            }()
-            client = LabKeyClient(apiKey: key, configuration: background)
+            client = LabKeyClient(apiKey: key, configuration: configuration ?? LabKeyClient.ordinaryConfiguration())
         }
         return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, checkMode: checkMode)
     }
@@ -181,14 +185,14 @@ struct SyncDeviceFacts: Sendable {
             self?.refreshStatus()
             self?.kick(reason: "the connection changed")
         }
-        client.backgroundEventsDone = {
-            Task { @MainActor in SyncAppDelegate.finishBackgroundEvents() }
-        }
-        NotificationCenter.default.addObserver(forName: SyncAppDelegate.backgroundWake, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.run(reason: "background wake") }
-        }
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sessionEnded() }
+            MainActor.assumeIsolated {
+                self?.backgroundTime.appWentToBackground()
+                self?.sessionEnded()
+            }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.backgroundTime.appCameToFront() }
         }
         run(reason: "launch")
     }
@@ -271,32 +275,29 @@ struct SyncDeviceFacts: Sendable {
         retryTask?.cancel()
         isRunning = true
         status = .sending(filesLeft: filesLeft)
-        Task { await perform(client: client, reason: reason, force: force) }
+        workTask = Task { await perform(client: client, reason: reason, force: force) }
+    }
+
+    /// The system's time in the background ran out: the run stops now. Every file answered is in
+    /// the record already; the one in flight goes again next time and is answered "already there".
+    private func backgroundTimeRanOut() {
+        guard workTask != nil else { return }
+        stoppedForBackground = true
+        AppLog.record("sync", "the time in the background ran out: the run stops and goes on next time")
+        workTask?.cancel()
     }
 
     // MARK: The run
 
-    private struct RoomWork {
-        let project: Project
-        let room: RoomRecord
-        let samplerCount: Int
-        let ventCount: Int
-        let directory: URL
-        var manifest: [SyncFile]
-        var record: SendRecord
-    }
-
-    private struct ProjectWork {
-        let project: Project
-        let directory: URL
-        var manifest: [SyncFile]
-        var record: SendRecord
-    }
+    private typealias RoomWork = SyncPlan.Room
+    private typealias ProjectWork = SyncPlan.ProjectItem
 
     private enum Outcome: String { case sent, stopped, rowsNotAppended = "rows not appended" }
 
     private func perform(client: LabKeyClient, reason: String, force: Bool) async {
         AppLog.record("sync", "run starts: \(reason)")
+        backgroundTime.runStarted()
+        stoppedForBackground = false
         var sentSomething = false
         var failed = false
         var heldUp = false
@@ -304,27 +305,15 @@ struct SyncDeviceFacts: Sendable {
         rowsRefusedInRun = 0
         do {
             try await ensureDeviceRow(client)
-            var rooms: [RoomWork] = []
-            var projects: [UUID: ProjectWork] = [:]
-            for summary in try await store.listProjects() {
-                for room in try await store.roomSummaries(projectID: summary.project.id) {
-                    guard let directory = await store.roomDirectoryURL(projectID: summary.project.id, roomID: room.room.id) else { continue }
-                    let deviceID = device.deviceID
-                    let (projectID, roomID) = (summary.project.id, room.room.id)
-                    let manifest = await Task.detached { SyncManifest.files(forRoomDirectory: directory, deviceID: deviceID, projectID: projectID, roomID: roomID) }.value
-                    rooms.append(RoomWork(project: summary.project, room: room.room, samplerCount: room.samplerCount, ventCount: room.hvacCount, directory: directory, manifest: manifest, record: SendRecord.load(fromDirectory: directory)))
-                    if projects[projectID] == nil {
-                        let projectDirectory = directory.deletingLastPathComponent().deletingLastPathComponent()
-                        let projectManifest = await Task.detached { SyncManifest.files(forProjectDirectory: projectDirectory, deviceID: deviceID, projectID: projectID) }.value
-                        projects[projectID] = ProjectWork(project: summary.project, directory: projectDirectory, manifest: projectManifest, record: SendRecord.load(fromDirectory: projectDirectory))
-                    }
-                }
-            }
-            filesLeft = rooms.reduce(0) { $0 + $1.record.unsent(from: $1.manifest).count } + projects.values.reduce(0) { $0 + $1.record.unsent(from: $1.manifest).count }
+            // Task 88: every project and every room on the iPad; with empty records (a new install,
+            // an update) that is all of them, the past scans too.
+            let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID)
+            filesLeft = plan.filesLeft
             status = .sending(filesLeft: filesLeft)
+            AppLog.record("sync", "plan projects=\(plan.projects.count) rooms=\(plan.projects.reduce(0) { $0 + $1.rooms.count }) files=\(filesLeft)")
 
-            walk: for projectID in projects.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
-                guard let project = projects[projectID] else { continue }
+            walk: for project in plan.projects {
+                try Task.checkCancellation()
                 var projectRecord = project.record
                 let projectOutcome = try await send(projectRecord.unsent(from: project.manifest), client: client, force: force, record: &projectRecord, directory: project.directory, sentSomething: &sentSomething, heldUp: &heldUp) { client, record in
                     try await self.appendProjectRows(client, work: project, record: &record)
@@ -335,7 +324,8 @@ struct SyncDeviceFacts: Sendable {
                     failed = true
                     break walk
                 }
-                for room in rooms where room.project.id == projectID {
+                for room in project.rooms {
+                    try Task.checkCancellation()
                     var roomRecord = room.record
                     let outcome = try await send(roomRecord.unsent(from: room.manifest), client: client, force: force, record: &roomRecord, directory: room.directory, sentSomething: &sentSomething, heldUp: &heldUp) { client, record in
                         try await self.appendRoomRows(client, work: room, record: &record)
@@ -349,10 +339,16 @@ struct SyncDeviceFacts: Sendable {
             }
             if !heldUp { try await sendLogs(client, endOfSession: false, force: force) }
         } catch {
-            failed = true
-            AppLog.record("sync", "run stopped: \(Self.describe(error))")
+            if stoppedForBackground {
+                heldUp = true
+            } else {
+                failed = true
+                AppLog.record("sync", "run stopped: \(Self.describe(error))")
+            }
         }
         isRunning = false
+        workTask = nil
+        backgroundTime.runStopped()
         if sentSomething {
             lastSentAt = Date()
             persist()
@@ -366,8 +362,11 @@ struct SyncDeviceFacts: Sendable {
         }
         refreshStatus()
         let refused = report.refusedLists.map(\.rawValue).joined(separator: ",")
-        AppLog.record("sync", "run ends: \(failed ? "stopped" : heldUp ? "held" : "done"), \(filesLeft) files left" + (refused.isEmpty ? "" : ", refused lists \(refused)"))
-        if runAgain {
+        AppLog.record("sync", "run ends: \(failed ? "stopped" : stoppedForBackground ? "out of time in the background" : heldUp ? "held" : "done"), \(filesLeft) files left" + (refused.isEmpty ? "" : ", refused lists \(refused)"))
+        if stoppedForBackground {
+            // The next run starts when the app comes to the front again.
+            runAgain = false
+        } else if runAgain {
             runAgain = false
             run(reason: "changes during the run")
         }
@@ -405,6 +404,7 @@ struct SyncDeviceFacts: Sendable {
             let refusedBefore = rowsRefusedInRun
             do {
                 for file in batch {
+                    try Task.checkCancellation()
                     let answer: LabKeyAnswer
                     do {
                         answer = try await client.putFile(at: file.localURL, to: file.labKeyPath)
@@ -426,11 +426,15 @@ struct SyncDeviceFacts: Sendable {
                 if rowsRefusedInRun > refusedBefore { outcome = .rowsNotAppended }
             } catch {
                 outcome = count == batch.count ? .rowsNotAppended : .stopped
-                AppLog.record("sync", "refused \(outcome == .stopped ? "file \(count + 1) of the batch" : "rows"): \(Self.describe(error))")
+                if Task.isCancelled {
+                    AppLog.record("sync", "stopped at file \(count + 1) of the batch: the time in the background ran out")
+                } else {
+                    AppLog.record("sync", "refused \(outcome == .stopped ? "file \(count + 1) of the batch" : "rows"): \(Self.describe(error))")
+                }
                 // A refused key or a lost link stops the run; a refused file stops the walk.
                 if Self.stopsTheRun(error) || outcome == .rowsNotAppended { stopError = error }
             }
-            if count > 0 {
+            if count > 0, !Task.isCancelled {
                 let row = SyncRows.uploadRow(batchID: batchID, deviceID: device.deviceID, startedAt: startedAt, finishedAt: Date(), files: count, bytes: bytes, outcome: outcome.rawValue)
                 _ = try? await insert(client, .uploads, [row])
             }
@@ -450,9 +454,8 @@ struct SyncDeviceFacts: Sendable {
             record.recordRows(forPaths: Set(chunk.map(\.labKeyPath)), at: Date())
         }
         let now = Date()
-        let folder = SyncManifest.roomFolder(deviceID: device.deviceID, projectID: work.project.id, roomID: work.room.id)
         if let roomHash = work.manifest.first(where: { $0.relativePath == "room.json" })?.sha256, record.needsRows(of: .roomVersions, sourceHash: roomHash) {
-            if try await insert(client, .roomVersions, [SyncRows.roomVersionRow(room: work.room, samplerCount: work.samplerCount, ventCount: work.ventCount, folder: folder, sentAt: now)]) {
+            if try await insert(client, .roomVersions, [SyncRows.roomVersionRow(room: work.room, samplerCount: work.samplerCount, ventCount: work.ventCount, deviceID: device.deviceID, sentAt: now)]) {
                 record.recordRows(of: .roomVersions, sourceHash: roomHash)
             }
         }
@@ -577,33 +580,27 @@ struct SyncDeviceFacts: Sendable {
         if !sends.isEmpty { AppLog.record("sync", "logs sent=\(sends.count)\(endOfSession ? " at the end of the session" : "")") }
     }
 
-    /// The app went to the background: the rest of the live log goes now, with a little time asked
-    /// of the system. The background session finishes the PUT if the app is suspended first.
+    /// The app went to the background: the rest of the live log goes now, in the time the system
+    /// gives (`backgroundTime`, asked for by `runStarted`).
     private func sessionEnded() {
         guard let client, !checkMode, !isRunning, !cameraRuns(), holdNow(force: false) == nil else { return }
         isRunning = true
-        logTaskID = UIApplication.shared.beginBackgroundTask(withName: "sync logs") { [weak self] in
-            MainActor.assumeIsolated { self?.endLogTask() }
-        }
-        Task {
+        backgroundTime.runStarted()
+        stoppedForBackground = false
+        workTask = Task {
             do {
                 try await sendLogs(client, endOfSession: true, force: false)
             } catch {
                 AppLog.record("sync", "logs stopped: \(Self.describe(error))")
             }
             isRunning = false
-            endLogTask()
-            if runAgain {
+            workTask = nil
+            backgroundTime.runStopped()
+            if runAgain, !stoppedForBackground {
                 runAgain = false
                 run(reason: "changes during the run")
             }
         }
-    }
-
-    private func endLogTask() {
-        guard logTaskID != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(logTaskID)
-        logTaskID = .invalid
     }
 
     // MARK: The check against the lab (task 87, DEBUG)
@@ -613,15 +610,27 @@ struct SyncDeviceFacts: Sendable {
     private func runCheck(_ client: LabKeyClient) async {
         #if DEBUG
         do {
-            try await DemoSeeder.seed(into: store)
+            try await SyncCheckSeed.seed(into: store, jpeg: Self.checkPicture())
         } catch {
-            Self.printCheck(["SYNC CHECK the demo project could not be made: \(error)"])
+            Self.printCheck(["SYNC CHECK the check projects could not be made: \(error)"])
         }
         Self.printCheck(["SYNC CHECK start device=\(device.deviceID)"])
         isRunning = true
         await perform(client: client, reason: "the check against the lab", force: true)
         Self.printCheck(report.checkLines + ["SYNC CHECK finished outcome=\(report.anyRefused ? "refused" : failures > 0 ? "stopped" : "sent")"])
         #endif
+    }
+
+    /// A small picture for the check's photo and scan picture.
+    private static func checkPicture() -> Data {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 48))
+        let image = renderer.image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 48))
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 16, y: 12, width: 32, height: 24))
+        }
+        return image.jpegData(compressionQuality: 0.8) ?? Data()
     }
 
     private static func printCheck(_ lines: [String]) {
@@ -650,5 +659,19 @@ struct SyncDeviceFacts: Sendable {
         case LabKeyError.noAnswer(let reason): return "no answer: \(reason)"
         default: return String(describing: error)
         }
+    }
+}
+
+/// Task 88: the system's time in the background, for `SyncBackgroundTime`.
+@MainActor final class SystemBackgroundTime: SyncBackgroundTimeAsking {
+    func beginBackgroundTime(name: String, expiration: @escaping @MainActor () -> Void) -> Int? {
+        let id = UIApplication.shared.beginBackgroundTask(withName: name) {
+            MainActor.assumeIsolated { expiration() }
+        }
+        return id == .invalid ? nil : id.rawValue
+    }
+
+    func endBackgroundTime(_ id: Int) {
+        UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: id))
     }
 }

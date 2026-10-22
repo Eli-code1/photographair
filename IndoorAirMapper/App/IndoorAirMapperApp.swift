@@ -6,8 +6,6 @@ struct IndoorAirMapperApp: App {
     @State private var environment = AppEnvironment.forLaunchArguments(ProcessInfo.processInfo.arguments)
     @State private var router = AppRouter()
     @Environment(\.scenePhase) private var scenePhase
-    /// Task 81: the system's wake when the background session finished sending.
-    @UIApplicationDelegateAdaptor(SyncAppDelegate.self) private var syncDelegate
 
     var body: some Scene {
         WindowGroup {
