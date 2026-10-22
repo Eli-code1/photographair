@@ -18,11 +18,14 @@ final class LabKeyClientTests: XCTestCase {
         nonisolated(unsafe) static var whoami: Answer = (200, "{\"displayName\":\"guest\",\"CSRF\":\"token-1\"}")
         nonisolated(unsafe) static var whoamiCookie = "JSESSIONID=session-1; Path=/; Secure; HttpOnly"
         nonisolated(unsafe) static var seen: [Seen] = []
+        /// Task 88: takes the request and never answers, until the task is cancelled.
+        nonisolated(unsafe) static var hangs = false
         static let lock = NSLock()
 
         static func reset() {
             lock.withLock {
                 seen = []
+                hangs = false
                 answer = (201, "")
                 postAnswers = []
                 whoami = (200, "{\"displayName\":\"guest\",\"CSRF\":\"token-1\"}")
@@ -48,6 +51,10 @@ final class LabKeyClientTests: XCTestCase {
                 body = collected
             }
             let isWhoami = request.url?.path.hasSuffix("whoami.api") == true
+            if Self.lock.withLock({ Self.hangs }) {
+                Self.lock.withLock { Self.seen.append(Seen(request: request, body: body)) }
+                return
+            }
             let (answer, cookie) = Self.lock.withLock { () -> (Answer, String?) in
                 Self.seen.append(Seen(request: request, body: body))
                 if isWhoami { return (Self.whoami, Self.whoamiCookie) }
@@ -88,7 +95,32 @@ final class LabKeyClientTests: XCTestCase {
     func testTheAddressesOfTheFolder() {
         XCTAssertEqual(client.webDAVURL(for: "devices/D/a.jpg").absoluteString, "https://dholk.primate.wisc.edu/_webdav/dho/projects/evirus/photographair/@files/devices/D/a.jpg")
         XCTAssertEqual(client.insertRowsURL.absoluteString, "https://dholk.primate.wisc.edu/query/dho/projects/evirus/photographair/insertRows.api")
-        XCTAssertEqual(LabKeyClient.backgroundSessionIdentifier, "edu.wisc.pathology.photographair.sync")
+    }
+
+    /// Task 88: the background session failed on the first request against the real lab, an
+    /// ordinary one sent everything. The engine uses this one.
+    func testTheSessionIsAnOrdinaryOneThatWaitsForAConnection() {
+        let configuration = LabKeyClient.ordinaryConfiguration()
+        XCTAssertNil(configuration.identifier, "not a background session")
+        XCTAssertTrue(configuration.waitsForConnectivity)
+        XCTAssertEqual(configuration.timeoutIntervalForRequest, 60)
+        XCTAssertEqual(configuration.timeoutIntervalForResource, 600)
+    }
+
+    /// Task 88: when the background time runs out the run is cancelled; the request in flight
+    /// stops with no answer, so the record never counts that file as sent.
+    func testACancelledRequestStopsWithNoAnswer() async throws {
+        Stub.lock.withLock { Stub.hangs = true }
+        let url = try file("picture bytes")
+        let client = self.client!
+        let task = Task { try await client.putFile(at: url, to: "devices/D/a.jpg") }
+        while Stub.lock.withLock({ Stub.seen.isEmpty }) { await Task.yield() }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("a cancelled request has no answer")
+        } catch LabKeyError.noAnswer {
+        }
     }
 
     func testPutANewFileAnswers201AndTheKeyRidesInTheHeader() async throws {

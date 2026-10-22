@@ -25,16 +25,16 @@ public enum LabKeyError: Error, Equatable, Sendable {
 /// "invalid security context"). Before the first POST the client asks `login/whoami.api` with the
 /// key, keeps the token and the session cookie it sets, and sends `X-LABKEY-CSRF` and the cookie
 /// on every POST. A POST refused for the security context fetches the token once more and goes
-/// again. The cookie is set by hand from the whoami answer, so it does not depend on whether a
-/// background session keeps cookies. A PUT needs neither.
+/// again. The cookie is set by hand from the whoami answer. A PUT needs neither.
 ///
-/// Every request is an upload task from a file, so the same client works over a background session
-/// (the system sends while the app is closed) and over an ordinary one with a stub in the tests. The
-/// key is never logged and never part of an error.
+/// Task 88: the app uses an ordinary session (`ordinaryConfiguration`): against the real lab a
+/// background session failed on the first request, an ordinary one sent everything. The engine asks
+/// the system for a little time when the app leaves the front mid-run. A cancelled Swift task
+/// cancels its request, which then ends with no answer. The key is never logged and never part of
+/// an error.
 public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDownloadDelegate, @unchecked Sendable {
     public static let defaultBaseURL = URL(string: "https://dholk.primate.wisc.edu")!
     public static let defaultFolderPath = "dho/projects/evirus/photographair"
-    public static let backgroundSessionIdentifier = "edu.wisc.pathology.photographair.sync"
     public static let apiKeyHeader = "apikey"
     public static let csrfHeader = "X-LABKEY-CSRF"
     static let messageLimit = 300
@@ -53,9 +53,6 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         let token: String
         let cookieHeader: String?
     }
-    /// Called when the system has handed over every event of the background session (the app
-    /// delegate passes the completion handler it was given).
-    public var backgroundEventsDone: (@Sendable () -> Void)?
 
     struct Answer: @unchecked Sendable {
         let status: Int
@@ -71,6 +68,16 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
             self.continuation = continuation
             self.temporaryFile = temporaryFile
         }
+    }
+
+    /// The session the app sends on: waits for a connection rather than failing at once, a minute
+    /// for an answer to each request, ten minutes for a whole file.
+    public static func ordinaryConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.default
+        configuration.waitsForConnectivity = true
+        configuration.timeoutIntervalForRequest = 60
+        configuration.timeoutIntervalForResource = 600
+        return configuration
     }
 
     public init(baseURL: URL = LabKeyClient.defaultBaseURL, folderPath: String = LabKeyClient.defaultFolderPath, apiKey: String, configuration: URLSessionConfiguration) {
@@ -255,20 +262,50 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     // MARK: Sending
 
     private func send(_ request: URLRequest, fromFile file: URL, temporary: Bool) async throws -> (status: Int, body: Data) {
-        let answer = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Answer, Error>) in
-            let task = session.uploadTask(with: request, fromFile: file)
-            lock.withLock { pending[task.taskIdentifier] = Pending(continuation: continuation, temporaryFile: temporary ? file : nil) }
-            task.resume()
-        }
+        let answer = try await run(temporaryFile: temporary ? file : nil) { $0.uploadTask(with: request, fromFile: file) }
         return (answer.status, answer.body)
     }
 
-    /// A GET as a download task: background sessions take uploads and downloads only.
     private func download(_ request: URLRequest) async throws -> Answer {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Answer, Error>) in
-            let task = session.downloadTask(with: request)
-            lock.withLock { pending[task.taskIdentifier] = Pending(continuation: continuation, temporaryFile: nil) }
-            task.resume()
+        try await run(temporaryFile: nil) { $0.downloadTask(with: request) }
+    }
+
+    /// Starts the task and waits for its answer. A cancel of the Swift task cancels the request,
+    /// before it starts or while it runs; it then ends with no answer.
+    private func run(temporaryFile: URL?, _ make: @escaping (URLSession) -> URLSessionTask) async throws -> Answer {
+        let handle = TaskHandle()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Answer, Error>) in
+                let task = make(session)
+                lock.withLock { pending[task.taskIdentifier] = Pending(continuation: continuation, temporaryFile: temporaryFile) }
+                task.resume()
+                handle.set(task)
+            }
+        } onCancel: {
+            handle.cancel()
+        }
+    }
+
+    /// The request of one wait, for its cancel handler.
+    private final class TaskHandle: @unchecked Sendable {
+        private let lock = NSLock()
+        private var task: URLSessionTask?
+        private var cancelled = false
+
+        func set(_ task: URLSessionTask) {
+            let cancelNow = lock.withLock { () -> Bool in
+                self.task = task
+                return cancelled
+            }
+            if cancelNow { task.cancel() }
+        }
+
+        func cancel() {
+            let task = lock.withLock { () -> URLSessionTask? in
+                cancelled = true
+                return self.task
+            }
+            task?.cancel()
         }
     }
 
@@ -283,7 +320,6 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     }
 
     public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        // A task of an earlier launch has nobody waiting: the file is sent again next run and answered "already there".
         guard let waiting = lock.withLock({ pending.removeValue(forKey: task.taskIdentifier) }) else { return }
         if let temporaryFile = waiting.temporaryFile { try? FileManager.default.removeItem(at: temporaryFile) }
         if let error {
@@ -292,9 +328,5 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         }
         let response = task.response as? HTTPURLResponse
         waiting.continuation.resume(returning: Answer(status: response?.statusCode ?? 0, body: waiting.body, headers: response?.allHeaderFields ?? [:]))
-    }
-
-    public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        backgroundEventsDone?()
     }
 }
