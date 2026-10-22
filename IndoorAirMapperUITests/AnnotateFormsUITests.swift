@@ -11,7 +11,7 @@ final class AnnotateFormsUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-annotateFormHarness"]
+        app.launchArguments = ["-annotateFormHarness", "-uiTestingSlowConfirmation"]
         app.launch()
         XCTAssertTrue(element("harness.samplerForm").waitForExistence(timeout: 15))
     }
