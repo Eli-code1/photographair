@@ -1,0 +1,100 @@
+import Foundation
+
+/// Task 88: what one run sends, built from every project and every room on the iPad. With empty
+/// send records (the first run after an install, or after an update that renamed the files in the
+/// lab) that is everything the iPad holds, the owner's past scans too.
+///
+/// The order (docs/SYNC.md): projects oldest first, each project's own file before its rooms, the
+/// rooms in the project's order, and inside a room the manifest's order (`SyncManifest`). What a
+/// record holds is left out. `listsWaiting` names the lists that still want rows, in the order the
+/// engine appends them.
+public struct SyncPlan: Sendable {
+    public struct Room: Sendable {
+        public let project: Project
+        public let room: RoomRecord
+        public let samplerCount: Int
+        public let ventCount: Int
+        public let directory: URL
+        public let manifest: [SyncFile]
+        public let record: SendRecord
+
+        public var unsent: [SyncFile] { record.unsent(from: manifest) }
+
+        /// Pictures, RoomVersions, VentVersions, SamplerVersions, CO2Readings, those that still want rows.
+        public var listsWaiting: [SyncList] {
+            var lists: [SyncList] = []
+            let picturesWaiting = !record.picturesWithoutRows.isEmpty || unsent.contains { $0.kind.pictureKind != nil }
+            if picturesWaiting { lists.append(.pictures) }
+            if let hash = hash(of: "room.json"), record.needsRows(of: .roomVersions, sourceHash: hash) { lists.append(.roomVersions) }
+            if let hash = hash(of: "annotations.json") {
+                if record.needsRows(of: .ventVersions, sourceHash: hash) { lists.append(.ventVersions) }
+                if record.needsRows(of: .samplerVersions, sourceHash: hash) { lists.append(.samplerVersions) }
+            }
+            if let readings = manifest.first(where: { $0.kind == .sensor }), !record.isSent(readings) || record.co2ReadingsSent == nil {
+                lists.append(.co2Readings)
+            }
+            return lists
+        }
+
+        public func hash(of relativePath: String) -> String? {
+            manifest.first { $0.relativePath == relativePath }?.sha256
+        }
+    }
+
+    public struct ProjectItem: Sendable {
+        public let project: Project
+        public let directory: URL
+        public let manifest: [SyncFile]
+        public let record: SendRecord
+        public let rooms: [Room]
+
+        public var unsent: [SyncFile] { record.unsent(from: manifest) }
+
+        public var listsWaiting: [SyncList] {
+            guard let hash = manifest.first(where: { $0.relativePath == "project.json" })?.sha256, record.needsRows(of: .projectVersions, sourceHash: hash) else { return [] }
+            return [.projectVersions]
+        }
+    }
+
+    public let projects: [ProjectItem]
+
+    /// Every file of the run, in the order it goes.
+    public var unsentFiles: [SyncFile] {
+        projects.flatMap { project in project.unsent + project.rooms.flatMap(\.unsent) }
+    }
+
+    public var filesLeft: Int { unsentFiles.count }
+
+    public init(projects: [ProjectItem]) {
+        self.projects = projects
+    }
+
+    /// Reads every project and room of the store, their files and their records. A room the store
+    /// has no folder for is skipped. The project's folder is the one above its rooms' folder, so a
+    /// project without rooms has nothing to send yet.
+    public static func make(store: any ProjectStoring, deviceID: String) async throws -> SyncPlan {
+        let summaries = try await store.listProjects().sorted {
+            ($0.project.createdAt, $0.project.id.uuidString) < ($1.project.createdAt, $1.project.id.uuidString)
+        }
+        var projects: [ProjectItem] = []
+        for summary in summaries {
+            let projectID = summary.project.id
+            var rooms: [Room] = []
+            var projectDirectory: URL?
+            for room in try await store.roomSummaries(projectID: projectID) {
+                guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.room.id) else { continue }
+                let roomID = room.room.id
+                let manifest = await Task.detached { SyncManifest.files(forRoomDirectory: directory, deviceID: deviceID, projectID: projectID, roomID: roomID) }.value
+                rooms.append(Room(
+                    project: summary.project, room: room.room, samplerCount: room.samplerCount, ventCount: room.hvacCount,
+                    directory: directory, manifest: manifest, record: SendRecord.load(fromDirectory: directory)
+                ))
+                if projectDirectory == nil { projectDirectory = directory.deletingLastPathComponent().deletingLastPathComponent() }
+            }
+            guard let projectDirectory else { continue }
+            let manifest = await Task.detached { SyncManifest.files(forProjectDirectory: projectDirectory, deviceID: deviceID, projectID: projectID) }.value
+            projects.append(ProjectItem(project: summary.project, directory: projectDirectory, manifest: manifest, record: SendRecord.load(fromDirectory: projectDirectory), rooms: rooms))
+        }
+        return SyncPlan(projects: projects)
+    }
+}
