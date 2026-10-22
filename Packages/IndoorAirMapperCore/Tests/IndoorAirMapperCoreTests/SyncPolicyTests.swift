@@ -99,4 +99,14 @@ final class SyncPolicyTests: XCTestCase {
         XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: false, failedBefore: true), .tryingAgain(filesLeft: 4))
         XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: true), .everythingSent)
     }
+
+    /// Task 87: the lab refused the last send. The line says so until a send goes through.
+    func testARefusedSendShowsItsOwnLine() {
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: false, failedBefore: true, lastRefused: true), .labRefused)
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 0, isSending: false, failedBefore: true, lastRefused: true), .labRefused, "rows can be refused when every file is in")
+        XCTAssertEqual(SyncStatus(hold: nil, filesLeft: 4, isSending: true, failedBefore: true, lastRefused: true), .sending(filesLeft: 4))
+        XCTAssertEqual(SyncStatus(hold: .paused, filesLeft: 4, isSending: false, failedBefore: true, lastRefused: true), .paused)
+        XCTAssertEqual(SyncStatus(hold: .wiFiOnly, filesLeft: 0, isSending: false, failedBefore: true, lastRefused: true), .labRefused)
+        XCTAssertEqual(SyncText.statusLine(.labRefused), "The lab didn't take the last send. It tries again.")
+    }
 }

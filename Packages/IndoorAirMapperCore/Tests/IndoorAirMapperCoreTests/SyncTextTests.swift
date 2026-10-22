@@ -23,6 +23,7 @@ final class SyncTextTests: XCTestCase {
             }
         }
         XCTAssertTrue(SyncText.footer.contains("sent to the lab"))
+        XCTAssertTrue(SyncText.allTexts.contains("The lab didn't take the last send. It tries again."), "task 87")
     }
 
     func testTheTableReadsTheSyncTexts() {

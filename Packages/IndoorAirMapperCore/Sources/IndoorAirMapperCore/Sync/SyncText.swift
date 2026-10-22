@@ -29,8 +29,12 @@ public enum SyncText {
         case .sending(let filesLeft): return "Sending, " + filesLeftText(filesLeft)
         case .tryingAgain(let filesLeft): return filesLeftText(filesLeft) + ", trying again soon"
         case .everythingSent: return "Everything sent"
+        case .labRefused: return labRefusedLine
         }
     }
+
+    /// Task 87: the last send was refused by the lab.
+    public static let labRefusedLine = "The lab didn't take the last send. It tries again."
 
     static func filesLeftText(_ count: Int) -> String {
         "\(count) \(count == 1 ? "file" : "files") left"
@@ -50,6 +54,6 @@ public enum SyncText {
     public static var allTexts: [String] {
         [sectionTitle, syncNowRow, cellularSwitch, pauseSwitch, lastSentLabel, lastSentNever, footer, notSetUpFooter]
             + [SyncStatus.notSetUp, .paused, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
-               .held(.lowDataMode, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .everythingSent].map(statusLine)
+               .held(.lowDataMode, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .everythingSent, .labRefused].map(statusLine)
     }
 }

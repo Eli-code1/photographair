@@ -81,15 +81,20 @@ public enum SyncStatus: Equatable, Sendable {
     case sending(filesLeft: Int)
     case tryingAgain(filesLeft: Int)
     case everythingSent
+    /// Task 87: the lab refused the last send (a list, a file, the key). It tries again.
+    case labRefused
 
-    public init(hold: SyncHold?, filesLeft: Int, isSending: Bool, failedBefore: Bool) {
+    /// `lastRefused`: the last run ended with a refusal of the lab. It wins over "Everything sent"
+    /// and "trying again soon", never over a hold that names what the person can change.
+    public init(hold: SyncHold?, filesLeft: Int, isSending: Bool, failedBefore: Bool, lastRefused: Bool = false) {
+        let nothingLeft: SyncStatus = lastRefused ? .labRefused : .everythingSent
         switch hold {
         case .notSetUp: self = .notSetUp
         case .paused: self = .paused
-        case .wiFiOnly: self = filesLeft == 0 ? .everythingSent : .waitingForWiFi
-        case .some(let reason): self = filesLeft == 0 ? .everythingSent : .held(reason, filesLeft: filesLeft)
+        case .wiFiOnly: self = filesLeft == 0 ? nothingLeft : .waitingForWiFi
+        case .some(let reason): self = filesLeft == 0 ? nothingLeft : .held(reason, filesLeft: filesLeft)
         case nil:
-            if isSending { self = .sending(filesLeft: filesLeft) } else if filesLeft == 0 { self = .everythingSent } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
+            if isSending { self = .sending(filesLeft: filesLeft) } else if lastRefused { self = .labRefused } else if filesLeft == 0 { self = .everythingSent } else if failedBefore { self = .tryingAgain(filesLeft: filesLeft) } else { self = .sending(filesLeft: filesLeft) }
         }
     }
 }
