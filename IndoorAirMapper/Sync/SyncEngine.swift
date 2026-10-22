@@ -137,6 +137,10 @@ struct SyncDeviceFacts: Sendable {
             device = SyncDeviceFacts.current(deviceID: "simulator-check-" + Self.checkDay(Date()))
             logRecordDirectory = folder
         }
+        // Diagnosis (2026-10-22): the same run on an ordinary session instead of the background one.
+        if arguments.contains("-syncForegroundSession"), configuration == nil {
+            configuration = URLSessionConfiguration.default
+        }
         #endif
         var client: LabKeyClient?
         if !key.isEmpty {
