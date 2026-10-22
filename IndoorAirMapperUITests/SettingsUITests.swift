@@ -192,6 +192,18 @@ final class SettingsUITests: XCTestCase {
         attachScreenshot("settings-sync", of: app)
     }
 
+    /// Task 87: when the lab refuses the rows, the status line says so and Settings still works.
+    func testSyncSaysWhenTheLabDidNotTakeTheLastSend() {
+        let app = launch(extraArguments: ["-uiTestingLabKeyKey", "uitest-not-a-real-key", "-uiTestingLabRefusesRows"])
+        element("projects.settingsButton", in: app).tap()
+        let status = element("settings.syncStatus", in: app)
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        expectation(for: NSPredicate(format: "label == %@", "The lab didn't take the last send. It tries again."), evaluatedWith: status)
+        waitForExpectations(timeout: 15)
+        XCTAssertTrue(element("settings.syncNow", in: app).exists)
+        attachScreenshot("settings-sync-refused", of: app)
+    }
+
     /// Task 71, design batch E (review D, L12): Settings, Research pictures, Share pictures for research
     /// opens the sheet with the projects, the size line, the Share button and the kind line.
     func testSharePicturesSheetOpens() {
