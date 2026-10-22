@@ -112,7 +112,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         let answer = try await send(request, fromFile: localURL, temporary: false)
         do {
-            return try Self.putAnswer(status: answer.status, body: answer.body)
+            return try await putOutcome(status: answer.status, body: answer.body, path: path)
         } catch LabKeyError.refused(let status, let message) {
             throw LabKeyError.refused(status: status, message: redacted(message))
         }
@@ -128,7 +128,26 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         request.setValue("*", forHTTPHeaderField: "If-None-Match")
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         let answer = try await send(request, fromFile: file, temporary: true)
-        return try Self.putAnswer(status: answer.status, body: answer.body)
+        return try await putOutcome(status: answer.status, body: answer.body, path: path)
+    }
+
+    /// 2026-10-22, the controller's check against dholk: an account that may add but not replace (the
+    /// Author role) gets 403 for a PUT on a name the lab already holds. So a 403 is checked: when the
+    /// file is there, it is "already there"; when it is not, the key really was refused.
+    private func putOutcome(status: Int, body: Data, path: String) async throws -> LabKeyAnswer {
+        if status == 403, try await exists(path) { return .alreadyThere }
+        return try Self.putAnswer(status: status, body: body)
+    }
+
+    /// Whether the lab's file area holds `path` (PROPFIND, depth 0).
+    public func exists(_ path: String) async throws -> Bool {
+        var request = URLRequest(url: webDAVURL(for: path))
+        request.httpMethod = "PROPFIND"
+        request.httpShouldHandleCookies = false
+        request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
+        request.setValue("0", forHTTPHeaderField: "Depth")
+        let answer = try await download(request)
+        return answer.status == 207 || answer.status == 200
     }
 
     public func insertRows(into list: SyncList, rows: [SyncRow]) async throws -> LabKeyAnswer {

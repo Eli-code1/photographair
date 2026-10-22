@@ -514,7 +514,16 @@ struct SyncDeviceFacts: Sendable {
     @discardableResult
     private func insert(_ client: LabKeyClient, _ list: SyncList, _ rows: [SyncRow]) async throws -> Bool {
         do {
-            let answer = try await client.insertRows(into: list, rows: rows)
+            // 2026-10-22: one row whose key the lab holds (or twice in one batch: the same picture in
+            // two rooms) made the lab refuse the whole batch as a duplicate, and no row was written.
+            // Rows with the same key go once; a duplicate answer for several rows is tried row by row.
+            let unique = SyncRows.uniqueByKey(rows, list: list)
+            var answer = try await client.insertRows(into: list, rows: unique)
+            if answer == .alreadyThere, unique.count > 1 {
+                var created = false
+                for row in unique where try await client.insertRows(into: list, rows: [row]) == .created { created = true }
+                answer = created ? .created : .alreadyThere
+            }
             report.record(list, .success(answer))
             return true
         } catch {

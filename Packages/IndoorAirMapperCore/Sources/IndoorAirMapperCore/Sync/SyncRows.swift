@@ -148,6 +148,26 @@ public enum SyncRows {
     }
 
     /// The body of `insertRows.api`: `{"schemaName":"lists","queryName":"Pictures","rows":[...]}`.
+    /// The key column of a list keyed by one of its own columns, nil for the append-only lists.
+    public static func keyColumn(of list: SyncList) -> String? {
+        switch list {
+        case .pictures: return "sha256"
+        case .devices: return "deviceID"
+        case .uploads: return "batchID"
+        default: return nil
+        }
+    }
+
+    /// The rows with the first of each key only, in their order (lists without a key column: all rows).
+    public static func uniqueByKey(_ rows: [SyncRow], list: SyncList) -> [SyncRow] {
+        guard let column = keyColumn(of: list) else { return rows }
+        var seen = Set<String>()
+        return rows.filter { row in
+            guard case .text(let key)? = row[column] else { return true }
+            return seen.insert(key).inserted
+        }
+    }
+
     public static func insertBody(list: SyncList, rows: [SyncRow]) throws -> Data {
         try JSONCoding.encoder().encode(InsertBody(schemaName: schemaName, queryName: list.rawValue, rows: rows))
     }
