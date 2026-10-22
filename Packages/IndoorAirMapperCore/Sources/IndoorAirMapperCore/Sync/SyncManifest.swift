@@ -20,6 +20,8 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
     case projectFile
     /// Task 82: the room's CO2 readings, co2-readings.csv.
     case sensor
+    /// Task 87: the app's flight recorder and self-test logs, under `devices/<device>/logs/`.
+    case log
 
     public var folder: String {
         switch self {
@@ -31,6 +33,7 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
         case .worldMap: return "worldmap"
         case .model: return "model"
         case .projectFile: return "project"
+        case .log: return "logs"
         }
     }
 
@@ -40,7 +43,7 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
         case .scanPicture: return "scan"
         case .answeredPicture: return "answered"
         case .photo: return "photo"
-        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor: return nil
+        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor, .log: return nil
         }
     }
 }

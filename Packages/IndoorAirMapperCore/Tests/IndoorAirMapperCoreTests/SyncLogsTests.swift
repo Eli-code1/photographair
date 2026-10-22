@@ -1,0 +1,151 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// Task 87: the app's own logs go to the lab. A closed file goes once, whole; the live one goes in
+/// pieces, when it has grown by 64 KB or when the session ends.
+final class SyncLogsTests: XCTestCase {
+    private func logFile(_ name: String, bytes: Int64, live: Bool) -> SyncLogFile {
+        SyncLogFile(name: name, url: URL(fileURLWithPath: "/logs/" + name), bytes: bytes, startedAt: SyncTestFixtures.day, isLive: live)
+    }
+
+    func testAClosedFileGoesOnceWhole() {
+        var record = LogSendRecord()
+        let closed = logFile("flight-A.log", bytes: 5000, live: false)
+        let sends = SyncLogs.plan([closed], record: record, deviceID: "D", endOfSession: false)
+        XCTAssertEqual(sends.count, 1)
+        XCTAssertEqual(sends.first?.start, 0)
+        XCTAssertEqual(sends.first?.end, 5000)
+        XCTAssertEqual(sends.first?.labKeyPath, "devices/D/logs/flight-A.log")
+        record.recordSent(sends[0])
+        XCTAssertTrue(SyncLogs.plan([closed], record: record, deviceID: "D", endOfSession: true).isEmpty, "never again")
+    }
+
+    func testTheLiveFileGoesWhenItHasGrownBy64KB() {
+        var record = LogSendRecord()
+        let small = logFile("flight-B.log", bytes: 65_535, live: true)
+        XCTAssertTrue(SyncLogs.plan([small], record: record, deviceID: "D", endOfSession: false).isEmpty, "not yet")
+        let grown = logFile("flight-B.log", bytes: 65_536, live: true)
+        let first = SyncLogs.plan([grown], record: record, deviceID: "D", endOfSession: false)
+        XCTAssertEqual(first.map(\.labKeyPath), ["devices/D/logs/flight-B.0-65536.log"])
+        record.recordSent(first[0])
+        let more = logFile("flight-B.log", bytes: 70_000, live: true)
+        XCTAssertTrue(SyncLogs.plan([more], record: record, deviceID: "D", endOfSession: false).isEmpty, "4 KB more is not enough")
+        let ended = SyncLogs.plan([more], record: record, deviceID: "D", endOfSession: true)
+        XCTAssertEqual(ended.map(\.labKeyPath), ["devices/D/logs/flight-B.65536-70000.log"], "the end of the session sends the rest")
+        XCTAssertEqual(ended.first?.start, 65_536)
+        record.recordSent(ended[0])
+        XCTAssertTrue(SyncLogs.plan([more], record: record, deviceID: "D", endOfSession: true).isEmpty, "nothing new")
+        // The next launch: the file is closed now and goes once, whole.
+        let closed = logFile("flight-B.log", bytes: 70_100, live: false)
+        XCTAssertEqual(SyncLogs.plan([closed], record: record, deviceID: "D", endOfSession: false).map(\.labKeyPath), ["devices/D/logs/flight-B.log"])
+    }
+
+    func testAnEmptyFileWaits() {
+        XCTAssertTrue(SyncLogs.plan([logFile("flight-C.log", bytes: 0, live: false)], record: LogSendRecord(), deviceID: "D", endOfSession: true).isEmpty)
+    }
+
+    func testTheRecordForgetsFilesThatAreGone() {
+        var record = LogSendRecord()
+        record.recordSent(SyncLogSend(file: logFile("flight-old.log", bytes: 10, live: false), start: 0, end: 10, labKeyPath: "x"))
+        record.recordSent(SyncLogSend(file: logFile("flight-new.log", bytes: 10, live: false), start: 0, end: 10, labKeyPath: "y"))
+        record.keepOnly(names: ["flight-new.log"])
+        XCTAssertEqual(Set(record.files.keys), ["flight-new.log"])
+    }
+
+    func testTheRecordIsKeptOnDisk() throws {
+        let directory = try SyncTestFixtures.temporaryDirectory("logs-record")
+        var record = LogSendRecord()
+        record.recordSent(SyncLogSend(file: logFile("flight-A.log", bytes: 10, live: true), start: 0, end: 10, labKeyPath: "x"))
+        try record.save(toDirectory: directory)
+        XCTAssertEqual(LogSendRecord.load(fromDirectory: directory), record)
+        XCTAssertEqual(LogSendRecord.load(fromDirectory: directory.appendingPathComponent("none")), LogSendRecord())
+    }
+
+    func testTheFilesOfBothFolders() throws {
+        let flight = try SyncTestFixtures.temporaryDirectory("flight")
+        let selftest = try SyncTestFixtures.temporaryDirectory("selftest")
+        try Data("a\n".utf8).write(to: flight.appendingPathComponent("flight-2026-10-22T101500-000-0500.log"))
+        try Data("b\n".utf8).write(to: flight.appendingPathComponent("flight-2026-10-22T111500-000-0500.log"))
+        try Data("other".utf8).write(to: flight.appendingPathComponent("notes.txt"))
+        try Data("other".utf8).write(to: flight.appendingPathComponent("log-send-record.json"))
+        try Data("c\n".utf8).write(to: selftest.appendingPathComponent("hvac-2026-10-21T10-00-00Z.log"))
+        try Data("hidden".utf8).write(to: selftest.appendingPathComponent(".hidden.log"))
+        let files = SyncLogs.files(flightDirectory: flight, selftestDirectory: selftest, liveNames: ["flight-2026-10-22T111500-000-0500.log"])
+        XCTAssertEqual(files.map(\.name), ["flight-2026-10-22T101500-000-0500.log", "flight-2026-10-22T111500-000-0500.log", "hvac-2026-10-21T10-00-00Z.log"])
+        XCTAssertEqual(files.map(\.isLive), [false, true, false])
+        XCTAssertEqual(files.map(\.bytes), [2, 2, 2])
+        XCTAssertTrue(SyncLogs.files(flightDirectory: flight.appendingPathComponent("none"), selftestDirectory: selftest.appendingPathComponent("none"), liveNames: []).isEmpty)
+    }
+
+    func testWarningsCountTheLinesThatSayWarningErrorOrFailed() {
+        let text = """
+        2026 | app | launch version=0.2.0 build=71 device=iPad16,3 os=26.0
+        2026 | sync | WARNING the list refused
+        2026 | scan | save failed
+        2026 | ar | an error and a WARNING on one line
+        2026 | app | all fine
+        """
+        XCTAssertEqual(SyncLogs.warningCount(in: Data(text.utf8)), 3)
+        XCTAssertEqual(SyncLogs.appBuild(in: Data(text.utf8)), "71")
+        XCTAssertNil(SyncLogs.appBuild(in: Data("SELFTEST start mode=hvac\n".utf8)))
+    }
+
+    func testThePieceOfALiveFileIsReadFromItsBytes() throws {
+        let directory = try SyncTestFixtures.temporaryDirectory("piece")
+        let url = directory.appendingPathComponent("flight-D.log")
+        try Data("0123456789".utf8).write(to: url)
+        let file = SyncLogFile(name: "flight-D.log", url: url, bytes: 10, startedAt: SyncTestFixtures.day, isLive: true)
+        let send = SyncLogSend(file: file, start: 4, end: 8, labKeyPath: "x")
+        XCTAssertEqual(try SyncLogs.bytes(of: send), Data("4567".utf8))
+    }
+
+    func testLogsAreTheirOwnKind() {
+        XCTAssertEqual(SyncFileKind.log.folder, "logs")
+        XCTAssertNil(SyncFileKind.log.pictureKind)
+    }
+}
+
+/// Task 87: what a run did, per list and per kind of file, for the flight recorder, the status line
+/// and the check against the lab (`-syncTestAgainstLab`).
+final class SyncRunReportTests: XCTestCase {
+    func testTheCheckLinesNameEveryListAndKind() {
+        var report = SyncRunReport()
+        report.record(.devices, .success(.created))
+        report.record(.pictures, .success(.created))
+        report.record(.pictures, .success(.alreadyThere))
+        report.record(.pictures, .success(.created))
+        report.record(.roomVersions, .failure(LabKeyError.refused(status: 400, message: "Column 'x' is unknown")))
+        report.record(.roomFile, .success(.created))
+        report.record(.roomFile, .success(.created))
+        let lines = report.checkLines
+        XCTAssertTrue(lines.contains("SYNC CHECK list=Devices status=created count=1"), "\(lines)")
+        XCTAssertTrue(lines.contains("SYNC CHECK list=Pictures status=created count=2"))
+        XCTAssertTrue(lines.contains("SYNC CHECK list=Pictures status=alreadyThere count=1"))
+        XCTAssertTrue(lines.contains("SYNC CHECK list=RoomVersions status=refused count=1 code=400 message=Column 'x' is unknown"))
+        XCTAssertTrue(lines.contains("SYNC CHECK list=AppLogs status=none"))
+        XCTAssertTrue(lines.contains("SYNC CHECK kind=room status=created count=2"))
+        XCTAssertTrue(lines.contains("SYNC CHECK kind=logs status=none"))
+        XCTAssertEqual(lines.filter { $0.contains("list=") }.count, SyncList.allCases.count + 1, "Pictures has two lines")
+        XCTAssertTrue(report.anyRefused)
+        XCTAssertEqual(report.refusedLists, [.roomVersions])
+    }
+
+    func testAKeyNotAcceptedAndNoAnswer() {
+        var report = SyncRunReport()
+        report.record(.devices, .failure(LabKeyError.keyNotAccepted(status: 401)))
+        report.record(.photo, .failure(LabKeyError.noAnswer("offline")))
+        XCTAssertTrue(report.checkLines.contains("SYNC CHECK list=Devices status=keyNotAccepted count=1 code=401"))
+        XCTAssertTrue(report.checkLines.contains("SYNC CHECK kind=photos status=noAnswer count=1"))
+        XCTAssertTrue(report.anyRefused, "a refused key is a refusal of the lab")
+        var quiet = SyncRunReport()
+        quiet.record(.photo, .failure(LabKeyError.noAnswer("offline")))
+        XCTAssertFalse(quiet.anyRefused, "no answer is the link, not the lab")
+    }
+
+    func testTheFlightRecorderLineNamesTheListTheStatusAndWhatTheServerSaid() {
+        XCTAssertEqual(SyncRunReport.refusalLine(list: .pictures, error: LabKeyError.refused(status: 400, message: "Column 'kind' is required")),
+                       "list refused list=Pictures status=400 message=Column 'kind' is required")
+        XCTAssertEqual(SyncRunReport.refusalLine(list: .devices, error: LabKeyError.keyNotAccepted(status: 401)),
+                       "list refused list=Devices status=401 message=the key was not accepted")
+    }
+}

@@ -11,6 +11,8 @@ public enum SyncList: String, Sendable, CaseIterable {
     case devices = "Devices"
     /// Task 82: one row per CO2 reading of a room.
     case co2Readings = "CO2Readings"
+    /// Task 87: one row per log file of the app sent to the lab.
+    case appLogs = "AppLogs"
 }
 
 /// One cell of a row, as JSON writes it.
@@ -126,6 +128,15 @@ public enum SyncRows {
         [
             "batchID": .text(batchID.uuidString), "deviceID": .text(deviceID), "startedAt": .text(dateText(startedAt)),
             "finishedAt": .text(dateText(finishedAt)), "files": .integer(files), "bytes": .integer(Int(bytes)), "outcome": .text(outcome),
+        ]
+    }
+
+    /// Task 87: one row per log file (or piece of the live one) sent. `bytes` is how much of the
+    /// file the lab holds after this send; `warnings` counts its lines with WARNING, error or failed.
+    public static func appLogRow(deviceID: String, file: String, filePath: String, startedAt: Date, bytes: Int64, warnings: Int, appBuild: String, sentAt: Date) -> SyncRow {
+        [
+            "deviceID": .text(deviceID), "file": .text(file), "filePath": .text(filePath), "startedAt": .text(dateText(startedAt)),
+            "bytes": .integer(Int(bytes)), "warnings": .integer(warnings), "appBuild": .text(appBuild), "sentAt": .text(dateText(sentAt)),
         ]
     }
 

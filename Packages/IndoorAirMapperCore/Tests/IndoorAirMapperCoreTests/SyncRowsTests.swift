@@ -163,6 +163,20 @@ final class SyncRowsTests: XCTestCase {
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(sent[0]["deviceID"] as? String, "D")
         XCTAssertEqual(sent[0]["enrolledOn"] as? String, "2026-10-14T00:00:00Z")
-        XCTAssertEqual(SyncList.allCases.map(\.rawValue), ["Pictures", "RoomVersions", "VentVersions", "SamplerVersions", "ProjectVersions", "Uploads", "Devices", "CO2Readings"])
+        XCTAssertEqual(SyncList.allCases.map(\.rawValue), ["Pictures", "RoomVersions", "VentVersions", "SamplerVersions", "ProjectVersions", "Uploads", "Devices", "CO2Readings", "AppLogs"])
+    }
+
+    /// Task 87: one AppLogs row per log file sent.
+    func testTheAppLogRow() {
+        let row = SyncRows.appLogRow(deviceID: "D", file: "flight-1.log", filePath: "devices/D/logs/flight-1.log", startedAt: SyncTestFixtures.day, bytes: 1234, warnings: 3, appBuild: "71", sentAt: SyncTestFixtures.laterDay)
+        XCTAssertEqual(row["deviceID"], .text("D"))
+        XCTAssertEqual(row["file"], .text("flight-1.log"))
+        XCTAssertEqual(row["filePath"], .text("devices/D/logs/flight-1.log"))
+        XCTAssertEqual(row["startedAt"], .text("2026-10-14T00:00:00Z"))
+        XCTAssertEqual(row["bytes"], .integer(1234))
+        XCTAssertEqual(row["warnings"], .integer(3))
+        XCTAssertEqual(row["appBuild"], .text("71"))
+        XCTAssertEqual(row["sentAt"], .text("2026-10-14T01:00:00Z"))
+        XCTAssertEqual(row.count, 8)
     }
 }
