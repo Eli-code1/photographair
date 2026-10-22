@@ -39,6 +39,15 @@ final class FlightRecorderTests: XCTestCase {
         XCTAssertTrue(lines[1].hasSuffix(" | scan | phase capturing"), lines[1])
     }
 
+    /// Task 87: the sync sends the file of this launch in pieces, so it asks which one it is.
+    func testTheRecorderSaysWhichFileItWritesTo() throws {
+        let recorder = FlightRecorder()
+        XCTAssertNil(recorder.currentFileURL, "nothing before start")
+        recorder.start(in: directory, now: date(0))
+        let names = try files()
+        XCTAssertEqual(recorder.currentFileURL?.lastPathComponent, names.first)
+    }
+
     func testLinesStartWithTheTimeToTheMillisecond() throws {
         let recorder = FlightRecorder()
         recorder.start(in: directory, now: date(0))

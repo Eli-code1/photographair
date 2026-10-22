@@ -17,6 +17,7 @@ public final class FlightRecorder: @unchecked Sendable {
     private let maximumFileBytes: Int
     private let lock = NSLock()
     private var handle: FileHandle?
+    private var fileURL: URL?
     private var writtenBytes = 0
     private var isFull = false
 
@@ -29,6 +30,13 @@ public final class FlightRecorder: @unchecked Sendable {
         try FileManager.default
             .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Diagnostics", isDirectory: true)
+    }
+
+    /// Task 87: the file of this launch, while it is open. The sync sends it in pieces as it grows.
+    public var currentFileURL: URL? {
+        lock.lock()
+        defer { lock.unlock() }
+        return handle == nil ? nil : fileURL
     }
 
     /// Opens the file of this launch. Recording never stops the app: when the file cannot be
@@ -48,6 +56,7 @@ public final class FlightRecorder: @unchecked Sendable {
             try opened.seekToEnd()
             try? handle?.close()
             handle = opened
+            fileURL = file
             writtenBytes = 0
             isFull = false
             Self.removeOldFiles(in: directory)
