@@ -125,3 +125,33 @@ final class SyncPlanTests: XCTestCase {
         XCTAssertEqual(second.projects[0].rooms[1].unsent, second.projects[0].rooms[1].manifest, "the other rooms still wait")
     }
 }
+
+/// Task 88: the check against the lab (`-syncTestAgainstLab`) proves pictures and many rooms:
+/// the demo project plus a project of two small rooms, one with a photo and a scan picture.
+final class SyncCheckSeedTests: XCTestCase {
+    func testTheCheckSeedsTwoProjectsWithThreeRoomsAndPictures() async throws {
+        let store = ProjectStore(rootDirectory: try SyncTestFixtures.temporaryDirectory("check-seed"))
+        try await SyncCheckSeed.seed(into: store, jpeg: Data("jpeg bytes".utf8), now: SyncTestFixtures.day)
+        let plan = try await SyncPlan.make(store: store, deviceID: "simulator-check-2026-10-22")
+        XCTAssertEqual(plan.projects.count, 2)
+        XCTAssertEqual(plan.projects.flatMap(\.rooms).count, 3)
+        XCTAssertEqual(Set(plan.projects.map(\.project.name)), [DemoClassroom.projectName, SyncCheckSeed.projectName])
+        let check = try XCTUnwrap(plan.projects.first { $0.project.name == SyncCheckSeed.projectName })
+        XCTAssertEqual(check.rooms.map(\.room.name), SyncCheckSeed.roomNames)
+        let kinds = check.rooms[0].unsent.map(\.kind)
+        XCTAssertTrue(kinds.contains(.photo))
+        XCTAssertTrue(kinds.contains(.scanPicture))
+        XCTAssertTrue(kinds.contains(.scanPictureSidecar))
+        XCTAssertEqual(check.rooms[0].unsent.first { $0.kind == .photo }?.picture?.takenAt, SyncTestFixtures.day, "the photo is in annotations.json")
+        XCTAssertEqual(check.rooms[0].listsWaiting.first, .pictures)
+        XCTAssertTrue(check.rooms[1].unsent.contains { $0.relativePath == "room.json" })
+    }
+
+    func testSeedingTwiceAddsNothing() async throws {
+        let store = ProjectStore(rootDirectory: try SyncTestFixtures.temporaryDirectory("check-seed-twice"))
+        try await SyncCheckSeed.seed(into: store, jpeg: Data("jpeg".utf8), now: SyncTestFixtures.day)
+        try await SyncCheckSeed.seed(into: store, jpeg: Data("jpeg".utf8), now: SyncTestFixtures.day)
+        let projects = try await store.listProjects()
+        XCTAssertEqual(projects.count, 2)
+    }
+}
