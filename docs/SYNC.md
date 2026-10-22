@@ -16,7 +16,7 @@ Settings has a section "Sync", under About.
 
 | Row | What it does |
 |---|---|
-| The status line | "Everything sent", "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
+| The status line | "Everything sent", "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send. It tries again." (task 87: the last run ended with a refusal of the lab, a list, a file or the key), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
 | Sync now | sends at once, also on cellular and on a low battery. Not while paused. |
 | Use cellular | off. On, the iPad sends over cellular too. |
 | Pause sync | off. On, nothing leaves the iPad until it is off again. |
@@ -88,9 +88,77 @@ frame of the scan.
 | ProjectVersions | when project.json changed | projectID, name, site, investigator, date, notes, sentAt |
 | Uploads (key batchID) | one per batch | batchID, deviceID, startedAt, finishedAt, files, bytes, outcome (sent, stopped, rows not appended) |
 | Devices (key deviceID) | once, on the first run with a key | deviceID (`identifierForVendor`), name, model, appBuild, enrolledOn |
+| AppLogs | task 87: one per log file, or piece of the live one, sent | deviceID, file (its name on the iPad), filePath (its name on the server), startedAt, bytes (how much of the file the lab holds after this send), warnings (lines with WARNING, error or failed, any case), appBuild (from the file's launch line, else this build), sentAt |
 | CO2Readings | task 82: one per reading of co2-readings.csv not sent yet (the record counts the rows that are in: the file is append only) | roomID, sensorID, time, co2, temperature, humidity, pressure, source (live, history), sentAt |
 
 A refusal of an insert for a duplicate key (Pictures, Uploads, Devices) means done.
+
+Task 87: a list that refuses its rows does not stop the run. The refusal is written in the flight recorder
+(`list refused list=Pictures status=400 message=<the start of what the server said>`), the other lists and the files
+go on, the record keeps the rows as waiting, and the next run (after the policy's waits: 1, 5, 15 minutes, then every
+hour) tries them again. A refused key or a lost link still stops the run.
+
+## The token: LabKey wants it on every POST (task 87)
+
+Proved by the controller on 2026-10-22: an `insertRows.api` POST with only the `apikey` header answers 401 "This
+request has an invalid security context" (Basic auth the same). LabKey wants its CSRF token on every POST, key or
+not. A WebDAV PUT with the key alone is fine (201). So `LabKeyClient`:
+
+| Step | What |
+|---|---|
+| 1 | Before the first POST: `GET <base>/login/whoami.api` with the `apikey` header. The answer is JSON with `"CSRF": "<token>"` and sets the cookies `JSESSIONID` and `X-LABKEY-CSRF`. |
+| 2 | Every POST carries `X-LABKEY-CSRF: <token>` and a `Cookie` header with those cookies. |
+| 3 | A POST answered 401 with "security context" in the body: whoami again, once, and the POST again. A second such 401 is a refusal of that list (status 401 and the server's words), not a bad key. |
+| 4 | whoami itself answered 401 or 403: "the key was not accepted", the run stops. |
+
+The `Cookie` header is set by hand from the whoami answer (`httpShouldHandleCookies` off on these requests), so it
+does not depend on whether a background session keeps cookies. whoami goes as a download task, which background
+sessions take. A PUT needs no token. Whatever the server says is cut free of the key before it reaches an error or
+the flight recorder.
+
+## The app's logs (task 87)
+
+The owner: "there were definitely some issues; sending that to LabKey might work". Every flight recorder file
+(Application Support/Diagnostics/flight-*.log) and every self-test log (Documents/selftest/*.log) goes to the lab, kind
+`log`, at the end of each run:
+
+| File | When | Name on the server |
+|---|---|---|
+| a closed file (an earlier launch, an earlier self test) | once, whole | `devices/<deviceID>/logs/<file name>` |
+| the live one (this launch's flight recorder, a self test that wrote during this launch) | when it has grown by 64 KB since the last piece, and when the app goes to the background (the end of a session) | `devices/<deviceID>/logs/<stem>.<start>-<end>.log`, the bytes from start to end |
+
+The next launch sends the live file of the launch before whole, under its own name, so the lab ends up with every file
+whole; the pieces are the early view. `log-send-record.json` in Diagnostics remembers what the lab holds of each file
+(and forgets the files the flight recorder removed). One AppLogs row per PUT. The controller makes the list AppLogs
+(text for deviceID, file, filePath, appBuild; dateTime for startedAt, sentAt; integer for bytes, warnings). The logs
+hold what they held before: fixed text, numbers, states, identifiers. The key is never in them: the engine never sees
+it, and the client cuts it out of the server's words.
+
+## The check against the real lab (task 87)
+
+The part the simulator rule was missing: the suite never touches the network, so a DEBUG launch argument does.
+
+1. The controller makes a simulator build with the key (the `Scripts/build-photographair.sh` way: the key through a
+   temporary xcconfig, never on the command line).
+2. It launches the app with `-syncTestAgainstLab` and reads standard output.
+3. The app makes the demo project in a store of its own (a temporary folder), takes the device id
+   `simulator-check-<yyyy-MM-dd>`, and runs one sync: the Devices row, the project and room files and rows, the
+   logs. Nothing holds it (no Wi-Fi rule, no camera rule) and it does not try again.
+4. It prints, and writes into the flight recorder, one line per list and per kind of file:
+
+```
+SYNC CHECK start device=simulator-check-2026-10-22
+SYNC CHECK list=Devices status=created count=1
+SYNC CHECK list=RoomVersions status=refused count=1 code=400 message=...
+SYNC CHECK list=AppLogs status=created count=3
+SYNC CHECK kind=room status=created count=12
+SYNC CHECK kind=logs status=created count=3
+SYNC CHECK kind=photos status=none
+SYNC CHECK finished outcome=sent
+```
+
+The statuses are created, alreadyThere, refused (with code and message), keyNotAccepted (with code), noAnswer and
+none (nothing went). A build without a key prints `SYNC CHECK no key in this build`. The controller then reads LabKey.
 
 ## The key, at build time
 
@@ -123,12 +191,13 @@ build can read it out of the app, and all it can do is add.
 Insert only (the Submitter role): write, never read, never change, never delete. The app never reads back (it trusts the
 201), never updates, never deletes. The WebDAV PUT carries `If-None-Match: *`, so an existing name is refused, never
 replaced; 201, 200 and 204 are "created", 412, 409 and 405 are "already there", 401 and 403 are "the key was not
-accepted" (the run stops and tries again later), anything else is a refusal with the start of what the server said.
+accepted" (the run stops and tries again later; for a POST see "The token" above), anything else is a refusal with the start of what the server said.
 
 ## Where it is written down
 
 The flight recorder (Settings, Diagnostics) gets one line per run, per batch (`batch <id> files=12 bytes=34000000
-outcome=sent`), per refusal (status and the server's words, never the key), and one when the Devices row went in.
+outcome=sent`), per refusal (status and the server's words, never the key; a refused list names the list), one when the Devices row
+went in, and one when logs were sent. The end of each run names the lists that refused.
 
 ## What the controller does on the server before the first real send
 
