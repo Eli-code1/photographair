@@ -3,7 +3,7 @@ import simd
 import Foundation
 
 /// Task 81: what kind of file a room's file is, and which folder of the lab's file store it goes to.
-/// The folders follow docs/SYNC.md: `devices/<device>/projects/<project>/rooms/<room>/<folder>/<sha256>.<ext>`.
+/// The folders follow docs/SYNC.md: `devices/<device>/projects/<project>/rooms/<room>/<folder>/<name>.<12 of the sha256>.<ext>`.
 public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
     /// The room's own JSON files: room.json, annotations.json, airflow.json, hvac-candidates.json and the rest.
     case roomFile
@@ -73,7 +73,8 @@ public struct SyncFile: Equatable, Sendable, Identifiable {
     /// SHA-256 of the bytes, lowercase hex.
     public var sha256: String
     public var bytes: Int64
-    /// Where it goes under the lab's file root, named by hash. A sidecar is named after its picture.
+    /// Where it goes under the lab's file root: its own name with 12 of its hash (task 88). A sidecar
+    /// takes its picture's hash, so the two sit together.
     public var labKeyPath: String
     /// Set for a picture that gets a Pictures row.
     public var picture: SyncPictureFacts?
@@ -92,9 +93,9 @@ public struct SyncFile: Equatable, Sendable, Identifiable {
 /// Task 81: what a room owns that is worth sending, in the order of the design: the room's files
 /// first (the facts of a room reach the lab in a minute on any link), the CO2 readings (task 82),
 /// then the answered pictures, the photos, the scan pictures with their sidecars, the world map,
-/// the model. Every file is
-/// named by its hash, so a second send of the same bytes lands on the same name and the refusal
-/// means "already there".
+/// the model. Task 88: every file keeps its own name with the first 12 of its hash before the
+/// extension (`room-geometry.22b98a45e061.json`), so a person can read the lab's file browser and a
+/// second send of the same bytes still lands on the same name, where the refusal means "already there".
 ///
 /// A picture counts only with its sidecar (a picture without one is what a stopped save left
 /// behind). The record of what was sent (`SendRecord.fileName`), half written files
@@ -158,6 +159,20 @@ public enum SyncManifest {
         return file(.projectFile, at: url, relativePath: "project.json", base: projectFolder(deviceID: deviceID, projectID: projectID), facts: nil)
     }
 
+    /// How many characters of the hash go into a name in the lab.
+    public static let hashInName = 12
+
+    /// Task 88: `<stem>.<first 12 of the sha256>.<ext>`, the extension in lower case. Only the last dot
+    /// starts the extension; a name without one gets none.
+    public static func labFileName(for name: String, sha256: String) -> String {
+        let short = String(sha256.prefix(hashInName))
+        guard let dot = name.lastIndex(of: ".") else { return name + "." + short }
+        let stem = String(name[..<dot])
+        let fileExtension = name[name.index(after: dot)...].lowercased()
+        let head = stem.isEmpty ? short : stem + "." + short
+        return fileExtension.isEmpty ? head : head + "." + fileExtension
+    }
+
     /// SHA-256 of the file's bytes, read in pieces so a world map of 30 MB is not loaded whole.
     public static func sha256(ofFileAt url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
@@ -184,11 +199,11 @@ public enum SyncManifest {
             let sent = file(kind, at: pictureURL, relativePath: kind.folder + "/" + stem + ".jpg", base: base, facts: facts(sidecarURL))
             guard let picture = sent.first else { continue }
             result.append(picture)
-            // The sidecar takes its picture's name, so the two sit together on the server.
+            // The sidecar takes its picture's name and hash, so the two sit together on the server.
             guard let hash = try? sha256(ofFileAt: sidecarURL), let bytes = byteCount(of: sidecarURL) else { continue }
             result.append(SyncFile(
                 kind: sidecarKind, localURL: sidecarURL, relativePath: kind.folder + "/" + stem + ".json", sha256: hash, bytes: bytes,
-                labKeyPath: base + "/" + kind.folder + "/" + picture.sha256 + ".json", picture: nil
+                labKeyPath: base + "/" + kind.folder + "/" + labFileName(for: stem + ".json", sha256: picture.sha256), picture: nil
             ))
         }
         return result
@@ -197,8 +212,7 @@ public enum SyncManifest {
     /// Empty when the file cannot be read.
     private static func file(_ kind: SyncFileKind, at url: URL, relativePath: String, base: String, facts: SyncPictureFacts?) -> [SyncFile] {
         guard let hash = try? sha256(ofFileAt: url), let bytes = byteCount(of: url) else { return [] }
-        let fileExtension = url.pathExtension.lowercased()
-        let name = fileExtension.isEmpty ? hash : hash + "." + fileExtension
+        let name = labFileName(for: url.lastPathComponent, sha256: hash)
         return [SyncFile(kind: kind, localURL: url, relativePath: relativePath, sha256: hash, bytes: bytes, labKeyPath: base + "/" + kind.folder + "/" + name, picture: facts)]
     }
 

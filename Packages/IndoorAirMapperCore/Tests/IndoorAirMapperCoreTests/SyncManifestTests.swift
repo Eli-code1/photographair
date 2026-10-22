@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 81: what a room owns that is worth sending, in the design's order, named by hash.
+/// Task 81: what a room owns that is worth sending, in the design's order. Task 88: named by name and hash.
 final class SyncManifestTests: XCTestCase {
     static let helloSHA256 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
 
@@ -43,7 +43,9 @@ final class SyncManifestTests: XCTestCase {
         XCTAssertFalse(paths.contains { $0.hasPrefix(".") }, "hidden files")
     }
 
-    func testEveryFileIsNamedByItsHashUnderTheRoomFolder() throws {
+    /// Task 88: a name a person can read in the lab's file browser, the original name with 12 of the
+    /// hash before the extension, so a second send of the same bytes still lands on the same name.
+    func testEveryFileKeepsItsNameWithTwelveOfTheHashUnderTheRoomFolder() throws {
         let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("names"))
         let files = SyncTestFixtures.roomFiles(in: room)
         let folder = "devices/DEVICE-1/projects/\(SyncTestFixtures.projectID.uuidString)/rooms/\(SyncTestFixtures.roomID.uuidString)"
@@ -51,20 +53,30 @@ final class SyncManifestTests: XCTestCase {
         let picture = try XCTUnwrap(files.first { $0.relativePath == "dataset-frames/frame-0001.jpg" })
         XCTAssertEqual(picture.sha256, Self.helloSHA256)
         XCTAssertEqual(picture.bytes, 5)
-        XCTAssertEqual(picture.labKeyPath, folder + "/dataset-frames/" + Self.helloSHA256 + ".jpg")
+        XCTAssertEqual(picture.labKeyPath, folder + "/dataset-frames/frame-0001.2cf24dba5fb0.jpg")
         let roomFile = try XCTUnwrap(files.first { $0.relativePath == "room.json" })
-        XCTAssertEqual(roomFile.labKeyPath, folder + "/room/" + roomFile.sha256 + ".json")
-        XCTAssertEqual(try XCTUnwrap(files.first { $0.kind == .worldMap }).labKeyPath.hasPrefix(folder + "/worldmap/"), true)
+        XCTAssertEqual(roomFile.labKeyPath, folder + "/room/room." + roomFile.sha256.prefix(12) + ".json")
+        XCTAssertEqual(try XCTUnwrap(files.first { $0.kind == .worldMap }).labKeyPath.hasPrefix(folder + "/worldmap/world-map."), true)
+        XCTAssertEqual(try XCTUnwrap(files.first { $0.kind == .model }).labKeyPath.hasPrefix(folder + "/model/room."), true)
         XCTAssertEqual(try XCTUnwrap(files.first { $0.kind == .model }).labKeyPath.hasSuffix(".usdz"), true)
-        XCTAssertEqual(try XCTUnwrap(files.first { $0.kind == .photo }).labKeyPath.hasPrefix(folder + "/photos/"), true)
+        XCTAssertEqual(try XCTUnwrap(files.first { $0.kind == .photo }).labKeyPath.hasPrefix(folder + "/photos/001."), true)
         XCTAssertEqual(Set(files.map(\.labKeyPath)).count, files.count, "no two files share a name")
+    }
+
+    func testTheLabNameIsTheStemTwelveOfTheHashAndTheExtension() {
+        let hash = "22b98a45e061" + String(repeating: "0", count: 52)
+        XCTAssertEqual(SyncManifest.labFileName(for: "room-geometry.json", sha256: hash), "room-geometry.22b98a45e061.json")
+        XCTAssertEqual(SyncManifest.labFileName(for: "frame-0012.JPG", sha256: "3f9a01c2b7de" + hash), "frame-0012.3f9a01c2b7de.jpg")
+        XCTAssertEqual(SyncManifest.labFileName(for: "notes", sha256: hash), "notes.22b98a45e061", "no extension, none added")
+        XCTAssertEqual(SyncManifest.labFileName(for: "scan.part.bin", sha256: hash), "scan.part.22b98a45e061.bin", "only the last dot starts the extension")
+        XCTAssertEqual(SyncManifest.labFileName(for: ".json", sha256: hash), "22b98a45e061.json", "a name that is only an extension keeps the hash")
     }
 
     func testASidecarIsNamedAfterItsPicture() throws {
         let room = try SyncTestFixtures.writeRoom(into: SyncTestFixtures.temporaryDirectory("sidecar"))
         let files = SyncTestFixtures.roomFiles(in: room)
         let sidecar = try XCTUnwrap(files.first { $0.kind == .scanPictureSidecar })
-        XCTAssertTrue(sidecar.labKeyPath.hasSuffix("/dataset-frames/" + Self.helloSHA256 + ".json"), "the sidecar lands next to its picture under the picture's name")
+        XCTAssertTrue(sidecar.labKeyPath.hasSuffix("/dataset-frames/frame-0001.2cf24dba5fb0.json"), "the sidecar lands next to its picture under the picture's name")
         XCTAssertNotEqual(sidecar.sha256, Self.helloSHA256, "its own hash is still its own")
         XCTAssertNil(sidecar.picture, "no Pictures row for a sidecar")
     }
@@ -101,7 +113,7 @@ final class SyncManifestTests: XCTestCase {
         let files = SyncManifest.files(forProjectDirectory: project, deviceID: "DEVICE-1", projectID: SyncTestFixtures.projectID)
         XCTAssertEqual(files.map(\.relativePath), ["project.json"])
         XCTAssertEqual(files.first?.kind, .projectFile)
-        XCTAssertEqual(files.first?.labKeyPath, "devices/DEVICE-1/projects/\(SyncTestFixtures.projectID.uuidString)/project/\(files.first?.sha256 ?? "").json")
+        XCTAssertEqual(files.first?.labKeyPath, "devices/DEVICE-1/projects/\(SyncTestFixtures.projectID.uuidString)/project/project.\(files.first?.sha256.prefix(12) ?? "").json")
     }
 
     func testTheHashIsSHA256OfTheBytes() throws {
