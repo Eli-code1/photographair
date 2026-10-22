@@ -1,5 +1,23 @@
 [
   {
+    "build": 72,
+    "date": "2026-10-22",
+    "title": "Sending to the lab, fixed and checked",
+    "lines": [
+      "Build 71 sent nothing to the lab: LabKey wants a security token with every write, and the app didn't send one. It does now.",
+      "Sending runs while the app is open and for a short while after you leave it; whatever's left goes the next time you open it.",
+      "Every past scan on the iPad goes to the lab on the first launch, and the app's logs go with them, so problems are visible there.",
+      "Files in the lab keep readable names, and the same picture twice no longer blocks the rest."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-sync",
+        "title": "Your scans reach the lab",
+        "text": "Rooms, pictures and logs go to the lab on their own. Settings > Sync shows how far it got."
+      }
+    ]
+  },
+  {
     "build": 71,
     "date": "2026-10-20",
     "title": "iPhones, and sync to the lab",
