@@ -35,11 +35,26 @@ Nothing nags. The person taps nothing special: the iPad sends on its own when it
 | Battery at 20 percent or more, or on power | a scan day is not cut short by sending |
 | No camera screen showing | the scan and placing have the iPad to themselves; it looks again every 30 seconds |
 
-It runs at launch, when a room changed (5 seconds after the last save), when the app comes to the front, when the
-connection changes, when the system wakes the app because the background session finished, and at once from
-"Sync now". After a failure it tries again after 1 minute, then 5, 15, and every hour, with no limit.
+It runs at launch, when a room changed (5 seconds after the last save, so also after a scan), when the app comes to
+the front, when the connection changes, and at once from "Sync now". After a failure it tries again after 1 minute,
+then 5, 15, and every hour, with no limit.
 
-## What is sent, in what order (`SyncManifest`)
+Task 88: it sends while the app is open and for a short while after. The client runs on an ordinary session
+(`LabKeyClient.ordinaryConfiguration`: `URLSessionConfiguration.default`, waits for a connection, 60 seconds for an
+answer to a request, 10 minutes for a whole file). A background session was tried first (task 81) and failed on the
+first request against the real lab ("unknown error"); the ordinary one sent everything. When the app leaves the front
+mid-run, the engine asks the system for a little time (`UIApplication.beginBackgroundTask`, bookkept by
+`SyncBackgroundTime` in the package) and gives it back when the run stops. When that time runs out the run is
+cancelled: the request in flight stops with no answer, every file answered before is in the record, and the next run
+(when the app comes to the front) goes on from there. Nothing sends while the app is closed.
+
+## What is sent, in what order (`SyncPlan`, `SyncManifest`)
+
+Every run walks every project and every room on the iPad (`SyncPlan`), scanned or not, and leaves out what the
+records hold. So with empty records (a new install, or the first run of task 88's build, whose new file names are not
+in the old records) everything the iPad holds goes, the past scans too. Projects go oldest first; a project's own file
+before its rooms; the rooms in the project's order. A project without a room has nothing to send yet (its folder is
+found from its rooms').
 
 Per room, in this order, so the facts of a room reach the lab in a minute on any link and the bulk follows:
 
@@ -55,9 +70,20 @@ Per room, in this order, so the facts of a room reach the lab in a minute on any
 
 And per project, project.json under the project's folder (`project`), sent before its rooms.
 
-Files go to `devices/<deviceID>/projects/<projectID>/rooms/<roomID>/<kind folder>/<sha256>.<ext>`. The name is the
-SHA-256 of the bytes, so a second send of the same bytes lands on the same name and a refusal there means "already
-there". A sidecar is named after its picture (`<picture sha256>.json`), so the two sit together. A picture counts only
+Files go to `devices/<deviceID>/projects/<projectID>/rooms/<roomID>/<kind folder>/<name>`. Task 88: the name is the
+file's own name with the first 12 characters of its SHA-256 before the extension (`SyncManifest.labFileName`), so a
+person can read LabKey's file browser:
+
+| On the iPad | In the lab |
+|---|---|
+| room-geometry.json | room/room-geometry.22b98a45e061.json |
+| dataset-frames/frame-0012.jpg | dataset-frames/frame-0012.3f9a01c2b7de.jpg |
+| dataset-frames/frame-0012.json (its sidecar) | dataset-frames/frame-0012.3f9a01c2b7de.json (the picture's hash) |
+| room.usdz | model/room.<12 of its hash>.usdz |
+
+The hash part keeps a second send of the same bytes on the same name (a refusal there means "already there") and two
+versions of a file apart. The extension is in lower case; only the last dot starts it. A sidecar takes its picture's
+hash, so the two sit together. Rows that carry a filePath (Pictures, AppLogs) carry the new name. A picture counts only
 with its sidecar. Out: `sync-record.json`, half written files, hidden files, the candidate thumbnails and the training
 folder (the research export carries those). A file that cannot be read is tried again next run.
 
@@ -82,7 +108,7 @@ frame of the scan.
 | List | When a row is appended | Columns |
 |---|---|---|
 | Pictures (key sha256) | one per picture, after its file | sha256, roomID, projectID, deviceID, batchID, kind (scan, answered, photo), filePath, bytes, pose (16 numbers as text, from the sidecar), takenAt, answer ("confirmed supply", "rejected", "addedByHand returnAir") |
-| RoomVersions | when room.json changed since the last row | roomID, projectID, name, scanStatus, scannedAt, samplerCount, ventCount, folder, sentAt |
+| RoomVersions | when room.json changed since the last row | roomID, projectID, name, scanStatus, scannedAt, samplerCount, ventCount, folder, roomFolder, sentAt |
 | VentVersions | when annotations.json changed, one per vent | ventID, roomID, type, x, y, z, widthMeters, heightMeters, source (visionAutomatic or manual), markedDuringScan, sentAt |
 | SamplerVersions | when annotations.json changed, one per sampler | samplerID, roomID, label, type, x, y, z, sentAt |
 | ProjectVersions | when project.json changed | projectID, name, site, investigator, date, notes, sentAt |
@@ -92,6 +118,12 @@ frame of the scan.
 | CO2Readings | task 82: one per reading of co2-readings.csv not sent yet (the record counts the rows that are in: the file is append only) | roomID, sensorID, time, co2, temperature, humidity, pressure, source (live, history), sentAt |
 
 A refusal of an insert for a duplicate key (Pictures, Uploads, Devices) means done.
+
+Task 88: `folder` is the room's folder in the lab, `devices/<deviceID>/projects/<projectID>/rooms/<roomID>`. The
+controller's check of 2026-10-22 found it empty in LabKey although the app sends it (a package test reads it out of the
+body the client posts). LabKey may take a column named `folder` for its own Folder (the container), or the list may
+lack the column. So the row carries the same text as `roomFolder` too; a list without that column ignores it. If
+`folder` stays empty, add a text column `roomFolder` to RoomVersions.
 
 Task 87: a list that refuses its rows does not stop the run. The refusal is written in the flight recorder
 (`list refused list=Pictures status=400 message=<the start of what the server said>`), the other lists and the files
@@ -111,9 +143,9 @@ not. A WebDAV PUT with the key alone is fine (201). So `LabKeyClient`:
 | 3 | A POST answered 401 with "security context" in the body: whoami again, once, and the POST again. A second such 401 is a refusal of that list (status 401 and the server's words), not a bad key. |
 | 4 | whoami itself answered 401 or 403: "the key was not accepted", the run stops. |
 
-The `Cookie` header is set by hand from the whoami answer (`httpShouldHandleCookies` off on these requests), so it
-does not depend on whether a background session keeps cookies. whoami goes as a download task, which background
-sessions take. A PUT needs no token. Whatever the server says is cut free of the key before it reaches an error or
+The `Cookie` header is set by hand from the whoami answer (`httpShouldHandleCookies` off on these requests). whoami
+goes as a download task (task 87 wrote it for the background session; the ordinary one takes it the same). A PUT
+needs no token. Whatever the server says is cut free of the key before it reaches an error or
 the flight recorder.
 
 ## The app's logs (task 87)
@@ -141,9 +173,12 @@ The part the simulator rule was missing: the suite never touches the network, so
 1. The controller makes a simulator build with the key (the `Scripts/build-photographair.sh` way: the key through a
    temporary xcconfig, never on the command line).
 2. It launches the app with `-syncTestAgainstLab` and reads standard output.
-3. The app makes the demo project in a store of its own (a temporary folder), takes the device id
-   `simulator-check-<yyyy-MM-dd>`, and runs one sync: the Devices row, the project and room files and rows, the
-   logs. Nothing holds it (no Wi-Fi rule, no camera rule) and it does not try again.
+3. The app makes, in a store of its own (a temporary folder), two projects with three rooms in all
+   (`SyncCheckSeed`): the demo project, and "Sync check" with "Check room with pictures" (a photo, and a scan
+   picture with its sidecar) and "Check room, small" (its own files only). It takes the device id
+   `simulator-check-<yyyy-MM-dd>` and runs one sync on the same ordinary session the iPad uses: the Devices row, the
+   project and room files and rows, the Pictures rows, the logs. Nothing holds it (no Wi-Fi rule, no camera rule) and
+   it does not try again.
 4. It prints, and writes into the flight recorder, one line per list and per kind of file:
 
 ```
@@ -153,7 +188,8 @@ SYNC CHECK list=RoomVersions status=refused count=1 code=400 message=...
 SYNC CHECK list=AppLogs status=created count=3
 SYNC CHECK kind=room status=created count=12
 SYNC CHECK kind=logs status=created count=3
-SYNC CHECK kind=photos status=none
+SYNC CHECK kind=photos status=created count=1
+SYNC CHECK kind=dataset-frames status=created count=2
 SYNC CHECK finished outcome=sent
 ```
 
