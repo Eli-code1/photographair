@@ -5,14 +5,30 @@ import XCTest
 /// Nothing here reaches the network: the stub takes every request.
 final class LabKeyClientTests: XCTestCase {
     /// Takes the request, hands back what the test said. The body of a file is read from the stream.
+    /// whoami.api answers with the token and the session cookie, like the lab's LabKey (task 87).
     final class Stub: URLProtocol {
         struct Seen: @unchecked Sendable {
             var request: URLRequest
             var body: Data?
         }
-        nonisolated(unsafe) static var answer: (status: Int, body: String) = (201, "")
+        typealias Answer = (status: Int, body: String)
+        nonisolated(unsafe) static var answer: Answer = (201, "")
+        /// Answers for the POSTs, first one first; `answer` once they are used up.
+        nonisolated(unsafe) static var postAnswers: [Answer] = []
+        nonisolated(unsafe) static var whoami: Answer = (200, "{\"displayName\":\"guest\",\"CSRF\":\"token-1\"}")
+        nonisolated(unsafe) static var whoamiCookie = "JSESSIONID=session-1; Path=/; Secure; HttpOnly"
         nonisolated(unsafe) static var seen: [Seen] = []
         static let lock = NSLock()
+
+        static func reset() {
+            lock.withLock {
+                seen = []
+                answer = (201, "")
+                postAnswers = []
+                whoami = (200, "{\"displayName\":\"guest\",\"CSRF\":\"token-1\"}")
+                whoamiCookie = "JSESSIONID=session-1; Path=/; Secure; HttpOnly"
+            }
+        }
 
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -31,11 +47,16 @@ final class LabKeyClientTests: XCTestCase {
                 stream.close()
                 body = collected
             }
-            let answer = Self.lock.withLock { () -> (status: Int, body: String) in
+            let isWhoami = request.url?.path.hasSuffix("whoami.api") == true
+            let (answer, cookie) = Self.lock.withLock { () -> (Answer, String?) in
                 Self.seen.append(Seen(request: request, body: body))
-                return Self.answer
+                if isWhoami { return (Self.whoami, Self.whoamiCookie) }
+                if request.httpMethod == "POST", !Self.postAnswers.isEmpty { return (Self.postAnswers.removeFirst(), nil) }
+                return (Self.answer, nil)
             }
-            let response = HTTPURLResponse(url: request.url!, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+            var headers = ["Content-Type": "application/json"]
+            if let cookie { headers["Set-Cookie"] = cookie }
+            let response = HTTPURLResponse(url: request.url!, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: headers)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data(answer.body.utf8))
             client?.urlProtocolDidFinishLoading(self)
@@ -47,7 +68,7 @@ final class LabKeyClientTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        Stub.lock.withLock { Stub.seen = []; Stub.answer = (201, "") }
+        Stub.reset()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
         client = LabKeyClient(apiKey: "test-key-not-real", configuration: configuration)
@@ -60,6 +81,9 @@ final class LabKeyClientTests: XCTestCase {
     }
 
     private var lastSeen: Stub.Seen? { Stub.lock.withLock { Stub.seen.last } }
+    private var allSeen: [Stub.Seen] { Stub.lock.withLock { Stub.seen } }
+    private var whoamiCalls: Int { allSeen.filter { $0.request.url?.path.hasSuffix("whoami.api") == true }.count }
+    private var posts: [Stub.Seen] { allSeen.filter { $0.request.httpMethod == "POST" } }
 
     func testTheAddressesOfTheFolder() {
         XCTAssertEqual(client.webDAVURL(for: "devices/D/a.jpg").absoluteString, "https://dholk.primate.wisc.edu/_webdav/dho/projects/evirus/photographair/@files/devices/D/a.jpg")
@@ -134,5 +158,99 @@ final class LabKeyClientTests: XCTestCase {
         XCTAssertEqual(try LabKeyClient.insertAnswer(status: 400, body: Data("Row already exists".utf8)), .alreadyThere)
         XCTAssertThrowsError(try LabKeyClient.insertAnswer(status: 500, body: Data("boom".utf8)))
         XCTAssertThrowsError(try LabKeyClient.putAnswer(status: 403, body: Data())) { XCTAssertEqual($0 as? LabKeyError, .keyNotAccepted(status: 403)) }
+    }
+
+    // MARK: Task 87: the lab wants its token on every POST
+
+    func testTheTokenIsFetchedOnceAndRidesOnEveryPostWithTheCookie() async throws {
+        Stub.lock.withLock { Stub.answer = (200, "{\"rowsAffected\":1}") }
+        _ = try await client.insertRows(into: .devices, rows: [["deviceID": .text("D")]])
+        _ = try await client.insertRows(into: .pictures, rows: [["sha256": .text("abc")]])
+        XCTAssertEqual(whoamiCalls, 1, "one token for the run")
+        let whoami = try XCTUnwrap(allSeen.first)
+        XCTAssertEqual(whoami.request.httpMethod, "GET")
+        XCTAssertEqual(whoami.request.url?.absoluteString, "https://dholk.primate.wisc.edu/login/whoami.api")
+        XCTAssertEqual(whoami.request.value(forHTTPHeaderField: "apikey"), "test-key-not-real")
+        XCTAssertEqual(posts.count, 2)
+        for post in posts {
+            XCTAssertEqual(post.request.value(forHTTPHeaderField: "X-LABKEY-CSRF"), "token-1")
+            XCTAssertTrue(post.request.value(forHTTPHeaderField: "Cookie")?.contains("JSESSIONID=session-1") == true, "the session cookie rides along")
+            XCTAssertEqual(post.request.value(forHTTPHeaderField: "apikey"), "test-key-not-real")
+        }
+    }
+
+    func testAPutNeedsNoToken() async throws {
+        _ = try await client.putFile(at: try file("x"), to: "a/b.jpg")
+        XCTAssertEqual(whoamiCalls, 0)
+    }
+
+    func testASecurityContextRefusalFetchesTheTokenAgainOnce() async throws {
+        Stub.lock.withLock {
+            Stub.postAnswers = [(401, "{\"exception\":\"This request has an invalid security context\"}")]
+            Stub.answer = (200, "{\"rowsAffected\":1}")
+        }
+        let answer = try await client.insertRows(into: .devices, rows: [["deviceID": .text("D")]])
+        XCTAssertEqual(answer, .created)
+        XCTAssertEqual(whoamiCalls, 2, "the token again after the refusal")
+        XCTAssertEqual(posts.count, 2, "the rows again with the new token")
+    }
+
+    func testASecondSecurityContextRefusalIsARefusalNotABadKey() async throws {
+        Stub.lock.withLock { Stub.answer = (401, "{\"exception\":\"This request has an invalid security context\"}") }
+        do {
+            _ = try await client.insertRows(into: .devices, rows: [["deviceID": .text("D")]])
+            XCTFail("refused twice throws")
+        } catch let error as LabKeyError {
+            guard case .refused(let status, let message) = error else { return XCTFail("\(error)") }
+            XCTAssertEqual(status, 401)
+            XCTAssertTrue(message.contains("security context"), message)
+        }
+        XCTAssertEqual(whoamiCalls, 2, "fetched once more, not again and again")
+    }
+
+    func testAWhoamiThatRefusesTheKeyIsAKeyNotAccepted() async throws {
+        Stub.lock.withLock { Stub.whoami = (401, "<html>no</html>") }
+        do {
+            _ = try await client.insertRows(into: .devices, rows: [["deviceID": .text("D")]])
+            XCTFail("a refused key throws")
+        } catch let error as LabKeyError {
+            XCTAssertEqual(error, .keyNotAccepted(status: 401))
+        }
+        XCTAssertTrue(posts.isEmpty, "no POST without a token")
+    }
+
+    func testAPost401WithoutSecurityContextIsAKeyNotAccepted() async throws {
+        Stub.lock.withLock { Stub.answer = (401, "<html>Unauthorized</html>") }
+        do {
+            _ = try await client.insertRows(into: .devices, rows: [["deviceID": .text("D")]])
+            XCTFail("a refused key throws")
+        } catch let error as LabKeyError {
+            XCTAssertEqual(error, .keyNotAccepted(status: 401))
+        }
+        XCTAssertEqual(whoamiCalls, 1)
+    }
+
+    func testTheKeyIsCutOutOfWhatTheServerSaid() async throws {
+        Stub.lock.withLock { Stub.answer = (400, "{\"exception\":\"bad key test-key-not-real in the row\"}") }
+        do {
+            _ = try await client.insertRows(into: .pictures, rows: [["sha256": .text("abc")]])
+            XCTFail("a refusal throws")
+        } catch let error as LabKeyError {
+            XCTAssertFalse(String(describing: error).contains("test-key-not-real"), "\(error)")
+        }
+    }
+
+    func testTheTokenIsReadFromTheWhoamiAnswer() {
+        XCTAssertEqual(LabKeyClient.csrfToken(in: Data("{\"CSRF\":\"abc123\",\"id\":5}".utf8)), "abc123")
+        XCTAssertNil(LabKeyClient.csrfToken(in: Data("{\"CSRF\":\"\"}".utf8)))
+        XCTAssertNil(LabKeyClient.csrfToken(in: Data("<html>".utf8)))
+    }
+
+    func testPutBytesSendsThemAndLeavesNoFileBehind() async throws {
+        let answer = try await client.putBytes(Data("log lines".utf8), to: "devices/D/logs/flight-1.0-9.log")
+        XCTAssertEqual(answer, .created)
+        let seen = try XCTUnwrap(lastSeen)
+        XCTAssertEqual(seen.body, Data("log lines".utf8))
+        XCTAssertEqual(seen.request.value(forHTTPHeaderField: "If-None-Match"), "*")
     }
 }

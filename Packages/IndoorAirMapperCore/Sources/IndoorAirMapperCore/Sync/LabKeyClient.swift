@@ -21,14 +21,22 @@ public enum LabKeyError: Error, Equatable, Sendable {
 /// (`insertRows.api`). One key, in the `apikey` header, and the account behind it can only add:
 /// nothing here reads, changes, or deletes, and the app must not try.
 ///
+/// Task 87: LabKey wants its CSRF token on every POST, key or not (without it the answer is 401
+/// "invalid security context"). Before the first POST the client asks `login/whoami.api` with the
+/// key, keeps the token and the session cookie it sets, and sends `X-LABKEY-CSRF` and the cookie
+/// on every POST. A POST refused for the security context fetches the token once more and goes
+/// again. The cookie is set by hand from the whoami answer, so it does not depend on whether a
+/// background session keeps cookies. A PUT needs neither.
+///
 /// Every request is an upload task from a file, so the same client works over a background session
 /// (the system sends while the app is closed) and over an ordinary one with a stub in the tests. The
 /// key is never logged and never part of an error.
-public final class LabKeyClient: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDownloadDelegate, @unchecked Sendable {
     public static let defaultBaseURL = URL(string: "https://dholk.primate.wisc.edu")!
     public static let defaultFolderPath = "dho/projects/evirus/photographair"
     public static let backgroundSessionIdentifier = "edu.wisc.pathology.photographair.sync"
     public static let apiKeyHeader = "apikey"
+    public static let csrfHeader = "X-LABKEY-CSRF"
     static let messageLimit = 300
 
     public let baseURL: URL
@@ -37,15 +45,29 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, @unchecked Se
     private var session: URLSession!
     private let lock = NSLock()
     private var pending: [Int: Pending] = [:]
+    /// The token and the cookie header of the whoami answer, for every POST. Nil until the first POST.
+    private var security: Security?
+    private var securityTask: Task<Security, Error>?
+
+    struct Security: Sendable {
+        let token: String
+        let cookieHeader: String?
+    }
     /// Called when the system has handed over every event of the background session (the app
     /// delegate passes the completion handler it was given).
     public var backgroundEventsDone: (@Sendable () -> Void)?
 
+    struct Answer: @unchecked Sendable {
+        let status: Int
+        let body: Data
+        let headers: [AnyHashable: Any]
+    }
+
     private final class Pending {
-        let continuation: CheckedContinuation<(status: Int, body: Data), Error>
+        let continuation: CheckedContinuation<Answer, Error>
         var body = Data()
         let temporaryFile: URL?
-        init(continuation: CheckedContinuation<(status: Int, body: Data), Error>, temporaryFile: URL?) {
+        init(continuation: CheckedContinuation<Answer, Error>, temporaryFile: URL?) {
             self.continuation = continuation
             self.temporaryFile = temporaryFile
         }
@@ -64,6 +86,11 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, @unchecked Se
         path.split(separator: "/").reduce(baseURL.appendingPathComponent("_webdav/\(folderPath)/@files")) { $0.appendingPathComponent(String($1)) }
     }
 
+    /// `<base>/login/whoami.api`: answers with the CSRF token and sets the session cookie.
+    public var whoamiURL: URL {
+        baseURL.appendingPathComponent("login/whoami.api")
+    }
+
     /// `<base>/query/<folder>/insertRows.api`.
     public var insertRowsURL: URL {
         baseURL.appendingPathComponent("query/\(folderPath)/insertRows.api")
@@ -77,18 +104,125 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, @unchecked Se
         request.setValue("*", forHTTPHeaderField: "If-None-Match")
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         let answer = try await send(request, fromFile: localURL, temporary: false)
+        do {
+            return try Self.putAnswer(status: answer.status, body: answer.body)
+        } catch LabKeyError.refused(let status, let message) {
+            throw LabKeyError.refused(status: status, message: redacted(message))
+        }
+    }
+
+    /// PUT of bytes in memory (a piece of a log), through a temporary file that is removed after.
+    public func putBytes(_ data: Data, to path: String) async throws -> LabKeyAnswer {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("labkey-put-" + UUID().uuidString)
+        try data.write(to: file, options: [.atomic])
+        var request = URLRequest(url: webDAVURL(for: path))
+        request.httpMethod = "PUT"
+        request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
+        request.setValue("*", forHTTPHeaderField: "If-None-Match")
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let answer = try await send(request, fromFile: file, temporary: true)
         return try Self.putAnswer(status: answer.status, body: answer.body)
     }
 
     public func insertRows(into list: SyncList, rows: [SyncRow]) async throws -> LabKeyAnswer {
+        let body = try SyncRows.insertBody(list: list, rows: rows)
+        let first = try await post(body, security: try await currentSecurity())
+        if first.status == 401, Self.isSecurityContext(first.body) {
+            // The token or the session ran out: once more with a fresh one.
+            let fresh = try await currentSecurity(renew: true)
+            let second = try await post(body, security: fresh)
+            if second.status == 401, Self.isSecurityContext(second.body) {
+                throw LabKeyError.refused(status: 401, message: redacted(Self.message(second.body)))
+            }
+            return try answer(second)
+        }
+        return try answer(first)
+    }
+
+    private func answer(_ answer: (status: Int, body: Data)) throws -> LabKeyAnswer {
+        do {
+            return try Self.insertAnswer(status: answer.status, body: answer.body)
+        } catch LabKeyError.refused(let status, let message) {
+            throw LabKeyError.refused(status: status, message: redacted(message))
+        }
+    }
+
+    private func post(_ body: Data, security: Security) async throws -> (status: Int, body: Data) {
         var request = URLRequest(url: insertRowsURL)
         request.httpMethod = "POST"
+        request.httpShouldHandleCookies = false
         request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body = FileManager.default.temporaryDirectory.appendingPathComponent("labkey-rows-" + UUID().uuidString + ".json")
-        try SyncRows.insertBody(list: list, rows: rows).write(to: body, options: [.atomic])
-        let answer = try await send(request, fromFile: body, temporary: true)
-        return try Self.insertAnswer(status: answer.status, body: answer.body)
+        request.setValue(security.token, forHTTPHeaderField: Self.csrfHeader)
+        if let cookie = security.cookieHeader { request.setValue(cookie, forHTTPHeaderField: "Cookie") }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("labkey-rows-" + UUID().uuidString + ".json")
+        try body.write(to: file, options: [.atomic])
+        return try await send(request, fromFile: file, temporary: true)
+    }
+
+    /// The token of this run, fetched once; `renew` fetches a new one. Callers at the same time
+    /// share one fetch.
+    private func currentSecurity(renew: Bool = false) async throws -> Security {
+        let task: Task<Security, Error> = lock.withLock {
+            if renew { security = nil; securityTask = nil }
+            if let security { return Task { security } }
+            if let securityTask { return securityTask }
+            let task = Task { try await self.fetchSecurity() }
+            securityTask = task
+            return task
+        }
+        do {
+            let fetched = try await task.value
+            lock.withLock { if securityTask != nil { security = fetched; securityTask = nil } }
+            return fetched
+        } catch {
+            lock.withLock { securityTask = nil }
+            throw error
+        }
+    }
+
+    private func fetchSecurity() async throws -> Security {
+        var request = URLRequest(url: whoamiURL)
+        request.httpMethod = "GET"
+        request.httpShouldHandleCookies = false
+        request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
+        let answer = try await download(request)
+        switch answer.status {
+        case 200:
+            guard let token = Self.csrfToken(in: answer.body) else {
+                throw LabKeyError.refused(status: 200, message: "whoami.api answered without a token")
+            }
+            return Security(token: token, cookieHeader: Self.cookieHeader(from: answer.headers, for: whoamiURL))
+        case 401, 403: throw LabKeyError.keyNotAccepted(status: answer.status)
+        default: throw LabKeyError.refused(status: answer.status, message: redacted(Self.message(answer.body)))
+        }
+    }
+
+    /// `"CSRF": "<token>"` of the whoami answer. Nil when there is none.
+    public static func csrfToken(in body: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let token = object["CSRF"] as? String, !token.isEmpty else { return nil }
+        return token
+    }
+
+    /// The `Cookie` header for the cookies the answer set (JSESSIONID, X-LABKEY-CSRF).
+    static func cookieHeader(from headers: [AnyHashable: Any], for url: URL) -> String? {
+        var fields: [String: String] = [:]
+        for (name, value) in headers {
+            if let name = name as? String, let value = value as? String { fields[name] = value }
+        }
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+        guard !cookies.isEmpty else { return nil }
+        return HTTPCookie.requestHeaderFields(with: cookies)["Cookie"]
+    }
+
+    static func isSecurityContext(_ body: Data) -> Bool {
+        String(decoding: body, as: UTF8.self).lowercased().contains("security context")
+    }
+
+    /// What the server said, with the key cut out should it ever be echoed.
+    private func redacted(_ text: String) -> String {
+        apiKey.isEmpty ? text : text.replacingOccurrences(of: apiKey, with: "<key>")
     }
 
     // MARK: The answers as rules
@@ -121,15 +255,31 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, @unchecked Se
     // MARK: Sending
 
     private func send(_ request: URLRequest, fromFile file: URL, temporary: Bool) async throws -> (status: Int, body: Data) {
-        try await withCheckedThrowingContinuation { continuation in
+        let answer = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Answer, Error>) in
             let task = session.uploadTask(with: request, fromFile: file)
             lock.withLock { pending[task.taskIdentifier] = Pending(continuation: continuation, temporaryFile: temporary ? file : nil) }
+            task.resume()
+        }
+        return (answer.status, answer.body)
+    }
+
+    /// A GET as a download task: background sessions take uploads and downloads only.
+    private func download(_ request: URLRequest) async throws -> Answer {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Answer, Error>) in
+            let task = session.downloadTask(with: request)
+            lock.withLock { pending[task.taskIdentifier] = Pending(continuation: continuation, temporaryFile: nil) }
             task.resume()
         }
     }
 
     public func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         lock.withLock { pending[dataTask.taskIdentifier]?.body.append(data) }
+    }
+
+    public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        // The file is gone when this returns: read it now. The whoami answer is small.
+        let data = (try? Data(contentsOf: location)) ?? Data()
+        lock.withLock { pending[downloadTask.taskIdentifier]?.body.append(data) }
     }
 
     public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -140,8 +290,8 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, @unchecked Se
             waiting.continuation.resume(throwing: LabKeyError.noAnswer(error.localizedDescription))
             return
         }
-        let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
-        waiting.continuation.resume(returning: (status, waiting.body))
+        let response = task.response as? HTTPURLResponse
+        waiting.continuation.resume(returning: Answer(status: response?.statusCode ?? 0, body: waiting.body, headers: response?.allHeaderFields ?? [:]))
     }
 
     public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
