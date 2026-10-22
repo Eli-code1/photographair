@@ -26,6 +26,13 @@ final class SyncTextTests: XCTestCase {
         XCTAssertTrue(SyncText.allTexts.contains("The lab didn't take the last send. It tries again."), "task 87")
     }
 
+    /// Task 88: the iPad sends while the app is open and for a short while after, so the footer says so.
+    func testTheFooterSaysWhenTheIPadSends() {
+        XCTAssertTrue(SyncText.footer.contains("while the app is open"), SyncText.footer)
+        XCTAssertTrue(SyncText.footer.contains("a short while after"), SyncText.footer)
+        XCTAssertFalse(SyncText.footer.lowercased().contains("background"), "the screen doesn't name the machinery")
+    }
+
     func testTheTableReadsTheSyncTexts() {
         XCTAssertEqual(AppMessage.settingsSync.texts, SyncText.allTexts)
         XCTAssertEqual(AppMessage.settingsSync.place, .settings)
