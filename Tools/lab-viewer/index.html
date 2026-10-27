@@ -15,7 +15,7 @@
 :root {
   --bg: #f5f7f7; --panel: #ffffff; --ink: #1d2526; --muted: #5d6b6d; --line: #dde3e4;
   --accent: #007a85; --accent-soft: #e0f1f2; --accent-ink: #ffffff;
-  --hover: #eef3f3; --shade: rgba(214, 120, 40, 0.20); --settle: rgba(120, 130, 135, 0.14);
+  --hover: #eef3f3; --settle: rgba(120, 130, 135, 0.16); --f-stuck: rgba(140, 80, 200, 0.22); --f-moved: rgba(235, 140, 30, 0.26); --f-breath: rgba(230, 90, 150, 0.24); --f-missing: rgba(150, 100, 60, 0.28);
   --view: #eef2f2; --floor: #d9dfe0; --wall: #b3bec0; --plan-wall: #5f6b6d;
   --supply: #2673f2; --return: #d9333f; --exhaust: #8c4dcc; --unknown: #737373;
   --sampler: #f28c1a; --door: #8c5c33; --window: #8cccf2; --furniture: #c7ad80;
@@ -25,7 +25,7 @@
   :root {
     --bg: #121718; --panel: #1b2223; --ink: #e6eced; --muted: #9aa8aa; --line: #2c3637;
     --accent: #3fb8c2; --accent-soft: #173538; --accent-ink: #0b1213;
-    --hover: #232c2d; --shade: rgba(230, 140, 60, 0.26); --settle: rgba(160, 170, 175, 0.14);
+    --hover: #232c2d; --settle: rgba(160, 170, 175, 0.16); --f-stuck: rgba(170, 120, 230, 0.30); --f-moved: rgba(240, 150, 50, 0.32); --f-breath: rgba(240, 110, 170, 0.30); --f-missing: rgba(180, 125, 80, 0.36);
     --view: #182022; --floor: #384244; --wall: #a9b4b6; --plan-wall: #b6c0c2;
     --furniture: #a8916a; --window: #6fb4dc;
   }
@@ -120,6 +120,7 @@ section.block > h3 { font-size: 16px; margin: 0 0 8px; }
 .session h4 { margin: 0; font-size: 14px; }
 .session .q { color: var(--muted); font-size: 13px; margin: 2px 0 6px; }
 .session svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-legend { border-top: 0; padding: 4px 0 0; }
 .session .readout { font-size: 12px; color: var(--muted); min-height: 16px; }
 .box { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 24px; }
 .box img { max-width: 100%; max-height: 100%; border-radius: 8px; }
@@ -1218,9 +1219,13 @@ function qualityOf(minutes) {
   const count = f => checked.filter(m => m.flags.has(f)).length;
   return { minutesRun: minutes.length, settling: minutes.length - checked.length, kept, flagged: checked.length - kept, stuck: count("stuck"), moved: count("moved"), breath: count("breath"), gap: count("gap") };
 }
+// The app's names and colours for the flags (CO2SessionText, CO2SessionChart).
+const FLAG_NAMES = { settling: "Settling", stuck: "Stuck", moved: "Moved", breath: "Breath", gap: "Missing" };
+const FLAG_COLOURS = { settling: "--settle", stuck: "--f-stuck", moved: "--f-moved", breath: "--f-breath", gap: "--f-missing" };
+const FLAG_ORDER = ["stuck", "moved", "breath", "gap"];
 function durationText(min) { const h = Math.floor(min / 60), m = min % 60; return h ? h + " h " + m + " min" : m + " min"; }
 function qualityText(q) {
-  const reasons = ["moved", "breath", "stuck", "gap"].filter(k => q[k]).map(k => k + " " + q[k]);
+  const reasons = ["stuck", "moved", "breath", "gap"].filter(k => q[k]).map(k => FLAG_NAMES[k].toLowerCase() + " " + q[k]);
   return durationText(q.minutesRun) + ", " + q.kept + " minutes kept, " + q.flagged + " flagged" + (reasons.length ? ": " + reasons.join(", ") : "");
 }
 
@@ -1238,12 +1243,14 @@ function sessionChart(session, all) {
   lo = Math.floor(lo / stepY) * stepY; hi = Math.ceil(hi / stepY) * stepY; if (hi === lo) hi = lo + stepY;
   const X = i => L + (W - L - R) * i / Math.max(minutes.length, 1), Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
   const g = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "CO2 in parts per million over the session" });
-  // Shading: settling lighter, flagged minutes in orange.
+  // Shading, as the app's chart: settling grey, each flag in its own colour.
+  const present = new Set();
   for (const m of minutes) {
-    const flagged = !m.flags.has("settling") && m.flags.size > 0;
-    if (!flagged && !m.flags.has("settling")) continue;
-    const r = svg("rect", { x: X(m.index), y: T, width: Math.max(X(m.index + 1) - X(m.index), 0.6) + 0.3, height: H - T - B, fill: flagged ? css("--shade") : css("--settle") });
-    r.append(svg("title", {}, [flagged ? "Flagged: " + [...m.flags].filter(f => f !== "settling").join(", ") : "Settling"]));
+    const flag = m.flags.has("settling") ? "settling" : FLAG_ORDER.find(f => m.flags.has(f));
+    if (!flag) continue;
+    present.add(flag);
+    const r = svg("rect", { x: X(m.index), y: T, width: Math.max(X(m.index + 1) - X(m.index), 0.6) + 0.3, height: H - T - B, fill: css(FLAG_COLOURS[flag]) });
+    r.append(svg("title", {}, [[...m.flags].map(f => FLAG_NAMES[f]).join(", ")]));
     g.append(r);
   }
   for (let v = lo; v <= hi + 1e-9; v += stepY) {
@@ -1259,16 +1266,17 @@ function sessionChart(session, all) {
   g.append(svg("text", { x: L, y: T - 1, "font-size": 11, fill: css("--muted") }, ["ppm"]));
   const marker = svg("line", { y1: T, y2: H - B, stroke: css("--ink"), "stroke-width": 1, opacity: 0 });
   g.append(marker);
-  const readout = el("div", { class: "readout", text: "Shaded: flagged minutes (orange) and the first " + RULES.settle + " minutes of settling (grey)." });
+  const legend = el("div", { class: "legend chart-legend" }, ["settling"].concat(FLAG_ORDER).filter(f => present.has(f)).map(f => el("span", null, [el("span", { class: "swatch", style: "background:var(" + FLAG_COLOURS[f] + ")" }), FLAG_NAMES[f]])));
+  const readout = el("div", { class: "readout", text: "Hover the chart for a minute's reading." });
   g.addEventListener("pointermove", e => {
     const b = g.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * W;
     const i = Math.floor((x - L) / (W - L - R) * minutes.length), m = minutes[i];
     if (!m) return;
     marker.setAttribute("x1", X(i + 0.5)); marker.setAttribute("x2", X(i + 0.5)); marker.setAttribute("opacity", 0.4);
     const r = m.reading, flags = [...m.flags];
-    readout.textContent = "Minute " + i + ": " + (r ? r.co2 + " ppm" + (r.temp != null ? ", " + r.temp + " °C" : "") + (r.hum != null ? ", " + r.hum + " %" : "") : "no reading") + (flags.length ? " (" + flags.join(", ") + ")" : "");
+    readout.textContent = "Minute " + i + ": " + (r ? r.co2 + " ppm" + (r.temp != null ? ", " + r.temp + " °C" : "") + (r.hum != null ? ", " + r.hum + " %" : "") : "no reading") + (flags.length ? " (" + flags.map(f => FLAG_NAMES[f].toLowerCase()).join(", ") + ")" : "");
   });
-  card.append(g, readout);
+  card.append(g, legend, readout);
   if (session.notes) card.append(el("div", { class: "q", text: session.notes }));
   return card;
 }

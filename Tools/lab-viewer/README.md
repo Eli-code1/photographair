@@ -40,7 +40,7 @@ opens quickly however big it is.
 | In 3D | Floor, walls as see-through boxes with a thickness, doors and windows as coloured panels in the walls, furniture as boxes, vents as plates coloured by type (supply blue, return red, exhaust purple, type not known grey) on their surface, samplers as orange balls on a pole with their label. Drag to turn, pinch (or click in the view, then scroll) to zoom, shift-drag or two fingers to move, Reset view to start again. |
 | From above | The same room as a plan, turned square to its longest wall, with a 1 m scale. |
 | Facts | Hover or tap a vent or a sampler in either view, or in the list beside it. A vent: type, size, area, ceiling or wall, height above the floor, air pattern, the air answer, notes. A sampler: type, height above the floor, nearest vent, supply, return, wall and door. How a vent was found is not shown. |
-| CO2 sessions | One chart per session: CO2 per minute, the first 5 minutes of settling shaded grey, flagged minutes shaded orange. The minutes are worked out with the app's own rules (`CO2SessionRules`: stuck, moved, breath, gap). Hover a chart for the minute's reading. |
+| CO2 sessions | One chart per session: CO2 per minute, the first 5 minutes of settling shaded grey, each flag shaded in the app's own colour (stuck purple, moved orange, breath pink, missing brown). The minutes are worked out with the app's own rules (`CO2SessionRules`: stuck, moved, breath, missing). Hover a chart for the minute's reading. |
 | Photos | The room's photos as thumbnails; tap one to see it large. A browser that can't show HEIC shows the file name instead. |
 
 It works in light and dark, on a laptop, an iPad and a phone.
