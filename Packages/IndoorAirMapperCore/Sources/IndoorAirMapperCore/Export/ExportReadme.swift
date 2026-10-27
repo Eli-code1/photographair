@@ -140,8 +140,10 @@ enum ExportReadme {
                                   export time.
               co2-readings.csv    The readings of the room's CO2 sensor, one row per reading: time,
                                   co2_ppm, temperature_c, humidity_percent, pressure_hpa, sensor_id,
-                                  source (see CO2 READINGS). The header alone for a room without
-                                  a sensor.
+                                  source, session (see CO2 READINGS). The header alone for a room
+                                  without a reading.
+              co2-sessions.json   The room's guided CO2 sessions with their placement and quality
+                                  (see CO2 READINGS). An empty list for a room without one.
               room.usdz           3D model of the room from the RoomPlan scan. Missing for rooms that
                                   were not scanned with RoomPlan (manifest.json says hasUSDZ false).
               room-geometry.json  Walls, doors, windows, openings, floor, and furniture as boxes and

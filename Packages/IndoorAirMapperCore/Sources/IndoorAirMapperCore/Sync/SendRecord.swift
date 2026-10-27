@@ -34,7 +34,8 @@ public struct SendRecord: Codable, Equatable, Sendable {
     public var lastSentAt: Date?
     /// Task 82: how many readings of co2-readings.csv have their CO2Readings row in. The file is
     /// append only, so the readings after that many are the ones still to send. Absent in older
-    /// records, which means none yet.
+    /// records, which means none yet. Task 89: the count is of the readings looked at; a reading
+    /// outside a session is passed over (it has no row) and counted, so the place stays right.
     public var co2ReadingsSent: Int?
 
     public init() {

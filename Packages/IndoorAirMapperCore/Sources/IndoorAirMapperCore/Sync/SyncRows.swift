@@ -113,11 +113,14 @@ public enum SyncRows {
     }
 
     /// Task 82: one row per reading of co2-readings.csv. A value the sensor had none for is left out.
+    /// Task 89: only the readings of a session are rows (readings outside a session never count
+    /// for the room), and each row carries the session's id in `session`.
     public static func co2ReadingRows(_ readings: [CO2Reading], roomID: UUID, sentAt: Date) -> [SyncRow] {
-        readings.map { reading in
+        readings.compactMap { reading in
+            guard let sessionID = reading.session.id else { return nil }
             var row: SyncRow = [
                 "roomID": .text(roomID.uuidString), "sensorID": .text(reading.sensorID), "time": .text(dateText(reading.time)),
-                "source": .text(reading.source.rawValue), "sentAt": .text(dateText(sentAt)),
+                "source": .text(reading.source.rawValue), "sentAt": .text(dateText(sentAt)), "session": .text(sessionID.uuidString),
             ]
             if let co2 = reading.co2PPM { row["co2"] = .integer(co2) }
             if let temperature = reading.temperatureCelsius { row["temperature"] = .number(temperature) }

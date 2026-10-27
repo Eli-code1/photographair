@@ -146,12 +146,21 @@ final class SyncRowsTests: XCTestCase {
     }
 
     /// Task 82: one CO2Readings row per reading; a value the sensor had none for is left out.
+    /// Task 89: only readings of a session are rows, and each row carries the session's id.
     func testTheCO2ReadingRows() throws {
         let roomID = SyncTestFixtures.roomID
-        let full = CO2ReadingsTests.reading(0)
-        let bare = CO2Reading(time: CO2ReadingsTests.t0.addingTimeInterval(60), co2PPM: nil, temperatureCelsius: nil, humidityPercent: nil, pressureHPa: nil, sensorID: "Aranet4 12345", source: .history)
-        let rows = SyncRows.co2ReadingRows([full, bare], roomID: roomID, sentAt: SyncTestFixtures.laterDay)
-        XCTAssertEqual(rows.count, 2)
+        let sessionID = UUID()
+        var full = CO2ReadingsTests.reading(0)
+        full.session = .session(sessionID)
+        let bare = CO2Reading(time: CO2ReadingsTests.t0.addingTimeInterval(60), co2PPM: nil, temperatureCelsius: nil, humidityPercent: nil, pressureHPa: nil, sensorID: "Aranet4 12345", source: .history, session: .session(sessionID))
+        var outside = CO2ReadingsTests.reading(120)
+        outside.session = .none
+        var older = CO2ReadingsTests.reading(180)
+        older.session = .beforeGuidedSessions
+        let rows = SyncRows.co2ReadingRows([full, outside, bare, older], roomID: roomID, sentAt: SyncTestFixtures.laterDay)
+        XCTAssertEqual(rows.count, 2, "readings outside a session never count for the room")
+        XCTAssertEqual(rows[0]["session"], .text(sessionID.uuidString))
+        XCTAssertEqual(rows[1]["session"], .text(sessionID.uuidString))
         XCTAssertEqual(rows[0]["roomID"], .text(roomID.uuidString))
         XCTAssertEqual(rows[0]["sensorID"], .text("Aranet4 12345"))
         XCTAssertEqual(rows[0]["time"], .text("2026-10-14T17:46:40Z"))

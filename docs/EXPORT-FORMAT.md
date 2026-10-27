@@ -79,6 +79,7 @@ IndoorAirMapper-<ProjectName>/
         ├── opening-states.csv
         ├── opening-states.json
         ├── co2-readings.csv
+        ├── co2-sessions.json
         ├── room-geometry.json          (when the room has geometry)
         ├── room.usdz                   (when the scan wrote a model)
         ├── captured-room.json          (when RoomPlan produced one)
@@ -90,7 +91,7 @@ IndoorAirMapper-<ProjectName>/
         └── training/                   (only when training data capture was turned on)
 ```
 
-The first eight files are in every room folder, also for a room that was never scanned.
+The first nine files are in every room folder, also for a room that was never scanned.
 
 The pictures of answered vent candidates that the iPad keeps in a room's `answered-pictures/` folder (task 62) are the owner's raw pictures and are not in the export. The same holds for the scan pictures of `dataset-frames/` (docs/VENT-DETECTOR.md), the candidate pictures, `hvac-candidates.json`, `hvac-scan-marks.json` (the outlines the person tapped during the scan; what they became is in `annotations.json` as `markedDuringScan`), and `co2-sensor.json` (the iPad's own handle for the room's CO2 sensor, task 82; the sensor's name is in `co2-readings.csv`). None of these is in the ZIP.
 
@@ -380,14 +381,14 @@ The name a user gave a door or window, and whether the user flipped the hinge or
 
 ### `co2-readings.csv`
 
-Task 82. The readings of the room's CO2 sensor, an Aranet4 chosen for the room on its screen. In every room folder; a room without a sensor has the header line only.
+Task 82, task 89. The readings of the room's CO2 sensor (an Aranet4). In every room folder; a room without a reading has the header line only.
 
-While a screen of the room is open (the room screen, or a camera screen of a room with a chosen sensor, after the camera's first 15 seconds) the iPad notes the sensor's current reading as the sensor announces it over Bluetooth, no connection needed. "Fetch history" on the room screen connects once and downloads the sensor's own log, so the series covers the whole event also while the iPad was elsewhere. The file on the iPad is append only: a reading, once written, stays, and a reading with the sensor and the second of one already there is not written again.
+Every reading of a room comes from a guided session (`co2-sessions.json`). While a session runs and a screen of the room is open (the room screen, the CO2 page, or a camera screen of the room after the camera's first 15 seconds) the iPad notes the sensor's current reading as the sensor announces it over Bluetooth, no connection needed. Stop connects once, downloads the sensor's own log, and keeps only the readings between the session's start and stop. Nothing else on the sensor (the hours it spent in a bag) enters the room. The file on the iPad is append only: a reading, once written, stays, and a reading with the sensor and the second of one already there is not written again.
 
 Columns, in this order:
 
 ```
-time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source
+time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source,session
 ```
 
 | Column | Meaning |
@@ -399,10 +400,39 @@ time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source
 | `pressure_hpa` | Hectopascal, one decimal. |
 | `sensor_id` | The sensor's name as it announces it, for example `Aranet4 12345`. |
 | `source` | `live`: seen in passing while a screen of the room was open. `history`: from the sensor's log. |
+| `session` | The `id` of the session in `co2-sessions.json`. Empty for a reading outside any session. `before guided sessions` for a reading of a file of build 72 (seven columns, the whole log of the sensor, backpack hours included): those were kept as they were, and count for nothing. |
 
 A value the sensor had none for is an empty field (the sensor stores such numbers while it calibrates). The rows are in the order the iPad got them, not in time order. The same measurement can be in the file twice, once `live` and once `history`, a few seconds apart: two readings of one sensor within 30 seconds are one measurement, and the `history` one is the one to keep (its times have the sensor's own spacing). The numbers of this file keep the sensor's own precision, not the four decimals of the position files.
 
-The LabKey list `CO2Readings` gets one row per reading (docs/SYNC.md).
+The LabKey list `CO2Readings` gets one row per reading of a session, with its `session` (docs/SYNC.md). Readings outside a session are never sent as rows.
+
+### `co2-sessions.json`
+
+Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "sessions": [...]}`, an empty list for a room without one. A session:
+
+| Key | Meaning |
+|---|---|
+| `id` | The session's id, as in the `session` column of `co2-readings.csv`. |
+| `roomID`, `sensorID` | The room, and the sensor's name (`Aranet4 12345`). |
+| `purpose` | `spot-reading`. Named for the next steps of the field protocol, not used yet: `colocation`, `screen`, `decay`. |
+| `startedAt`, `stoppedAt` | ISO 8601, whole seconds. No `stoppedAt` while the session runs. |
+| `placement` | `position` (`{x, y, z}` in meters in the room's scan, placed with the camera; absent when the person chose Not placed) and `heightMeters` (from the floor, as the person gave it; absent when not given). |
+| `notes` | What the person wrote. |
+| `logReadAt` | When the sensor's log was downloaded after the stop; absent until it was. |
+| `sensorIntervalSeconds` | The sensor's logging interval at the start, when the iPad knew it. |
+| `quality` | `minutesRun`, `settling`, `kept`, `flagged`, and the flagged minutes per reason: `stuck`, `moved`, `breath`, `gap`. A minute flagged for two reasons counts once in `flagged` and once under each reason. The screen's line: "2 h 10 min, 118 minutes kept, 7 flagged: moved 5, breath 2". |
+
+The checks, per whole minute from the start (the first reading of the minute; starting values from the field protocol, to be revised after the validation rooms, `CO2SessionRules`):
+
+| Flag | When |
+|---|---|
+| settling | The first 5 minutes. Neither kept nor flagged. |
+| stuck | The same CO2, temperature and humidity for 5 readings in a row. |
+| moved | A temperature step of 2 C or more within 10 minutes, or a pressure step of 1.5 hPa or more within 5 minutes: the shortest stretch that holds the step; stretches within that window of each other are one (out and back). |
+| breath | A rise of 150 ppm or more over 3 minutes or less that falls back to within 50 ppm of where it rose from within 10 minutes: the minutes from the rise to the fall. |
+| gap | A minute without a reading. |
+
+A kept minute is past the settle, has a reading, and has no flag.
 
 ### `room-geometry.json`
 

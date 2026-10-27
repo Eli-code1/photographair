@@ -112,6 +112,9 @@ struct ProjectPackager: Sendable {
         // Task 82: the CO2 readings of the room, the header alone for a room without a sensor.
         let readings = try await CO2ReadingsExport.file(store: store, room: room, projectID: projectID)
         try write(readings.data, to: directory.appendingPathComponent(readings.name))
+        // Task 89: the room's guided CO2 sessions, an empty list for a room without one.
+        let sessions = try await CO2ReadingsExport.sessionsFile(store: store, room: room, projectID: projectID)
+        try write(sessions.data, to: directory.appendingPathComponent(sessions.name))
         if let geometry {
             try write(try encode(geometry, file: "room-geometry.json"), to: directory.appendingPathComponent("room-geometry.json"))
         }

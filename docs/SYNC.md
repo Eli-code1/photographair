@@ -115,7 +115,7 @@ frame of the scan.
 | Uploads (key batchID) | one per batch | batchID, deviceID, startedAt, finishedAt, files, bytes, outcome (sent, stopped, rows not appended) |
 | Devices (key deviceID) | once, on the first run with a key | deviceID (`identifierForVendor`), name, model, appBuild, enrolledOn |
 | AppLogs | task 87: one per log file, or piece of the live one, sent | deviceID, file (its name on the iPad), filePath (its name on the server), startedAt, bytes (how much of the file the lab holds after this send), warnings (lines with WARNING, error or failed, any case), appBuild (from the file's launch line, else this build), sentAt |
-| CO2Readings | task 82: one per reading of co2-readings.csv not sent yet (the record counts the rows that are in: the file is append only) | roomID, sensorID, time, co2, temperature, humidity, pressure, source (live, history), sentAt |
+| CO2Readings | task 82: one per reading of co2-readings.csv not sent yet (the record counts the readings looked at: the file is append only). Task 89: only readings of a guided session are rows; readings outside a session (and the "before guided sessions" rows of build 72) are passed over | roomID, sensorID, time, co2, temperature, humidity, pressure, source (live, history), session (text, the session's id in co2-sessions.json), sentAt |
 
 A refusal of an insert for a duplicate key (Pictures, Uploads, Devices) means done.
 
@@ -241,7 +241,7 @@ went in, and one when logs were sent. The end of each run names the lists that r
 2. With the owner's folder admin key, make the lists with the columns above: Pictures keyed by sha256 (new, the
    existing list has an auto key), RoomVersions, VentVersions, SamplerVersions, ProjectVersions (auto key),
    Uploads keyed by batchID, Devices keyed by deviceID, CO2Readings (auto key, task 82). Column types: text for ids,
-   names, pose, kind, filePath, answer, outcome, source, sensorID; integer for bytes, files, samplerCount, ventCount,
+   names, pose, kind, filePath, answer, outcome, source, sensorID, session (task 89, on CO2Readings); integer for bytes, files, samplerCount, ventCount,
    co2; double for x, y, z, widthMeters, heightMeters, temperature, humidity, pressure; dateTime for takenAt,
    scannedAt, sentAt, startedAt, finishedAt, date, enrolledOn, time; boolean for markedDuringScan. Every column but
    the keys and `sentAt` should allow blanks.

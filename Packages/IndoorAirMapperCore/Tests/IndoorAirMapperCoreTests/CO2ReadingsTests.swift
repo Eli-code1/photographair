@@ -17,12 +17,42 @@ final class CO2ReadingsTests: XCTestCase {
     }
 
     func testTheLineHasTheColumnsOfTheBrief() {
-        XCTAssertEqual(CO2ReadingsFile.header, "time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source")
-        XCTAssertEqual(CO2ReadingsFile.line(Self.reading(0)), "2026-10-14T17:46:40Z,612,20.75,53.0,1012.3,Aranet4 12345,live")
+        XCTAssertEqual(CO2ReadingsFile.header, "time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source,session")
+        XCTAssertEqual(CO2ReadingsFile.line(Self.reading(0)), "2026-10-14T17:46:40Z,612,20.75,53.0,1012.3,Aranet4 12345,live,")
         let empty = CO2Reading(time: Self.t0, co2PPM: nil, temperatureCelsius: nil, humidityPercent: nil, pressureHPa: nil, sensorID: "Aranet4 1", source: .history)
-        XCTAssertEqual(CO2ReadingsFile.line(empty), "2026-10-14T17:46:40Z,,,,,Aranet4 1,history")
+        XCTAssertEqual(CO2ReadingsFile.line(empty), "2026-10-14T17:46:40Z,,,,,Aranet4 1,history,")
         XCTAssertEqual(CO2ReadingsFile.csv([]), CO2ReadingsFile.header + "\r\n")
-        XCTAssertTrue(CO2ReadingsFile.csv([Self.reading(0)]).hasSuffix(",live\r\n"))
+        XCTAssertTrue(CO2ReadingsFile.csv([Self.reading(0)]).hasSuffix(",live,\r\n"))
+    }
+
+    /// Task 89: the session column holds the session's id; empty outside any session.
+    func testTheSessionColumn() {
+        let id = UUID(uuidString: "6F1C2A10-0000-4000-8000-000000000089")!
+        var reading = Self.reading(0)
+        reading.session = .session(id)
+        XCTAssertEqual(CO2ReadingsFile.line(reading), "2026-10-14T17:46:40Z,612,20.75,53.0,1012.3,Aranet4 12345,live,6F1C2A10-0000-4000-8000-000000000089")
+        XCTAssertEqual(CO2ReadingsFile.parse(CO2ReadingsFile.csv([reading, Self.reading(60)])).map(\.session), [.session(id), .none])
+        XCTAssertEqual(reading.session.id, id)
+        XCTAssertNil(CO2ReadingSession.none.id)
+        XCTAssertNil(CO2ReadingSession.beforeGuidedSessions.id)
+    }
+
+    /// Task 89: a file of build 72 (seven columns) is kept; its readings are marked "before guided sessions".
+    func testAReadingsFileOfBuild72IsKeptAndMarked() throws {
+        let folder = try directory("build72")
+        let old = "time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source\r\n2026-10-14T17:46:40Z,612,20.75,53.0,1012.3,Aranet4 12345,history\r\n2026-10-14T17:47:40Z,615,20.75,53.0,1012.3,Aranet4 12345,live\r\n"
+        try Data(old.utf8).write(to: folder.appendingPathComponent(CO2ReadingsFile.fileName))
+        let readings = try CO2ReadingsFile.load(from: folder)
+        XCTAssertEqual(readings.count, 2)
+        XCTAssertEqual(readings.map(\.session), [.beforeGuidedSessions, .beforeGuidedSessions])
+        XCTAssertTrue(try CO2ReadingsFile.markOlderReadings(in: folder))
+        let text = try String(contentsOf: folder.appendingPathComponent(CO2ReadingsFile.fileName), encoding: .utf8)
+        XCTAssertTrue(text.hasPrefix(CO2ReadingsFile.header + "\r\n"), text)
+        XCTAssertTrue(text.contains(",history,before guided sessions\r\n"), text)
+        XCTAssertEqual(try CO2ReadingsFile.load(from: folder), readings, "nothing lost, the order kept")
+        XCTAssertFalse(try CO2ReadingsFile.markOlderReadings(in: folder), "once is enough")
+        XCTAssertFalse(try CO2ReadingsFile.markOlderReadings(in: try directory("none")), "no file, nothing to mark")
+        XCTAssertEqual(CO2ReadingsFile.upgraded(old), text)
     }
 
     func testTheFileReadsBackAsItWasWritten() {
@@ -105,18 +135,15 @@ final class CO2ReadingsTests: XCTestCase {
         XCTAssertFalse(AranetScanRules.scans(screen: .none, sensorChosen: true))
     }
 
-    func testTheWordsOfTheRow() {
-        XCTAssertEqual(CO2SensorText.chosenValue(name: "Aranet4 12345", co2PPM: 612, ageSeconds: 130), "Aranet4 12345, 612 ppm, 2 min ago")
-        XCTAssertEqual(CO2SensorText.chosenValue(name: "Aranet4 12345", co2PPM: nil, ageSeconds: nil), "Aranet4 12345, not seen yet")
-        XCTAssertEqual(CO2SensorText.chosenValue(name: "Aranet4 12345", co2PPM: nil, ageSeconds: 5), "Aranet4 12345, just now")
+    func testTheWordsOfTheSensor() {
+        XCTAssertEqual(CO2SensorText.liveValue(co2PPM: 612, ageSeconds: 130), "612 ppm, 2 min ago")
+        XCTAssertEqual(CO2SensorText.liveValue(co2PPM: nil, ageSeconds: nil), "not seen yet")
+        XCTAssertEqual(CO2SensorText.liveValue(co2PPM: nil, ageSeconds: 5), "just now")
         XCTAssertEqual(CO2SensorText.ago(seconds: 7200), "2 h ago")
         XCTAssertEqual(CO2SensorText.ago(seconds: 90000), "1 day ago")
-        XCTAssertEqual(CO2SensorText.historyValue(count: 0, sinceText: nil), "No readings yet")
-        XCTAssertEqual(CO2SensorText.historyValue(count: 1, sinceText: "Oct 19, 9:14 AM"), "1 reading since Oct 19, 9:14 AM")
-        XCTAssertEqual(CO2SensorText.historyValue(count: 612, sinceText: "Oct 19, 9:14 AM"), "612 readings since Oct 19, 9:14 AM")
         XCTAssertEqual(CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true), "612 ppm")
         XCTAssertEqual(CO2SensorText.inRangeValue(co2PPM: nil, sharesReadings: false), CO2SensorText.noReadingsShared)
-        for text in [CO2SensorText.rowTitle, CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.noneInRange, CO2SensorText.logNotRead] {
+        for text in [CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.noneInRange, CO2SessionText.logNotRead] {
             XCTAssertFalse(text.lowercased().contains("protocol") || text.lowercased().contains("gatt") || text.lowercased().contains("peripheral"), text)
         }
     }

@@ -109,6 +109,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 82: the CO2 sensor row of the room screen and its sheet; the line when Bluetooth is off
     // or refused; the line when the sensor's log could not be read.
     case roomCO2Sensor, roomCO2SensorBluetooth, roomCO2SensorLogNotRead
+    // Task 89: the room's CO2 row and page (guided sessions); the sensor's interval offer and the
+    // line when it could not be changed.
+    case roomCO2Page, roomCO2Interval
 
     public var kind: MessageKind {
         switch self {
@@ -186,6 +189,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2Sensor:
             return .information
         case .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead:
+            return .shouldKnow
+        // Task 89.
+        case .roomCO2Page:
+            return .information
+        case .roomCO2Interval:
             return .shouldKnow
         }
     }
@@ -265,7 +273,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .alertTitles:
             return .firstScreen
         // Task 82.
-        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead:
+        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead, .roomCO2Page, .roomCO2Interval:
             return .roomScreen
         }
     }
@@ -404,13 +412,16 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .settingsSync: return SyncText.allTexts
         // Task 82.
         case .roomCO2Sensor:
-            return [CO2SensorText.rowTitle, CO2SensorText.noneChosen, CO2SensorText.chosenValue(name: "Aranet4 12345", co2PPM: 612, ageSeconds: 130),
-                    CO2SensorText.chosenValue(name: "Aranet4 12345", co2PPM: nil, ageSeconds: nil), CO2SensorText.fetchHistory, CO2SensorText.fetching,
-                    CO2SensorText.historyValue(count: 612, sinceText: "Oct 19, 9:14 AM"), CO2SensorText.noReadingsYet, CO2SensorText.sheetTitle,
-                    CO2SensorText.noneRow, CO2SensorText.noneInRange, CO2SensorText.noReadingsShared, CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true)]
+            return [CO2SensorText.noneInRange, CO2SensorText.noReadingsShared, CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true),
+                    CO2SensorText.liveValue(co2PPM: 612, ageSeconds: 130), CO2SensorText.liveValue(co2PPM: nil, ageSeconds: nil)]
         case .roomCO2SensorBluetooth:
             return [CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.bluetoothUnavailable, CO2SensorText.openSettings]
-        case .roomCO2SensorLogNotRead: return [CO2SensorText.logNotRead]
+        case .roomCO2SensorLogNotRead: return [CO2SessionText.logNotRead]
+        // Task 89.
+        case .roomCO2Page:
+            let interval = [CO2SessionText.intervalOffer(intervalSeconds: 300), CO2SessionText.intervalNotSet, CO2SessionText.logNotRead]
+            return CO2SessionText.allTexts.filter { !interval.contains($0) }
+        case .roomCO2Interval: return [CO2SessionText.intervalOffer(intervalSeconds: 300), CO2SessionText.intervalNotSet]
 
         // Design A.
         case .projectsWords:

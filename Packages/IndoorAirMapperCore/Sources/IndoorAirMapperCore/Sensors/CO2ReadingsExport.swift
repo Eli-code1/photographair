@@ -14,9 +14,26 @@ enum CO2ReadingsExport {
         let url = directory.appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: url.path) else { return (fileName, Data(CO2ReadingsFile.csv([]).utf8)) }
         do {
-            return (fileName, try Data(contentsOf: url))
+            // Task 89: a file of build 72 goes out in the columns of today, its readings marked.
+            let data = try Data(contentsOf: url)
+            return (fileName, Data(CO2ReadingsFile.upgraded(String(decoding: data, as: UTF8.self)).utf8))
         } catch {
             AppLog.export.error("Room \(room.id.uuidString, privacy: .public): co2-readings.csv could not be read")
+            throw ExportError.failedToExportRoom(roomName: room.name)
+        }
+    }
+
+    /// Task 89: `co2-sessions.json` in the room folder of the export; an empty list for a room
+    /// without one. A file that exists but cannot be read fails the room's export.
+    static func sessionsFile(store: any ProjectStoring, room: RoomRecord, projectID: UUID) async throws -> (name: String, data: Data) {
+        let name = CO2SessionsFile.fileName
+        guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.id) else {
+            return (name, try CO2SessionsFile.data([]))
+        }
+        do {
+            return (name, try CO2SessionsFile.data(try CO2SessionsFile.load(from: directory)))
+        } catch {
+            AppLog.export.error("Room \(room.id.uuidString, privacy: .public): co2-sessions.json could not be read")
             throw ExportError.failedToExportRoom(roomName: room.name)
         }
     }
@@ -25,15 +42,29 @@ enum CO2ReadingsExport {
     static let readmeSection = """
         CO2 READINGS
 
-        A CO2 sensor (an Aranet4) can be chosen for a room on its screen. While a screen of the
-        room is open the iPad notes the sensor's current reading as the sensor announces it, and
-        "Fetch history" downloads the sensor's own log, so the series covers the whole event also
-        while the iPad was elsewhere.
+        Every CO2 reading of a room comes from a guided session: the person starts a reading
+        in the room with the sensor (an Aranet4) placed, the first 5 minutes settle, and Stop
+        downloads the sensor's own log and keeps only the minutes between start and stop.
+        Nothing else on the sensor enters the room.
 
         rooms/<room>/
           co2-readings.csv    One row per reading, in the order the iPad got them (sort by time
                               to read them in order): time, co2_ppm, temperature_c,
-                              humidity_percent, pressure_hpa, sensor_id, source.
+                              humidity_percent, pressure_hpa, sensor_id, source, session.
+          co2-sessions.json   The room's sessions: id, sensorID, purpose (spot-reading for
+                              now), startedAt, stoppedAt, placement (position in the room's
+                              scan in meters, or none when not placed, and heightMeters),
+                              notes, logReadAt, sensorIntervalSeconds, and quality: minutesRun,
+                              settling, kept, flagged, and the flagged minutes by reason
+                              (stuck, moved, breath, gap). A minute with two reasons counts
+                              once in flagged.
+
+        The checks of a session, per minute (starting values of the field protocol, to be
+        revised): settling, the first 5 minutes; stuck, the same CO2, temperature and humidity
+        for 5 readings in a row; moved, a temperature step of 2 C within 10 minutes or a
+        pressure step of 1.5 hPa within 5; breath, a rise of 150 ppm within 3 minutes that
+        falls back within 10; gap, a minute without a reading. A kept minute is past the
+        settle, has a reading and no flag.
 
         time               ISO 8601 in UTC, whole seconds. For a reading of the sensor's log it
                            is worked out from the sensor's interval and the age of its newest
@@ -46,6 +77,10 @@ enum CO2ReadingsExport {
         sensor_id          The sensor's name as it announces it, for example Aranet4 12345.
         source             live: seen in passing while a screen of the room was open. history:
                            from the sensor's log.
+        session            The id of the session the reading was taken in (see
+                           co2-sessions.json). Readings of a room file from before guided
+                           sessions (build 72) say "before guided sessions": they were kept
+                           as they were and count for nothing.
         A value the sensor had none for is an empty field. The same measurement can be in the
         file twice, once live and once from the log, a few seconds apart: two readings of one
         sensor within 30 seconds are one measurement, and the one from the log is the one to

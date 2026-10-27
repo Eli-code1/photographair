@@ -6,6 +6,49 @@ public enum CO2ReadingSource: String, Codable, Sendable, CaseIterable {
     case live, history
 }
 
+/// Task 89: which session a reading belongs to. Only readings of a session count for the room.
+/// `beforeGuidedSessions` marks the readings of a file of build 72, kept as they were.
+public enum CO2ReadingSession: Hashable, Sendable, Codable {
+    case none
+    case beforeGuidedSessions
+    case session(UUID)
+
+    /// The text of the file's `session` column.
+    public static let beforeGuidedSessionsText = "before guided sessions"
+
+    public var id: UUID? {
+        if case .session(let id) = self { return id }
+        return nil
+    }
+
+    var text: String {
+        switch self {
+        case .none: return ""
+        case .beforeGuidedSessions: return Self.beforeGuidedSessionsText
+        case .session(let id): return id.uuidString
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        self.init(text: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(text)
+    }
+
+    init(text: String) {
+        if let id = UUID(uuidString: text) {
+            self = .session(id)
+        } else if text == Self.beforeGuidedSessionsText {
+            self = .beforeGuidedSessions
+        } else {
+            self = .none
+        }
+    }
+}
+
 /// One reading of a CO2 sensor in a room. Times are whole seconds.
 public struct CO2Reading: Equatable, Hashable, Sendable, Codable {
     public var time: Date
@@ -16,8 +59,10 @@ public struct CO2Reading: Equatable, Hashable, Sendable, Codable {
     /// The sensor's name as it advertises it, "Aranet4 12345".
     public var sensorID: String
     public var source: CO2ReadingSource
+    /// Task 89: the session the reading was taken in.
+    public var session: CO2ReadingSession
 
-    public init(time: Date, co2PPM: Int?, temperatureCelsius: Double?, humidityPercent: Double?, pressureHPa: Double?, sensorID: String, source: CO2ReadingSource) {
+    public init(time: Date, co2PPM: Int?, temperatureCelsius: Double?, humidityPercent: Double?, pressureHPa: Double?, sensorID: String, source: CO2ReadingSource, session: CO2ReadingSession = .none) {
         self.time = Date(timeIntervalSince1970: time.timeIntervalSince1970.rounded(.down))
         self.co2PPM = co2PPM
         self.temperatureCelsius = temperatureCelsius
@@ -25,6 +70,7 @@ public struct CO2Reading: Equatable, Hashable, Sendable, Codable {
         self.pressureHPa = pressureHPa
         self.sensorID = sensorID
         self.source = source
+        self.session = session
     }
 
     /// From a current reading or an advertisement: the time is `now` less the reading's age.
@@ -52,11 +98,15 @@ public struct CO2ReadingKey: Hashable, Sendable {
 ///
 /// Columns: time (ISO 8601, UTC, whole seconds), co2_ppm (whole number), temperature_c (two
 /// decimals, the sensor counts twentieths), humidity_percent (one decimal), pressure_hpa (one
-/// decimal), sensor_id, source (live or history). A value the sensor had none for is an empty
+/// decimal), sensor_id, source (live or history), session (task 89: the session's id; empty
+/// outside any session; "before guided sessions" for a reading of a file of build 72, which had
+/// seven columns and is read as such). A value the sensor had none for is an empty
 /// field. RFC 4180, CRLF, UTF-8, like the other CSV files of the export.
 public enum CO2ReadingsFile {
     public static let fileName = "co2-readings.csv"
-    public static let header = "time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source"
+    public static let header = "time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source,session"
+    /// The header of build 72, before guided sessions.
+    public static let olderHeader = "time,co2_ppm,temperature_c,humidity_percent,pressure_hpa,sensor_id,source"
     static let lineEnding = "\r\n"
     private static let numberLocale = Locale(identifier: "en_US_POSIX")
 
@@ -73,6 +123,7 @@ public enum CO2ReadingsFile {
             number(reading.pressureHPa, decimals: 1),
             CSVExporter.escape(reading.sensorID),
             reading.source.rawValue,
+            reading.session.text,
         ].joined(separator: ",")
     }
 
@@ -83,13 +134,36 @@ public enum CO2ReadingsFile {
     }
 
     static func reading(fromLine line: String) -> CO2Reading? {
-        guard !line.isEmpty, line != header else { return nil }
+        guard !line.isEmpty, line != header, line != olderHeader else { return nil }
         let fields = CSVFields.split(line)
-        guard fields.count == 7, let time = CSVFields.date(fields[0]), let source = CO2ReadingSource(rawValue: fields[6]), !fields[5].isEmpty else { return nil }
+        guard fields.count == 7 || fields.count == 8, let time = CSVFields.date(fields[0]), let source = CO2ReadingSource(rawValue: fields[6]), !fields[5].isEmpty else { return nil }
+        // Seven columns: a line of build 72, before guided sessions.
+        let session = fields.count == 8 ? CO2ReadingSession(text: fields[7]) : .beforeGuidedSessions
         return CO2Reading(
             time: time, co2PPM: fields[1].isEmpty ? nil : Int(fields[1]), temperatureCelsius: CSVFields.double(fields[2]),
-            humidityPercent: CSVFields.double(fields[3]), pressureHPa: CSVFields.double(fields[4]), sensorID: fields[5], source: source
+            humidityPercent: CSVFields.double(fields[3]), pressureHPa: CSVFields.double(fields[4]), sensorID: fields[5], source: source,
+            session: session
         )
+    }
+
+    /// Task 89: a file of build 72 in the columns of today, its readings marked "before guided
+    /// sessions", in their order. A file of today comes back as it is.
+    public static func upgraded(_ text: String) -> String {
+        guard text.hasPrefix(olderHeader + lineEnding) || text.hasPrefix(olderHeader + "\n") || text == olderHeader else { return text }
+        return csv(parse(text))
+    }
+
+    /// Task 89: writes a file of build 72 again in the columns of today (atomically), so its
+    /// readings are kept and marked. True when it did; false when there is no file or it is new.
+    @discardableResult
+    public static func markOlderReadings(in directory: URL) throws -> Bool {
+        let url = directory.appendingPathComponent(fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+        let upgraded = upgraded(text)
+        guard upgraded != text else { return false }
+        try FileStore().writeAtomically(data: Data(upgraded.utf8), to: url)
+        return true
     }
 
     /// The readings of `new` that `existing` does not have, by sensor and second, in their order,

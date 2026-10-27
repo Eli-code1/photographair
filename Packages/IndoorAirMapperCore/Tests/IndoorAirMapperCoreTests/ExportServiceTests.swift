@@ -72,7 +72,7 @@ final class ExportServiceTests: ExportServiceTestCase {
             guard let path = file["path"] as? String, let bytes = file["bytes"] as? Int else { return nil }
             return (path, bytes)
         })
-        XCTAssertEqual(Set(sizes.keys), ["room.json", "annotations.json", "samplers.csv", "hvac.csv", "airflow.json", "room-geometry.json", "opening-states.csv", "opening-states.json", "co2-readings.csv"])
+        XCTAssertEqual(Set(sizes.keys), ["room.json", "annotations.json", "samplers.csv", "hvac.csv", "airflow.json", "room-geometry.json", "opening-states.csv", "opening-states.json", "co2-readings.csv", "co2-sessions.json"])
         XCTAssertEqual(sizes["annotations.json"], try self.entry(result, "rooms/room-214/annotations.json").count)
     }
 
