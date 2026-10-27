@@ -57,6 +57,9 @@ public struct SyncPlan: Sendable {
     }
 
     public let projects: [ProjectItem]
+    /// Task 90: the finished background uploads this plan wrote into the records, for
+    /// `SyncHandoffBook.forgetFinished`.
+    public let handoffApplied: [String]
 
     /// Every file of the run, in the order it goes.
     public var unsentFiles: [SyncFile] {
@@ -65,18 +68,32 @@ public struct SyncPlan: Sendable {
 
     public var filesLeft: Int { unsentFiles.count }
 
-    public init(projects: [ProjectItem]) {
+    public init(projects: [ProjectItem], handoffApplied: [String] = []) {
         self.projects = projects
+        self.handoffApplied = handoffApplied
     }
 
     /// Reads every project and room of the store, their files and their records. A room the store
     /// has no folder for is skipped. The project's folder is the one above its rooms' folder, so a
     /// project without rooms has nothing to send yet.
-    public static func make(store: any ProjectStoring, deviceID: String) async throws -> SyncPlan {
+    ///
+    /// Task 90: `handoff` is the book of the background uploads. A finished one is written into its
+    /// room's record (and the record saved); one still uploading is left out of the manifest, so the
+    /// ordinary path does not send it twice.
+    public static func make(store: any ProjectStoring, deviceID: String, handoff: SyncHandoffBook = SyncHandoffBook()) async throws -> SyncPlan {
         let summaries = try await store.listProjects().sorted {
             ($0.project.createdAt, $0.project.id.uuidString) < ($1.project.createdAt, $1.project.id.uuidString)
         }
         var projects: [ProjectItem] = []
+        var applied: [String] = []
+        /// The record of a folder with the finished background uploads written in, and the manifest
+        /// without the ones still uploading.
+        func handed(_ manifest: [SyncFile], directory: URL) -> (manifest: [SyncFile], record: SendRecord) {
+            var record = SendRecord.load(fromDirectory: directory)
+            let done = handoff.apply(to: &record, manifest: manifest)
+            if !done.isEmpty, (try? record.save(toDirectory: directory)) != nil { applied += done }
+            return (handoff.withoutPending(manifest), record)
+        }
         for summary in summaries {
             let projectID = summary.project.id
             var rooms: [Room] = []
@@ -85,16 +102,18 @@ public struct SyncPlan: Sendable {
                 guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.room.id) else { continue }
                 let roomID = room.room.id
                 let manifest = await Task.detached { SyncManifest.files(forRoomDirectory: directory, deviceID: deviceID, projectID: projectID, roomID: roomID) }.value
+                let roomFiles = handed(manifest, directory: directory)
                 rooms.append(Room(
                     project: summary.project, room: room.room, samplerCount: room.samplerCount, ventCount: room.hvacCount,
-                    directory: directory, manifest: manifest, record: SendRecord.load(fromDirectory: directory)
+                    directory: directory, manifest: roomFiles.manifest, record: roomFiles.record
                 ))
                 if projectDirectory == nil { projectDirectory = directory.deletingLastPathComponent().deletingLastPathComponent() }
             }
             guard let projectDirectory else { continue }
             let manifest = await Task.detached { SyncManifest.files(forProjectDirectory: projectDirectory, deviceID: deviceID, projectID: projectID) }.value
-            projects.append(ProjectItem(project: summary.project, directory: projectDirectory, manifest: manifest, record: SendRecord.load(fromDirectory: projectDirectory), rooms: rooms))
+            let projectFiles = handed(manifest, directory: projectDirectory)
+            projects.append(ProjectItem(project: summary.project, directory: projectDirectory, manifest: projectFiles.manifest, record: projectFiles.record, rooms: rooms))
         }
-        return SyncPlan(projects: projects)
+        return SyncPlan(projects: projects, handoffApplied: applied)
     }
 }

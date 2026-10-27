@@ -95,10 +95,18 @@ public enum SyncLogs {
             + logFiles(in: selftestDirectory, liveNames: liveNames) { _ in true }
     }
 
-    public static func plan(_ files: [SyncLogFile], record: LogSendRecord, deviceID: String, endOfSession: Bool) -> [SyncLogSend] {
+    /// Task 90: which files a plan looks at. The closed ones go before the rooms, the live one last
+    /// (`SyncRunOrder`).
+    public enum Part: Sendable {
+        case all, closed, live
+    }
+
+    public static func plan(_ files: [SyncLogFile], record: LogSendRecord, deviceID: String, endOfSession: Bool, part: Part = .all) -> [SyncLogSend] {
         let folder = logsFolder(deviceID: deviceID)
         var sends: [SyncLogSend] = []
         for file in files where file.bytes > 0 {
+            if part == .closed && file.isLive { continue }
+            if part == .live && !file.isLive { continue }
             let entry = record.files[file.name]
             if file.isLive {
                 let sent = entry?.sentBytes ?? 0

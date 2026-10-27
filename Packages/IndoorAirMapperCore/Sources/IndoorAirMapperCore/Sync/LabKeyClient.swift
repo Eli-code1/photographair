@@ -103,13 +103,21 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         baseURL.appendingPathComponent("query/\(folderPath)/insertRows.api")
     }
 
-    /// PUT with `If-None-Match: *`, so an existing name is refused, never replaced.
-    public func putFile(at localURL: URL, to path: String) async throws -> LabKeyAnswer {
+    /// The PUT of one file: the key in its header, `If-None-Match: *` (an existing name is refused,
+    /// never replaced), no token (a PUT needs none). Task 90: the background upload session sends
+    /// this same request.
+    public func putRequest(to path: String) -> URLRequest {
         var request = URLRequest(url: webDAVURL(for: path))
         request.httpMethod = "PUT"
         request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
         request.setValue("*", forHTTPHeaderField: "If-None-Match")
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        return request
+    }
+
+    /// PUT with `If-None-Match: *`, so an existing name is refused, never replaced.
+    public func putFile(at localURL: URL, to path: String) async throws -> LabKeyAnswer {
+        let request = putRequest(to: path)
         let answer = try await send(request, fromFile: localURL, temporary: false)
         do {
             return try await putOutcome(status: answer.status, body: answer.body, path: path)
@@ -122,11 +130,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     public func putBytes(_ data: Data, to path: String) async throws -> LabKeyAnswer {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("labkey-put-" + UUID().uuidString)
         try data.write(to: file, options: [.atomic])
-        var request = URLRequest(url: webDAVURL(for: path))
-        request.httpMethod = "PUT"
-        request.setValue(apiKey, forHTTPHeaderField: Self.apiKeyHeader)
-        request.setValue("*", forHTTPHeaderField: "If-None-Match")
-        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let request = putRequest(to: path)
         let answer = try await send(request, fromFile: file, temporary: true)
         return try await putOutcome(status: answer.status, body: answer.body, path: path)
     }
