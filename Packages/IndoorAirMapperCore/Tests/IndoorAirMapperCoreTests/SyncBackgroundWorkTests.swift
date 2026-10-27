@@ -224,3 +224,16 @@ final class SyncPlanHandoffTests: XCTestCase {
         XCTAssertTrue(reread.projects[0].rooms[0].record.isSent(model), "the record was written")
     }
 }
+
+/// Task 90: the app's Info.plist lists the two task names and the background modes they need.
+final class SyncBackgroundInfoPlistTests: XCTestCase {
+    func testInfoPlistPermitsBothTasksAndTheModes() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Config/Info.plist"))
+        let plist = try XCTUnwrap(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(plist["BGTaskSchedulerPermittedIdentifiers"] as? [String], SyncBackgroundSchedule.permittedIdentifiers)
+        let modes = try XCTUnwrap(plist["UIBackgroundModes"] as? [String])
+        XCTAssertTrue(modes.contains("processing"))
+        XCTAssertTrue(modes.contains("fetch"), "the refresh task")
+    }
+}
