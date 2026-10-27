@@ -536,7 +536,8 @@ async function loadSummary(room) {
 async function start() {
   const params = new URLSearchParams(location.search);
   const local = params.get("local");
-  const dav = /^(.*\/_webdav\/(.+?)\/@files\/)/.exec(location.pathname);
+  // The browser may write @files as %40files in the address.
+  const dav = /^(.*\/_webdav\/(.+?)\/(?:@|%40)files\/)/i.exec(location.pathname);
   if (local != null) {
     state.src = httpSource(local || ".");
     $where.textContent = "A copy on this computer: " + (local || ".");
