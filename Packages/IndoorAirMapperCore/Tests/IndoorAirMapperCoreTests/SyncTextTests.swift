@@ -33,6 +33,12 @@ final class SyncTextTests: XCTestCase {
         XCTAssertFalse(SyncText.footer.lowercased().contains("background"), "the screen doesn't name the machinery")
     }
 
+    /// Task 90: it also sends while the iPad charges on Wi-Fi, with the app closed.
+    func testTheFooterSaysItAlsoSendsWhileTheIPadCharges() {
+        XCTAssertTrue(SyncText.footer.contains("while the iPad charges on Wi-Fi"), SyncText.footer)
+        XCTAssertTrue(SyncText.footer.contains("Pause it"), SyncText.footer)
+    }
+
     func testTheTableReadsTheSyncTexts() {
         XCTAssertEqual(AppMessage.settingsSync.texts, SyncText.allTexts)
         XCTAssertEqual(AppMessage.settingsSync.place, .settings)

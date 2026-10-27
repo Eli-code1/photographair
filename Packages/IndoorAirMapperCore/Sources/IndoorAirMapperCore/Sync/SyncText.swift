@@ -9,8 +9,9 @@ public enum SyncText {
     public static let pauseSwitch = "Pause sync"
     public static let lastSentLabel = "Last sent"
     public static let lastSentNever = "Nothing yet"
-    /// Task 88: it sends while the app is open and for a short while after you leave it.
-    public static let footer = "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after you leave it), as long as the iPad has charge to spare. Pause it for a day you'd rather nothing left the iPad."
+    /// Task 88: it sends while the app is open and for a short while after you leave it. Task 90: and
+    /// while the iPad charges on Wi-Fi, with the app closed.
+    public static let footer = "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so leave it plugged in to catch up. Pause it for a day you'd rather nothing left the iPad."
     public static let notSetUpFooter = "This build sends nothing to the lab. Rooms stay on the iPad until you export or share them."
 
     public static func statusLine(_ status: SyncStatus) -> String {
