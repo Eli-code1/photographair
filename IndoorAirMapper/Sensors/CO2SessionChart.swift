@@ -37,7 +37,7 @@ struct CO2SessionChart: View {
             (CO2SessionText.legendStuck, .purple),
             (CO2SessionText.legendMoved, .orange),
             (CO2SessionText.legendBreath, .pink),
-            (CO2SessionText.legendMissing, .secondary),
+            (CO2SessionText.legendMissing, .brown),  // not .secondary: it drew as the same grey as Settling
         ]
         return all.filter { $0.0 == CO2SessionText.rowTitle || present.contains($0.0) }
     }
