@@ -86,6 +86,18 @@ final class CO2SessionTests: XCTestCase {
         XCTAssertEqual(minutes[6].reading?.co2PPM, readings[6].co2PPM)
     }
 
+    func testTheLogsReadingIsTheMinutesReadingEvenWhenOneSeenInPassingCameFirst() {
+        var readings = Self.series(minutes: 8)
+        var live = readings[6]
+        live.time = live.time.addingTimeInterval(-30)
+        live.source = .live
+        live.co2PPM = 999
+        readings.insert(live, at: 0)
+        let minutes = Self.minutes(readings, minutes: 8)
+        XCTAssertEqual(minutes[6].reading?.source, .history)
+        XCTAssertEqual(minutes[6].reading?.co2PPM, readings[7].co2PPM)
+    }
+
     // MARK: Gap
 
     func testAMissingMinuteIsAGap() {

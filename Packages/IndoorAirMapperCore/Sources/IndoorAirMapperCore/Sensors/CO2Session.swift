@@ -130,14 +130,17 @@ public enum CO2SessionRules {
         max(0, settleMinutes * 60 - Int(now.timeIntervalSince(start).rounded(.down)))
     }
 
-    /// The whole minutes from start to stop with their reading (the first of the minute) and flags.
+    /// The whole minutes from start to stop with their reading (the first of the minute, the log's
+    /// before one seen in passing) and flags.
     public static func minutes(start: Date, stop: Date, sensorID: String, readings: [CO2Reading]) -> [CO2SessionMinute] {
         let count = max(0, Int((stop.timeIntervalSince(start) / 60).rounded(.down)))
         let end = start.addingTimeInterval(Double(count * 60))
         var minutes = (0..<count).map { CO2SessionMinute(index: $0, start: start.addingTimeInterval(Double($0 * 60)), reading: nil, flags: []) }
         for reading in sessionReadings(start: start, stop: end, sensorID: sensorID, readings: readings) {
             let index = Int((reading.time.timeIntervalSince(start) / 60).rounded(.down))
-            guard minutes.indices.contains(index), minutes[index].reading == nil else { continue }
+            guard minutes.indices.contains(index) else { continue }
+            // The first of the minute, a reading of the log before one seen in passing.
+            if let kept = minutes[index].reading, !(kept.source == .live && reading.source == .history) { continue }
             minutes[index].reading = reading
         }
         for index in minutes.indices {
