@@ -47,21 +47,21 @@ import Observation
     }
 
     func fetchHistory(of sensorID: String) async throws -> [CO2Reading] {
-        try await connected(to: sensorID) { session, central in
-            try await session.run(central: central, now: Date())
-        }
+        let (session, central, peripheral) = try begin(sensorID)
+        defer { end(central, peripheral) }
+        return try await session.run(central: central, now: Date())
     }
 
     /// Task 89: writes the client's interval command (`AranetInterval.setToOneMinute`) and reads
     /// the interval again, in seconds.
     func setIntervalToOneMinute(of sensorID: String) async throws -> Int {
-        try await connected(to: sensorID) { session, central in
-            try await session.writeInterval(central: central, command: AranetInterval.setToOneMinute)
-        }
+        let (session, central, peripheral) = try begin(sensorID)
+        defer { end(central, peripheral) }
+        return try await session.writeInterval(central: central, command: AranetInterval.setToOneMinute)
     }
 
-    /// One connection to the sensor for `work`, the scan paused meanwhile, dropped at the end.
-    private func connected<Value>(to sensorID: String, _ work: (AranetHistoryDownload, CBCentralManager) async throws -> Value) async throws -> Value {
+    /// One connection to the sensor at a time, the scan paused meanwhile.
+    private func begin(_ sensorID: String) throws -> (AranetHistoryDownload, CBCentralManager, CBPeripheral) {
         guard download == nil else { throw CO2SensorError.busy }
         guard let central, central.state == .poweredOn else { throw CO2SensorError.notReady }
         guard let peripheral = peripherals[sensorID] else { throw CO2SensorError.notInRange }
@@ -69,12 +69,14 @@ import Observation
         if central.isScanning { central.stopScan() }
         let session = AranetHistoryDownload(peripheral: peripheral, sensorID: sensorID)
         download = session
-        defer {
-            download = nil
-            central.cancelPeripheralConnection(peripheral)
-            scanIfReady()
-        }
-        return try await work(session, central)
+        return (session, central, peripheral)
+    }
+
+    /// The connection is dropped and the scan goes on.
+    private func end(_ central: CBCentralManager, _ peripheral: CBPeripheral) {
+        download = nil
+        central.cancelPeripheralConnection(peripheral)
+        scanIfReady()
     }
 
     // MARK: The advertisement
