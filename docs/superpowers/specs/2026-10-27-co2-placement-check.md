@@ -33,6 +33,25 @@ A "CO2 check" row on the room screen, next to the CO2 sensor row, that walks the
 5. Optional decay test with its timer and its quality line.
 6. The suggested sampler spot and the minimum run time, then the record, sent with the room.
 
+## Every CO2 reading comes from a guided session (owner, 2026-10-27)
+
+"The process of collecting CO2 for any space has to be guided. It cannot just be pair your monitor and we'll look at
+stuff... I carry my CO2 monitor around in my backpack." Build 72's Fetch history attaches the sensor's whole log to the
+room, backpack hours included. From now on only readings inside a session count for a room:
+
+| Rule | How |
+|---|---|
+| Start in the room | the person picks the sensor and marks where it sits with the camera, and its height; the start time is noted |
+| Settle | the first minutes after placement are dropped (a named constant, 5 min to start); the screen shows the countdown |
+| Logging properly | the 1-minute interval is set on the sensor; readings must change minute to minute (the protocol's stuck-value lesson) |
+| Moved or in a bag | the sensor's own temperature and pressure: a step of about 2 C or a pressure step flags the stretch; a big one asks "Was the sensor moved?" |
+| Breath | a sharp spike and fall over a few minutes is flagged, not averaged in |
+| Stop | the history download keeps only the minutes between start and stop that passed the checks; nothing else on the sensor enters the room |
+| Quality line | per session: minutes run, kept, flagged and why; carried into the record and the lab |
+
+Colocation, the routine screen and the decay test are kinds of session. This comes before part A, and it replaces the
+loose Fetch history of build 72. The owner's backpack log is the first real test of the moved-sensor checks.
+
 ## Facts to confirm on a real sensor
 - The Aranet4 logs at 1, 2, 5 or 10 minutes; the protocol needs 1 minute. The community client can set the interval
   over Bluetooth; the app would offer "Set to 1 minute" for each sensor in the colocation step.
