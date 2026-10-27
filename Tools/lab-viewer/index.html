@@ -884,10 +884,35 @@ class View3D {
   }
   // Stand where the camera stood and look the way it looked (the room's up stays up).
   lookFrom(cam) {
+    this.gliding = null;
     const d = 0.6, dir = mulv(cam.fwd, -1);
     this.cam = { yaw: Math.atan2(dir[0], dir[2]), pitch: Math.asin(Math.max(-1, Math.min(1, dir[1]))), dist: d, target: add(cam.pos, mulv(cam.fwd, d)) };
     this.lookingFrom = cam.key; // the cameras hide until the view moves, so the room shows as the camera saw it
     this.draw();
+  }
+  // Stand behind the camera and a little above it, so its pyramid and its picture are in front
+  // and the room it looked at lies beyond them. The view turns there smoothly.
+  viewBehind(cam) {
+    const flat = Math.hypot(cam.fwd[0], cam.fwd[2]) > 0.05 ? norm([cam.fwd[0], 0, cam.fwd[2]]) : norm([-cam.m[4], 0, -cam.m[6]]);
+    const tilt = Math.asin(Math.max(-1, Math.min(1, cam.fwd[1])));
+    const pitch = Math.max(-0.5, Math.min(1.2, -tilt * 0.6 + 0.35));
+    this.lookingFrom = null;
+    this.glide({ yaw: Math.atan2(-flat[0], -flat[2]), pitch, dist: 2.2, target: add(cam.pos, mulv(cam.fwd, 0.7)) });
+  }
+  glide(to) {
+    const from = { yaw: this.cam.yaw, pitch: this.cam.pitch, dist: this.cam.dist, target: this.cam.target.slice() };
+    let dy = (to.yaw - from.yaw) % (2 * Math.PI);
+    if (dy > Math.PI) dy -= 2 * Math.PI; else if (dy < -Math.PI) dy += 2 * Math.PI;
+    const t0 = performance.now(), ms = 700, ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const token = this.gliding = {};
+    const step = now => {
+      if (this.gliding !== token) return;
+      const k = ease(Math.min(1, (now - t0) / ms));
+      this.cam = { yaw: from.yaw + dy * k, pitch: from.pitch + (to.pitch - from.pitch) * k, dist: from.dist + (to.dist - from.dist) * k, target: add(from.target, mulv(sub(to.target, from.target), k)) };
+      this.draw();
+      if (k < 1) requestAnimationFrame(step); else this.gliding = null;
+    };
+    requestAnimationFrame(step);
   }
   focus(point) {
     this.lookingFrom = null;
@@ -901,6 +926,7 @@ class View3D {
     this.cam = { yaw: -s.angle + Math.PI * 0.25 + Math.PI, pitch: 0.72, dist: diag * 1.25, target: mulv(add(s.min, s.max), 0.5) };
     this.home = diag;
     this.lookingFrom = null;
+    this.gliding = null;
     this.draw();
   }
   eye() {
@@ -1037,6 +1063,7 @@ class View3D {
     const c = this.canvas;
     const local = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
     c.addEventListener("pointerdown", e => {
+      this.gliding = null;
       c.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { p: local(e), start: local(e), button: e.button, shift: e.shiftKey });
       this.moved = 0;
@@ -1083,6 +1110,7 @@ class View3D {
     c.addEventListener("wheel", e => {
       if (!this.active && !e.ctrlKey) return;
       e.preventDefault();
+      this.gliding = null;
       this.zoom(Math.exp(e.deltaY * (e.deltaMode ? 0.05 : (e.ctrlKey ? 0.01 : 0.0015))));
     }, { passive: false });
   }
@@ -1748,6 +1776,7 @@ async function openRoom(room, opts) {
       infoBox.replaceChildren(...kids);
     };
     const select = pk => {
+      if (pk && pk.type === "camera" && (!selected || selected.key !== pk.key)) view3d.viewBehind(pk.cam);
       selected = pk;
       view3d.selected = plan.selected = pk ? pk.key : null;
       view3d.draw(); plan.draw(); showInfo(); listItems();
@@ -1812,7 +1841,7 @@ async function openRoom(room, opts) {
       if (!pk) return;
       if (pk.type === "camera" && !view3d.showCams) { camBox.checked = true; view3d.showCams = plan.showCams = true; }
       select(pk);
-      view3d.focus(pk.cam ? pk.cam.pos : [pk.m[12], pk.m[13], pk.m[14]]);
+      if (!pk.cam) view3d.focus([pk.m[12], pk.m[13], pk.m[14]]);
       stage3d.scrollIntoView({ block: "center", behavior: "smooth" });
     };
     var galleryHooks = {
