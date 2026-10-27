@@ -1,0 +1,19 @@
+{
+  "approximateOccupancy": 12,
+  "building": "Made-up Hall",
+  "createdAt": "2026-09-14T13:05:00Z",
+  "doorState": "closed",
+  "floor": "2",
+  "folder": "seminar-room-3",
+  "geometrySource": "roomPlan",
+  "hvacOperatingState": "on",
+  "id": "1A000000-0000-4000-8000-000000000001",
+  "name": "Seminar room 3",
+  "projectID": "7A000000-0000-4000-8000-0000000000A1",
+  "roomNumber": "214",
+  "scanCompletedAt": "2026-09-14T13:17:00Z",
+  "scanStatus": "complete",
+  "schemaVersion": 1,
+  "updatedAt": "2026-09-14T13:17:00Z",
+  "windowState": "closed"
+}

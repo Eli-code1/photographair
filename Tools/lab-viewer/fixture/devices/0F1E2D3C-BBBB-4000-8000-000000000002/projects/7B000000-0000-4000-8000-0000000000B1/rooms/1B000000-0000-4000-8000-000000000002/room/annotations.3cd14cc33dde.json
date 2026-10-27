@@ -1,0 +1,191 @@
+{
+  "coordinateSystem": "ARKit world space of the room capture session: right-handed, +Y up, meters",
+  "coordinateUnits": "meters",
+  "hvac": [
+    {
+      "areaSquareMeters": 0.09,
+      "createdAt": "2026-10-02T09:40:00Z",
+      "detectionConfidence": null,
+      "detectionMethod": "manual",
+      "dischargePattern": "custom",
+      "heightMeters": 0.3,
+      "id": "0D60000000-0000-4000-8000-000000000011",
+      "position": {
+        "x": 1.2878,
+        "y": 1.24,
+        "z": 1.4553
+      },
+      "provenance": "observed",
+      "referencePhotoPath": null,
+      "surfaceNormal": {
+        "x": 0.0,
+        "y": -1.0,
+        "z": 0.0
+      },
+      "transform": [
+        0.882948,
+        0.0,
+        -0.469472,
+        0.0,
+        0.469472,
+        0.0,
+        0.882948,
+        0.0,
+        0.0,
+        -1.0,
+        0.0,
+        0.0,
+        1.287787,
+        1.24,
+        1.45533,
+        1.0
+      ],
+      "type": "exhaust",
+      "typeSuggestion": null,
+      "updatedAt": "2026-10-02T09:40:00Z",
+      "userConfirmed": true,
+      "widthMeters": 0.3
+    },
+    {
+      "airAnswer": "cannotTell",
+      "createdAt": "2026-10-02T09:40:00Z",
+      "detectionConfidence": "high",
+      "detectionMethod": "visionAutomatic",
+      "dischargePattern": "unknown",
+      "id": "0D60000000-0000-4000-8000-000000000012",
+      "position": {
+        "x": -2.4576,
+        "y": 0.95,
+        "z": 0.1624
+      },
+      "provenance": "observed",
+      "referencePhotoPath": null,
+      "surfaceNormal": {
+        "x": 0.469472,
+        "y": 0.0,
+        "z": 0.882948
+      },
+      "transform": [
+        0.882948,
+        0.0,
+        -0.469472,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.469472,
+        0.0,
+        0.882948,
+        0.0,
+        -2.457639,
+        0.95,
+        0.162355,
+        1.0
+      ],
+      "type": "unknown",
+      "typeSuggestion": null,
+      "updatedAt": "2026-10-02T09:40:00Z",
+      "userConfirmed": true
+    },
+    {
+      "areaSquareMeters": 0.075,
+      "createdAt": "2026-10-02T09:40:00Z",
+      "detectionConfidence": "high",
+      "detectionMethod": "visionAutomatic",
+      "dischargePattern": "linear",
+      "heightMeters": 0.15,
+      "id": "0D60000000-0000-4000-8000-000000000013",
+      "position": {
+        "x": -0.3317,
+        "y": 1.0,
+        "z": 2.8827
+      },
+      "provenance": "observed",
+      "referencePhotoPath": null,
+      "surfaceNormal": {
+        "x": -0.469472,
+        "y": 0.0,
+        "z": -0.882948
+      },
+      "transform": [
+        -0.882948,
+        0.0,
+        0.469472,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        -0.469472,
+        0.0,
+        -0.882948,
+        0.0,
+        -0.331667,
+        1.0,
+        2.882694,
+        1.0
+      ],
+      "type": "supply",
+      "typeSuggestion": null,
+      "updatedAt": "2026-10-02T09:40:00Z",
+      "userConfirmed": true,
+      "widthMeters": 0.5
+    }
+  ],
+  "measurements": [],
+  "photos": [
+    {
+      "capturedAt": "2026-10-02T09:40:00Z",
+      "category": "doorway",
+      "id": "0F80000000-0000-4000-8000-000000000021",
+      "path": "photos/001.jpg"
+    }
+  ],
+  "referencePoints": [],
+  "roomID": "1B000000-0000-4000-8000-000000000002",
+  "roomName": "Bedroom upstairs",
+  "samplers": [
+    {
+      "createdAt": "2026-10-02T09:40:00Z",
+      "derivedMetrics": {
+        "heightAboveFloorMeters": 0.92,
+        "nearestDoorMeters": 1.0,
+        "nearestReturnMeters": null,
+        "nearestSupplyMeters": 1.6,
+        "nearestVentMeters": 1.4,
+        "nearestWallMeters": 0.6,
+        "provenance": "derived"
+      },
+      "id": "0E70000000-0000-4000-8000-000000000021",
+      "position": {
+        "x": 1.1939,
+        "y": -0.33,
+        "z": 1.2787
+      },
+      "provenance": "observed",
+      "samplerID": "BX-1",
+      "samplerType": "Apollo",
+      "transform": [
+        1,
+        0,
+        0,
+        0.0,
+        0,
+        1,
+        0,
+        0.0,
+        0,
+        0,
+        1,
+        0.0,
+        1.193893,
+        -0.33,
+        1.27874,
+        1.0
+      ],
+      "updatedAt": "2026-10-02T09:40:00Z"
+    }
+  ],
+  "schemaVersion": 1
+}

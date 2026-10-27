@@ -1,0 +1,16 @@
+{
+  "building": "House 9",
+  "createdAt": "2026-10-02T09:40:00Z",
+  "doorState": "closed",
+  "folder": "bedroom-upstairs",
+  "geometrySource": "roomPlan",
+  "hvacOperatingState": "on",
+  "id": "1B000000-0000-4000-8000-000000000002",
+  "name": "Bedroom upstairs",
+  "projectID": "7B000000-0000-4000-8000-0000000000B1",
+  "scanCompletedAt": "2026-10-02T09:40:00Z",
+  "scanStatus": "complete",
+  "schemaVersion": 1,
+  "updatedAt": "2026-10-02T09:40:00Z",
+  "windowState": "closed"
+}

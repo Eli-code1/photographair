@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "sessions": [
+    {
+      "id": "5E55000000-0000-4000-8000-000000000001",
+      "logReadAt": "2026-09-14T15:01:00Z",
+      "notes": "Class in session from minute 10.",
+      "placement": {
+        "heightMeters": 0.99,
+        "position": {
+          "x": 1.5,
+          "y": -0.36,
+          "z": -1.8
+        }
+      },
+      "purpose": "spot-reading",
+      "quality": {
+        "breath": 4,
+        "flagged": 8,
+        "gap": 2,
+        "kept": 82,
+        "minutesRun": 95,
+        "moved": 2,
+        "settling": 5,
+        "stuck": 0
+      },
+      "roomID": "1A000000-0000-4000-8000-000000000001",
+      "sensorID": "Aranet4 00000",
+      "sensorIntervalSeconds": 60,
+      "startedAt": "2026-09-14T13:25:00Z",
+      "stoppedAt": "2026-09-14T15:00:00Z"
+    },
+    {
+      "id": "5E55000000-0000-4000-8000-000000000002",
+      "logReadAt": "2026-09-14T16:31:00Z",
+      "placement": {
+        "heightMeters": 1.1
+      },
+      "purpose": "spot-reading",
+      "quality": {
+        "breath": 0,
+        "flagged": 0,
+        "gap": 0,
+        "kept": 20,
+        "minutesRun": 25,
+        "moved": 0,
+        "settling": 5,
+        "stuck": 0
+      },
+      "roomID": "1A000000-0000-4000-8000-000000000001",
+      "sensorID": "Aranet4 00000",
+      "sensorIntervalSeconds": 60,
+      "startedAt": "2026-09-14T16:05:00Z",
+      "stoppedAt": "2026-09-14T16:30:00Z"
+    }
+  ]
+}
