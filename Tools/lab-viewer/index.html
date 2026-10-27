@@ -18,7 +18,7 @@
   --hover: #eef3f3; --settle: rgba(120, 130, 135, 0.16); --f-stuck: rgba(140, 80, 200, 0.22); --f-moved: rgba(235, 140, 30, 0.26); --f-breath: rgba(230, 90, 150, 0.24); --f-missing: rgba(150, 100, 60, 0.28);
   --view: #eef2f2; --floor: #d9dfe0; --wall: #b3bec0; --plan-wall: #5f6b6d;
   --supply: #2673f2; --return: #d9333f; --exhaust: #8c4dcc; --unknown: #737373;
-  --sampler: #f28c1a; --door: #8c5c33; --window: #8cccf2; --furniture: #c7ad80;
+  --sampler: #f28c1a; --door: #8c5c33; --window: #8cccf2; --furniture: #c7ad80; --camera: #0e9a6e;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -27,7 +27,7 @@
     --accent: #3fb8c2; --accent-soft: #173538; --accent-ink: #0b1213;
     --hover: #232c2d; --settle: rgba(160, 170, 175, 0.16); --f-stuck: rgba(170, 120, 230, 0.30); --f-moved: rgba(240, 150, 50, 0.32); --f-breath: rgba(240, 110, 170, 0.30); --f-missing: rgba(180, 125, 80, 0.36);
     --view: #182022; --floor: #384244; --wall: #a9b4b6; --plan-wall: #b6c0c2;
-    --furniture: #a8916a; --window: #6fb4dc;
+    --furniture: #a8916a; --window: #6fb4dc; --camera: #3fd09d;
   }
 }
 * { box-sizing: border-box; }
@@ -111,8 +111,23 @@ table.kv td:first-child { color: var(--muted); width: 46%; padding-right: 10px; 
 section.block { margin-top: 22px; }
 section.block > h3 { font-size: 16px; margin: 0 0 8px; }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-.photo { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); cursor: zoom-in; padding: 0; text-align: left; }
-.photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--view); }
+.photo { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); cursor: zoom-in; padding: 0; text-align: left; }
+.photo.hot { outline: 2px solid var(--accent); outline-offset: 1px; }
+.photo .frame { display: block; aspect-ratio: 4 / 3; overflow: hidden; background: var(--view); }
+.photo .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo .pin { position: absolute; top: 6px; left: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; font-size: 11px; padding: 0 7px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.filters .btn { font-size: 13px; padding: 3px 10px; border-radius: 999px; }
+.filters .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.group { margin-top: 18px; }
+.group-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }
+.group-head h3 { margin: 0; font-size: 15px; }
+.group-head .muted { font-size: 13px; }
+.info img.thumb { display: block; width: 100%; max-width: 340px; border-radius: 8px; margin: 8px 0; cursor: zoom-in; background: var(--view); }
+.info .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tools { padding: 0 16px 8px; }
+.tools .btn { width: 100%; }
+.check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; cursor: pointer; }
 .photo .cap { padding: 4px 8px 6px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .photo .noimg { aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: var(--muted); font-size: 12px; background: var(--view); }
 .sessions { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
@@ -122,9 +137,16 @@ section.block > h3 { font-size: 16px; margin: 0 0 8px; }
 .session svg { width: 100%; height: auto; display: block; overflow: visible; }
 .chart-legend { border-top: 0; padding: 4px 0 0; }
 .session .readout { font-size: 12px; color: var(--muted); min-height: 16px; }
-.box { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 24px; }
+.box { position: fixed; inset: 0; background: rgba(0,0,0,0.86); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; padding: 56px 64px 16px; }
+.box .shot { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
 .box img { max-width: 100%; max-height: 100%; border-radius: 8px; }
 .box .close { position: absolute; top: 14px; right: 14px; }
+.box .nav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 20px; padding: 8px 14px; }
+.box .prev { left: 12px; } .box .next { right: 12px; }
+.box .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding-top: 12px; color: #fff; font-size: 14px; text-align: center; }
+.box .bar .muted { color: #c9d2d3; }
+.box .bar a.btn { color: var(--ink); }
+@media (max-width: 760px) { .box { padding: 56px 8px 12px; } .box .nav { top: auto; bottom: 14px; transform: none; } }
 .back { display: none; margin-bottom: 8px; }
 .muted { color: var(--muted); }
 @media (max-width: 1100px) {
@@ -150,6 +172,7 @@ section.block > h3 { font-size: 16px; margin: 0 0 8px; }
     <div class="brand"><h1>PhotographAir rooms</h1><p id="where">Reading the folder</p></div>
     <div class="search"><input id="search" type="search" placeholder="Search rooms, projects, iPads" autocomplete="off" aria-label="Search rooms"></div>
     <div class="status" id="status"></div>
+    <div class="tools"><button class="btn" id="all-pictures" type="button">All pictures</button></div>
     <div class="list" id="list" role="list"></div>
   </aside>
   <main class="main" id="main"></main>
@@ -418,6 +441,11 @@ function newest(entries) {
 
 // The room's files, by stem: the room folder itself (relay names) and its kind folders (direct sync).
 const KIND_FOLDERS = ["room", "sensor", "co2", "photos"];
+// The folders with pictures, and what each holds. A scan picture and an answer picture each have
+// a .json of the same name beside them: the camera's place for one, the answer for the other.
+const PICTURE_FOLDERS = { photos: "photo", "dataset-frames": "scan", "answered-pictures": "answered" };
+const PICTURE_KINDS = { photo: "Photos", answered: "Vent answers", scan: "Scan pictures" };
+function baseName(path) { return stem(segs(path || "").pop() || "").replace(/\.[^.]+$/, ""); }
 function roomFiles(src, room) {
   if (!room.filesPromise) room.filesPromise = listRoomFiles(src, room).catch(e => { room.filesPromise = null; throw e; });
   return room.filesPromise;
@@ -425,21 +453,25 @@ function roomFiles(src, room) {
 async function listRoomFiles(src, room) {
   const top = room.entries || await src.list(room.path);
   const all = top.filter(e => !e.dir).map(e => Object.assign({ rel: joinPath(room.path, e.name), folder: "" }, e));
-  await Promise.all(top.filter(e => e.dir && KIND_FOLDERS.includes(e.name)).map(async d => {
-    const sub = await src.list(joinPath(room.path, d.name));
+  await Promise.all(top.filter(e => e.dir && (KIND_FOLDERS.includes(e.name) || e.name in PICTURE_FOLDERS)).map(async d => {
+    const sub = await src.list(joinPath(room.path, d.name)).catch(() => []);
     for (const e of sub) if (!e.dir) all.push(Object.assign({ rel: joinPath(room.path, d.name + "/" + e.name), folder: d.name }, e));
   }));
   const byStem = new Map();
   for (const f of all) {
-    if (f.folder === "photos") continue;
+    if (f.folder in PICTURE_FOLDERS) continue;
     const s = stem(f.name);
     if (!byStem.has(s)) byStem.set(s, []);
     byStem.get(s).push(f);
   }
-  room.files = {
-    byStem,
-    photos: all.filter(f => f.folder === "photos" && isImage(f.name)).sort((a, b) => a.name.localeCompare(b.name))
-  };
+  const pictures = [];
+  for (const folder in PICTURE_FOLDERS) {
+    const here = all.filter(f => f.folder === folder);
+    const sidecars = new Map(here.filter(f => /\.json$/i.test(f.name)).map(f => [baseName(f.name), f]));
+    for (const f of here.filter(f => isImage(f.name)).sort((a, b) => a.name.localeCompare(b.name)))
+      pictures.push({ kind: PICTURE_FOLDERS[folder], file: f, sidecar: sidecars.get(baseName(f.name)) || null, key: folder + "/" + baseName(f.name) });
+  }
+  room.files = { byStem, pictures };
   return room.files;
 }
 
@@ -725,7 +757,15 @@ function buildScene(geo, ann) {
   let angle = 0;
   const longest = walls.slice().sort((a, b) => (b.dimensions.x || 0) - (a.dimensions.x || 0))[0];
   if (longest) { const m = matrixOf(longest.transform); if (m) angle = Math.atan2(m[2], m[0]); }
-  return { parts, picks, min, max, floorY, angle, hvac, samplers };
+  return { parts, picks, min, max, floorY, angle, hvac, samplers, cams: [] };
+}
+function setCameras(scene, pics) {
+  scene.picks = scene.picks.filter(pk => pk.type !== "camera");
+  scene.cams = pics.filter(p => p.pose).map(p => {
+    const m = p.pose, pos = [m[12], m[13], m[14]], fwd = norm([-m[8], -m[9], -m[10]]), lens = p.lens || DEFAULT_LENS;
+    return { key: p.key, pic: p, m, pos, fwd, lens };
+  });
+  for (const c of scene.cams) scene.picks.push({ key: c.key, type: "camera", sphere: add(c.pos, mulv(c.fwd, 0.11)), r: 0.13, item: c.pic, cam: c });
 }
 
 const CORNERS = [];
@@ -762,6 +802,22 @@ function edgeMesh() {
   return new Float32Array(v);
 }
 
+// A camera, apex at its eye, looking down local -Z at a rectangle 1 deep; the tick marks its top.
+function frustumMesh() {
+  const v = [], A = [0, 0, 0], C = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]];
+  const seg = (a, b) => v.push(...a, 0, 0, 0, ...b, 0, 0, 0);
+  for (const c of C) seg(A, c);
+  for (let i = 0; i < 4; i++) seg(C[i], C[(i + 1) % 4]);
+  seg([-0.4, 1.06, -1], [0, 1.4, -1]); seg([0, 1.4, -1], [0.4, 1.06, -1]);
+  return new Float32Array(v);
+}
+// The picture on that rectangle: the image's top is the camera's +Y, as the camera took it.
+function pictureMesh() {
+  const v = [];
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) v.push(x, y, -1, (x + 1) / 2, (1 - y) / 2);
+  return new Float32Array(v);
+}
+
 class View3D {
   constructor(stage, onPick, onHover) {
     this.stage = stage; this.onPick = onPick; this.onHover = onHover;
@@ -779,7 +835,17 @@ class View3D {
     this.prog = prog;
     this.loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), mvp: gl.getUniformLocation(prog, "mvp"), model: gl.getUniformLocation(prog, "model"), colour: gl.getUniformLocation(prog, "colour"), lit: gl.getUniformLocation(prog, "lit") };
     const buf = data => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return { b, count: data.length / 6 }; };
-    this.mesh = { box: buf(boxMesh()), sphere: buf(sphereMesh(10, 16)), edges: buf(edgeMesh()) };
+    this.mesh = { box: buf(boxMesh()), sphere: buf(sphereMesh(10, 16)), edges: buf(edgeMesh()), frustum: buf(frustumMesh()) };
+    const tvs = "attribute vec3 p; attribute vec2 uv; uniform mat4 mvp; varying vec2 vuv; void main(){ vuv = uv; gl_Position = mvp * vec4(p, 1.0); }";
+    const tfs = "precision mediump float; varying vec2 vuv; uniform sampler2D img; uniform float alpha; void main(){ gl_FragColor = vec4(texture2D(img, vuv).rgb, alpha); }";
+    const tprog = gl.createProgram();
+    gl.attachShader(tprog, sh(gl.VERTEX_SHADER, tvs)); gl.attachShader(tprog, sh(gl.FRAGMENT_SHADER, tfs)); gl.linkProgram(tprog);
+    this.tprog = tprog;
+    this.tloc = { p: gl.getAttribLocation(tprog, "p"), uv: gl.getAttribLocation(tprog, "uv"), mvp: gl.getUniformLocation(tprog, "mvp"), img: gl.getUniformLocation(tprog, "img"), alpha: gl.getUniformLocation(tprog, "alpha") };
+    const pm = pictureMesh(), pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, pm, gl.STATIC_DRAW);
+    this.mesh.picture = { b: pb, count: pm.length / 5 };
+    this.textures = new Map();
+    this.showCams = true;
     this.cam = { yaw: 0, pitch: 0.6, dist: 8, target: [0, 0, 0] };
     this.pointers = new Map();
     this.bind();
@@ -789,13 +855,52 @@ class View3D {
     this.onScheme = () => this.draw();
     this.scheme.addEventListener("change", this.onScheme);
   }
-  destroy() { if (this.ro) this.ro.disconnect(); if (this.scheme) this.scheme.removeEventListener("change", this.onScheme); }
+  destroy() {
+    if (this.ro) this.ro.disconnect();
+    if (this.scheme) this.scheme.removeEventListener("change", this.onScheme);
+    if (this.gl) for (const t of this.textures.values()) if (t.tex) this.gl.deleteTexture(t.tex);
+    this.textures.clear();
+  }
   setScene(scene) { this.scene = scene; this.reset(); }
+  // The picture as a texture, loaded once; null until it has come.
+  texture(url) {
+    const gl = this.gl, known = this.textures.get(url);
+    if (known) return known.tex;
+    const entry = { tex: null };
+    this.textures.set(url, entry);
+    if (this.textures.size > 24) { const [old, t] = this.textures.entries().next().value; if (t.tex) gl.deleteTexture(t.tex); this.textures.delete(old); }
+    const img = new Image();
+    img.onload = () => {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      entry.tex = tex;
+      this.draw();
+    };
+    img.src = url;
+    return null;
+  }
+  // Stand where the camera stood and look the way it looked (the room's up stays up).
+  lookFrom(cam) {
+    const d = 0.6, dir = mulv(cam.fwd, -1);
+    this.cam = { yaw: Math.atan2(dir[0], dir[2]), pitch: Math.asin(Math.max(-1, Math.min(1, dir[1]))), dist: d, target: add(cam.pos, mulv(cam.fwd, d)) };
+    this.lookingFrom = cam.key; // the cameras hide until the view moves, so the room shows as the camera saw it
+    this.draw();
+  }
+  focus(point) {
+    this.lookingFrom = null;
+    this.cam.target = point.slice();
+    this.cam.dist = Math.min(this.cam.dist, Math.max(2.5, (this.home || 6) * 0.55));
+    this.draw();
+  }
   reset() {
     const s = this.scene; if (!s) return;
     const size = sub(s.max, s.min), diag = Math.max(Math.hypot(size[0], size[1], size[2]), 2);
     this.cam = { yaw: -s.angle + Math.PI * 0.25 + Math.PI, pitch: 0.72, dist: diag * 1.25, target: mulv(add(s.min, s.max), 0.5) };
     this.home = diag;
+    this.lookingFrom = null;
     this.draw();
   }
   eye() {
@@ -865,6 +970,32 @@ class View3D {
     gl.enable(gl.DEPTH_TEST);
     const ink = rgb("--plan-wall");
     for (const p of this.scene.parts) if (p.edges) one(p, this.mesh.edges, gl.LINES, chosen(p.key) ? accent : ink, p.kind === "wall" ? 0.55 : 0.45, 0);
+    // Where the pictures were taken: a small pyramid each; the chosen one larger, with its picture.
+    const cams = this.showCams ? (this.scene.cams || []) : [];
+    const camColour = rgb("--camera");
+    const camM = (c, s) => M.mul(c.m, M.scale(s * c.lens.hw, s * c.lens.hh, s));
+    const camsShown = this.lookingFrom ? [] : cams; // looking from a camera, the others would crowd the eye
+    for (const c of camsShown) if (!chosen(c.key)) one({ m: camM(c, 0.22) }, this.mesh.frustum, gl.LINES, camColour, 0.75, 0);
+    gl.disable(gl.DEPTH_TEST);
+    for (const c of camsShown) if (chosen(c.key)) {
+      const m = camM(c, 0.7);
+      const tex = c.pic.kind === "scan" ? this.texture(c.pic.url) : null;
+      if (tex) {
+        gl.useProgram(this.tprog);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.mesh.picture.b);
+        gl.enableVertexAttribArray(this.tloc.p); gl.vertexAttribPointer(this.tloc.p, 3, gl.FLOAT, false, 20, 0);
+        gl.enableVertexAttribArray(this.tloc.uv); gl.vertexAttribPointer(this.tloc.uv, 2, gl.FLOAT, false, 20, 12);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(this.tloc.img, 0); gl.uniform1f(this.tloc.alpha, 0.94);
+        gl.uniformMatrix4fv(this.tloc.mvp, false, new Float32Array(M.mul(vp, m)));
+        gl.drawArrays(gl.TRIANGLES, 0, this.mesh.picture.count);
+        gl.disableVertexAttribArray(this.tloc.uv);
+        gl.useProgram(this.prog);
+      }
+      one({ m }, this.mesh.frustum, gl.LINES, accent, 1, 0);
+      one({ m: M.mul(M.trans(c.pos[0], c.pos[1], c.pos[2]), M.scale(0.06, 0.06, 0.06)) }, this.mesh.sphere, gl.TRIANGLES, accent, 1, 1);
+    }
+    gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     // The samplers' names, as text over the picture.
     const labels = [];
@@ -889,7 +1020,10 @@ class View3D {
     let best = null, bestT = Infinity;
     for (const pk of this.scene.picks) {
       let t = null;
-      if (pk.type === "sampler") {
+      if (pk.type === "camera") {
+        if (!this.showCams) continue;
+        t = hitSphere(r, pk.sphere, pk.r);
+      } else if (pk.type === "sampler") {
         t = hitSphere(r, pk.sphere, Math.max(pk.r, (this.markerSize || 0.2) * 0.6));
       } else {
         const inv = M.inv(pk.m), o = M.apply(inv, r.o), d = M.applyDir(inv, r.d);
@@ -917,6 +1051,7 @@ class View3D {
       const ptr = this.pointers.get(e.pointerId); if (!ptr) return;
       const dx = p[0] - ptr.p[0], dy = p[1] - ptr.p[1];
       this.moved += Math.abs(dx) + Math.abs(dy);
+      this.lookingFrom = null;
       if (this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
         const before = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]);
@@ -927,7 +1062,7 @@ class View3D {
       } else {
         ptr.p = p;
         if (ptr.button === 2 || ptr.shift) this.pan(dx, dy);
-        else { this.cam.yaw -= dx * 0.008; this.cam.pitch = Math.max(-0.2, Math.min(1.52, this.cam.pitch + dy * 0.008)); }
+        else { this.cam.yaw -= dx * 0.008; this.cam.pitch = Math.max(-1.2, Math.min(1.52, this.cam.pitch + dy * 0.008)); }
       }
       this.onHover(null);
       this.draw();
@@ -951,7 +1086,7 @@ class View3D {
       this.zoom(Math.exp(e.deltaY * (e.deltaMode ? 0.05 : (e.ctrlKey ? 0.01 : 0.0015))));
     }, { passive: false });
   }
-  zoom(f) { this.cam.dist = Math.max(0.5, Math.min((this.home || 10) * 4, this.cam.dist * f)); this.draw(); }
+  zoom(f) { this.lookingFrom = null; this.cam.dist = Math.max(0.5, Math.min((this.home || 10) * 4, this.cam.dist * f)); this.draw(); }
   pan(dx, dy) {
     const eye = this.eye(), fwd = norm(sub(this.cam.target, eye)), right = norm(cross(fwd, [0, 1, 0])), up = cross(right, fwd);
     const s = this.cam.dist * 0.0016;
@@ -1062,6 +1197,22 @@ class Plan {
       }
       this.ventShapes.push({ pk, fp });
     }
+    // Where the pictures were taken: a dot and a short line the way the camera looked.
+    this.camDots = [];
+    if (this.showCams !== false) {
+      const drawCam = (c, on) => {
+        const p = this.toScreen(c.pos), flat = norm([c.fwd[0], 0, c.fwd[2]]);
+        const tip = this.toScreen(add(c.pos, mulv(flat, (on ? 26 : 14) / this.k)));
+        g.strokeStyle = on ? accent : css("--camera"); g.fillStyle = g.strokeStyle; g.lineWidth = on ? 2.5 : 1.5; g.lineCap = "round";
+        g.globalAlpha = on ? 1 : 0.75;
+        g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(tip[0], tip[1]); g.stroke();
+        g.beginPath(); g.arc(p[0], p[1], on ? 5 : 3, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 1;
+        this.camDots.push({ pk: sc.picks.find(pk => pk.key === c.key), p });
+      };
+      for (const c of sc.cams || []) if (!chosen(c.key)) drawCam(c, false);
+      for (const c of sc.cams || []) if (chosen(c.key)) drawCam(c, true);
+    }
     this.samplerDots = [];
     g.font = "600 12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     for (const pk of sc.picks) if (pk.type === "sampler") {
@@ -1085,7 +1236,9 @@ class Plan {
       if (inside([x, y], v.fp)) return v.pk;
       for (let i = 0; i < 4; i++) if (segDist([x, y], v.fp[i], v.fp[(i + 1) % 4]) < 6) return v.pk;
     }
-    return null;
+    let best = null, bestD = 8;
+    for (const d of this.camDots || []) { const dd = Math.hypot(d.p[0] - x, d.p[1] - y); if (d.pk && dd < bestD) { bestD = dd; best = d.pk; } }
+    return best;
   }
 }
 function inside(p, poly) {
@@ -1290,8 +1443,222 @@ function niceStep(range, n) {
 // ---------------------------------------------------------------------------------------------
 // One room on the page
 
+// ---------------------------------------------------------------------------------------------
+// Pictures: the room's photos, the scan's own pictures (one every 2 seconds, each with the place
+// and direction of the camera) and the pictures of answered vents. A picture with a place gets a
+// small camera in the 3D view and on the plan; a vent's photo is tied to its vent.
+
+const ANSWERS = { confirmed: "Kept", addedByHand: "Added by hand", rejected: "Not a vent", rejectionTakenBack: "Brought back" };
+const DEFAULT_LENS = { hw: 0.6, hh: 0.45 };
+
+function roomPictures(src, room, ann) {
+  const files = room.files || { pictures: [] };
+  const photos = (ann && ann.photos) || [];
+  const meta = new Map(photos.map(p => [baseName(p.relativePath || p.path), p]));
+  const vents = new Map();
+  ((ann && ann.hvac) || []).forEach((v, i) => {
+    const ref = v.referencePhotoID ? photos.find(p => p.id === v.referencePhotoID) : null;
+    const path = ref ? (ref.relativePath || ref.path) : v.referencePhotoPath;
+    if (path) vents.set(baseName(path), { key: "vent:" + (v.id || i), index: i, item: v });
+  });
+  return files.pictures.map(f => {
+    const base = baseName(f.file.name);
+    const pic = { key: "pic:" + f.key, kind: f.kind, room, src, file: f, url: src.url(f.file.rel), name: f.file.name, takenAt: f.file.modified || null, pose: null, lens: null, vent: null, note: null };
+    if (f.kind === "photo") {
+      const m = meta.get(base);
+      pic.title = (m && (CATEGORIES[m.category] || m.category)) || "Photo";
+      if (m) { pic.note = m.note || null; pic.takenAt = parseDate(m.capturedAt) || pic.takenAt; pic.pose = matrixOf(m.cameraTransform); }
+      pic.vent = vents.get(base) || null;
+      if (pic.vent) pic.title = (VENT_NAMES[pic.vent.item.type] || "Vent") + " " + (pic.vent.index + 1);
+    } else if (f.kind === "scan") {
+      const n = /(\d+)$/.exec(base);
+      pic.title = "Scan picture " + (n ? Number(n[1]) : base);
+    } else {
+      pic.title = "Vent answer";
+    }
+    applySidecar(pic);
+    return pic;
+  });
+}
+
+// The side file, read once per file and kept with it.
+function applySidecar(pic) {
+  const j = pic.file.sidecarJSON;
+  if (!j) return;
+  if (pic.kind === "scan") {
+    pic.pose = matrixOf(j.cameraTransform) || pic.pose;
+    const k = j.intrinsics, w = num(j.imageWidth), h = num(j.imageHeight);
+    if (Array.isArray(k) && k.length === 9 && num(k[0]) && num(k[4]) && w && h) pic.lens = { hw: w / 2 / k[0], hh: h / 2 / k[4] };
+    pic.takenAt = parseDate(j.savedAt) || pic.takenAt;
+  } else if (pic.kind === "answered") {
+    const what = ANSWERS[j.outcome] || null, type = j.assignedType ? (VENT_NAMES[j.assignedType] || j.assignedType) : null;
+    pic.title = "Vent answer: " + ([what, type && j.outcome !== "rejected" ? "as " + type.toLowerCase() : null].filter(Boolean).join(" ") || "given");
+    pic.takenAt = parseDate(j.date) || pic.takenAt;
+  }
+}
+async function loadSidecars(pics, onEach) {
+  const todo = pics.filter(p => p.file.sidecar && !p.file.sidecarJSON && !p.file.sidecarFailed);
+  await pool(todo, 6, async p => {
+    try { p.file.sidecarJSON = JSON.parse(await p.src.text(p.file.sidecar.rel)); applySidecar(p); }
+    catch (e) { p.file.sidecarFailed = true; }
+    onEach(p);
+  });
+}
+
+// A scan picture is the camera's own landscape image. The turn that puts the room's up at the top:
+// where the world's up points in the camera's picture, rounded to a quarter turn.
+function uprightTurn(pic) {
+  if (pic.kind !== "scan" || !pic.pose) return 0;
+  const m = pic.pose, a = Math.atan2(m[1], m[5]);
+  return ((-Math.round(a / (Math.PI / 2)) * 90) % 360 + 360) % 360;
+}
+function pictureImage(pic, cover) {
+  const turn = uprightTurn(pic), img = el("img", { src: pic.url, alt: pic.title, loading: "lazy", decoding: "async" });
+  if (turn) img.style.transform = "rotate(" + turn + "deg)" + (cover && turn % 180 ? " scale(1.34)" : "");
+  return img;
+}
+function pictureCaption(pic) { return [pic.title, pic.note].filter(Boolean).join(": "); }
+function hasPlace(pic) { return !!(pic.pose || pic.vent); }
+
+// The gallery: filters by kind, thumbnails, hover lights the picture's camera in the views.
+function pictureGallery(pics, hooks) {
+  const box = el("div");
+  const kinds = Object.keys(PICTURE_KINDS).filter(k => pics.some(p => p.kind === k));
+  let filter = kinds.includes("photo") ? "photo" : "all";
+  const tiles = new Map();
+  const shown = () => pics.filter(p => filter === "all" || p.kind === filter);
+  const filters = el("div", { class: "filters" });
+  const renderFilters = () => filters.replaceChildren(...[["all", "All"]].concat(kinds.map(k => [k, PICTURE_KINDS[k]])).map(([k, t]) =>
+    el("button", { class: "btn", "aria-pressed": filter === k ? "true" : "false", text: t + " (" + (k === "all" ? pics.length : pics.filter(p => p.kind === k).length) + ")", onclick: () => { filter = k; renderFilters(); renderGrid(); } })));
+  const grid = el("div", { class: "photos" });
+  const tile = pic => {
+    const img = pictureImage(pic, true);
+    const t = el("button", { class: "photo", title: pictureCaption(pic), onclick: () => showPictures(shown(), shown().indexOf(pic), hooks),
+      onmouseenter: () => hooks.hover && hooks.hover(pic), onmouseleave: () => hooks.hover && hooks.hover(null) },
+      [el("span", { class: "frame" }, [img]), el("div", { class: "cap", text: pictureCaption(pic) + (pic.takenAt ? ", " + dayTime(pic.takenAt) : "") })]);
+    img.addEventListener("error", () => img.replaceWith(el("div", { class: "noimg", text: "This browser can't show " + pic.name + "." })));
+    if (hooks.locate && hasPlace(pic)) t.append(el("span", { class: "pin", text: "In the room" }));
+    tiles.set(pic.key, t);
+    return t;
+  };
+  const renderGrid = () => { tiles.clear(); grid.replaceChildren(...shown().map(tile)); };
+  if (kinds.length > 1) box.append(filters);
+  box.append(grid);
+  renderFilters(); renderGrid();
+  return {
+    el: box,
+    // A side file that came later: the tile's caption and pin, without redrawing the grid.
+    update(pic) { const t = tiles.get(pic.key); if (t) t.replaceWith(tile(pic)); },
+    light(key) { for (const [k, t] of tiles) t.classList.toggle("hot", k === key); },
+    reveal(pic) {
+      if (!shown().includes(pic)) { filter = pic.kind; renderFilters(); renderGrid(); }
+      const t = tiles.get(pic.key); if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); this.light(pic.key); }
+    }
+  };
+}
+
+// One picture large, with the ones before and after it.
+function showPictures(list, index, hooks) {
+  if (!list.length) return;
+  let i = Math.max(0, index);
+  const box = el("div", { class: "box", role: "dialog", "aria-modal": "true" });
+  const shot = el("div", { class: "shot" }), bar = el("div", { class: "bar" });
+  const close = () => { box.remove(); removeEventListener("keydown", key); };
+  const go = d => { i = (i + d + list.length) % list.length; render(); };
+  const render = () => {
+    const pic = list[i], turn = uprightTurn(pic), img = el("img", { src: pic.url, alt: pic.title });
+    if (turn) { img.style.transform = "rotate(" + turn + "deg)"; if (turn % 180) { img.style.maxWidth = "calc(100vh - 150px)"; img.style.maxHeight = "calc(100vw - 130px)"; } }
+    img.addEventListener("error", () => img.replaceWith(el("div", { class: "muted", text: "This browser can't show " + pic.name + "." })));
+    shot.replaceChildren(img);
+    box.setAttribute("aria-label", pic.title);
+    const actions = [];
+    if (hooks.locate && hasPlace(pic)) actions.push(el("button", { class: "btn", text: "Show where it was taken", onclick: () => { close(); hooks.locate(pic); } }));
+    if (hooks.openRoom) actions.push(el("button", { class: "btn", text: "Open in the room", onclick: () => { close(); hooks.openRoom(pic); } }));
+    actions.push(el("a", { class: "btn", href: pic.url, target: "_blank", rel: "noopener", text: "The file", style: "text-decoration:none" }));
+    bar.replaceChildren(
+      el("span", null, [el("b", { text: pictureCaption(pic) }), el("span", { class: "muted", text: (pic.takenAt ? "  " + dayTime(pic.takenAt) : "") + "  " + (i + 1) + " of " + list.length })]),
+      ...actions);
+  };
+  const key = e => { if (e.key === "Escape") close(); else if (e.key === "ArrowRight") go(1); else if (e.key === "ArrowLeft") go(-1); };
+  box.append(shot, bar, el("button", { class: "btn close", text: "Close", onclick: close }));
+  if (list.length > 1) box.append(el("button", { class: "btn nav prev", "aria-label": "The picture before", text: "‹", onclick: () => go(-1) }), el("button", { class: "btn nav next", "aria-label": "The picture after", text: "›", onclick: () => go(1) }));
+  box.addEventListener("click", e => { if (e.target === box || e.target === shot) close(); });
+  addEventListener("keydown", key);
+  document.body.append(box);
+  render();
+}
+
+// Every picture of every room, by room; a picture opens its room with its camera chosen.
+async function showAllPictures() {
+  for (const v of views) v.destroy();
+  views = [];
+  state.current = null;
+  $app.classList.add("has-room");
+  renderList();
+  const page = el("div", { class: "room" });
+  const status = el("p", { class: "muted", text: "Reading the rooms' pictures" });
+  const filters = el("div", { class: "filters" }), groupsBox = el("div");
+  page.append(el("button", { class: "btn back", text: "All rooms", onclick: () => { $app.classList.remove("has-room"); renderList(); } }),
+    el("div", { class: "room-head" }, [el("h2", { text: "All pictures" })]), status, filters, groupsBox);
+  $main.replaceChildren(page);
+  const token = state.allPicturesToken = {};
+  let filter = "photo";
+  const groups = [];
+  const renderFilters = () => {
+    const all = groups.flatMap(g => g.pics);
+    filters.replaceChildren(...[["all", "All"]].concat(Object.keys(PICTURE_KINDS).map(k => [k, PICTURE_KINDS[k]])).map(([k, t]) =>
+      el("button", { class: "btn", "aria-pressed": filter === k ? "true" : "false", text: t + " (" + (k === "all" ? all.length : all.filter(p => p.kind === k).length) + ")", onclick: () => { filter = k; renderFilters(); renderGroups(); } })));
+  };
+  const hooks = { openRoom: pic => openRoom(pic.room, { picture: pic.key }) };
+  const renderGroup = g => {
+    const pics = g.pics.filter(p => filter === "all" || p.kind === filter);
+    g.el.replaceChildren();
+    g.el.style.display = pics.length ? "" : "none";
+    if (!pics.length) return;
+    const room = g.room;
+    g.el.append(el("div", { class: "group-head" }, [
+      el("h3", { text: room.name || "Room " + shortId(room.id) }),
+      el("span", { class: "muted", text: [room.projectName, plural(pics.length, "picture", "pictures")].filter(Boolean).join(", ") }),
+      el("button", { class: "btn", text: "Open the room", onclick: () => openRoom(room) })]));
+    const grid = el("div", { class: "photos" });
+    for (const pic of pics) {
+      const img = pictureImage(pic, true);
+      img.addEventListener("error", () => img.replaceWith(el("div", { class: "noimg", text: "This browser can't show " + pic.name + "." })));
+      grid.append(el("button", { class: "photo", title: pictureCaption(pic), onclick: () => showPictures(pics, pics.indexOf(pic), hooks) },
+        [el("span", { class: "frame" }, [img]), el("div", { class: "cap", text: pictureCaption(pic) })]));
+    }
+    g.el.append(grid);
+  };
+  const renderGroups = () => groups.forEach(renderGroup);
+  const rooms = state.rooms.slice().sort((a, b) => ((b.scannedAt ? +b.scannedAt : 0) - (a.scannedAt ? +a.scannedAt : 0)));
+  let done = 0;
+  await pool(rooms, 4, async room => {
+    let pics = [];
+    try {
+      await roomFiles(state.src, room);
+      const ann = room.files.pictures.some(p => p.kind === "photo") ? await readFile(state.src, room, "annotations.json", true).catch(() => null) : null;
+      pics = roomPictures(state.src, room, ann);
+    } catch (e) { /* a room that doesn't answer is left out */ }
+    done++;
+    if (state.allPicturesToken !== token) return;
+    status.textContent = "Read " + done + " of " + plural(rooms.length, "room", "rooms");
+    if (!pics.length) return;
+    const g = { room, pics, el: el("section", { class: "group" }), order: rooms.indexOf(room) };
+    groups.push(g); groups.sort((a, b) => a.order - b.order);
+    groupsBox.replaceChildren(...groups.map(x => x.el));
+    renderFilters(); renderGroup(g);
+  });
+  if (state.allPicturesToken !== token) return;
+  if (filter === "photo" && !groups.some(x => x.pics.some(p => p.kind === "photo"))) { filter = "all"; renderFilters(); renderGroups(); }
+  const n = groups.reduce((s, g) => s + g.pics.length, 0);
+  status.textContent = n ? plural(n, "picture", "pictures") + " in " + plural(groups.length, "room", "rooms") + ". Open one to see it in its room." : "No room has pictures yet.";
+}
+document.getElementById("all-pictures").addEventListener("click", () => { if (state.src) showAllPictures(); });
+
 let views = [];
-async function openRoom(room) {
+async function openRoom(room, opts) {
+  opts = opts || {};
+  state.allPicturesToken = null;
   for (const v of views) v.destroy();
   views = [];
   state.current = room;
@@ -1313,7 +1680,9 @@ async function openRoom(room) {
     $main.replaceChildren(el("div", { class: "empty" }, [el("h2", { text: "This room couldn't be read" }), el("p", { text: "The folder didn't answer" + (e instanceof HttpError ? " (status " + e.status + ")" : "") + ". Reload the page to try again." })]));
     return;
   }
+  await roomFiles(src, room).catch(() => null);
   if (state.current !== room) return;
+  const pics = roomPictures(src, room, ann);
   if (info) { room.name = info.name || room.name; room.scannedAt = parseDate(info.scanCompletedAt) || room.scannedAt; }
   if (ann) { room.ventCount = (ann.hvac || []).length; room.samplerCount = (ann.samplers || []).length; }
   room.loaded = true;
@@ -1345,25 +1714,55 @@ async function openRoom(room) {
 
   const hasGeo = geo && Array.isArray(geo.surfaces) && geo.surfaces.length;
   const hasMarks = ann && ((ann.hvac || []).length || (ann.samplers || []).length);
+  let gallery = null, afterPictures = () => {};
   if (hasGeo || hasMarks) {
     const scene = buildScene(geo, ann);
+    setCameras(scene, pics);
     const tip = el("div", { class: "tip", style: "display:none" });
     const infoBox = el("div", { class: "info" });
     let selected = null;
+    const table = rows => el("table", { class: "kv" }, rows.map(r => el("tr", null, [el("td", { text: r[0] }), el("td", { text: r[1] })])));
+    const thumb = pic => {
+      const img = el("img", { class: "thumb", src: pic.url, alt: pic.title, onclick: () => showPictures([pic], 0, {}) });
+      const turn = uprightTurn(pic); if (turn) img.style.transform = "rotate(" + turn + "deg)";
+      return img;
+    };
     const showInfo = () => {
-      if (!selected) { infoBox.replaceChildren(el("div", { class: "none", text: "Tap or hover a vent or a sampler in either view for its facts." })); return; }
+      if (!selected) { infoBox.replaceChildren(el("div", { class: "none", text: "Tap or hover a vent, a sampler or a camera in either view for its facts." })); return; }
+      if (selected.type === "camera") {
+        const pic = selected.item, c = selected.cam, rows = [];
+        if (pic.takenAt) rows.push(["Taken", dayTime(pic.takenAt)]);
+        if (scene.floorY != null) rows.push(["Camera above the floor", metres(c.pos[1] - scene.floorY)]);
+        const tilt = Math.round(Math.asin(Math.max(-1, Math.min(1, c.fwd[1]))) * 180 / Math.PI);
+        rows.push(["Looking", Math.abs(tilt) < 8 ? "Level" : (tilt > 0 ? "Up " : "Down ") + Math.abs(tilt) + "°"]);
+        infoBox.replaceChildren(el("h4", { text: pictureCaption(pic) }), thumb(pic), table(rows), el("div", { class: "actions" }, [
+          el("button", { class: "btn", text: "Look from here", onclick: () => { view3d.lookFrom(c); stage3d.scrollIntoView({ block: "center", behavior: "smooth" }); } }),
+          el("button", { class: "btn", text: "Open the picture", onclick: () => { const list = pics.filter(p => p.kind === pic.kind); showPictures(list, list.indexOf(pic), galleryHooks); } }),
+          el("button", { class: "btn", text: "Find it in the pictures", onclick: () => gallery && gallery.reveal(pic) })]));
+        return;
+      }
       const f = factsOf(selected, scene);
-      infoBox.replaceChildren(el("h4", { text: f.title }), el("table", { class: "kv" }, f.rows.map(r => el("tr", null, [el("td", { text: r[0] }), el("td", { text: r[1] })]))));
+      const kids = [el("h4", { text: f.title }), table(f.rows)];
+      const own = selected.type === "vent" && pics.find(p => p.vent && p.vent.key === selected.key);
+      if (own) kids.push(thumb(own));
+      infoBox.replaceChildren(...kids);
     };
     const select = pk => {
       selected = pk;
       view3d.selected = plan.selected = pk ? pk.key : null;
       view3d.draw(); plan.draw(); showInfo(); listItems();
+      if (gallery) gallery.light(pk && pk.type === "camera" ? pk.key : null);
     };
     const hover = (pk, x, y) => {
       view3d.hovered = plan.hovered = pk ? pk.key : null;
       view3d.draw(); plan.draw();
       if (!pk) { tip.style.display = "none"; return; }
+      if (pk.type === "camera") {
+        tip.replaceChildren(el("b", { text: pk.item.title }), el("span", { text: pk.item.takenAt ? "Taken " + dayTime(pk.item.takenAt) : "Tap for the picture" }));
+        tip.style.display = "block";
+        tip.style.left = Math.min(x + 14, innerWidth - 270) + "px"; tip.style.top = (y + 14) + "px";
+        return;
+      }
       const f = factsOf(pk, scene);
       tip.replaceChildren(el("b", { text: f.title }), el("span", { text: f.rows.slice(0, 2).map(r => r[0] + ": " + r[1]).join(". ") }));
       tip.style.display = "block";
@@ -1371,19 +1770,22 @@ async function openRoom(room) {
     };
     tip.style.position = "fixed";
     const stage3d = el("div", { class: "stage" }), stagePlan = el("div", { class: "stage" });
+    const camBox = el("input", { type: "checkbox", checked: true, onchange: () => { view3d.showCams = plan.showCams = camBox.checked; if (!camBox.checked && selected && selected.type === "camera") select(null); view3d.draw(); plan.draw(); } });
+    const camToggle = el("label", { class: "check", title: "Show where the pictures were taken" }, [camBox, "Pictures"]);
+    camToggle.style.display = "none";
     const legend = () => el("div", { class: "legend" }, [
-      ["--supply", "Supply"], ["--return", "Return"], ["--exhaust", "Exhaust"], ["--unknown", "Type not known"], ["--sampler", "Sampler"], ["--door", "Door"], ["--window", "Window"], ["--furniture", "Furniture"]
+      ["--supply", "Supply"], ["--return", "Return"], ["--exhaust", "Exhaust"], ["--unknown", "Type not known"], ["--sampler", "Sampler"], ["--door", "Door"], ["--window", "Window"], ["--furniture", "Furniture"], ["--camera", "Where a picture was taken"]
     ].map(([c, t]) => el("span", null, [el("span", { class: "swatch", style: "background:var(" + c + ")" }), t])));
     page.append(el("div", { class: "views" }, [
       el("div", { class: "card" }, [
-        el("div", { class: "card-head" }, [el("h3", { text: "In 3D" }), el("span", { class: "hint", text: "Drag to turn. Pinch, or click and scroll, to zoom. Shift-drag to move." }), el("button", { class: "btn", text: "Reset view", onclick: () => view3d.reset() })]),
+        el("div", { class: "card-head" }, [el("h3", { text: "In 3D" }), el("span", { class: "hint", text: "Drag to turn. Pinch, or click and scroll, to zoom. Shift-drag to move." }), camToggle, el("button", { class: "btn", text: "Reset view", onclick: () => view3d.reset() })]),
         stage3d, legend()
       ]),
       el("div", { class: "card" }, [el("div", { class: "card-head" }, [el("h3", { text: "From above" }), el("span", { class: "hint", text: "Square to the longest wall" })]), stagePlan])
     ]));
     const itemsBox = el("div", { class: "items" });
     const listItems = () => {
-      const rows = scene.picks.map(pk => {
+      const rows = scene.picks.filter(pk => pk.type !== "camera").map(pk => {
         const f = factsOf(pk, scene);
         const colour = pk.type === "vent" ? (VENT_COLOURS[pk.item.type] || "--unknown") : "--sampler";
         return el("button", { "aria-pressed": selected && selected.key === pk.key ? "true" : "false", onclick: () => select(selected && selected.key === pk.key ? null : pk), onmouseenter: () => { view3d.hovered = plan.hovered = pk.key; view3d.draw(); plan.draw(); }, onmouseleave: () => { view3d.hovered = plan.hovered = null; view3d.draw(); plan.draw(); } }, [
@@ -1404,6 +1806,24 @@ async function openRoom(room) {
     views.push(view3d, plan);
     view3d.setScene(scene); plan.setScene(scene);
     showInfo(); listItems();
+    const placeKey = pic => pic.pose ? pic.key : (pic.vent ? pic.vent.key : null);
+    const locate = pic => {
+      const pk = scene.picks.find(k => k.key === placeKey(pic));
+      if (!pk) return;
+      if (pk.type === "camera" && !view3d.showCams) { camBox.checked = true; view3d.showCams = plan.showCams = true; }
+      select(pk);
+      view3d.focus(pk.cam ? pk.cam.pos : [pk.m[12], pk.m[13], pk.m[14]]);
+      stage3d.scrollIntoView({ block: "center", behavior: "smooth" });
+    };
+    var galleryHooks = {
+      locate,
+      hover: pic => { const k = pic ? placeKey(pic) : null; view3d.hovered = plan.hovered = k; view3d.draw(); plan.draw(); }
+    };
+    const camsNow = () => { camToggle.style.display = scene.cams.length ? "" : "none"; };
+    camsNow();
+    afterPictures = changed => {
+      if (changed) { setCameras(scene, pics); camsNow(); if (selected && selected.type === "camera") selected = scene.picks.find(k => k.key === selected.key) || null; view3d.draw(); plan.draw(); }
+    };
   } else {
     page.append(el("div", { class: "card info" }, [el("div", { class: "none", text: info && info.scanStatus === "notScanned" ? "This room hasn't been scanned yet, so there's nothing to draw." : "There's no scan of this room in the folder yet." })]));
     $main.replaceChildren(page);
@@ -1420,34 +1840,26 @@ async function openRoom(room) {
     page.append(block);
   }
 
-  // Photos
-  const files = room.files || { photos: [] };
-  if (files.photos.length) {
-    const byStem = new Map(((ann && ann.photos) || []).map(p => [segs(p.path || "").pop().replace(/\.[^.]+$/, ""), p]));
-    const block = el("section", { class: "block" }, [el("h3", { text: "Photos" })]);
-    const grid = el("div", { class: "photos" });
-    for (const f of files.photos) {
-      const key = stem(f.name).replace(/\.[^.]+$/, ""), meta = byStem.get(key);
-      const url = src.url(f.rel);
-      const cap = [meta && (CATEGORIES[meta.category] || meta.category), meta && meta.note].filter(Boolean).join(": ") || key;
-      const img = el("img", { src: url, alt: cap, loading: "lazy" });
-      const tile = el("button", { class: "photo", title: cap, onclick: () => showPhoto(url, cap) }, [img, el("div", { class: "cap", text: cap })]);
-      img.addEventListener("error", () => img.replaceWith(el("div", { class: "noimg", text: "This browser can't show " + f.name + ". Open it from the file browser." })));
-      grid.append(tile);
-    }
-    block.append(grid);
-    page.append(block);
+  // Pictures
+  if (pics.length) {
+    gallery = pictureGallery(pics, typeof galleryHooks === "object" ? galleryHooks : {});
+    const hint = galleryHooks && galleryHooks.locate ? "Open a picture and choose Show where it was taken to see its camera in the room. On a computer, pointing at a picture lights its camera." : "";
+    page.insertBefore(el("section", { class: "block" }, [el("h3", { text: "Pictures" }), hint ? el("p", { class: "muted", style: "margin:-4px 0 10px;font-size:13px", text: hint }) : null, gallery.el]), page.querySelector("section.block") || null);
+    let changed = false, timer = 0;
+    const flush = () => { timer = 0; if (state.current !== room) return; afterPictures(changed); changed = false; };
+    loadSidecars(pics, p => {
+      if (state.current !== room) return;
+      gallery.update(p);
+      if (p.pose) changed = true;
+      if (!timer) timer = setTimeout(flush, 150);
+    }).then(() => {
+      if (state.current !== room) return;
+      if (timer) { clearTimeout(timer); flush(); }
+      const want = opts.picture && pics.find(p => p.key === opts.picture);
+      if (!want) return;
+      if (hasPlace(want) && galleryHooks && galleryHooks.locate) galleryHooks.locate(want); else gallery.reveal(want);
+    });
   }
-}
-
-function showPhoto(url, cap) {
-  const box = el("div", { class: "box", role: "dialog", "aria-label": cap });
-  const close = () => { box.remove(); removeEventListener("keydown", key); };
-  const key = e => { if (e.key === "Escape") close(); };
-  box.append(el("img", { src: url, alt: cap }), el("button", { class: "btn close", text: "Close", onclick: close }));
-  box.addEventListener("click", e => { if (e.target === box) close(); });
-  addEventListener("keydown", key);
-  document.body.append(box);
 }
 
 start();

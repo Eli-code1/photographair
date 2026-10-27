@@ -13,7 +13,17 @@ The folder admin uploads it once, in LabKey's file browser of `dho/projects/evir
 2. Upload `index.html` into it.
 3. Open it at
    `https://dholk.primate.wisc.edu/_webdav/dho/projects/evirus/photographair/@files/viewer/index.html`
-   in a browser that is signed in to LabKey.
+   in a browser that is signed in to LabKey. (LabKey may send you back from its sign-in page with `@` written as
+   `%40`; the page reads both.)
+
+To show it inside a LabKey page, add an HTML wiki (or HTML) web part with an iframe of the same address. The page and
+LabKey are on the same server, so the frame uses the sign-in the browser already has:
+
+```html
+<iframe src="/_webdav/dho/projects/evirus/photographair/@files/viewer/index.html"
+        title="PhotographAir rooms" loading="lazy"
+        style="display:block;width:100%;height:85vh;min-height:620px;border:1px solid #dde3e4;border-radius:12px"></iframe>
+```
 
 The app's own account can't upload HTML; this is a step for a person with admin rights. To update the page later,
 upload the new file over the old one.
@@ -29,8 +39,9 @@ It only reads, with the sign-in the browser already has. It never writes, never 
 | The project's name | `project.json` in the project folder, or `project/project.<hash>.json`. |
 | Names and counts for the list | `GET /query/dho/projects/evirus/photographair/selectRows.api` for the lists `RoomsLatest`, `Rooms` and `Devices`. A list that isn't there is skipped; the room's own files fill in. |
 
-It never opens the scan pictures (`dataset-frames`), the answered pictures, the world map or the room model, so a room
-opens quickly however big it is.
+| A room's pictures | `photos/`, `dataset-frames/` (the scan's own pictures, one every 2 seconds) and `answered-pictures/`, each picture with the `.json` of the same name beside it: the camera's place, direction and lens for a scan picture, the answer for an answered one. A photo's facts come from `annotations.json` (`relativePath`, `category`, `note`, `cameraTransform` when the app kept one); a vent's photo is the one its `referencePhotoID` names. Pictures load only as they scroll into view. |
+
+It never opens the world map or the room model.
 
 ## What it shows
 
@@ -41,7 +52,9 @@ opens quickly however big it is.
 | From above | The same room as a plan, turned square to its longest wall, with a 1 m scale. |
 | Facts | Hover or tap a vent or a sampler in either view, or in the list beside it. A vent: type, size, area, ceiling or wall, height above the floor, air pattern, the air answer, notes. A sampler: type, height above the floor, nearest vent, supply, return, wall and door. How a vent was found is not shown. |
 | CO2 sessions | One chart per session: CO2 per minute, the first 5 minutes of settling shaded grey, each flag shaded in the app's own colour (stuck purple, moved orange, breath pink, missing brown). The minutes are worked out with the app's own rules (`CO2SessionRules`: stuck, moved, breath, missing). Hover a chart for the minute's reading. |
-| Photos | The room's photos as thumbnails; tap one to see it large. A browser that can't show HEIC shows the file name instead. |
+| Where the pictures were taken | Every picture with a camera place is a small green pyramid in the 3D view (the eye at its tip, looking through its wide end) and a dot with a short line on the plan. Tap one for its facts (when, the camera's height above the floor, how far it looked up or down) and the picture itself; the chosen camera shows its picture in place in the room. Look from here puts the 3D view where the iPad stood, looking the way it looked, with the cameras hidden until you move. The Pictures switch hides them all. A vent's photo is tied to its vent: choosing the vent shows its photo with its facts. |
+| Pictures | The room's pictures as thumbnails, by kind (Photos, Vent answers, Scan pictures); In the room marks one with a place. Pointing at one lights its camera in both views. Open one to see it large, step through with the arrows (or the arrow keys), and choose Show where it was taken. Scan pictures are turned so the room's up is at the top. A browser that can't show HEIC shows the file name instead. |
+| All pictures | The button under the room count: every picture of every room, by room, newest scan first, with the same kinds. Open in the room opens its room with its camera or vent chosen. |
 
 It works in light and dark, on a laptop, an iPad and a phone.
 
