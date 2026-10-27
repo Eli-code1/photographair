@@ -1,0 +1,14 @@
+{
+  "createdAt": "2026-10-02T09:40:00Z",
+  "doorState": "closed",
+  "folder": "kitchen",
+  "hvacOperatingState": "on",
+  "id": "1C000000-0000-4000-8000-000000000003",
+  "name": "Kitchen",
+  "notes": "Scan next visit.",
+  "projectID": "7B000000-0000-4000-8000-0000000000B1",
+  "scanStatus": "notScanned",
+  "schemaVersion": 1,
+  "updatedAt": "2026-10-02T09:40:00Z",
+  "windowState": "closed"
+}

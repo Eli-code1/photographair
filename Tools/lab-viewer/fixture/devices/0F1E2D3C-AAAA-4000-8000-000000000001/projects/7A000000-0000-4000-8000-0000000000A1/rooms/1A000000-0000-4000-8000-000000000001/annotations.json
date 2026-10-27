@@ -1,0 +1,249 @@
+{
+  "coordinateSystem": "ARKit world space of the room capture session: right-handed, +Y up, meters",
+  "coordinateUnits": "meters",
+  "hvac": [
+    {
+      "areaSquareMeters": 0.36,
+      "createdAt": "2026-09-14T13:05:00Z",
+      "detectionConfidence": "high",
+      "detectionMethod": "visionAutomatic",
+      "dischargePattern": "fourWay",
+      "heightMeters": 0.6,
+      "id": "0D60000000-0000-4000-8000-000000000001",
+      "position": {
+        "x": 0.0,
+        "y": 1.34,
+        "z": -2.0
+      },
+      "provenance": "observed",
+      "referencePhotoPath": null,
+      "surfaceNormal": {
+        "x": 0.0,
+        "y": -1.0,
+        "z": 0.0
+      },
+      "transform": [
+        1.0,
+        0.0,
+        -0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        -1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.34,
+        -2.0,
+        1.0
+      ],
+      "type": "supply",
+      "typeSuggestion": null,
+      "updatedAt": "2026-09-14T13:05:00Z",
+      "userConfirmed": true,
+      "widthMeters": 0.6
+    },
+    {
+      "airAnswer": "airComesOut",
+      "areaSquareMeters": 0.36,
+      "createdAt": "2026-09-14T13:05:00Z",
+      "detectionConfidence": "high",
+      "detectionMethod": "visionAutomatic",
+      "dischargePattern": "fourWay",
+      "heightMeters": 0.6,
+      "id": "0D60000000-0000-4000-8000-000000000002",
+      "position": {
+        "x": 2.8,
+        "y": 1.34,
+        "z": -1.6
+      },
+      "provenance": "observed",
+      "referencePhotoPath": null,
+      "surfaceNormal": {
+        "x": 0.0,
+        "y": -1.0,
+        "z": 0.0
+      },
+      "transform": [
+        1.0,
+        0.0,
+        -0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        -1.0,
+        0.0,
+        0.0,
+        2.8,
+        1.34,
+        -1.6,
+        1.0
+      ],
+      "type": "supply",
+      "typeSuggestion": null,
+      "updatedAt": "2026-09-14T13:05:00Z",
+      "userConfirmed": true,
+      "widthMeters": 0.6
+    },
+    {
+      "areaSquareMeters": 0.27,
+      "createdAt": "2026-09-14T13:05:00Z",
+      "detectionConfidence": null,
+      "detectionMethod": "manual",
+      "dischargePattern": "linear",
+      "heightMeters": 0.3,
+      "id": "0D60000000-0000-4000-8000-000000000003",
+      "notes": "Behind the sofa, partly blocked.",
+      "position": {
+        "x": -1.8,
+        "y": -1.0,
+        "z": -1.5
+      },
+      "provenance": "observed",
+      "referencePhotoPath": null,
+      "surfaceNormal": {
+        "x": -1.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "transform": [
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        -1.0,
+        0.0,
+        0.0,
+        0.0,
+        -1.8,
+        -1.0,
+        -1.5,
+        1.0
+      ],
+      "type": "returnAir",
+      "typeSuggestion": null,
+      "updatedAt": "2026-09-14T13:05:00Z",
+      "userConfirmed": true,
+      "widthMeters": 0.9
+    }
+  ],
+  "measurements": [],
+  "photos": [
+    {
+      "capturedAt": "2026-09-14T13:05:00Z",
+      "category": "roomOverview",
+      "id": "0F80000000-0000-4000-8000-000000000001",
+      "path": "photos/001.jpg"
+    },
+    {
+      "capturedAt": "2026-09-14T13:05:00Z",
+      "category": "sampler",
+      "id": "0F80000000-0000-4000-8000-000000000002",
+      "note": "AE-104 on the table",
+      "path": "photos/002.jpg"
+    },
+    {
+      "capturedAt": "2026-09-14T13:05:00Z",
+      "category": "hvac",
+      "id": "0F80000000-0000-4000-8000-000000000003",
+      "path": "photos/003.jpg"
+    }
+  ],
+  "referencePoints": [],
+  "roomID": "1A000000-0000-4000-8000-000000000001",
+  "roomName": "Seminar room 3",
+  "samplers": [
+    {
+      "createdAt": "2026-09-14T13:05:00Z",
+      "derivedMetrics": {
+        "heightAboveFloorMeters": 0.99,
+        "nearestDoorMeters": 2.9,
+        "nearestReturnMeters": 3.3,
+        "nearestSupplyMeters": 1.1,
+        "nearestVentMeters": 1.1,
+        "nearestWallMeters": 1.9,
+        "provenance": "derived"
+      },
+      "id": "0E70000000-0000-4000-8000-000000000001",
+      "position": {
+        "x": 1.5,
+        "y": -0.36,
+        "z": -1.8
+      },
+      "provenance": "observed",
+      "samplerID": "AE-104",
+      "samplerType": "Apollo",
+      "transform": [
+        1,
+        0,
+        0,
+        0.0,
+        0,
+        1,
+        0,
+        0.0,
+        0,
+        0,
+        1,
+        0.0,
+        1.5,
+        -0.36,
+        -1.8,
+        1.0
+      ],
+      "updatedAt": "2026-09-14T13:05:00Z"
+    },
+    {
+      "createdAt": "2026-09-14T13:05:00Z",
+      "derivedMetrics": {
+        "heightAboveFloorMeters": 1.2,
+        "nearestDoorMeters": null,
+        "nearestReturnMeters": null,
+        "nearestSupplyMeters": 1.9,
+        "nearestVentMeters": 1.9,
+        "nearestWallMeters": 0.6,
+        "provenance": "derived"
+      },
+      "id": "0E70000000-0000-4000-8000-000000000002",
+      "notes": "On the tripod by the window.",
+      "position": {
+        "x": 3.5,
+        "y": -0.15,
+        "z": -3.5
+      },
+      "provenance": "observed",
+      "samplerID": "AE-105",
+      "samplerType": "Apollo",
+      "transform": [
+        1,
+        0,
+        0,
+        0.0,
+        0,
+        1,
+        0,
+        0.0,
+        0,
+        0,
+        1,
+        0.0,
+        3.5,
+        -0.15,
+        -3.5,
+        1.0
+      ],
+      "updatedAt": "2026-09-14T13:05:00Z"
+    }
+  ],
+  "schemaVersion": 1
+}

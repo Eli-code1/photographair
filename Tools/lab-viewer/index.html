@@ -1,0 +1,1456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>PhotographAir rooms</title>
+<!--
+  PhotographAir lab viewer. One file, nothing loaded from anywhere else: it reads the folder's own
+  files (WebDAV) and the folder's lists (selectRows) on the same server, with the browser's own
+  sign-in. It never writes. No key is in this file. See README.md beside it.
+-->
+<style>
+:root {
+  --bg: #f5f7f7; --panel: #ffffff; --ink: #1d2526; --muted: #5d6b6d; --line: #dde3e4;
+  --accent: #007a85; --accent-soft: #e0f1f2; --accent-ink: #ffffff;
+  --hover: #eef3f3; --settle: rgba(120, 130, 135, 0.16); --f-stuck: rgba(140, 80, 200, 0.22); --f-moved: rgba(235, 140, 30, 0.26); --f-breath: rgba(230, 90, 150, 0.24); --f-missing: rgba(150, 100, 60, 0.28);
+  --view: #eef2f2; --floor: #d9dfe0; --wall: #b3bec0; --plan-wall: #5f6b6d;
+  --supply: #2673f2; --return: #d9333f; --exhaust: #8c4dcc; --unknown: #737373;
+  --sampler: #f28c1a; --door: #8c5c33; --window: #8cccf2; --furniture: #c7ad80;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121718; --panel: #1b2223; --ink: #e6eced; --muted: #9aa8aa; --line: #2c3637;
+    --accent: #3fb8c2; --accent-soft: #173538; --accent-ink: #0b1213;
+    --hover: #232c2d; --settle: rgba(160, 170, 175, 0.16); --f-stuck: rgba(170, 120, 230, 0.30); --f-moved: rgba(240, 150, 50, 0.32); --f-breath: rgba(240, 110, 170, 0.30); --f-missing: rgba(180, 125, 80, 0.36);
+    --view: #182022; --floor: #384244; --wall: #a9b4b6; --plan-wall: #b6c0c2;
+    --furniture: #a8916a; --window: #6fb4dc;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+button, input { font: inherit; color: inherit; }
+.app { display: grid; grid-template-columns: 320px 1fr; height: 100vh; height: 100dvh; }
+.side { border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+.brand { padding: 16px 16px 8px; }
+.brand h1 { margin: 0; font-size: 17px; font-weight: 650; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.search { padding: 8px 16px 10px; }
+.search input {
+  width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+}
+.search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.status { padding: 0 16px 8px; color: var(--muted); font-size: 13px; min-height: 18px; }
+.list { overflow-y: auto; flex: 1; padding: 0 8px 16px; -webkit-overflow-scrolling: touch; }
+.room-item {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 10px;
+  padding: 10px 10px; cursor: pointer; margin: 1px 0;
+}
+.room-item:hover { background: var(--hover); }
+.room-item[aria-current="true"] { background: var(--accent-soft); }
+.room-item .name { font-weight: 600; }
+.room-item .meta { color: var(--muted); font-size: 13px; }
+.room-item .counts { font-size: 13px; margin-top: 2px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+.main { overflow-y: auto; min-width: 0; -webkit-overflow-scrolling: touch; }
+.empty { color: var(--muted); padding: 48px 32px; max-width: 560px; }
+.empty h2 { color: var(--ink); font-size: 20px; margin: 0 0 8px; }
+.picker { margin-top: 16px; }
+.btn {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 6px 12px; cursor: pointer;
+}
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.room { padding: 20px 24px 40px; max-width: 1500px; }
+.room-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.room-head h2 { margin: 0; font-size: 22px; }
+.room-head .sub { color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 13px; }
+.views { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.card-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; gap: 8px; border-bottom: 1px solid var(--line); }
+.card-head h3 { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.card-head .btn { white-space: nowrap; flex: none; }
+.card-head .hint { color: var(--muted); font-size: 12px; flex: 1; text-align: right; line-height: 1.3; }
+.stage { position: relative; height: 460px; background: var(--view); touch-action: none; user-select: none; -webkit-user-select: none; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+.stage canvas.dragging { cursor: grabbing; }
+.label3d {
+  position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: 600;
+}
+.tip {
+  position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 9px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,0.12); max-width: 260px; z-index: 3;
+}
+.tip b { display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+.legend span { white-space: nowrap; }
+.swatch { display: inline-block; width: 12px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.below { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; margin-top: 12px; }
+.info { padding: 12px 14px; }
+.info .none { color: var(--muted); }
+.info h4 { margin: 0 0 6px; font-size: 16px; }
+table.kv { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.kv td { padding: 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+table.kv td:first-child { color: var(--muted); width: 46%; padding-right: 10px; }
+.items { padding: 6px 8px 10px; max-height: 300px; overflow-y: auto; }
+.items button { display: flex; width: 100%; gap: 8px; align-items: center; border: 0; background: transparent; text-align: left; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+.items button:hover { background: var(--hover); }
+.items button[aria-pressed="true"] { background: var(--accent-soft); }
+.items .small { color: var(--muted); font-size: 13px; margin-left: auto; }
+section.block { margin-top: 22px; }
+section.block > h3 { font-size: 16px; margin: 0 0 8px; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.photo { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); cursor: zoom-in; padding: 0; text-align: left; }
+.photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--view); }
+.photo .cap { padding: 4px 8px 6px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo .noimg { aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: var(--muted); font-size: 12px; background: var(--view); }
+.sessions { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+.session { padding: 10px 12px 8px; }
+.session h4 { margin: 0; font-size: 14px; }
+.session .q { color: var(--muted); font-size: 13px; margin: 2px 0 6px; }
+.session svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-legend { border-top: 0; padding: 4px 0 0; }
+.session .readout { font-size: 12px; color: var(--muted); min-height: 16px; }
+.box { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 24px; }
+.box img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+.box .close { position: absolute; top: 14px; right: 14px; }
+.back { display: none; margin-bottom: 8px; }
+.muted { color: var(--muted); }
+@media (max-width: 1100px) {
+  .app { grid-template-columns: 250px 1fr; }
+  .views, .below { grid-template-columns: 1fr; }
+  .stage { height: 400px; }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; }
+  .side { border-right: 0; }
+  .app.has-room .side { display: none; }
+  .app:not(.has-room) .main { display: none; }
+  .back { display: inline-block; }
+  .room { padding: 14px 16px 32px; }
+  .stage { height: 340px; }
+  .sessions { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="side">
+    <div class="brand"><h1>PhotographAir rooms</h1><p id="where">Reading the folder</p></div>
+    <div class="search"><input id="search" type="search" placeholder="Search rooms, projects, iPads" autocomplete="off" aria-label="Search rooms"></div>
+    <div class="status" id="status"></div>
+    <div class="list" id="list" role="list"></div>
+  </aside>
+  <main class="main" id="main"></main>
+</div>
+<script>
+"use strict";
+(function () {
+
+// ---------------------------------------------------------------------------------------------
+// Small helpers
+
+function el(tag, attrs, kids) {
+  const node = document.createElement(tag);
+  if (attrs) for (const k in attrs) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === "text") node.textContent = v;
+    else if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of [].concat(kids || [])) if (kid != null) node.append(kid.nodeType ? kid : String(kid));
+  return node;
+}
+const SVGNS = "http://www.w3.org/2000/svg"; // a name space, never fetched
+function svg(tag, attrs, kids) {
+  const node = document.createElementNS(SVGNS, tag);
+  for (const k in attrs || {}) node.setAttribute(k, attrs[k]);
+  for (const kid of [].concat(kids || [])) if (kid != null) node.append(kid.nodeType ? kid : String(kid));
+  return node;
+}
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function rgb(name) {
+  const h = css(name).replace("#", "");
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+}
+function num(v) { return typeof v === "number" && isFinite(v) ? v : null; }
+function metres(v) { return v == null ? "not known" : (Math.round(v * 100) / 100).toFixed(2) + " m"; }
+function lower(o) { const out = {}; for (const k in o) out[k.toLowerCase()] = o[k]; return out; }
+function pick(o, names) { const l = lower(o || {}); for (const n of names) { const v = l[n.toLowerCase()]; if (v != null && v !== "") return v; } return null; }
+function parseDate(v) {
+  if (!v) return null;
+  let d = new Date(v);
+  // LabKey writes "2026/09/14 13:17:00" or "2026-09-14 13:17:00.000"; Safari reads only the ISO form.
+  if (isNaN(d) && typeof v === "string") d = new Date(v.replace(/\//g, "-").replace(" ", "T"));
+  return isNaN(d) ? null : d;
+}
+function day(d) { return d ? d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : ""; }
+function dayTime(d) { return d ? d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; }
+function shortId(id) { return String(id || "").slice(0, 8); }
+function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+async function pool(items, size, fn) {
+  let i = 0;
+  const run = async () => { while (i < items.length) { const item = items[i++]; try { await fn(item); } catch (e) { /* one room's trouble stays with it */ } } };
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, run));
+}
+
+// Lab names carry 12 hex characters of the file's hash before the extension; the stem is the name without it.
+const HASHED = /^(.*)\.[0-9a-f]{12}(\.[A-Za-z0-9]+)$/;
+function stem(name) { const m = HASHED.exec(name); return m ? m[1] + m[2] : name; }
+function isImage(name) { return /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(name); }
+function segs(path) { return path.split("/").filter(Boolean); }
+function joinPath(a, b) { return (a ? a.replace(/\/?$/, "/") : "") + b; }
+function enc(path) { return segs(path).map(encodeURIComponent).join("/"); }
+
+// ---------------------------------------------------------------------------------------------
+// Where the files come from. Every source answers list(path) with [{name, dir, modified, size}],
+// text(path), and url(path) for pictures. Paths are relative to the source's root.
+
+class HttpError extends Error { constructor(status, path) { super("status " + status); this.status = status; this.path = path; } }
+
+async function getText(url) {
+  const r = await fetch(url, { credentials: "same-origin", cache: "no-cache" });
+  if (!r.ok) throw new HttpError(r.status, url);
+  return r.text();
+}
+
+// The lab: WebDAV under /_webdav/<folder>/@files/, read with PROPFIND (Depth 1) and GET.
+function labSource(filesRoot) {
+  return {
+    kind: "lab",
+    async list(path) {
+      const url = filesRoot + enc(path) + (path ? "/" : "");
+      let r;
+      try {
+        r = await fetch(url, { method: "PROPFIND", credentials: "same-origin", headers: { Depth: "1", "Content-Type": "text/xml" },
+          body: '<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:"><prop><resourcetype/><getlastmodified/><getcontentlength/></prop></propfind>' });
+      } catch (e) { r = null; }
+      if (r && (r.status === 207 || r.ok)) {
+        const xml = new DOMParser().parseFromString(await r.text(), "application/xml");
+        const here = decodeURIComponent(new URL(url, location.href).pathname).replace(/\/$/, "");
+        const out = [];
+        for (const resp of xml.getElementsByTagNameNS("DAV:", "response")) {
+          const href = resp.getElementsByTagNameNS("DAV:", "href")[0];
+          if (!href) continue;
+          const p = decodeURIComponent(new URL(href.textContent.trim(), location.href).pathname).replace(/\/$/, "");
+          if (p === here) continue;
+          const dir = resp.getElementsByTagNameNS("DAV:", "collection").length > 0;
+          const mod = resp.getElementsByTagNameNS("DAV:", "getlastmodified")[0];
+          const len = resp.getElementsByTagNameNS("DAV:", "getcontentlength")[0];
+          out.push({ name: p.split("/").pop(), dir, modified: mod ? parseDate(mod.textContent) : null, size: len ? Number(len.textContent) : null });
+        }
+        return out;
+      }
+      if (r && (r.status === 401 || r.status === 403)) throw new HttpError(r.status, url);
+      // LabKey's own listing in JSON, the second way.
+      const json = JSON.parse(await getText(url + "?method=json"));
+      const files = json.files || json.children || [];
+      return files.map(f => ({
+        name: f.text || f.name || segs(decodeURIComponent(f.href || f.id || "")).pop(),
+        dir: f.collection === true || f.leaf === false || f.isdir === true,
+        modified: parseDate(f.lastmodified || f.modified), size: num(f.size)
+      })).filter(f => f.name);
+    },
+    text(path) { return getText(filesRoot + enc(path)); },
+    url(path) { return filesRoot + enc(path); }
+  };
+}
+
+// A copy on this computer served over http (?local=<path>): the server's own folder listing.
+function httpSource(root) {
+  const base = new URL(root.replace(/\/?$/, "/"), location.href);
+  return {
+    kind: "local",
+    async list(path) {
+      const url = new URL(enc(path) + (path ? "/" : ""), base);
+      const html = await getText(url.href);
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const out = [], seen = new Set();
+      for (const a of doc.querySelectorAll("a[href]")) {
+        const href = a.getAttribute("href");
+        if (!href || href.startsWith("?") || href.startsWith("#")) continue;
+        const target = new URL(href, url);
+        if (target.origin !== url.origin) continue;
+        const rest = decodeURIComponent(target.pathname).slice(decodeURIComponent(url.pathname).length);
+        const m = /^([^/]+)(\/?)$/.exec(rest);
+        if (!m || m[1] === ".." || m[1] === "." || m[1].startsWith(".") || seen.has(m[1])) continue;
+        seen.add(m[1]);
+        out.push({ name: m[1], dir: m[2] === "/", modified: null, size: null });
+      }
+      return out;
+    },
+    text(path) { return getText(new URL(enc(path), base).href); },
+    url(path) { return new URL(enc(path), base).href; }
+  };
+}
+
+// A folder chosen with the folder button (works from file:// too): the browser hands over the files.
+function pickedSource(fileList) {
+  const files = new Map(), dirs = new Map();
+  let root = null;
+  for (const f of fileList) {
+    const parts = segs(f.webkitRelativePath || f.name);
+    if (root == null) root = parts[0];
+    const rel = parts.slice(1);
+    if (!rel.length || rel.some(p => p.startsWith("."))) continue;
+    files.set(rel.join("/"), f);
+    for (let i = 0; i < rel.length; i++) {
+      const parent = rel.slice(0, i).join("/");
+      if (!dirs.has(parent)) dirs.set(parent, new Map());
+      dirs.get(parent).set(rel[i], i < rel.length - 1 ? null : f);
+    }
+  }
+  const urls = new Map();
+  return {
+    kind: "picked", rootName: root,
+    async list(path) {
+      const entries = dirs.get(segs(path).join("/"));
+      if (!entries) return [];
+      return [...entries].map(([name, f]) => ({ name, dir: !f, modified: f ? new Date(f.lastModified) : null, size: f ? f.size : null }));
+    },
+    async text(path) { const f = files.get(segs(path).join("/")); if (!f) throw new HttpError(404, path); return f.text(); },
+    url(path) {
+      const key = segs(path).join("/");
+      if (!urls.has(key)) { const f = files.get(key); urls.set(key, f ? URL.createObjectURL(f) : ""); }
+      return urls.get(key);
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The lab's lists, read only (GET selectRows). Each is optional: a missing list is no trouble.
+
+function labRows(container) {
+  const urls = name => [
+    "/query/" + container + "/selectRows.api?schemaName=lists&query.queryName=" + encodeURIComponent(name) + "&query.maxRows=-1",
+    "/" + container + "/query-selectRows.api?schemaName=lists&query.queryName=" + encodeURIComponent(name) + "&query.maxRows=-1"
+  ];
+  return async function rows(name) {
+    for (const url of urls(name)) {
+      try {
+        const r = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!r.ok) continue;
+        const json = await r.json();
+        if (Array.isArray(json.rows)) return json.rows.map(row => {
+          const flat = {};
+          for (const k in row) { const v = row[k]; flat[k] = v && typeof v === "object" && "value" in v ? v.value : v; }
+          return flat;
+        });
+      } catch (e) { /* the next way, or none */ }
+    }
+    return [];
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Finding the rooms: devices/<device>/projects/<project>/rooms/<room>/. The walk starts where
+// the chosen folder sits in that pattern, so a copy of one device or one project works too.
+
+const PATTERN = ["devices", "*", "projects", "*", "rooms", "*"];
+
+async function findRooms(src, onRoom) {
+  const top = await src.list("");
+  const names = new Set(top.filter(e => e.dir).map(e => e.name));
+  let start = 0;
+  if (!names.has("devices")) {
+    if (names.has("projects")) start = 2;
+    else if (names.has("rooms")) start = 4;
+    else if (top.some(e => !e.dir && /^room(\.[0-9a-f]{12})?\.json$/.test(e.name)) || names.has("room")) start = 6;
+    else start = 0;
+  }
+  const ctx = { device: null, project: null, projectPath: null };
+  async function walk(path, level, entries, ctx) {
+    if (level === 6) { onRoom({ path, device: ctx.device, project: ctx.project, projectPath: ctx.projectPath, id: segs(path).pop() || "room", entries }); return; }
+    const want = PATTERN[level];
+    const kids = (entries || await src.list(path)).filter(e => e.dir && (want === "*" || e.name === want));
+    if (level === 4 && ctx.projectPath != null) projectFiles(src, ctx.projectPath, entries || []);
+    await pool(kids, 4, async kid => {
+      const p = joinPath(path, kid.name);
+      const next = Object.assign({}, ctx);
+      if (level === 1) next.device = kid.name;
+      if (level === 3) { next.project = kid.name; next.projectPath = p; }
+      const sub = await src.list(p);
+      await walk(p, level + 1, sub, next);
+    });
+  }
+  if (start === 6) { onRoom({ path: "", device: null, project: null, id: "room", entries: top }); return; }
+  await walk("", start, top, ctx);
+}
+
+// project.json sits in the project's folder (relay) or in its project/ folder (direct sync).
+const projectNames = new Map();
+async function projectFiles(src, projectPath, entries) {
+  if (projectNames.has(projectPath)) return;
+  projectNames.set(projectPath, null);
+  try {
+    let file = entries.find(e => !e.dir && stem(e.name) === "project.json");
+    let path = file && joinPath(projectPath, file.name);
+    if (!file && entries.some(e => e.dir && e.name === "project")) {
+      const sub = await src.list(joinPath(projectPath, "project"));
+      file = newest(sub.filter(e => !e.dir && stem(e.name) === "project.json"));
+      path = file && joinPath(projectPath, "project/" + file.name);
+    }
+    if (!path) return;
+    const json = JSON.parse(await src.text(path));
+    projectNames.set(projectPath, json.name || null);
+    for (const room of state.rooms) if (room.projectPath === projectPath && !room.projectName) room.projectName = json.name;
+    renderList();
+  } catch (e) { /* no project name, the id stays */ }
+}
+
+function newest(entries) {
+  if (!entries.length) return null;
+  return entries.slice().sort((a, b) => ((a.modified ? +a.modified : 0) - (b.modified ? +b.modified : 0)) || ((a.size || 0) - (b.size || 0))).pop();
+}
+
+// The room's files, by stem: the room folder itself (relay names) and its kind folders (direct sync).
+const KIND_FOLDERS = ["room", "sensor", "co2", "photos"];
+function roomFiles(src, room) {
+  if (!room.filesPromise) room.filesPromise = listRoomFiles(src, room).catch(e => { room.filesPromise = null; throw e; });
+  return room.filesPromise;
+}
+async function listRoomFiles(src, room) {
+  const top = room.entries || await src.list(room.path);
+  const all = top.filter(e => !e.dir).map(e => Object.assign({ rel: joinPath(room.path, e.name), folder: "" }, e));
+  await Promise.all(top.filter(e => e.dir && KIND_FOLDERS.includes(e.name)).map(async d => {
+    const sub = await src.list(joinPath(room.path, d.name));
+    for (const e of sub) if (!e.dir) all.push(Object.assign({ rel: joinPath(room.path, d.name + "/" + e.name), folder: d.name }, e));
+  }));
+  const byStem = new Map();
+  for (const f of all) {
+    if (f.folder === "photos") continue;
+    const s = stem(f.name);
+    if (!byStem.has(s)) byStem.set(s, []);
+    byStem.get(s).push(f);
+  }
+  room.files = {
+    byStem,
+    photos: all.filter(f => f.folder === "photos" && isImage(f.name)).sort((a, b) => a.name.localeCompare(b.name))
+  };
+  return room.files;
+}
+
+// When a stem has several versions: on the lab, the newest by the server's date; in a copy (whose
+// file dates a copy or a checkout resets), the one whose own date inside is latest, else the longest.
+async function readFile(src, room, name, asJson) {
+  const files = await roomFiles(src, room);
+  const versions = files.byStem.get(name) || [];
+  if (!versions.length) return null;
+  const parse = t => asJson ? JSON.parse(t) : t;
+  if (versions.length === 1 || (src.kind === "lab" && versions.every(v => v.modified))) return parse(await src.text(newest(versions).rel));
+  const texts = await Promise.all(versions.map(v => src.text(v.rel).catch(() => "")));
+  let best = null, bestKey = null;
+  texts.forEach(t => {
+    let key = [0, t.length];
+    if (asJson) { try { const j = JSON.parse(t); const d = parseDate(j.capturedAt || j.updatedAt || j.scanCompletedAt); key = [d ? +d : 0, t.length]; } catch (e) { return; } }
+    if (!bestKey || key[0] > bestKey[0] || (key[0] === bestKey[0] && key[1] > bestKey[1])) { best = t; bestKey = key; }
+  });
+  return best == null ? null : parse(best);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The page's state and the rooms list
+
+const state = { src: null, rooms: [], byId: new Map(), current: null, query: "", rowsLoaded: false, deviceNames: new Map() };
+const $list = document.getElementById("list"), $status = document.getElementById("status"), $main = document.getElementById("main");
+const $where = document.getElementById("where"), $app = document.getElementById("app");
+
+function setStatus(text) { $status.textContent = text; }
+
+function roomText(room) {
+  return [room.name, room.projectName, room.project, room.deviceName, room.device, room.building, room.roomNumber, room.id].filter(Boolean).join(" ").toLowerCase();
+}
+
+function renderList() {
+  const q = state.query.trim().toLowerCase();
+  const rooms = state.rooms.filter(r => !q || q.split(/\s+/).every(w => roomText(r).includes(w)))
+    .sort((a, b) => ((b.scannedAt ? +b.scannedAt : 0) - (a.scannedAt ? +a.scannedAt : 0)) || String(a.name || "").localeCompare(String(b.name || "")));
+  $list.replaceChildren(...rooms.map(room => {
+    const counts = [];
+    if (room.ventCount != null) counts.push(el("span", null, [el("span", { class: "dot", style: "background:var(--supply)" }), plural(room.ventCount, "vent", "vents")]));
+    if (room.samplerCount != null) counts.push(el("span", { style: "margin-left:10px" }, [el("span", { class: "dot", style: "background:var(--sampler)" }), plural(room.samplerCount, "sampler", "samplers")]));
+    return el("button", { class: "room-item", role: "listitem", "aria-current": state.current === room ? "true" : "false", onclick: () => openRoom(room) }, [
+      el("div", { class: "name", text: room.name || "Room " + shortId(room.id) }),
+      el("div", { class: "meta", text: [room.projectName || (room.project ? "Project " + shortId(room.project) : null), room.deviceName || (room.device ? "iPad " + shortId(room.device) : null)].filter(Boolean).join(", ") }),
+      el("div", { class: "meta", text: room.scannedAt ? "Scanned " + day(room.scannedAt) : (room.loaded ? "Not scanned" : "") }),
+      counts.length ? el("div", { class: "counts" }, counts) : null
+    ]);
+  }));
+  if (!rooms.length && state.rooms.length) $list.append(el("div", { class: "status", text: "No room matches that search." }));
+}
+
+document.getElementById("search").addEventListener("input", e => { state.query = e.target.value; renderList(); });
+
+function addRoom(found) {
+  const room = Object.assign({ name: null, projectName: projectNames.get(found.projectPath) || null, scannedAt: null, ventCount: null, samplerCount: null, loaded: false }, found);
+  const known = state.byId.get(room.id);
+  if (known) { // the same room under two iPads or twice: keep both, the path tells them apart
+    room.key = room.path;
+  }
+  state.rooms.push(room);
+  state.byId.set(room.id, room);
+  if (state.rowInfo) applyRow(room);
+  if (state.deviceNames.has(room.device)) room.deviceName = state.deviceNames.get(room.device);
+  renderList();
+}
+
+function applyRow(room) {
+  const row = state.rowInfo.get(String(room.id).toLowerCase());
+  if (!row) return;
+  room.name = room.name || pick(row, ["name", "roomName"]);
+  room.scannedAt = room.scannedAt || parseDate(pick(row, ["scannedAt", "scanCompletedAt"]));
+  const v = pick(row, ["ventCount"]), s = pick(row, ["samplerCount"]);
+  if (room.ventCount == null && v != null) room.ventCount = Number(v);
+  if (room.samplerCount == null && s != null) room.samplerCount = Number(s);
+  room.fromRow = true;
+}
+
+async function loadSummary(room) {
+  const [info, ann] = await Promise.all([
+    readFile(state.src, room, "room.json", true).catch(() => null),
+    readFile(state.src, room, "annotations.json", true).catch(() => null)
+  ]);
+  room.info = info; room.ann = ann;
+  if (info) {
+    room.name = info.name || room.name;
+    room.building = info.building; room.roomNumber = info.roomNumber;
+    room.scannedAt = parseDate(info.scanCompletedAt) || room.scannedAt;
+  }
+  if (ann) { room.ventCount = (ann.hvac || []).length; room.samplerCount = (ann.samplers || []).length; }
+  room.loaded = true;
+}
+
+async function start() {
+  const params = new URLSearchParams(location.search);
+  const local = params.get("local");
+  const dav = /^(.*\/_webdav\/(.+?)\/@files\/)/.exec(location.pathname);
+  if (local != null) {
+    state.src = httpSource(local || ".");
+    $where.textContent = "A copy on this computer: " + (local || ".");
+  } else if (dav) {
+    state.src = labSource(dav[1]);
+    state.container = dav[2];
+    $where.textContent = "The lab folder " + decodeURIComponent(dav[2]);
+  } else {
+    showPicker();
+    return;
+  }
+  await load();
+}
+
+async function load() {
+  setStatus("Reading the folder");
+  state.rooms = []; state.byId.clear(); state.current = null;
+  renderList();
+  showWelcome();
+  if (state.src.kind === "lab") {
+    const rows = labRows(state.container);
+    const [latest, relay, devices] = await Promise.all([rows("RoomsLatest"), rows("Rooms"), rows("Devices")]);
+    state.rowInfo = new Map();
+    for (const row of relay.concat(latest)) { const id = pick(row, ["roomID", "id"]); if (id) state.rowInfo.set(String(id).toLowerCase(), row); }
+    for (const row of devices) { const id = pick(row, ["deviceID"]); const name = pick(row, ["name"]); if (id && name) state.deviceNames.set(id, name); }
+  }
+  try {
+    await findRooms(state.src, addRoom);
+  } catch (e) {
+    const signIn = e instanceof HttpError && (e.status === 401 || e.status === 403);
+    setStatus(signIn ? "The lab didn't let this browser read the folder (status " + e.status + "). Sign in to LabKey in this browser, then reload." :
+      "The folder couldn't be read" + (e instanceof HttpError ? " (status " + e.status + ")" : "") + ". Check the address, then reload.");
+    return;
+  }
+  if (!state.rooms.length) { setStatus("No rooms in this folder yet. Rooms sit under devices/<iPad>/projects/<project>/rooms/."); return; }
+  setStatus(plural(state.rooms.length, "room", "rooms"));
+  const missing = state.rooms.filter(r => !r.fromRow);
+  await pool(missing, 4, async room => { await loadSummary(room); renderList(); });
+  if (state.rooms.length === 1 && !state.current) openRoom(state.rooms[0]);
+}
+
+function showPicker() {
+  $where.textContent = "A copy on this computer";
+  setStatus("");
+  const input = el("input", { type: "file", webkitdirectory: true, directory: true, multiple: true, style: "display:none" });
+  input.addEventListener("change", () => {
+    if (!input.files.length) return;
+    state.src = pickedSource(input.files);
+    $where.textContent = "A copy on this computer: " + (state.src.rootName || "the chosen folder");
+    load();
+  });
+  $main.replaceChildren(el("div", { class: "empty" }, [
+    el("h2", { text: "Choose the folder with the rooms" }),
+    el("p", { text: "Opened from this computer, the page can't look into folders by itself. Choose the folder that holds devices/ (or one iPad's or one project's folder), and it reads the rooms from there. Nothing leaves this computer." }),
+    el("div", { class: "picker" }, [el("button", { class: "btn primary", onclick: () => input.click(), text: "Choose folder" }), input])
+  ]));
+}
+
+function showWelcome() {
+  $main.replaceChildren(el("div", { class: "empty" }, [
+    el("h2", { text: "Pick a room" }),
+    el("p", { text: "Choose a room on the left to see it in 3D, from above, with its vents, samplers, photos and CO2 sessions." })
+  ]));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Matrices, column major like the files
+
+const M = {
+  ident() { return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; },
+  mul(a, b) {
+    const o = new Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s;
+    }
+    return o;
+  },
+  scale(x, y, z) { return [x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1]; },
+  trans(x, y, z) { return [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]; },
+  persp(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    return [f / aspect,0,0,0, 0,f,0,0, 0,0,(far + near) * nf,-1, 0,0,2 * far * near * nf,0];
+  },
+  lookAt(eye, at, up) {
+    const z = norm(sub(eye, at)), x = norm(cross(up, z)), y = cross(z, x);
+    return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1];
+  },
+  apply(m, p) { const w = m[3]*p[0] + m[7]*p[1] + m[11]*p[2] + m[15]; return [(m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12])/w, (m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13])/w, (m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14])/w]; },
+  applyDir(m, d) { return [m[0]*d[0]+m[4]*d[1]+m[8]*d[2], m[1]*d[0]+m[5]*d[1]+m[9]*d[2], m[2]*d[0]+m[6]*d[1]+m[10]*d[2]]; },
+  inv(m) {
+    const a = m, o = new Array(16);
+    o[0] = a[5]*a[10]*a[15]-a[5]*a[11]*a[14]-a[9]*a[6]*a[15]+a[9]*a[7]*a[14]+a[13]*a[6]*a[11]-a[13]*a[7]*a[10];
+    o[4] = -a[4]*a[10]*a[15]+a[4]*a[11]*a[14]+a[8]*a[6]*a[15]-a[8]*a[7]*a[14]-a[12]*a[6]*a[11]+a[12]*a[7]*a[10];
+    o[8] = a[4]*a[9]*a[15]-a[4]*a[11]*a[13]-a[8]*a[5]*a[15]+a[8]*a[7]*a[13]+a[12]*a[5]*a[11]-a[12]*a[7]*a[9];
+    o[12] = -a[4]*a[9]*a[14]+a[4]*a[10]*a[13]+a[8]*a[5]*a[14]-a[8]*a[6]*a[13]-a[12]*a[5]*a[10]+a[12]*a[6]*a[9];
+    o[1] = -a[1]*a[10]*a[15]+a[1]*a[11]*a[14]+a[9]*a[2]*a[15]-a[9]*a[3]*a[14]-a[13]*a[2]*a[11]+a[13]*a[3]*a[10];
+    o[5] = a[0]*a[10]*a[15]-a[0]*a[11]*a[14]-a[8]*a[2]*a[15]+a[8]*a[3]*a[14]+a[12]*a[2]*a[11]-a[12]*a[3]*a[10];
+    o[9] = -a[0]*a[9]*a[15]+a[0]*a[11]*a[13]+a[8]*a[1]*a[15]-a[8]*a[3]*a[13]-a[12]*a[1]*a[11]+a[12]*a[3]*a[9];
+    o[13] = a[0]*a[9]*a[14]-a[0]*a[10]*a[13]-a[8]*a[1]*a[14]+a[8]*a[2]*a[13]+a[12]*a[1]*a[10]-a[12]*a[2]*a[9];
+    o[2] = a[1]*a[6]*a[15]-a[1]*a[7]*a[14]-a[5]*a[2]*a[15]+a[5]*a[3]*a[14]+a[13]*a[2]*a[7]-a[13]*a[3]*a[6];
+    o[6] = -a[0]*a[6]*a[15]+a[0]*a[7]*a[14]+a[4]*a[2]*a[15]-a[4]*a[3]*a[14]-a[12]*a[2]*a[7]+a[12]*a[3]*a[6];
+    o[10] = a[0]*a[5]*a[15]-a[0]*a[7]*a[13]-a[4]*a[1]*a[15]+a[4]*a[3]*a[13]+a[12]*a[1]*a[7]-a[12]*a[3]*a[5];
+    o[14] = -a[0]*a[5]*a[14]+a[0]*a[6]*a[13]+a[4]*a[1]*a[14]-a[4]*a[2]*a[13]-a[12]*a[1]*a[6]+a[12]*a[2]*a[5];
+    o[3] = -a[1]*a[6]*a[11]+a[1]*a[7]*a[10]+a[5]*a[2]*a[11]-a[5]*a[3]*a[10]-a[9]*a[2]*a[7]+a[9]*a[3]*a[6];
+    o[7] = a[0]*a[6]*a[11]-a[0]*a[7]*a[10]-a[4]*a[2]*a[11]+a[4]*a[3]*a[10]+a[8]*a[2]*a[7]-a[8]*a[3]*a[6];
+    o[11] = -a[0]*a[5]*a[11]+a[0]*a[7]*a[9]+a[4]*a[1]*a[11]-a[4]*a[3]*a[9]-a[8]*a[1]*a[7]+a[8]*a[3]*a[5];
+    o[15] = a[0]*a[5]*a[10]-a[0]*a[6]*a[9]-a[4]*a[1]*a[10]+a[4]*a[2]*a[9]+a[8]*a[1]*a[6]-a[8]*a[2]*a[5];
+    let det = a[0]*o[0] + a[1]*o[4] + a[2]*o[8] + a[3]*o[12];
+    if (!det) return M.ident();
+    det = 1 / det;
+    return o.map(v => v * det);
+  }
+};
+function sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+function add(a, b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+function mulv(a, s) { return [a[0]*s, a[1]*s, a[2]*s]; }
+function dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+function cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function norm(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; }
+function matrixOf(t) { const m = Array.isArray(t) ? t : (t && t.matrix); return Array.isArray(m) && m.length === 16 && m.every(v => typeof v === "number") ? m.slice() : null; }
+
+// ---------------------------------------------------------------------------------------------
+// The room as a list of drawn parts: a unit box [-0.5, 0.5] placed by a matrix, a colour, an alpha.
+
+const VENT_NAMES = { supply: "Supply vent", returnAir: "Return vent", exhaust: "Exhaust vent", unknown: "Vent, type not known" };
+const VENT_COLOURS = { supply: "--supply", returnAir: "--return", exhaust: "--exhaust", unknown: "--unknown" };
+const PATTERNS = { downward: "Downward", fourWay: "Four ways", linear: "Linear", custom: "Other", unknown: "Not known" };
+const AIR = { airComesOut: "Air comes out", airGoesIn: "Air goes in", cannotTell: "Couldn't tell", systemOff: "System was off" };
+const CATEGORIES = { roomOverview: "Room overview", sampler: "Sampler", hvac: "Vent", doorway: "Doorway", window: "Window", other: "Other" };
+const MIN_WALL = 0.1;
+
+function buildScene(geo, ann) {
+  const parts = [], picks = [];
+  const surfaces = (geo && geo.surfaces) || [], objects = (geo && geo.objects) || [];
+  const walls = surfaces.filter(s => s.kind === "wall");
+  // Where the floor is: the floor surface, else the bottom of the walls, else the lowest thing.
+  let floorY = null;
+  const floor = surfaces.find(s => s.kind === "floor" && matrixOf(s.transform));
+  if (floor) floorY = matrixOf(floor.transform)[13];
+  else if (walls.length) floorY = Math.min(...walls.map(w => matrixOf(w.transform)[13] - (w.dimensions.y || 0) / 2));
+  for (const s of surfaces) {
+    const m = matrixOf(s.transform), d = s.dimensions || {};
+    if (!m || !num(d.x) || !num(d.y)) continue;
+    const t = Math.max(num(d.z) || 0, MIN_WALL);
+    if (s.kind === "wall") parts.push({ kind: "wall", m: M.mul(m, M.scale(d.x, d.y, t)), colour: "--wall", alpha: 0.38, edges: true, src: s });
+    else if (s.kind === "floor") parts.push({ kind: "floor", m: M.mul(m, M.mul(M.trans(0, 0, -0.01), M.scale(d.x, d.y, 0.02))), colour: "--floor", alpha: 1, src: s });
+    else if (s.kind === "door") parts.push({ kind: "door", m: M.mul(m, M.scale(d.x, d.y, t + 0.04)), colour: "--door", alpha: 1, edges: true, src: s });
+    else if (s.kind === "window") parts.push({ kind: "window", m: M.mul(m, M.scale(d.x, d.y, t + 0.04)), colour: "--window", alpha: 0.7, edges: true, src: s });
+    else if (s.kind === "opening") parts.push({ kind: "opening", m: M.mul(m, M.scale(d.x, d.y, t + 0.02)), colour: "--floor", alpha: 0.35, edges: true, src: s });
+  }
+  for (const o of objects) {
+    const m = matrixOf(o.transform), d = o.dimensions || {};
+    if (!m || !num(d.x) || !num(d.y) || !num(d.z)) continue;
+    parts.push({ kind: "object", m: M.mul(m, M.scale(d.x, d.y, d.z)), colour: "--furniture", alpha: 0.92, edges: true, src: o });
+  }
+  const hvac = (ann && ann.hvac) || [], samplers = (ann && ann.samplers) || [];
+  hvac.forEach((v, i) => {
+    let m = matrixOf(v.transform);
+    if (!m && v.position) m = M.trans(v.position.x, v.position.y, v.position.z);
+    if (!m) return;
+    const w = num(v.widthMeters) || 0.3, h = num(v.heightMeters) || 0.3;
+    const key = "vent:" + (v.id || i);
+    // The vent lies in its local XY plane and faces the room along local Z, as the app draws it.
+    parts.push({ kind: "vent", key, m: M.mul(m, M.mul(M.trans(0, 0, 0.012), M.scale(w, h, 0.024))), colour: VENT_COLOURS[v.type] || "--unknown", alpha: 1, edges: true, src: v });
+    picks.push({ key, type: "vent", m: M.mul(m, M.scale(w + 0.06, h + 0.06, 0.12)), item: v, index: i, w, h, sized: num(v.widthMeters) != null && num(v.heightMeters) != null });
+  });
+  samplers.forEach((s, i) => {
+    const p = s.position || (matrixOf(s.transform) && { x: matrixOf(s.transform)[12], y: matrixOf(s.transform)[13], z: matrixOf(s.transform)[14] });
+    if (!p) return;
+    const key = "sampler:" + (s.id || i), base = floorY != null ? Math.min(floorY, p.y) : p.y - 1;
+    const len = p.y - base;
+    if (len > 0.02) parts.push({ kind: "pole", key, m: M.mul(M.trans(p.x, base + len / 2, p.z), M.scale(0.022, len, 0.022)), colour: "--plan-wall", alpha: 1, src: s });
+    parts.push({ kind: "sampler", key, sphere: true, at: [p.x, p.y, p.z], m: M.mul(M.trans(p.x, p.y, p.z), M.scale(0.2, 0.2, 0.2)), colour: "--sampler", alpha: 1, src: s });
+    picks.push({ key, type: "sampler", sphere: [p.x, p.y, p.z], r: 0.2, pole: [base, p.y], item: s, index: i });
+  });
+  // The box around everything, for the camera and the plan.
+  const pts = [];
+  for (const part of parts) for (const c of CORNERS) pts.push(M.apply(part.m, c));
+  let min = [0, 0, 0], max = [0, 0, 0];
+  if (pts.length) {
+    min = [Infinity, Infinity, Infinity]; max = [-Infinity, -Infinity, -Infinity];
+    for (const p of pts) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[k]); max[k] = Math.max(max[k], p[k]); }
+  }
+  // The room's own direction: the longest wall, so the plan is square to the room.
+  let angle = 0;
+  const longest = walls.slice().sort((a, b) => (b.dimensions.x || 0) - (a.dimensions.x || 0))[0];
+  if (longest) { const m = matrixOf(longest.transform); if (m) angle = Math.atan2(m[2], m[0]); }
+  return { parts, picks, min, max, floorY, angle, hvac, samplers };
+}
+
+const CORNERS = [];
+for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) CORNERS.push([x, y, z]);
+
+// ---------------------------------------------------------------------------------------------
+// The 3D view: WebGL, its own shaders, orbit, zoom, pan, hover and tap.
+
+function boxMesh() {
+  const faces = [
+    [[1,0,0], [[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5],[.5,-.5,.5]]],
+    [[-1,0,0], [[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5],[-.5,-.5,-.5]]],
+    [[0,1,0], [[-.5,.5,-.5],[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5]]],
+    [[0,-1,0], [[-.5,-.5,.5],[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5]]],
+    [[0,0,1], [[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5],[-.5,-.5,.5]]],
+    [[0,0,-1], [[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5],[.5,-.5,-.5]]]
+  ];
+  const v = [];
+  for (const [n, q] of faces) for (const i of [0, 1, 2, 0, 2, 3]) v.push(...q[i], ...n);
+  return new Float32Array(v);
+}
+function sphereMesh(rings, segsN) {
+  const v = [], P = (a, b) => [0.5 * Math.sin(a) * Math.cos(b), 0.5 * Math.cos(a), 0.5 * Math.sin(a) * Math.sin(b)];
+  for (let i = 0; i < rings; i++) for (let j = 0; j < segsN; j++) {
+    const a0 = Math.PI * i / rings, a1 = Math.PI * (i + 1) / rings, b0 = 2 * Math.PI * j / segsN, b1 = 2 * Math.PI * (j + 1) / segsN;
+    const q = [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)];
+    for (const k of [0, 2, 1, 0, 3, 2]) { const p = q[k]; v.push(...p, ...norm(p)); }
+  }
+  return new Float32Array(v);
+}
+function edgeMesh() {
+  const v = [];
+  for (const [a, b] of [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]]) v.push(...CORNERS[a], 0, 0, 0, ...CORNERS[b], 0, 0, 0);
+  return new Float32Array(v);
+}
+
+class View3D {
+  constructor(stage, onPick, onHover) {
+    this.stage = stage; this.onPick = onPick; this.onHover = onHover;
+    this.canvas = el("canvas", { "aria-label": "The room in 3D. Drag to turn it, pinch or scroll to zoom." });
+    this.labels = el("div");
+    stage.append(this.canvas, this.labels);
+    const gl = this.canvas.getContext("webgl", { antialias: true, alpha: false }) || this.canvas.getContext("experimental-webgl");
+    this.gl = gl;
+    if (!gl) { stage.append(el("div", { class: "empty", text: "This browser can't draw the 3D view. The plan from above shows the same room." })); return; }
+    const vs = "attribute vec3 p; attribute vec3 n; uniform mat4 mvp; uniform mat4 model; varying vec3 vn; void main(){ vn = mat3(model) * n; gl_Position = mvp * vec4(p, 1.0); }";
+    const fs = "precision mediump float; varying vec3 vn; uniform vec4 colour; uniform float lit; void main(){ vec3 N = normalize(vn + vec3(1e-6)); float d = max(dot(N, normalize(vec3(0.4, 0.9, 0.55))), 0.0); float back = max(dot(N, normalize(vec3(-0.5, 0.3, -0.6))), 0.0); float shade = mix(1.0, 0.52 + 0.4 * d + 0.12 * back, lit); gl_FragColor = vec4(colour.rgb * shade, colour.a); }";
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog);
+    this.prog = prog;
+    this.loc = { p: gl.getAttribLocation(prog, "p"), n: gl.getAttribLocation(prog, "n"), mvp: gl.getUniformLocation(prog, "mvp"), model: gl.getUniformLocation(prog, "model"), colour: gl.getUniformLocation(prog, "colour"), lit: gl.getUniformLocation(prog, "lit") };
+    const buf = data => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return { b, count: data.length / 6 }; };
+    this.mesh = { box: buf(boxMesh()), sphere: buf(sphereMesh(10, 16)), edges: buf(edgeMesh()) };
+    this.cam = { yaw: 0, pitch: 0.6, dist: 8, target: [0, 0, 0] };
+    this.pointers = new Map();
+    this.bind();
+    this.ro = new ResizeObserver(() => this.draw());
+    this.ro.observe(stage);
+    this.scheme = matchMedia("(prefers-color-scheme: dark)");
+    this.onScheme = () => this.draw();
+    this.scheme.addEventListener("change", this.onScheme);
+  }
+  destroy() { if (this.ro) this.ro.disconnect(); if (this.scheme) this.scheme.removeEventListener("change", this.onScheme); }
+  setScene(scene) { this.scene = scene; this.reset(); }
+  reset() {
+    const s = this.scene; if (!s) return;
+    const size = sub(s.max, s.min), diag = Math.max(Math.hypot(size[0], size[1], size[2]), 2);
+    this.cam = { yaw: -s.angle + Math.PI * 0.25 + Math.PI, pitch: 0.72, dist: diag * 1.25, target: mulv(add(s.min, s.max), 0.5) };
+    this.home = diag;
+    this.draw();
+  }
+  eye() {
+    const c = this.cam, cp = Math.cos(c.pitch);
+    return add(c.target, mulv([Math.sin(c.yaw) * cp, Math.sin(c.pitch), Math.cos(c.yaw) * cp], c.dist));
+  }
+  matrices() {
+    const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
+    const view = M.lookAt(this.eye(), this.cam.target, [0, 1, 0]);
+    const proj = M.persp(0.8, w / h, Math.max(0.02, this.cam.dist / 200), this.cam.dist * 20 + 50);
+    return { view, proj, vp: M.mul(proj, view), w, h };
+  }
+  draw() {
+    if (this.raf || !this.gl) return;
+    this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); });
+  }
+  paint() {
+    const gl = this.gl, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = Math.round(this.canvas.clientWidth * dpr), H = Math.round(this.canvas.clientHeight * dpr);
+    if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
+    gl.viewport(0, 0, W, H);
+    const bg = rgb("--view");
+    gl.clearColor(bg[0], bg[1], bg[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!this.scene) return;
+    const { view, vp, w, h } = this.matrices();
+    // A sampler keeps a size you can see from afar: at least 0.2 m, more as the view moves out.
+    this.markerSize = Math.max(0.2, this.cam.dist * 0.028);
+    for (const p of this.scene.parts) if (p.kind === "sampler") p.m = M.mul(M.trans(p.at[0], p.at[1], p.at[2]), M.scale(this.markerSize, this.markerSize, this.markerSize));
+    gl.useProgram(this.prog);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const colours = {};
+    const colourOf = name => colours[name] || (colours[name] = rgb(name));
+    const accent = rgb("--accent");
+    const bind = mesh => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.b);
+      gl.enableVertexAttribArray(this.loc.p); gl.vertexAttribPointer(this.loc.p, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(this.loc.n); gl.vertexAttribPointer(this.loc.n, 3, gl.FLOAT, false, 24, 12);
+    };
+    const one = (part, mesh, mode, colour, alpha, lit) => {
+      bind(mesh);
+      gl.uniformMatrix4fv(this.loc.mvp, false, new Float32Array(M.mul(vp, part.m)));
+      gl.uniformMatrix4fv(this.loc.model, false, new Float32Array(part.m));
+      gl.uniform4f(this.loc.colour, colour[0], colour[1], colour[2], alpha);
+      gl.uniform1f(this.loc.lit, lit);
+      gl.drawArrays(mode, 0, mesh.count);
+    };
+    const chosen = k => k && (k === this.selected || k === this.hovered);
+    const colourFor = part => chosen(part.key) && part.kind !== "pole" ? accent : colourOf(part.colour);
+    const solid = this.scene.parts.filter(p => p.alpha >= 1), clear = this.scene.parts.filter(p => p.alpha < 1);
+    gl.disable(gl.CULL_FACE); gl.depthMask(true);
+    for (const p of solid) one(p, p.sphere ? this.mesh.sphere : this.mesh.box, gl.TRIANGLES, colourFor(p), 1, 1);
+    // See-through parts, far ones first, both sides drawn, the depth left as the solid parts made it.
+    const depth = p => { const c = M.apply(view, [p.m[12], p.m[13], p.m[14]]); return c[2]; };
+    clear.sort((a, b) => depth(a) - depth(b));
+    gl.depthMask(false);
+    gl.enable(gl.CULL_FACE);
+    for (const p of clear) {
+      gl.cullFace(gl.FRONT); one(p, this.mesh.box, gl.TRIANGLES, colourFor(p), p.alpha, 1);
+      gl.cullFace(gl.BACK); one(p, this.mesh.box, gl.TRIANGLES, colourFor(p), p.alpha, 1);
+    }
+    gl.disable(gl.CULL_FACE);
+    // Vents and samplers show faintly through whatever stands in front of them.
+    gl.disable(gl.DEPTH_TEST);
+    for (const p of this.scene.parts) if (p.kind === "vent" || p.kind === "sampler") one(p, p.sphere ? this.mesh.sphere : this.mesh.box, gl.TRIANGLES, colourFor(p), 0.35, 1);
+    gl.enable(gl.DEPTH_TEST);
+    const ink = rgb("--plan-wall");
+    for (const p of this.scene.parts) if (p.edges) one(p, this.mesh.edges, gl.LINES, chosen(p.key) ? accent : ink, p.kind === "wall" ? 0.55 : 0.45, 0);
+    gl.depthMask(true);
+    // The samplers' names, as text over the picture.
+    const labels = [];
+    for (const pk of this.scene.picks) if (pk.type === "sampler") {
+      const c = M.apply(vp, [pk.sphere[0], pk.sphere[1] + (this.markerSize || 0.2) * 0.75, pk.sphere[2]]);
+      const behind = M.apply(view, pk.sphere)[2] > 0;
+      if (behind || Math.abs(c[0]) > 1.1 || Math.abs(c[1]) > 1.1) continue;
+      labels.push(el("div", { class: "label3d", style: "left:" + ((c[0] + 1) / 2 * w) + "px;top:" + ((1 - c[1]) / 2 * h) + "px", text: pk.item.samplerID || "Sampler" }));
+    }
+    this.labels.replaceChildren(...labels);
+  }
+  ray(x, y) {
+    const { vp } = this.matrices(), inv = M.inv(vp);
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const nx = x / w * 2 - 1, ny = 1 - y / h * 2;
+    const a = M.apply(inv, [nx, ny, -1]), b = M.apply(inv, [nx, ny, 1]);
+    return { o: a, d: norm(sub(b, a)) };
+  }
+  pickAt(x, y) {
+    if (!this.scene) return null;
+    const r = this.ray(x, y);
+    let best = null, bestT = Infinity;
+    for (const pk of this.scene.picks) {
+      let t = null;
+      if (pk.type === "sampler") {
+        t = hitSphere(r, pk.sphere, Math.max(pk.r, (this.markerSize || 0.2) * 0.6));
+      } else {
+        const inv = M.inv(pk.m), o = M.apply(inv, r.o), d = M.applyDir(inv, r.d);
+        t = hitUnitBox(o, d);
+      }
+      if (t != null && t < bestT) { bestT = t; best = pk; }
+    }
+    return best;
+  }
+  bind() {
+    const c = this.canvas;
+    const local = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    c.addEventListener("pointerdown", e => {
+      c.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId, { p: local(e), start: local(e), button: e.button, shift: e.shiftKey });
+      this.moved = 0;
+      c.classList.add("dragging");
+    });
+    c.addEventListener("pointermove", e => {
+      const p = local(e);
+      if (!this.pointers.size) {
+        if (e.pointerType === "mouse") { const hit = this.pickAt(p[0], p[1]); this.onHover(hit, e.clientX, e.clientY); }
+        return;
+      }
+      const ptr = this.pointers.get(e.pointerId); if (!ptr) return;
+      const dx = p[0] - ptr.p[0], dy = p[1] - ptr.p[1];
+      this.moved += Math.abs(dx) + Math.abs(dy);
+      if (this.pointers.size === 2) {
+        const [a, b] = [...this.pointers.values()];
+        const before = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]);
+        ptr.p = p;
+        const after = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]);
+        if (before > 0 && after > 0) this.zoom(before / after);
+        this.pan(dx / 2, dy / 2);
+      } else {
+        ptr.p = p;
+        if (ptr.button === 2 || ptr.shift) this.pan(dx, dy);
+        else { this.cam.yaw -= dx * 0.008; this.cam.pitch = Math.max(-0.2, Math.min(1.52, this.cam.pitch + dy * 0.008)); }
+      }
+      this.onHover(null);
+      this.draw();
+    });
+    const up = e => {
+      const ptr = this.pointers.get(e.pointerId);
+      this.pointers.delete(e.pointerId);
+      if (!this.pointers.size) c.classList.remove("dragging");
+      if (ptr && this.moved < 6 && e.type === "pointerup") { const p = local(e); this.onPick(this.pickAt(p[0], p[1])); }
+    };
+    c.addEventListener("pointerup", up);
+    c.addEventListener("pointercancel", up);
+    c.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") this.onHover(null); });
+    c.addEventListener("contextmenu", e => e.preventDefault());
+    // The page scrolls past the view; a wheel zooms once you've pressed in the view, a pinch always.
+    c.addEventListener("pointerdown", () => { this.active = true; });
+    c.addEventListener("pointerleave", () => { this.active = false; });
+    c.addEventListener("wheel", e => {
+      if (!this.active && !e.ctrlKey) return;
+      e.preventDefault();
+      this.zoom(Math.exp(e.deltaY * (e.deltaMode ? 0.05 : (e.ctrlKey ? 0.01 : 0.0015))));
+    }, { passive: false });
+  }
+  zoom(f) { this.cam.dist = Math.max(0.5, Math.min((this.home || 10) * 4, this.cam.dist * f)); this.draw(); }
+  pan(dx, dy) {
+    const eye = this.eye(), fwd = norm(sub(this.cam.target, eye)), right = norm(cross(fwd, [0, 1, 0])), up = cross(right, fwd);
+    const s = this.cam.dist * 0.0016;
+    this.cam.target = add(this.cam.target, add(mulv(right, -dx * s), mulv(up, dy * s)));
+  }
+}
+function hitUnitBox(o, d) {
+  let t0 = -Infinity, t1 = Infinity;
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(d[k]) < 1e-12) { if (o[k] < -0.5 || o[k] > 0.5) return null; continue; }
+    let a = (-0.5 - o[k]) / d[k], b = (0.5 - o[k]) / d[k];
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+  }
+  return t1 >= t0 && t1 > 0 ? Math.max(t0, 0) : null;
+}
+function hitSphere(r, c, rad) {
+  const oc = sub(r.o, c), b = dot(oc, r.d), q = dot(oc, oc) - rad * rad, disc = b * b - q;
+  if (disc < 0) return null;
+  const t = -b - Math.sqrt(disc);
+  return t > 0 ? t : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The plan from above: x to the right, z down the page (seen from above, +Y toward you), turned
+// square to the room's longest wall.
+
+class Plan {
+  constructor(stage, onPick, onHover) {
+    this.stage = stage; this.onPick = onPick; this.onHover = onHover;
+    this.canvas = el("canvas", { "aria-label": "The room from above" });
+    stage.append(this.canvas);
+    this.ro = new ResizeObserver(() => this.draw()); this.ro.observe(stage);
+    this.scheme = matchMedia("(prefers-color-scheme: dark)");
+    this.onScheme = () => this.draw();
+    this.scheme.addEventListener("change", this.onScheme);
+    const local = e => { const b = this.canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    this.canvas.style.cursor = "default";
+    this.canvas.addEventListener("pointermove", e => { if (e.pointerType === "mouse") { const p = local(e); this.onHover(this.pickAt(p[0], p[1]), e.clientX, e.clientY); } });
+    this.canvas.addEventListener("pointerleave", () => this.onHover(null));
+    this.canvas.addEventListener("pointerup", e => { const p = local(e); this.onPick(this.pickAt(p[0], p[1])); });
+  }
+  destroy() { this.ro.disconnect(); this.scheme.removeEventListener("change", this.onScheme); }
+  setScene(scene) { this.scene = scene; this.draw(); }
+  toScreen(p) {
+    const c = Math.cos(this.rot), s = Math.sin(this.rot);
+    const x = p[0] * c - p[2] * s, z = p[0] * s + p[2] * c;
+    return [this.ox + x * this.k, this.oy + z * this.k];
+  }
+  layout(w, h) {
+    const sc = this.scene; this.rot = -sc.angle;
+    const pts = [];
+    for (const part of sc.parts) if (part.kind !== "pole") for (const cn of CORNERS) pts.push(M.apply(part.m, cn));
+    const c = Math.cos(this.rot), s = Math.sin(this.rot);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of pts) { const x = p[0] * c - p[2] * s, z = p[0] * s + p[2] * c; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    if (!pts.length) { x0 = z0 = -2; x1 = z1 = 2; }
+    const pad = 46;
+    this.k = Math.min((w - 2 * pad) / Math.max(x1 - x0, 1), (h - 2 * pad - 18) / Math.max(z1 - z0, 1));
+    this.ox = (w - (x1 - x0) * this.k) / 2 - x0 * this.k;
+    this.oy = (h - 18 - (z1 - z0) * this.k) / 2 - z0 * this.k;
+  }
+  footprint(m, flat) {
+    // The four corners of a box seen from above: the bottom face, or for a flat thing its own rectangle.
+    const cs = flat ? [[-.5,-.5,0],[.5,-.5,0],[.5,.5,0],[-.5,.5,0]] : [[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]];
+    return cs.map(cn => this.toScreen(M.apply(m, cn)));
+  }
+  draw() {
+    if (this.raf) return;
+    this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); });
+  }
+  paint() {
+    const cv = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const g = cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = css("--view"); g.fillRect(0, 0, w, h);
+    if (!this.scene) return;
+    this.layout(w, h);
+    const sc = this.scene, accent = css("--accent");
+    const poly = (pts, fill, stroke, lw) => {
+      g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
+      if (fill) { g.fillStyle = fill; g.fill(); }
+      if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1; g.stroke(); }
+    };
+    const chosen = k => k && (k === this.selected || k === this.hovered);
+    const order = { floor: 0, object: 1, wall: 2, opening: 3, window: 3, door: 3 };
+    for (const part of sc.parts.filter(p => p.kind in order).sort((a, b) => order[a.kind] - order[b.kind])) {
+      const fp = this.footprint(part.m, false);
+      if (part.kind === "floor") poly(fp, css("--floor"), null);
+      else if (part.kind === "object") { g.globalAlpha = 0.85; poly(fp, css("--furniture"), css("--plan-wall"), 1); g.globalAlpha = 1; }
+      else if (part.kind === "wall") poly(fp, css("--plan-wall"), null);
+      else if (part.kind === "door") poly(fp, css("--door"), null);
+      else if (part.kind === "window") poly(fp, css("--window"), css("--plan-wall"), 1);
+      else if (part.kind === "opening") poly(fp, css("--floor"), null);
+    }
+    this.ventShapes = [];
+    for (const pk of sc.picks) if (pk.type === "vent") {
+      const part = sc.parts.find(p => p.key === pk.key);
+      const fp = this.footprint(part.m, true);
+      const area = Math.abs((fp[1][0] - fp[0][0]) * (fp[2][1] - fp[1][1]) - (fp[2][0] - fp[1][0]) * (fp[1][1] - fp[0][1]));
+      const colour = chosen(pk.key) ? accent : css(part.colour);
+      if (area > 16) poly(fp, colour, css("--panel"), 1.5);
+      else { // a vent in a wall: a thick stroke along the wall
+        g.strokeStyle = colour; g.lineWidth = 6; g.lineCap = "round";
+        const a = [(fp[0][0] + fp[3][0]) / 2, (fp[0][1] + fp[3][1]) / 2], b = [(fp[1][0] + fp[2][0]) / 2, (fp[1][1] + fp[2][1]) / 2];
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+      }
+      this.ventShapes.push({ pk, fp });
+    }
+    this.samplerDots = [];
+    g.font = "600 12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    for (const pk of sc.picks) if (pk.type === "sampler") {
+      const p = this.toScreen(pk.sphere);
+      g.beginPath(); g.arc(p[0], p[1], 7, 0, Math.PI * 2);
+      g.fillStyle = chosen(pk.key) ? accent : css("--sampler"); g.fill();
+      g.lineWidth = 2; g.strokeStyle = css("--panel"); g.stroke();
+      const label = pk.item.samplerID || "Sampler", lw = g.measureText(label).width;
+      g.fillStyle = css("--ink"); g.fillText(label, p[0] + 11 + lw > w - 4 ? p[0] - 11 - lw : p[0] + 11, p[1] + 4);
+      this.samplerDots.push({ pk, p });
+    }
+    // One metre, for scale.
+    g.strokeStyle = css("--ink"); g.lineWidth = 2; g.lineCap = "butt";
+    g.beginPath(); g.moveTo(14, h - 14); g.lineTo(14 + this.k, h - 14); g.moveTo(14, h - 18); g.lineTo(14, h - 10); g.moveTo(14 + this.k, h - 18); g.lineTo(14 + this.k, h - 10); g.stroke();
+    g.fillStyle = css("--muted"); g.font = "12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    g.fillText("1 m", 20 + this.k, h - 10);
+  }
+  pickAt(x, y) {
+    for (const d of this.samplerDots || []) if (Math.hypot(d.p[0] - x, d.p[1] - y) < 11) return d.pk;
+    for (const v of this.ventShapes || []) {
+      if (inside([x, y], v.fp)) return v.pk;
+      for (let i = 0; i < 4; i++) if (segDist([x, y], v.fp[i], v.fp[(i + 1) % 4]) < 6) return v.pk;
+    }
+    return null;
+  }
+}
+function inside(p, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Facts of a vent or a sampler
+
+function where(v, floorY) {
+  const n = v.surfaceNormal;
+  if (n && n.y < -0.7) return "Ceiling";
+  if (n && n.y > 0.7) return "Floor";
+  if (n) return "Wall";
+  return null;
+}
+function factsOf(pk, scene) {
+  const it = pk.item, rows = [];
+  if (pk.type === "vent") {
+    const title = VENT_NAMES[it.type] || "Vent";
+    rows.push(["Size", pk.sized ? (pk.w.toFixed(2) + " by " + pk.h.toFixed(2) + " m") : "Not recorded"]);
+    if (num(it.areaSquareMeters) != null) rows.push(["Area", it.areaSquareMeters.toFixed(3) + " m²"]);
+    const on = where(it); if (on) rows.push(["On the", on]);
+    if (it.position && scene.floorY != null) rows.push(["Height above the floor", metres(it.position.y - scene.floorY)]);
+    if (it.dischargePattern) rows.push(["Air pattern", PATTERNS[it.dischargePattern] || it.dischargePattern]);
+    if (it.airAnswer) rows.push(["Air answer", AIR[it.airAnswer] || it.airAnswer]);
+    if (it.blowsBothWays) rows.push(["Blows", "To two sides"]);
+    if (it.notes) rows.push(["Notes", it.notes]);
+    return { title: title + " " + (pk.index + 1), rows };
+  }
+  const dm = it.derivedMetrics || {};
+  if (it.samplerType) rows.push(["Type", it.samplerType]);
+  rows.push(["Height above the floor", metres(num(dm.heightAboveFloorMeters) != null ? dm.heightAboveFloorMeters : (scene.floorY != null && it.position ? it.position.y - scene.floorY : null))]);
+  rows.push(["Nearest vent", metres(num(dm.nearestVentMeters))]);
+  rows.push(["Nearest supply", metres(num(dm.nearestSupplyMeters))]);
+  rows.push(["Nearest return", metres(num(dm.nearestReturnMeters))]);
+  rows.push(["Nearest wall", metres(num(dm.nearestWallMeters))]);
+  rows.push(["Nearest door", metres(num(dm.nearestDoorMeters))]);
+  if (it.notes) rows.push(["Notes", it.notes]);
+  return { title: it.samplerID || "Sampler " + (pk.index + 1), rows };
+}
+
+// ---------------------------------------------------------------------------------------------
+// CO2 sessions: the minutes and their flags, by the app's own rules (CO2SessionRules).
+
+const RULES = { settle: 5, stuck: 5, tempStep: 2.0, tempWithin: 10, pressStep: 1.5, pressWithin: 5, breathRise: 150, breathWithin: 3, breathBackWithin: 10, breathBackTo: 50 };
+
+function parseCSV(text) {
+  const lines = text.replace(/\r/g, "").split("\n").filter(l => l.length);
+  if (!lines.length) return [];
+  const split = line => { const out = []; let cur = "", q = false; for (let i = 0; i < line.length; i++) { const ch = line[i]; if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; } else if (ch === '"') q = true; else if (ch === ",") { out.push(cur); cur = ""; } else cur += ch; } out.push(cur); return out; };
+  const head = split(lines[0]);
+  return lines.slice(1).map(l => { const v = split(l), o = {}; head.forEach((h, i) => o[h] = v[i] == null ? "" : v[i]); return o; });
+}
+function readingsOf(rows) {
+  const f = v => v === "" || v == null ? null : Number(v);
+  return rows.map(r => ({ time: parseDate(r.time), co2: f(r.co2_ppm), temp: f(r.temperature_c), hum: f(r.humidity_percent), press: f(r.pressure_hpa), sensor: r.sensor_id, source: r.source, session: r.session }))
+    .filter(r => r.time);
+}
+// Two readings of one sensor within 30 seconds are one measurement; the log's one wins.
+function joined(readings) {
+  const sorted = readings.slice().sort((a, b) => a.time - b.time), out = [];
+  for (const r of sorted) {
+    const twin = out.findLast ? out.findLast(o => o.sensor === r.sensor && Math.abs(o.time - r.time) <= 30000) : out.slice().reverse().find(o => o.sensor === r.sensor && Math.abs(o.time - r.time) <= 30000);
+    if (twin) { if (twin.source === "live" && r.source === "history") out[out.indexOf(twin)] = r; continue; }
+    out.push(r);
+  }
+  return out;
+}
+function sessionMinutes(session, readings) {
+  const start = parseDate(session.startedAt);
+  let stop = parseDate(session.stoppedAt);
+  const own = readings.filter(r => r.session === session.id || (r.sensor === session.sensorID && start && r.time >= start && (!stop || r.time < stop)));
+  if (!start) return { minutes: [], start: null };
+  if (!stop) { const last = own.reduce((m, r) => Math.max(m, +r.time), +start); stop = new Date(last + 60000); }
+  const count = Math.max(0, Math.floor((stop - start) / 60000));
+  const end = +start + count * 60000;
+  const minutes = Array.from({ length: count }, (_, i) => ({ index: i, reading: null, flags: new Set() }));
+  for (const r of joined(own.filter(r => r.time >= start && +r.time < end))) {
+    const i = Math.floor((r.time - start) / 60000), m = minutes[i];
+    if (!m) continue;
+    if (m.reading && !(m.reading.source === "live" && r.source === "history")) continue;
+    m.reading = r;
+  }
+  minutes.forEach((m, i) => { if (i < RULES.settle) m.flags.add("settling"); if (!m.reading) m.flags.add("gap"); });
+  // Stuck
+  let run = [];
+  const close = () => { if (run.length >= RULES.stuck) run.forEach(i => minutes[i].flags.add("stuck")); run = []; };
+  for (const m of minutes) {
+    const r = m.reading;
+    if (!r || r.co2 == null) { close(); continue; }
+    if (run.length) { const p = minutes[run[run.length - 1]].reading; if (!(p.co2 === r.co2 && p.temp === r.temp && p.hum === r.hum)) close(); }
+    run.push(m.index);
+  }
+  close();
+  // Moved
+  const steps = (key, step, within) => {
+    const pts = minutes.filter(m => m.reading && m.reading[key] != null).map(m => [m.index, m.reading[key]]);
+    const st = [];
+    pts.forEach((later, j) => { for (let k = j - 1; k >= 0 && later[0] - pts[k][0] <= within; k--) if (Math.abs(later[1] - pts[k][1]) >= step - 1e-9) { st.push([pts[k][0], later[0]]); break; } });
+    const shortest = st.filter(o => !st.some(i => i !== o && i[0] >= o[0] && i[1] <= o[1])).sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const s of shortest) { const l = merged[merged.length - 1]; if (l && s[0] - l[1] <= within) l[1] = Math.max(l[1], s[1]); else merged.push(s.slice()); }
+    const out = new Set(); for (const [a, b] of merged) for (let i = a; i <= b; i++) out.add(i); return out;
+  };
+  for (const i of steps("temp", RULES.tempStep, RULES.tempWithin)) minutes[i].flags.add("moved");
+  for (const i of steps("press", RULES.pressStep, RULES.pressWithin)) minutes[i].flags.add("moved");
+  // Breath
+  const pts = minutes.filter(m => m.reading && m.reading.co2 != null).map(m => [m.index, m.reading.co2]);
+  const rises = [];
+  pts.forEach((top, j) => { for (let k = j - 1; k >= 0 && top[0] - pts[k][0] <= RULES.breathWithin; k--) if (top[1] - pts[k][1] >= RULES.breathRise) { rises.push([pts[k][0], top[0], pts[k][1]]); break; } });
+  const shortRises = rises.filter(o => !rises.some(i => (i[0] !== o[0] || i[1] !== o[1]) && i[0] >= o[0] && i[1] <= o[1]));
+  for (const r of shortRises) {
+    const back = pts.find(p => p[0] > r[1] && p[0] - r[1] <= RULES.breathBackWithin && p[1] <= r[2] + RULES.breathBackTo);
+    if (back) for (let i = r[0] + 1; i < back[0]; i++) minutes[i].flags.add("breath");
+  }
+  return { minutes, start, stop };
+}
+function qualityOf(minutes) {
+  const checked = minutes.filter(m => !m.flags.has("settling"));
+  const kept = checked.filter(m => m.flags.size === 0).length;
+  const count = f => checked.filter(m => m.flags.has(f)).length;
+  return { minutesRun: minutes.length, settling: minutes.length - checked.length, kept, flagged: checked.length - kept, stuck: count("stuck"), moved: count("moved"), breath: count("breath"), gap: count("gap") };
+}
+// The app's names and colours for the flags (CO2SessionText, CO2SessionChart).
+const FLAG_NAMES = { settling: "Settling", stuck: "Stuck", moved: "Moved", breath: "Breath", gap: "Missing" };
+const FLAG_COLOURS = { settling: "--settle", stuck: "--f-stuck", moved: "--f-moved", breath: "--f-breath", gap: "--f-missing" };
+const FLAG_ORDER = ["stuck", "moved", "breath", "gap"];
+function durationText(min) { const h = Math.floor(min / 60), m = min % 60; return h ? h + " h " + m + " min" : m + " min"; }
+function qualityText(q) {
+  const reasons = ["stuck", "moved", "breath", "gap"].filter(k => q[k]).map(k => FLAG_NAMES[k].toLowerCase() + " " + q[k]);
+  return durationText(q.minutesRun) + ", " + q.kept + " minutes kept, " + q.flagged + " flagged" + (reasons.length ? ": " + reasons.join(", ") : "");
+}
+
+function sessionChart(session, all) {
+  const { minutes, start } = sessionMinutes(session, all);
+  const q = qualityOf(minutes);
+  const card = el("div", { class: "card session" });
+  card.append(el("h4", { text: (start ? dayTime(start) : "Session") + (session.sensorID ? ", " + session.sensorID : "") }));
+  card.append(el("div", { class: "q", text: minutes.length ? qualityText(q) : "No readings in this session." }));
+  const pts = minutes.filter(m => m.reading && m.reading.co2 != null);
+  if (!pts.length) { if (session.notes) card.append(el("div", { class: "q", text: session.notes })); return card; }
+  const W = 560, H = 190, L = 44, R = 10, T = 10, B = 26;
+  let lo = Math.min(...pts.map(m => m.reading.co2)), hi = Math.max(...pts.map(m => m.reading.co2));
+  const stepY = niceStep((hi - lo) || 100, 4);
+  lo = Math.floor(lo / stepY) * stepY; hi = Math.ceil(hi / stepY) * stepY; if (hi === lo) hi = lo + stepY;
+  const X = i => L + (W - L - R) * i / Math.max(minutes.length, 1), Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const g = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "CO2 in parts per million over the session" });
+  // Shading, as the app's chart: settling grey, each flag in its own colour.
+  const present = new Set();
+  for (const m of minutes) {
+    const flag = m.flags.has("settling") ? "settling" : FLAG_ORDER.find(f => m.flags.has(f));
+    if (!flag) continue;
+    present.add(flag);
+    const r = svg("rect", { x: X(m.index), y: T, width: Math.max(X(m.index + 1) - X(m.index), 0.6) + 0.3, height: H - T - B, fill: css(FLAG_COLOURS[flag]) });
+    r.append(svg("title", {}, [[...m.flags].map(f => FLAG_NAMES[f]).join(", ")]));
+    g.append(r);
+  }
+  for (let v = lo; v <= hi + 1e-9; v += stepY) {
+    g.append(svg("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: css("--line"), "stroke-width": 1 }));
+    g.append(svg("text", { x: L - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: css("--muted") }, [String(v)]));
+  }
+  const stepX = niceStep(minutes.length, 6);
+  for (let i = 0; i <= minutes.length; i += stepX) g.append(svg("text", { x: X(i), y: H - 8, "text-anchor": "middle", "font-size": 11, fill: css("--muted") }, [i + " min"]));
+  // The line, broken where a minute has no reading.
+  let d = "", prev = -2;
+  for (const m of pts) { d += (m.index === prev + 1 ? "L" : "M") + X(m.index + 0.5).toFixed(1) + " " + Y(m.reading.co2).toFixed(1); prev = m.index; }
+  g.append(svg("path", { d, fill: "none", stroke: css("--accent"), "stroke-width": 2, "stroke-linejoin": "round" }));
+  g.append(svg("text", { x: L, y: T - 1, "font-size": 11, fill: css("--muted") }, ["ppm"]));
+  const marker = svg("line", { y1: T, y2: H - B, stroke: css("--ink"), "stroke-width": 1, opacity: 0 });
+  g.append(marker);
+  const legend = el("div", { class: "legend chart-legend" }, ["settling"].concat(FLAG_ORDER).filter(f => present.has(f)).map(f => el("span", null, [el("span", { class: "swatch", style: "background:var(" + FLAG_COLOURS[f] + ")" }), FLAG_NAMES[f]])));
+  const readout = el("div", { class: "readout", text: "Hover the chart for a minute's reading." });
+  g.addEventListener("pointermove", e => {
+    const b = g.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * W;
+    const i = Math.floor((x - L) / (W - L - R) * minutes.length), m = minutes[i];
+    if (!m) return;
+    marker.setAttribute("x1", X(i + 0.5)); marker.setAttribute("x2", X(i + 0.5)); marker.setAttribute("opacity", 0.4);
+    const r = m.reading, flags = [...m.flags];
+    readout.textContent = "Minute " + i + ": " + (r ? r.co2 + " ppm" + (r.temp != null ? ", " + r.temp + " °C" : "") + (r.hum != null ? ", " + r.hum + " %" : "") : "no reading") + (flags.length ? " (" + flags.map(f => FLAG_NAMES[f].toLowerCase()).join(", ") + ")" : "");
+  });
+  card.append(g, legend, readout);
+  if (session.notes) card.append(el("div", { class: "q", text: session.notes }));
+  return card;
+}
+function niceStep(range, n) {
+  const raw = range / n, p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  for (const k of [1, 2, 5, 10]) if (k * p >= raw) return k * p;
+  return 10 * p;
+}
+
+// ---------------------------------------------------------------------------------------------
+// One room on the page
+
+let views = [];
+async function openRoom(room) {
+  for (const v of views) v.destroy();
+  views = [];
+  state.current = room;
+  $app.classList.add("has-room");
+  renderList();
+  $main.replaceChildren(el("div", { class: "empty", text: "Opening " + (room.name || "the room") }));
+  const src = state.src;
+  let info, ann, geo, sessions, csv;
+  try {
+    [info, ann, geo, sessions, csv] = await Promise.all([
+      readFile(src, room, "room.json", true).catch(() => null),
+      readFile(src, room, "annotations.json", true).catch(() => null),
+      readFile(src, room, "room-geometry.json", true).catch(() => null),
+      readFile(src, room, "co2-sessions.json", true).catch(() => null),
+      readFile(src, room, "co2-readings.csv", false).catch(() => null)
+    ]);
+  } catch (e) {
+    if (state.current !== room) return;
+    $main.replaceChildren(el("div", { class: "empty" }, [el("h2", { text: "This room couldn't be read" }), el("p", { text: "The folder didn't answer" + (e instanceof HttpError ? " (status " + e.status + ")" : "") + ". Reload the page to try again." })]));
+    return;
+  }
+  if (state.current !== room) return;
+  if (info) { room.name = info.name || room.name; room.scannedAt = parseDate(info.scanCompletedAt) || room.scannedAt; }
+  if (ann) { room.ventCount = (ann.hvac || []).length; room.samplerCount = (ann.samplers || []).length; }
+  room.loaded = true;
+  renderList();
+
+  const page = el("div", { class: "room" });
+  page.append(el("button", { class: "btn back", text: "All rooms", onclick: () => { state.current = null; $app.classList.remove("has-room"); renderList(); } }));
+  page.append(el("div", { class: "room-head" }, [
+    el("h2", { text: room.name || "Room " + shortId(room.id) }),
+    el("span", { class: "sub", text: [room.projectName, room.deviceName || (room.device ? "iPad " + shortId(room.device) : null)].filter(Boolean).join(", ") })
+  ]));
+  const chips = [];
+  if (info) {
+    if (info.building) chips.push("Building " + info.building);
+    if (info.floor) chips.push("Floor " + info.floor);
+    if (info.roomNumber) chips.push("Room " + info.roomNumber);
+    if (info.scanCompletedAt) chips.push("Scanned " + dayTime(parseDate(info.scanCompletedAt)));
+    else chips.push("Not scanned yet");
+    if (info.approximateOccupancy != null) chips.push("About " + info.approximateOccupancy + " people");
+    const st = { open: "open", closed: "closed", partiallyOpen: "partly open", unknown: "not known" };
+    if (info.doorState) chips.push("Doors " + (st[info.doorState] || info.doorState));
+    if (info.windowState) chips.push("Windows " + (st[info.windowState] || info.windowState));
+    const hv = { on: "on", off: "off", unknown: "not known" };
+    if (info.hvacOperatingState) chips.push("Heating and cooling " + (hv[info.hvacOperatingState] || info.hvacOperatingState));
+  }
+  if (ann) chips.push(plural((ann.hvac || []).length, "vent", "vents"), plural((ann.samplers || []).length, "sampler", "samplers"));
+  page.append(el("div", { class: "facts" }, chips.map(c => el("span", { class: "chip", text: c }))));
+  if (info && info.notes) page.append(el("p", { class: "muted", text: info.notes }));
+
+  const hasGeo = geo && Array.isArray(geo.surfaces) && geo.surfaces.length;
+  const hasMarks = ann && ((ann.hvac || []).length || (ann.samplers || []).length);
+  if (hasGeo || hasMarks) {
+    const scene = buildScene(geo, ann);
+    const tip = el("div", { class: "tip", style: "display:none" });
+    const infoBox = el("div", { class: "info" });
+    let selected = null;
+    const showInfo = () => {
+      if (!selected) { infoBox.replaceChildren(el("div", { class: "none", text: "Tap or hover a vent or a sampler in either view for its facts." })); return; }
+      const f = factsOf(selected, scene);
+      infoBox.replaceChildren(el("h4", { text: f.title }), el("table", { class: "kv" }, f.rows.map(r => el("tr", null, [el("td", { text: r[0] }), el("td", { text: r[1] })]))));
+    };
+    const select = pk => {
+      selected = pk;
+      view3d.selected = plan.selected = pk ? pk.key : null;
+      view3d.draw(); plan.draw(); showInfo(); listItems();
+    };
+    const hover = (pk, x, y) => {
+      view3d.hovered = plan.hovered = pk ? pk.key : null;
+      view3d.draw(); plan.draw();
+      if (!pk) { tip.style.display = "none"; return; }
+      const f = factsOf(pk, scene);
+      tip.replaceChildren(el("b", { text: f.title }), el("span", { text: f.rows.slice(0, 2).map(r => r[0] + ": " + r[1]).join(". ") }));
+      tip.style.display = "block";
+      tip.style.left = Math.min(x + 14, innerWidth - 270) + "px"; tip.style.top = (y + 14) + "px";
+    };
+    tip.style.position = "fixed";
+    const stage3d = el("div", { class: "stage" }), stagePlan = el("div", { class: "stage" });
+    const legend = () => el("div", { class: "legend" }, [
+      ["--supply", "Supply"], ["--return", "Return"], ["--exhaust", "Exhaust"], ["--unknown", "Type not known"], ["--sampler", "Sampler"], ["--door", "Door"], ["--window", "Window"], ["--furniture", "Furniture"]
+    ].map(([c, t]) => el("span", null, [el("span", { class: "swatch", style: "background:var(" + c + ")" }), t])));
+    page.append(el("div", { class: "views" }, [
+      el("div", { class: "card" }, [
+        el("div", { class: "card-head" }, [el("h3", { text: "In 3D" }), el("span", { class: "hint", text: "Drag to turn. Pinch, or click and scroll, to zoom. Shift-drag to move." }), el("button", { class: "btn", text: "Reset view", onclick: () => view3d.reset() })]),
+        stage3d, legend()
+      ]),
+      el("div", { class: "card" }, [el("div", { class: "card-head" }, [el("h3", { text: "From above" }), el("span", { class: "hint", text: "Square to the longest wall" })]), stagePlan])
+    ]));
+    const itemsBox = el("div", { class: "items" });
+    const listItems = () => {
+      const rows = scene.picks.map(pk => {
+        const f = factsOf(pk, scene);
+        const colour = pk.type === "vent" ? (VENT_COLOURS[pk.item.type] || "--unknown") : "--sampler";
+        return el("button", { "aria-pressed": selected && selected.key === pk.key ? "true" : "false", onclick: () => select(selected && selected.key === pk.key ? null : pk), onmouseenter: () => { view3d.hovered = plan.hovered = pk.key; view3d.draw(); plan.draw(); }, onmouseleave: () => { view3d.hovered = plan.hovered = null; view3d.draw(); plan.draw(); } }, [
+          el("span", { class: "swatch", style: "background:var(" + colour + ")" }), f.title, el("span", { class: "small", text: f.rows[0] ? f.rows[0][1] : "" })
+        ]);
+      });
+      itemsBox.replaceChildren(...(rows.length ? rows : [el("div", { class: "info none", text: "No vents or samplers in this room yet." })]));
+    };
+    page.append(el("div", { class: "below" }, [
+      el("div", { class: "card" }, [el("div", { class: "card-head" }, [el("h3", { text: "Facts" })]), infoBox]),
+      el("div", { class: "card" }, [el("div", { class: "card-head" }, [el("h3", { text: "Vents and samplers" })]), itemsBox])
+    ]));
+    page.append(tip);
+    if (!hasGeo) page.insertBefore(el("p", { class: "muted", text: "This room has no scan in the folder, so only its vents and samplers are drawn." }), page.querySelector(".views"));
+    $main.replaceChildren(page);
+    const view3d = new View3D(stage3d, select, hover);
+    const plan = new Plan(stagePlan, select, hover);
+    views.push(view3d, plan);
+    view3d.setScene(scene); plan.setScene(scene);
+    showInfo(); listItems();
+  } else {
+    page.append(el("div", { class: "card info" }, [el("div", { class: "none", text: info && info.scanStatus === "notScanned" ? "This room hasn't been scanned yet, so there's nothing to draw." : "There's no scan of this room in the folder yet." })]));
+    $main.replaceChildren(page);
+  }
+
+  // CO2 sessions
+  const list = (sessions && sessions.sessions) || [];
+  if (list.length) {
+    const readings = csv ? readingsOf(parseCSV(csv)) : [];
+    const block = el("section", { class: "block" }, [el("h3", { text: "CO2 sessions" })]);
+    const grid = el("div", { class: "sessions" });
+    list.slice().sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt))).forEach(s => grid.append(sessionChart(s, readings)));
+    block.append(grid);
+    page.append(block);
+  }
+
+  // Photos
+  const files = room.files || { photos: [] };
+  if (files.photos.length) {
+    const byStem = new Map(((ann && ann.photos) || []).map(p => [segs(p.path || "").pop().replace(/\.[^.]+$/, ""), p]));
+    const block = el("section", { class: "block" }, [el("h3", { text: "Photos" })]);
+    const grid = el("div", { class: "photos" });
+    for (const f of files.photos) {
+      const key = stem(f.name).replace(/\.[^.]+$/, ""), meta = byStem.get(key);
+      const url = src.url(f.rel);
+      const cap = [meta && (CATEGORIES[meta.category] || meta.category), meta && meta.note].filter(Boolean).join(": ") || key;
+      const img = el("img", { src: url, alt: cap, loading: "lazy" });
+      const tile = el("button", { class: "photo", title: cap, onclick: () => showPhoto(url, cap) }, [img, el("div", { class: "cap", text: cap })]);
+      img.addEventListener("error", () => img.replaceWith(el("div", { class: "noimg", text: "This browser can't show " + f.name + ". Open it from the file browser." })));
+      grid.append(tile);
+    }
+    block.append(grid);
+    page.append(block);
+  }
+}
+
+function showPhoto(url, cap) {
+  const box = el("div", { class: "box", role: "dialog", "aria-label": cap });
+  const close = () => { box.remove(); removeEventListener("keydown", key); };
+  const key = e => { if (e.key === "Escape") close(); };
+  box.append(el("img", { src: url, alt: cap }), el("button", { class: "btn close", text: "Close", onclick: close }));
+  box.addEventListener("click", e => { if (e.target === box) close(); });
+  addEventListener("keydown", key);
+  document.body.append(box);
+}
+
+start();
+})();
+</script>
+</body>
+</html>
