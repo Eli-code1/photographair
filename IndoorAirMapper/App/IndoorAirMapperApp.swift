@@ -3,9 +3,24 @@ import IndoorAirMapperCore
 
 @main
 struct IndoorAirMapperApp: App {
-    @State private var environment = AppEnvironment.forLaunchArguments(ProcessInfo.processInfo.arguments)
+    /// Task 90: registers the background tasks of the sync at launch and keeps the background
+    /// upload session's completion.
+    @UIApplicationDelegateAdaptor(SyncAppDelegate.self) private var appDelegate
+    @State private var environment: AppEnvironment
     @State private var router = AppRouter()
     @Environment(\.scenePhase) private var scenePhase
+
+    /// Task 90: the environment is made here, at launch, so a launch by iOS in the background (where
+    /// no window may show) finds the sync engine for its task.
+    init() {
+        let environment = AppEnvironment.forLaunchArguments(ProcessInfo.processInfo.arguments)
+        _environment = State(initialValue: environment)
+        let engine = environment.syncEngine
+        let tasks = SyncBackgroundTasks.shared
+        tasks.engine = engine
+        engine.askSystem = { tasks.apply($0) }
+        engine.askRefresh = { tasks.scheduleRefresh() }
+    }
 
     var body: some Scene {
         WindowGroup {

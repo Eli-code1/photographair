@@ -4,9 +4,22 @@
 <dict>
 	<!-- Task 81: the key the app sends to the lab with (docs/SYNC.md). Xcode fills it from the build setting
 	     LABKEY_API_KEY, which Scripts/build-photographair.sh takes from the Mac's Keychain. Empty in an ordinary build:
-	     sync is then off and Settings says so. Every other Info.plist entry is generated from the build settings
+	     sync is then off and Settings says so. Every other Info.plist entry (but the background ones below) is generated from the build settings
 	     (GENERATE_INFOPLIST_FILE) and merged with this file. -->
 	<key>LabKeyAPIKey</key>
 	<string>$(LABKEY_API_KEY)</string>
+	<!-- Task 90: the sync also sends while the iPad charges on Wi-Fi (docs/SYNC.md). iOS launches the
+	     processing task (network and power) and the refresh task that asks for it; both names are
+	     in SyncBackgroundSchedule. -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>edu.wisc.pathology.photographair.sync.catchup</string>
+		<string>edu.wisc.pathology.photographair.sync.refresh</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
 </dict>
 </plist>

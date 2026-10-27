@@ -46,6 +46,13 @@ struct SyncDeviceFacts: Sendable {
 /// live one. In a DEBUG build `-syncTestAgainstLab` runs one sync of the check projects
 /// (`SyncCheckSeed`) against the real lab and prints what each list and kind of file answered
 /// (docs/SYNC.md, "The check").
+///
+/// Task 90: it also sends while the iPad charges on Wi-Fi with the app closed. A run that ends with
+/// work left, and the app leaving the front, ask iOS for a processing task (`askSystem`, which
+/// `SyncBackgroundTasks` carries out); iOS launches it when it likes and `runInSystemTask` walks the
+/// same plan on the same ordinary session. The closed logs go before the rooms (`SyncRunOrder`).
+/// Files over 4 MB still queued when the app leaves the front go on a background upload session
+/// (`SyncBackgroundUploads`); the next plan writes their answers into the records.
 @MainActor @Observable final class SyncEngine {
     static let changeQuietSeconds: Double = 5
     static let cameraRecheckSeconds: Double = 30
@@ -63,6 +70,7 @@ struct SyncDeviceFacts: Sendable {
         didSet {
             persist()
             if paused { retryTask?.cancel() }
+            askForTheProcessingTask()
             refreshStatus()
             if !paused { kick(reason: "resumed") }
         }
@@ -99,9 +107,23 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private var stoppedForBackground = false
     /// `-syncTestAgainstLab`: one run of the demo project, printed, nothing else.
     @ObservationIgnored private let checkMode: Bool
+    /// Task 90: what the last run left, kept between launches for the refresh task.
+    @ObservationIgnored private(set) var workLeft: SyncWorkLeft
+    /// Task 90: asks iOS for the processing task, or takes the request back; and the refresh task.
+    @ObservationIgnored var askSystem: (SyncBackgroundSchedule.Decision) -> Void = { _ in }
+    @ObservationIgnored var askRefresh: () -> Void = {}
+    /// Task 90: the background upload session for big files. Nil in the UI tests and the check
+    /// (their sessions answer themselves or must not leave the launch).
+    @ObservationIgnored private let uploads: SyncBackgroundUploads?
+    /// Big files of the plan not answered yet, by their path in the lab, for the handoff.
+    @ObservationIgnored private var queuedBigFiles: [String: SyncFile] = [:]
+    @ObservationIgnored private var inFlightPath: String?
+    /// How the last run ended, for the line of a background launch.
+    @ObservationIgnored private var lastEnding = "not run"
 
-    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), checkMode: Bool = false) {
+    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil) {
         self.client = client
+        self.uploads = uploads
         self.logRecordDirectory = logRecordDirectory
         self.checkMode = checkMode
         self.store = store
@@ -114,6 +136,7 @@ struct SyncDeviceFacts: Sendable {
         paused = saved.paused
         lastSentAt = saved.lastSentAt
         deviceRowSentAt = saved.deviceRowSentAt
+        workLeft = saved.workLeft
         backgroundTime = SyncBackgroundTime(system: SystemBackgroundTime()) { [weak self] in
             self?.backgroundTimeRanOut()
         }
@@ -125,12 +148,14 @@ struct SyncDeviceFacts: Sendable {
     static func make(arguments: [String], store: any ProjectStoring, keepsSettings: Bool) -> SyncEngine {
         var key = (Bundle.main.object(forInfoDictionaryKey: "LabKeyAPIKey") as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var configuration: URLSessionConfiguration?
+        var handsOffBigFiles = true
         #if DEBUG
         if let index = arguments.firstIndex(of: uiTestingKeyArgument), index + 1 < arguments.count {
             key = arguments[index + 1]
             let stubbed = URLSessionConfiguration.ephemeral
             stubbed.protocolClasses = [SyncUITestStub.self]
             configuration = stubbed
+            handsOffBigFiles = false
         }
         #endif
         var store = store
@@ -149,13 +174,15 @@ struct SyncDeviceFacts: Sendable {
             settings = SyncSettings(defaults: nil)
             device = SyncDeviceFacts.current(deviceID: "simulator-check-" + Self.checkDay(Date()))
             logRecordDirectory = folder
+            handsOffBigFiles = false
         }
         #endif
         var client: LabKeyClient?
         if !key.isEmpty {
             client = LabKeyClient(apiKey: key, configuration: configuration ?? LabKeyClient.ordinaryConfiguration())
         }
-        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, checkMode: checkMode)
+        let uploads = client != nil && handsOffBigFiles ? SyncBackgroundUploads.shared : nil
+        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, checkMode: checkMode, uploads: uploads)
     }
 
     /// "2026-10-22", in the Mac's time zone.
@@ -181,6 +208,14 @@ struct SyncDeviceFacts: Sendable {
             Task { await runCheck(client) }
             return
         }
+        watchTheApp()
+        run(reason: "launch")
+    }
+
+    /// The connection, the app leaving and coming to the front.
+    private func watchTheApp() {
+        uploads?.connect()
+        uploads?.uploadFailed = { [weak self] in self?.askForTheProcessingTask(force: true) }
         conditions.onChange = { [weak self] in
             self?.refreshStatus()
             self?.kick(reason: "the connection changed")
@@ -189,12 +224,60 @@ struct SyncDeviceFacts: Sendable {
             MainActor.assumeIsolated {
                 self?.backgroundTime.appWentToBackground()
                 self?.sessionEnded()
+                self?.wentToBackground()
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.backgroundTime.appCameToFront() }
         }
-        run(reason: "launch")
+    }
+
+    // MARK: In the background (task 90)
+
+    /// The app left the front: the big files still queued go to the background upload session, and
+    /// iOS is asked for the processing task when work is left.
+    private func wentToBackground() {
+        guard let client, !checkMode else { return }
+        if let uploads {
+            let files = SyncHandoff.files(toHandOff: queuedBigFiles.values.sorted { $0.labKeyPath < $1.labKeyPath }, book: uploads.book, inFlight: inFlightPath, hold: currentHold())
+            uploads.handOff(files, client: client, cellular: useCellular)
+            for file in files { queuedBigFiles[file.labKeyPath] = nil }
+        }
+        askForTheProcessingTask()
+        askRefresh()
+    }
+
+    /// `force`: a background upload failed, so its file goes again on the ordinary path.
+    private func askForTheProcessingTask(force: Bool = false) {
+        guard !checkMode else { return }
+        var work = workLeft
+        if force { work.files = max(1, work.files) }
+        askSystem(SyncBackgroundSchedule.catchUp(work, hasKey: client != nil, paused: paused))
+    }
+
+    /// iOS launched the processing task: the ordinary run, on the ordinary session, until it ends
+    /// (and the runs it asks for after it). Returns how far it got, for the flight recorder.
+    func runInSystemTask() async -> (filesBefore: Int, filesLeft: Int, word: String) {
+        guard client != nil, !checkMode else { return (0, 0, "not set up") }
+        let before = workLeft.files
+        backgroundTime.systemTaskStarted()
+        defer { backgroundTime.systemTaskEnded() }
+        if !started {
+            started = true
+            refreshStatus()
+            watchTheApp()
+        }
+        lastEnding = "held"
+        run(reason: "the processing task of iOS")
+        while let task = workTask { await task.value }
+        return (before, filesLeft, lastEnding)
+    }
+
+    /// iOS ends the processing task: the run stops now, like the end of the background time.
+    func systemTaskExpired() {
+        AppLog.record("sync", "the processing task of iOS ends: the run stops and goes on next time")
+        backgroundTimeRanOut()
+        lastEnding = "out of time"
     }
 
     func appBecameActive() {
@@ -246,7 +329,7 @@ struct SyncDeviceFacts: Sendable {
     }
 
     private func persist() {
-        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt))
+        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt, workLeft: workLeft))
     }
 
     func run(reason: String, force: Bool = false) {
@@ -303,11 +386,18 @@ struct SyncDeviceFacts: Sendable {
         var heldUp = false
         report = SyncRunReport()
         rowsRefusedInRun = 0
+        var logsDone = false
         do {
             try await ensureDeviceRow(client)
+            // Task 90: the closed logs before the rooms (`SyncRunOrder`), so a short run delivers them.
+            try await sendLogs(client, endOfSession: false, force: force, part: .closed)
             // Task 88: every project and every room on the iPad; with empty records (a new install,
-            // an update) that is all of them, the past scans too.
-            let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID)
+            // an update) that is all of them, the past scans too. Task 90: the background uploads'
+            // answers go into the records, and the files still uploading are left out.
+            await uploads?.ready()
+            let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook())
+            uploads?.forgetFinished(plan.handoffApplied)
+            queuedBigFiles = Dictionary(plan.unsentFiles.filter { $0.bytes > SyncHandoff.minimumBytes }.map { ($0.labKeyPath, $0) }, uniquingKeysWith: { first, _ in first })
             filesLeft = plan.filesLeft
             status = .sending(filesLeft: filesLeft)
             AppLog.record("sync", "plan projects=\(plan.projects.count) rooms=\(plan.projects.reduce(0) { $0 + $1.rooms.count }) files=\(filesLeft)")
@@ -337,7 +427,10 @@ struct SyncDeviceFacts: Sendable {
                     }
                 }
             }
-            if !heldUp { try await sendLogs(client, endOfSession: false, force: force) }
+            if !heldUp {
+                try await sendLogs(client, endOfSession: false, force: force, part: .live)
+                logsDone = true
+            }
         } catch {
             if stoppedForBackground {
                 heldUp = true
@@ -348,11 +441,15 @@ struct SyncDeviceFacts: Sendable {
         }
         isRunning = false
         workTask = nil
+        inFlightPath = nil
         backgroundTime.runStopped()
+        // Task 90: what is left, kept for a launch in the background, and iOS asked to go on with it.
+        workLeft = SyncBackgroundSchedule.workLeft(filesLeft: filesLeft, failed: failed, rowsRefused: rowsRefusedInRun > 0 || report.anyRefused, logsDone: logsDone)
         if sentSomething {
             lastSentAt = Date()
-            persist()
         }
+        persist()
+        if !checkMode { askForTheProcessingTask() }
         lastRefused = report.anyRefused
         if failed || report.anyRefused {
             failures += 1
@@ -362,6 +459,7 @@ struct SyncDeviceFacts: Sendable {
         }
         refreshStatus()
         let refused = report.refusedLists.map(\.rawValue).joined(separator: ",")
+        lastEnding = failed ? "stopped" : stoppedForBackground ? "out of time" : heldUp ? "held" : "done"
         AppLog.record("sync", "run ends: \(failed ? "stopped" : stoppedForBackground ? "out of time in the background" : heldUp ? "held" : "done"), \(filesLeft) files left" + (refused.isEmpty ? "" : ", refused lists \(refused)"))
         if stoppedForBackground {
             // The next run starts when the app comes to the front again.
@@ -399,20 +497,31 @@ struct SyncDeviceFacts: Sendable {
             let startedAt = Date()
             var bytes: Int64 = 0
             var count = 0
+            var skipped = 0
             var outcome = Outcome.sent
             var stopError: Error?
             let refusedBefore = rowsRefusedInRun
             do {
                 for file in batch {
                     try Task.checkCancellation()
+                    // Task 90: handed to the background upload session since the plan was made.
+                    if uploads?.isPending(file.labKeyPath) == true {
+                        skipped += 1
+                        filesLeft = max(0, filesLeft - 1)
+                        continue
+                    }
                     let answer: LabKeyAnswer
+                    inFlightPath = file.labKeyPath
                     do {
                         answer = try await client.putFile(at: file.localURL, to: file.labKeyPath)
                         report.record(file.kind, .success(answer))
                     } catch {
+                        inFlightPath = nil
                         report.record(file.kind, .failure(error))
                         throw error
                     }
+                    inFlightPath = nil
+                    queuedBigFiles[file.labKeyPath] = nil
                     record.record(file, answer: answer, at: Date())
                     try? record.save(toDirectory: directory)
                     bytes += file.bytes
@@ -425,7 +534,7 @@ struct SyncDeviceFacts: Sendable {
                 try? record.save(toDirectory: directory)
                 if rowsRefusedInRun > refusedBefore { outcome = .rowsNotAppended }
             } catch {
-                outcome = count == batch.count ? .rowsNotAppended : .stopped
+                outcome = count + skipped == batch.count ? .rowsNotAppended : .stopped
                 if Task.isCancelled {
                     AppLog.record("sync", "stopped at file \(count + 1) of the batch: the time in the background ran out")
                 } else {
@@ -550,7 +659,7 @@ struct SyncDeviceFacts: Sendable {
     /// Sends what the lab does not hold yet of the flight recorder files and the self-test logs, one
     /// AppLogs row per file sent. The live file goes when it has grown by 64 KB, or at the end of a
     /// session (`endOfSession`).
-    private func sendLogs(_ client: LabKeyClient, endOfSession: Bool, force: Bool) async throws {
+    private func sendLogs(_ client: LabKeyClient, endOfSession: Bool, force: Bool, part: SyncLogs.Part = .all) async throws {
         guard let flight = try? FlightRecorder.defaultDirectory() else { return }
         let selftest = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("selftest", isDirectory: true)
         var live: Set<String> = []
@@ -563,7 +672,7 @@ struct SyncDeviceFacts: Sendable {
         let files = SyncLogs.files(flightDirectory: flight, selftestDirectory: selftest, liveNames: live)
         var record = logRecordDirectory.map(LogSendRecord.load(fromDirectory:)) ?? LogSendRecord()
         record.keepOnly(names: Set(files.map(\.name)))
-        let sends = SyncLogs.plan(files, record: record, deviceID: device.deviceID, endOfSession: endOfSession)
+        let sends = SyncLogs.plan(files, record: record, deviceID: device.deviceID, endOfSession: endOfSession, part: part)
         for send in sends {
             if let hold = holdNow(force: force) {
                 AppLog.record("sync", "logs held: \(hold.rawValue)")
