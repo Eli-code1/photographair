@@ -22,6 +22,10 @@ Settings has a section "Sync", under About.
 | Pause sync | off. On, nothing leaves the iPad until it is off again. |
 | Last sent | the date and time of the last file sent, "Nothing yet" before the first. |
 
+The footer (task 90): "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short
+while after you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so
+leave it plugged in to catch up. Pause it for a day you'd rather nothing left the iPad."
+
 Nothing nags. The person taps nothing special: the iPad sends on its own when it can.
 
 ## When the iPad sends (`SyncPolicy`)
@@ -46,7 +50,8 @@ first request against the real lab ("unknown error"); the ordinary one sent ever
 mid-run, the engine asks the system for a little time (`UIApplication.beginBackgroundTask`, bookkept by
 `SyncBackgroundTime` in the package) and gives it back when the run stops. When that time runs out the run is
 cancelled: the request in flight stops with no answer, every file answered before is in the record, and the next run
-(when the app comes to the front) goes on from there. Nothing sends while the app is closed.
+(when the app comes to the front) goes on from there. Task 90: and while the iPad charges on Wi-Fi with the app
+closed, see "While the iPad charges" below.
 
 ## What is sent, in what order (`SyncPlan`, `SyncManifest`)
 
@@ -148,11 +153,45 @@ goes as a download task (task 87 wrote it for the background session; the ordina
 needs no token. Whatever the server says is cut free of the key before it reaches an error or
 the flight recorder.
 
+## While the iPad charges (task 90)
+
+The owner, 2026-10-27: "Can the app send in the background while on WiFi?" The 12.9 inch iPad sent 16 rooms and stopped
+when it was closed, and its logs (sent last) never went. So:
+
+| Piece | What it does |
+|---|---|
+| The processing task | `BGProcessingTask` `edu.wisc.pathology.photographair.sync.catchup`, network and external power wanted. Asked for (`SyncBackgroundSchedule.catchUp`) whenever a run ends with work left (files, rows a list refused, logs not sent) and when the app goes to the background; taken back when nothing is left, when sync is paused, or in a build without a key. When iOS launches it, `SyncEngine.runInSystemTask` walks the same plan on the same ordinary session, with every rule of the policy (Wi-Fi, Low Data Mode). Its expiration cancels the run the way the end of the background time does: every file answered is in the record, the one in flight goes again. While it runs, the engine asks for no time of its own (`SyncBackgroundTime.systemTaskStarted`). |
+| The refresh task | `BGAppRefreshTask` `edu.wisc.pathology.photographair.sync.refresh`, asked for when the app goes to the background, at the earliest 4 hours later. It only asks for the processing task when the last run left work (kept in UserDefaults, `sync.workLeft`), and asks for the next refresh. |
+| Big files | Files over 4 MB (world maps, models) still queued when the app goes to the background go on a background upload session (`SyncHandoff.sessionIdentifier`, `edu.wisc.pathology.photographair.sync.bigfiles`), as the same WebDAV PUT with the key and `If-None-Match: *` (`LabKeyClient.putRequest`; a PUT needs no token). Not when paused. The file goes as a hard link in Application Support/SyncHandoff, so a save of the room meanwhile cannot change the bytes under the hash's name. The book, Application Support/Sync/sync-handoff.json (`SyncHandoffBook`), keeps what went and what the lab answered. The next run's plan writes the answers into the rooms' records and leaves out the files still uploading. A failed upload (no answer, or anything the PUT rules don't call done, a 403 too), or one the system no longer holds at launch (the app closed from the switcher), goes again on the ordinary path, and iOS is asked for the processing task. Rows never go on this session. The app delegate keeps `handleEventsForBackgroundURLSession`'s completion and calls it once the session has delivered every answer. Off in the UI tests and the check against the lab. |
+| The order | `SyncRunOrder`: the Devices row, the closed log files, the projects and rooms, the piece of the live log. The closed logs are small, so a short run still delivers them. |
+| Info.plist | `BGTaskSchedulerPermittedIdentifiers` with both names, `UIBackgroundModes` `processing` and `fetch` (Config/Info.plist). |
+
+The flight recorder writes one line per background launch, so the controller can see on the iPad whether iOS ran it:
+
+```
+background launch task=catchup begins
+background launch task=catchup started=2026-10-28T03:12:40Z seconds=184 files sent=120 left=0 outcome=done
+background launch task=refresh started=2026-10-28T07:02:11Z seconds=0 files sent=0 left=12 outcome=catch up asked
+background launch task=uploads session=edu.wisc.pathology.photographair.sync.bigfiles
+background upload answered file=devices/<id>/.../model/room.<hash>.usdz answer=created
+```
+
+The outcome is done, held (the policy held it: no Wi-Fi, Low Data Mode), stopped (a refusal or no answer), out of
+time (iOS ended the task), not set up, or no engine. A simulator has no scheduler: a request there writes
+`background task not asked task=catchup: ...` and the app goes on.
+
+What only the real iPad can prove: that iOS launches the processing task at all (it decides when, usually at night on
+power and Wi-Fi, and less for an app the person rarely opens), how long it lets it run, that the refresh task comes, that
+the background upload session sends the big files while the app is suspended or closed and wakes the app with their
+answers, and that the lab takes a PUT from that session (a background session failed against the lab in task 81, on
+the POST; the PUT has no token or cookie). Read the `background launch` and `background upload` lines in the flight
+recorder (Settings, Diagnostics) after a night on the charger.
+
 ## The app's logs (task 87)
 
 The owner: "there were definitely some issues; sending that to LabKey might work". Every flight recorder file
 (Application Support/Diagnostics/flight-*.log) and every self-test log (Documents/selftest/*.log) goes to the lab, kind
-`log`, at the end of each run:
+`log`, in each run (task 90: the closed files right after the Devices row, before the rooms; the piece of the live one at the end):
 
 | File | When | Name on the server |
 |---|---|---|
