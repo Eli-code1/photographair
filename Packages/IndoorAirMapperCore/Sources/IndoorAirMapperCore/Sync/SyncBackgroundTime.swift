@@ -23,6 +23,8 @@ public final class SyncBackgroundTime {
     private var running = 0
     private var inBackground = false
     private var held: Int?
+    /// Task 90: a processing task of iOS holds the app; it gives the time itself.
+    private var systemTasks = 0
 
     public var isHolding: Bool { held != nil }
 
@@ -51,8 +53,20 @@ public final class SyncBackgroundTime {
         inBackground = false
     }
 
+    /// Task 90: iOS launched a processing task: its time is the run's, so nothing is asked and
+    /// time held from before is given back (its expiration would otherwise cut the task short).
+    public func systemTaskStarted() {
+        systemTasks += 1
+        giveBack()
+    }
+
+    public func systemTaskEnded() {
+        systemTasks = max(0, systemTasks - 1)
+        if systemTasks == 0, inBackground, running > 0 { ask() }
+    }
+
     private func ask() {
-        guard held == nil else { return }
+        guard held == nil, systemTasks == 0 else { return }
         held = system.beginBackgroundTime(name: Self.taskName) { [weak self] in
             self?.ranOut()
         }

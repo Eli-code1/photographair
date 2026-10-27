@@ -118,4 +118,29 @@ final class SyncBackgroundTimeTests: XCTestCase {
         time.runStopped()
         XCTAssertTrue(system.ended.isEmpty)
     }
+
+    /// Task 90: in a processing task iOS gives the time itself (minutes, not seconds), so the run
+    /// asks for no time of its own, and time held from before is given back.
+    func testASystemTaskHoldsTheAppSoNoTimeIsAsked() {
+        time.appWentToBackground()
+        time.systemTaskStarted()
+        time.runStarted()
+        XCTAssertTrue(system.begun.isEmpty, "the processing task holds the app")
+        time.runStopped()
+        time.systemTaskEnded()
+        time.runStarted()
+        XCTAssertEqual(system.begun.count, 1, "after the task, a run in the background asks again")
+        time.runStopped()
+    }
+
+    func testTimeHeldWhenASystemTaskStartsIsGivenBack() {
+        time.runStarted()
+        time.appWentToBackground()
+        XCTAssertTrue(time.isHolding)
+        time.systemTaskStarted()
+        XCTAssertFalse(time.isHolding)
+        XCTAssertEqual(system.ended, [1])
+        time.runStopped()
+        XCTAssertEqual(system.ended, [1])
+    }
 }
