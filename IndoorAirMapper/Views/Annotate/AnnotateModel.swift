@@ -26,6 +26,8 @@ final class AnnotateModel {
         case findingOutline
         /// The outline is shown on the camera picture, with its size and "Looks right".
         case reviewingOutline
+        /// Task 89: the CO2 page asked for the place of its sensor; one hit, handed back.
+        case placingCO2Sensor
     }
 
     enum Sheet: String, Identifiable {
@@ -271,6 +273,10 @@ final class AnnotateModel {
     /// Harness readout: whether the AR view would draw markers now.
     var showsMarkers: Bool { framePresentation.showsMarkers }
     @ObservationIgnored private var lastFramePresentation: AnnotateFramePresentation?
+    /// Task 89: set by the CO2 page. The position of the sensor in the room's scan goes here, once.
+    @ObservationIgnored var placesCO2Sensor: ((CodableVector3) -> Void)?
+    /// Task 89: the sensor was placed or the person cancelled: the screen closes.
+    private(set) var co2SensorPlacementEnded = false
 
     init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil, outlineFinder: (any VentOutlineFinding)? = nil, comesBack: Bool = false) {
         self.projectID = projectID
@@ -565,6 +571,12 @@ final class AnnotateModel {
     }
 
     func cancelMode() {
+        if mode == .placingCO2Sensor {
+            // Task 89: Cancel goes back to the CO2 page, with nothing placed.
+            mode = .idle
+            co2SensorPlacementEnded = true
+            return
+        }
         if abandonOutlineStep() {
             markerRevision += 1
             return
@@ -631,6 +643,7 @@ final class AnnotateModel {
         case .moving: return "Aim at the new position"
         case .findingOutline: return VentOutlineTexts.findingHint
         case .reviewingOutline: return nil
+        case .placingCO2Sensor: return CO2SessionText.aimHint
         }
     }
 
@@ -654,6 +667,7 @@ final class AnnotateModel {
         case .measuring: return measurement.nextPointTitle
         case .moving: return "Place Here"
         case .findingOutline, .reviewingOutline: return nil
+        case .placingCO2Sensor: return CO2SessionText.placeHere
         }
     }
 
@@ -733,6 +747,17 @@ final class AnnotateModel {
             mode = .idle
             aimToken = token
             Task { await relocate(id: id, to: hit, token: token) }
+        case .placingCO2Sensor:
+            // The same check as every stored position: the hit is in the verified room of the scan.
+            if let refusal = frameSource.mayStore(positionTakenAt: token, roomID: roomID) {
+                message = refusal
+                return
+            }
+            AppLog.record("sensor", "co2 sensor placed room=\(roomID.uuidString) x=\(hit.position.x) y=\(hit.position.y) z=\(hit.position.z)")
+            placesCO2Sensor?(CodableVector3(hit.position))
+            placesCO2Sensor = nil
+            mode = .idle
+            co2SensorPlacementEnded = true
         }
         markerRevision += 1
     }

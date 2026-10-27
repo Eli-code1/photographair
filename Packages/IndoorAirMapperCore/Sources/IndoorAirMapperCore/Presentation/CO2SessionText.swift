@@ -37,8 +37,7 @@ public enum CO2SessionText {
     public static let ppmAxis = "ppm"
     public static let timeAxis = "Time"
 
-    // The chart's legend.
-    public static let legendKept = "Kept"
+    // The chart's legend (the line is "CO2", `rowTitle`).
     public static let legendSettling = "Settling"
     public static let legendStuck = "Stuck"
     public static let legendMoved = "Moved"
@@ -125,7 +124,7 @@ public enum CO2SessionText {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, notPlaced, placeFooter, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
          readingTheLog, readTheLog, logNotRead, logWaits, setToOneMinute, intervalSet, intervalNotSet, aimHint, placeHere, chartTitle,
-         ppmAxis, timeAxis, legendKept, legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
+         ppmAxis, timeAxis, legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false), settling(secondsLeft: 252), settling(secondsLeft: 0), intervalOffer(intervalSeconds: 300),
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
          qualityLine(CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0))]

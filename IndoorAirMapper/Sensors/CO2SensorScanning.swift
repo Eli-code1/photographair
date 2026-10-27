@@ -42,6 +42,9 @@ struct CO2SensorInRange: Identifiable, Equatable {
     var seenAt: Date
     var firmwareVersion: String
 
+    /// Task 89: the sensor's logging interval in seconds, as it announces it.
+    var intervalSeconds: Int? { reading?.intervalSeconds }
+
     /// The age of the newest reading now: what the sensor said plus the time since it said it.
     func ageSeconds(now: Date) -> Int? {
         guard let age = reading?.ageSeconds else { return nil }
@@ -69,4 +72,7 @@ protocol CO2SensorScanning: AnyObject {
     func stopScanning()
     /// Connects once, downloads the sensor's whole log, disconnects.
     func fetchHistory(of sensorID: String) async throws -> [CO2Reading]
+    /// Task 89: connects once, sets the sensor's logging interval to one minute, reads the
+    /// interval back (seconds), disconnects.
+    func setIntervalToOneMinute(of sensorID: String) async throws -> Int
 }

@@ -47,10 +47,25 @@ import Observation
     }
 
     func fetchHistory(of sensorID: String) async throws -> [CO2Reading] {
+        try await connected(to: sensorID) { session, central in
+            try await session.run(central: central, now: Date())
+        }
+    }
+
+    /// Task 89: writes the client's interval command (`AranetInterval.setToOneMinute`) and reads
+    /// the interval again, in seconds.
+    func setIntervalToOneMinute(of sensorID: String) async throws -> Int {
+        try await connected(to: sensorID) { session, central in
+            try await session.writeInterval(central: central, command: AranetInterval.setToOneMinute)
+        }
+    }
+
+    /// One connection to the sensor for `work`, the scan paused meanwhile, dropped at the end.
+    private func connected<Value>(to sensorID: String, _ work: (AranetHistoryDownload, CBCentralManager) async throws -> Value) async throws -> Value {
         guard download == nil else { throw CO2SensorError.busy }
         guard let central, central.state == .poweredOn else { throw CO2SensorError.notReady }
         guard let peripheral = peripherals[sensorID] else { throw CO2SensorError.notInRange }
-        // The scan slows a connection; it starts again when the download ends.
+        // The scan slows a connection; it starts again when the work ends.
         if central.isScanning { central.stopScan() }
         let session = AranetHistoryDownload(peripheral: peripheral, sensorID: sensorID)
         download = session
@@ -59,7 +74,7 @@ import Observation
             central.cancelPeripheralConnection(peripheral)
             scanIfReady()
         }
-        return try await session.run(central: central, now: Date())
+        return try await work(session, central)
     }
 
     // MARK: The advertisement
@@ -176,14 +191,30 @@ final class AranetHistoryDownload: NSObject {
         self.sensorID = sensorID
     }
 
-    func run(central: CBCentralManager, now: Date) async throws -> [CO2Reading] {
-        AppLog.record("sensor", "history fetch starts sensor=\(sensorID)")
+    private func connect(_ central: CBCentralManager) async throws {
         peripheral.delegate = self
         central.connect(peripheral, options: nil)
         try await connection.wait(seconds: Self.answerSeconds)
         servicesLeft = 0
         peripheral.discoverServices(AranetScanner.serviceUUIDs)
         try await discovery.wait(seconds: Self.answerSeconds)
+    }
+
+    /// Task 89: the client's `set_readings_interval`: the command written with a response, then
+    /// the interval read again (seconds) so the caller can check it.
+    func writeInterval(central: CBCentralManager, command: Data) async throws -> Int {
+        AppLog.record("sensor", "interval change starts sensor=\(sensorID) command=\(command.map { String(format: "%02x", $0) }.joined())")
+        try await connect(central)
+        let before = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
+        try await writeCommand(command)
+        let after = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
+        AppLog.record("sensor", "interval sensor=\(sensorID) before=\(before) after=\(after)")
+        return after
+    }
+
+    func run(central: CBCentralManager, now: Date) async throws -> [CO2Reading] {
+        AppLog.record("sensor", "history fetch starts sensor=\(sensorID)")
+        try await connect(central)
 
         let total = Int(try await readUInt16(AranetBluetooth.totalReadingsCharacteristic))
         let interval = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))

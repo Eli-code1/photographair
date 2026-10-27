@@ -45,13 +45,18 @@ struct RoomDetailView: View {
     @State private var hasRoomModel = false
     /// Task 82: the room's CO2 sensor and its readings.
     @State private var sensors: RoomSensorModel?
+    /// Task 89: the room's CO2 page shows.
+    @State private var showsCO2Page = false
 
     var body: some View {
         Form {
             actionsSection
-            // Task 82: the CO2 sensor of the room, under the actions.
+            // Task 82, task 89: the room's CO2 row, under the actions; it opens the CO2 page.
             if let sensors {
-                CO2SensorSection(model: sensors)
+                CO2RoomSection(model: sensors) {
+                    flushPendingSave()
+                    showsCO2Page = true
+                }
             }
             // `Binding($values)` force unwraps on every read; `Binding.pending` never traps.
             if let current = values {
@@ -62,6 +67,12 @@ struct RoomDetailView: View {
             }
         }
         .navigationTitle(values?.name ?? "")
+        // Task 89: the page shares this screen's model, so the readings of a running session go on.
+        .navigationDestination(isPresented: $showsCO2Page) {
+            if let sensors {
+                CO2PageView(projectID: projectID, roomID: roomID, model: sensors, canPlaceWithCamera: environment.isLiDARSupported && hasRoomModel)
+            }
+        }
         .fullScreenCover(item: $fullScreenFlow, onDismiss: {
             if scansAfterAnnotation {
                 scansAfterAnnotation = false

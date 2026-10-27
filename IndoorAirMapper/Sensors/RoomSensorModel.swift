@@ -2,19 +2,26 @@ import Foundation
 import IndoorAirMapperCore
 import Observation
 
-/// Task 82: the CO2 sensor of one room, for the room screen. Keeps the chosen sensor
-/// (`co2-sensor.json`) and the readings file (`co2-readings.csv`) in the room folder, notes a
-/// chosen sensor's readings as it announces them, downloads its log on "Fetch history", and
-/// turns listening on and off by `AranetScanRules`. A store without files (UI tests) keeps both
-/// in memory for the launch.
+/// Task 82, task 89: the CO2 of one room, for the room screen and its CO2 page. Every reading
+/// of the room comes from a guided session (`CO2Session`): the person starts a reading with the
+/// sensor placed, the iPad notes the sensor's readings as it announces them while the session
+/// runs, and Stop downloads the sensor's log and keeps only the session's minutes. Nothing
+/// outside a session is written. Keeps `co2-sessions.json`, `co2-readings.csv` and
+/// `co2-sensor.json` (the sensor of the last session) in the room folder; a store without files
+/// (UI tests) keeps them in memory for the launch. Turns listening on and off by `AranetScanRules`.
 @MainActor @Observable final class RoomSensorModel {
     let projectID: UUID
     let roomID: UUID
     private(set) var chosen: ChosenCO2Sensor?
     private(set) var readings: [CO2Reading] = []
-    private(set) var isFetching = false
+    private(set) var sessions: [CO2Session] = []
+    /// The session whose log is being read.
+    private(set) var readingLogOf: UUID?
     /// The one line when the log could not be read, cleared by the next try.
-    private(set) var fetchNote: String?
+    private(set) var logNote: String?
+    private(set) var isSettingInterval = false
+    /// The line after "Set to 1 minute": done, or could not be changed.
+    private(set) var intervalNote: String?
 
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let scanner: any CO2SensorScanning
@@ -22,12 +29,19 @@ import Observation
     @ObservationIgnored private var directory: URL?
     @ObservationIgnored private var lastLiveTime: Date?
     @ObservationIgnored private var roomScreenShows = false
+    @ObservationIgnored private var pageShows = false
     @ObservationIgnored private var cameraStartedAt: Date?
     @ObservationIgnored private var quietTask: Task<Void, Never>?
-    @ObservationIgnored private var sheetWasOpened = false
+    @ObservationIgnored private var pageWasOpened = false
 
     /// In-memory keeping for a store without files.
-    @MainActor private static var memory: [UUID: (chosen: ChosenCO2Sensor?, readings: [CO2Reading])] = [:]
+    private struct Memory {
+        var chosen: ChosenCO2Sensor?
+        var readings: [CO2Reading] = []
+        var sessions: [CO2Session] = []
+    }
+
+    @MainActor private static var memory: [UUID: Memory] = [:]
 
     init(projectID: UUID, roomID: UUID, store: any ProjectStoring, scanner: any CO2SensorScanning, onChange: @escaping () -> Void) {
         self.projectID = projectID
@@ -39,89 +53,173 @@ import Observation
 
     var access: CO2SensorAccess { scanner.access }
     var sensorsInRange: [CO2SensorInRange] { scanner.sensorsInRange }
-    var summary: CO2ReadingsSummary { CO2ReadingsSummary(readings) }
+    var running: CO2Session? { sessions.last { $0.isRunning } }
+    var pastSessions: [CO2Session] { sessions.filter { !$0.isRunning }.reversed() }
 
-    /// The chosen sensor as the radio last heard it.
-    var latest: CO2SensorInRange? {
-        guard let chosen else { return nil }
-        return scanner.sensorsInRange.first { $0.id == chosen.sensorID }
+    /// The sensor of the running session as the radio last heard it.
+    var runningSensor: CO2SensorInRange? {
+        guard let running else { return nil }
+        return scanner.sensorsInRange.first { $0.id == running.sensorID }
     }
 
-    /// "Aranet4 12345, 612 ppm, 2 min ago", or "None chosen".
-    func rowValue(now: Date) -> String {
-        guard let chosen else { return CO2SensorText.noneChosen }
-        return CO2SensorText.chosenValue(name: chosen.sensorID, co2PPM: latest?.reading?.co2PPM, ageSeconds: latest?.ageSeconds(now: now))
+    /// "None yet", "Reading now", "3 readings".
+    var rowValue: String {
+        CO2SessionText.rowValue(sessions: sessions.count, running: running != nil)
     }
 
     func load() async {
         directory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID)
         if let directory {
+            do {
+                // A file of build 72 is kept; its readings are marked "before guided sessions".
+                if try CO2ReadingsFile.markOlderReadings(in: directory) {
+                    AppLog.record("sensor", "readings of build 72 marked before guided sessions room=\(roomID.uuidString)")
+                }
+            } catch {
+                AppLog.record("sensor", "older readings not marked room=\(roomID.uuidString): \(error.localizedDescription)")
+            }
             chosen = ChosenCO2Sensor.load(from: directory)
             readings = (try? CO2ReadingsFile.load(from: directory)) ?? []
+            do {
+                sessions = try CO2SessionsFile.load(from: directory)
+            } catch {
+                AppLog.record("sensor", "co2-sessions.json not readable room=\(roomID.uuidString): \(error.localizedDescription)")
+            }
         } else {
-            chosen = Self.memory[roomID]?.chosen
-            readings = Self.memory[roomID]?.readings ?? []
+            let kept = Self.memory[roomID] ?? Memory()
+            chosen = kept.chosen
+            readings = kept.readings
+            sessions = kept.sessions
         }
-        lastLiveTime = readings.filter { $0.source == .live && $0.sensorID == chosen?.sensorID }.map(\.time).max()
+        lastLiveTime = readings.filter { $0.source == .live && $0.session.id == running?.id }.map(\.time).max()
         scanner.onAdvertisement = { [weak self] sensor in self?.noteAdvertisement(sensor) }
         updateScanning()
     }
 
-    // MARK: Choosing
+    // MARK: A session
 
-    func choose(_ sensor: CO2SensorInRange?) {
-        if let sensor {
-            let record = ChosenCO2Sensor(sensorID: sensor.id, peripheralID: sensor.peripheralID, chosenAt: Date())
-            chosen = record
-            if let directory {
-                do {
-                    try record.save(to: directory)
-                } catch {
-                    AppLog.record("sensor", "chosen sensor not saved room=\(roomID.uuidString): \(error.localizedDescription)")
-                }
-            } else {
-                Self.memory[roomID, default: (nil, [])].chosen = record
+    /// Starts a spot reading with this sensor, placed or not, at the height given.
+    func start(sensor: CO2SensorInRange, placement: CO2SensorPlacement, notes: String) {
+        guard running == nil else { return }
+        let now = CO2Clock.now()
+        let session = CO2Session(roomID: roomID, sensorID: sensor.id, purpose: .spotReading, startedAt: now, placement: placement, notes: notes, sensorIntervalSeconds: sensor.intervalSeconds)
+        sessions.append(session)
+        saveSessions()
+        choose(sensor, at: now)
+        AppLog.record("sensor", "co2 session starts id=\(session.id.uuidString) sensor=\(sensor.id) room=\(roomID.uuidString) placed=\(placement.isPlaced) height=\(placement.heightMeters.map { String($0) } ?? "none") interval=\(sensor.intervalSeconds.map(String.init) ?? "unknown")")
+        lastLiveTime = nil
+        noteAdvertisement(sensor)
+        updateScanning()
+    }
+
+    /// Stops the running session, then reads the sensor's log for it.
+    func stop() async {
+        guard let session = running, let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
+        let now = Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down))
+        sessions[index].stoppedAt = now
+        sessions[index].quality = quality(of: sessions[index])
+        saveSessions()
+        AppLog.record("sensor", "co2 session stops id=\(session.id.uuidString) room=\(roomID.uuidString)")
+        updateScanning()
+        await readLog(of: session.id)
+    }
+
+    /// Downloads the sensor's log and keeps the readings between the session's start and stop.
+    func readLog(of sessionID: UUID) async {
+        guard readingLogOf == nil, let session = sessions.first(where: { $0.id == sessionID }), let stoppedAt = session.stoppedAt else { return }
+        readingLogOf = sessionID
+        logNote = nil
+        defer { readingLogOf = nil }
+        do {
+            let log = try await scanner.fetchHistory(of: session.sensorID)
+            let inside = log.filter { $0.time >= session.startedAt && $0.time < stoppedAt }.map { reading -> CO2Reading in
+                var tagged = reading
+                tagged.session = .session(session.id)
+                return tagged
             }
-            AppLog.record("sensor", "chosen sensor=\(sensor.id) room=\(roomID.uuidString) firmware=\(sensor.firmwareVersion) shares=\(sensor.sharesReadings)")
-            lastLiveTime = nil
-            noteAdvertisement(sensor)
+            let added = append(inside)
+            guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+            sessions[index].logReadAt = Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down))
+            sessions[index].quality = quality(of: sessions[index])
+            saveSessions()
+            let line = sessions[index].quality.map(CO2SessionText.qualityLine) ?? ""
+            AppLog.record("sensor", "co2 session log read id=\(sessionID.uuidString) log=\(log.count) inside=\(inside.count) added=\(added) quality=\(line)")
+        } catch {
+            logNote = CO2SessionText.logNotRead
+            AppLog.record("sensor", "co2 session log refused id=\(sessionID.uuidString) sensor=\(session.sensorID): \(String(describing: error))")
+        }
+    }
+
+    /// The minutes of a session up to its stop, or up to now while it runs.
+    func minutes(of session: CO2Session, now: Date = CO2Clock.now()) -> [CO2SessionMinute] {
+        CO2SessionRules.minutes(start: session.startedAt, stop: session.stoppedAt ?? now, sensorID: session.sensorID, readings: readings.filter { $0.session.id == session.id })
+    }
+
+    private func quality(of session: CO2Session) -> CO2SessionQuality {
+        CO2SessionQuality(minutes(of: session))
+    }
+
+    // MARK: The sensor's interval
+
+    /// Task 89: "Set to 1 minute" for a sensor that logs less often.
+    func setIntervalToOneMinute(_ sensor: CO2SensorInRange) async {
+        guard !isSettingInterval else { return }
+        isSettingInterval = true
+        intervalNote = nil
+        defer { isSettingInterval = false }
+        do {
+            let seconds = try await scanner.setIntervalToOneMinute(of: sensor.id)
+            let confirmed = AranetInterval.isConfirmed(minutes: 1, readSeconds: seconds)
+            intervalNote = confirmed ? CO2SessionText.intervalSet : CO2SessionText.intervalNotSet
+            AppLog.record("sensor", "interval set sensor=\(sensor.id) read=\(seconds) confirmed=\(confirmed)")
+        } catch {
+            intervalNote = CO2SessionText.intervalNotSet
+            AppLog.record("sensor", "interval refused sensor=\(sensor.id): \(String(describing: error))")
+        }
+    }
+
+    func clearIntervalNote() {
+        intervalNote = nil
+    }
+
+    // MARK: Keeping
+
+    private func choose(_ sensor: CO2SensorInRange, at now: Date) {
+        let record = ChosenCO2Sensor(sensorID: sensor.id, peripheralID: sensor.peripheralID, chosenAt: now)
+        chosen = record
+        if let directory {
+            do {
+                try record.save(to: directory)
+            } catch {
+                AppLog.record("sensor", "chosen sensor not saved room=\(roomID.uuidString): \(error.localizedDescription)")
+            }
         } else {
-            chosen = nil
-            if let directory { try? ChosenCO2Sensor.remove(from: directory) } else { Self.memory[roomID, default: (nil, [])].chosen = nil }
-            AppLog.record("sensor", "chosen sensor cleared room=\(roomID.uuidString)")
+            Self.memory[roomID, default: Memory()].chosen = record
+        }
+    }
+
+    private func saveSessions() {
+        if let directory {
+            do {
+                try CO2SessionsFile.save(sessions, to: directory)
+            } catch {
+                AppLog.record("sensor", "co2-sessions.json not saved room=\(roomID.uuidString): \(error.localizedDescription)")
+            }
+        } else {
+            Self.memory[roomID, default: Memory()].sessions = sessions
         }
         onChange()
-        updateScanning()
     }
 
-    func sheetOpened() {
-        sheetWasOpened = true
-        updateScanning()
-    }
-
-    // MARK: Readings
-
+    /// Only a running session's sensor is noted, and only from the session's start on.
     private func noteAdvertisement(_ sensor: CO2SensorInRange) {
-        guard let chosen, sensor.id == chosen.sensorID, let reading = sensor.reading,
-              let live = CO2Reading(reading, sensorID: sensor.id, now: sensor.seenAt),
+        guard let session = running, sensor.id == session.sensorID, let reading = sensor.reading,
+              var live = CO2Reading(reading, sensorID: sensor.id, now: sensor.seenAt),
+              live.time >= session.startedAt,
               CO2ReadingsJoin.isNewMeasurement(lastTime: lastLiveTime, time: live.time) else { return }
+        live.session = .session(session.id)
         lastLiveTime = live.time
         append([live])
-    }
-
-    func fetchHistory() async {
-        guard let chosen, !isFetching else { return }
-        isFetching = true
-        fetchNote = nil
-        defer { isFetching = false }
-        do {
-            let log = try await scanner.fetchHistory(of: chosen.sensorID)
-            let added = append(log)
-            AppLog.record("sensor", "history fetched sensor=\(chosen.sensorID) room=\(roomID.uuidString) readings=\(log.count) added=\(added)")
-        } catch {
-            fetchNote = CO2SensorText.logNotRead
-            AppLog.record("sensor", "history refused sensor=\(chosen.sensorID) room=\(roomID.uuidString): \(String(describing: error))")
-        }
     }
 
     @discardableResult
@@ -138,7 +236,7 @@ import Observation
             let additions = CO2ReadingsFile.additions(to: readings, adding: new)
             added = additions.count
             readings += additions
-            Self.memory[roomID, default: (nil, [])].readings = readings
+            Self.memory[roomID, default: Memory()].readings = readings
         }
         if added > 0 { onChange() }
         return added
@@ -154,6 +252,18 @@ import Observation
     func roomScreenDisappeared() {
         roomScreenShows = false
         quietTask?.cancel()
+        updateScanning()
+    }
+
+    /// The CO2 page counts as a screen of the room, and opening it may ask for Bluetooth.
+    func pageAppeared() {
+        pageShows = true
+        pageWasOpened = true
+        updateScanning()
+    }
+
+    func pageDisappeared() {
+        pageShows = false
         updateScanning()
     }
 
@@ -176,13 +286,14 @@ import Observation
         let screen: CO2SensorScreen
         if let cameraStartedAt {
             screen = .cameraScreen(secondsSinceCameraStarted: Date().timeIntervalSince(cameraStartedAt))
-        } else if roomScreenShows {
+        } else if roomScreenShows || pageShows {
             screen = .roomScreen
         } else {
             screen = .none
         }
-        if AranetScanRules.scans(screen: screen, sensorChosen: chosen != nil) {
-            scanner.startScanning(askingPermission: sheetWasOpened || chosen != nil)
+        // On a camera screen the iPad listens only while a session runs (its readings count).
+        if AranetScanRules.scans(screen: screen, sensorChosen: running != nil) {
+            scanner.startScanning(askingPermission: pageWasOpened || running != nil)
         } else {
             scanner.stopScanning()
         }

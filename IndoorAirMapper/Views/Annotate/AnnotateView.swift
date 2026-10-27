@@ -10,6 +10,9 @@ struct AnnotateView: View {
     let roomID: UUID
     /// Task 53: "Scan Again" when the room was not found. The room screen opens the scan flow.
     var onScanAgain: () -> Void = {}
+    /// Task 89: the CO2 page opens this screen to place its sensor. The position comes back here
+    /// and the screen closes; nil is the ordinary annotation screen.
+    var placesCO2Sensor: ((CodableVector3) -> Void)?
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @Environment(AppRouter.self) private var router
@@ -17,10 +20,11 @@ struct AnnotateView: View {
     /// Task 53: true once it is known whether the room can be found again with its saved map.
     @State private var hasLookedForTheMap = false
 
-    init(projectID: UUID, roomID: UUID, onScanAgain: @escaping () -> Void = {}) {
+    init(projectID: UUID, roomID: UUID, onScanAgain: @escaping () -> Void = {}, placesCO2Sensor: ((CodableVector3) -> Void)? = nil) {
         self.projectID = projectID
         self.roomID = roomID
         self.onScanAgain = onScanAgain
+        self.placesCO2Sensor = placesCO2Sensor
     }
 
     #if DEBUG
@@ -44,6 +48,10 @@ struct AnnotateView: View {
                 notAvailable
             }
         }
+        // Task 89: the CO2 sensor was placed, or the person cancelled: back to the CO2 page.
+        .onChange(of: model?.co2SensorPlacementEnded) { _, ended in
+            if ended == true { close() }
+        }
         .task {
             environment.diagnostics.currentProjectID = projectID
             environment.diagnostics.currentRoomID = roomID
@@ -57,6 +65,10 @@ struct AnnotateView: View {
             hasLookedForTheMap = true
             guard sessionHoldsRoom || comesBack else { return }
             let current = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment, comesBack: comesBack)
+            if let placesCO2Sensor {
+                current.placesCO2Sensor = placesCO2Sensor
+                current.mode = .placingCO2Sensor
+            }
             model = current
             await current.prepare()
         }
