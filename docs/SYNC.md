@@ -12,19 +12,40 @@ them on the iPad is `IndoorAirMapper/Sync/`.
 
 ## What the person sees
 
-Settings has a section "Sync", under About.
+Settings has a section "Sync", under About. The owner, 2026-10-27: the status isn't an option, so it is a line with a
+mark on the screen's background (a green check when everything is sent, an arrow while sending, a clock while waiting,
+a pause sign when paused), with the last sent time in small type under it. Only the two switches are rows. There is
+no Sync now: the iPad sends on its own.
 
-| Row | What it does |
+| Part | What it does |
 |---|---|
 | The status line | "Everything sent", "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send. It tries again." (task 87: the last run ended with a refusal of the lab, a list, a file or the key), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
-| Sync now | sends at once, also on cellular and on a low battery. Not while paused. |
+| Under it | "Last sent 27 Oct 2026 at 5:30 PM", or "Nothing sent yet". |
 | Use cellular | off. On, the iPad sends over cellular too. |
 | Pause sync | off. On, nothing leaves the iPad until it is off again. |
-| Last sent | the date and time of the last file sent, "Nothing yet" before the first. |
 
-The footer (task 90): "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short
-while after you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so
-leave it plugged in to catch up. Pause it for a day you'd rather nothing left the iPad."
+The footer: "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after
+you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so leave it
+plugged in to catch up. Pictures go only after you check them on the room's screen, and any with people in them stay on
+the iPad. Pause it for a day you'd rather nothing left the iPad."
+
+### Pictures with people stay on the iPad (`SyncPeopleFilter`, `PictureReview`, 2026-10-27)
+
+The owner: "any photos with any people in them are not uploaded". A picture of a room (a photo, a scan picture, an
+answered picture) goes to the lab only once a person has looked at it on the room's Check pictures screen and left it
+as "can go". Until then it waits on the iPad; a picture marked "Stays on this iPad" never leaves it. Neither the file,
+its sidecar nor its Pictures row is sent. The room's own files, the model, the map and the CO2 readings go as before.
+
+The room screen shows a card, "Check the pictures before they're sent", while any picture waits. Its screen shows the
+waiting pictures in a grid, scan pictures turned upright. Before the person looks, Apple's Vision on the iPad
+(`SyncVisionPeopleCheck`: faces, whole and upper bodies, hands, and person segmentation, each picture as it is and turned
+a quarter both ways) marks the ones it thinks show people, or couldn't read, as "Stays on this iPad". A tap changes a
+mark; Done records the marks. The check alone isn't enough: on 136 of the owner's pictures it missed about 8 with part of
+a person (shoe tips, a hand, the edge of a shirt) and held back about 23 empty ones. So the person decides.
+
+The verdicts of the check and the person's decisions are kept by the picture's SHA-256 in `people-check.json` in the room
+folder, which never goes to the lab. A changed picture waits for a look again. Pictures sent before 2026-10-27 are already
+on the lab; the app can't delete them there.
 
 Nothing nags. The person taps nothing special: the iPad sends on its own when it can.
 
