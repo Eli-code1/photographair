@@ -56,9 +56,10 @@ final class ReviewHandTurnUITests: XCTestCase {
         let center = CGPoint(x: frame.midX, y: frame.midY)
         // Fingers 140 points apart move to 300 apart, turned 6 degrees on the way: a zoom in.
         let angle = 6 * CGFloat.pi / 180
-        let fingers = [CGFloat(1), -1].map { side in
-            (from: CGPoint(x: center.x + side * 70, y: center.y),
-             to: CGPoint(x: center.x + side * 150 * cos(angle), y: center.y + side * 150 * sin(angle)))
+        let fingers: [(from: CGPoint, to: CGPoint)] = [CGFloat(1), -1].map { (side: CGFloat) -> (from: CGPoint, to: CGPoint) in
+            let reachX: CGFloat = side * 150 * cos(angle)
+            let reachY: CGFloat = side * 150 * sin(angle)
+            return (from: CGPoint(x: center.x + side * 70, y: center.y), to: CGPoint(x: center.x + reachX, y: center.y + reachY))
         }
         try MultiTouchSynthesizer.move(fingers)
         sleep(2)
