@@ -76,7 +76,8 @@ public enum SyncPeopleFilter {
 
 /// One picture on the Check pictures screen.
 public struct ReviewPicture: Sendable, Equatable, Identifiable {
-    public var id: String { sha256 }
+    /// The file, not its contents: two pictures with the same bytes are still two tiles.
+    public var id: String { relativePath }
     public let relativePath: String
     public let url: URL
     public let sha256: String

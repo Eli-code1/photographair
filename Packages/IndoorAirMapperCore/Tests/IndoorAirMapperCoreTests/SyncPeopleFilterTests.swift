@@ -139,6 +139,16 @@ final class SyncPeopleFilterTests: XCTestCase {
         XCTAssertFalse(manifest.contains { $0.relativePath.contains(SyncPeopleBook.fileName) })
     }
 
+    /// Two pictures with the same bytes are two tiles on the screen.
+    func testTwoIdenticalPicturesAreTwoTiles() async throws {
+        let made = try await makeRoom()
+        let frames = made.directory.appendingPathComponent(DatasetFrames.folderName)
+        try Data("an empty room".utf8).write(to: frames.appendingPathComponent("frame-0009.jpg"))
+        try JSONCoding.encoder().encode(SyncTestFixtures.scanSidecar()).write(to: frames.appendingPathComponent("frame-0009.json"))
+        let pictures = PictureReview.pictures(inRoomDirectory: made.directory)
+        XCTAssertEqual(Set(pictures.map(\.id)).count, pictures.count)
+    }
+
     /// A scan picture taken with the iPad upright shows the room on its side: the screen turns it.
     func testAScanPictureIsTurnedSoTheRoomIsUpright() throws {
         let directory = try SyncTestFixtures.temporaryDirectory("turn")
