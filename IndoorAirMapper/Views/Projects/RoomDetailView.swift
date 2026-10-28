@@ -95,6 +95,8 @@ struct RoomDetailView: View {
                     environment.syncEngine.roomChanged()
                     Task { await countWaitingPictures() }
                 }
+                // Page size, so a hand or a foot at the edge of a picture is easy to see.
+                .presentationSizing(.page)
             }
         }
         // Task 89: the page shares this screen's model, so the readings of a running session go on.

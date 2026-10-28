@@ -10,8 +10,8 @@ import IndoorAirMapperCore
 /// picture is the camera's own landscape image, so a person in a picture taken with the iPad
 /// upright lies on their side: each picture is looked at as it is and turned a quarter both ways.
 /// A face, a person or a hand at `minimumConfidence` or more, or person pixels on at least
-/// `minimumPersonShare` of the picture, counts. A picture Vision can't read throws, and the filter
-/// keeps it on the iPad.
+/// `minimumPersonShare` of the picture, counts. When Vision can't read the picture or can't run any
+/// one of the requests, it throws, and the Check pictures screen marks the picture as staying.
 ///
 /// Measured 2026-10-27 on 136 of the owner's pictures (a test set only; the values were set before
 /// the measurement, not tuned to it): it held back 33, about 10 of them with people, and missed
@@ -48,6 +48,10 @@ struct SyncVisionPeopleCheck: SyncPeopleChecking {
             outline.qualityLevel = .balanced
             outline.outputPixelFormat = kCVPixelFormatType_OneComponent8
             let handler = VNImageRequestHandler(cgImage: image, orientation: orientation)
+            // Every request must run. One Vision can't run (the simulator refuses the person
+            // requests, which want the iPad's Neural Engine) must never count as "no people":
+            // the picture throws and stays (seen 2026-10-27: with only the face request running,
+            // two pictures of a person at a drum kit came out as "can go").
             try handler.perform([faces, upper, whole, hands, outline])
             let faceScores: [Float] = (faces.results ?? []).map { $0.confidence }
             let bodyScores: [Float] = (upper.results ?? []).map { $0.confidence } + (whole.results ?? []).map { $0.confidence }
