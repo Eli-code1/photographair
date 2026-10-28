@@ -5,11 +5,36 @@ import XCTest
 final class SyncTextTests: XCTestCase {
     func testTheRowsOfTheSection() {
         XCTAssertEqual(SyncText.sectionTitle, "Sync")
-        XCTAssertEqual(SyncText.syncNowRow, "Sync now")
         XCTAssertEqual(SyncText.cellularSwitch, "Use cellular")
         XCTAssertEqual(SyncText.pauseSwitch, "Pause sync")
-        XCTAssertEqual(SyncText.lastSentLabel, "Last sent")
-        XCTAssertEqual(SyncText.lastSentNever, "Nothing yet")
+        XCTAssertEqual(SyncText.lastSentNever, "Nothing sent yet")
+    }
+
+    /// The owner, 2026-10-27: the status isn't an option. It shows as a line with a mark, never as a
+    /// row or a button; there is no Sync now (it sends by itself). Only the two switches are rows.
+    func testTheSectionHasNoSyncNowButton() {
+        XCTAssertFalse(SyncText.allTexts.contains("Sync now"))
+    }
+
+    func testEachStatusHasALook() {
+        XCTAssertEqual(SyncText.look(of: .everythingSent), .done)
+        XCTAssertEqual(SyncText.look(of: .sending(filesLeft: 3)), .sending)
+        XCTAssertEqual(SyncText.look(of: .tryingAgain(filesLeft: 3)), .waiting)
+        XCTAssertEqual(SyncText.look(of: .held(.noConnection, filesLeft: 3)), .waiting)
+        XCTAssertEqual(SyncText.look(of: .held(.lowBattery, filesLeft: 3)), .waiting)
+        XCTAssertEqual(SyncText.look(of: .waitingForWiFi), .waiting)
+        XCTAssertEqual(SyncText.look(of: .paused), .paused)
+        XCTAssertEqual(SyncText.look(of: .held(.paused, filesLeft: 3)), .paused)
+        XCTAssertEqual(SyncText.look(of: .labRefused), .refused)
+        XCTAssertEqual(SyncText.look(of: .notSetUp), .off)
+        XCTAssertEqual(SyncText.look(of: .held(.notSetUp, filesLeft: 0)), .off)
+    }
+
+    func testTheLastSentLineSitsUnderTheStatus() {
+        let text = SyncText.lastSentLine(SyncTestFixtures.day, timeZone: TimeZone(identifier: "UTC")!)
+        XCTAssertTrue(text.hasPrefix("Last sent "), text)
+        XCTAssertTrue(text.contains("2026"), text)
+        XCTAssertEqual(SyncText.lastSentLine(nil, timeZone: .current), "Nothing sent yet")
     }
 
     func testTheSectionSitsUnderAbout() {
@@ -39,15 +64,15 @@ final class SyncTextTests: XCTestCase {
         XCTAssertTrue(SyncText.footer.contains("Pause it"), SyncText.footer)
     }
 
+    /// The owner, 2026-10-27: pictures with people stay on the iPad, and the footer says so.
+    func testTheFooterSaysPicturesWithPeopleStay() {
+        XCTAssertTrue(SyncText.footer.contains("Pictures go only after you check them on the room's screen, and any with people in them stay on the iPad."), SyncText.footer)
+    }
+
     func testTheTableReadsTheSyncTexts() {
         XCTAssertEqual(AppMessage.settingsSync.texts, SyncText.allTexts)
         XCTAssertEqual(AppMessage.settingsSync.place, .settings)
         XCTAssertEqual(AppMessage.settingsSync.kind, .information)
     }
 
-    func testTheLastSentValueIsADateAndTime() {
-        let text = SyncText.lastSentValue(SyncTestFixtures.day, timeZone: TimeZone(identifier: "UTC")!)
-        XCTAssertTrue(text.contains("2026"), text)
-        XCTAssertEqual(SyncText.lastSentValue(nil, timeZone: .current), "Nothing yet")
-    }
 }

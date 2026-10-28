@@ -173,8 +173,9 @@ final class SettingsUITests: XCTestCase {
     }
 
     /// Task 81: with a key (a fake one, every request answered by a stub inside the app) the section
-    /// has the status line, Sync now, the two switches off, and Last sent. The in-memory store owns
-    /// no files, so everything is sent once the device row is in.
+    /// has the status line with the last sent line under it, and the two switches off. No Sync now
+    /// (the owner, 2026-10-27). The in-memory store owns no files, so everything is sent once the
+    /// device row is in.
     func testSyncWithAKeyShowsTheStatusAndTheRows() {
         let app = launch(extraArguments: ["-uiTestingLabKeyKey", "uitest-not-a-real-key"])
         element("projects.settingsButton", in: app).tap()
@@ -182,13 +183,14 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(status.waitForExistence(timeout: 5))
         expectation(for: NSPredicate(format: "label == %@", "Everything sent"), evaluatedWith: status)
         waitForExpectations(timeout: 15)
-        XCTAssertTrue(element("settings.syncNow", in: app).exists)
+        XCTAssertFalse(element("settings.syncNow", in: app).exists)
         for identifier in ["settings.syncUseCellular", "settings.syncPause"] {
             let toggle = element(identifier, in: app)
             XCTAssertTrue(toggle.exists, identifier)
             XCTAssertEqual(toggle.value as? String, "0", "\(identifier) is off")
         }
-        XCTAssertTrue(element("settings.syncLastSent", in: app).label.contains("Last sent"))
+        let lastSent = element("settings.syncLastSent", in: app).label
+        XCTAssertTrue(lastSent.hasPrefix("Last sent ") || lastSent == "Nothing sent yet", lastSent)
         attachScreenshot("settings-sync", of: app)
     }
 
@@ -200,7 +202,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(status.waitForExistence(timeout: 5))
         expectation(for: NSPredicate(format: "label == %@", "The lab didn't take the last send. It tries again."), evaluatedWith: status)
         waitForExpectations(timeout: 15)
-        XCTAssertTrue(element("settings.syncNow", in: app).exists)
+        XCTAssertTrue(element("settings.syncPause", in: app).exists, "Settings still works")
         attachScreenshot("settings-sync-refused", of: app)
     }
 

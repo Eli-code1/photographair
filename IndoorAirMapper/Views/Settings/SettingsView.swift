@@ -39,25 +39,31 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.privacyText")
             }
 
-            // Task 81: what the iPad sends to the lab, under About. Without a key only the status line.
+            // Task 81: what the iPad sends to the lab, under About. The owner, 2026-10-27: the status
+            // isn't an option, so it sits on the screen's background with its mark, outside the white
+            // rows; only the two switches are rows. It sends by itself, so there's no Sync now.
             Section {
-                Text(SyncText.statusLine(sync.status))
-                    .accessibilityIdentifier("settings.syncStatus")
-                if sync.isSetUp {
-                    Button(SyncText.syncNowRow, systemImage: "arrow.up.circle") { sync.syncNow() }
-                        .accessibilityIdentifier("settings.syncNow")
+                SyncStatusLine(status: sync.status, lastSentAt: sync.isSetUp ? sync.lastSentAt : nil, showsLastSent: sync.isSetUp)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4))
+            } header: {
+                Text(SettingsText.title(of: .sync))
+            } footer: {
+                if !sync.isSetUp {
+                    Text(SyncText.notSetUpFooter)
+                        .accessibilityIdentifier("settings.syncFooter")
+                }
+            }
+            if sync.isSetUp {
+                Section {
                     Toggle(SyncText.cellularSwitch, isOn: $sync.useCellular)
                         .accessibilityIdentifier("settings.syncUseCellular")
                     Toggle(SyncText.pauseSwitch, isOn: $sync.paused)
                         .accessibilityIdentifier("settings.syncPause")
-                    LabeledContent(SyncText.lastSentLabel, value: SyncText.lastSentValue(sync.lastSentAt))
-                        .accessibilityIdentifier("settings.syncLastSent")
+                } footer: {
+                    Text(SyncText.footer)
+                        .accessibilityIdentifier("settings.syncFooter")
                 }
-            } header: {
-                Text(SettingsText.title(of: .sync))
-            } footer: {
-                Text(sync.isSetUp ? SyncText.footer : SyncText.notSetUpFooter)
-                    .accessibilityIdentifier("settings.syncFooter")
             }
 
             Section {
@@ -145,4 +151,44 @@ private struct PictureCountRow: Identifiable, Sendable {
     let id: UUID
     let name: String
     let counts: String
+}
+
+/// The Sync status as a line with its mark, not a row: a green check when everything is sent.
+private struct SyncStatusLine: View {
+    let status: SyncStatus
+    let lastSentAt: Date?
+    let showsLastSent: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            mark
+                .font(.title3)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(SyncText.statusLine(status))
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("settings.syncStatus")
+                if showsLastSent {
+                    Text(SyncText.lastSentLine(lastSentAt))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings.syncLastSent")
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder private var mark: some View {
+        switch SyncText.look(of: status) {
+        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case .sending: Image(systemName: "arrow.up.circle.fill").foregroundStyle(.blue)
+        case .waiting: Image(systemName: "clock").foregroundStyle(.secondary)
+        case .paused: Image(systemName: "pause.circle").foregroundStyle(.secondary)
+        case .refused: Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
+        case .off: Image(systemName: "minus.circle").foregroundStyle(.secondary)
+        }
+    }
 }
