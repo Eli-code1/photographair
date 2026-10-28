@@ -395,7 +395,11 @@ struct SyncDeviceFacts: Sendable {
             // an update) that is all of them, the past scans too. Task 90: the background uploads'
             // answers go into the records, and the files still uploading are left out.
             await uploads?.ready()
-            let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook())
+            // The owner, 2026-10-27: a picture goes only once a person let it go on Check pictures,
+            // so none with people in it leaves the iPad (`SyncPeopleFilter`).
+            let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true)
+            let keptBack = plan.projects.flatMap(\.rooms).reduce(0) { $0 + $1.picturesKeptBack }
+            if keptBack > 0 { AppLog.record("sync", "pictures waiting or staying on the iPad: \(keptBack)") }
             uploads?.forgetFinished(plan.handoffApplied)
             queuedBigFiles = Dictionary(plan.unsentFiles.filter { $0.bytes > SyncHandoff.minimumBytes }.map { ($0.labKeyPath, $0) }, uniquingKeysWith: { first, _ in first })
             filesLeft = plan.filesLeft

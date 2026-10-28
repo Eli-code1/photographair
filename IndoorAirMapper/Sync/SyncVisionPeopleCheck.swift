@@ -1,0 +1,71 @@
+import CoreVideo
+import Foundation
+import ImageIO
+import Vision
+import IndoorAirMapperCore
+
+/// The owner, 2026-10-27: pictures with people in them stay on the iPad. Apple's Vision, on the
+/// iPad, looks for faces, people (whole and upper body), hands, and every pixel that belongs to a
+/// person (person segmentation, which also finds part of a body at the edge of a picture). A scan
+/// picture is the camera's own landscape image, so a person in a picture taken with the iPad
+/// upright lies on their side: each picture is looked at as it is and turned a quarter both ways.
+/// A face, a person or a hand at `minimumConfidence` or more, or person pixels on at least
+/// `minimumPersonShare` of the picture, counts. A picture Vision can't read throws, and the filter
+/// keeps it on the iPad.
+///
+/// Measured 2026-10-27 on 136 of the owner's pictures (a test set only; the values were set before
+/// the measurement, not tuned to it): it held back 33, about 10 of them with people, and missed
+/// about 8 with part of a person (shoe tips, a hand, the edge of a shirt). It is a first pass, not
+/// a promise.
+struct SyncVisionPeopleCheck: SyncPeopleChecking {
+    /// Low on purpose: a picture held back by mistake costs a picture for the dataset, one sent by
+    /// mistake costs someone's privacy.
+    static let minimumConfidence: Float = 0.3
+    /// Half a percent of the picture.
+    static let minimumPersonShare = 0.005
+    static let orientations: [CGImagePropertyOrientation] = [.up, .left, .right]
+
+    func showsPeople(imageAt url: URL) async throws -> Bool {
+        try await Task.detached(priority: .utility) {
+            try Self.look(at: url)
+        }.value
+    }
+
+    private static func look(at url: URL) throws -> Bool {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        for orientation in orientations {
+            let faces = VNDetectFaceRectanglesRequest()
+            let upper = VNDetectHumanRectanglesRequest()
+            upper.upperBodyOnly = true
+            let whole = VNDetectHumanRectanglesRequest()
+            whole.upperBodyOnly = false
+            let hands = VNDetectHumanHandPoseRequest()
+            hands.maximumHandCount = 4
+            let outline = VNGeneratePersonSegmentationRequest()
+            outline.qualityLevel = .balanced
+            outline.outputPixelFormat = kCVPixelFormatType_OneComponent8
+            let handler = VNImageRequestHandler(cgImage: image, orientation: orientation)
+            try handler.perform([faces, upper, whole, hands, outline])
+            let faceScores: [Float] = (faces.results ?? []).map { $0.confidence }
+            let bodyScores: [Float] = (upper.results ?? []).map { $0.confidence } + (whole.results ?? []).map { $0.confidence }
+            let handScores: [Float] = (hands.results ?? []).map { $0.confidence }
+            if (faceScores + bodyScores + handScores).contains(where: { $0 >= minimumConfidence }) { return true }
+            if let mask = outline.results?.first?.pixelBuffer, personShare(of: mask) >= minimumPersonShare { return true }
+        }
+        return false
+    }
+
+    /// The share of the mask's pixels that belong to a person.
+    private static func personShare(of mask: CVPixelBuffer) -> Double {
+        CVPixelBufferLockBaseAddress(mask, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(mask)?.assumingMemoryBound(to: UInt8.self) else { return 0 }
+        let width = CVPixelBufferGetWidth(mask), height = CVPixelBufferGetHeight(mask), row = CVPixelBufferGetBytesPerRow(mask)
+        var person = 0
+        for y in 0..<height { for x in 0..<width where base[y * row + x] > 127 { person += 1 } }
+        return width * height > 0 ? Double(person) / Double(width * height) : 0
+    }
+}

@@ -47,10 +47,32 @@ struct RoomDetailView: View {
     @State private var sensors: RoomSensorModel?
     /// Task 89: the room's CO2 page shows.
     @State private var showsCO2Page = false
+    /// 2026-10-27: the room's pictures nobody has checked yet; none of them goes to the lab before.
+    @State private var picturesWaiting = 0
+    @State private var roomDirectory: URL?
+    @State private var showsPictureReview = false
 
     var body: some View {
         Form {
             actionsSection
+            // 2026-10-27: a picture goes to the lab only after someone checked it for people.
+            if picturesWaiting > 0, roomDirectory != nil {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(PictureReviewText.cardTitle).font(.headline)
+                        Text(PictureReviewText.cardDetail(waiting: picturesWaiting))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("room.picturesWaiting")
+                    Button(PictureReviewText.cardButton, systemImage: "person.crop.rectangle.badge.xmark") {
+                        flushPendingSave()
+                        showsPictureReview = true
+                    }
+                    .accessibilityIdentifier("room.checkPictures")
+                }
+            }
             // Task 82, task 89: the room's CO2 row, under the actions; it opens the CO2 page.
             if let sensors {
                 CO2RoomSection(model: sensors) {
@@ -67,6 +89,14 @@ struct RoomDetailView: View {
             }
         }
         .navigationTitle(values?.name ?? "")
+        .sheet(isPresented: $showsPictureReview) {
+            if let roomDirectory {
+                PictureReviewView(directory: roomDirectory) {
+                    environment.syncEngine.roomChanged()
+                    Task { await countWaitingPictures() }
+                }
+            }
+        }
         // Task 89: the page shares this screen's model, so the readings of a running session go on.
         .navigationDestination(isPresented: $showsCO2Page) {
             if let sensors {
@@ -78,7 +108,10 @@ struct RoomDetailView: View {
                 scansAfterAnnotation = false
                 fullScreenFlow = .scan
             }
-            Task { await load() }
+            Task {
+                await load()
+                await countWaitingPictures()
+            }
         }) { flow in
             switch flow {
             case .scan: ScanFlowView(projectID: projectID, roomID: roomID)
@@ -123,6 +156,7 @@ struct RoomDetailView: View {
             environment.diagnostics.currentRoomID = roomID
             guard values == nil else { return }
             await load()
+            await countWaitingPictures()
             if sensors == nil {
                 let syncEngine = environment.syncEngine
                 let model = RoomSensorModel(projectID: projectID, roomID: roomID, store: environment.projectStore, scanner: environment.co2Sensors) {
@@ -134,6 +168,13 @@ struct RoomDetailView: View {
                 sensors = model
             }
         }
+    }
+
+    /// 2026-10-27: the pictures of the room that wait for a check before they can go to the lab.
+    private func countWaitingPictures() async {
+        guard let directory = await environment.projectStore.roomDirectoryURL(projectID: projectID, roomID: roomID) else { return }
+        roomDirectory = directory
+        picturesWaiting = await Task.detached { PictureReview.waiting(inRoomDirectory: directory).count }.value
     }
 
     /// Task 66: which button is the big one and which rows follow, from the package's rule.

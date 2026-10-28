@@ -106,6 +106,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case exportChoices, alertTitles
     // Task 81: Settings, Sync: what the iPad sends to the lab and what the status line says.
     case settingsSync
+    // 2026-10-27: the room's Check pictures card and screen (no picture with people goes to the lab).
+    case roomPictureCheck
     // Task 82: the CO2 sensor row of the room screen and its sheet; the line when Bluetooth is off
     // or refused; the line when the sensor's log could not be read.
     case roomCO2Sensor, roomCO2SensorBluetooth, roomCO2SensorLogNotRead
@@ -183,6 +185,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 81.
         case .settingsSync:
             return .information
+        case .roomPictureCheck:
+            return .information
         case .alertTitles:
             return .shouldKnow
         // Task 82.
@@ -253,6 +257,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .ventCandidates
         case .settingsCandidateReasons, .settingsSharePictures, .settingsSync:
             return .settings
+        case .roomPictureCheck:
+            return .roomScreen
         // Design A.
         case .projectsWords: return .firstScreen
         case .roomWords: return .roomScreen
@@ -410,6 +416,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
         // Task 81.
         case .settingsSync: return SyncText.allTexts
+        case .roomPictureCheck: return PictureReviewText.allTexts
         // Task 82.
         case .roomCO2Sensor:
             return [CO2SensorText.noneInRange, CO2SensorText.noReadingsShared, CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true),

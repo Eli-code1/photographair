@@ -17,6 +17,9 @@ public struct SyncPlan: Sendable {
         public let directory: URL
         public let manifest: [SyncFile]
         public let record: SendRecord
+        /// The owner, 2026-10-27: the pictures nobody has let go on Check pictures yet, or that stay,
+        /// left out of `manifest` and kept on the iPad (`SyncPeopleFilter`).
+        public var picturesKeptBack = 0
 
         public var unsent: [SyncFile] { record.unsent(from: manifest) }
 
@@ -80,7 +83,10 @@ public struct SyncPlan: Sendable {
     /// Task 90: `handoff` is the book of the background uploads. A finished one is written into its
     /// room's record (and the record saved); one still uploading is left out of the manifest, so the
     /// ordinary path does not send it twice.
-    public static func make(store: any ProjectStoring, deviceID: String, handoff: SyncHandoffBook = SyncHandoffBook()) async throws -> SyncPlan {
+    ///
+    /// `onlyCheckedPictures`: a picture goes only once a person let it go on Check pictures
+    /// (`SyncPeopleFilter`). The engine always asks for it; the tests of the plan alone don't.
+    public static func make(store: any ProjectStoring, deviceID: String, handoff: SyncHandoffBook = SyncHandoffBook(), onlyCheckedPictures: Bool = false) async throws -> SyncPlan {
         let summaries = try await store.listProjects().sorted {
             ($0.project.createdAt, $0.project.id.uuidString) < ($1.project.createdAt, $1.project.id.uuidString)
         }
@@ -101,12 +107,18 @@ public struct SyncPlan: Sendable {
             for room in try await store.roomSummaries(projectID: projectID) {
                 guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.room.id) else { continue }
                 let roomID = room.room.id
-                let manifest = await Task.detached { SyncManifest.files(forRoomDirectory: directory, deviceID: deviceID, projectID: projectID, roomID: roomID) }.value
+                var manifest = await Task.detached { SyncManifest.files(forRoomDirectory: directory, deviceID: deviceID, projectID: projectID, roomID: roomID) }.value
+                var keptBack = 0
+                if onlyCheckedPictures {
+                    (manifest, keptBack) = SyncPeopleFilter.apply(manifest, directory: directory)
+                }
                 let roomFiles = handed(manifest, directory: directory)
-                rooms.append(Room(
+                var item = Room(
                     project: summary.project, room: room.room, samplerCount: room.samplerCount, ventCount: room.hvacCount,
                     directory: directory, manifest: roomFiles.manifest, record: roomFiles.record
-                ))
+                )
+                item.picturesKeptBack = keptBack
+                rooms.append(item)
                 if projectDirectory == nil { projectDirectory = directory.deletingLastPathComponent().deletingLastPathComponent() }
             }
             guard let projectDirectory else { continue }

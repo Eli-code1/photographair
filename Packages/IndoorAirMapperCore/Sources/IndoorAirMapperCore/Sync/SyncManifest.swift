@@ -115,7 +115,8 @@ public enum SyncManifest {
         let base = roomFolder(deviceID: deviceID, projectID: projectID, roomID: roomID)
         let annotations = try? FileStore().read(RoomAnnotations.self, from: room.appendingPathComponent("annotations.json"))
         var result: [SyncFile] = []
-        for name in regularFileNames(in: room) where name.hasSuffix(".json") && name != SendRecord.fileName {
+        // The send record and the people check are the iPad's own bookkeeping and never go.
+        for name in regularFileNames(in: room) where name.hasSuffix(".json") && name != SendRecord.fileName && name != SyncPeopleBook.fileName {
             result += file(.roomFile, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil)
         }
         // Task 82: the CO2 readings, right after the room's files: they are small and the lab wants them soon.

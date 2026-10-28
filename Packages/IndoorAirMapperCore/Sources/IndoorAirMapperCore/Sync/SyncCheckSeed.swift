@@ -28,6 +28,10 @@ public enum SyncCheckSeed {
         if let directory = await store.roomDirectoryURL(projectID: project.id, roomID: withPictures.id) {
             let sidecar = DatasetFrameSidecar(frameTimestamp: 1, savedAt: now, scanStartedAt: now, cameraTransform: nil, intrinsics: nil, imageWidth: 64, imageHeight: 48)
             try DatasetFrames.write(jpeg: jpeg, sidecar: sidecar, number: 1, roomDirectory: directory)
+            // 2026-10-27: a picture goes only once a person let it go; the check's own made-up
+            // pictures count as looked at, so the check still proves pictures reach the lab.
+            let marks = Dictionary(PictureReview.pictures(inRoomDirectory: directory).map { ($0.sha256, PictureDecision.send) }, uniquingKeysWith: { first, _ in first })
+            try PictureReview.record(marks, directory: directory)
         }
         _ = try await store.createRoom(projectID: project.id, name: roomNames[1])
     }
