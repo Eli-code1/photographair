@@ -1,5 +1,33 @@
 [
   {
+    "build": 73,
+    "date": "2026-10-28",
+    "title": "Checked pictures, guided CO2 readings",
+    "lines": [
+      "A picture goes to the lab only after you check it on the room's screen. The iPad marks the ones it thinks show people, and any picture with people in it stays on the iPad.",
+      "The room's CO2 page guides a reading: choose the sensor, place it (or say it isn't placed), let it settle, and the chart keeps only the good minutes.",
+      "Sending also goes on while the iPad charges on Wi-Fi, with the app closed.",
+      "Settings > Sync shows its status as a line with a check mark. Sync now is gone: the iPad sends on its own."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Check pictures before they go",
+        "text": "Tap any picture that shows someone, so it stays on this iPad. Nothing goes to the lab before you've looked."
+      },
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "CO2 readings, guided",
+        "text": "Choose the sensor, let it settle, and the chart marks the minutes that don't count."
+      },
+      {
+        "image": "whatsnew-sync-status",
+        "title": "Sending at a glance",
+        "text": "A check mark when everything is sent. It keeps sending while the iPad charges."
+      }
+    ]
+  },
+  {
     "build": 72,
     "date": "2026-10-22",
     "title": "Sending to the lab, fixed and checked",
