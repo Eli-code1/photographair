@@ -170,7 +170,11 @@ final class AnnotateFormsUITests: XCTestCase {
         for button in ["harness.editSampler", "harness.editHVAC"] {
             element(button).tap()
             XCTAssertTrue(element("review.edit.save").waitForExistence(timeout: 10))
-            app.navigationBars.buttons["Cancel"].tap()
+            // Xcode 27.1: a tap while the sheet still slides in is dropped; wait until Cancel takes taps.
+            let cancel = element("review.edit.cancel")
+            expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: cancel)
+            waitForExpectations(timeout: 10)
+            cancel.tap()
             waitForSheetGone("review.edit.save")
         }
     }

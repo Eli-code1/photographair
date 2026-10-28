@@ -72,7 +72,14 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(slow.waitForExistence(timeout: 5))
         XCTAssertTrue(element("co2.start.sensor.Aranet4 12345", in: app).exists)
         let go = element("co2.start.go", in: app)
-        XCTAssertFalse(go.isEnabled, "no sensor chosen, nothing placed")
+        // Xcode 27.1: a disabled toolbar button reads as enabled to the test, though it's greyed
+        // and takes no tap. So the test taps it and checks that nothing starts.
+        func startDoesNothing(_ reason: String) {
+            go.tap()
+            XCTAssertTrue(element("co2.start.cancel", in: app).exists, reason)
+            XCTAssertFalse(element("co2.settle", in: app).exists, reason)
+        }
+        startDoesNothing("no sensor chosen, nothing placed")
         slow.tap()
         let offer = element("co2.start.intervalOffer", in: app)
         XCTAssertTrue(offer.waitForExistence(timeout: 5))
@@ -85,14 +92,13 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(offer.waitForNonExistence(timeout: 5))
 
         element("co2.start.sensor.Aranet4 12345", in: app).tap()
-        XCTAssertFalse(go.isEnabled, "nothing placed yet")
+        startDoesNothing("nothing placed yet")
         XCTAssertFalse(element("co2.start.placeWithCamera", in: app).isEnabled, "the simulator has no scan to place in")
         element("co2.start.notPlaced", in: app).tap()
         let height = element("co2.start.height", in: app)
         height.tap()
         height.typeText("1.1")
         save("04-start-filled", of: app)
-        XCTAssertTrue(go.isEnabled)
         go.tap()
 
         // Running: the settle counts down, the current reading shows, the chart grows.
