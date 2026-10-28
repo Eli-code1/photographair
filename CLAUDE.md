@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-10-22 (build 72: the sync proved against the real lab from the simulator; logs to the lab). Update this line and
+Last checked by the controller: 2026-10-28 (build 73: Xcode 27.1; pictures go to the lab only after a person checks them; the Sync line; guided CO2 readings). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -18,7 +18,7 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   TESTFLIGHT.md (builds and uploads), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 72 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 73 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
@@ -35,6 +35,9 @@ with `-syncTestAgainstLab`, then read the lists and the file area (docs/SYNC.md)
 Every package test run, simulator run, device compile and training run goes through
 `/Users/eli/Downloads/roomMapper-tools/with-sim-lock.sh <label> <command>`. A package run's command starts with `swift`.
 Check `uptime` right before a simulator run and start only under a load of 30; shut the simulator down afterwards.
+Xcode is 27.1 since 2026-10-28 (macOS 27.2 broke Xcode 26.6's UI test runner: it stayed suspended before its first
+instruction). Build for the iOS 26.5 iPad Pro 13-inch (M5) simulator, which matches the owner's iPads. A UI failure
+under a load far above 30 (macOS photo analysis, `mediaanalysisd`, runs for hours) is rerun on its own before it counts.
 Never leave a simulator booted while you wait for the lock or between runs: an idle booted simulator ran its media
 daemon at 200 percent CPU for three hours on 2026-10-20 and pushed the load past 300. Boot inside the locked command, shut down at its end.
 Never poll with sleep loops: the script blocks until the job runs.
