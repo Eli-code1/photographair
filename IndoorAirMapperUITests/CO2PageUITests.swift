@@ -93,12 +93,19 @@ final class CO2PageUITests: XCTestCase {
 
         element("co2.start.sensor.Aranet4 12345", in: app).tap()
         startDoesNothing("nothing placed yet")
-        XCTAssertFalse(element("co2.start.placeWithCamera", in: app).isEnabled, "the simulator has no scan to place in")
+        // Xcode 27.1 reads a greyed button as enabled, so the test taps it: the simulator has no scan
+        // to place in, so nothing opens and the sheet stays as it was.
+        element("co2.start.placeWithCamera", in: app).tap()
+        XCTAssertTrue(element("co2.start.cancel", in: app).exists, "the simulator has no scan to place in")
+        XCTAssertTrue(element("co2.start.notPlaced", in: app).exists, "the simulator has no scan to place in")
         element("co2.start.notPlaced", in: app).tap()
         let height = element("co2.start.height", in: app)
         height.tap()
         height.typeText("1.1")
         save("04-start-filled", of: app)
+        // iOS 27 shows the number pad as a small popover; a tap outside it only closes it, so close
+        // it first (on the sheet's title) and then tap Start.
+        app.staticTexts["Start a reading"].firstMatch.tap()
         go.tap()
 
         // Running: the settle counts down, the current reading shows, the chart grows.

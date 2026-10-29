@@ -127,9 +127,10 @@ final class LaunchUITests: XCTestCase {
         let roomNumber = app.textFields["room.roomNumberField"]
         XCTAssertTrue(roomNumber.waitForExistence(timeout: 5))
         roomNumber.tap()
-        // The demo room already has a room number, so clear it before typing the new one.
-        let existing = (roomNumber.value as? String) ?? ""
-        roomNumber.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count) + "101B")
+        // The demo room already has a room number, so select it all and type over it (a tap puts the
+        // cursor where the finger lands, so deleting from there can leave part of the old number).
+        roomNumber.typeKey("a", modifierFlags: .command)
+        roomNumber.typeText("101B")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(viewRoom.waitForExistence(timeout: 5))
         viewRoom.tap()
