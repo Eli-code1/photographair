@@ -28,6 +28,17 @@ LabKey are on the same server, so the frame uses the sign-in the browser already
 The app's own account can't upload HTML; this is a step for a person with admin rights. To update the page later,
 upload the new file over the old one.
 
+## The people check review
+
+`people-check.html` shows how well the people check did on the pictures already on the lab. It goes in the same
+`viewer` folder (the viewer's "People check" button opens it) and reads `people-check-results.json` from that folder:
+what the check saw in each picture, made on a Mac by running the app's check (`SyncVisionPeopleCheck`) over every
+picture one at a time, in memory. The results file lists the owner's pictures, so it lives only on the lab, never in
+this repository. A person marks each picture Person or No one; the page counts how often the check was right (right
+when it flagged, missed, and the share of pictures with people it caught) and offers the marks as a CSV. The marks stay
+in that browser. The pictures come in the same mixed order for everyone, so the first hundred or so marked are a fair
+sample.
+
 ## What it reads
 
 It only reads, with the sign-in the browser already has. It never writes, never deletes, sends no POST and holds no key.
