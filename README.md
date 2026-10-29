@@ -105,7 +105,7 @@ choose to export or share them.
 
 While **Save scan pictures** is on (Settings > Research pictures; it is on by default), each scan also saves a camera picture every 2 seconds, at most 150 per scan, into the room's folder on the iPad. They are for the research team's vent picture set. They are never part of an export. Deleting the room deletes them. Settings > Research pictures says how many each project has and shares them. See `docs/VENT-DETECTOR.md`.
 
-On disk, project data lives in the app's private Application Support folder (not visible in the Files app, and not touched by "Delete unused apps" style cleanup, but it is removed if you delete the app). Nothing is written anywhere else on the device, and nothing leaves the device unless you use the Export and Share features described below.
+On disk, project data lives in the app's private Application Support folder (not visible in the Files app, and not touched by "Delete unused apps" style cleanup, but it is removed if you delete the app). Nothing is written anywhere else on the device, and nothing leaves the device except through the Export and Share features described below and the sending to the research lab (docs/SYNC.md), which sends only the pictures a person has checked.
 
 ## 7. Export format
 

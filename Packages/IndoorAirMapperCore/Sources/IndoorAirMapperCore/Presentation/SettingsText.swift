@@ -25,7 +25,7 @@ public enum SettingsText {
     /// L3: the row is always there, at the bottom; no switch hides it.
     public static let diagnosticsRow = "Diagnostics"
     /// L1: the privacy sentence is the footer under About.
-    public static let privacyFooter = "Room scans stay on this iPad unless you export or share them."
+    public static let privacyFooter = "Rooms, readings and the pictures you check go to the research lab. Pictures with people in them stay on this iPad."
     /// L12: the two picture switches, in Research pictures.
     public static let saveScanPicturesSwitch = "Save scan pictures"
     public static let saveVentPicturesSwitch = "Save vent pictures"

@@ -4,8 +4,9 @@ import Foundation
 public enum VentSuggestionText {
     public static let settingsToggle = "Suggest vent types"
     /// True for the layers this build uses: Vision requests and the Apple Intelligence language
-    /// model (`FoundationModels.SystemLanguageModel`) both run on the device. Nothing is sent anywhere.
-    public static let settingsFooter = "Suggestions are made on this iPad. Photos of the room never leave the device."
+    /// model (`FoundationModels.SystemLanguageModel`) both run on the device. The pictures go to the lab
+    /// only after a person checks them (SyncPeople).
+    public static let settingsFooter = "Suggestions are made on this iPad. Room pictures go to the lab only after you check them."
     public static let statusRowTitle = "Vent type suggestions"
     public static let mayNotBeVent = "This may not be a vent."
     /// Offered inside the confirm sheet next to Save when the suggestion says it may not be a vent.

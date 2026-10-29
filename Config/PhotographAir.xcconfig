@@ -8,7 +8,7 @@ DEVELOPMENT_TEAM = YOURTEAMID
 APP_BUNDLE_IDENTIFIER = edu.wisc.pathology.photographair
 CODE_SIGN_STYLE = Automatic
 INFOPLIST_KEY_CFBundleDisplayName = PhotographAir
-INFOPLIST_KEY_NSCameraUsageDescription = PhotographAir uses the camera and LiDAR scanner to capture room geometry, place samplers and vents, and take reference photos. Scans stay on this iPad unless you export them.
+INFOPLIST_KEY_NSCameraUsageDescription = PhotographAir uses the camera and LiDAR scanner to scan rooms, place samplers and vents, and take photos of the room. Rooms and the pictures you check go to the research lab.
 // Task 82: the Aranet4 CO2 sensor over Bluetooth.
 INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = PhotographAir uses Bluetooth to read the CO2 sensor in the room.
 // The app uses no encryption of its own, only what iPadOS provides.

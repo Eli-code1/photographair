@@ -13,7 +13,11 @@ final class SettingsTextTests: XCTestCase {
     }
 
     func testThePrivacySentenceIsTheFooterUnderAbout() {
-        XCTAssertEqual(SettingsText.privacyFooter, "Room scans stay on this iPad unless you export or share them.")
+        XCTAssertEqual(SettingsText.privacyFooter, "Rooms, readings and the pictures you check go to the research lab. Pictures with people in them stay on this iPad.")
+    }
+
+    func testTheVentSuggestionNoteSaysPicturesGoOnlyAfterACheck() {
+        XCTAssertEqual(VentSuggestionText.settingsFooter, "Suggestions are made on this iPad. Room pictures go to the lab only after you check them.")
     }
 
     func testThePictureSwitchesAreShort() {
