@@ -17,6 +17,14 @@ import IndoorAirMapperCore
 /// the measurement, not tuned to it): it held back 33, about 10 of them with people, and missed
 /// about 8 with part of a person (shoe tips, a hand, the edge of a shirt). It is a first pass, not
 /// a promise.
+///
+/// Measured 2026-10-29 on the 1,019 pictures in the lab (looked at by eye, still a test set only):
+/// it held back 228: about 19 with a person in the room, 14 with one reflected in a TV, 2 framed
+/// photos, 9 people on a TV, 23 maybes, and 161 with no one. The person outline alone
+/// held back 138 of the 161 with no one in them. Apple's `.accurate` outline gave the same answer
+/// as `.balanced` on every picture, so it is not a fix. Every looser rule risks a missed person;
+/// the owner chose to keep the check cautious (legal first) and let the person on the Check
+/// pictures screen send the wrong holds.
 struct SyncVisionPeopleCheck: SyncPeopleChecking {
     /// Low on purpose: a picture held back by mistake costs a picture for the dataset, one sent by
     /// mistake costs someone's privacy.
