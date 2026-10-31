@@ -43,6 +43,14 @@ a quarter both ways) marks the ones it thinks show people, or couldn't read, as 
 mark; Done records the marks. The check alone isn't enough: on 136 of the owner's pictures it missed about 8 with part of
 a person (shoe tips, a hand, the edge of a shirt) and held back about 23 empty ones. So the person decides.
 
+Since 2026-10-31 a picture with readable text is held back too (`SyncVisionTextCheck`, `PictureTextRule`): the same three
+looks, on the iPad only. One word box of at least 3 letters or digits, at a confidence of 0.3 or more, is enough; a request
+that can't run means the picture stays. The screen asks the person to look for papers, screens, whiteboards, badges and
+anything else with someone's information, and doesn't say why a picture was marked. The words are never stored, logged,
+sent or exported: `people-check.json` keeps a count of word boxes per picture (`textBoxCounts`), and no more. A picture
+already decided on before this check isn't looked at again. A verdict of "no people" from before it isn't enough to let a
+picture go: it still gets the text check.
+
 The verdicts of the check and the person's decisions are kept by the picture's SHA-256 in `people-check.json` in the room
 folder, which never goes to the lab. A changed picture waits for a look again. Pictures sent before 2026-10-27 are already
 on the lab; the app can't delete them there.
