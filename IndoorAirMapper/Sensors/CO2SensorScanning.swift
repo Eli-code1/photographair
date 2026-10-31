@@ -52,6 +52,13 @@ struct CO2SensorInRange: Identifiable, Equatable {
     }
 }
 
+/// What the sensor said after `prepare`.
+struct AranetSetupOutcome: Equatable {
+    var smartHomeOn: Bool
+    var intervalSeconds: Int
+    var isDone: Bool { smartHomeOn && AranetInterval.isConfirmed(minutes: 1, readSeconds: intervalSeconds) }
+}
+
 enum CO2SensorError: Error, Equatable {
     case notReady, notInRange, busy, timedOut, disconnected, noLog, noCharacteristic(String)
 }
@@ -72,7 +79,7 @@ protocol CO2SensorScanning: AnyObject {
     func stopScanning()
     /// Connects once, downloads the sensor's whole log, disconnects.
     func fetchHistory(of sensorID: String) async throws -> [CO2Reading]
-    /// Task 89: connects once, sets the sensor's logging interval to one minute, reads the
-    /// interval back (seconds), disconnects.
-    func setIntervalToOneMinute(of sensorID: String) async throws -> Int
+    /// Connects once, turns on Smart Home integration and sets a reading a minute, whichever is
+    /// still needed, reads both back, disconnects.
+    func prepare(_ sensorID: String) async throws -> AranetSetupOutcome
 }

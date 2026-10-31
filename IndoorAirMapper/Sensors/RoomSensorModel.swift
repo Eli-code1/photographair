@@ -19,15 +19,18 @@ import Observation
     private(set) var readingLogOf: UUID?
     /// The one line when the log could not be read, cleared by the next try.
     private(set) var logNote: String?
-    private(set) var isSettingInterval = false
-    /// The line after "Set to 1 minute": done, or could not be changed.
-    private(set) var intervalNote: String?
+    /// The sensor being set up right now.
+    private(set) var preparing: String?
+    /// The sensor whose setup didn't finish, so the sheet offers another try.
+    private(set) var setupFailed: String?
 
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let scanner: any CO2SensorScanning
     @ObservationIgnored private let onChange: () -> Void
     @ObservationIgnored private var directory: URL?
     @ObservationIgnored private var lastLiveTime: Date?
+    /// What the sensors said after setup: an advertisement may still carry the old interval.
+    @ObservationIgnored private var preparedIntervals: [String: Int] = [:]
     @ObservationIgnored private var roomScreenShows = false
     @ObservationIgnored private var pageShows = false
     @ObservationIgnored private var cameraStartedAt: Date?
@@ -102,7 +105,7 @@ import Observation
     func start(sensor: CO2SensorInRange, placement: CO2SensorPlacement, notes: String) {
         guard running == nil else { return }
         let now = CO2Clock.now()
-        let session = CO2Session(roomID: roomID, sensorID: sensor.id, purpose: .spotReading, startedAt: now, placement: placement, notes: notes, sensorIntervalSeconds: sensor.intervalSeconds)
+        let session = CO2Session(roomID: roomID, sensorID: sensor.id, purpose: .spotReading, startedAt: now, placement: placement, notes: notes, sensorIntervalSeconds: preparedIntervals[sensor.id] ?? sensor.intervalSeconds)
         sessions.append(session)
         saveSessions()
         choose(sensor, at: now)
@@ -162,24 +165,25 @@ import Observation
     // MARK: The sensor's interval
 
     /// Task 89: "Set to 1 minute" for a sensor that logs less often.
-    func setIntervalToOneMinute(_ sensor: CO2SensorInRange) async {
-        guard !isSettingInterval else { return }
-        isSettingInterval = true
-        intervalNote = nil
-        defer { isSettingInterval = false }
+    /// Gets a chosen sensor ready, once, if it still needs it. Nothing to tap.
+    func prepare(_ sensor: CO2SensorInRange) async {
+        guard preparing == nil, preparedIntervals[sensor.id] == nil,
+              AranetSetup.isNeeded(sharesReadings: sensor.sharesReadings, intervalSeconds: sensor.intervalSeconds) else { return }
+        preparing = sensor.id
+        setupFailed = nil
+        defer { preparing = nil }
         do {
-            let seconds = try await scanner.setIntervalToOneMinute(of: sensor.id)
-            let confirmed = AranetInterval.isConfirmed(minutes: 1, readSeconds: seconds)
-            intervalNote = confirmed ? CO2SessionText.intervalSet : CO2SessionText.intervalNotSet
-            AppLog.record("sensor", "interval set sensor=\(sensor.id) read=\(seconds) confirmed=\(confirmed)")
+            let outcome = try await scanner.prepare(sensor.id)
+            if outcome.isDone {
+                preparedIntervals[sensor.id] = outcome.intervalSeconds
+            } else {
+                setupFailed = sensor.id
+            }
+            AppLog.record("sensor", "setup done sensor=\(sensor.id) smartHome=\(outcome.smartHomeOn) interval=\(outcome.intervalSeconds)")
         } catch {
-            intervalNote = CO2SessionText.intervalNotSet
-            AppLog.record("sensor", "interval refused sensor=\(sensor.id): \(String(describing: error))")
+            setupFailed = sensor.id
+            AppLog.record("sensor", "setup refused sensor=\(sensor.id): \(String(describing: error))")
         }
-    }
-
-    func clearIntervalNote() {
-        intervalNote = nil
     }
 
     // MARK: Keeping

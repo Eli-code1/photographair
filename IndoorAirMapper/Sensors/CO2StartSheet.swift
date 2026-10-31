@@ -2,8 +2,7 @@ import IndoorAirMapperCore
 import SwiftUI
 
 /// Task 89: "Start a reading": the sensor in range, where it sits (placed with the camera, or
-/// Not placed), its height, notes. A sensor that logs less often than every minute gets
-/// "Set to 1 minute" first.
+/// Not placed), its height, notes. The chosen sensor gets set up by itself.
 struct CO2StartSheet: View {
     let projectID: UUID
     let roomID: UUID
@@ -30,7 +29,7 @@ struct CO2StartSheet: View {
     }
 
     private var canStart: Bool {
-        sensor != nil && place != .undecided
+        sensor != nil && place != .undecided && model.preparing == nil
     }
 
     var body: some View {
@@ -40,7 +39,6 @@ struct CO2StartSheet: View {
                     ForEach(model.sensorsInRange) { candidate in
                         Button {
                             sensorID = candidate.id
-                            model.clearIntervalNote()
                         } label: {
                             HStack {
                                 Text(candidate.name)
@@ -58,22 +56,21 @@ struct CO2StartSheet: View {
                         .foregroundStyle(.primary)
                         .accessibilityIdentifier("co2.start.sensor.\(candidate.name)")
                     }
-                    if let sensor, AranetInterval.offersOneMinute(intervalSeconds: sensor.intervalSeconds), let seconds = sensor.intervalSeconds {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(CO2SessionText.intervalOffer(intervalSeconds: seconds))
-                                .font(.callout)
-                                .accessibilityIdentifier("co2.start.intervalOffer")
-                            Button(CO2SessionText.setToOneMinute) {
-                                Task { await model.setIntervalToOneMinute(sensor) }
-                            }
-                            .disabled(model.isSettingInterval)
-                            .accessibilityIdentifier("co2.start.setInterval")
-                        }
-                    }
-                    if let note = model.intervalNote {
-                        Text(note)
+                    if model.preparing != nil {
+                        Text(CO2SessionText.gettingSensorReady)
                             .font(.callout)
-                            .accessibilityIdentifier("co2.start.intervalNote")
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("co2.start.gettingReady")
+                    } else if let sensor, model.setupFailed == sensor.id {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(CO2SessionText.setupNotDone)
+                                .font(.callout)
+                                .accessibilityIdentifier("co2.start.setupNotDone")
+                            Button(CO2SessionText.tryAgain) {
+                                Task { await model.prepare(sensor) }
+                            }
+                            .accessibilityIdentifier("co2.start.tryAgain")
+                        }
                     }
                 } header: {
                     Text(CO2SessionText.sensorSection)
@@ -153,6 +150,9 @@ struct CO2StartSheet: View {
                         .disabled(!canStart)
                         .accessibilityIdentifier("co2.start.go")
                 }
+            }
+            .task(id: sensorID) {
+                if let sensor { await model.prepare(sensor) }
             }
             .onAppear {
                 // The sensor of the last session, when it is in range.

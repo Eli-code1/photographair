@@ -52,12 +52,10 @@ import Observation
         return try await session.run(central: central, now: Date())
     }
 
-    /// Task 89: writes the client's interval command (`AranetInterval.setToOneMinute`) and reads
-    /// the interval again, in seconds.
-    func setIntervalToOneMinute(of sensorID: String) async throws -> Int {
+    func prepare(_ sensorID: String) async throws -> AranetSetupOutcome {
         let (session, central, peripheral) = try begin(sensorID)
         defer { end(central, peripheral) }
-        return try await session.writeInterval(central: central, command: AranetInterval.setToOneMinute)
+        return try await session.prepare(central: central)
     }
 
     /// One connection to the sensor at a time, the scan paused meanwhile.
@@ -204,14 +202,24 @@ final class AranetHistoryDownload: NSObject {
 
     /// Task 89: the client's `set_readings_interval`: the command written with a response, then
     /// the interval read again (seconds) so the caller can check it.
-    func writeInterval(central: CBCentralManager, command: Data) async throws -> Int {
-        AppLog.record("sensor", "interval change starts sensor=\(sensorID) command=\(command.map { String(format: "%02x", $0) }.joined())")
+    /// Writes only what the sensor still needs, and reads each setting back.
+    func prepare(central: CBCentralManager) async throws -> AranetSetupOutcome {
+        AppLog.record("sensor", "setup starts sensor=\(sensorID)")
         try await connect(central)
+        var smartHome = AranetSetup.smartHomeIsOn(state: try await read(AranetBluetooth.sensorStateCharacteristic)) ?? false
+        let smartHomeBefore = smartHome
+        if !smartHome {
+            try await writeCommand(AranetSetup.turnOnSmartHome)
+            smartHome = AranetSetup.smartHomeIsOn(state: try await read(AranetBluetooth.sensorStateCharacteristic)) ?? false
+        }
         let before = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
-        try await writeCommand(command)
-        let after = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
-        AppLog.record("sensor", "interval sensor=\(sensorID) before=\(before) after=\(after)")
-        return after
+        var after = before
+        if before != AranetInterval.wantedSeconds {
+            try await writeCommand(AranetInterval.setToOneMinute)
+            after = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
+        }
+        AppLog.record("sensor", "setup sensor=\(sensorID) smartHomeBefore=\(smartHomeBefore) smartHome=\(smartHome) intervalBefore=\(before) interval=\(after)")
+        return AranetSetupOutcome(smartHomeOn: smartHome, intervalSeconds: after)
     }
 
     func run(central: CBCentralManager, now: Date) async throws -> [CO2Reading] {

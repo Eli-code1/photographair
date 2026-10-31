@@ -67,7 +67,7 @@ final class CO2PageUITests: XCTestCase {
         save("02-co2-page-empty", of: app)
         element("co2.start", in: app).tap()
 
-        // Start a reading: the sensor that logs every 5 minutes gets "Set to 1 minute".
+        // Start a reading: the sensor that shares nothing and logs every 5 minutes gets set up by itself.
         let slow = element("co2.start.sensor.Aranet4 2A7F1", in: app)
         XCTAssertTrue(slow.waitForExistence(timeout: 5))
         XCTAssertTrue(element("co2.start.sensor.Aranet4 12345", in: app).exists)
@@ -77,19 +77,16 @@ final class CO2PageUITests: XCTestCase {
         func startDoesNothing(_ reason: String) {
             go.tap()
             XCTAssertTrue(element("co2.start.cancel", in: app).exists, reason)
-            XCTAssertFalse(element("co2.settle", in: app).exists, reason)
+            XCTAssertFalse(element("co2.youCanGo", in: app).exists, reason)
         }
         startDoesNothing("no sensor chosen, nothing placed")
         slow.tap()
-        let offer = element("co2.start.intervalOffer", in: app)
-        XCTAssertTrue(offer.waitForExistence(timeout: 5))
-        XCTAssertTrue(offer.label.contains("every 5 minutes"), offer.label)
-        save("03-start-interval-offer", of: app)
-        element("co2.start.setInterval", in: app).tap()
-        let note = element("co2.start.intervalNote", in: app)
-        XCTAssertTrue(note.waitForExistence(timeout: 5))
-        XCTAssertEqual(note.label, "The sensor saves a reading every minute now.")
-        XCTAssertTrue(offer.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(slow.label.contains("no reading yet"), slow.label)
+        // Nothing to tap: it starts sharing its readings by itself.
+        let sharing = NSPredicate(format: "label CONTAINS %@", "ppm")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: sharing, evaluatedWith: slow)], timeout: 10), .completed, slow.label)
+        XCTAssertFalse(element("co2.start.setupNotDone", in: app).exists)
+        save("03-start-sensor-ready", of: app)
 
         element("co2.start.sensor.Aranet4 12345", in: app).tap()
         startDoesNothing("nothing placed yet")
@@ -108,15 +105,14 @@ final class CO2PageUITests: XCTestCase {
         app.staticTexts["Start a reading"].firstMatch.tap()
         go.tap()
 
-        // Running: the settle counts down, the current reading shows, the chart grows.
-        let settle = element("co2.settle", in: app)
-        XCTAssertTrue(settle.waitForExistence(timeout: 5))
-        XCTAssertTrue(settle.label.hasPrefix("Settling for"), settle.label)
+        // Running: one line says you can go, no countdown; the current reading shows, the chart grows.
+        let youCanGo = element("co2.youCanGo", in: app)
+        XCTAssertTrue(youCanGo.waitForExistence(timeout: 5))
+        XCTAssertEqual(youCanGo.label, "You can go now: leave the sensor where it is and come back within 3 days to tap Stop.")
         XCTAssertTrue(element("co2.current", in: app).label.contains("ppm"), element("co2.current", in: app).label)
-        save("05-settling", of: app)
-        XCTAssertTrue(waitForLabel(settle, startingWith: "Reading:", timeout: 15), settle.label)
-        // Ten more page minutes, so the log's spike falls after the settle.
-        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the session runs")], timeout: 10)
+        save("05-you-can-go", of: app)
+        // Enough page minutes for the log's spike to fall after the settle.
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the session runs")], timeout: 15)
         XCTAssertTrue(element("co2.chart", in: app).exists)
         save("06-running-chart", of: app)
         element("co2.stop", in: app).tap()
@@ -127,7 +123,7 @@ final class CO2PageUITests: XCTestCase {
         let qualityPredicate = NSPredicate(format: "label CONTAINS %@", "minutes kept")
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: qualityPredicate, evaluatedWith: past)], timeout: 10), .completed, past.label)
         XCTAssertTrue(past.label.contains("flagged: breath 4"), past.label)
-        XCTAssertFalse(element("co2.settle", in: app).exists)
+        XCTAssertFalse(element("co2.youCanGo", in: app).exists)
         XCTAssertTrue(element("co2.start", in: app).exists, "a new reading can start")
         save("07-past-session", of: app)
         past.tap()

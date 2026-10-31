@@ -2,7 +2,7 @@ import IndoorAirMapperCore
 import SwiftUI
 
 /// Task 89: the room's CO2 page. "Start a reading", then the running session (the settle
-/// countdown, the current reading, the chart so far, Stop), and the past sessions with their
+/// "you can go" line, the current reading, the chart so far, Stop), and the past sessions with their
 /// quality line, each opening its chart. Every reading of the room comes from here.
 struct CO2PageView: View {
     let projectID: UUID
@@ -96,9 +96,9 @@ struct CO2RunningSection: View {
                     Text(CO2SessionText.placement(session.placement))
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Text(CO2SessionText.settling(secondsLeft: CO2SessionRules.settleSecondsLeft(start: session.startedAt, now: now)))
+                    Text(CO2SessionText.youCanGo)
                         .font(.callout)
-                        .accessibilityIdentifier("co2.settle")
+                        .accessibilityIdentifier("co2.youCanGo")
                     CO2SessionChart(minutes: model.minutes(of: session, now: now))
                         .frame(height: 220)
                         .id(context.date)
