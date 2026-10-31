@@ -38,11 +38,14 @@ extension Caimira {
         public let ventilationTransitionTimes: [Double]
         public let times: [Double]
         public let concentrations: [Double]
+        /// The ppm at time zero when it was measured. CAiMIRA always starts from outdoor air, which a room
+        /// that already has people's breath in it isn't; nil is CAiMIRA's own start, number for number.
+        public let startConcentration: Double?
         private let stateChangeTimes: [Double]
         private let firstPresence: Double
 
         public init(volume: Double, occupancy: IntPiecewiseConstant, ventilationTransitionTimes: [Double],
-                    times: [Double], concentrations: [Double]) throws {
+                    times: [Double], concentrations: [Double], startConcentration: Double? = nil) throws {
             guard times.count == concentrations.count else { throw FitError.readingsDoNotMatchTimes }
             guard times.count >= 2 else { throw FitError.tooFewReadings }
             guard ventilationTransitionTimes.count >= 2 else { throw FitError.needsTwoVentilationTimes }
@@ -53,6 +56,7 @@ extension Caimira {
             self.ventilationTransitionTimes = ventilationTransitionTimes
             self.times = times
             self.concentrations = concentrations
+            self.startConcentration = startConcentration
             firstPresence = first.start
             var changes = Set<Double>([0])
             changes.formUnion(present.transitionTimes())
@@ -79,12 +83,14 @@ extension Caimira {
                 let decay = Foundation.exp(-removal * elapsed)
                 return (rise / removal + Self.atmosphereConcentration) * (1 - decay) + start * decay
             }
-            var atChange = [Double](repeating: Self.atmosphereConcentration, count: stateChangeTimes.count)
-            for index in stateChangeTimes.indices where stateChangeTimes[index] > firstPresence {
+            // CAiMIRA holds the outdoor level until someone arrives; a measured start evolves from time zero.
+            let held = startConcentration == nil ? firstPresence : 0
+            var atChange = [Double](repeating: startConcentration ?? Self.atmosphereConcentration, count: stateChangeTimes.count)
+            for index in stateChangeTimes.indices where stateChangeTimes[index] > held {
                 atChange[index] = step(stateChangeTimes[index], from: atChange[index - 1], at: stateChangeTimes[index - 1])
             }
             return times.map { time in
-                if time <= firstPresence { return Self.atmosphereConcentration }
+                if time <= held { return startConcentration ?? Self.atmosphereConcentration }
                 var low = 0, high = stateChangeTimes.count
                 while low < high {
                     let mid = (low + high) / 2

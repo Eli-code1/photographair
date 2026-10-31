@@ -51,6 +51,8 @@ public struct CO2Session: Codable, Equatable, Hashable, Identifiable, Sendable {
     public var quality: CO2SessionQuality?
     /// The sensor's logging interval at the start, in seconds, when the iPad knew it.
     public var sensorIntervalSeconds: Int?
+    /// Who was in the room and what the fit found; nil until the person says who was there.
+    public var air: CO2SessionAir?
 
     public init(id: UUID = UUID(), roomID: UUID, sensorID: String, purpose: CO2SessionPurpose, startedAt: Date, placement: CO2SensorPlacement, notes: String, sensorIntervalSeconds: Int? = nil) {
         self.id = id

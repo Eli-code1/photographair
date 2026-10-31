@@ -80,3 +80,37 @@ def main():
 
 
 main()
+
+
+def risk_fixture():
+    """The app's risk recipe (CO2AirRules.infectionRisk) through the real package at a million samples."""
+    from caimira.calculator.models.monte_carlo import models as mc
+    from caimira.calculator.models.monte_carlo.data import activity_distributions, virus_distributions
+    from caimira.calculator.validators.virus import virus_validator
+    out = []
+    for volume, air, hours, exposed in [(75.0, 1.0, 2.0, 3), (30.0, 0.3, 4.0, 1), (160.0, 4.0, 6.0, 19)]:
+        np.random.seed(20261031)
+        seated = activity_distributions(REGISTRY)["Seated"]
+        present = models.SpecificInterval(((0.0, hours),))
+        infected = mc.InfectedPopulation(
+            data_registry=REGISTRY, number=1, presence=present, virus=virus_distributions(REGISTRY)["SARS_CoV_2"],
+            mask=models.Mask.types["No mask"], activity=seated,
+            expiration=virus_validator.build_expiration(REGISTRY, {"Speaking": 1, "Breathing": 2}), host_immunity=0.0)
+        concentration = mc.ConcentrationModel(
+            data_registry=REGISTRY,
+            room=models.Room(volume=volume, inside_temp=models.PiecewiseConstant((0.0, 24.0), (293.0,)), humidity=0.5),
+            ventilation=models.CustomVentilation(models.PiecewiseConstant((0.0, hours), (air,))),
+            infected=infected, evaporation_factor=0.3, short_range=())
+        people = mc.Population(number=exposed, presence=present, activity=seated, mask=models.Mask.types["No mask"], host_immunity=0.0)
+        model = mc.ExposureModel(data_registry=REGISTRY, concentration_model=(concentration,), exposed=people,
+                                 geographical_data=models.Cases()).build_model(1_000_000)
+        probability = float(np.mean(model.individual_infection_probability()))
+        out.append({"volume": volume, "airChanges": air, "hours": hours, "exposed": exposed, "probability": probability})
+        print("risk", out[-1])
+    folder = os.path.join(os.path.dirname(OUT_DIR), "caimira-co2-risk")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "risk.json"), "w") as handle:
+        json.dump(out, handle, indent=1)
+
+
+risk_fixture()

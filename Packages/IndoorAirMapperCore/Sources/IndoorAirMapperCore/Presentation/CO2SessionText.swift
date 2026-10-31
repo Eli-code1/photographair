@@ -36,6 +36,34 @@ public enum CO2SessionText {
     public static let aimHint = "Aim at the CO2 sensor"
     public static let placeHere = "Place the sensor here"
     public static let chartTitle = "CO2 over time"
+    public static let airSection = "Fresh air"
+    public static let airFooter = "Fill this in after a reading with people in the room. It works best when the room also gets a stretch with fewer people."
+    public static let peopleAtStart = "People at the start"
+    public static let peopleChange = "People after this time"
+    public static let addPeopleChange = "Add a change in people"
+    public static let addAirChange = "Add a time the air changed"
+    public static let airChangedAt = "Window, door or fan changed"
+    public static let remove = "Remove"
+    public static let workOutAir = "Work out the fresh air"
+    public static let workingOutAir = "Working out the fresh air"
+    public static let airNeedsScan = "Scan the room first: the fresh air depends on its size."
+    public static let airNeedsReadings = "This reading is too short: read for at least 30 minutes, then try again."
+    public static let airNeedsPeople = "Add at least one person: the fit needs someone breathing in the room."
+    public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them: check the people and times."
+    public static let airFromModel = "From CERN's CAiMIRA model."
+    public static let riskLabel = "If one person here had COVID"
+    public static let riskFooter = "A model's estimate for this room and time, with people seated and talking some, no masks. It isn't a measurement."
+
+    /// "2.1 air changes an hour (about 50 L/s)".
+    public static func airLine(airChangesPerHour: Double, litersPerSecond: Double) -> String {
+        "\(airChangesPerHour.formatted(.number.precision(.fractionLength(1)))) air changes an hour (about \(Int(litersPerSecond.rounded())) L/s)"
+    }
+
+    /// "About 3% chance for someone else in the room", "Under 1% chance for someone else in the room".
+    public static func riskLine(percent: Double) -> String {
+        let chance = percent < 1 ? "Under 1%" : "About \(Int(percent.rounded()))%"
+        return "\(chance) chance for someone else in the room"
+    }
     public static let ppmAxis = "ppm"
     public static let timeAxis = "Time"
 
@@ -113,7 +141,9 @@ public enum CO2SessionText {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, notPlaced, placeFooter, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
          readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, aimHint, placeHere, chartTitle,
-         ppmAxis, timeAxis, legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
+         ppmAxis, timeAxis, airSection, airFooter, peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
+         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airLooksOff, airFromModel, riskLabel, riskFooter,
+         airLine(airChangesPerHour: 2.1, litersPerSecond: 50), riskLine(percent: 3), legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false),
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
          qualityLine(CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0))]
