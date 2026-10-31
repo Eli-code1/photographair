@@ -26,18 +26,19 @@ extension ARSessionManager {
     /// it the origin of the scan. Nil when there is no map: the scan goes on without one.
     ///
     /// At the end of a scan the map is taken whatever the mapping status is (`WorldMapSaveRule`).
-    /// The record says it. Task 80: at the other moments (the status improved while a camera
-    /// screen shows, the camera screen closes) the map is taken only when it is better than,
-    /// or as good as, the kept one (`WorldMapSaveRule.decision(at:kept:now:)`).
+    /// The record says it. At the other moments (the status improved while a camera screen shows,
+    /// the camera screen closes) only the session of the scan takes it, and only as the rule says
+    /// (`WorldMapSaveRule.decision(at:session:frame:kept:now:)`). A come back never takes it.
     func takeWorldMap(for roomID: UUID, at moment: WorldMapSaveMoment = .endOfScan) async -> TakenWorldMap? {
         guard activeRoomID == roomID, isCameraLive else {
             AppLog.record("ar", "world map not taken: the session does not run for this room \(sessionDescription)")
             return nil
         }
         let status = currentMappingStatus
-        let decision = WorldMapSaveRule.decision(at: moment, kept: keptWorldMap?.mappingStatus, now: status)
+        let session = worldMapSession
+        let decision = worldMapDecision(at: moment)
         guard decision.saves else {
-            AppLog.record("ar", "world map not taken at \(moment.rawValue): status=\(status.rawValue) kept=\(keptWorldMap?.mappingStatus.rawValue ?? "none")")
+            recordWorldMapNotSaved(at: moment)
             return nil
         }
         let started = ProcessInfo.processInfo.systemUptime
@@ -70,7 +71,7 @@ extension ARSessionManager {
         let record = WorldMapRecord(
             roomID: roomID, savedAt: Date(), mappingStatus: status, bytes: data.count,
             anchorCount: archived.anchorCount, includesTheMarker: archived.includesTheMarker, secondsToGetTheMap: seconds,
-            savedOn: moment
+            savedOn: moment, session: session
         )
         AppLog.record("ar", record.recordLine + " goodForComingBack=\(decision.isGoodForComingBack)")
         return TakenWorldMap(data: data, record: record)

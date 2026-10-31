@@ -669,12 +669,35 @@ final class ARSessionManager {
         WorldMappingStatus.worst(of: recentWorldMapping)
     }
 
+    /// The kind of session that runs now: a come back when it was started from the saved map.
+    var worldMapSession: WorldMapSessionKind {
+        if let room = activeRoomID, cameBackFromTheSavedMap(for: room) { return .comeBack }
+        return .scan
+    }
+
+    /// What `WorldMapSaveRule` says about a map taken now at `moment`.
+    func worldMapDecision(at moment: WorldMapSaveMoment) -> WorldMapSaveDecision {
+        WorldMapSaveRule.decision(
+            at: moment, session: worldMapSession, frame: worldFrameState,
+            kept: keptWorldMap?.mappingStatus, now: currentMappingStatus
+        )
+    }
+
     /// True when a map taken now at `moment` would be kept (`WorldMapSaveRule`): the session
     /// holds a room that was found, the camera delivers frames, no capture runs.
     func worldMapWouldBeKept(at moment: WorldMapSaveMoment) -> Bool {
-        guard let room = activeRoomID, isCameraLive, !isCapturing, !isFindingRoom(room),
-              worldFrameState == .held || worldFrameState == .unverified else { return false }
-        return WorldMapSaveRule.decision(at: moment, kept: keptWorldMap?.mappingStatus, now: currentMappingStatus).saves
+        guard let room = activeRoomID, isCameraLive, !isCapturing, !isFindingRoom(room) else { return false }
+        return worldMapDecision(at: moment).saves
+    }
+
+    /// One line in the flight recorder: a map was not saved at `moment`, and why. For the moments
+    /// that happen once. The watch for a better map looks every second and writes no line.
+    func recordWorldMapNotSaved(at moment: WorldMapSaveMoment) {
+        AppLog.record("ar", WorldMapSaveRule.skipLine(
+            reason: worldMapDecision(at: moment).skipReason ?? .sessionNotReady,
+            moment: moment, session: worldMapSession, frame: worldFrameState,
+            hasGivenUp: hasGivenUpOnFrame, now: currentMappingStatus, kept: keptWorldMap
+        ))
     }
 
     /// The map of `record` was written to disk.

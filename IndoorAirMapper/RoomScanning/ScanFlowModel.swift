@@ -752,7 +752,7 @@ final class ScanFlowModel {
 
     /// Task 53: saves ARKit's map of the room next to the scan. A scan without a map is a scan
     /// as before: "Annotate in AR" is then available only until the session of the room ends.
-    /// Task 80: the controller saves it, and saves it again when the map gets better.
+    /// The controller saves it, and in this session saves it again when the map gets better.
     private func saveWorldMap() async {
         guard savesWorldMap else { return }
         await roomSession.saveWorldMap(at: .endOfScan, projectID: projectID, roomID: roomID)
