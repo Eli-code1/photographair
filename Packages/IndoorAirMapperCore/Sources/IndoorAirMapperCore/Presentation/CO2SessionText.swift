@@ -39,7 +39,8 @@ public enum CO2SessionText {
     public static let airSection = "Fresh air"
     public static let airFooter = "Fill this in after a reading with people in the room. It works best when the room also gets a stretch with fewer people."
     public static let peopleAtStart = "People at the start"
-    public static let peopleChange = "People after this time"
+    public static let peopleChange = "People changed at"
+    public static let peopleSection = "People from then on"
     public static let addPeopleChange = "Add a change in people"
     public static let addAirChange = "Add a time the air changed"
     public static let airChangedAt = "Window, door or fan changed"
@@ -49,6 +50,7 @@ public enum CO2SessionText {
     public static let airNeedsScan = "Scan the room first: the fresh air depends on its size."
     public static let airNeedsReadings = "This reading is too short: read for at least 30 minutes, then try again."
     public static let airNeedsPeople = "Add at least one person: the fit needs someone breathing in the room."
+    public static let airNeedsChange = "CO2 barely moved in this reading, so the fresh air can't be told apart from the breathing: read again with people coming in or leaving."
     public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them: check the people and times."
     public static let airFromModel = "From CERN's CAiMIRA model."
     public static let riskLabel = "If one person here had COVID"
@@ -141,8 +143,8 @@ public enum CO2SessionText {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, notPlaced, placeFooter, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
          readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, aimHint, placeHere, chartTitle,
-         ppmAxis, timeAxis, airSection, airFooter, peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
-         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airLooksOff, airFromModel, riskLabel, riskFooter,
+         ppmAxis, timeAxis, airSection, airFooter, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
+         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airLooksOff, airFromModel, riskLabel, riskFooter,
          airLine(airChangesPerHour: 2.1, litersPerSecond: 50), riskLine(percent: 3), legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false),
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),

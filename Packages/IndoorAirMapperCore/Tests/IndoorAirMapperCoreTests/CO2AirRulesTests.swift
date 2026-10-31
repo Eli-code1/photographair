@@ -37,7 +37,7 @@ final class CO2AirRulesTests: XCTestCase {
     }
 
     func testFlaggedMinutesAreLeftOut() throws {
-        var readings = try minutes(count: 120, first: 700, volume: 60, people: [(0, 2)], exhalation: 0.5, air: 2)
+        var readings = try minutes(count: 120, first: 500, volume: 60, people: [(0, 2)], exhalation: 0.5, air: 2)
         for index in 0..<5 { readings[index].flags = [.settling] }
         readings[50].reading?.co2PPM = 4000
         readings[50].flags = [.breath]
@@ -59,6 +59,15 @@ final class CO2AirRulesTests: XCTestCase {
         let nobody = CO2SessionAir(peopleChanges: [.init(at: start, people: 0)])
         XCTAssertThrowsError(try CO2AirRules.estimate(session: session(), minutes: readings, air: nobody, volumeCubicMeters: 60)) {
             XCTAssertEqual($0 as? CO2AirRules.Refusal, .noPeople)
+        }
+    }
+
+    /// A flat line only says breathing over air: the fit would hand back its starting guess as an answer.
+    func testAFlatReadingIsRefused() throws {
+        let readings = try minutes(count: 120, first: 790, volume: 60, people: [(0, 2)], exhalation: 0.5, air: 2)
+        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)])
+        XCTAssertThrowsError(try CO2AirRules.estimate(session: session(), minutes: readings, air: air, volumeCubicMeters: 60)) {
+            XCTAssertEqual($0 as? CO2AirRules.Refusal, .tooLittleChange)
         }
     }
 

@@ -52,13 +52,16 @@ public enum CO2AirRules {
     /// The sensor is good to about 30 ppm plus 3 percent; a fit further off than this has missed something.
     public static let misfitAllowancePPM = 60.0
     public static let misfitShareOfTheRise = 0.25
+    /// A smaller swing is within reach of the sensor's error (about 30 ppm plus 3 percent), and a flat line only
+    /// gives breathing over air, not the two apart: the fit would stay near its starting guess.
+    public static let minimumSwingPPM = 100.0
     public static let riskSamples = 5_000
     public static let riskSeed: UInt64 = 20261031
     /// The port follows this version of CAiMIRA.
     public static let modelVersion = "CAiMIRA 4.19.0"
 
     public enum Refusal: Error, Equatable {
-        case noRoomSize, tooFewReadings, noPeople
+        case noRoomSize, tooFewReadings, noPeople, tooLittleChange
     }
 
     /// The CO2 fit over the kept minutes, starting from the first kept reading.
@@ -95,6 +98,7 @@ public enum CO2AirRules {
             times: kept.map { hours($0.time) },
             concentrations: measured,
             startConcentration: first.ppm)
+        guard (measured.max() ?? 0) - (measured.min() ?? 0) >= minimumSwingPPM else { throw Refusal.tooLittleChange }
         let fit = model.fit()
         let rootMeanSquare = fit.misfit / Double(measured.count).squareRoot()
         let rise = (measured.max() ?? 0) - (measured.min() ?? 0)

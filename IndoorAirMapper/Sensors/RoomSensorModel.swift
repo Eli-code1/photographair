@@ -19,6 +19,10 @@ import Observation
     private(set) var readingLogOf: UUID?
     /// The one line when the log could not be read, cleared by the next try.
     private(set) var logNote: String?
+    /// The session whose fresh air is being worked out.
+    private(set) var workingOutAirOf: UUID?
+    /// The one line when the fresh air couldn't be worked out.
+    private(set) var airNote: String?
     /// The sensor being set up right now.
     private(set) var preparing: String?
     /// The sensor whose setup didn't finish, so the sheet offers another try.
@@ -151,6 +155,39 @@ import Observation
             logNote = CO2SessionText.logNotRead
             AppLog.record("sensor", "co2 session log refused id=\(sessionID.uuidString) sensor=\(session.sensorID): \(String(describing: error))")
         }
+    }
+
+    // MARK: Fresh air
+
+    /// Saves who was in the room and works out the fresh air, away from the main thread.
+    func workOutAir(of sessionID: UUID, air: CO2SessionAir) async {
+        guard workingOutAirOf == nil, let session = sessions.first(where: { $0.id == sessionID }) else { return }
+        workingOutAirOf = sessionID
+        airNote = nil
+        defer { workingOutAirOf = nil }
+        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        let volume = geometry?.dimensions?.volumeCubicMeters
+        let minutes = minutes(of: session)
+        let result = await Task.detached(priority: .userInitiated) {
+            Result { try CO2AirRules.estimate(session: session, minutes: minutes, air: air, volumeCubicMeters: volume) }
+        }.value
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        var saved = air
+        switch result {
+        case .success(let estimate):
+            saved.estimate = estimate
+            AppLog.record("sensor", "co2 air id=\(sessionID.uuidString) volume=\(estimate.volumeCubicMeters) ach=\(estimate.airChangesPerHour) exhalation=\(estimate.exhalationRate) rms=\(estimate.rootMeanSquarePPM) readings=\(estimate.readingsUsed) fits=\(estimate.fitsTheReadings) risk=\(estimate.infectionRiskPercent ?? -1) model=\(estimate.modelVersion)")
+        case .failure(let error):
+            switch error as? CO2AirRules.Refusal {
+            case .noRoomSize: airNote = CO2SessionText.airNeedsScan
+            case .noPeople: airNote = CO2SessionText.airNeedsPeople
+            case .tooLittleChange: airNote = CO2SessionText.airNeedsChange
+            case .tooFewReadings, nil: airNote = CO2SessionText.airNeedsReadings
+            }
+            AppLog.record("sensor", "co2 air refused id=\(sessionID.uuidString): \(error)")
+        }
+        sessions[index].air = saved
+        saveSessions()
     }
 
     /// The minutes of a session up to its stop, or up to now while it runs.

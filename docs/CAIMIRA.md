@@ -48,11 +48,28 @@ probability rule is not implemented (the port throws `ModelError.notImplemented`
 reproduction number fails inside its nested replace (the port computes it as the code intends: one infected over the
 same presence). The fixture records null for both.
 
+## The CO2 fit and the screen (2026-10-31)
+`Caimira.CO2DataModel` (CaimiraCO2Fit.swift) is `CO2DataModel` and `CO2ConcentrationModel`, with SciPy's bounded Powell
+ported step for step. `CO2AirRules` (Sensors/CO2SessionAir.swift) runs it on a finished reading's kept minutes, and the
+Fresh air section of a past reading shows the answer. The estimate is saved in `co2-sessions.json` as `air`.
+
+Checked against the real package by `Scripts/caimira-oracle/make_co2_fixtures.py`: eight made up curves (the curve to 1e-9,
+the fit to 1 percent), and the risk recipe at a million samples against a seeded 5,000 (5 percent).
+
+| Where the app differs from CAiMIRA | Why |
+|---|---|
+| The curve starts from the first kept reading (`startConcentration`) | CAiMIRA starts from outdoor air, which a room with breath in it isn't. Checked on made up curves with known answers, not against the package, which has no such option |
+| No number when the kept readings swing under 100 ppm (`minimumSwingPPM`) | A flat line gives breathing over air, not the two apart, and the fit stays near its starting guess of 1 |
+| "Doesn't fit" when the exhalation or the misfit is out of range (`fitsTheReadings`) | CAiMIRA reports whatever it finds |
+
+These limits come from the sensor's stated error and CAiMIRA's breathing range, not from any measured room. They have not
+been measured on held-out buildings yet. The risk is one infected person, seated, talking a third of the time, no masks,
+original virus, shared room air only.
+
 ## Part 2 still owes
 The short-range jet (`ShortRangeModel`, the dilution factor, the short-range expiration distributions and
-distances, the short-range terms of `ExposureModel.concentration` and `deposited_exposure`), `CO2ConcentrationModel`
-and `CO2DataModel` (the CO2 fitting), `ExposureModelGroup`, the vaccine host immunity tables and the weather data
-(the app has its own outside temperature sources). Nothing on any screen yet: part 1 is the package only.
+distances, the short-range terms of `ExposureModel.concentration` and `deposited_exposure`), `ExposureModelGroup`, the
+vaccine host immunity tables and the weather data (the app has its own outside temperature sources).
 
 ## How the port is checked
 

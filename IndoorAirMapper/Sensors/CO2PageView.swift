@@ -154,8 +154,113 @@ struct CO2SessionDetailView: View {
                     CO2SessionChart(minutes: model.minutes(of: session))
                         .frame(height: 300)
                 }
+                CO2AirSection(model: model, session: session)
             }
         }
         .navigationTitle(model.sessions.first { $0.id == sessionID }?.startedAt.formatted(date: .abbreviated, time: .shortened) ?? CO2SessionText.pageTitle)
+    }
+}
+
+/// Who was in the room during a finished reading, and the fresh air that works out from it.
+struct CO2AirSection: View {
+    let model: RoomSensorModel
+    let session: CO2Session
+    @State private var peopleAtStart = 1
+    @State private var peopleChanges: [PeopleRow] = []
+    @State private var airChanges: [TimeRow] = []
+    @State private var loaded = false
+
+    private struct PeopleRow: Identifiable {
+        let id = UUID()
+        var at: Date
+        var people: Int
+    }
+
+    private struct TimeRow: Identifiable {
+        let id = UUID()
+        var at: Date
+    }
+
+    private var range: ClosedRange<Date> { session.startedAt...(session.stoppedAt ?? session.startedAt) }
+    private var isWorking: Bool { model.workingOutAirOf == session.id }
+
+    var body: some View {
+        Section {
+            Stepper(value: $peopleAtStart, in: 0...200) {
+                LabeledContent(CO2SessionText.peopleAtStart, value: "\(peopleAtStart)")
+            }
+            .accessibilityIdentifier("co2.air.peopleAtStart")
+            ForEach($peopleChanges) { $row in
+                DatePicker(CO2SessionText.peopleChange, selection: $row.at, in: range, displayedComponents: [.date, .hourAndMinute])
+                Stepper(value: $row.people, in: 0...200) {
+                    LabeledContent(CO2SessionText.peopleSection, value: "\(row.people)")
+                }
+                .accessibilityIdentifier("co2.air.people")
+                Button(CO2SessionText.remove, role: .destructive) { peopleChanges.removeAll { $0.id == row.id } }
+            }
+            Button(CO2SessionText.addPeopleChange, systemImage: "person.badge.plus") {
+                peopleChanges.append(PeopleRow(at: session.stoppedAt ?? session.startedAt, people: 0))
+            }
+            .accessibilityIdentifier("co2.air.addPeople")
+            ForEach($airChanges) { $row in
+                DatePicker(CO2SessionText.airChangedAt, selection: $row.at, in: range, displayedComponents: [.date, .hourAndMinute])
+                Button(CO2SessionText.remove, role: .destructive) { airChanges.removeAll { $0.id == row.id } }
+            }
+            Button(CO2SessionText.addAirChange, systemImage: "wind") {
+                airChanges.append(TimeRow(at: session.stoppedAt ?? session.startedAt))
+            }
+            .accessibilityIdentifier("co2.air.addAirChange")
+            if isWorking {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(CO2SessionText.workingOutAir)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                Button(CO2SessionText.workOutAir, systemImage: "function") {
+                    let people = [CO2SessionAir.PeopleChange(at: session.startedAt, people: peopleAtStart)] + peopleChanges.map { .init(at: $0.at, people: $0.people) }
+                    Task { await model.workOutAir(of: session.id, air: CO2SessionAir(peopleChanges: people, airChangedAt: airChanges.map(\.at))) }
+                }
+                .accessibilityIdentifier("co2.air.workOut")
+            }
+            if let note = model.airNote {
+                Text(note)
+                    .font(.callout)
+                    .accessibilityIdentifier("co2.air.note")
+            }
+        } header: {
+            Text(CO2SessionText.airSection)
+        } footer: {
+            Text(CO2SessionText.airFooter)
+        }
+        .onAppear(perform: load)
+        if let estimate = session.air?.estimate, !isWorking {
+            Section {
+                if estimate.fitsTheReadings {
+                    ForEach(estimate.airChangesPerHour.indices, id: \.self) { index in
+                        Text(CO2SessionText.airLine(airChangesPerHour: estimate.airChangesPerHour[index], litersPerSecond: estimate.litersPerSecond[index]))
+                            .accessibilityIdentifier("co2.air.result.\(index)")
+                    }
+                    if let risk = estimate.infectionRiskPercent {
+                        LabeledContent(CO2SessionText.riskLabel, value: CO2SessionText.riskLine(percent: risk))
+                            .accessibilityIdentifier("co2.air.risk")
+                    }
+                } else {
+                    Text(CO2SessionText.airLooksOff)
+                        .accessibilityIdentifier("co2.air.looksOff")
+                }
+            } footer: {
+                Text(estimate.fitsTheReadings ? "\(CO2SessionText.riskFooter) \(CO2SessionText.airFromModel)" : CO2SessionText.airFromModel)
+            }
+        }
+    }
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        guard let air = session.air else { return }
+        peopleAtStart = air.peopleChanges.first?.people ?? 1
+        peopleChanges = air.peopleChanges.dropFirst().map { PeopleRow(at: $0.at, people: $0.people) }
+        airChanges = air.airChangedAt.map { TimeRow(at: $0) }
     }
 }

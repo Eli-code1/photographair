@@ -1,5 +1,27 @@
 [
   {
+    "build": 74,
+    "date": "2026-10-31",
+    "title": "Fresh air from a CO2 reading, and sensors that set themselves up",
+    "lines": [
+      "Choose an Aranet and the app turns on its sharing and sets it to read every minute. Then one line says you can go.",
+      "On a finished CO2 reading, say who was in the room and the app works out the room's fresh air with CERN's CAiMIRA model, plus a risk estimate.",
+      "When the CO2 barely moved or the numbers don't fit the readings, the app says so and gives no number."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Sensors set themselves up",
+        "text": "Choose the Aranet and the app does the rest. Then you can go, and come back within 3 days to tap Stop."
+      },
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Fresh air from a reading",
+        "text": "Say who was in the room during a reading, and the app works out how much fresh air the room gets."
+      }
+    ]
+  },
+  {
     "build": 73,
     "date": "2026-10-28",
     "title": "Checked pictures, guided CO2 readings",

@@ -135,6 +135,18 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not placed, 1.1 m up"].exists)
         save("08-session-chart", of: app)
 
+        // Fresh air: say who was there, and the page answers with a result or says what's missing.
+        let workOut = element("co2.air.workOut", in: app)
+        scrollTo(workOut, in: app)
+        XCTAssertTrue(workOut.exists)
+        save("09-fresh-air-form", of: app)
+        workOut.tap()
+        let answers = ["co2.air.note", "co2.air.result.0", "co2.air.looksOff"].map { element($0, in: app) }
+        let answered = NSPredicate { _, _ in answers.contains { $0.exists } }
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: answered, evaluatedWith: nil)], timeout: 30), .completed)
+        save("10-fresh-air-answer", of: app)
+        app.swipeDown()
+
         // No screen text names the radio or speaks of viruses beyond the page's line.
         let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
         XCTAssertFalse(texts.contains { $0.lowercased().contains("bluetooth") }, "\(texts)")
@@ -145,5 +157,49 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         scrollTo(row, in: app)
         XCTAssertTrue(row.label.contains("1 reading"), row.label)
+    }
+
+    /// A reading long enough for the fit, but flat: the page refuses rather than give a guess as a number.
+    func testALongFlatReadingGivesNoFreshAirNumber() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub", "-uiTestingCO2FastClock"]
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        scrollTo(row, in: app)
+        row.tap()
+        let start = element("co2.start", in: app)
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 5))
+        sensor.tap()
+        element("co2.start.notPlaced", in: app).tap()
+        element("co2.start.go", in: app).tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 5))
+        // A second is a minute here: 50 minutes of reading.
+        Thread.sleep(forTimeInterval: 50)
+        element("co2.stop", in: app).tap()
+        let past = element("co2.pastSession.0", in: app)
+        XCTAssertTrue(past.waitForExistence(timeout: 15))
+        let done = NSPredicate(format: "label CONTAINS %@", "minutes kept")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: done, evaluatedWith: element("co2.quality", in: app))], timeout: 15), .completed)
+        past.tap()
+        let workOut = element("co2.air.workOut", in: app)
+        XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+        scrollTo(workOut, in: app)
+        workOut.tap()
+        // The stub's CO2 stays flat, and a flat line can't give a number: the page says so.
+        let note = element("co2.air.note", in: app)
+        XCTAssertTrue(note.waitForExistence(timeout: 30))
+        XCTAssertTrue(note.label.contains("barely moved"), note.label)
+        XCTAssertFalse(element("co2.air.result.0", in: app).exists)
+        save("11-fresh-air-flat-reading", of: app)
     }
 }
