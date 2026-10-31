@@ -69,7 +69,7 @@ final class WorldMapPersistenceTests: XCTestCase {
         XCTAssertFalse(decoded.isGoodForComingBack)
         XCTAssertEqual(
             record.recordLine,
-            "world map saved: status=limited bytes=4812345 anchors=37 marker=true secondsToGetTheMap=0.42 savedOn=endOfScan"
+            "world map saved: status=limited bytes=4812345 anchors=37 marker=true secondsToGetTheMap=0.42 savedOn=endOfScan session=unknown"
         )
     }
 
