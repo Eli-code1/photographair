@@ -111,7 +111,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 82: the CO2 sensor row of the room screen and its sheet; the line when Bluetooth is off
     // or refused; the line when the sensor's log could not be read.
     case roomCO2Sensor, roomCO2SensorBluetooth, roomCO2SensorLogNotRead
-    // Task 89: the room's CO2 row and page (guided sessions); the sensor's sensor setup and the
+    // Task 89: the room's CO2 row and page (guided sessions); the sensor setup and the
     // line when it could not be changed.
     case roomCO2Page, roomCO2Interval
 
