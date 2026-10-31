@@ -24,12 +24,6 @@ public enum AranetInterval {
 
     public static let setToOneMinute = Data([commandByte, 0x01])
 
-    /// "Set to 1 minute" is offered when the interval is known and is not one minute.
-    public static func offersOneMinute(intervalSeconds: Int?) -> Bool {
-        guard let intervalSeconds, intervalSeconds > 0 else { return false }
-        return intervalSeconds != wantedSeconds
-    }
-
     /// The client's check after the write.
     public static func isConfirmed(minutes: Int, readSeconds: Int) -> Bool {
         readSeconds == minutes * 60

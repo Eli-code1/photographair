@@ -269,16 +269,6 @@ final class CO2SessionTests: XCTestCase {
         XCTAssertEqual(CO2SessionQuality(minutes).kept, 0)
     }
 
-    // MARK: The settle countdown
-
-    func testTheSettleCountdown() {
-        XCTAssertEqual(CO2SessionRules.settleSecondsLeft(start: Self.start, now: Self.start.addingTimeInterval(10)), 290)
-        XCTAssertEqual(CO2SessionRules.settleSecondsLeft(start: Self.start, now: Self.start.addingTimeInterval(300)), 0)
-        XCTAssertEqual(CO2SessionRules.settleSecondsLeft(start: Self.start, now: Self.start.addingTimeInterval(900)), 0)
-        XCTAssertEqual(CO2SessionText.settling(secondsLeft: 252), "Settling for 4:12 more: leave the sensor where it is.")
-        XCTAssertEqual(CO2SessionText.settling(secondsLeft: 0), "Reading: leave the sensor where it is until you stop.")
-    }
-
     // MARK: The file of the sessions
 
     func testTheSessionsFileReadsBackAndIsSorted() throws {

@@ -28,9 +28,11 @@ public enum CO2SessionText {
     public static let readTheLog = "Read the sensor's log"
     public static let logNotRead = "The sensor's log couldn't be read this time: stay within a few meters of it and tap Read the sensor's log."
     public static let logWaits = "The minutes are kept when the sensor's log is read."
-    public static let setToOneMinute = "Set to 1 minute"
-    public static let intervalSet = "The sensor saves a reading every minute now."
-    public static let intervalNotSet = "The sensor's interval couldn't be changed this time: stay within a few meters of it and try again."
+    public static let gettingSensorReady = "Getting the sensor ready"
+    public static let setupNotDone = "The sensor didn't get set up this time: stay within a few meters of it and tap Try again."
+    public static let tryAgain = "Try again"
+    /// The sensor's log holds about 5,040 readings: three and a half days at one a minute.
+    public static let youCanGo = "You can go now: leave the sensor where it is and come back within 3 days to tap Stop."
     public static let aimHint = "Aim at the CO2 sensor"
     public static let placeHere = "Place the sensor here"
     public static let chartTitle = "CO2 over time"
@@ -63,19 +65,6 @@ public enum CO2SessionText {
         case 1: return "1 reading"
         default: return "\(sessions) readings"
         }
-    }
-
-    /// "Settling for 4:12 more: leave the sensor where it is.", then the line while it reads.
-    public static func settling(secondsLeft: Int) -> String {
-        guard secondsLeft > 0 else { return "Reading: leave the sensor where it is until you stop." }
-        return "Settling for \(secondsLeft / 60):" + String(format: "%02d", secondsLeft % 60) + " more: leave the sensor where it is."
-    }
-
-    /// "This sensor saves a reading every 5 minutes: set it to 1 minute so every minute counts."
-    public static func intervalOffer(intervalSeconds: Int) -> String {
-        let minutes = max(1, intervalSeconds / 60)
-        let every = minutes == 1 ? "minute" : "\(minutes) minutes"
-        return "This sensor saves a reading every \(every): set it to 1 minute so every minute counts."
     }
 
     /// "Placed with the camera, 1.2 m up", "Not placed, 0.75 m up", "Not placed".
@@ -123,9 +112,9 @@ public enum CO2SessionText {
     public static var allTexts: [String] {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, notPlaced, placeFooter, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
-         readingTheLog, readTheLog, logNotRead, logWaits, setToOneMinute, intervalSet, intervalNotSet, aimHint, placeHere, chartTitle,
+         readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
-         rowValue(sessions: 3, running: false), settling(secondsLeft: 252), settling(secondsLeft: 0), intervalOffer(intervalSeconds: 300),
+         rowValue(sessions: 3, running: false),
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
          qualityLine(CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0))]
     }

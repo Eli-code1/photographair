@@ -16,6 +16,8 @@ public enum AranetBluetooth {
 
     /// Where commands are written: the history request among them.
     public static let commandCharacteristic = "f0cd1402-95da-4f4b-9ac8-aa55d312af0c"
+    /// The sensor's settings, read only: Smart Home integration among them (`AranetSetup`).
+    public static let sensorStateCharacteristic = "f0cd1401-95da-4f4b-9ac8-aa55d312af0c"
     /// The current reading, 9 bytes.
     public static let currentReadingsCharacteristic = "f0cd1503-95da-4f4b-9ac8-aa55d312af0c"
     /// The current reading with the interval and the age, 13 bytes.

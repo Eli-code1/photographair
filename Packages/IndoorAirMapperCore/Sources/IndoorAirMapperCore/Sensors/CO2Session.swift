@@ -125,11 +125,6 @@ public enum CO2SessionRules {
         CO2ReadingsJoin.joined(readings.filter { $0.sensorID == sensorID && $0.time >= start && $0.time < stop })
     }
 
-    /// Seconds of the settle left at `now`, 0 once it is over.
-    public static func settleSecondsLeft(start: Date, now: Date) -> Int {
-        max(0, settleMinutes * 60 - Int(now.timeIntervalSince(start).rounded(.down)))
-    }
-
     /// The whole minutes from start to stop with their reading (the first of the minute, the log's
     /// before one seen in passing) and flags.
     public static func minutes(start: Date, stop: Date, sensorID: String, readings: [CO2Reading]) -> [CO2SessionMinute] {

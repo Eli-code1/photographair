@@ -6,7 +6,7 @@ import Foundation
 public enum CO2SensorText {
     public static let notSeenYet = "not seen yet"
     public static let noneInRange = "No sensor seen yet: keep the iPad within a few meters of the Aranet4 and give it a minute."
-    public static let noReadingsShared = "No readings shared: turn on Smart Home integration in the Aranet app."
+    public static let noReadingYet = "no reading yet"
     public static let bluetoothOff = "Turn on Bluetooth to see the sensors in the room."
     public static let bluetoothRefused = "Allow Bluetooth for PhotographAir in Settings to read the sensor in the room."
     public static let bluetoothUnavailable = "This iPad can't read sensors over Bluetooth."
@@ -37,9 +37,9 @@ public enum CO2SensorText {
         return "\(ppm(co2PPM)), \(ago(seconds: ageSeconds))"
     }
 
-    /// A sensor in range: "612 ppm", or what to do when the sensor shares no readings.
+    /// A sensor in range: "612 ppm". One that shares no readings yet gets set up when it's chosen.
     public static func inRangeValue(co2PPM: Int?, sharesReadings: Bool) -> String {
-        guard sharesReadings else { return noReadingsShared }
+        guard sharesReadings else { return noReadingYet }
         guard let co2PPM else { return notSeenYet }
         return ppm(co2PPM)
     }

@@ -142,7 +142,7 @@ final class CO2ReadingsTests: XCTestCase {
         XCTAssertEqual(CO2SensorText.ago(seconds: 7200), "2 h ago")
         XCTAssertEqual(CO2SensorText.ago(seconds: 90000), "1 day ago")
         XCTAssertEqual(CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true), "612 ppm")
-        XCTAssertEqual(CO2SensorText.inRangeValue(co2PPM: nil, sharesReadings: false), CO2SensorText.noReadingsShared)
+        XCTAssertEqual(CO2SensorText.inRangeValue(co2PPM: nil, sharesReadings: false), "no reading yet")
         for text in [CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.noneInRange, CO2SessionText.logNotRead] {
             XCTAssertFalse(text.lowercased().contains("protocol") || text.lowercased().contains("gatt") || text.lowercased().contains("peripheral"), text)
         }
