@@ -13,6 +13,14 @@ public protocol SyncPeopleChecking: Sendable {
     func showsPeople(imageAt url: URL) async throws -> Bool
 }
 
+/// The owner, 2026-10-31: private information in pictures, not only people. Papers, screens,
+/// whiteboards and badges carry it, so a picture with readable text is held back the same way.
+public protocol SyncTextChecking: Sendable {
+    /// How many word boxes in the picture count as text (`PictureTextRule`). Never the words.
+    /// Throws when the picture can't be read or the look can't run.
+    func textBoxCount(imageAt url: URL) async throws -> Int
+}
+
 /// What the check on the iPad thought.
 public enum SyncPeopleVerdict: String, Codable, Sendable {
     case noPeople, showsPeople
@@ -30,6 +38,8 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
     public var schemaVersion = 1
     public var verdicts: [String: SyncPeopleVerdict] = [:]
     public var decisions: [String: PictureDecision] = [:]
+    /// How many word boxes the text check counted in each picture. A count only, never the words.
+    public var textBoxCounts: [String: Int] = [:]
 
     public init() {}
 
@@ -38,6 +48,7 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         verdicts = try container.decodeIfPresent([String: SyncPeopleVerdict].self, forKey: .verdicts) ?? [:]
         decisions = try container.decodeIfPresent([String: PictureDecision].self, forKey: .decisions) ?? [:]
+        textBoxCounts = try container.decodeIfPresent([String: Int].self, forKey: .textBoxCounts) ?? [:]
     }
 
     public static func load(fromDirectory directory: URL) -> SyncPeopleBook {
@@ -106,10 +117,11 @@ public enum PictureReview {
         return pictures(inRoomDirectory: directory).filter { book.decisions[$0.sha256] == nil }
     }
 
-    /// The first marks: "stays" for a picture the check thinks shows people, or couldn't read;
-    /// "send" for the others. A decision already made is kept. Writes the check's verdicts, so
-    /// each picture is checked once.
-    public static func firstMarks(for pictures: [ReviewPicture], directory: URL, checker: any SyncPeopleChecking) async -> [String: PictureDecision] {
+    /// The first marks: "stays" for a picture the check thinks shows people or has text, or one
+    /// either look couldn't read; "send" for the others. A decision already made is kept. Writes
+    /// what the looks found, so each picture is looked at once. The two are kept apart, so a book
+    /// from before the text check still gets it.
+    public static func firstMarks(for pictures: [ReviewPicture], directory: URL, checker: any SyncPeopleChecking, textChecker: any SyncTextChecking) async -> [String: PictureDecision] {
         var book = SyncPeopleBook.load(fromDirectory: directory)
         var marks: [String: PictureDecision] = [:]
         var changed = false
@@ -121,7 +133,13 @@ public enum PictureReview {
                 book.verdicts[picture.sha256] = verdict
                 changed = true
             }
-            marks[picture.sha256] = verdict == .noPeople ? .send : .stays
+            var textBoxes = book.textBoxCounts[picture.sha256]
+            if textBoxes == nil, let count = try? await textChecker.textBoxCount(imageAt: picture.url) {
+                textBoxes = count
+                book.textBoxCounts[picture.sha256] = count
+                changed = true
+            }
+            marks[picture.sha256] = verdict == .noPeople && textBoxes == 0 ? .send : .stays
         }
         if changed { try? book.save(toDirectory: directory) }
         return marks
