@@ -485,6 +485,16 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
     /// Of a position check: how far the floor lies from where the check of the scan found
     /// it, negative when lower. Nil when the two were not compared.
     public var floorChangeSinceScanMeters: Double?
+    /// Build 78. Of a position check: the floor is further from there than the limit, whatever the
+    /// reason says, since walls that disagree come first in the reason. Nil in older files.
+    public var floorMovedSinceTheScan: Bool?
+    /// Build 78. How far the level taken for the floor lies under the camera, in the middle of its
+    /// samples. A frame that moved takes the camera with it, so this says where the person really
+    /// is. Nil when that isn't known.
+    public var floorLevelBelowCameraMeters: Double?
+    /// Build 78. The ways upright surfaces faced, a wall and the wall opposite being two, whether or
+    /// not they face a wall of the room model. Nil in older files.
+    public var uprightFacingsSeen: Int?
     /// How much what the check found weighs, by the rule that judged it. Nil when it found
     /// nothing, and in files that were written before the kind existed.
     public var findingKind: ScanFindingKind?
@@ -580,6 +590,7 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         case floorSampleCount, floorOffsetMeters, reason, wallDirectionCount
         case floorWasJudged, floorFoundMeters, underFloorSampleCount
         case floorLowestMeters, floorHighestMeters, samplesAtModelFloorCount
+        case floorMovedSinceTheScan, floorLevelBelowCameraMeters, uprightFacingsSeen
         case wallDirectionsHardlySeenCount, findingKind, floorChangeSinceScanMeters
         case depthSampleCount, anchorSampleCount, furnitureSampleCount, facingNoWallCount, ruleVersion
         case directions
@@ -604,6 +615,9 @@ public struct ScanAlignmentResult: Codable, Equatable, Sendable {
         wallDirectionsHardlySeenCount = try container.decodeIfPresent(Int.self, forKey: .wallDirectionsHardlySeenCount) ?? 0
         findingKind = try container.decodeIfPresent(ScanFindingKind.self, forKey: .findingKind)
         floorChangeSinceScanMeters = try container.decodeIfPresent(Double.self, forKey: .floorChangeSinceScanMeters)
+        floorMovedSinceTheScan = try container.decodeIfPresent(Bool.self, forKey: .floorMovedSinceTheScan)
+        floorLevelBelowCameraMeters = try container.decodeIfPresent(Double.self, forKey: .floorLevelBelowCameraMeters)
+        uprightFacingsSeen = try container.decodeIfPresent(Int.self, forKey: .uprightFacingsSeen)
         reason = try container.decodeIfPresent(ScanAlignmentReason.self, forKey: .reason)
         wallDirectionCount = try container.decodeIfPresent(Int.self, forKey: .wallDirectionCount) ?? 0
         depthSampleCount = try container.decodeIfPresent(Int.self, forKey: .depthSampleCount) ?? 0
@@ -926,6 +940,8 @@ public enum ScanAlignmentCheck {
         var judgedDirections: Int
         /// Directions that had samples, but too few to be judged.
         var hardlySeenDirections = 0
+        /// The ways upright surfaces faced, off the furniture of the room model.
+        var uprightFacings = 0
         var verdict: ScanAlignmentVerdict
         var reason: ScanAlignmentReason?
     }
@@ -1034,6 +1050,9 @@ public enum ScanAlignmentCheck {
             ruleVersion: ScanAlignmentConstants.ruleVersion,
             directions: walls.directions
         )
+        result.floorMovedSinceTheScan = rule.floorOfTheScanMeters == nil ? nil : floor.outcome == .changedSinceTheScan
+        result.floorLevelBelowCameraMeters = floorLevelBelowCamera(of: floor.level, among: upFacing)
+        result.uprightFacingsSeen = walls.uprightFacings
         // The walls were judged by `rule` just now, so that is what counts here, not what
         // the numbers would be worth by the rule for a scan.
         result.findingKind = ScanFindings.kind(of: ScanFindings.today(of: result, wallsPass: walls.verdict == .aligned))
@@ -1250,6 +1269,7 @@ public enum ScanAlignmentCheck {
         var onFurniture = 0.0
         var facingNoWall = 0.0
         var facingNoWallCount = 0
+        var facings: [(degrees: Double, count: Int)] = []
         for sample in vertical where !walls.isEmpty {
             guard let normal = sample.normal else { continue }
             let weight = Double(sample.weight)
@@ -1257,6 +1277,12 @@ public enum ScanAlignmentCheck {
                side.distance <= furnitureTolerance {
                 onFurniture += weight
                 continue
+            }
+            let way = RoomModelPlanes.facingDegrees(of: normal)
+            if let known = facings.firstIndex(where: { RoomModelPlanes.degreesBetween($0.degrees, way) <= sameDirection }) {
+                facings[known].count += 1
+            } else {
+                facings.append((way, 1))
             }
             guard let wall = RoomModelPlanes.nearest(to: sample.position, facing: normal, among: walls, normalLimitDegrees: normalLimit),
                   wall.distance.isFinite else {
@@ -1307,6 +1333,12 @@ public enum ScanAlignmentCheck {
             reason: nil
         )
         test.keptCompared = compared.count
+        // By the same least numbers as a direction of walls, so a few stray normals don't count.
+        let uprightSamples = facings.reduce(0) { $0 + $1.count }
+        test.uprightFacings = facings.filter {
+            $0.count >= ScanAlignmentConstants.minimumSamplesPerDirection
+                && Double($0.count) / Double(uprightSamples) >= ScanAlignmentConstants.minimumShareOfSamplesPerDirection
+        }.count
         test.hardlySeenDirections = directions.count - judged.count
         let readings = judged.map { direction -> WallReading in
             let share = direction.weight > 0 ? direction.agreeingWeight / direction.weight : nil
@@ -1450,6 +1482,15 @@ public enum ScanAlignmentCheck {
             }
         }
         return FloorLevel(heights: Array(heights[fullest]), underCount: fullest.lowerBound, isSeen: false)
+    }
+
+    private static func floorLevelBelowCamera(of level: FloorLevel, among upFacing: [ScanAlignmentSample]) -> Double? {
+        guard let low = level.heights.first, let high = level.heights.last else { return nil }
+        let below = upFacing.compactMap { sample -> Float? in
+            guard let viewpoint = sample.viewpoint, sample.position.y >= low, sample.position.y <= high else { return nil }
+            return viewpoint.y - sample.position.y
+        }.sorted()
+        return below.isEmpty ? nil : Double(below[below.count / 2])
     }
 
     /// The floor is judged when it was seen. (`floorLevel`)

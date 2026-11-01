@@ -194,9 +194,11 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertTrue(CO2PlacementRules.cannotPlace(isPreparing: false, isRoomActive: true, finding: nil, hasGivenUp: true))
     }
 
-    func testARoomNotFoundEndsPlacing() {
-        XCTAssertTrue(CO2PlacementRules.cannotPlace(isPreparing: false, isRoomActive: true, finding: .notFoundYet, hasGivenUp: false))
-        XCTAssertTrue(CO2PlacementRules.cannotPlace(isPreparing: false, isRoomActive: true, finding: .notFound, hasGivenUp: false))
+    /// Build 78: the person may still be walking toward the part of the room that was scanned, so
+    /// the screen stays and offers the way back (`findingButtons`). The tests are in PlacementPathTests.
+    func testARoomNotFoundLeavesTheChoiceToThePerson() {
+        XCTAssertFalse(CO2PlacementRules.cannotPlace(isPreparing: false, isRoomActive: true, finding: .notFoundYet, hasGivenUp: false))
+        XCTAssertFalse(CO2PlacementRules.cannotPlace(isPreparing: false, isRoomActive: true, finding: .notFound, hasGivenUp: false))
     }
 
     func testASessionThatDoesNotHoldTheRoomEndsPlacing() {

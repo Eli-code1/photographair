@@ -163,6 +163,17 @@ struct RoomSessionController {
         handle(event, roomID: roomID)
     }
 
+    /// The screen doesn't wait for the close, the next camera screen does
+    /// (`ARSessionManager.waitForCameraScreenClose`).
+    func beginClosingCameraScreen(_ event: SessionLifetimeEvent, projectID: UUID, roomID: UUID) {
+        let manager = sessionManager
+        manager.cameraScreenCloseBegan()
+        Task { [self] in
+            await closeCameraScreen(event, projectID: projectID, roomID: roomID)
+            manager.cameraScreenCloseEnded()
+        }
+    }
+
     /// Call before a screen lets the user place something in `roomID`, for example when
     /// "Place Samplers and Vents" is tapped while the session holds the room, and for "Try
     /// Again". Returns the text for the user when placing is not possible right now, nil when
@@ -212,7 +223,8 @@ struct RoomSessionController {
         let generation = sessionManager.scanGeneration
         sessionManager.positionCheckSequenceBegan()
         defer { sessionManager.positionCheckSequenceEnded() }
-        var checksRun = 0
+        // What went before counts, so the person's Try Again stays theirs.
+        var checksRun = PositionCheckSequence.checksCounted(failedAttempts: sessionManager.failedPositionChecks)
         var lastOutcome: FrameVerificationOutcome?
         // A pose that does not settle in its time is checked anyway, once.
         var settleGaveUp = false

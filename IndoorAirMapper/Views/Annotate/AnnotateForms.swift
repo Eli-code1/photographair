@@ -138,6 +138,12 @@ struct PhotoForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let refusal = model.formRefusal {
+                    Section {
+                        Text(refusal)
+                            .accessibilityIdentifier("annotate.form.refusal")
+                    }
+                }
                 if let current = model.pendingPhoto {
                     let binding = Binding.pending($model.pendingPhoto, current: current)
                     // Design batch E (review D, H11): the photo itself, so the person sees what he saves.
@@ -203,6 +209,23 @@ private struct PlacementQualitySection: View {
                 // What the user should know before he saves: a calm line, no color (task 39).
                 Text(AnnotateMarkingTexts.uncertainPositionNote)
             }
+        }
+    }
+}
+
+/// Build 78: a save that failed on an edit sheet, which has no refusal section of its own.
+struct FormSaveFailureLine: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Text(text)
+                .font(.callout)
+                .multilineTextAlignment(.center)
+                .padding(12)
+                .frame(maxWidth: .infinity)
+                .background(.regularMaterial)
+                .accessibilityIdentifier("annotate.form.refusal")
         }
     }
 }

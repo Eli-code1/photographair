@@ -114,6 +114,7 @@ struct ScanFlowView: View {
                 frameIsLost: completion.frameIsLost,
                 offersTryAgain: completion.offersTryAgain,
                 isCheckingPosition: environment.arSessionManager.isConfirmingPosition,
+                weakMapLine: { model.weakMapLine },
                 otherRoomQuestion: completion.otherRoomQuestion,
                 renameError: completion.renameError,
                 onSameRoom: { model.answerSameRoom() },

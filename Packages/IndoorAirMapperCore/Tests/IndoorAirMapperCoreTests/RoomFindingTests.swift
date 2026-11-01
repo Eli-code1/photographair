@@ -184,8 +184,8 @@ final class RoomFindingTests: XCTestCase {
         XCTAssertEqual(AppMessage.annotateRoomNotFound.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.annotateFindingTheRoom.place, .annotationScreen)
         XCTAssertEqual(AppMessage.annotateFindingTheRoom.texts, [RoomFindingTexts.lookAround])
-        XCTAssertEqual(AppMessage.annotateRoomNotFoundYet.texts, [RoomFindingTexts.notFoundYet])
-        XCTAssertEqual(AppMessage.annotateRoomNotFound.texts, [RoomFindingTexts.notFound])
+        XCTAssertEqual(AppMessage.annotateRoomNotFoundYet.texts, [RoomFindingTexts.notFoundYet, RoomFindingTexts.sensorNotFoundYet])
+        XCTAssertEqual(AppMessage.annotateRoomNotFound.texts, [RoomFindingTexts.notFound, RoomFindingTexts.sensorNotFound])
         let words = ["tracking", "frame", "coordinate", "relocaliz", "features", "\u{2014}", "warning", "error", "!"]
         let texts = [RoomFindingTexts.lookAround, RoomFindingTexts.notFoundYet, RoomFindingTexts.notFound]
             + RoomFindingButton.allCases.map(\.title)

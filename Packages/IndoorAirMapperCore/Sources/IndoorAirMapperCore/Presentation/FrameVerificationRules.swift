@@ -52,13 +52,59 @@ public enum FrameVerificationRules {
 
     /// How an attempt ended. An attempt in which no camera frame had depth could not run: the
     /// check never falls back to anything else, and the user could not have done better.
-    public static func outcome(ofAttemptThatEndedWith step: Step, framesWithDepth: Int) -> FrameVerificationOutcome {
+    ///
+    /// Build 78: a check that saw too little says nothing about the frame either (`evidence`).
+    public static func outcome(ofAttemptThatEndedWith step: Step, framesWithDepth: Int, result: ScanAlignmentResult? = nil) -> FrameVerificationOutcome {
         switch step {
         case .passed:
             return .passed
         case .failed, .keepSampling:
-            return framesWithDepth > 0 ? .failed : .couldNotRun
+            guard framesWithDepth > 0 else { return .couldNotRun }
+            return result.map(outcomeOfAFailedCheck) ?? .failed
         }
+    }
+
+    /// The lowest top of a seat or a table. Lower than this a level above the floor is no piece of
+    /// furniture. From the sizes furniture is made in (a seat is about 0.40 m high), not from a room.
+    public static let lowestFurnitureMeters = 0.35
+    /// How far under the camera a surface can lie and still be something a person is standing or
+    /// sitting at. A floor lies further under an iPad held by someone standing, and that doesn't
+    /// change when the frame moves, because the camera moves with it. From the height a person
+    /// holds an iPad at, not from a room.
+    public static let withinReachMeters = 1.0
+
+    /// What a check that didn't pass has shown. A wrong position that nobody notices is worse than a
+    /// closed screen, so a check is a real failure unless it clearly saw too little to say:
+    ///
+    /// - A floor that moved counts whatever `combined` calls the reason, since walls come first
+    ///   there. Only a level high enough to be furniture and within reach of the camera can be a
+    ///   desk. Lower than where it was is never furniture: nothing real lies under the floor.
+    /// - Upright surfaces that disagree count from two facings on, whether or not they face a wall
+    ///   of the room model. Facing walls are two facings, and a turned frame faces no wall at all.
+    ///   A monitor up close is one facing, and it lies off the walls whether or not the frame is right.
+    ///
+    /// All this decides is whether the check uses up an attempt and whether the next one may start
+    /// by itself: placing stays closed either way.
+    private static func outcomeOfAFailedCheck(_ result: ScanAlignmentResult) -> FrameVerificationOutcome {
+        let floorMoved = result.floorMovedSinceTheScan == true || result.reason == .floorHeightChanged
+        if floorMoved, !floorMayBeFurniture(result) {
+            return .failed
+        }
+        let facings = max(result.uprightFacingsSeen ?? 0, result.directions.count, result.wallDirectionCount)
+        switch result.reason {
+        case .wallsDoNotMatch, .floorHeightChanged:
+            return facings < 2 ? .sawTooLittleButItDisagrees : .failed
+        case .tooFewWallSamples, .tooFewWallDirections, .tooFewFloorSamples:
+            return floorMoved ? .sawTooLittleButItDisagrees : .sawTooLittle
+        case .floorHeightDoesNotMatch, .noDepthData, .noFloorInModel, nil:
+            return .failed
+        }
+    }
+
+    /// Too high to be a small error, and close under the camera. Unknown counts as no.
+    private static func floorMayBeFurniture(_ result: ScanAlignmentResult) -> Bool {
+        guard let rise = result.floorChangeSinceScanMeters, let below = result.floorLevelBelowCameraMeters else { return false }
+        return rise >= lowestFurnitureMeters && below <= withinReachMeters
     }
 
     public static func limited(_ samples: [ScanAlignmentSample]) -> [ScanAlignmentSample] {
@@ -81,6 +127,12 @@ public enum FrameVerificationOutcome: String, Equatable, Sendable {
     case failed
     /// No camera frame had depth during the attempt.
     case couldNotRun
+    /// Build 78: too little of the room was in view to say anything (`FrameVerificationRules`).
+    /// Placing stays closed, and the attempt doesn't count.
+    case sawTooLittle
+    /// The same, but what was in view lies off the room model. It may be a desk, it may be a frame
+    /// that's off, so the next check waits for a tap (`PositionCheckAuto`).
+    case sawTooLittleButItDisagrees
     /// The session moved on, or the app was interrupted. Nothing can be said.
     case brokenOff
     /// The frame was put back, and the check that followed did not confirm it in its time.
@@ -97,7 +149,7 @@ public enum FrameVerificationOutcome: String, Equatable, Sendable {
         switch self {
         case .passed, .failed, .correctionTakenBack:
             return true
-        case .couldNotRun, .brokenOff:
+        case .couldNotRun, .sawTooLittle, .sawTooLittleButItDisagrees, .brokenOff:
             return false
         }
     }
@@ -259,7 +311,7 @@ public struct FrameVerificationAttempt: Sendable {
         let step = FrameVerificationRules.step(result: result, elapsedSeconds: elapsed)
         switch step {
         case .passed, .failed:
-            return FrameVerificationRules.outcome(ofAttemptThatEndedWith: step, framesWithDepth: framesWithDepth)
+            return FrameVerificationRules.outcome(ofAttemptThatEndedWith: step, framesWithDepth: framesWithDepth, result: result)
         case .keepSampling:
             return time - firstStartedAt >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
         }

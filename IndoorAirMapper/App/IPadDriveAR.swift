@@ -30,7 +30,8 @@ extension IPadDrive {
     /// The session as a scan leaves it, from the camera on: the room begins, the marker goes on the
     /// origin, the annotation configuration runs (the same three calls as the self test when a scan
     /// has failed). Only the capture by RoomPlan is left out, because it needs someone walking.
-    func startARRoom(named name: String) async throws -> ARRoom? {
+    /// `walks`: first someone carries the iPad around the room, and the map of that walk is saved.
+    func startARRoom(named name: String, walks: Bool = false) async throws -> ARRoom? {
         let (project, room) = try await makeRoom(named: name)
         guard ARWorldTrackingConfiguration.isSupported else {
             fail("ARKit position", "not supported on this iPad")
@@ -38,6 +39,7 @@ extension IPadDrive {
         }
         note("this iPad", "lidar=\(ARSessionManager.isLiDARSupported) depth=\(ARSessionManager.isDepthSupported)")
         let started = ProcessInfo.processInfo.systemUptime
+        if walks { instruction = IPadDriveWalk.walkLine }
         manager.beginRoom(room.id)
         manager.markScanFrame()
         manager.runAnnotationConfiguration()
@@ -45,13 +47,43 @@ extension IPadDrive {
         let seconds = ProcessInfo.processInfo.systemUptime - started
         check(normal, "ARKit position normal", "after \(String(format: "%.1f", seconds)) s, tracking=\(manager.trackingCondition.rawValue) \(manager.sessionDescription)")
         guard normal else { return nil }
-        let held = await wait(upTo: 30) { manager.worldFrameState == .held }
-        check(held, "the frame of the room held", "state=\(manager.worldFrameState.rawValue)")
-        guard held else { return nil }
+        // Someone carrying the iPad may already be moving: then the position check decides later, as
+        // it does for anyone. Only an iPad that stands still has to hold from the start.
+        if walks {
+            note("the frame of the room before the walk", "state=\(manager.worldFrameState.rawValue)")
+        } else {
+            let held = await wait(upTo: 30) { manager.worldFrameState == .held }
+            check(held, "the frame of the room held", "state=\(manager.worldFrameState.rawValue)")
+            guard held else { return nil }
+        }
+        if walks {
+            await walkTheRoom()
+            guard await saveTheMap(projectID: project.id, roomID: room.id) else { return nil }
+        }
 
         let hasModel = await buildRoomModel(project: project, room: room)
         await recordAlignment(project: project, room: room, hasModel: hasModel)
         return ARRoom(project: project, room: room, hasModel: hasModel)
+    }
+
+    /// Asks the person to carry the iPad, until the map is mapped or the time is up, and logs every
+    /// change of the status and what it reached.
+    private func walkTheRoom() async {
+        instruction = IPadDriveWalk.walkLine
+        let started = ProcessInfo.processInfo.systemUptime
+        var last: WorldMappingStatus?
+        var elapsed = 0.0
+        repeat {
+            let status = manager.currentMappingStatus
+            if status != last {
+                note("the map during the walk", "status=\(status.rawValue) afterSeconds=\(String(format: "%.1f", elapsed)) frame=\(manager.worldFrameState.rawValue) tracking=\(manager.trackingCondition.rawValue)")
+                last = status
+            }
+            await pause(0.5)
+            elapsed = ProcessInfo.processInfo.systemUptime - started
+        } while !IPadDriveWalk.mapIsReady(status: manager.currentMappingStatus, elapsedSeconds: elapsed)
+        let reached = manager.currentMappingStatus
+        check(reached.isGoodForComingBack, "the map reached by the walk", "status=\(reached.rawValue) seconds=\(String(format: "%.1f", elapsed)) bound=\(Int(IPadDriveWalk.longestWalkSeconds))")
     }
 
     /// Walls and a floor from the planes ARKit found, saved as the room's real model file.
@@ -136,9 +168,10 @@ extension IPadDrive {
 
     // MARK: ar
 
-    func runAR() async throws {
+    func runAR(walks: Bool = false) async throws {
         guard await cameraIsAllowed() else { return }
-        guard let room = try await startARRoom(named: "Drive AR") else { return }
+        guard let room = try await startARRoom(named: walks ? "Drive AR walk" : "Drive AR", walks: walks) else { return }
+        if walks { instruction = IPadDriveWalk.placeLine }
         let projectID = room.project.id
         let roomID = room.room.id
         saveCameraPicture("first")
@@ -149,14 +182,14 @@ extension IPadDrive {
         model.placesCO2Sensor = { placed = $0 }
         model.mode = .placingCO2Sensor
         show(AnnotateView(projectID: projectID, roomID: roomID, model: model))
-        let open = await wait(upTo: 40) { !model.isPreparing && model.isPlacementAllowedNow }
+        let open = await wait(upTo: walks ? 120 : 40) { !model.isPreparing && model.isPlacementAllowedNow }
         check(open, "placing opens", "status=\"\(model.placementStatusMessage ?? "none")\" frame=\(manager.worldFrameState.rawValue)")
 
         let firstHit = await centerHit(named: "before saving")
         saveCameraPicture("placing")
 
-        // The map, through the real save at the end of a scan.
-        guard await saveTheMap(projectID: projectID, roomID: roomID) else {
+        // The map, through the real save at the end of a scan. The walk saved its own already.
+        guard walks ? true : await saveTheMap(projectID: projectID, roomID: roomID) else {
             closeWithoutPlacing(model, projectID: projectID, roomID: roomID)
             await pause(2)
             return
@@ -182,7 +215,12 @@ extension IPadDrive {
         }
         check(mapBefore.record?.session == .scan, "the map on disk is the scan's", "session=\(mapBefore.record?.session?.rawValue ?? "unknown") savedOn=\(mapBefore.record?.savedOn.rawValue ?? "unknown") status=\(mapBefore.record?.mappingStatus.rawValue ?? "unknown") bytes=\(mapBefore.record?.bytes ?? -1) sha256=\(mapBefore.hash.prefix(16))")
 
-        try await comeBack(projectID: projectID, roomID: roomID, room: room, firstHit: firstHit, mapBefore: mapBefore)
+        if walks {
+            instruction = IPadDriveWalk.turnAwayLine
+            await pause(IPadDriveWalk.turnAwaySeconds)
+            instruction = IPadDriveWalk.comeBackLine
+        }
+        try await comeBack(projectID: projectID, roomID: roomID, room: room, firstHit: firstHit, mapBefore: mapBefore, walks: walks)
     }
 
     private func closeWithoutPlacing(_ model: AnnotateModel, projectID: UUID, roomID: UUID) {
@@ -210,14 +248,18 @@ extension IPadDrive {
         return false
     }
 
-    private func comeBack(projectID: UUID, roomID: UUID, room: ARRoom, firstHit: RaycastHit?, mapBefore: (hash: String, record: WorldMapRecord?)) async throws {
+    private func comeBack(projectID: UUID, roomID: UUID, room: ARRoom, firstHit: RaycastHit?, mapBefore: (hash: String, record: WorldMapRecord?), walks: Bool = false) async throws {
         var placed: CodableVector3?
         let model = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment, comesBack: true)
         model.placesCO2Sensor = { placed = $0 }
         model.mode = .placingCO2Sensor
         show(AnnotateView(projectID: projectID, roomID: roomID, model: model))
 
-        let found = await wait(upTo: RoomFinding.giveUpAfterSeconds + 15) { manager.comeBackFoundAfterSeconds != nil }
+        let found = await wait(upTo: RoomFinding.giveUpAfterSeconds + 15) {
+            // The person is walking: the Keep Looking a person taps.
+            if walks, model.roomFinding?.phase == .notFoundYet { model.keepLooking() }
+            return manager.comeBackFoundAfterSeconds != nil
+        }
         let deviation = manager.lastMarkerDeviation
         check(found, "come back found the room", "afterSeconds=\(manager.comeBackFoundAfterSeconds.map { String(format: "%.1f", $0) } ?? "never") trackingOnTheWay=\(manager.comeBackTrackingStates.map(\.rawValue).joined(separator: ">")) "
             + "markerSeen=\(manager.comeBackMarkerSeen) markerOffMeters=\(deviation.map { String(format: "%.4f", $0.positionMeters) } ?? "none") markerOffDegrees=\(deviation.map { String(format: "%.3f", $0.yawDegrees) } ?? "none") phase=\(model.roomFinding?.phase.rawValue ?? "none")")
@@ -225,7 +267,8 @@ extension IPadDrive {
         // The position check runs by itself once the room is found.
         if found {
             _ = await wait(upTo: 120) {
-                model.isPlacementAllowedNow || (!manager.isConfirmingPosition && manager.lastFrameVerificationOutcome != nil)
+                // A walking person gets the checks that run by themselves too.
+                model.isPlacementAllowedNow || (!walks && !manager.isConfirmingPosition && manager.lastFrameVerificationOutcome != nil)
             }
             reportPositionCheck(hasModel: room.hasModel, model: model)
         }
@@ -240,6 +283,7 @@ extension IPadDrive {
         let during = await mapFacts(projectID: projectID, roomID: roomID)
         check(during?.hash == mapBefore.hash, "the map is untouched during the come back", "before=\(mapBefore.hash.prefix(16)) now=\(during?.hash.prefix(16) ?? "none")")
 
+        if walks { instruction = IPadDriveWalk.placeLine }
         saveCameraPicture("after the come back")
         let secondHit = await centerHit(named: "after the come back")
         if let firstHit, let secondHit {
@@ -271,7 +315,7 @@ extension IPadDrive {
         // One iPad at one spot sees one or two walls and a surface: a check that wants more can't say.
         if outcome == .passed, manager.worldFrameState == .held {
             pass("the position check", facts)
-        } else if !hasModel || outcome == .couldNotRun || outcome == nil || result?.verdict == .insufficientData {
+        } else if !hasModel || outcome == .couldNotRun || outcome == .sawTooLittle || outcome == .sawTooLittleButItDisagrees || outcome == nil || result?.verdict == .insufficientData {
             note("the position check couldn't be judged", facts)
         } else {
             fail("the position check", facts)

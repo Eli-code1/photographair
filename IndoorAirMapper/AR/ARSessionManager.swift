@@ -49,6 +49,7 @@ final class ARSessionManager {
     /// Task 80: the record of the world map kept on disk for the room the session holds, nil
     /// when none was saved on this visit and none came with the come back.
     @ObservationIgnored private(set) var keptWorldMap: WorldMapRecord?
+    @ObservationIgnored private var cameraScreensClosing = 0
     /// Task 80: saves the map again while a camera screen shows and the status improves
     /// (`RoomSessionController.watchWorldMapImprovement`).
     @ObservationIgnored private var worldMapWatch: Task<Void, Never>?
@@ -792,6 +793,30 @@ final class ARSessionManager {
     func cameraViewWasFoundBlack(_ view: ARView) {
         if keepsCameraView(view) {
             heldCameraViewIsBlack = true
+        }
+    }
+
+    /// Attempts that failed since the frame became unverified (`WorldFrameStateMachine`).
+    var failedPositionChecks: Int { frameMachine.failedVerifications }
+
+    // MARK: - A camera screen that closes (build 78)
+
+    /// Only `RoomSessionController.beginClosingCameraScreen` calls these two.
+    func cameraScreenCloseBegan() {
+        cameraScreensClosing += 1
+    }
+
+    func cameraScreenCloseEnded() {
+        cameraScreensClosing -= 1
+    }
+
+    /// Closing takes the map first and ends the session after, while the next screen may already
+    /// be opening. Opened in that moment, the next screen found a session that was about to end,
+    /// and the camera went away under it. A map that takes longer than the limit isn't waited for.
+    func waitForCameraScreenClose() async {
+        let started = ProcessInfo.processInfo.systemUptime
+        while cameraScreensClosing > 0, ProcessInfo.processInfo.systemUptime - started < 5, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 

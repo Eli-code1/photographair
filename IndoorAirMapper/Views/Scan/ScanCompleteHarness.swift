@@ -10,6 +10,8 @@ enum ScanCompleteHarness {
     /// of the owner (the walls agree, the floor was read 0.36 m under the floor of the room
     /// model, one wall has things in front of it).
     static let smallFindingsArgument = "-scanCompleteSmallFindings"
+    /// Build 78: the simulator has no map, so a walk of the screens asks for the line.
+    static let weakMapArgument = "-scanCompleteWeakMap"
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
     /// Design batch B: the guidance before a scan, which the simulator never reaches (no LiDAR).
     static let guidanceArgument = "-scanGuidanceHarness"
@@ -77,6 +79,9 @@ struct ScanCompleteHarnessGate<Content: View>: View {
                         warnings: [ScanFlowModel.emptyScanWarning, ScanFlowModel.modelFileWarning],
                         verdict: .suspect,
                         choiceError: nil,
+                        weakMapLine: {
+                            ProcessInfo.processInfo.arguments.contains(ScanCompleteHarness.weakMapArgument) ? WorldMapCaptureHint.completionText : nil
+                        },
                         searchesForHVAC: true,
                         onContinue: {},
                         onContinueWithChoice: {},

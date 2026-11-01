@@ -21,6 +21,8 @@ struct ScanCompleteView: View {
     var offersTryAgain = true
     /// True while the app compares what the camera sees with the room model.
     var isCheckingPosition = false
+    /// Build 78: the line while the map of the scan is weak, read once a second.
+    var weakMapLine: () -> String? = { nil }
     /// "This scan looks different from Porch. Is it the same room?", nil for no question.
     var otherRoomQuestion: String?
     var renameError: String?
@@ -60,6 +62,12 @@ struct ScanCompleteView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("scan.lookingForVents")
+            }
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                if let line = weakMapLine() {
+                    Text(line)
+                        .accessibilityIdentifier("scan.weakMapLine")
+                }
             }
             if let otherRoomQuestion {
                 otherRoomBox(otherRoomQuestion)

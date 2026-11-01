@@ -269,10 +269,12 @@ extension FrameCorrectionCheckTests {
     func testWhileItIsOffTheCheckEndsAsItDidBefore() {
         // The check says what it found: it fails after its time, and that counts as an attempt.
         let attempt = FrameVerificationAttempt(at: 100, stamp: FrameStamp(scanGeneration: 1, verificationEpoch: 3, disturbance: 0))
-        let suspect = ScanAlignmentResult(
+        var suspect = ScanAlignmentResult(
             sampleCount: 400, agreeingCount: 1, ignoredSampleCount: 0, medianDistanceMeters: 0.23,
             verdict: .suspect, floorSampleCount: 295, floorOffsetMeters: 0.004, reason: .wallsDoNotMatch
         )
+        // Build 78: walls of two directions, since less says nothing (`sawTooLittle`).
+        suspect.wallDirectionCount = 2
         var started = attempt
         started.add(DepthSampleBatch(status: .sampled, samples: []), at: 100, stamp: FrameStamp(scanGeneration: 1, verificationEpoch: 3, disturbance: 0))
         XCTAssertNil(started.outcome(of: suspect, at: 105))
