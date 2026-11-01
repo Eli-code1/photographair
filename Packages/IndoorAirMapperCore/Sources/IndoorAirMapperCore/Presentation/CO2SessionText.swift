@@ -16,6 +16,9 @@ public enum CO2SessionText {
     public static let placeWithCamera = "Place with the camera"
     public static let placeAgain = "Place again"
     public static let placedWithCamera = "Placed with the camera"
+    /// The label of a placed sensor's marker in the 3D review, and its switch in the Show menu.
+    public static let sensorMarker = "CO2 sensor"
+    public static let sensorMarkersLayer = "CO2 sensors"
     public static let notPlaced = "Not placed"
     public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not placed)."
     /// Build 78: under a Place with the camera that's off, so the off button says why.
@@ -369,7 +372,7 @@ public enum CO2SessionText {
         let answer = CO2AirAnswerLine(headline: airHeadline(airChangesPerHour: 2.7), detail: airDetail(airChangesPerHour: 2.7, litersPerSecond: 110, mostPeople: 20))
         let quality = CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0)
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
-         placeAgain, placedWithCamera, notPlaced, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
+         placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          readingTheLog, logWaits, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
          runningLine(session: running, now: Date(timeIntervalSince1970: 300)), runningLine(session: running, now: Date(timeIntervalSince1970: 7800)), logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,

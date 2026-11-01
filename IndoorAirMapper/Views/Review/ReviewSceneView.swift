@@ -90,7 +90,7 @@ struct ReviewSceneView: View {
                 #if DEBUG
                 let start = Date()
                 #endif
-                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate, furniture: model.furnitureModels, openings: model.openings)
+                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate, furniture: model.furnitureModels, openings: model.openings, co2Sensors: model.co2SensorSpots)
                 #if DEBUG
                 // Read from the owner's iPad to decide whether scene building must move further off the main actor.
                 let milliseconds = Int(Date().timeIntervalSince(start) * 1000)
@@ -211,10 +211,50 @@ struct ReviewSceneView: View {
             let scale = ReviewMarkerScale.scale(distanceMeters: distance, viewportHeightPoints: viewportHeight, verticalFOVRadians: RoomReviewModel.verticalFOVRadians)
             group.scale = SIMD3<Float>(repeating: scale)
         }
-        for label in cache.labels + cache.frontWords {
+        for label in cache.labels + cache.frontWords + cache.co2SensorLabels {
             label.setOrientation(cameraTransform.rotation, relativeTo: nil)
         }
         spreadLabels(cameraTransform: cameraTransform)
+        placeCO2SensorLabels(cameraTransform: cameraTransform)
+    }
+
+    /// A sensor's label goes beside its dot as seen on screen, also in the top view, where a label
+    /// above it in the room would cover it, on a side free of other labels (`CO2SensorLabelPlace`).
+    /// Runs after the spreading, so it sees the other labels where they ended up.
+    private func placeCO2SensorLabels(cameraTransform: Transform) {
+        let size = model.viewportSize
+        guard !cache.co2SensorLabels.isEmpty, size.width > 0, size.height > 0 else { return }
+        func metersPerPoint(at point: SIMD3<Float>) -> Float {
+            ReviewCameraFraming.metersPerPoint(atDistance: simd_distance(cameraTransform.translation, point), camera: model.camera, viewportHeightPoints: Float(size.height), verticalFOVRadians: RoomReviewModel.verticalFOVRadians, projection: model.projection)
+        }
+        func screenPoint(_ point: SIMD3<Float>) -> CGPoint? {
+            model.project(point).map { CGPoint(x: CGFloat($0.x + 1) / 2 * size.width, y: CGFloat(1 - $0.y) / 2 * size.height) }
+        }
+        /// The label's size on screen, measured in its own turned space so it is the real plate.
+        func screenSize(of label: Entity, meters: Float) -> CGSize {
+            let extents = label.visualBounds(relativeTo: label).extents * label.scale(relativeTo: nil).x
+            return CGSize(width: CGFloat(extents.x / meters), height: CGFloat(extents.y / meters))
+        }
+        var occupied: [CGRect] = cache.labels.compactMap { label in
+            guard label.isEnabledInHierarchy else { return nil }
+            let center = label.visualBounds(relativeTo: nil).center
+            guard let point = screenPoint(center) else { return nil }
+            let labelSize = screenSize(of: label, meters: metersPerPoint(at: center))
+            return CGRect(x: point.x - labelSize.width / 2, y: point.y - labelSize.height / 2, width: labelSize.width, height: labelSize.height)
+        }
+        let up = cameraTransform.rotation.act(SIMD3<Float>(0, 1, 0))
+        let right = cameraTransform.rotation.act(SIMD3<Float>(1, 0, 0))
+        for label in cache.co2SensorLabels where label.isEnabledInHierarchy {
+            guard let head = label.parent else { continue }
+            let dotPosition = head.position(relativeTo: nil)
+            guard let dot = screenPoint(dotPosition) else { continue }
+            let meters = metersPerPoint(at: dotPosition)
+            let dotRadius = CGFloat(AnnotationMarkerFactory.co2SensorEdgeRadius * head.scale.x / meters)
+            let place = CO2SensorLabelPlace.rect(dot: dot, dotRadius: dotRadius, labelSize: screenSize(of: label, meters: meters), occupied: occupied)
+            occupied.append(place)
+            let shift = right * Float(place.midX - dot.x) * meters - up * Float(place.midY - dot.y) * meters
+            label.setPosition(dotPosition + shift, relativeTo: nil)
+        }
     }
 
     /// Two labels that would cover each other on screen move apart, upward (`ReviewLabelSpread`),
@@ -303,6 +343,9 @@ struct ReviewSceneView: View {
     /// The "Front" words at the tips of facing arrows: turned to the screen, but never moved apart
     /// from the other labels, because they belong at their arrow.
     var frontWords: [Entity] = []
+    /// The names of placed CO2 sensors: kept by their dots, and never moving the labels of samplers
+    /// and vents, which stay where they are in a room without a sensor.
+    var co2SensorLabels: [Entity] = []
     /// Each label's own place in its parent, before any spreading.
     var labelPositions: [ObjectIdentifier: SIMD3<Float>] = [:]
     /// A sampler model's selection ring and dot, by sampler ID.
@@ -324,6 +367,7 @@ struct ReviewSceneView: View {
         scaledGroups = []
         labels = []
         frontWords = []
+        co2SensorLabels = []
         labelPositions = [:]
         selectionHighlights = [:]
         turnPreview = nil
@@ -342,8 +386,12 @@ struct ReviewSceneView: View {
             }
             if entity.name == AnnotationMarkerFactory.labelName {
                 entity.components.remove(BillboardComponent.self)
-                labels.append(entity)
-                labelPositions[ObjectIdentifier(entity)] = entity.position
+                if entity.parent?.parent?.name.hasPrefix(AnnotationMarkerFactory.co2SensorNamePrefix) == true {
+                    co2SensorLabels.append(entity)
+                } else {
+                    labels.append(entity)
+                    labelPositions[ObjectIdentifier(entity)] = entity.position
+                }
             }
             stack.append(contentsOf: entity.children)
         }
@@ -360,7 +408,7 @@ struct ReviewSceneView: View {
     }
 }
 
-/// Invisible accessibility elements at each sampler's and vent's projected screen point, so
+/// Invisible accessibility elements at each sampler's, vent's and placed CO2 sensor's projected screen point, so
 /// VoiceOver users can reach markers. They do not take touches: a tap at their position goes to
 /// the gesture view underneath and through the same hit test as any other tap.
 private struct ReviewMarkerAccessibilityLayer: View {
@@ -375,6 +423,11 @@ private struct ReviewMarkerAccessibilityLayer: View {
             ForEach(model.annotations.hvac) { hvac in
                 let name = ReviewInspectorFormatter.ventName(hvac.id, in: model.annotations.hvac)
                 marker(position: hvac.transform.position, label: "\(name) vent", identifier: "review.marker.\(name)", id: hvac.id)
+            }
+            if model.isCategoryVisible("co2Sensors") {
+                ForEach(Array(model.co2SensorSpots.enumerated()), id: \.element.id) { index, spot in
+                    sensorMarker(position: spot.position.simd, identifier: "review.co2Sensor.\(index)")
+                }
             }
         }
         .frame(width: size.width, height: size.height)
@@ -393,6 +446,19 @@ private struct ReviewMarkerAccessibilityLayer: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier(identifier)
                 .accessibilityAction { model.select(annotationID: id) }
+        }
+    }
+
+    /// A placed CO2 sensor can be read but not selected, so it isn't a button and has no action.
+    @ViewBuilder
+    private func sensorMarker(position: SIMD3<Float>, identifier: String) -> some View {
+        if model.isLoaded, let point = model.project(position), abs(point.x) <= 1, abs(point.y) <= 1 {
+            Color.clear
+                .frame(width: 44, height: 44)
+                .position(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height)
+                .accessibilityElement()
+                .accessibilityLabel(CO2SessionText.sensorMarker)
+                .accessibilityIdentifier(identifier)
         }
     }
 }

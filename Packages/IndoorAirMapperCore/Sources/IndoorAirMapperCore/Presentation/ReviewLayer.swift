@@ -3,7 +3,7 @@ import Foundation
 /// The "Show" toggles of the 3D review (spec §54), with "Chairs" apart from "Furniture" since task 45. Each switches one or more named category
 /// entities in the scene, so hiding a layer never rebuilds or moves anything.
 public enum ReviewLayer: String, CaseIterable, Sendable, Identifiable {
-    case walls, doors, windows, furniture, chairs, samplers, hvac, airflow
+    case walls, doors, windows, furniture, chairs, samplers, hvac, co2Sensors, airflow
 
     public var id: String { rawValue }
 
@@ -16,6 +16,7 @@ public enum ReviewLayer: String, CaseIterable, Sendable, Identifiable {
         case .chairs: return "Chairs"
         case .samplers: return "Samplers"
         case .hvac: return AppWords.ventsLayer
+        case .co2Sensors: return CO2SessionText.sensorMarkersLayer
         case .airflow: return "Airflow estimate"
         }
     }
@@ -34,8 +35,15 @@ public enum ReviewLayer: String, CaseIterable, Sendable, Identifiable {
         case .chairs: return ["chairs"]
         case .samplers: return ["samplers"]
         case .hvac: return ["hvac"]
+        case .co2Sensors: return ["co2Sensors"]
         case .airflow: return ["airflow"]
         }
+    }
+
+    /// The switches of the Show menu. Airflow has its own tab, and CO2 sensors are named only in a
+    /// room that has one, so any other room's menu stays as it was.
+    public static func showMenuLayers(hasCO2Sensors: Bool) -> [ReviewLayer] {
+        allCases.filter { $0 != .airflow && ($0 != .co2Sensors || hasCO2Sensors) }
     }
 
     /// Spec §54 has no toggle for these, so they are always shown when present.
