@@ -10,12 +10,8 @@ struct CO2StartSheet: View {
     let canPlaceWithCamera: Bool
     @Environment(\.dismiss) private var dismiss
 
-    private enum Place: Equatable {
-        case undecided, notPlaced, placed(CodableVector3)
-    }
-
     @State private var sensorID: String?
-    @State private var place: Place = .undecided
+    @State private var place: CO2PlaceChoice = .undecided
     @State private var heightText = ""
     @State private var notes = ""
     @State private var isPlacingWithCamera = false
@@ -142,7 +138,7 @@ struct CO2StartSheet: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if couldNotPlace {
-                            Text(CO2SessionText.couldNotPlace)
+                            Text(place.couldNotPlaceLine)
                                 .font(.callout)
                                 .foregroundStyle(.primary)
                                 .accessibilityIdentifier("co2.start.couldNotPlace")
@@ -185,6 +181,11 @@ struct CO2StartSheet: View {
                 if let sensor { await model.prepare(sensor) }
             }
             .onAppear {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains(Self.uiTestAlreadyPlacedArgument), place == .undecided {
+                    place = .placed(CodableVector3(x: 1, y: 0.8, z: -2))
+                }
+                #endif
                 // The sensor of the last session, when it is in range.
                 if sensorID == nil, let last = model.chosen?.sensorID, model.sensorsInRange.contains(where: { $0.id == last }) {
                     sensorID = last
@@ -194,17 +195,19 @@ struct CO2StartSheet: View {
                 AnnotateView(projectID: projectID, roomID: roomID, placesCO2Sensor: { position in
                     place = .placed(position)
                 }, cannotPlaceCO2Sensor: {
-                    place = .notPlaced
+                    place = place.afterPlacingFailed
                     couldNotPlace = true
                 })
             }
         }
     }
 
-    private var placedPosition: CodableVector3? {
-        if case .placed(let position) = place { return position }
-        return nil
-    }
+    private var placedPosition: CodableVector3? { place.position }
+
+    #if DEBUG
+    /// The simulator has no scan to place in, so a UI test starts the sheet with a place from before.
+    static let uiTestAlreadyPlacedArgument = "-uiTestingCO2AlreadyPlaced"
+    #endif
 
     private var placement: CO2SensorPlacement {
         CO2SensorPlacement(position: placedPosition, heightMeters: height)

@@ -446,10 +446,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2SensorLogNotRead: return [CO2SessionText.logNotRead]
         // Task 89.
         case .roomCO2Page:
-            let interval = [CO2SessionText.setupNotDone, CO2SessionText.logNotRead, CO2SessionText.couldNotPlace, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)]
+            let interval = [CO2SessionText.setupNotDone, CO2SessionText.logNotRead, CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)]
             return CO2SessionText.allTexts.filter { !interval.contains($0) }
         case .roomCO2Interval: return [CO2SessionText.setupNotDone]
-        case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace]
+        case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain]
         case .roomCO2LogReminder: return [CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)]
         case .roomCO2ReadingElsewhere:
             return [CO2SessionText.sensorStillReading(inRooms: ["D893"]), CO2SessionText.sensorStillReading(inRooms: ["D893", "A882"]),

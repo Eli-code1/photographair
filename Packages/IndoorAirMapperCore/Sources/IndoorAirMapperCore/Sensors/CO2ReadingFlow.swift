@@ -92,6 +92,29 @@ public enum CO2LogLimit {
     }
 }
 
+/// Where the sensor sits, as chosen on the Start a reading sheet.
+public enum CO2PlaceChoice: Equatable, Sendable {
+    case undecided, notPlaced, placed(CodableVector3)
+
+    public var position: CodableVector3? {
+        if case .placed(let position) = self { return position }
+        return nil
+    }
+
+    /// Placing with the camera couldn't happen on this try.
+    public var afterPlacingFailed: CO2PlaceChoice {
+        switch self {
+        case .placed: return self
+        case .undecided, .notPlaced: return .notPlaced
+        }
+    }
+
+    /// The line that says what a failed try left. It reads the choice as it is now.
+    public var couldNotPlaceLine: String {
+        position == nil ? CO2SessionText.couldNotPlace : CO2SessionText.couldNotPlaceAgain
+    }
+}
+
 /// When the screen that places the CO2 sensor gives up and goes back to the sheet.
 public enum CO2PlacementRules {
     /// `finding` is nil when the session already held the room, or never started looking for it.

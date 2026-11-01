@@ -208,6 +208,30 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertFalse(CO2PlacementRules.cannotPlace(isPreparing: false, isRoomActive: true, finding: .lookingAround, hasGivenUp: true))
     }
 
+    // MARK: Placing again
+
+    /// A try that fails leaves an earlier place as it was.
+    func testAFailedPlacingKeepsAnEarlierPlace() {
+        let earlier = CodableVector3(x: 1, y: 0.8, z: -2)
+        XCTAssertEqual(CO2PlaceChoice.placed(earlier).afterPlacingFailed, .placed(earlier))
+        XCTAssertEqual(CO2PlaceChoice.placed(earlier).afterPlacingFailed.position, earlier)
+    }
+
+    /// With no earlier place, a failed try still lets the reading start, as not placed.
+    func testAFailedPlacingWithNoEarlierPlaceIsNotPlaced() {
+        XCTAssertEqual(CO2PlaceChoice.undecided.afterPlacingFailed, .notPlaced)
+        XCTAssertEqual(CO2PlaceChoice.notPlaced.afterPlacingFailed, .notPlaced)
+        XCTAssertNil(CO2PlaceChoice.notPlaced.position)
+    }
+
+    /// The line tells the truth about what the failed try left.
+    func testTheLineSaysWhatTheFailedTryLeft() {
+        let earlier = CO2PlaceChoice.placed(CodableVector3(x: 1, y: 0.8, z: -2))
+        XCTAssertEqual(earlier.couldNotPlaceLine, "The iPad couldn't confirm its place in the room, so the sensor keeps the place you marked before. You can still start the reading.")
+        XCTAssertEqual(CO2PlaceChoice.notPlaced.couldNotPlaceLine, CO2SessionText.couldNotPlace)
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.couldNotPlaceAgain))
+    }
+
     // MARK: The words
 
     func testTheNewLinesAreInTheWordChecksWithAKind() {

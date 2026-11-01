@@ -265,6 +265,29 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(youCanGo.waitForExistence(timeout: 5))
     }
 
+    /// A sensor placed earlier keeps that place when placing it again can't happen, and the reading
+    /// starts as placed. In the simulator there's neither a session nor a map to come back with.
+    func testAFailedPlaceAgainKeepsTheEarlierPlace() {
+        let app = openCO2Page(["-uiTestingRoomCanComeBack", "-uiTestingCO2AlreadyPlaced"])
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 5))
+        sensor.tap()
+        let place = element("co2.start.placeWithCamera", in: app)
+        XCTAssertTrue(place.label.contains("Place again"), place.label)
+        XCTAssertTrue(place.label.contains("Placed with the camera"), place.label)
+        place.tap()
+        let line = element("co2.start.couldNotPlace", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertEqual(line.label, "The iPad couldn't confirm its place in the room, so the sensor keeps the place you marked before. You can still start the reading.")
+        XCTAssertTrue(place.label.contains("Placed with the camera"), place.label)
+        save("18-place-again-failed", of: app)
+        element("co2.start.go", in: app).tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 5))
+        let placed = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Placed with the camera")).firstMatch
+        XCTAssertTrue(placed.waitForExistence(timeout: 5), "the running reading has the earlier place")
+    }
+
     /// Build 75: the running line about fresh air, the past row's offer, and the air line once answered.
     func testFreshAirIsEasyToFind() {
         let app = openCO2Page(["-uiTestingCO2Moves", "-uiTestingPeopleLeftMinutesAgo", String(CO2MovesPeople.minutesAfterLeaving)])
