@@ -48,8 +48,9 @@ no Sync now: the iPad sends on its own.
 
 The footer: "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after
 you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so leave it
-plugged in to catch up. Pictures go only after you check them on the room's screen, and any with people in them stay on
-the iPad. Pause it for a day you'd rather nothing left the iPad."
+plugged in to catch up. Pictures go only after you check each one on the room's screen, and any you mark stay on the iPad.
+Pause it to keep new sends from starting; what's already under way still finishes. To stop everything, turn off Send to
+the lab."
 
 ### Pictures with people stay on the iPad (`SyncPeopleFilter`, `PictureReview`, 2026-10-27)
 
@@ -306,6 +307,11 @@ The key is never in a file of the repository, never printed, never logged, never
 build can read it out of the app, and all it can do is add.
 
 ## What the account can do
+
+Note, 2026-10-31: the next paragraph, and "can only add" and "all it can do is add" above, are the plan, not today. A test
+that day showed the key stored for the app can list files and read rows. The plan is the Submitter role later (the owner's
+decision). Before that change, test `LabKeyClient.exists()` after a 403 on a write-only key first: `putOutcome` uses it to
+tell "already there" from a refusal, and a write-only key may not be allowed to ask. The policy doesn't claim write only.
 
 Insert only (the Submitter role): write, never read, never change, never delete. The app never reads back (it trusts the
 201), never updates, never deletes. The WebDAV PUT carries `If-None-Match: *`, so an existing name is refused, never

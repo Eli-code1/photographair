@@ -8,13 +8,13 @@ public enum ConsentText {
         public let text: String
     }
 
-    public static let title = "Before anything goes to the lab"
+    public static let title = "PhotographAir Privacy Information"
     public static let intro = "PhotographAir is part of university research. It can send what you record to the research lab, and it's your choice. The app works the same either way."
 
     public static let rows = [
-        Row(title: "What's sent", text: "Your room scans and the 3D model, the vents and samplers you place, CO2 readings, what you type (names of projects and rooms, the site, the investigator, and notes), the pictures you've checked, the app's logs, and this iPad's model and an ID for it."),
+        Row(title: "What's sent", text: "Your room scans and the 3D model, the vents and samplers you place, CO2 readings, what you type (names of projects and rooms, the site, the investigator, and notes), the pictures you've checked, the app's logs, and this iPad's name, its model and an ID for it."),
         Row(title: "Where it goes", text: "To the research lab's LabKey server, dholk.primate.wisc.edu. The app sends to no one else, and it collects no location."),
-        Row(title: "Pictures get checked first", text: "A picture goes only after you look at it on the room's screen. The iPad first marks the ones it thinks show people, though it can miss someone, so please look closely. Any you mark stay on this iPad."),
+        Row(title: "Pictures get checked first", text: "A picture goes only after you look at it on the room's screen. The iPad first marks the ones it thinks show people, though it can miss someone, so look closely. Any you mark stay on this iPad."),
         Row(title: "When", text: "On its own, over Wi-Fi, while the app is open and while the iPad charges with the app closed. Rooms already on this iPad go too."),
         Row(title: "How to stop", text: "Turn off Send to the lab in Settings, under Sync, any time. What the lab already has stays there; the full policy says who to ask about it."),
     ]

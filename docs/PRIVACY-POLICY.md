@@ -42,7 +42,7 @@ Your answer is kept on the iPad, with the policy's version and the date. It isn'
 | CO2 readings | CO2, temperature, humidity and pressure from your sensor with their times, the sensor's name, where the sensor sat, your notes, how many people you said were in the room and when, and the fresh air and risk estimates the app worked out. Readings kept in the file from before guided sessions go along in the file. |
 | Projects | The project's name, date and notes, and the site and investigator if you typed them. |
 | The app's logs | The app's record of what it did and any problems it had, plus the logs of its self tests. |
-| About the iPad | An ID Apple gives this app on this iPad (identifierForVendor), the iPad's model, the name the system gives the app for the iPad (usually just "iPad"), and the app's build number. |
+| About the iPad | An ID Apple gives this app on this iPad (identifierForVendor), the iPad's name as the system gives it to the app (usually just "iPad"), the iPad's model, and the app's build number. |
 | Sending records | When each batch was sent, how many files and how big, and how it ended. |
 
 What you type goes as you typed it. So a name in the investigator field or in a note reaches the lab, and together with the iPad's ID it can connect the data to a person.
@@ -68,7 +68,7 @@ A picture goes to the lab only after you've looked at it. Each room with waiting
 - Then you look. A tap changes a mark, and Done records your marks. Only then can the pictures you left as "can go" be sent.
 - A picture nobody has looked at waits on the iPad, and a picture that changes waits for another look.
 
-The iPad's look can miss people. In one test on 136 pictures it missed about 8 that showed part of a person, such as a hand or shoe tips. That's why your look decides, and it's also why we can't promise that no picture at the lab shows a person: a person can miss someone too. If you see one, please tell the contact above.
+The iPad's look can miss people. In one test on 136 pictures it missed about 8 that showed part of a person, such as a hand or shoe tips. That's why your look decides, and it's also why we can't promise that no picture at the lab shows a person: a person can miss someone too. If you see one, tell the contact above.
 
 Pictures sent before 27 October 2026 went without this check, and they're already at the lab.
 
@@ -76,7 +76,7 @@ The check covers pictures only. The 3D model, the world map and the room's other
 
 ## Where it goes
 
-Everything goes to the research lab's LabKey server at dholk.primate.wisc.edu, in the folder dho/projects/evirus/photographair, over an encrypted web connection (HTTPS). Every iPad uses the same account, and the app only ever adds to the folder: nothing in the app can change or delete what's there.
+Everything goes to the research lab's LabKey server at dholk.primate.wisc.edu, in the folder dho/projects/evirus/photographair, over an encrypted web connection (HTTPS). Every iPad uses the same account. The app only ever adds to the folder: it has no step that changes or deletes what's there.
 
 [OWNER: who can see the data at the lab, and whether it's shared with anyone outside the lab]
 
@@ -100,7 +100,7 @@ Turn off Send to the lab in Settings, under Sync. The iPad stops the send under 
 
 If you turn sending on again, the iPad picks up where it left off, including what you made while it was off.
 
-Deleting a room, a project or the app removes it from the iPad only. Stopping or deleting never removes anything from the lab, because the app can't.
+Deleting a room, a project or the app removes it from the iPad only. Stopping or deleting never removes anything from the lab, because the app never does that.
 
 ## Asking for your data to be deleted
 
@@ -110,7 +110,7 @@ The iPad's ID isn't shown on any screen today, so a person can't look it up them
 
 ## When you share something yourself
 
-Exports and Share pictures for research (Settings, Diagnostics) go wherever you send them, whichever answer you gave above. These aren't sent to the lab by the app. Share pictures for research doesn't use the marks from Check pictures, and it can include a picture marked "Stays on this iPad". Please look through what you share. Exports carry your own photos and your notes.
+Exports and Share pictures for research (Settings, Research pictures) go wherever you send them, whichever answer you gave above. These aren't sent to the lab by the app. Share pictures for research holds only the pictures you've checked and left as "can go", plus room files with your notes on what you placed and the project and room names. Exports don't use the marks from Check pictures, and they carry your own photos and your notes, so look through an export before you share it.
 
 ## On the iPad itself
 

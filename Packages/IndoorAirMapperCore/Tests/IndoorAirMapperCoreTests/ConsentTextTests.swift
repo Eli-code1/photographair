@@ -14,7 +14,7 @@ final class ConsentTextTests: XCTestCase {
     func testTheScreenSaysWhatGoesWhereHowPicturesAreCheckedAndHowToStop() {
         let words = ConsentText.rows.map { $0.title + " " + $0.text }.joined(separator: " ")
         XCTAssertTrue(words.contains("dholk.primate.wisc.edu"), "where it goes")
-        for what in ["room", "CO2", "logs", "type", "model"] { XCTAssertTrue(words.contains(what), what) }
+        for what in ["room", "CO2", "logs", "type", "model", "name"] { XCTAssertTrue(words.contains(what), what) }
         XCTAssertTrue(words.contains("Settings"), "how to stop")
         XCTAssertTrue(words.contains("you look"), "a person checks the pictures")
         XCTAssertTrue(words.contains("already on this iPad"), "agreeing sends what's already here too")
@@ -34,6 +34,27 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertEqual(AppMessage.settingsConsent.kind, .information)
         XCTAssertEqual(AppMessage.consentScreen.place, .firstScreen)
         XCTAssertEqual(AppMessage.settingsConsent.place, .settings)
+    }
+
+    func testTheTitleAndTheWhatIsSentRow() {
+        XCTAssertEqual(ConsentText.title, "PhotographAir Privacy Information")
+        let sent = ConsentText.rows.first { $0.title == "What's sent" }?.text ?? ""
+        XCTAssertTrue(sent.contains("this iPad's name, its model and an ID for it"), sent)
+    }
+
+    func testNoTextAsksPleaseOrExclaims() throws {
+        for text in ConsentText.allTexts + ConsentText.settingsTexts + [try policy(), SyncText.footer, SettingsText.privacyFooter, PicturesForResearch.noteLine] {
+            XCTAssertFalse(text.lowercased().contains("please"), text)
+            XCTAssertFalse(text.contains("!"), text)
+        }
+    }
+
+    func testThePolicyDoesNotClaimTheKeyIsWriteOnly() throws {
+        let text = try policy().lowercased()
+        for claim in ["write only", "write-only", "submitter", "can only add", "the app can't"] {
+            XCTAssertFalse(text.contains(claim), claim)
+        }
+        XCTAssertFalse(text.contains("can include a picture marked"), "the zip keeps to the marks")
     }
 
     func testBothChoicesAreOffered() {
