@@ -213,6 +213,10 @@ enum LaunchArgument {
                 storageWarning: diskUnavailableMessage
             )
         }
+        // The iPad's self-driving mode: a store of its own, never the iPad's projects.
+        if let store = IPadDrive.temporaryStore(for: arguments) {
+            return AppEnvironment(projectStore: store, featureFlags: IPadDrive.flags, isLiDARSupported: DeviceCapability.isLiDARSupported)
+        }
         // MARK: - Task 18 additions
         // A temporary on-disk store for UI tests that need files (candidate thumbnails), and for
         // opening a copied project folder in the simulator (`-importProjectFolder <path>`).
