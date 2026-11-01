@@ -34,6 +34,8 @@ final class IPadDrive {
     /// Camera pictures saved in this run (`maximumCameraPictures`).
     @ObservationIgnored var cameraPicturesSaved = 0
     static let maximumCameraPictures = 3
+    /// How long the iPad's permission question is waited for, in case the owner is there to answer it.
+    static let ownerAnswerSeconds = 120.0
     /// The trip through the background of the `background` scenario.
     @ObservationIgnored var leftTheFront = false
     @ObservationIgnored var cameBackToTheFront = false
@@ -213,7 +215,7 @@ final class IPadDrive {
             return true
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { _ in }
-            _ = await wait(upTo: 30) { AVCaptureDevice.authorizationStatus(for: .video) != .notDetermined }
+            _ = await wait(upTo: Self.ownerAnswerSeconds) { AVCaptureDevice.authorizationStatus(for: .video) != .notDetermined }
             if AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
                 pass("camera allowed", "just now")
                 return true
@@ -231,7 +233,7 @@ final class IPadDrive {
 
     /// Bluetooth once the real scanner has been asked to listen: ready, or the owner is asked.
     func bluetoothIsReady() async -> Bool {
-        _ = await wait(upTo: 30) { CBCentralManager.authorization != .notDetermined }
+        _ = await wait(upTo: Self.ownerAnswerSeconds) { CBCentralManager.authorization != .notDetermined }
         switch CBCentralManager.authorization {
         case .allowedAlways:
             break
