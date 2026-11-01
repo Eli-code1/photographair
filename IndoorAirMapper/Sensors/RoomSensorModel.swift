@@ -40,6 +40,15 @@ import Observation
     @ObservationIgnored private var cameraStartedAt: Date?
     @ObservationIgnored private var quietTask: Task<Void, Never>?
     @ObservationIgnored private var pageWasOpened = false
+    @ObservationIgnored private let reminders: any CO2ReadingReminding
+    /// The reminder being scheduled, which may be waiting for the person's answer about notifications.
+    @ObservationIgnored private var reminderTask: Task<Void, Never>?
+    /// The quiet read of the log during a running session. One connection at a time: anything else
+    /// that reads the log waits for this first.
+    @ObservationIgnored private var catchUpTask: Task<Void, Never>?
+    /// The app came to the front or the page opened: read the log once the sensor is heard.
+    @ObservationIgnored private var catchUpWanted = false
+    @ObservationIgnored private var lastCatchUpTry: Date?
 
     /// In-memory keeping for a store without files.
     private struct Memory {
@@ -50,7 +59,8 @@ import Observation
 
     @MainActor private static var memory: [UUID: Memory] = [:]
 
-    init(projectID: UUID, roomID: UUID, store: any ProjectStoring, scanner: any CO2SensorScanning, onChange: @escaping () -> Void) {
+    init(projectID: UUID, roomID: UUID, store: any ProjectStoring, scanner: any CO2SensorScanning, reminders: (any CO2ReadingReminding)? = nil, onChange: @escaping () -> Void) {
+        self.reminders = reminders ?? CO2ReadingReminders.make()
         self.projectID = projectID
         self.roomID = roomID
         self.store = store
@@ -117,6 +127,8 @@ import Observation
         lastLiveTime = nil
         noteAdvertisement(sensor)
         updateScanning()
+        let reminders = reminders
+        reminderTask = Task { await reminders.schedule(for: session) }
     }
 
     /// Stops the running session, then reads the sensor's log for it.
@@ -128,6 +140,8 @@ import Observation
         saveSessions()
         AppLog.record("sensor", "co2 session stops id=\(session.id.uuidString) room=\(roomID.uuidString)")
         updateScanning()
+        catchUpWanted = false
+        removeReminder(for: session)
         await readLog(of: session.id)
     }
 
@@ -137,6 +151,8 @@ import Observation
         readingLogOf = sessionID
         logNote = nil
         defer { readingLogOf = nil }
+        // A quiet read still under way holds the connection: this read would be refused.
+        await catchUpTask?.value
         do {
             keep(try await scanner.fetchHistory(of: session.sensorID), for: session)
         } catch {
@@ -148,13 +164,73 @@ import Observation
     /// Keeps the session's minutes of a download and marks its log as read.
     private func keep(_ log: [CO2Reading], for session: CO2Session) {
         let inside = session.readings(fromLog: log)
-        let added = append(inside)
+        let added = append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == session.id }))
         guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
         sessions[index].logReadAt = Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down))
         sessions[index].quality = quality(of: sessions[index])
         saveSessions()
         let line = sessions[index].quality.map(CO2SessionText.qualityLine) ?? ""
         AppLog.record("sensor", "co2 session log read id=\(session.id.uuidString) log=\(log.count) inside=\(inside.count) added=\(added) quality=\(line)")
+    }
+
+    // MARK: The reading goes on with the app closed
+
+    /// The app came to the front or the page opened. With a running session the sensor's log is
+    /// read quietly, so the chart catches up; the session goes on, and its log still counts as
+    /// unread until Stop reads it. The sensor may be out of range, so a failure only gets logged.
+    func catchUpRunningSession() {
+        guard running != nil else { return }
+        catchUpWanted = true
+        catchUpIfDue()
+    }
+
+    private func catchUpIfDue() {
+        guard catchUpWanted, let session = running else { return }
+        let now = CO2Clock.now()
+        let step = CO2CatchUp.step(sensorHeard: runningSensor != nil, isBusy: catchUpTask != nil || readingLogOf != nil || preparing != nil,
+                                   cameraRuns: cameraStartedAt != nil, lastTry: lastCatchUpTry, now: now)
+        switch step {
+        case .wait:
+            return
+        case .skip:
+            catchUpWanted = false
+            return
+        case .read:
+            break
+        }
+        catchUpWanted = false
+        lastCatchUpTry = now
+        catchUpTask = Task { [weak self, scanner] in
+            do {
+                let log = try await scanner.fetchHistory(of: session.sensorID)
+                self?.keepSoFar(log, sessionID: session.id)
+            } catch {
+                AppLog.record("sensor", "co2 session catch up not read id=\(session.id.uuidString) sensor=\(session.sensorID): \(String(describing: error))")
+            }
+            self?.catchUpTask = nil
+        }
+    }
+
+    /// The minutes so far of a download, marked as the session's. Its log isn't marked as read and
+    /// its quality waits for Stop.
+    private func keepSoFar(_ log: [CO2Reading], sessionID: UUID) {
+        guard let session = sessions.first(where: { $0.id == sessionID }) else { return }
+        let inside = session.readingsSoFar(fromLog: log)
+        let added = append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == sessionID }))
+        AppLog.record("sensor", "co2 session caught up id=\(sessionID.uuidString) log=\(log.count) inside=\(inside.count) added=\(added)")
+    }
+
+    /// A Stop can come while the question about notifications is still up: the schedule that's
+    /// under way ends first, so nothing scheduled outlives the reading.
+    private func removeReminder(for session: CO2Session) {
+        let scheduling = reminderTask
+        scheduling?.cancel()
+        reminderTask = nil
+        let reminders = reminders
+        Task {
+            await scheduling?.value
+            reminders.remove(for: session)
+        }
     }
 
     // MARK: Fresh air
@@ -277,6 +353,7 @@ import Observation
 
     /// Only a running session's sensor is noted, and only from the session's start on.
     private func noteAdvertisement(_ sensor: CO2SensorInRange) {
+        if sensor.id == running?.sensorID { catchUpIfDue() }
         guard let session = running, sensor.id == session.sensorID, let reading = sensor.reading,
               var live = CO2Reading(reading, sensorID: sensor.id, now: sensor.seenAt),
               live.time >= session.startedAt,
@@ -324,6 +401,7 @@ import Observation
         pageShows = true
         pageWasOpened = true
         updateScanning()
+        catchUpRunningSession()
     }
 
     func pageDisappeared() {
