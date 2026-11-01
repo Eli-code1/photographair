@@ -19,7 +19,7 @@ enum PictureReviewSeeder {
     static let directory: URL? = {
         guard isRequested else { return nil }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("picture-review-\(UUID().uuidString)", isDirectory: true)
-        let photos = folder.appendingPathComponent(StoreFileNaming.photosFolder, isDirectory: true)
+        let photos = folder.appendingPathComponent("photos", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
             for (name, color, sign) in [("wall", UIColor.systemGray4, nil), ("sign", UIColor.white, "ROOM SAMPLE SIGN"), ("floor", UIColor.brown, nil)] as [(String, UIColor, String?)] {

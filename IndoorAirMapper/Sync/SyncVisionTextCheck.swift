@@ -17,6 +17,12 @@ import IndoorAirMapperCore
 /// correction, which is about guessing better words, not about finding text; any language Vision
 /// knows, because this has to work in any building; and no smallest text height (the default skips
 /// anything under 1/32 of the picture's height, far larger than what a person can read in a picture).
+///
+/// Measured 2026-10-31 on the Mac, on the 1,081 pictures in the lab, after the rule was fixed (a test
+/// set only): it held back 66, of which 38 were not already held by the people check. No picture had
+/// more than 2 word boxes, which fits this limit: on a made-up page of 1,080 lines of height, lines at
+/// about 1.3% of the picture's height were all found and lines at about 1.1% or less were not, at any
+/// setting. So small text a person could still read gets through, and the person's look has to catch it.
 struct SyncVisionTextCheck: SyncTextChecking {
     func textBoxCount(imageAt url: URL) async throws -> Int {
         try await Task.detached(priority: .utility) {

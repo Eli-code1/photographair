@@ -51,6 +51,10 @@ sent or exported: `people-check.json` keeps a count of word boxes per picture (`
 already decided on before this check isn't looked at again. A verdict of "no people" from before it isn't enough to let a
 picture go: it still gets the text check.
 
+Measured on the Mac on the 1,081 lab pictures, with the rule fixed first: 66 held, 38 of them not already held by the people
+check, none with more than 2 word boxes. On a made-up page, text at about 1.3% of the picture's height was found and text at
+about 1.1% or less was not, at any setting, so small text gets through and the person's look has to catch it.
+
 The verdicts of the check and the person's decisions are kept by the picture's SHA-256 in `people-check.json` in the room
 folder, which never goes to the lab. A changed picture waits for a look again. Pictures sent before 2026-10-27 are already
 on the lab; the app can't delete them there.

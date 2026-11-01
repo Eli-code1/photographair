@@ -57,15 +57,16 @@ final class PictureReviewUITests: XCTestCase {
         let tally = element("pictureReview.tally", in: app)
         XCTAssertTrue(tally.waitForExistence(timeout: 60))
         XCTAssertEqual(app.buttons.matching(identifier: "pictureReview.tile").count, 3)
-        // The plain pictures are the only way to tell whether the simulator ran the text check.
-        // This runs where Vision's text request works: the drawn sign stays, the plain two can go.
+        // Seen 2026-10-31: the simulator runs Vision's text request, so the drawn sign stays and the
+        // plain two can go. If this ever turns into "3 stay", the simulator began refusing it.
         XCTAssertEqual(tally.label, "1 stays on this iPad, 2 can go.")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Stays on this iPad'")).count, 1)
         save("picture-review-2-screen")
 
         // The person sees something the check can't, and keeps a picture marked as able to go.
         app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Can go to the lab'")).firstMatch.tap()
-        XCTAssertEqual(tally.label, "2 stay on this iPad, 1 can go.")
+        let moved = NSPredicate(format: "label == '2 stay on this iPad, 1 can go.'")
+        wait(for: [XCTNSPredicateExpectation(predicate: moved, object: tally)], timeout: 5)
         save("picture-review-3-after-a-tap")
 
         element("pictureReview.done", in: app).tap()
