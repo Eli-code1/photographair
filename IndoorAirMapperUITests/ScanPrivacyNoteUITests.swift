@@ -1,0 +1,80 @@
+import XCTest
+
+/// The note to keep people and what has someone's information out of the pictures, on the screens
+/// that save pictures. The harnesses stand in for the scan, since the simulator cannot run RoomPlan.
+@MainActor
+final class ScanPrivacyNoteUITests: XCTestCase {
+    private let note = "Keep people out of view, and anything with someone's information, like papers, screens and badges: the iPad saves pictures as you scan."
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func launch(_ arguments: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = arguments
+        app.launch()
+        return app
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func save(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["SCAN_PRIVACY_SCREENSHOT_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    /// A plain line of text: on screen, with its words, and not a button.
+    private func assertPlainLine(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let shown = element("scan.privacyNote", in: app)
+        XCTAssertTrue(shown.waitForExistence(timeout: 15), file: file, line: line)
+        XCTAssertEqual(shown.label, note, file: file, line: line)
+        XCTAssertEqual(shown.elementType, .staticText, "a line, not a button", file: file, line: line)
+        XCTAssertTrue(shown.isHittable || shown.frame.intersects(app.frame), "on the screen", file: file, line: line)
+        return shown
+    }
+
+    func testTheNoteStandsAboveStartBeforeTheScan() {
+        let app = launch(["-uiTestingInMemoryStore", "-scanGuidanceHarness"])
+        let shown = assertPlainLine(in: app)
+        let start = element("scan.startButton", in: app)
+        XCTAssertTrue(start.exists)
+        XCTAssertLessThan(shown.frame.maxY, start.frame.minY, "read before Start")
+        XCTAssertGreaterThan(shown.frame.minY, element("scan.guidanceText", in: app).frame.maxY - 1)
+        save("scan-privacy-guidance-portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertLessThan(element("scan.privacyNote", in: app).frame.maxY, start.frame.minY)
+        save("scan-privacy-guidance-landscape")
+    }
+
+    func testTheNoteStaysAlongTheBottomDuringTheScan() {
+        let app = launch(["-uiTestingInMemoryStore", "-scanCaptureHarness"])
+        let shown = assertPlainLine(in: app)
+        let hint = element("scan.keepScanningHint", in: app)
+        XCTAssertTrue(hint.exists)
+        XCTAssertGreaterThanOrEqual(shown.frame.minY, hint.frame.maxY, "under the other hint, not over it")
+        XCTAssertGreaterThan(shown.frame.minY, app.frame.height * 0.8, "the middle of the picture stays clear")
+        XCTAssertLessThanOrEqual(shown.frame.maxY, app.frame.maxY)
+        save("scan-privacy-capture-portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertGreaterThan(element("scan.privacyNote", in: app).frame.minY, app.frame.height * 0.7)
+        save("scan-privacy-capture-landscape")
+    }
+
+    func testTheNoteStandsOnTheCameraScreenAfterTheScan() {
+        let app = launch(["-annotateFormHarness", "-uiTestingSlowConfirmation"])
+        let shown = assertPlainLine(in: app)
+        XCTAssertTrue(element("annotate.done", in: app).exists)
+        XCTAssertGreaterThan(shown.frame.minY, app.frame.height * 0.5)
+        save("scan-privacy-camera-screen")
+    }
+}
