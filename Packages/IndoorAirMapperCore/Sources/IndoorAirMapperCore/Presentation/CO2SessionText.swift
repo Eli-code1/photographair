@@ -34,7 +34,7 @@ public enum CO2SessionText {
     /// The sensor's log holds about 5,040 readings: three and a half days at one a minute.
     public static let youCanGo = "You can go now: leave the sensor where it is and come back within 3 days to tap Stop."
     /// Under the running reading, so the fresh air can be found before the reading ends.
-    public static let runningAirHint = "After \(Int(CO2AirRules.minimumHours * 60)) minutes or more with people coming or going, this can work out the room's fresh air."
+    public static let runningAirHint = "After \(Int(CO2AirRules.minimumHours * 60)) minutes or more with people coming or going, the app can work out the room's fresh air."
     public static let freshAirTapToWorkOut = "Fresh air: tap to work it out"
     /// On the sheet, when placing with the camera can't happen.
     public static let couldNotPlace = "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading."
@@ -42,7 +42,7 @@ public enum CO2SessionText {
     public static let placeHere = "Place the sensor here"
     public static let chartTitle = "CO2 over time"
     public static let airSection = "Fresh air"
-    public static let airFooter = "Fill this in after a reading with people in the room, in a closed-off room: in an open area, the scan's size isn't all the air. Mark any time a door or window changed. It works best when the room also gets a stretch with fewer people."
+    public static let airFooter = "Fill this in after a reading with people in a closed-off room (in an open area, the scan's size isn't all the air). Mark any time a door or window changed. It works best when the room also gets a stretch with fewer people."
     public static let airCleanerToggle = "An air cleaner was running"
     public static let airCleanerLine = "An air cleaner removes particles but not CO2, so this number leaves out what it cleans."
     public static let peopleAtStart = "People at the start"
@@ -50,15 +50,15 @@ public enum CO2SessionText {
     public static let peopleSection = "People from then on"
     public static let addPeopleChange = "Add a change in people"
     public static let addAirChange = "Add a time the air changed"
-    public static let airChangedAt = "Window, door or fan changed"
+    public static let airChangedAt = "Window, door, or fan changed"
     public static let remove = "Remove"
     public static let workOutAir = "Work out the fresh air"
     public static let workingOutAir = "Working out the fresh air"
     public static let airNeedsScan = "Scan the room first: the fresh air depends on its size."
     public static let airNeedsReadings = "This reading is too short: read for at least 30 minutes, then try again."
-    public static let airNeedsPeople = "Add at least one person: the fit needs someone breathing in the room."
+    public static let airNeedsPeople = "Add at least one person: the fresh air estimate needs someone breathing in the room."
     public static let airNeedsChange = "This reading can't tell the fresh air apart from the breathing: read again with people coming in or leaving."
-    public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them: check the people and times."
+    public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them. Check the people and times."
     public static let airModelFooter = "Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."
 
     // The infection estimate, behind a closed group. CERN says the number is for comparing, not an absolute risk:

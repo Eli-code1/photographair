@@ -39,7 +39,7 @@ final class ConsentTextTests: XCTestCase {
     func testTheTitleAndTheWhatIsSentRow() {
         XCTAssertEqual(ConsentText.title, "PhotographAir Privacy Information")
         let sent = ConsentText.rows.first { $0.title == "What's sent" }?.text ?? ""
-        XCTAssertTrue(sent.contains("this iPad's name, its model and an ID for it"), sent)
+        XCTAssertTrue(sent.contains("this iPad's name, its model, and an ID for it"), sent)
     }
 
     func testNoTextAsksPleaseOrExclaims() throws {

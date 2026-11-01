@@ -276,7 +276,7 @@ final class CO2PageUITests: XCTestCase {
         element("co2.start.go", in: app).tap()
         let hint = element("co2.runningAirHint", in: app)
         XCTAssertTrue(hint.waitForExistence(timeout: 5))
-        XCTAssertEqual(hint.label, "After 30 minutes or more with people coming or going, this can work out the room's fresh air.")
+        XCTAssertEqual(hint.label, "After 30 minutes or more with people coming or going, the app can work out the room's fresh air.")
         // A second is a minute here: 50 minutes of reading.
         Thread.sleep(forTimeInterval: 50)
         element("co2.stop", in: app).tap()
