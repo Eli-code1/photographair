@@ -7,26 +7,36 @@ import SwiftUI
 struct AcknowledgementsView: View {
     var body: some View {
         List {
+            // Text to read, nothing to tap: on the screen's background.
             Section(AcknowledgementsText.modelSection) {
-                Text(AcknowledgementsText.modelNotice)
-                    .accessibilityIdentifier("acknowledgements.modelNotice")
-                Text(AcknowledgementsText.modelUse)
-                    .foregroundStyle(.secondary)
-                licenseText("MobileCLIP-LICENSE_MODELS")
-                    .accessibilityIdentifier("acknowledgements.modelLicense")
+                Group {
+                    Text(AcknowledgementsText.modelNotice)
+                        .accessibilityIdentifier("acknowledgements.modelNotice")
+                    Text(AcknowledgementsText.modelUse)
+                        .foregroundStyle(.secondary)
+                    licenseText("MobileCLIP-LICENSE_MODELS")
+                        .accessibilityIdentifier("acknowledgements.modelLicense")
+                }
+                .plainLine()
             }
             // Task 84a: the CAiMIRA model, ported into the app (docs/CAIMIRA.md).
             Section(AcknowledgementsText.caimiraSection) {
-                Text(AcknowledgementsText.caimiraNotice)
-                    .accessibilityIdentifier("acknowledgements.caimiraNotice")
-                Text(AcknowledgementsText.caimiraUse)
-                    .foregroundStyle(.secondary)
+                Group {
+                    Text(AcknowledgementsText.caimiraNotice)
+                        .accessibilityIdentifier("acknowledgements.caimiraNotice")
+                    Text(AcknowledgementsText.caimiraUse)
+                        .foregroundStyle(.secondary)
+                }
+                .plainLine()
             }
             Section(AcknowledgementsText.codeSection) {
-                Text(AcknowledgementsText.codeUse)
-                    .foregroundStyle(.secondary)
-                licenseText("MobileCLIP-LICENSE")
-                    .accessibilityIdentifier("acknowledgements.codeLicense")
+                Group {
+                    Text(AcknowledgementsText.codeUse)
+                        .foregroundStyle(.secondary)
+                    licenseText("MobileCLIP-LICENSE")
+                        .accessibilityIdentifier("acknowledgements.codeLicense")
+                }
+                .plainLine()
             }
         }
         .navigationTitle(AcknowledgementsText.title)

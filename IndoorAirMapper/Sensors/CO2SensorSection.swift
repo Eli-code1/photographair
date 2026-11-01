@@ -25,6 +25,8 @@ struct CO2RoomSection: View {
             }
             .foregroundStyle(.primary)
             .accessibilityIdentifier("room.co2")
+        } footer: {
+            // Under the row, on the screen's background.
             CO2SensorAccessLine(access: model.access)
         }
     }
@@ -39,6 +41,7 @@ struct CO2SensorAccessLine: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(line)
                     .font(.callout)
+                    .foregroundStyle(Color.primary)
                     .accessibilityIdentifier("room.co2AccessLine")
                 if access.offersSettings {
                     Button(CO2SensorText.openSettings) {

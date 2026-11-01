@@ -22,12 +22,15 @@ struct PlacementSuggestionTestView: View {
     var body: some View {
         List {
             Section("Model") {
-                LabeledContent("Apple Intelligence", value: AppleIntelligencePlacementReasoner.currentAvailability().description)
-                    .accessibilityIdentifier("placementTest.availability")
-                LabeledContent("Reasoner", value: environment.placementReasoner == nil ? "None on this iPad" : "On-device model")
-                Text("Options: \(PlacementModelSettings.description)").font(.caption).foregroundStyle(.secondary)
+                Group {
+                    LabeledContent("Apple Intelligence", value: AppleIntelligencePlacementReasoner.currentAvailability().description)
+                        .accessibilityIdentifier("placementTest.availability")
+                    LabeledContent("Reasoner", value: environment.placementReasoner == nil ? "None on this iPad" : "On-device model")
+                    Text("Options: \(PlacementModelSettings.description)").font(.caption).foregroundStyle(.secondary)
+                }
+                .plainLine()
             }
-            Section("Room") {
+            Section {
                 Picker("Project", selection: $projectID) {
                     Text("Choose").tag(UUID?.none)
                     ForEach(projects, id: \.project.id) { Text($0.project.name).tag(Optional($0.project.id)) }
@@ -48,9 +51,14 @@ struct PlacementSuggestionTestView: View {
                 Button("Run 3 times") { Task { await run(times: 3) } }
                     .disabled(isRunning || roomID == nil)
                     .accessibilityIdentifier("placementTest.runThreeButton")
-                if isRunning { ProgressView() }
-                if let message {
-                    Text(message).foregroundStyle(.secondary).accessibilityIdentifier("placementTest.message")
+            } header: {
+                Text("Room")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if isRunning { ProgressView() }
+                    if let message {
+                        Text(message).accessibilityIdentifier("placementTest.message")
+                    }
                 }
             }
             if let first = runs.first {
@@ -73,62 +81,76 @@ struct PlacementSuggestionTestView: View {
             ? [run.guidance] : [run.guidance, run.guidanceWithoutTripod]
         ForEach(guidances, id: \.standAvailable) { guidance in
             Section("Guidance \(guidance.standAvailable ? "with a tripod" : "without a tripod") (\(guidance.guidanceName) \(guidance.guidanceVersion))") {
-                Text(guidance.summary).accessibilityIdentifier("placementTest.guidanceSummary.\(guidance.standAvailable)")
-                ForEach(guidance.notKnown, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
-                ForEach(guidance.suggestions) { suggestion in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(suggestion.label)\(suggestion.note.map { ", \($0)" } ?? ""): \(suggestion.surface), intake \(PlacementTestView.meters(suggestion.intakeHeightAboveFloorMeters)) m above the floor").font(.headline)
-                        Text(suggestion.sentence)
-                        ForEach(Array(suggestion.whyHere.enumerated()), id: \.offset) { _, check in
-                            Text("\(check.mark.rawValue): \(check.sentence)").font(.caption)
+                Group {
+                    Text(guidance.summary).accessibilityIdentifier("placementTest.guidanceSummary.\(guidance.standAvailable)")
+                    ForEach(guidance.notKnown, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+                    ForEach(guidance.suggestions) { suggestion in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(suggestion.label)\(suggestion.note.map { ", \($0)" } ?? ""): \(suggestion.surface), intake \(PlacementTestView.meters(suggestion.intakeHeightAboveFloorMeters)) m above the floor").font(.headline)
+                            Text(suggestion.sentence)
+                            ForEach(Array(suggestion.whyHere.enumerated()), id: \.offset) { _, check in
+                                Text("\(check.mark.rawValue): \(check.sentence)").font(.caption)
+                            }
                         }
                     }
+                    Text(guidance.note).font(.caption).foregroundStyle(.secondary)
                 }
-                Text(guidance.note).font(.caption).foregroundStyle(.secondary)
+                .plainLine()
             }
         }
         Section("On-device model result") {
-            LabeledContent("Status", value: result.status.rawValue)
-                .accessibilityIdentifier("placementTest.status")
-            Text(result.summary)
-            if let reason = result.failureReason {
-                LabeledContent("Why no suggestion", value: reason)
-            }
-            LabeledContent("Candidates", value: "\(result.facts.candidates.count)")
-                .accessibilityIdentifier("placementTest.candidateCount")
-            LabeledContent("Counts tried", value: result.candidateCountsTried.isEmpty ? "Model not asked" : result.candidateCountsTried.map(String.init).joined(separator: ", "))
-            LabeledContent("Time", value: "\(run.secondsText) s")
-            if runs.count > 1 {
-                let stable = Set(runs.map(\.answerSignature)).count == 1
-                LabeledContent("Same answer every run", value: stable ? "Yes" : "No")
-                    .accessibilityIdentifier("placementTest.stable")
-                ForEach(Array(runs.enumerated()), id: \.offset) { index, other in
-                    Text("Run \(index + 1) (\(other.secondsText) s): \(other.answerSignature)").font(.caption)
+            Group {
+                LabeledContent("Status", value: result.status.rawValue)
+                    .accessibilityIdentifier("placementTest.status")
+                Text(result.summary)
+                if let reason = result.failureReason {
+                    LabeledContent("Why no suggestion", value: reason)
+                }
+                LabeledContent("Candidates", value: "\(result.facts.candidates.count)")
+                    .accessibilityIdentifier("placementTest.candidateCount")
+                LabeledContent("Counts tried", value: result.candidateCountsTried.isEmpty ? "Model not asked" : result.candidateCountsTried.map(String.init).joined(separator: ", "))
+                LabeledContent("Time", value: "\(run.secondsText) s")
+                if runs.count > 1 {
+                    let stable = Set(runs.map(\.answerSignature)).count == 1
+                    LabeledContent("Same answer every run", value: stable ? "Yes" : "No")
+                        .accessibilityIdentifier("placementTest.stable")
+                    ForEach(Array(runs.enumerated()), id: \.offset) { index, other in
+                        Text("Run \(index + 1) (\(other.secondsText) s): \(other.answerSignature)").font(.caption)
+                    }
                 }
             }
+            .plainLine()
         }
         Section("Sanitized suggestions") {
-            if result.suggestions.isEmpty {
-                Text("None")
-            }
-            ForEach(result.suggestions) { suggestion in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(suggestion.rankLabel): \(suggestion.candidateID), \(suggestion.surface), \(PlacementTestView.meters(suggestion.surfaceHeightAboveFloorMeters)) m above the floor").font(.headline)
-                    Text(suggestion.reason ?? suggestion.reasonNote ?? "")
+            Group {
+                if result.suggestions.isEmpty {
+                    Text("None")
+                }
+                ForEach(result.suggestions) { suggestion in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(suggestion.rankLabel): \(suggestion.candidateID), \(suggestion.surface), \(PlacementTestView.meters(suggestion.surfaceHeightAboveFloorMeters)) m above the floor").font(.headline)
+                        Text(suggestion.reason ?? suggestion.reasonNote ?? "")
+                    }
                 }
             }
+            .plainLine()
         }
         Section("Raw model answer") {
             Text(run.rawAnswerText).font(.caption.monospaced()).textSelection(.enabled)
                 .accessibilityIdentifier("placementTest.rawAnswer")
+                .plainLine()
         }
         Section("Removed by the sanitizer") {
-            if result.removed.isEmpty { Text("Nothing") }
-            ForEach(Array(result.removed.enumerated()), id: \.offset) { Text($0.element).font(.caption) }
+            Group {
+                if result.removed.isEmpty { Text("Nothing") }
+                ForEach(Array(result.removed.enumerated()), id: \.offset) { Text($0.element).font(.caption) }
+            }
+            .plainLine()
         }
         Section("Facts sent to the model") {
             Text(result.facts.text).font(.caption.monospaced()).textSelection(.enabled)
                 .accessibilityIdentifier("placementTest.facts")
+                .plainLine()
         }
     }
 

@@ -12,19 +12,23 @@ struct HVACAnswersView: View {
 
     var body: some View {
         Form {
+            // Everything here only says something, on the screen's background. Forget is the one row.
             Section {
-                Text(HVACAnswerText.settingsIntro)
-                if let takenOver = summary?.takenOverCount, takenOver > 0 {
-                    Text(HVACAnswerText.takenOver(takenOver))
-                        .accessibilityIdentifier("hvacAnswers.takenOver")
+                Group {
+                    Text(HVACAnswerText.settingsIntro)
+                    if let takenOver = summary?.takenOverCount, takenOver > 0 {
+                        Text(HVACAnswerText.takenOver(takenOver))
+                            .accessibilityIdentifier("hvacAnswers.takenOver")
+                    }
+                    if let countsFrom = summary?.countsFrom {
+                        Text(HVACAnswerText.forgottenSince(countsFrom)).foregroundStyle(.secondary)
+                    }
+                    if loadFailed {
+                        // For information: the project is saved and nothing is to be done (task 39).
+                        Text(HVACAnswerText.recordFailed).foregroundStyle(.secondary)
+                    }
                 }
-                if let countsFrom = summary?.countsFrom {
-                    Text(HVACAnswerText.forgottenSince(countsFrom)).foregroundStyle(.secondary)
-                }
-                if loadFailed {
-                    // For information: the project is saved and nothing is to be done (task 39).
-                    Text(HVACAnswerText.recordFailed).foregroundStyle(.secondary)
-                }
+                .plainLine()
             }
             Section(HVACAnswerText.answersSection) {
                 ForEach(summary?.counts ?? [], id: \.title) { count in
@@ -33,33 +37,40 @@ struct HVACAnswersView: View {
                         .accessibilityLabel(count.title)
                         .accessibilityValue("\(count.count)")
                         .accessibilityIdentifier("hvacAnswers.count.\(count.title)")
+                        .plainLine()
                 }
             }
             Section(HVACAnswerText.factorsSection) {
-                if let rows = summary?.rows, !rows.isEmpty {
-                    ForEach(rows, id: \.place) { row in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Things \(row.place)").font(.headline)
-                            Text(row.answersText).foregroundStyle(.secondary)
-                            Text(row.effect)
+                Group {
+                    if let rows = summary?.rows, !rows.isEmpty {
+                        ForEach(rows, id: \.place) { row in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Things \(row.place)").font(.headline)
+                                Text(row.answersText).foregroundStyle(.secondary)
+                                Text(row.effect)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
+                    } else {
+                        Text(HVACAnswerText.noAnswers).foregroundStyle(.secondary)
                     }
-                } else {
-                    Text(HVACAnswerText.noAnswers).foregroundStyle(.secondary)
                 }
+                .plainLine()
             }
             Section(HVACAnswerText.missedSection) {
-                if let missed = summary?.missed, !missed.isEmpty {
-                    ForEach(missed, id: \.title) { count in
-                        LabeledContent(count.title, value: "\(count.count)")
+                Group {
+                    if let missed = summary?.missed, !missed.isEmpty {
+                        ForEach(missed, id: \.title) { count in
+                            LabeledContent(count.title, value: "\(count.count)")
+                        }
+                    } else {
+                        Text(HVACAnswerText.noMissed).foregroundStyle(.secondary)
                     }
-                } else {
-                    Text(HVACAnswerText.noMissed).foregroundStyle(.secondary)
+                    if let neverSeen = summary?.neverSeenCount, neverSeen > 0 {
+                        LabeledContent(HVACAnswerText.hiddenReason(.neverSeen), value: "\(neverSeen)")
+                    }
                 }
-                if let neverSeen = summary?.neverSeenCount, neverSeen > 0 {
-                    LabeledContent(HVACAnswerText.hiddenReason(.neverSeen), value: "\(neverSeen)")
-                }
+                .plainLine()
             }
             Section {
                 Button(HVACAnswerText.forgetButton, role: .destructive) { isAskingToForget = true }

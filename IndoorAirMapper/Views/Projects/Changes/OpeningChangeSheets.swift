@@ -84,13 +84,17 @@ struct OpeningChangeEntrySheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(OpeningStateText.sentence(for: entry))
-                        .font(.headline)
-                    Text(OpeningStateText.time(entry.occurredAt, now: Date()))
-                        .foregroundStyle(.secondary)
-                    ForEach(Array(([entry.note] + model.log.notes(for: entry.id).map(\.note)).compactMap { $0 }.enumerated()), id: \.offset) { _, text in
-                        Text(text).font(.callout)
+                    // What the log says, on the screen's background; the two forms below are the rows.
+                    Group {
+                        Text(OpeningStateText.sentence(for: entry))
+                            .font(.headline)
+                        Text(OpeningStateText.time(entry.occurredAt, now: Date()))
+                            .foregroundStyle(.secondary)
+                        ForEach(Array(([entry.note] + model.log.notes(for: entry.id).map(\.note)).compactMap { $0 }.enumerated()), id: \.offset) { _, text in
+                            Text(text).font(.callout)
+                        }
                     }
+                    .plainLine()
                 }
                 Section {
                     TextField("Note", text: $note, axis: .vertical)

@@ -10,15 +10,19 @@ struct ReviewRoomPanel: View {
     var body: some View {
         List {
             Section {
-                if let dimensions = model.geometry?.dimensions {
-                    ForEach(ReviewListText.roomRows(dimensions)) { row in
-                        LabeledContent(row.label, value: row.value)
-                            .accessibilityIdentifier(row.label == "Size" ? "review.room.sizeLine" : "review.room.\(row.label)")
+                // Facts, not options: the doors and windows below are the rows that open something.
+                Group {
+                    if let dimensions = model.geometry?.dimensions {
+                        ForEach(ReviewListText.roomRows(dimensions)) { row in
+                            LabeledContent(row.label, value: row.value)
+                                .accessibilityIdentifier(row.label == "Size" ? "review.room.sizeLine" : "review.room.\(row.label)")
+                        }
+                    } else {
+                        Text("No room scan yet. Samplers and vents are shown at their saved positions.")
+                            .foregroundStyle(.secondary)
                     }
-                } else {
-                    Text("No room scan yet. Samplers and vents are shown at their saved positions.")
-                        .foregroundStyle(.secondary)
                 }
+                .plainLine()
             } header: {
                 Text("Room")
             }
@@ -47,6 +51,7 @@ struct ReviewRoomPanel: View {
                             }
                         }
                         .accessibilityIdentifier("review.objectLegend.\(entry.presentation.displayName)")
+                        .plainLine()
                     }
                 } header: {
                     Text("Objects")
@@ -64,25 +69,31 @@ struct ReviewSamplerListPanel: View {
         List {
             ReviewSuggestSpotMenu(model: model)
             if model.annotations.samplers.isEmpty {
-                Text("No samplers in this room yet.").foregroundStyle(.secondary)
-            }
-            ForEach(model.annotations.samplers) { sampler in
-                Button {
-                    model.selection = .sampler(sampler.id)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(sampler.samplerID).font(.headline)
-                        // Design D (J10): type, what it stands on, and the intake height; no X, Y, Z.
-                        Text(ReviewListText.samplerLine(
-                            type: sampler.samplerType,
-                            plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry),
-                            heightAboveFloorMeters: model.metrics(for: sampler).heightAboveFloorMeters
-                        ))
-                        .font(.callout)
+                Section {
+                    Text("No samplers in this room yet.")
                         .foregroundStyle(.secondary)
-                    }
+                        .plainLine()
                 }
-                .accessibilityIdentifier("review.samplerRow.\(sampler.samplerID)")
+            }
+            Section {
+                ForEach(model.annotations.samplers) { sampler in
+                    Button {
+                        model.selection = .sampler(sampler.id)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(sampler.samplerID).font(.headline)
+                            // Design D (J10): type, what it stands on, and the intake height; no X, Y, Z.
+                            Text(ReviewListText.samplerLine(
+                                type: sampler.samplerType,
+                                plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry),
+                                heightAboveFloorMeters: model.metrics(for: sampler).heightAboveFloorMeters
+                            ))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("review.samplerRow.\(sampler.samplerID)")
+                }
             }
         }
     }
@@ -94,7 +105,9 @@ struct ReviewHVACListPanel: View {
     var body: some View {
         List {
             if model.annotations.hvac.isEmpty {
-                Text(AppWords.noVentsYet).foregroundStyle(.secondary)
+                Text(AppWords.noVentsYet)
+                    .foregroundStyle(.secondary)
+                    .plainLine()
             }
             ForEach(model.annotations.hvac) { hvac in
                 Button {
@@ -116,6 +129,7 @@ struct ReviewHVACListPanel: View {
                 Section {
                     ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
                         LabeledContent("\(ReviewInspectorFormatter.ventName(pair.supplyID, in: model.annotations.hvac)) to \(ReviewInspectorFormatter.ventName(pair.returnID, in: model.annotations.hvac))", value: ReviewInspectorFormatter.distance(pair.meters))
+                            .plainLine()
                     }
                 } header: {
                     Text("Supply to return")
@@ -171,6 +185,7 @@ struct ReviewAirflowPanel: View {
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("review.airflowNote")
+                        .plainLine()
                     }
                 }
             }
@@ -178,8 +193,11 @@ struct ReviewAirflowPanel: View {
             switch model.airflowStatus {
             case .computing:
                 ProgressView("Estimating")
+                    .plainLine()
             case .shown where model.hasNoAirflowVents:
-                Text(ReviewAirflowText.noVentsNote).foregroundStyle(.secondary)
+                Text(ReviewAirflowText.noVentsNote)
+                    .foregroundStyle(.secondary)
+                    .plainLine()
             case .shown, .off, .failed:
                 EmptyView()
             }
@@ -188,6 +206,7 @@ struct ReviewAirflowPanel: View {
                 Text(OpeningStateText.partlyOpenAirflowNote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("review.airflowPartlyOpenNote")
+                    .plainLine()
             }
         }
     }

@@ -35,6 +35,7 @@ struct CO2PageView: View {
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("co2.readingLog")
+                    .plainLine()
                 }
             }
             if let note = model.logNote {
@@ -42,6 +43,7 @@ struct CO2PageView: View {
                     Text(note)
                         .font(.callout)
                         .accessibilityIdentifier("co2.logNotRead")
+                        .plainLine()
                 }
             }
             Section(CO2SessionText.pastReadings) {
@@ -49,6 +51,7 @@ struct CO2PageView: View {
                     Text(CO2SessionText.noPastReadings)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("co2.noPastReadings")
+                        .plainLine()
                 }
                 ForEach(Array(model.pastSessions.enumerated()), id: \.element.id) { index, session in
                     NavigationLink {
@@ -68,6 +71,7 @@ struct CO2PageView: View {
             if model.access.line != nil {
                 Section {
                     CO2SensorAccessLine(access: model.access)
+                        .plainLine()
                 }
             }
         }
@@ -245,28 +249,34 @@ struct CO2AirSection: View {
             .accessibilityIdentifier("co2.air.addAirChange")
             Toggle(CO2SessionText.airCleanerToggle, isOn: $airCleanerRunning)
                 .accessibilityIdentifier("co2.air.cleaner")
-            if isWorking {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text(CO2SessionText.workingOutAir)
-                }
-                .accessibilityElement(children: .combine)
-            } else {
+            if !isWorking {
                 Button(CO2SessionText.workOutAir, systemImage: "function") {
                     let people = [CO2SessionAir.PeopleChange(at: session.startedAt, people: peopleAtStart)] + peopleChanges.map { .init(at: $0.at, people: $0.people) }
                     Task { await model.workOutAir(of: session.id, air: CO2SessionAir(peopleChanges: people, airChangedAt: airChanges.map(\.at), airCleanerRunning: airCleanerRunning)) }
                 }
                 .accessibilityIdentifier("co2.air.workOut")
             }
-            if let note = model.airNote {
-                Text(note)
-                    .font(.callout)
-                    .accessibilityIdentifier("co2.air.note")
-            }
         } header: {
             Text(CO2SessionText.airSection)
         } footer: {
-            Text(CO2SessionText.airFooter)
+            // What the work is doing and what it said, under the white rows.
+            VStack(alignment: .leading, spacing: 6) {
+                if isWorking {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(CO2SessionText.workingOutAir)
+                            .foregroundStyle(Color.primary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if let note = model.airNote {
+                    Text(note)
+                        .font(.callout)
+                        .foregroundStyle(Color.primary)
+                        .accessibilityIdentifier("co2.air.note")
+                }
+                Text(CO2SessionText.airFooter)
+            }
         }
         .onAppear(perform: load)
         if let estimate = session.air?.estimate, !isWorking {

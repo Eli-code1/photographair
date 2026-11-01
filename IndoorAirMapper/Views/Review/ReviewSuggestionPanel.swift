@@ -35,19 +35,7 @@ struct ReviewSuggestionPanel: View {
             } else {
                 Text(RoomModelPlacementText.cannotBeRaised)
                     .accessibilityIdentifier("review.suggestion.noTripod")
-            }
-            if state.showsProgress || (state.result == nil && state.isComputing) {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Looking for good spots")
-                        .foregroundStyle(.secondary)
-                }
-                .opacity(state.showsProgress ? 1 : 0)
-                .accessibilityIdentifier("review.suggestion.progress")
-            }
-            if let result = state.result {
-                Text(result.summary)
-                    .accessibilityIdentifier("review.suggestion.summary")
+                    .plainLine()
             }
         } header: {
             HStack {
@@ -56,6 +44,23 @@ struct ReviewSuggestionPanel: View {
                 Button("Close") { model.closeSuggestions() }
                     .textCase(nil)
                     .accessibilityIdentifier("review.suggestion.close")
+            }
+        } footer: {
+            // What the search is doing and what it found, under the white row.
+            VStack(alignment: .leading, spacing: 6) {
+                if state.showsProgress || (state.result == nil && state.isComputing) {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Looking for good spots")
+                    }
+                    .opacity(state.showsProgress ? 1 : 0)
+                    .accessibilityIdentifier("review.suggestion.progress")
+                }
+                if let result = state.result {
+                    Text(result.summary)
+                        .foregroundStyle(Color.primary)
+                        .accessibilityIdentifier("review.suggestion.summary")
+                }
             }
         }
         if let result = state.result {
@@ -87,10 +92,8 @@ struct ReviewSuggestionPanel: View {
     @ViewBuilder
     private func ventSection(_ result: PlacementGuidanceResult) -> some View {
         if let line = result.ventLine {
-            Section {
-                Text(line)
-                    .accessibilityIdentifier("review.suggestion.ventLine")
-                if result.noVentsMarked {
+            if result.noVentsMarked {
+                Section {
                     Menu {
                         ventAnswerButtons { model.beginPlacement(.hvac($0)) }
                     } label: {
@@ -98,6 +101,17 @@ struct ReviewSuggestionPanel: View {
                     }
                     .disabled(!model.hasGeometry)
                     .accessibilityIdentifier("review.suggestion.markVent")
+                } header: {
+                    Text(line)
+                        .font(.subheadline.weight(.regular))
+                        .textCase(nil)
+                        .accessibilityIdentifier("review.suggestion.ventLine")
+                }
+            } else {
+                Section {
+                    Text(line)
+                        .accessibilityIdentifier("review.suggestion.ventLine")
+                        .plainLine()
                 }
             }
         }

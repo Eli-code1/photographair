@@ -15,6 +15,7 @@ struct SystemStatusView: View {
     var body: some View {
         List(rows) { row in
             SystemStatusRowView(row: row, onOpenSettings: openSettings)
+                .plainLine()
         }
         .accessibilityIdentifier("systemStatus.list")
         .navigationTitle("System Status")
