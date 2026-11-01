@@ -153,6 +153,7 @@ final class AppMessagesTests: XCTestCase {
         // Build 75.
         .roomCO2CouldNotPlace: .shouldKnow,
         .roomCO2LogReminder: .mustAct,
+        .roomCO2BarelyMoved: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {

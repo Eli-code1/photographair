@@ -120,6 +120,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomCO2Page, roomCO2Interval
     // Build 75: the sheet's line when placing can't happen; the reminder before the log runs out.
     case roomCO2CouldNotPlace, roomCO2LogReminder
+    /// What a running reading still needs.
+    case roomCO2BarelyMoved
     // Build 75: the sheet's line when the sensor is still reading in another room; the line when
     // the room's saved map may be off.
     case roomCO2ReadingElsewhere, annotateSavedMapMayBeOff
@@ -215,6 +217,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .shouldKnow
         case .roomCO2LogReminder:
             return .mustAct
+        case .roomCO2BarelyMoved:
+            return .shouldKnow
         }
     }
 
@@ -297,7 +301,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .alertTitles:
             return .firstScreen
         // Task 82.
-        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2ReadingElsewhere:
+        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2ReadingElsewhere:
             return .roomScreen
         }
     }
@@ -446,11 +450,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2SensorLogNotRead: return [CO2SessionText.logNotRead]
         // Task 89.
         case .roomCO2Page:
-            let interval = [CO2SessionText.setupNotDone, CO2SessionText.logNotRead, CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)]
+            let interval = [CO2SessionText.setupNotDone, CO2SessionText.logNotRead, CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600), CO2SessionText.coachBarelyMoved]
             return CO2SessionText.allTexts.filter { !interval.contains($0) }
         case .roomCO2Interval: return [CO2SessionText.setupNotDone]
         case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain]
         case .roomCO2LogReminder: return [CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)]
+        case .roomCO2BarelyMoved: return [CO2SessionText.coachBarelyMoved]
         case .roomCO2ReadingElsewhere:
             return [CO2SessionText.sensorStillReading(inRooms: ["D893"]), CO2SessionText.sensorStillReading(inRooms: ["D893", "A882"]),
                     CO2SessionText.stopElsewhereAndStartHere(rooms: 1), CO2SessionText.stopElsewhereAndStartHere(rooms: 2), CO2SessionText.chooseWhereItSitsFirst]
