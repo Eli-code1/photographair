@@ -31,6 +31,17 @@ final class PlacementPathTests: XCTestCase {
         XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: result(reason: .floorHeightDoesNotMatch, directions: 0)), .failed)
     }
 
+    func testAFloorThatSeemsHigherMayBeADesk() {
+        var higher = result(reason: .floorHeightChanged, directions: 1)
+        higher.floorChangeSinceScanMeters = 0.7
+        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: higher), .sawTooLittle, "the lowest level in view is a desk top")
+        higher.wallDirectionCount = 2
+        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: higher), .failed, "two directions of walls were in view")
+        var lower = result(reason: .floorHeightChanged, directions: 1)
+        lower.floorChangeSinceScanMeters = -0.46
+        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: lower), .failed, "nothing real lies under the floor")
+    }
+
     func testNoDepthStaysCouldNotRun() {
         XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 0, result: result(reason: .tooFewWallSamples, directions: 0)), .couldNotRun)
     }

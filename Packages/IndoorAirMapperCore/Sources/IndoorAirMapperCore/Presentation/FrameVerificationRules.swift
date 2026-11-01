@@ -67,14 +67,21 @@ public enum FrameVerificationRules {
     /// Whether what the check saw is too little to call the frame off. Someone at a desk or a
     /// monitor sees one upright surface up close, which lies off the walls of the room model
     /// whether or not the frame is right, so walls of one direction don't count against it. It takes
-    /// walls of two directions that disagree, or a floor that was seen somewhere else.
+    /// walls of two directions that disagree, or a floor that went down. All this decides is whether
+    /// the check uses up an attempt: placing stays closed either way. A frame that's truly off and
+    /// only ever seen from one side therefore never ends placing by itself, and the person leaves by
+    /// Done or Cancel, which is safer than ending a good frame for someone standing at a desk.
     public static func sawTooLittle(_ result: ScanAlignmentResult) -> Bool {
         switch result.reason {
         case .tooFewWallSamples, .tooFewWallDirections, .tooFewFloorSamples:
             return true
         case .wallsDoNotMatch:
             return result.wallDirectionCount < 2
-        case .floorHeightDoesNotMatch, .floorHeightChanged, .noDepthData, .noFloorInModel, nil:
+        case .floorHeightChanged:
+            // The lowest level in view counts as the floor, and at a desk that's the desk top.
+            // Nothing real lies lower than the floor, so a floor that went down is a real finding.
+            return result.wallDirectionCount < 2 && (result.floorChangeSinceScanMeters ?? 0) > 0
+        case .floorHeightDoesNotMatch, .noDepthData, .noFloorInModel, nil:
             return false
         }
     }
