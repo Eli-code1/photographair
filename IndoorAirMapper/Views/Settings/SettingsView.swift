@@ -128,7 +128,7 @@ struct SettingsView: View {
             Text(alert?.message ?? "")
         }
         .sheet(isPresented: $sharingPictures, onDismiss: { Task { await loadPictureCounts() } }) { SharePicturesView() }
-        .task(id: environment.syncEngine.consentDeclined) { await loadPictureCounts() }
+        .task { await loadPictureCounts() }
     }
 
     private static var versionLine: String {
@@ -140,8 +140,7 @@ struct SettingsView: View {
 
     /// The counts read the room folders, so they are read once here and not at every redraw.
     private func loadPictureCounts() async {
-        let rule = PictureShareRule(sendingDeclined: environment.syncEngine.consentDeclined)
-        let projects = await PicturesForResearch.projects(in: environment.projectStore, rule: rule)
+        let projects = await PicturesForResearch.projects(in: environment.projectStore)
         pictureCounts = await Task.detached {
             projects.map { PictureCountRow(id: $0.id, name: $0.name, counts: PicturesForResearch.countsLine(pictures: $0.pictureCount, answered: $0.answeredPictureCount)) }
         }.value

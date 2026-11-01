@@ -12,7 +12,8 @@ import Foundation
 ///
 /// The last three let the owner project the placed vents into the pictures by pose. annotations.json
 /// holds the person's notes and labels on what they placed, and the manifest the project and room
-/// names; `noteLine` says so. Which pictures go in is `PictureShareRule`. Nothing else goes in: not room.json or
+/// names; `noteLine` says so. A picture goes in only if a person let it go on Check pictures, the
+/// same decision as the sync (`SyncPeopleBook.lets`), whatever the answer about sending. Nothing else goes in: not room.json or
 /// project.json, not the user's own photos/, not world maps, not the model. A manifest names the app build, the date, the projects and rooms with
 /// their ids, and the counts. The research export (docs/EXPORT-FORMAT.md) is unchanged.
 public enum PicturesForResearch {
@@ -20,10 +21,10 @@ public enum PicturesForResearch {
     public static let sheetTitle = "Pictures for research"
     public static let shareButtonTitle = "Share"
     public static let noteLine = "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it."
-    /// For someone who isn't sending to the lab, who has no Check pictures screen to go to.
-    public static let noteLineSendingOff = "Your pictures and room files, with your notes on what you placed in the room. Project and room names go too. Pictures marked to stay on this iPad aren't in it, so look through the file before you share it."
     public static let noProjectsLine = "No projects yet."
     public static let nothingToShareLine = "There are no pictures to share."
+    public static let checkFirstLine = "Check your pictures first: only the ones you've looked at go in the file."
+    public static let checkSectionTitle = PictureReviewText.cardButton
 
     static let archivePrefix = "PhotographAir-pictures-"
     static let manifestFileName = "manifest.json"
@@ -67,17 +68,13 @@ public enum PicturesForResearch {
         return megabytes < 1 ? "The file will be under 1 MB." : "The file will be about \(megabytes) MB."
     }
 
-    public static func noteLine(for rule: PictureShareRule) -> String {
-        switch rule {
-        case .onlyLetGo: return noteLine
-        case .allButMarkedToStay: return noteLineSendingOff
-        }
-    }
-
-    /// The line under the projects: how big the file will be, or why there is none.
-    public static func footerLine(projects: [PictureShareProject], chosen: [PictureShareProject]) -> String {
+    /// The line under the projects: how big the file will be, or why there is none. `waiting` is
+    /// `waitingRooms(in:)` of all the projects.
+    public static func footerLine(projects: [PictureShareProject], chosen: [PictureShareProject], waiting: [PictureWaitingRoom]) -> String {
         if canShare(chosen) { return sizeLine(bytes: chosen.reduce(0) { $0 + $1.byteCount }) }
-        return canShare(projects) ? sizeLine(bytes: 0) : nothingToShareLine
+        let chosenIDs = Set(chosen.map(\.id))
+        if waiting.contains(where: { chosenIDs.contains($0.projectID) }) { return checkFirstLine }
+        return canShare(projects) || !waiting.isEmpty ? sizeLine(bytes: 0) : nothingToShareLine
     }
 
     /// Share is only on when the file would hold a picture.
@@ -85,15 +82,45 @@ public enum PicturesForResearch {
         chosen.contains { $0.pictureCount + $0.answeredPictureCount > 0 }
     }
 
+    /// "3 pictures wait", the count of a room's row on the sheet.
+    public static func waitingLine(count: Int) -> String {
+        "\(count) \(count == 1 ? "picture waits" : "pictures wait")"
+    }
+
+    /// The rooms where looking at the pictures could put something in the file. A room where only
+    /// photos or a picture without its sidecar wait isn't one, since those never go in. Each count
+    /// is what the room's Check pictures screen shows, so copies count once and photos count too.
+    /// This hashes the pictures: not on the main thread.
+    public static func waitingRooms(in projects: [PictureShareProject]) -> [PictureWaitingRoom] {
+        projects.flatMap { project in
+            project.rooms.compactMap { room -> PictureWaitingRoom? in
+                guard hasPictureWaitingForTheFile(inRoomDirectory: room.directory) else { return nil }
+                let count = PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: room.directory)).count
+                return PictureWaitingRoom(id: room.id, projectID: project.id, name: room.name, directory: room.directory, count: count)
+            }
+        }
+    }
+
+    private static func hasPictureWaitingForTheFile(inRoomDirectory roomDirectory: URL) -> Bool {
+        let book = SyncPeopleBook.load(fromDirectory: roomDirectory)
+        return [DatasetFrames.folderName, HVACAnsweredPictures.folderName].contains { name in
+            let folder = roomDirectory.appendingPathComponent(name, isDirectory: true)
+            return pairedFiles(in: folder).filter { $0.hasSuffix(".jpg") }.contains { file in
+                guard let hash = try? SyncManifest.sha256(ofFileAt: folder.appendingPathComponent(file)) else { return false }
+                return book.decisions[hash] == nil
+            }
+        }
+    }
+
     // MARK: What is in
 
     /// Room-relative paths, sorted. Pictures count only with their sidecar, so a picture a stopped
-    /// save left behind stays out, and only if `rule` lets them in. Subfolders of the two picture
-    /// folders are not followed. This hashes the pictures: not for a view's body.
-    public static func files(inRoomDirectory roomDirectory: URL, rule: PictureShareRule = .onlyLetGo) -> [String] {
+    /// save left behind stays out, and only if a person let them go on Check pictures. Subfolders of
+    /// the two picture folders are not followed. This hashes the pictures: not for a view's body.
+    public static func files(inRoomDirectory roomDirectory: URL) -> [String] {
         var result: [String] = []
         for folder in [DatasetFrames.folderName, HVACAnsweredPictures.folderName] {
-            result += filesLetGo(in: roomDirectory.appendingPathComponent(folder, isDirectory: true), roomDirectory: roomDirectory, rule: rule).map { folder + "/" + $0 }
+            result += filesLetGo(in: roomDirectory.appendingPathComponent(folder, isDirectory: true), roomDirectory: roomDirectory).map { folder + "/" + $0 }
         }
         for name in roomFiles where isRegularFile(roomDirectory.appendingPathComponent(name)) {
             result.append(name)
@@ -101,29 +128,29 @@ public enum PicturesForResearch {
         return result.sorted()
     }
 
-    public static func pictureCount(inRoomDirectory roomDirectory: URL, rule: PictureShareRule = .onlyLetGo) -> Int {
-        filesLetGo(in: DatasetFrames.folder(inRoomDirectory: roomDirectory), roomDirectory: roomDirectory, rule: rule).filter { $0.hasSuffix(".jpg") }.count
+    public static func pictureCount(inRoomDirectory roomDirectory: URL) -> Int {
+        filesLetGo(in: DatasetFrames.folder(inRoomDirectory: roomDirectory), roomDirectory: roomDirectory).filter { $0.hasSuffix(".jpg") }.count
     }
 
-    public static func answeredPictureCount(inRoomDirectory roomDirectory: URL, rule: PictureShareRule = .onlyLetGo) -> Int {
-        filesLetGo(in: HVACAnsweredPictures.folder(inRoomDirectory: roomDirectory), roomDirectory: roomDirectory, rule: rule).filter { $0.hasSuffix(".jpg") }.count
+    public static func answeredPictureCount(inRoomDirectory roomDirectory: URL) -> Int {
+        filesLetGo(in: HVACAnsweredPictures.folder(inRoomDirectory: roomDirectory), roomDirectory: roomDirectory).filter { $0.hasSuffix(".jpg") }.count
     }
 
     /// The sum of the files that would go in.
-    public static func byteCount(inRoomDirectory roomDirectory: URL, rule: PictureShareRule = .onlyLetGo) -> Int64 {
-        files(inRoomDirectory: roomDirectory, rule: rule).reduce(Int64(0)) { sum, path in
+    public static func byteCount(inRoomDirectory roomDirectory: URL) -> Int64 {
+        files(inRoomDirectory: roomDirectory).reduce(Int64(0)) { sum, path in
             let size = (try? FileManager.default.attributesOfItem(atPath: roomDirectory.appendingPathComponent(path).path)[.size] as? NSNumber)?.int64Value
             return sum + (size ?? 0)
         }
     }
 
     /// A picture that can't be read stays out with its sidecar.
-    private static func filesLetGo(in folder: URL, roomDirectory: URL, rule: PictureShareRule) -> [String] {
+    private static func filesLetGo(in folder: URL, roomDirectory: URL) -> [String] {
         let book = SyncPeopleBook.load(fromDirectory: roomDirectory)
         let stems = pairedFiles(in: folder).filter { $0.hasSuffix(".jpg") }.map { String($0.dropLast(4)) }
         return stems.filter { stem in
             guard let hash = try? SyncManifest.sha256(ofFileAt: folder.appendingPathComponent(stem + ".jpg")) else { return false }
-            return rule.lets(sha256: hash, book: book)
+            return book.lets(sha256: hash)
         }.flatMap { [$0 + ".jpg", $0 + ".json"] }
     }
 
@@ -145,14 +172,14 @@ public enum PicturesForResearch {
 
     /// Every project with its rooms and what it would give. The in-memory store keeps no files,
     /// so it lists projects with zero pictures.
-    public static func projects(in store: any ProjectStoring, rule: PictureShareRule = .onlyLetGo) async -> [PictureShareProject] {
+    public static func projects(in store: any ProjectStoring) async -> [PictureShareProject] {
         guard let summaries = try? await store.listProjects() else { return [] }
         var result: [PictureShareProject] = []
         for summary in summaries {
             var rooms: [PictureShareRoom] = []
             for room in (try? await store.roomSummaries(projectID: summary.project.id)) ?? [] {
                 guard let directory = await store.roomDirectoryURL(projectID: summary.project.id, roomID: room.room.id) else { continue }
-                rooms.append(PictureShareRoom(id: room.room.id, name: room.room.name, directory: directory, rule: rule))
+                rooms.append(PictureShareRoom(id: room.room.id, name: room.room.name, directory: directory))
             }
             result.append(PictureShareProject(id: summary.project.id, name: summary.project.name, rooms: rooms))
         }
@@ -179,15 +206,15 @@ public enum PicturesForResearch {
                 var manifestRooms: [PicturesForResearchManifest.RoomEntry] = []
                 for room in project.rooms {
                     let target = content.appendingPathComponent("projects/\(project.id.uuidString)/rooms/\(room.id.uuidString)", isDirectory: true)
-                    let paths = files(inRoomDirectory: room.directory, rule: room.rule)
+                    let paths = files(inRoomDirectory: room.directory)
                     for path in paths {
                         let destination = target.appendingPathComponent(path)
                         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                         try fileManager.copyItem(at: room.directory.appendingPathComponent(path), to: destination)
                     }
                     manifestRooms.append(.init(
-                        id: room.id, name: room.name, pictureCount: pictureCount(inRoomDirectory: room.directory, rule: room.rule),
-                        answeredPictureCount: answeredPictureCount(inRoomDirectory: room.directory, rule: room.rule), fileCount: paths.count
+                        id: room.id, name: room.name, pictureCount: pictureCount(inRoomDirectory: room.directory),
+                        answeredPictureCount: answeredPictureCount(inRoomDirectory: room.directory), fileCount: paths.count
                     ))
                 }
                 manifestProjects.append(.init(id: project.id, name: project.name, rooms: manifestRooms))
@@ -211,29 +238,6 @@ public enum PicturesForResearch {
     }
 }
 
-/// Which pictures a share holds. Sharing is the person's own action and goes where they send it,
-/// so a picture marked "Stays on this iPad" never goes in, whichever the rule.
-public enum PictureShareRule: Sendable, Equatable {
-    /// Someone sending to the lab has the Check pictures screen: only pictures they let go, the
-    /// same decision as the sync (`SyncPeopleBook.lets`).
-    case onlyLetGo
-    /// Someone who said no to sending, or turned it off, has no Check pictures screen, so nothing
-    /// new can ever be let go. The same rule as an export (`SyncPeopleBook.keepsOnThisIPad`, see
-    /// docs/EXPORT-FORMAT.md): a picture nobody decided about goes, and they choose where.
-    case allButMarkedToStay
-
-    public init(sendingDeclined: Bool) {
-        self = sendingDeclined ? .allButMarkedToStay : .onlyLetGo
-    }
-
-    func lets(sha256: String, book: SyncPeopleBook) -> Bool {
-        switch self {
-        case .onlyLetGo: return book.lets(sha256: sha256)
-        case .allButMarkedToStay: return !book.keepsOnThisIPad(sha256: sha256)
-        }
-    }
-}
-
 public struct PictureShareRoom: Identifiable, Equatable, Sendable {
     public var id: UUID
     public var name: String
@@ -243,17 +247,25 @@ public struct PictureShareRoom: Identifiable, Equatable, Sendable {
     public let pictureCount: Int
     public let answeredPictureCount: Int
     public let byteCount: Int64
-    public let rule: PictureShareRule
 
-    public init(id: UUID, name: String, directory: URL, rule: PictureShareRule = .onlyLetGo) {
+    public init(id: UUID, name: String, directory: URL) {
         self.id = id
         self.name = name
         self.directory = directory
-        self.rule = rule
-        pictureCount = PicturesForResearch.pictureCount(inRoomDirectory: directory, rule: rule)
-        answeredPictureCount = PicturesForResearch.answeredPictureCount(inRoomDirectory: directory, rule: rule)
-        byteCount = PicturesForResearch.byteCount(inRoomDirectory: directory, rule: rule)
+        pictureCount = PicturesForResearch.pictureCount(inRoomDirectory: directory)
+        answeredPictureCount = PicturesForResearch.answeredPictureCount(inRoomDirectory: directory)
+        byteCount = PicturesForResearch.byteCount(inRoomDirectory: directory)
     }
+}
+
+/// A room with pictures that could go in the file once someone has looked at them.
+public struct PictureWaitingRoom: Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var projectID: UUID
+    public var name: String
+    public var directory: URL
+    /// What its Check pictures screen shows.
+    public var count: Int
 }
 
 public struct PictureShareProject: Identifiable, Equatable, Sendable {

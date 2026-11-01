@@ -5,7 +5,9 @@ import IndoorAirMapperCore
 /// Task 71: Settings, Diagnostics, "Share pictures for research". Lists the projects with their
 /// saved pictures, packs the chosen ones into one zip in the temporary folder, and presents the
 /// system share sheet. The zip is removed when the share sheet closes. No domain logic here: the
-/// rule and the zip are `PicturesForResearch` in the package.
+/// rule and the zip are `PicturesForResearch` in the package. Only pictures someone let go are in
+/// the file, and the room screen doesn't ask someone who said no to sending to check any, so this
+/// sheet offers it to them, a room at a time.
 struct SharePicturesView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +17,8 @@ struct SharePicturesView: View {
     @State private var packing = false
     @State private var failed = false
     @State private var shared: SharedZip?
+    @State private var waitingRooms: [PictureWaitingRoom] = []
+    @State private var reviewing: PictureWaitingRoom?
 
     private struct SharedZip: Identifiable {
         let url: URL
@@ -22,8 +26,12 @@ struct SharePicturesView: View {
     }
 
     private var chosenProjects: [PictureShareProject] { projects.filter { chosen.contains($0.id) } }
-    /// Someone not sending to the lab has no Check pictures screen; the rule is in the package.
-    private var rule: PictureShareRule { PictureShareRule(sendingDeclined: environment.syncEngine.consentDeclined) }
+    /// The rooms of the chosen projects with pictures waiting, for someone who said no to sending.
+    /// Someone who sends has the card on the room screen.
+    private var roomsToCheck: [PictureWaitingRoom] {
+        guard environment.syncEngine.consentDeclined else { return [] }
+        return waitingRooms.filter { chosen.contains($0.projectID) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -44,8 +52,20 @@ struct SharePicturesView: View {
                     }
                 } footer: {
                     if loaded {
-                        Text(PicturesForResearch.footerLine(projects: projects, chosen: chosenProjects))
+                        Text(PicturesForResearch.footerLine(projects: projects, chosen: chosenProjects, waiting: waitingRooms))
                             .accessibilityIdentifier("sharePictures.sizeLine")
+                    }
+                }
+                if !roomsToCheck.isEmpty {
+                    Section(PicturesForResearch.checkSectionTitle) {
+                        ForEach(roomsToCheck) { room in
+                            Button {
+                                reviewing = room
+                            } label: {
+                                LabeledContent(room.name, value: PicturesForResearch.waitingLine(count: room.count))
+                            }
+                            .accessibilityIdentifier("sharePictures.check.\(room.id.uuidString)")
+                        }
                     }
                 }
                 Section {
@@ -61,7 +81,7 @@ struct SharePicturesView: View {
                         Text("The file couldn't be made. Try again.").font(.footnote).foregroundStyle(.secondary)
                     }
                 } footer: {
-                    Text(PicturesForResearch.noteLine(for: rule))
+                    Text(PicturesForResearch.noteLine)
                         .accessibilityIdentifier("sharePictures.noteLine")
                 }
             }
@@ -77,19 +97,40 @@ struct SharePicturesView: View {
             .sheet(item: $shared, onDismiss: removeZip) { zip in
                 ActivityView(url: zip.url)
             }
+            .sheet(item: $reviewing, onDismiss: { Task { await load() } }) { room in
+                PictureReviewView(directory: room.directory, onDone: {})
+            }
         }
     }
 
+    /// Also after a Check pictures screen closes. Hashes the pictures, so not on the main thread;
+    /// what the person turned on or off stays as it was.
     private func load() async {
-        projects = await PicturesForResearch.projects(in: environment.projectStore, rule: rule)
+        var listed = await PicturesForResearch.projects(in: environment.projectStore)
         #if DEBUG
         if let seeded = PictureReviewSeeder.directory {
-            projects.append(PictureShareProject(id: UUID(), name: "Seeded pictures", rooms: [PictureShareRoom(id: UUID(), name: "Seeded room", directory: seeded, rule: rule)]))
+            listed.append(await Task.detached {
+                PictureShareProject(id: Self.seededProjectID, name: "Seeded pictures", rooms: [PictureShareRoom(id: Self.seededRoomID, name: "Seeded room", directory: seeded)])
+            }.value)
         }
         #endif
-        chosen = Set(projects.filter { $0.pictureCount + $0.answeredPictureCount > 0 }.map(\.id))
+        let found = listed
+        let waiting = await Task.detached { PicturesForResearch.waitingRooms(in: found) }.value
+        projects = listed
+        waitingRooms = waiting
+        if loaded {
+            chosen.formIntersection(listed.map(\.id))
+        } else {
+            let withPictures = listed.filter { $0.pictureCount + $0.answeredPictureCount > 0 }.map(\.id)
+            chosen = Set(withPictures + waiting.map(\.projectID))
+        }
         loaded = true
     }
+
+    #if DEBUG
+    private static let seededProjectID = UUID()
+    private static let seededRoomID = UUID()
+    #endif
 
     private func binding(for project: PictureShareProject) -> Binding<Bool> {
         Binding(

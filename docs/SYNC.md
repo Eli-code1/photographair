@@ -353,7 +353,8 @@ went in, and one when logs were sent. The end of each run names the lists that r
 ## What stays as it is
 
 Scanning, detection, the room screens and the export change nothing. The research share zip of Settings stays, for a
-tester with a build without a key. While someone sends, it holds only pictures they let go on Check pictures. Someone
-who said no or turned sending off has no Check pictures screen, so it holds every scan and vent picture except those
-marked "Stays on this iPad", the same decision as an export (`PictureShareRule`). With no picture to share, no file is
-made and the sheet says so. Pictures are never deleted from the iPad by the sync.
+tester with a build without a key. It holds only pictures a person let go on Check pictures (`SyncPeopleBook.lets`),
+whatever the answer about sending. Someone who said no or turned sending off gets no card on the room screen, so the
+sheet lists the rooms where looking could put a picture in the file, and each row opens Check pictures. Those marks
+are kept, so a picture left as "can go" goes to the lab if they later turn sending on. With no picture to share, no
+file is made and the sheet says so. Pictures are never deleted from the iPad by the sync.

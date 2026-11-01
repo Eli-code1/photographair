@@ -69,27 +69,47 @@ final class ConsentUITests: XCTestCase {
 
     /// The one who says no gets the whole app, and nothing is sent. Settings shows it and can change it,
     /// and after agreeing the same rooms are sent.
-    /// Someone who said no has no Check pictures screen, and Share pictures still gives them their
-    /// pictures. The room folder is made up: one vent picture and one scan picture, nobody looked.
-    func testDecliningStillSharesThePictures() {
+    /// Only pictures someone looked at go in the file, whatever the answer about sending. Someone
+    /// who said no gets no card on the room screen, so the Share pictures sheet offers the check.
+    /// The room folder is made up: three photos, a vent picture and a scan picture, nobody looked.
+    func testDecliningChecksPicturesFromTheShareSheetAndThenShares() {
         let app = launch(forgets: true, extra: ["-seedPictureReview", "-seedPictureReviewGroups"])
         XCTAssertTrue(element("consent.decline", in: app).waitForExistence(timeout: 10))
         element("consent.decline", in: app).tap()
         openSettings(in: app)
-        let row = element("settings.sharePictures", in: app)
-        app.scrollGently(to: row, in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        row.tap()
+        let settingsRow = element("settings.sharePictures", in: app)
+        app.scrollGently(to: settingsRow, in: app)
+        XCTAssertTrue(settingsRow.waitForExistence(timeout: 10))
+        settingsRow.tap()
+
         let line = element("sharePictures.sizeLine", in: app)
         XCTAssertTrue(line.waitForExistence(timeout: 15))
-        XCTAssertTrue(line.label.hasPrefix("The file will be"), line.label)
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Your pictures and room files")).firstMatch.exists)
+        XCTAssertEqual(line.label, "Check your pictures first: only the ones you've looked at go in the file.")
+        let roomRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sharePictures.check.")).firstMatch
+        XCTAssertTrue(roomRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(roomRow.label.contains("Seeded room"), roomRow.label)
+        XCTAssertTrue(roomRow.label.contains("5 pictures wait"), roomRow.label)
+        save("share-pictures-check-first", of: app)
+
+        // Xcode 27.1 reads a greyed button as enabled, so the test taps it: nothing goes yet.
+        element("sharePictures.shareButton", in: app).tap()
+        XCTAssertFalse(app.otherElements["ActivityListView"].waitForExistence(timeout: 3), "no file without a picture")
+
+        roomRow.tap()
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertTrue(tally.waitForExistence(timeout: 60))
+        save("share-pictures-check-screen", of: app)
+        // The plain vent and scan pictures are already marked as able to go (PictureReviewUITests).
+        element("pictureReview.done", in: app).tap()
+
+        let ready = NSPredicate(format: "label BEGINSWITH %@", "The file will be")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: ready, evaluatedWith: line)], timeout: 20), .completed, line.label)
+        XCTAssertFalse(roomRow.exists, "nothing waits now")
         let counts = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "1 picture, 1 answered picture")).firstMatch
-        XCTAssertTrue(counts.exists, "the seeded room's pictures")
-        save("share-pictures-sending-off", of: app)
+        XCTAssertTrue(counts.exists, "the pictures let go")
+        save("share-pictures-after-the-check", of: app)
         element("sharePictures.shareButton", in: app).tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the share sheet opens with the file")
-        save("share-pictures-sending-off-sheet", of: app)
     }
 
     func testDecliningUsesTheAppSendsNothingAndSettingsCanChangeIt() {
