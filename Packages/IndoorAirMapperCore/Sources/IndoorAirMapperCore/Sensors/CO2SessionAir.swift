@@ -78,17 +78,14 @@ public enum CO2AirRules {
     public static func estimate(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir,
                                 volumeCubicMeters: Double?) throws -> CO2SessionAir.Estimate {
         guard let volumeCubicMeters, volumeCubicMeters > 0 else { throw Refusal.noRoomSize }
-        let kept = minutes.compactMap { minute -> (time: Date, ppm: Double)? in
-            guard minute.isKept, let reading = minute.reading, let ppm = reading.co2PPM else { return nil }
-            return (reading.time, Double(ppm))
-        }
+        let kept = keptReadings(minutes)
         guard let first = kept.first, let last = kept.last else { throw Refusal.tooFewReadings }
         let origin = first.time
         func hours(_ date: Date) -> Double { date.timeIntervalSince(origin) / 3600 }
         let end = hours(last.time)
         let airTimes = air.airChangedAt.map(hours).filter { $0 > 0 && $0 < end }
         let ventilationTimes = Array(Set([0, end] + airTimes)).sorted()
-        guard end >= minimumHours, kept.count >= ventilationTimes.count * readingsPerFittedValue else { throw Refusal.tooFewReadings }
+        guard hasEnoughToFit(hours: end, readings: kept.count, ventilationTimes: ventilationTimes.count) else { throw Refusal.tooFewReadings }
 
         let changes = air.peopleChanges.sorted { $0.at < $1.at }
         var occupancyTimes = [0.0]
@@ -98,7 +95,10 @@ public enum CO2AirRules {
             people.append(change.people)
         }
         occupancyTimes.append(end)
-        guard people.contains(where: { $0 > 0 }) else { throw Refusal.noPeople }
+        // Someone who left before the first kept minute still counts: the fall of the CO2 after they
+        // left gives the fresh air, and no breath is in those minutes to work out.
+        let nobodyInTheseMinutes = !people.contains { $0 > 0 }
+        guard !nobodyInTheseMinutes || changes.contains(where: { hours($0.at) <= 0 && $0.people > 0 }) else { throw Refusal.noPeople }
 
         let measured = kept.map(\.ppm)
         let model = try Caimira.CO2DataModel(
@@ -112,7 +112,7 @@ public enum CO2AirRules {
         guard rise >= minimumSwingPPM else { throw Refusal.tooLittleChange }
         let fit = model.fit()
         let rootMeanSquare = fit.misfit / Double(measured.count).squareRoot()
-        let fits = plausibleExhalation.contains(fit.exhalationRate)
+        let fits = (nobodyInTheseMinutes || plausibleExhalation.contains(fit.exhalationRate))
             && rootMeanSquare <= max(misfitAllowancePPM, rise * misfitShareOfTheRise)
         // A fit that doesn't match has no number to doubt, and its own words for the person.
         if fits, !airChangesArePinnedDown(model: model, fit: fit) { throw Refusal.tooLittleChange }
@@ -126,10 +126,23 @@ public enum CO2AirRules {
             readingsUsed: measured.count,
             fitsTheReadings: fits,
             // Not a number can't be saved in JSON, and would cost the whole sessions file.
-            infectionRiskPercent: (fits && air.airCleanerRunning != true ? try? infectionRisk(volume: volumeCubicMeters, ventilationTimes: ventilationTimes,
+            infectionRiskPercent: (fits && !nobodyInTheseMinutes && air.airCleanerRunning != true ? try? infectionRisk(volume: volumeCubicMeters, ventilationTimes: ventilationTimes,
                                                             airChanges: fit.airChanges, hours: end, exposed: exposed) : nil).flatMap { $0.isFinite ? $0 : nil },
             exposedPeople: exposed,
             modelVersion: modelVersion)
+    }
+
+    /// The minutes the fit uses, each with its time and CO2.
+    public static func keptReadings(_ minutes: [CO2SessionMinute]) -> [(time: Date, ppm: Double)] {
+        minutes.compactMap { minute in
+            guard minute.isKept, let reading = minute.reading, let ppm = reading.co2PPM else { return nil }
+            return (reading.time, Double(ppm))
+        }
+    }
+
+    /// Long enough, with enough readings: what the fit asks first, and what the running page looks at.
+    public static func hasEnoughToFit(hours: Double, readings: Int, ventilationTimes: Int) -> Bool {
+        hours >= minimumHours && readings >= ventilationTimes * readingsPerFittedValue
     }
 
     /// The sensor's stated error at this average reading.

@@ -177,3 +177,13 @@ extension CO2SessionText {
         return "Your CO2 reading has run for \(days) \(days == 1 ? "day" : "days"): open the app and tap Stop so nothing's lost."
     }
 }
+
+/// The sheet that starts a reading (the owner's iPad test of build 76).
+public enum CO2StartNeeds {
+    /// The sensor of the last session is chosen again when the iPad hears it, even a moment after
+    /// the sheet opened. A choice the person already made stays.
+    public static func sensorToChoose(current: String?, last: String?, inRange: [String]) -> String? {
+        guard current == nil, let last, inRange.contains(last) else { return current }
+        return last
+    }
+}
