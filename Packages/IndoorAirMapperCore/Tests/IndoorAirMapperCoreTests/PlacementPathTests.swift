@@ -252,6 +252,15 @@ final class PlacementPathTests: XCTestCase {
         XCTAssertFalse(ScanRules.canRescanInPlace(annotations: annotations, co2Sessions: [session(position: CodableVector3(x: 1, y: 0, z: 2))]))
     }
 
+    /// Finding 4: the scan flow relies on this: a file it can't read stops the scan, no file doesn't.
+    func testASessionsFileThatCantBeReadIsAnError() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertEqual(try CO2SessionsFile.load(from: folder), [])
+        try Data("not a sessions file".utf8).write(to: folder.appendingPathComponent(CO2SessionsFile.fileName))
+        XCTAssertThrowsError(try CO2SessionsFile.load(from: folder))
+    }
+
     // MARK: A weak map at the end of a scan
 
     func testAWeakMapAsksForALookWhileTheCompletionScreenCanStillImproveIt() {
