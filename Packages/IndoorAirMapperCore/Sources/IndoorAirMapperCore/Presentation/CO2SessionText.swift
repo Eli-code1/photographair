@@ -46,6 +46,9 @@ public enum CO2SessionText {
     /// Under the running reading, so the fresh air can be found before the reading ends.
     public static let runningAirHint = "After \(Int(CO2AirRules.minimumHours * 60)) minutes or more with people coming or going, the app can work out the room's fresh air."
     public static let freshAirTapToWorkOut = "Fresh air: tap to work it out"
+    /// What a running reading still needs. A quick look, so it never says the fresh air will come out.
+    public static let coachBarelyMoved = "Have someone come in or leave for 15 minutes: CO2 has barely moved, so the app can't work out the fresh air yet."
+    public static let coachCanTry = "When you stop, you can try working out the fresh air (it works best with people coming in or leaving)."
     /// On the sheet, when placing with the camera can't happen.
     public static let couldNotPlace = "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading."
     /// The same try, for a sensor that already has its place from before.
@@ -197,11 +200,20 @@ public enum CO2SessionText {
         return "\(run), \(kept), \(quality.flagged) flagged: \(reasons)"
     }
 
+    /// The line for a running reading. Nil while it's too soon, when the page keeps its usual hint.
+    public static func coachLine(_ look: CO2ReadingCoach.Look) -> String? {
+        switch look {
+        case .tooSoon: return nil
+        case .barelyMoved: return coachBarelyMoved
+        case .canTry: return coachCanTry
+        }
+    }
+
     /// Every fixed text and an example of each built one, for the word checks.
     public static var allTexts: [String] {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, notPlaced, placeFooter, placeNeedsScan, height, heightFooter, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
-         readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, runningAirHint, freshAirTapToWorkOut, couldNotPlace, couldNotPlaceAgain,
+         readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, runningAirHint, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
          logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink,
