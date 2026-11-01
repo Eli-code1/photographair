@@ -66,6 +66,17 @@ These limits come from the sensor's stated error and CAiMIRA's breathing range, 
 been measured on held-out buildings yet. The risk is one infected person, seated, talking a third of the time, no masks,
 original virus, shared room air only.
 
+## How the output is shown, and why
+CERN says the model is for comparing situations, and that its absolute risk is uncertain. So fresh air (air changes an
+hour, L/s) stays visible, with a footer naming the model, and the infection estimate waits behind a group that starts
+closed, "Infection estimate (beta)". Closed shows no number. Open, it gives a band (fewer than 1 in 100, 1 to 5, 5 to 20,
+more than 20), never a precise percent, no color, no "safe" or "low risk", followed by what it assumes, what it leaves
+out, CERN's own disclaimers, how the app differs, the citation and two links. The exact percent stays in `co2-sessions.json`
+and the flight recorder. When the fit doesn't match the readings there is no estimate and no group.
+
+CERN's fitting report, doi 10.17181/CERN.US5U.4OJ4, has not been read, because its site blocks automated readers. So the
+fit's limits (`CO2AirRules`) aren't checked against it.
+
 ## Part 2 still owes
 The short-range jet (`ShortRangeModel`, the dilution factor, the short-range expiration distributions and
 distances, the short-range terms of `ExposureModel.concentration` and `deposited_exposure`), `ExposureModelGroup`, the

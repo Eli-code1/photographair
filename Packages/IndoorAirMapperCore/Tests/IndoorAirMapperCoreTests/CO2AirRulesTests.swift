@@ -97,4 +97,50 @@ final class CO2AirRulesTests: XCTestCase {
         let document = try JSONCoding.decoder().decode(CO2SessionsDocument.self, from: Data(old.utf8))
         XCTAssertNil(document.sessions[0].air)
     }
+
+    // MARK: The infection estimate's words
+
+    func testTheRiskLineGivesABandAtEachEdge() {
+        func line(_ band: String) -> String {
+            "If one person here had COVID, the model gives \(band) for one other person sharing this room's air for this time."
+        }
+        XCTAssertEqual(CO2SessionText.riskLine(percent: 0), line("fewer than 1 in 100"))
+        XCTAssertEqual(CO2SessionText.riskLine(percent: 0.999), line("fewer than 1 in 100"))
+        XCTAssertEqual(CO2SessionText.riskLine(percent: 1), line("1 to 5 in 100"))
+        XCTAssertEqual(CO2SessionText.riskLine(percent: 4.999), line("1 to 5 in 100"))
+        XCTAssertEqual(CO2SessionText.riskLine(percent: 5), line("5 to 20 in 100"))
+        XCTAssertEqual(CO2SessionText.riskLine(percent: 19.999), line("5 to 20 in 100"))
+        XCTAssertEqual(CO2SessionText.riskLine(percent: 20), line("more than 20 in 100"))
+        XCTAssertEqual(CO2SessionText.riskLine(percent: 100), line("more than 20 in 100"))
+    }
+
+    func testNoLineOfTheEstimateHasAPercentSignOrADash() {
+        let lines = [0.5, 1, 3, 5, 12, 20, 80].map { CO2SessionText.riskLine(percent: $0) } + CO2SessionText.betaLines
+            + [CO2SessionText.betaLabel, CO2SessionText.airModelFooter, CO2SessionText.aboutCaimiraLink, CO2SessionText.paperLink]
+        for line in lines {
+            XCTAssertFalse(line.contains("%"), line)
+            XCTAssertFalse(line.contains("\u{2014}"), line)
+        }
+    }
+
+    func testTheEstimateSaysNothingIsSafeOrLowRisk() {
+        for percent in [0.5, 3, 12, 50.0] {
+            let line = CO2SessionText.riskLine(percent: percent).lowercased()
+            XCTAssertFalse(line.contains("safe"), line)
+            XCTAssertFalse(line.contains("low risk"), line)
+        }
+    }
+
+    func testEveryLineOfTheEstimateIsInTheWordChecks() {
+        let lines = CO2SessionText.betaLines + [CO2SessionText.betaLabel, CO2SessionText.airModelFooter, CO2SessionText.aboutCaimiraLink,
+                                                CO2SessionText.paperLink, CO2SessionText.riskLine(percent: 3)]
+        for line in lines {
+            XCTAssertTrue(CO2SessionText.allTexts.contains(line), line)
+        }
+    }
+
+    func testTheLinksGoWhereTheySay() {
+        XCTAssertEqual(CO2SessionText.aboutCaimiraURL.absoluteString, "https://caimira.docs.cern.ch/root/about/")
+        XCTAssertEqual(CO2SessionText.paperURL.absoluteString, "https://doi.org/10.1098/rsfs.2021.0076")
+    }
 }

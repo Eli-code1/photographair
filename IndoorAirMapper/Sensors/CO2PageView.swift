@@ -241,16 +241,33 @@ struct CO2AirSection: View {
                         Text(CO2SessionText.airLine(airChangesPerHour: estimate.airChangesPerHour[index], litersPerSecond: estimate.litersPerSecond[index]))
                             .accessibilityIdentifier("co2.air.result.\(index)")
                     }
-                    if let risk = estimate.infectionRiskPercent {
-                        LabeledContent(CO2SessionText.riskLabel, value: CO2SessionText.riskLine(percent: risk))
-                            .accessibilityIdentifier("co2.air.risk")
-                    }
                 } else {
                     Text(CO2SessionText.airLooksOff)
                         .accessibilityIdentifier("co2.air.looksOff")
                 }
             } footer: {
-                Text(estimate.fitsTheReadings ? "\(CO2SessionText.riskFooter) \(CO2SessionText.airFromModel)" : CO2SessionText.airFromModel)
+                Text(CO2SessionText.airModelFooter)
+            }
+            if let risk = estimate.infectionRiskPercent, risk.isFinite {
+                Section {
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(CO2SessionText.riskLine(percent: risk))
+                                .font(.callout)
+                                .accessibilityIdentifier("co2.air.risk")
+                            ForEach(CO2SessionText.betaLines, id: \.self) { line in
+                                Text(line)
+                                    .font(.footnote)
+                            }
+                        }
+                        Link(CO2SessionText.aboutCaimiraLink, destination: CO2SessionText.aboutCaimiraURL)
+                        Link(CO2SessionText.paperLink, destination: CO2SessionText.paperURL)
+                    } label: {
+                        // On the label: on the whole group it would replace the identifiers inside it.
+                        Text(CO2SessionText.betaLabel)
+                            .accessibilityIdentifier("co2.air.beta")
+                    }
+                }
             }
         }
     }
