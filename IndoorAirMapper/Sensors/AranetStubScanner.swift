@@ -10,6 +10,9 @@ import Observation
 /// long enough shows flagged minutes. Nothing reaches the radio.
 @MainActor @Observable final class AranetStubScanner: CO2SensorScanning {
     static let launchArgument = "-uiTestingAranetStub"
+    /// The log rises smoothly from 600 to 1200 ppm, every value different and no breath spike, so a
+    /// reading has every minute kept and enough change for the fresh air fit.
+    static let co2MovesArgument = "-uiTestingCO2Moves"
 
     private(set) var access: CO2SensorAccess = .unknown
     private(set) var sensorsInRange: [CO2SensorInRange] = []
@@ -49,6 +52,14 @@ import Observation
 
     func fetchHistory(of sensorID: String) async throws -> [CO2Reading] {
         let now = CO2Clock.now()
+        if ProcessInfo.processInfo.arguments.contains(Self.co2MovesArgument) {
+            let timeConstant = 120.0
+            return (0..<120).map { index in
+                let rise = (1 - exp(-Double(index) / timeConstant)) / (1 - exp(-119 / timeConstant))
+                let time = now.addingTimeInterval(Double((index - 120) * 60))
+                return CO2Reading(time: time, co2PPM: Int((600 + 600 * rise).rounded()), temperatureCelsius: 21.5, humidityPercent: 45, pressureHPa: 1010.2, sensorID: sensorID, source: .history)
+            }
+        }
         let spike = [-7: 790, -6: 770, -5: 720, -4: 680]
         return (0..<120).map { index in
             let minutesBefore = index - 120
