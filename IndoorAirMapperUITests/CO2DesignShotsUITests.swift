@@ -1,0 +1,299 @@
+import XCTest
+
+/// The pictures of the CO2 screens for the design review: every state, portrait and landscape, on
+/// made-up readings (`-uiTestingCO2Seed`). Pictures go to SENSOR_SCREENSHOT_DIR. Each state also checks
+/// what it's meant to show, so this is a test too and not only a camera.
+@MainActor
+final class CO2DesignShotsUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func save(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["SENSOR_SCREENSHOT_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    private func settle() {
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the layout settles")], timeout: 1.2)
+    }
+
+    /// The screen as it is, standing and on its side.
+    private func both(_ name: String) {
+        settle()
+        save("\(name)-portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        settle()
+        save("\(name)-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        settle()
+    }
+
+    private func launch(_ extra: [String], room: String = "HVAC Candidate Test Room") -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub"] + extra
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
+        let roomRow = element("project.viewRoom.\(room)", in: app)
+        XCTAssertTrue(roomRow.waitForExistence(timeout: 10))
+        roomRow.tap()
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        row.tap()
+        return app
+    }
+
+    private func back(_ app: XCUIApplication) {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        settle()
+    }
+
+    private func open(_ index: Int, in app: XCUIApplication) {
+        let row = element("co2.pastSession.\(index)", in: app)
+        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "row \(index)")
+        row.tap()
+        settle()
+    }
+
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
+    }
+
+    func test1EmptyPageAndStartSheets() {
+        let app = launch([])
+        XCTAssertTrue(element("co2.pageLine", in: app).waitForExistence(timeout: 5))
+        both("01-empty-page")
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 5))
+        sensor.tap()
+        both("02-start-sheet-map-missing")
+        app.terminate()
+
+        let noScan = launch(["-uiTestingCO2NoRoomSize"])
+        element("co2.start", in: noScan).tap()
+        let reason = element("co2.start.placeNeedsScan", in: noScan)
+        XCTAssertTrue(reason.waitForExistence(timeout: 5))
+        XCTAssertEqual(reason.label, "Scan the room first if you want the sensor's place marked and the fresh air.")
+        both("03-start-sheet-no-scan")
+        noScan.terminate()
+
+        let scan = launch(["-uiTestingRoomCanComeBack"])
+        element("co2.start", in: scan).tap()
+        XCTAssertTrue(element("co2.start.placeFooter", in: scan).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.start.sensor.Aranet4 2A7F1", in: scan).waitForExistence(timeout: 5))
+        element("co2.start.sensor.Aranet4 12345", in: scan).tap()
+        both("04-start-sheet-with-scan")
+        element("co2.start.placeWithCamera", in: scan).tap()
+        XCTAssertTrue(element("co2.start.couldNotPlace", in: scan).waitForExistence(timeout: 15))
+        both("05-start-sheet-could-not-place")
+    }
+
+    func test2SetupFailed() {
+        let app = launch(["-uiTestingCO2FastClock", "-uiTestingAranetLogFails", "3"])
+        element("co2.start", in: app).tap()
+        let slow = element("co2.start.sensor.Aranet4 2A7F1", in: app)
+        XCTAssertTrue(slow.waitForExistence(timeout: 5))
+        slow.tap()
+        XCTAssertTrue(element("co2.start.setupNotDone", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("co2.start.tryAgain", in: app).exists)
+        both("06-start-sheet-setup-failed")
+    }
+
+    func test3ReadingElsewhere() {
+        let app = launch(["-uiTestingRoomCanComeBack"])
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 10))
+        sensor.tap()
+        element("co2.start.notPlaced", in: app).tap()
+        element("co2.start.go", in: app).tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 5))
+        back(app)
+        back(app)
+        let other = element("project.viewRoom.Classroom 101", in: app)
+        XCTAssertTrue(other.waitForExistence(timeout: 5))
+        other.tap()
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        row.tap()
+        element("co2.start", in: app).tap()
+        XCTAssertTrue(sensor.waitForExistence(timeout: 10))
+        sensor.tap()
+        XCTAssertTrue(element("co2.start.readingElsewhere", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.start.chooseWhereFirst", in: app).exists)
+        both("07-start-sheet-reading-elsewhere")
+    }
+
+    func test4Running() {
+        var app = launch(["-uiTestingCO2Seed", "started"])
+        let line = element("co2.youCanGo", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.label.hasPrefix("You can go now: leave the sensor"), line.label)
+        XCTAssertEqual(element("co2.stop", in: app).label, "Stop")
+        XCTAssertFalse(element("co2.away", in: app).exists)
+        both("08-running-just-started")
+        app.terminate()
+
+        app = launch(["-uiTestingCO2Seed", "ten"])
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        let later = element("co2.youCanGo", in: app)
+        XCTAssertTrue(later.waitForExistence(timeout: 5))
+        XCTAssertTrue(later.label.hasPrefix("Running for 12 min. Leave the sensor") || later.label.hasPrefix("Running for 13 min. Leave the sensor"), later.label)
+        both("09-running-after-ten-minutes")
+        app.terminate()
+
+        app = launch(["-uiTestingCO2Seed", "away", "-uiTestingAranetSilent"])
+        let away = element("co2.away", in: app)
+        XCTAssertTrue(away.waitForExistence(timeout: 5))
+        XCTAssertEqual(away.label, "The sensor keeps reading while you're away: the chart fills in when you're back near it.")
+        XCTAssertFalse(app.staticTexts["Missing"].exists, "no Missing on a running chart")
+        both("10-running-app-away-with-a-gap")
+    }
+
+    func test5PastReadings() {
+        let app = launch(["-uiTestingCO2Seed", "past"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("co2.pageLine", in: app).exists, "only before the first reading")
+        both("11-past-list")
+
+        // Long enough, nothing worked out, a window change from the room's log already in the form.
+        open(0, in: app)
+        XCTAssertTrue(element("co2.air.workOut", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.air.airRow", in: app).waitForExistence(timeout: 5), "prefilled from the room's log")
+        XCTAssertTrue(element("co2.chart", in: app).exists)
+        both("12-past-no-answer-window-prefilled-top")
+        scrollTo(element("co2.air.workOut", in: app), in: app)
+        both("13-past-no-answer-form")
+
+        // A refusal stays with its own reading.
+        let start = element("co2.air.peopleAtStart", in: app)
+        for _ in 0..<8 where !(start.exists && start.isHittable) { app.swipeDown() }
+        start.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Decrement")).firstMatch.tap()
+        scrollTo(element("co2.air.workOut", in: app), in: app)
+        element("co2.air.workOut", in: app).tap()
+        let note = element("co2.air.note", in: app)
+        XCTAssertTrue(note.waitForExistence(timeout: 30))
+        both("14-past-refused-by-the-fit")
+        back(app)
+        open(1, in: app)
+        XCTAssertFalse(element("co2.air.note", in: app).exists, "one reading's refusal isn't the next one's")
+        XCTAssertTrue(element("co2.air.looksOff", in: app).waitForExistence(timeout: 5))
+        both("15-past-does-not-fit")
+        back(app)
+
+        open(2, in: app)
+        let flat = element("co2.air.whyNot", in: app)
+        XCTAssertTrue(flat.waitForExistence(timeout: 5))
+        XCTAssertEqual(flat.label, "Read again while people come in or leave: CO2 barely moved in this one.")
+        XCTAssertFalse(element("co2.air.workOut", in: app).exists)
+        both("16-past-refused-barely-moved")
+        back(app)
+
+        open(3, in: app)
+        XCTAssertTrue(flat.waitForExistence(timeout: 5))
+        XCTAssertEqual(flat.label, "Read for at least 40 minutes to get the fresh air: this one ran 18.")
+        XCTAssertTrue(element("co2.detail.notes", in: app).exists)
+        both("17-past-refused-too-short")
+        back(app)
+
+        // More than one stretch, an air cleaner, marks, minutes left out.
+        open(4, in: app)
+        let first = element("co2.air.result.0", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.label.contains(": about 1.1 air changes an hour"), first.label)
+        XCTAssertTrue(element("co2.air.result.1", in: app).label.contains(": about 3.0 air changes an hour"))
+        XCTAssertTrue(element("co2.air.cleanerLine", in: app).exists)
+        XCTAssertTrue(element("co2.detail.quality", in: app).label.contains("someone breathed on the sensor"), element("co2.detail.quality", in: app).label)
+        both("18-past-more-than-one-stretch-marks-top")
+        app.swipeUp()
+        both("19-past-more-than-one-stretch-form")
+        back(app)
+
+        // One answer: the headline, then what happens when the form changes.
+        open(5, in: app)
+        let answer = element("co2.air.result.0", in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        XCTAssertEqual(answer.label, "About 2.7 air changes an hour")
+        XCTAssertFalse(element("co2.air.stale", in: app).exists)
+        both("20-past-with-an-answer")
+        // The estimate stays closed and last.
+        let beta = element("co2.air.beta", in: app)
+        scrollTo(beta, in: app)
+        XCTAssertFalse(element("co2.air.risk", in: app).exists)
+        both("21-past-form-and-closed-estimate")
+        beta.tap()
+        app.swipeUp()
+        XCTAssertTrue(element("co2.air.risk", in: app).waitForExistence(timeout: 5))
+        both("22-past-estimate-open")
+        for _ in 0..<8 { app.swipeDown() }
+        let people = element("co2.air.peopleAtStart", in: app)
+        for _ in 0..<8 where !(people.exists && people.isHittable) { app.swipeDown() }
+        people.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Increment")).firstMatch.tap()
+        for _ in 0..<8 { app.swipeDown() }
+        let stale = element("co2.air.stale", in: app)
+        XCTAssertTrue(stale.waitForExistence(timeout: 5))
+        XCTAssertEqual(stale.label, "You've changed the people or times since this was worked out: tap Work out the fresh air to update it.")
+        both("23-past-stale-answer")
+        back(app)
+
+        // Three days.
+        open(6, in: app)
+        XCTAssertTrue(element("co2.chart", in: app).waitForExistence(timeout: 5))
+        both("24-past-three-days")
+    }
+
+    func test6PastRoomWithNoScan() {
+        let app = launch(["-uiTestingCO2Seed", "past", "-uiTestingCO2NoRoomSize"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
+        both("25-past-list-no-scan")
+        open(0, in: app)
+        let line = element("co2.air.whyNot", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertEqual(line.label, "Scan the room to get its fresh air: it depends on the room's size.")
+        both("26-past-refused-no-scan")
+    }
+
+    func test7DarkCheck() {
+        let app = launch(["-uiTestingCO2Seed", "past", "-AppleInterfaceStyle", "Dark"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
+        save("27-dark-past-list")
+        open(4, in: app)
+        XCTAssertTrue(element("co2.chart", in: app).waitForExistence(timeout: 5))
+        settle()
+        save("28-dark-past-reading")
+    }
+
+    func test8ADayLongPastReadingHasAFormOnOneRow() {
+        // A reading that crosses midnight shows dates in its rows; made up by the three day seed.
+        let app = launch(["-uiTestingCO2Seed", "past"])
+        open(6, in: app)
+        let add = element("co2.air.addPeople", in: app)
+        scrollTo(add, in: app)
+        if add.exists {
+            add.tap()
+            settle()
+            save("29-past-row-with-date-portrait")
+        }
+    }
+}
