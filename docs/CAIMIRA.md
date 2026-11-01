@@ -74,6 +74,13 @@ more than 20), never a precise percent, no color, no "safe" or "low risk", follo
 out, CERN's own disclaimers, how the app differs, the citation and two links. The exact percent stays in `co2-sessions.json`
 and the flight recorder. When the fit doesn't match the readings there is no estimate and no group.
 
+An air cleaner removes particles but not CO2, so the fit can't see the air it cleans. When the person turns on "An air
+cleaner was running" (`airCleanerRunning` on `CO2SessionAir`, saved in `co2-sessions.json`, absent in older files), the
+fit still runs and fresh air still shows, with a line saying the number leaves out what the cleaner removes. The
+infection estimate isn't worked out (`infectionRiskPercent` is nil) and the group doesn't appear: fitted air alone would
+overstate the risk by an unknown amount. The footer also asks for a closed-off room, because the fit takes the scan's
+size as all the air.
+
 CERN's fitting report, doi 10.17181/CERN.US5U.4OJ4, has not been read, because its site blocks automated readers. So the
 fit's limits (`CO2AirRules`) aren't checked against it.
 

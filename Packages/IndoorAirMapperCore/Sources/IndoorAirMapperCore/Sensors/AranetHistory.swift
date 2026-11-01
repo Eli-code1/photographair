@@ -150,6 +150,11 @@ public struct AranetHistory: Equatable, Sendable {
         received(parameter) == totalReadings
     }
 
+    /// Every parameter has every index: nothing is missing from the download.
+    public var isWhole: Bool {
+        AranetHistoryParameter.allCases.allSatisfy(isComplete)
+    }
+
     /// The index, from 1, that a next request should start at: the first one not received.
     public func nextStart(_ parameter: AranetHistoryParameter) -> Int {
         let slots = raw[parameter] ?? []

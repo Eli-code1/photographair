@@ -55,6 +55,10 @@ struct ScanFlowView: View {
         }
     }
 
+    private func savesPictures(_ model: ScanFlowModel) -> Bool {
+        ScanPrivacyNote.appliesToScan(savesScanPictures: model.savesDatasetFrames, searchesForVents: model.searchesForHVAC)
+    }
+
     @ViewBuilder
     private func content(for model: ScanFlowModel) -> some View {
         switch model.phase {
@@ -68,6 +72,7 @@ struct ScanFlowView: View {
         case .guidance:
             ScanGuidanceView(
                 note: model.replacesExistingScan ? ScanRules.replacesScanNote : nil,
+                showsPrivacyNote: savesPictures(model),
                 onStart: { Task { await model.start() } },
                 onCancel: { leave(model) }
             )
@@ -84,6 +89,7 @@ struct ScanFlowView: View {
                     finishQuestion: { model.finishQuestion(at: $0) },
                     onFinishQuestion: { model.recordFinishQuestion() },
                     onFinishAnswer: { model.answerFinishQuestion(finishesAnyway: $0) },
+                    showsPrivacyNote: savesPictures(model),
                     onCancel: { leave(model) },
                     onFinish: { model.finish() }
                 )

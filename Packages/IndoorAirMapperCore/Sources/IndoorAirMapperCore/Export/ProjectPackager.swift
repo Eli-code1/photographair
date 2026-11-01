@@ -115,6 +115,10 @@ struct ProjectPackager: Sendable {
         // Task 89: the room's guided CO2 sessions, an empty list for a room without one.
         let sessions = try await CO2ReadingsExport.sessionsFile(store: store, room: room, projectID: projectID)
         try write(sessions.data, to: directory.appendingPathComponent(sessions.name))
+        // The logs saved before a sensor's setup, when there are any.
+        for log in try await CO2ReadingsExport.sensorLogFiles(store: store, room: room, projectID: projectID) {
+            try write(log.data, to: directory.appendingPathComponent(log.name))
+        }
         if let geometry {
             try write(try encode(geometry, file: "room-geometry.json"), to: directory.appendingPathComponent("room-geometry.json"))
         }

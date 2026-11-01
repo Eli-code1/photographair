@@ -26,6 +26,8 @@ struct ScanCaptureView: View {
     var onFinishQuestion: () -> Void = {}
     /// The answer to the question: true for "Finish Anyway". The receiver finishes the capture.
     var onFinishAnswer: (Bool) -> Void = { _ in }
+    /// False only when both Diagnostics switches that save pictures are off (`ScanPrivacyNote`).
+    var showsPrivacyNote = true
     let onCancel: () -> Void
     let onFinish: () -> Void
 
@@ -64,6 +66,9 @@ struct ScanCaptureView: View {
                             if let keepScanning {
                                 banner(keepScanning)
                                     .accessibilityIdentifier("scan.keepScanningHint")
+                            }
+                            if showsPrivacyNote {
+                                ScanPrivacyLine()
                             }
                         }
                     }

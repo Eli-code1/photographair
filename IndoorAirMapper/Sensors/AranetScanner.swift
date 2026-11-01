@@ -52,10 +52,10 @@ import Observation
         return try await session.run(central: central, now: Date())
     }
 
-    func prepare(_ sensorID: String) async throws -> AranetSetupOutcome {
+    func prepare(_ sensorID: String, keepLog: @MainActor ([CO2Reading]) async throws -> Void) async throws -> AranetSetupOutcome {
         let (session, central, peripheral) = try begin(sensorID)
         defer { end(central, peripheral) }
-        return try await session.prepare(central: central)
+        return try await session.prepare(central: central, keepLog: keepLog)
     }
 
     /// One connection to the sensor at a time, the scan paused meanwhile.
@@ -202,8 +202,9 @@ final class AranetHistoryDownload: NSObject {
 
     /// Task 89: the client's `set_readings_interval`: the command written with a response, then
     /// the interval read again (seconds) so the caller can check it.
-    /// Writes only what the sensor still needs, and reads each setting back.
-    func prepare(central: CBCentralManager) async throws -> AranetSetupOutcome {
+    /// Writes only what the sensor still needs, and reads each setting back. A change of interval
+    /// waits for the whole log (`AranetSetup.changeInterval`), over this same connection.
+    func prepare(central: CBCentralManager, keepLog: @MainActor ([CO2Reading]) async throws -> Void) async throws -> AranetSetupOutcome {
         AppLog.record("sensor", "setup starts sensor=\(sensorID)")
         try await connect(central)
         var smartHome = AranetSetup.smartHomeIsOn(state: try await read(AranetBluetooth.sensorStateCharacteristic)) ?? false
@@ -213,22 +214,32 @@ final class AranetHistoryDownload: NSObject {
             smartHome = AranetSetup.smartHomeIsOn(state: try await read(AranetBluetooth.sensorStateCharacteristic)) ?? false
         }
         let before = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
-        var after = before
-        if before != AranetInterval.wantedSeconds {
-            try await writeCommand(AranetInterval.setToOneMinute)
-            after = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
-        }
-        AppLog.record("sensor", "setup sensor=\(sensorID) smartHomeBefore=\(smartHomeBefore) smartHome=\(smartHome) intervalBefore=\(before) interval=\(after)")
-        return AranetSetupOutcome(smartHomeOn: smartHome, intervalSeconds: after)
+        let change = try await AranetSetup.changeInterval(
+            from: before,
+            downloadLog: { try await self.downloadLog(wholeOnly: true) },
+            keepLog: keepLog,
+            writeInterval: {
+                try await self.writeCommand(AranetInterval.setToOneMinute)
+                return Int(try await self.readUInt16(AranetBluetooth.intervalCharacteristic))
+            }
+        )
+        AppLog.record("sensor", "setup sensor=\(sensorID) smartHomeBefore=\(smartHomeBefore) smartHome=\(smartHome) intervalBefore=\(before) interval=\(change.intervalSeconds)")
+        return AranetSetupOutcome(smartHomeOn: smartHome, intervalSeconds: change.intervalSeconds, readingsDownloaded: change.readingsDownloaded, logRefusal: change.refusal)
     }
 
     func run(central: CBCentralManager, now: Date) async throws -> [CO2Reading] {
         AppLog.record("sensor", "history fetch starts sensor=\(sensorID)")
         try await connect(central)
+        return try await downloadLog(wholeOnly: false, now: now)
+    }
 
+    /// The log over a connection already made. `wholeOnly`: a download with anything missing is
+    /// refused, because the sensor's copy is about to be rearranged.
+    private func downloadLog(wholeOnly: Bool, now: Date? = nil) async throws -> [CO2Reading] {
         let total = Int(try await readUInt16(AranetBluetooth.totalReadingsCharacteristic))
         let interval = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
         let age = Int(try await readUInt16(AranetBluetooth.secondsSinceUpdateCharacteristic))
+        let ageReadAt = Date()
         var history = AranetHistory(totalReadings: total, intervalSeconds: interval, ageSeconds: age)
         let usesV2 = characteristics[AranetBluetooth.historyV2Characteristic] != nil
         AppLog.record("sensor", "history sensor=\(sensorID) total=\(total) interval=\(interval) age=\(age) way=\(usesV2 ? "v2" : "v1")")
@@ -241,7 +252,11 @@ final class AranetHistoryDownload: NSObject {
             }
             AppLog.record("sensor", "history parameter=\(parameter) received=\(history.received(parameter)) of \(total)")
         }
-        return history.entries(now: now).map { CO2Reading($0, sensorID: sensorID) }
+        if wholeOnly, !history.isWhole {
+            AppLog.record("sensor", "history not whole sensor=\(sensorID) total=\(total)")
+            throw CO2SensorError.noLog
+        }
+        return history.entries(now: now ?? ageReadAt).map { CO2Reading($0, sensorID: sensorID) }
     }
 
     /// Writes 0x61 with the parameter, then reads the V2 characteristic chunk after chunk. A chunk

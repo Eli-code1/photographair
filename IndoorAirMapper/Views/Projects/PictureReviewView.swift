@@ -3,9 +3,10 @@ import SwiftUI
 import UIKit
 import IndoorAirMapperCore
 
-/// The owner, 2026-10-27: no picture with people in it goes to the lab. The room's pictures that
-/// nobody has looked at yet, in a grid; the check on the iPad has already marked the ones it
-/// thinks show people as "Stays on this iPad". A tap changes a mark. Done records the marks
+/// The owner, 2026-10-27: no picture with people in it goes to the lab; 2026-10-31: nor one with
+/// someone's information. The room's pictures that nobody has looked at yet, in a grid; the checks
+/// on the iPad have already marked the ones with people or readable text as "Stays on this iPad"
+/// (the screen doesn't say why). A tap changes a mark. Done records the marks
 /// (`PictureReview.record`); only pictures left as "can go" are ever sent.
 struct PictureReviewView: View {
     let directory: URL
@@ -71,8 +72,15 @@ struct PictureReviewView: View {
         let directory = directory
         let found = await Task.detached { PictureReview.waiting(inRoomDirectory: directory) }.value
         pictures = found
-        marks = await PictureReview.firstMarks(for: found, directory: directory, checker: SyncVisionPeopleCheck())
+        marks = await PictureReview.firstMarks(for: found, directory: directory, checker: peopleCheck, textChecker: SyncVisionTextCheck())
         isLooking = false
+    }
+
+    private var peopleCheck: any SyncPeopleChecking {
+        #if DEBUG
+        if PictureReviewSeeder.isRequested { return PictureReviewSeeder.NoPeople() }
+        #endif
+        return SyncVisionPeopleCheck()
     }
 
     private func finish() {

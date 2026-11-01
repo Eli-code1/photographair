@@ -128,6 +128,8 @@ final class AppMessagesTests: XCTestCase {
         .roomScreenLines: .information,
         // Design B: the guidance before a scan.
         .scanGuidance: .information,
+        // The note to keep people and what has someone's information out of the pictures.
+        .scanPrivacyNote: .shouldKnow,
         // Design E.
         .exportChoices: .information,
         .alertTitles: .shouldKnow,

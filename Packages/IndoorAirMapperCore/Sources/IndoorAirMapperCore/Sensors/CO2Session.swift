@@ -97,6 +97,19 @@ public struct CO2SessionMinute: Equatable, Sendable {
 /// The rules of a session. The thresholds are starting values from the field protocol
 /// ("CO2-Informed Air Sampler Placement: Field Protocol", 2026-10-23, as the design note maps it),
 /// to be revised after the validation rooms; never tuned to the owner's rooms.
+extension CO2Session {
+    /// The readings of a log between the start and the stop, marked as this session's. A session
+    /// that hasn't stopped takes none.
+    public func readings(fromLog log: [CO2Reading]) -> [CO2Reading] {
+        guard let stoppedAt else { return [] }
+        return log.filter { $0.time >= startedAt && $0.time < stoppedAt }.map { reading in
+            var tagged = reading
+            tagged.session = .session(id)
+            return tagged
+        }
+    }
+}
+
 public enum CO2SessionRules {
     /// Minutes dropped after the start while the sensor settles where it was put.
     public static let settleMinutes = 5

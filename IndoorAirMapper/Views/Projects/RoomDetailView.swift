@@ -175,6 +175,13 @@ struct RoomDetailView: View {
 
     /// 2026-10-27: the pictures of the room that wait for a check before they can go to the lab.
     private func countWaitingPictures() async {
+        #if DEBUG
+        if let seeded = PictureReviewSeeder.directory {
+            roomDirectory = seeded
+            picturesWaiting = PictureReview.waiting(inRoomDirectory: seeded).count
+            return
+        }
+        #endif
         guard let directory = await environment.projectStore.roomDirectoryURL(projectID: projectID, roomID: roomID) else { return }
         roomDirectory = directory
         picturesWaiting = await Task.detached { PictureReview.waiting(inRoomDirectory: directory).count }.value

@@ -6,6 +6,8 @@ import SwiftUI
 struct ScanGuidanceView: View {
     /// Shown under the lines, for example that the new scan replaces the current one.
     var note: String?
+    /// False only when both Diagnostics switches that save pictures are off (`ScanPrivacyNote`).
+    var showsPrivacyNote = true
     let onStart: () -> Void
     let onCancel: () -> Void
 
@@ -27,6 +29,15 @@ struct ScanGuidanceView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("scan.guidanceText")
+
+            // Right above Start, in the normal text color: the last thing read before the camera opens.
+            if showsPrivacyNote {
+                Text(ScanPrivacyNote.text)
+                    .font(.body.weight(.medium))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("scan.privacyNote")
+            }
 
             if let note {
                 Text(note)
