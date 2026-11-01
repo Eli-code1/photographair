@@ -51,14 +51,15 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         textBoxCounts = try container.decodeIfPresent([String: Int].self, forKey: .textBoxCounts) ?? [:]
     }
 
-    /// The one send decision: a person looked at this picture and left it as "can go". The sync and
-    /// the zip of Share pictures for research both ask this.
+    /// The one send decision: a person looked at this picture and left it as "can go". The sync asks
+    /// this, and so does the zip of Share pictures for research while the person sends to the lab.
     public func lets(sha256: String) -> Bool {
         decisions[sha256] == .send
     }
 
     /// A person marked this picture to stay here. An export reads this: a picture nobody has decided about
-    /// still goes in one, which is the person's own record, and they choose where it goes.
+    /// still goes in one, which is the person's own record, and they choose where it goes. So does
+    /// the zip of Share pictures for research for someone not sending (`PictureShareRule`).
     public func keepsOnThisIPad(sha256: String) -> Bool {
         decisions[sha256] == .stays
     }

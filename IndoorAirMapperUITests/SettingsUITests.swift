@@ -216,9 +216,27 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(element("sharePictures.shareButton", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("sharePictures.sizeLine", in: app).exists)
+        XCTAssertTrue(element("sharePictures.sizeLine", in: app).waitForExistence(timeout: 10))
         let note = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Pictures you've checked and room files")).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 5))
         attachScreenshot("share-pictures", of: app)
+    }
+
+    /// No file without a picture: the line says so, and Share opens nothing.
+    func testSharePicturesSaysSoWhenThereIsNothingToShare() {
+        let app = launch(extraArguments: ["-seedDemoProject"])
+        element("projects.settingsButton", in: app).tap()
+        let row = element("settings.sharePictures", in: app)
+        scrollTo(row, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let line = element("sharePictures.sizeLine", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertEqual(line.label, "There are no pictures to share.")
+        // Xcode 27.1 reads a greyed button as enabled, so the test taps it.
+        element("sharePictures.shareButton", in: app).tap()
+        XCTAssertFalse(app.otherElements["ActivityListView"].waitForExistence(timeout: 3), "no share sheet")
+        XCTAssertTrue(element("sharePictures.done", in: app).isHittable, "the sheet is still there")
+        attachScreenshot("share-pictures-nothing", of: app)
     }
 }

@@ -22,7 +22,8 @@ struct SharePicturesView: View {
     }
 
     private var chosenProjects: [PictureShareProject] { projects.filter { chosen.contains($0.id) } }
-    private var chosenBytes: Int64 { chosenProjects.reduce(0) { $0 + $1.byteCount } }
+    /// Someone not sending to the lab has no Check pictures screen; the rule is in the package.
+    private var rule: PictureShareRule { PictureShareRule(sendingDeclined: environment.syncEngine.consentDeclined) }
 
     var body: some View {
         NavigationStack {
@@ -42,8 +43,10 @@ struct SharePicturesView: View {
                         .accessibilityIdentifier("sharePictures.project.\(project.id.uuidString)")
                     }
                 } footer: {
-                    Text(PicturesForResearch.sizeLine(bytes: chosenBytes))
-                        .accessibilityIdentifier("sharePictures.sizeLine")
+                    if loaded {
+                        Text(PicturesForResearch.footerLine(projects: projects, chosen: chosenProjects))
+                            .accessibilityIdentifier("sharePictures.sizeLine")
+                    }
                 }
                 Section {
                     Button {
@@ -52,13 +55,13 @@ struct SharePicturesView: View {
                         Text(PicturesForResearch.shareButtonTitle).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(chosenBytes == 0 || packing)
+                    .disabled(!PicturesForResearch.canShare(chosenProjects) || packing)
                     .accessibilityIdentifier("sharePictures.shareButton")
                     if failed {
                         Text("The file couldn't be made. Try again.").font(.footnote).foregroundStyle(.secondary)
                     }
                 } footer: {
-                    Text(PicturesForResearch.noteLine)
+                    Text(PicturesForResearch.noteLine(for: rule))
                         .accessibilityIdentifier("sharePictures.noteLine")
                 }
             }
@@ -70,15 +73,22 @@ struct SharePicturesView: View {
                     Button("Done") { dismiss() }.accessibilityIdentifier("sharePictures.done")
                 }
             }
-            .task {
-                projects = await PicturesForResearch.projects(in: environment.projectStore)
-                chosen = Set(projects.filter { $0.pictureCount + $0.answeredPictureCount > 0 }.map(\.id))
-                loaded = true
-            }
+            .task { await load() }
             .sheet(item: $shared, onDismiss: removeZip) { zip in
                 ActivityView(url: zip.url)
             }
         }
+    }
+
+    private func load() async {
+        projects = await PicturesForResearch.projects(in: environment.projectStore, rule: rule)
+        #if DEBUG
+        if let seeded = PictureReviewSeeder.directory {
+            projects.append(PictureShareProject(id: UUID(), name: "Seeded pictures", rooms: [PictureShareRoom(id: UUID(), name: "Seeded room", directory: seeded, rule: rule)]))
+        }
+        #endif
+        chosen = Set(projects.filter { $0.pictureCount + $0.answeredPictureCount > 0 }.map(\.id))
+        loaded = true
     }
 
     private func binding(for project: PictureShareProject) -> Binding<Bool> {
@@ -99,10 +109,22 @@ struct SharePicturesView: View {
         let build = info?["CFBundleVersion"] as? String ?? "unknown"
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("PicturesToShare", isDirectory: true)
         Task.detached {
-            let result = try? PicturesForResearch.makeArchive(projects: picked, appVersion: version, build: build, date: Date(), in: folder)
-            await MainActor.run {
-                packing = false
-                if let result { shared = SharedZip(url: result) } else { failed = true }
+            do {
+                let result = try PicturesForResearch.makeArchive(projects: picked, appVersion: version, build: build, date: Date(), in: folder)
+                await MainActor.run {
+                    packing = false
+                    shared = SharedZip(url: result)
+                }
+            } catch PicturesForResearch.ShareError.nothingToShare {
+                // A picture was marked or removed since the list was read: read it again, and the
+                // line under the list says so.
+                await load()
+                await MainActor.run { packing = false }
+            } catch {
+                await MainActor.run {
+                    packing = false
+                    failed = true
+                }
             }
         }
     }
