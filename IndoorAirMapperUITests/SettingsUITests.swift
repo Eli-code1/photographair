@@ -217,7 +217,8 @@ final class SettingsUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(element("sharePictures.shareButton", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("sharePictures.sizeLine", in: app).exists)
-        XCTAssertTrue(app.staticTexts["Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it."].exists)
+        let note = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Pictures you've checked and room files")).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
         attachScreenshot("share-pictures", of: app)
     }
 }

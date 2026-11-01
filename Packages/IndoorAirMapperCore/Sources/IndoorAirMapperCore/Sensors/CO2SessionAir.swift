@@ -117,8 +117,9 @@ public enum CO2AirRules {
             rootMeanSquarePPM: rootMeanSquare,
             readingsUsed: measured.count,
             fitsTheReadings: fits,
-            infectionRiskPercent: fits && air.airCleanerRunning != true ? try? infectionRisk(volume: volumeCubicMeters, ventilationTimes: ventilationTimes,
-                                                            airChanges: fit.airChanges, hours: end, exposed: exposed) : nil,
+            // Not a number can't be saved in JSON, and would cost the whole sessions file.
+            infectionRiskPercent: (fits && air.airCleanerRunning != true ? try? infectionRisk(volume: volumeCubicMeters, ventilationTimes: ventilationTimes,
+                                                            airChanges: fit.airChanges, hours: end, exposed: exposed) : nil).flatMap { $0.isFinite ? $0 : nil },
             exposedPeople: exposed,
             modelVersion: modelVersion)
     }

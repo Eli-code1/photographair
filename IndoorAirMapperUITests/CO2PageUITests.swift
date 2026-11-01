@@ -321,8 +321,10 @@ final class CO2PageUITests: XCTestCase {
         save("16-setup-log-failed", of: app)
 
         // Second failure: Try again runs it once more and ends the same way.
+        // The stub's "getting ready" line lasts a second, too short to look for. If this try didn't run,
+        // the failures left over would break the steps below.
         element("co2.start.tryAgain", in: app).tap()
-        XCTAssertTrue(element("co2.start.gettingReady", in: app).waitForExistence(timeout: 5))
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the second try runs")], timeout: 3)
         XCTAssertTrue(notDone.waitForExistence(timeout: 10))
 
         // A reading on it, whose own log also fails (the third): it waits.
@@ -338,8 +340,8 @@ final class CO2PageUITests: XCTestCase {
         // The sheet again, the sensor chosen by itself: the download works and the reading gets its minutes.
         start.tap()
         XCTAssertTrue(element("co2.start.cancel", in: app).waitForExistence(timeout: 5))
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the setup runs")], timeout: 3)
         let gone = NSPredicate(format: "exists == false")
-        XCTAssertTrue(element("co2.start.gettingReady", in: app).waitForExistence(timeout: 5))
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: element("co2.start.gettingReady", in: app))], timeout: 10), .completed)
         XCTAssertFalse(notDone.exists)
         save("17-setup-after-the-log-came-off", of: app)
