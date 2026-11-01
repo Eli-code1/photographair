@@ -71,6 +71,13 @@ import Observation
     /// What a store without files keeps, by room, for looking through all the rooms.
     static var keptSessions: [UUID: [CO2Session]] { memory.mapValues(\.sessions) }
 
+    #if DEBUG
+    /// UI tests: readings a store without files already has when the app opens.
+    static func debugKeep(sessions: [CO2Session], roomID: UUID) {
+        memory[roomID, default: Memory()].sessions = sessions
+    }
+    #endif
+
     init(projectID: UUID, roomID: UUID, store: any ProjectStoring, scanner: any CO2SensorScanning, reminders: (any CO2ReadingReminding)? = nil, listens: Bool = true, onChange: @escaping () -> Void) {
         self.reminders = reminders ?? CO2ReadingReminders.make()
         self.listens = listens

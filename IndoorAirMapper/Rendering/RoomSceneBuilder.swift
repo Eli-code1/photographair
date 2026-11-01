@@ -10,7 +10,7 @@ import IndoorAirMapperCore
 @MainActor
 enum RoomSceneBuilder {
     static let rootName = "roomScene"
-    static let categoryNames = ["walls", "doors", "windows", "openings", "floor", "furniture", "chairs", "samplers", "hvac", "airflow", "measurements", "referencePoints"]
+    static let categoryNames = ["walls", "doors", "windows", "openings", "floor", "furniture", "chairs", "samplers", "hvac", "co2Sensors", "airflow", "measurements", "referencePoints"]
     /// Task 45: each piece of furniture is drawn hidden, faint, or as it is (`FurnitureLookRule`),
     /// found by this prefix and its object ID; the icon plate above it by `objectIconName`.
     static let objectNamePrefix = "object-"
@@ -22,13 +22,15 @@ enum RoomSceneBuilder {
 
     /// `furniture` holds designs computed ahead of time (off the main actor) by object ID; an object
     /// missing from it is designed here. `openings` (Task 30) gives each door and window its
-    /// current state. Without it they are drawn as the scan left them.
+    /// current state. Without it they are drawn as the scan left them. `co2Sensors` are the placed
+    /// sensors the 3D review shows; no other screen passes them.
     static func build(
         geometry: RoomGeometry?,
         annotations: RoomAnnotations,
         airflow: AirflowEstimate?,
         furniture: [UUID: FurnitureModel] = [:],
-        openings: RoomOpenings = .empty
+        openings: RoomOpenings = .empty,
+        co2Sensors: [CO2SensorSpot] = []
     ) -> Entity {
         let root = Entity()
         root.name = rootName
@@ -56,6 +58,9 @@ enum RoomSceneBuilder {
         }
         for hvac in annotations.hvac {
             categories["hvac"]?.addChild(AnnotationMarkerFactory.hvacMarker(for: hvac, roomGeometry: geometry))
+        }
+        for (index, spot) in co2Sensors.enumerated() {
+            categories["co2Sensors"]?.addChild(AnnotationMarkerFactory.co2SensorMarker(at: spot.position.simd, spotIndex: index))
         }
         for measurement in annotations.measurements {
             categories["measurements"]?.addChild(AnnotationMarkerFactory.measurementMarker(for: measurement))

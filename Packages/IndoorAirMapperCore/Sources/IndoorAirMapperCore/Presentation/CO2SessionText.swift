@@ -16,6 +16,9 @@ public enum CO2SessionText {
     public static let placeWithCamera = "Place with the camera"
     public static let placeAgain = "Place again"
     public static let placedWithCamera = "Placed with the camera"
+    /// The label of a placed sensor's marker in the 3D review, and its switch in the Show menu.
+    public static let sensorMarker = "CO2 sensor"
+    public static let sensorMarkersLayer = "CO2 sensors"
     public static let notPlaced = "Not placed"
     public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not placed)."
     /// Build 78: under a Place with the camera that's off, so the off button says why.
@@ -212,7 +215,7 @@ public enum CO2SessionText {
     /// Every fixed text and an example of each built one, for the word checks.
     public static var allTexts: [String] {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
-         placeAgain, placedWithCamera, notPlaced, placeFooter, placeNeedsScan, height, heightFooter, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
+         placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, placeFooter, placeNeedsScan, height, heightFooter, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, runningAirHint, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
          logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,

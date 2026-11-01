@@ -36,7 +36,7 @@ final class FurnitureLookTests: XCTestCase {
     // MARK: The menu "Show"
 
     func testChairsHaveTheirOwnSwitchAndBothAreOnByDefault() {
-        XCTAssertEqual(ReviewLayer.allCases.map(\.title), ["Walls", "Doors", "Windows", "Furniture", "Chairs", "Samplers", "Vents", "Airflow estimate"])
+        XCTAssertEqual(ReviewLayer.allCases.map(\.title), ["Walls", "Doors", "Windows", "Furniture", "Chairs", "Samplers", "Vents", "CO2 sensors", "Airflow estimate"])
         XCTAssertEqual(ReviewLayer.chairs.sceneCategories, ["chairs"])
         let visibility = ReviewLayerVisibility()
         XCTAssertTrue(visibility.isVisible(.furniture))

@@ -335,7 +335,7 @@ private struct ReviewShowMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(ReviewLayer.allCases.filter { $0 != .airflow }) { layer in
+            ForEach(ReviewLayer.showMenuLayers(hasCO2Sensors: !model.co2SensorSpots.isEmpty)) { layer in
                 Toggle(layer.title, isOn: Binding(
                     get: { model.visibility.isVisible(layer) },
                     set: { model.visibility.set(layer, visible: $0) }
