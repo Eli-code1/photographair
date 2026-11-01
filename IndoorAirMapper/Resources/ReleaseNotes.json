@@ -1,5 +1,15 @@
 [
   {
+    "build": 76,
+    "date": "2026-11-01",
+    "title": "Share pictures after checking them, and a sensor keeps its place",
+    "lines": [
+      "Share pictures now makes a file only when it holds a picture. If you aren't sending to the lab, you can check pictures right from that sheet.",
+      "If Place again doesn't work, the sensor keeps the place you marked before.",
+      "The Check pictures card now counts the same pictures its screen shows."
+    ]
+  },
+  {
     "build": 75,
     "date": "2026-11-01",
     "title": "CO2 readings you can walk away from, and tidier picture checks",
