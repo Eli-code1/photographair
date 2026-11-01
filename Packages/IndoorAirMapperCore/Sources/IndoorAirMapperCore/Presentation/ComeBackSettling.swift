@@ -84,6 +84,13 @@ public enum PositionCheckSequence {
         min(1 + quietRetries, WorldFrameConstants.maximumVerificationAttempts - 1)
     }
 
+    /// What a sequence starts counting from. Attempts used up before it count, so quiet checks can
+    /// never take the attempts of the person's Try Again, and at most one short of the quiet checks,
+    /// so a tap always runs a check.
+    public static func checksCounted(failedAttempts: Int) -> Int {
+        min(max(failedAttempts, 0), quietChecks - 1)
+    }
+
     public enum Step: String, Equatable, Sendable {
         /// ARKit has not found the room in its map yet. Nothing to check.
         case findTheRoom
@@ -104,8 +111,9 @@ public enum PositionCheckSequence {
         switch lastOutcome {
         case .passed:
             return .done
-        case .couldNotRun, .brokenOff:
-            // No depth in any frame, or the session moved on: another quiet check cannot help.
+        case .couldNotRun, .sawTooLittle, .sawTooLittleButItDisagrees, .brokenOff:
+            // No depth in any frame, the person looks elsewhere, or the session moved on: another
+            // quiet check right now cannot help (`PositionCheckAuto` tries again after a pause).
             return .offerTryAgain
         case .failed, .correctionTakenBack, nil:
             break

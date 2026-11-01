@@ -121,14 +121,38 @@ public enum CO2PlacementRules {
     public static func cannotPlace(isPreparing: Bool, isRoomActive: Bool, finding: RoomFindingPhase?, hasGivenUp: Bool) -> Bool {
         guard !isPreparing else { return false }
         switch finding {
-        case .lookingAround:
+        case .lookingAround, .notFoundYet, .notFound:
+            // Build 78: never by the clock. The person may still be walking toward the part of the
+            // room that was scanned, and `findingButtons` offers the way back.
             return false
-        case .notFoundYet, .notFound:
-            // The way out of the search is another screen, which means nothing to the CO2 sheet.
-            return true
         case .found, nil:
             return hasGivenUp || !isRoomActive
         }
+    }
+
+    /// The buttons of the search. The way out of the ordinary search is another screen, which
+    /// means nothing to the CO2 sheet, so this one goes back to it.
+    public static func findingButtons(for phase: RoomFindingPhase) -> [RoomFindingButton] {
+        switch phase {
+        case .lookingAround, .found: return []
+        case .notFoundYet: return [.keepLooking, .backToTheReading]
+        case .notFound: return [.backToTheReading]
+        }
+    }
+
+    public static func findingLine(for phase: RoomFindingPhase) -> String? {
+        switch phase {
+        case .lookingAround: return RoomFindingTexts.lookAround
+        case .notFoundYet: return RoomFindingTexts.sensorNotFoundYet
+        case .notFound: return RoomFindingTexts.sensorNotFound
+        case .found: return nil
+        }
+    }
+
+    /// Build 78: the camera is offered where a camera screen can really place: the session holds
+    /// the room, or the saved map can bring it back. A room model without a map can't.
+    public static func canPlaceWithCamera(activeRoomID: UUID?, roomID: UUID, canComeBack: Bool) -> Bool {
+        RoomActionsPolicy.showsAnnotateInAR(activeRoomID: activeRoomID, roomID: roomID, canComeBack: canComeBack)
     }
 }
 

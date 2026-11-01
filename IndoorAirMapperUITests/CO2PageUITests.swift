@@ -251,6 +251,25 @@ final class CO2PageUITests: XCTestCase {
         return XCTWaiter.wait(for: [expectation(for: predicate, evaluatedWith: element)], timeout: timeout) == .completed
     }
 
+    /// Build 78: a room without a saved map: the off button says what to do.
+    func testAPlaceButtonThatIsOffSaysWhy() {
+        let app = openCO2Page()
+        element("co2.start", in: app).tap()
+        let reason = element("co2.start.placeNeedsScan", in: app)
+        XCTAssertTrue(reason.waitForExistence(timeout: 5))
+        XCTAssertEqual(reason.label, "Mark the sensor with the camera after a new scan of this room (or choose Not placed).")
+        XCTAssertFalse(element("co2.start.placeFooter", in: app).exists)
+        save("18-place-needs-scan", of: app)
+    }
+
+    /// Build 78: a room the camera can place in keeps the ordinary footer.
+    func testAPlaceButtonThatIsOnKeepsTheOrdinaryFooter() {
+        let app = openCO2Page(["-uiTestingRoomCanComeBack"])
+        element("co2.start", in: app).tap()
+        XCTAssertTrue(element("co2.start.placeFooter", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("co2.start.placeNeedsScan", in: app).exists)
+    }
+
     /// Build 75: when placing can't happen the sheet comes back with its one line and Not placed, so
     /// Start works. In the simulator there's neither a session nor a map to come back with.
     func testPlacingThatCannotHappenComesBackNotPlacedAndStartWorks() {

@@ -70,6 +70,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
     // Task 53: coming back to a room later.
     case captureFindAgainLater
+    // Build 78.
+    case scanMapNeedsALook, annotateNothingToMeasureInAim
     case annotateFindingTheRoom, annotateRoomNotFoundYet, annotateRoomNotFound
     case roomComeBack
 
@@ -164,6 +166,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 53.
         case .captureFindAgainLater, .annotateFindingTheRoom, .roomComeBack:
             return .information
+        // Build 78.
+        case .scanMapNeedsALook, .annotateNothingToMeasureInAim:
+            return .shouldKnow
         case .annotateRoomNotFoundYet, .annotateRoomNotFound:
             return .shouldKnow
         // Task 58.
@@ -254,6 +259,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 53.
         case .captureFindAgainLater:
             return .captureScreen
+        // Build 78.
+        case .scanMapNeedsALook:
+            return .scanCompletion
+        case .annotateNothingToMeasureInAim:
+            return .annotationScreen
         case .annotateFindingTheRoom, .annotateRoomNotFoundYet, .annotateRoomNotFound:
             return .annotationScreen
         case .roomComeBack:
@@ -410,9 +420,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         // Task 53.
         case .captureFindAgainLater: return [WorldMapCaptureHint.text]
+        case .scanMapNeedsALook: return [WorldMapCaptureHint.completionText]
+        case .annotateNothingToMeasureInAim: return [AimWatch.noSurfaceLine, PlacementError.raycastMissed.errorDescription ?? ""]
         case .annotateFindingTheRoom: return [RoomFindingTexts.lookAround]
-        case .annotateRoomNotFoundYet: return [RoomFindingTexts.notFoundYet]
-        case .annotateRoomNotFound: return [RoomFindingTexts.notFound]
+        case .annotateRoomNotFoundYet: return [RoomFindingTexts.notFoundYet, RoomFindingTexts.sensorNotFoundYet]
+        case .annotateRoomNotFound: return [RoomFindingTexts.notFound, RoomFindingTexts.sensorNotFound]
         case .roomComeBack: return [SessionLifetimeRules.comeBackNote]
 
         // Task 58.
@@ -453,7 +465,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             let interval = [CO2SessionText.setupNotDone, CO2SessionText.logNotRead, CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600), CO2SessionText.coachBarelyMoved]
             return CO2SessionText.allTexts.filter { !interval.contains($0) }
         case .roomCO2Interval: return [CO2SessionText.setupNotDone]
-        case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain]
+        case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.placeNeedsScan]
         case .roomCO2LogReminder: return [CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)]
         case .roomCO2BarelyMoved: return [CO2SessionText.coachBarelyMoved]
         case .roomCO2ReadingElsewhere:

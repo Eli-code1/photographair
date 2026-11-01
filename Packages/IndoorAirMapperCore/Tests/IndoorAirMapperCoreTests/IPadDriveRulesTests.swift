@@ -12,6 +12,29 @@ final class IPadDriveRulesTests: XCTestCase {
         XCTAssertEqual(IPadDriveScenario.requested(in: ["app", "-ipadDrive", "screens", "-other"]), .screens)
     }
 
+    func testTheWalkIsAScenarioOfItsOwn() {
+        XCTAssertEqual(IPadDriveScenario.requested(in: ["app", "-ipadDrive", "arwalk"]), .arwalk)
+        XCTAssertEqual(IPadDriveScenario.arwalk.logFileName, "ipad-drive-arwalk.log")
+    }
+
+    func testTheWalkGoesOnUntilTheMapIsMappedOrItsTimeIsUp() {
+        XCTAssertFalse(IPadDriveWalk.mapIsReady(status: .limited, elapsedSeconds: 10))
+        XCTAssertFalse(IPadDriveWalk.mapIsReady(status: .extending, elapsedSeconds: 10), "more walking can still make it mapped")
+        XCTAssertTrue(IPadDriveWalk.mapIsReady(status: .mapped, elapsedSeconds: 10))
+        XCTAssertTrue(IPadDriveWalk.mapIsReady(status: .limited, elapsedSeconds: IPadDriveWalk.longestWalkSeconds))
+        XCTAssertTrue(IPadDriveWalk.mapIsReady(status: .extending, elapsedSeconds: IPadDriveWalk.longestWalkSeconds))
+    }
+
+    func testTheScreenLinesAreCalmAndDifferent() {
+        XCTAssertNotEqual(IPadDriveScreenLine.running, IPadDriveScreenLine.finished)
+        let lines = [IPadDriveScreenLine.running, IPadDriveScreenLine.finished, IPadDriveWalk.walkLine, IPadDriveWalk.placeLine, IPadDriveWalk.turnAwayLine, IPadDriveWalk.comeBackLine]
+        for line in lines {
+            for word in ["tracking", "frame", "coordinate", "relocaliz", "features", "\u{2014}", "!"] {
+                XCTAssertFalse(line.lowercased().contains(word), line)
+            }
+        }
+    }
+
     func testAMissingOrUnknownScenarioIsNoDrive() {
         XCTAssertNil(IPadDriveScenario.requested(in: ["app"]))
         XCTAssertNil(IPadDriveScenario.requested(in: ["app", "-ipadDrive"]))

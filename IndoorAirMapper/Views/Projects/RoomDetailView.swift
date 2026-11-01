@@ -313,7 +313,7 @@ struct RoomDetailView: View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains(Self.uiTestRoomCanComeBackArgument) { return true }
         #endif
-        return environment.isLiDARSupported && hasRoomModel
+        return CO2PlacementRules.canPlaceWithCamera(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID, canComeBack: canComeBack)
     }
 
     private func open(_ flow: FullScreenFlow) {

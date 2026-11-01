@@ -107,6 +107,12 @@ struct AnnotateModePanel: View {
                 Text(hint)
                     .font(.headline)
                     .accessibilityIdentifier("annotate.hint")
+                if let line = model.aimLine {
+                    Text(line)
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("annotate.aimLine")
+                }
                 HStack(spacing: 12) {
                     Button("Cancel") { model.cancelMode() }
                         .buttonStyle(.bordered)

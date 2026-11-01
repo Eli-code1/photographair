@@ -8,6 +8,16 @@ import Foundation
 public struct WorldMapCaptureHint: Equatable, Sendable {
     public static let text = "Move a little more so the app can find this room again later."
     public static let longestShownSeconds: TimeInterval = 15
+    /// Build 78: on the completion screen, while the map can still get better.
+    public static let completionText = "Look around the room for a moment so the iPad can find it again later."
+
+    /// The line of the completion screen, nil when the map is fine, when there's no map, or when
+    /// a better map couldn't be saved now (`WorldMapSaveRule`: only while the frame is held). It
+    /// never stands in the way of Later, and it goes by itself when a better map was saved.
+    public static func completionLine(kept: WorldMappingStatus?, frameIsHeld: Bool) -> String? {
+        guard let kept, !kept.isGoodForComingBack, frameIsHeld else { return nil }
+        return completionText
+    }
 
     /// When the hint came, in seconds since the scan started. Nil while it has not come.
     public private(set) var shownSinceSeconds: TimeInterval?

@@ -23,11 +23,13 @@ final class IPadDrive {
     private(set) var screen: AnyView?
     /// A new value for every view shown, so each is made afresh.
     private(set) var screenID = UUID()
+    /// `arwalk`: what the person holding the iPad should do now, large over everything.
+    var instruction: String?
+    private(set) var hasFinished = false
 
     @ObservationIgnored let scenario: IPadDriveScenario
     @ObservationIgnored let environment: AppEnvironment
     @ObservationIgnored private let logURL: URL
-    @ObservationIgnored private var hasFinished = false
     @ObservationIgnored private var passed = 0
     @ObservationIgnored private var failed = 0
     @ObservationIgnored private var askedOwner = 0
@@ -99,12 +101,14 @@ final class IPadDrive {
             case .aranet: try await runAranet()
             case .background: try await runBackground()
             case .ar: try await runAR()
+            case .arwalk: try await runAR(walks: true)
             case .screens: try await runScreens()
             }
         } catch {
             fail("the run", "stopped on an error: \(String(describing: error))")
         }
         watchdog.cancel()
+        instruction = nil
         show(nil)
         environment.hvacPipeline.stop()
         environment.arSessionManager.endRoom()
@@ -280,6 +284,23 @@ struct IPadDriveGate<Content: View>: View {
                 Color(.systemBackground).ignoresSafeArea()
                 if let screen = drive?.screen {
                     screen.id(drive?.screenID)
+                } else {
+                    // Under the screen of a scenario, so its screenshots don't change. The white
+                    // screen alone looked like a fault.
+                    Text(drive?.hasFinished == true ? IPadDriveScreenLine.finished : IPadDriveScreenLine.running)
+                        .font(.title3)
+                        .multilineTextAlignment(.center)
+                        .padding(32)
+                        .accessibilityIdentifier("ipadDrive.line")
+                }
+                if let instruction = drive?.instruction {
+                    Text(instruction)
+                        .font(.largeTitle.bold())
+                        .multilineTextAlignment(.center)
+                        .padding(32)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                        .padding(32)
+                        .accessibilityIdentifier("ipadDrive.instruction")
                 }
             }
             .task {
