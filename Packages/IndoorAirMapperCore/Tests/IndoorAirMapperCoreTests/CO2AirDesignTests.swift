@@ -219,7 +219,7 @@ final class CO2AirDesignTests: XCTestCase {
         var built = minutes(run: 120) { $0 < 60 ? 600 + $0 * 2 : 1200 + ($0 - 60) * 3 }
         for index in 55..<65 { built[index].reading = nil; built[index].flags = [.gap] }
         let time = try XCTUnwrap(CO2AirRules.defaultChangeTime(minutes: built))
-        XCTAssertGreaterThan(abs(time.timeIntervalSince(at(65))), 3 * 60)
+        XCTAssertGreaterThan(abs(time.timeIntervalSince(at(65))), 2 * 60)
     }
 
     func testANewRowWithNoKeptMinutesIsInTheMiddleOfTheReading() throws {

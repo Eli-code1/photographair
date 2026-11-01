@@ -69,7 +69,7 @@ final class CO2ChartRulesTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         // Starts at 8:02 and runs for an hour.
-        XCTAssertEqual(CO2ChartRules.tickTimes(domain: at(2)...at(62), calendar: calendar), [at(28), at(58)])
+        XCTAssertEqual(CO2ChartRules.tickTimes(domain: at(2)...at(62), calendar: calendar), [at(30), at(60)])
         // 8:00 to 8:18.
         XCTAssertEqual(CO2ChartRules.tickTimes(domain: start...at(18), calendar: calendar), [start, at(10)])
         // Three days from 8:00 on Friday: each midnight.

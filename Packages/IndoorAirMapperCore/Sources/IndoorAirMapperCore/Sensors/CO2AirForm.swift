@@ -96,15 +96,21 @@ public enum CO2AirPrefill {
         return joined
     }
 
-    /// The changes that leave enough readings beside them for the fit's number on each side, earliest first.
+    /// The changes that leave enough readings beside them for the fit's number on each side, and enough in
+    /// all for every number the fit would then look for, earliest first.
     /// A row put in by itself must not turn a reading that works into a refusal, or give a number from a
     /// few readings. The person can still add one by hand.
     public static func leavingEnoughBeside(_ changes: [Date], minutes: [CO2SessionMinute]) -> [Date] {
-        guard !CO2AirRules.keptReadings(minutes).isEmpty else { return [] }
+        let kept = CO2AirRules.keptReadings(minutes)
+        guard let first = kept.first?.time, let last = kept.last?.time else { return [] }
+        let hours = last.timeIntervalSince(first) / 3600
+        let readingCount = kept.count
         return changes.reduce(into: [Date]()) { kept, change in
             let tried = kept + [change]
             let isInside = CO2AirRules.stretches(minutes: minutes, airChangedAt: tried).count == tried.count + 1
-            if isInside, !CO2AirRules.hasShortStretch(minutes: minutes, airChangedAt: tried) { kept = tried }
+            // The fit's times: its start, its end, and each change between them.
+            let isEnough = CO2AirRules.hasEnoughToFit(hours: hours, readings: readingCount, ventilationTimes: tried.count + 2)
+            if isInside, isEnough, !CO2AirRules.hasShortStretch(minutes: minutes, airChangedAt: tried) { kept = tried }
         }
     }
 

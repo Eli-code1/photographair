@@ -221,9 +221,12 @@ public enum CO2AirRules {
         let middle = kept[kept.count / 2].time
         let medians = runningMedians(kept.map(\.ppm))
         guard swingPPM(kept.map(\.ppm)) >= minimumSwingPPM else { return middle }
-        // The jump across a stretch with no readings is only time passing.
+        // The jump across a stretch with no readings is only time passing, and the running median carries
+        // it a few readings either side.
+        let reach = swingMedianReadings / 2
+        let afterGaps = (1..<kept.count).filter { kept[$0].time.timeIntervalSince(kept[$0 - 1].time) > defaultRowNeighbourSeconds }
         let free = (1..<(kept.count - 1)).filter { index in
-            kept[index].time.timeIntervalSince(kept[index - 1].time) <= defaultRowNeighbourSeconds
+            !afterGaps.contains { abs($0 - index) <= reach }
                 && !avoiding.contains { abs($0.timeIntervalSince(kept[index].time)) <= defaultRowSpacingSeconds }
         }
         let most = free.max { abs(medians[$0] - medians[$0 - 1]) < abs(medians[$1] - medians[$1 - 1]) }
