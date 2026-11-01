@@ -242,7 +242,6 @@ struct RoomDetailView: View {
                 if isModelFileMissing {
                     Text(ScanRules.modelFileMissingNote)
                         .font(.callout)
-                        .foregroundStyle(.secondary)
                         .accessibilityIdentifier("room.modelFileMissingNote")
                 }
                 // Task 10: whether samplers and vents can be placed with the camera. Task 73: nothing

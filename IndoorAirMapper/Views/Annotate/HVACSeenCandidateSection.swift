@@ -21,41 +21,31 @@ struct HVACSeenCandidateSection: View {
     let onDecline: () -> Void
 
     var body: some View {
-        if isUsed {
-            Section {
-                what.plainLine()
-            }
-        } else {
-            // The words and the picture over the white row; only the two buttons are in it.
-            Section {
-                HStack {
-                    Button(HVACSeenCandidateText.use, action: onUse)
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("\(identifierPrefix).seen.use")
-                    Button(HVACSeenCandidateText.decline, action: onDecline)
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("\(identifierPrefix).seen.decline")
+        Section {
+            HStack(alignment: .top, spacing: 12) {
+                if let picture = seen.picture {
+                    HVACCandidatePictureView(picture: picture, width: 96)
+                        .accessibilityElement()
+                        .accessibilityLabel("Picture the app took of this spot")
+                        .accessibilityIdentifier("\(identifierPrefix).seen.picture")
                 }
-            } header: {
-                what
-                    .font(.body)
-                    .foregroundStyle(Color.primary)
-                    .textCase(nil)
-                    .padding(.bottom, 4)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(isUsed ? HVACSeenCandidateText.used : HVACSeenCandidateText.question)
+                        .accessibilityIdentifier("\(identifierPrefix).seen.text")
+                    if !isUsed {
+                        HStack {
+                            Button(HVACSeenCandidateText.use, action: onUse)
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityIdentifier("\(identifierPrefix).seen.use")
+                            Button(HVACSeenCandidateText.decline, action: onDecline)
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("\(identifierPrefix).seen.decline")
+                        }
+                    }
+                }
             }
-        }
-    }
-
-    private var what: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if let picture = seen.picture {
-                HVACCandidatePictureView(picture: picture, width: 96)
-                    .accessibilityElement()
-                    .accessibilityLabel("Picture the app took of this spot")
-                    .accessibilityIdentifier("\(identifierPrefix).seen.picture")
-            }
-            Text(isUsed ? HVACSeenCandidateText.used : HVACSeenCandidateText.question)
-                .accessibilityIdentifier("\(identifierPrefix).seen.text")
+            // On the background: the words say something, and the buttons are buttons on their own.
+            .plainLine()
         }
     }
 }
