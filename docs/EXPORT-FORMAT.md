@@ -454,7 +454,7 @@ An object is a box centered on its `transform`: `id`, `category` (a name from Ro
 
 ### `world-map.arworldmap` and `world-map.json`
 
-Present for rooms scanned since task 53. `world-map.arworldmap` is ARKit's map of the room as it was at the end of the scan, an `ARWorldMap` archived with `NSKeyedArchiver` (secure coding). It holds the anchor that marks the origin of the scan. "Annotate in AR" on a later visit starts the AR session from it, so ARKit can find the room again and the positions placed then are in the coordinate frame of the scan. Before anything is placed, the position is confirmed against the room model, as after an interruption. Only ARKit on an iPad can read the file. A new scan of the room replaces both files.
+Present for rooms scanned since task 53. `world-map.arworldmap` is ARKit's map of the room as it was at the end of the scan, an `ARWorldMap` archived with `NSKeyedArchiver` (secure coding). It holds the anchor that marks the origin of the scan. "Annotate in AR" on a later visit starts the AR session from it, so ARKit can find the room again and the positions placed then are in the coordinate frame of the scan. Before anything is placed, the position is confirmed against the room model, as after an interruption. Only ARKit on an iPad can read the file. A new scan of the room replaces both files. Later in the session of the scan a better map can replace them while the position is confirmed. A later visit never does (docs/AR-SESSION-RULES.md, "Only the session of the scan writes the map"). Files of earlier builds may hold a map from a later visit.
 
 `world-map.json`:
 
@@ -468,6 +468,8 @@ Present for rooms scanned since task 53. `world-map.arworldmap` is ARKit's map o
 | `anchorCount` | The anchors in the map. |
 | `includesTheMarker` | `true` when the anchor on the origin of the scan is in the map. |
 | `secondsToGetTheMap` | How long ARKit took to hand the map over. |
+| `savedOn` | When the map was taken: `"endOfScan"`, `"statusImproved"`, `"cameraScreenClosed"`. Missing means `"endOfScan"`. |
+| `session` | The session that took the map: `"scan"` (`"comeBack"` is a known value, but no build writes it). Missing in files of earlier builds, where a `savedOn` other than `"endOfScan"` may be a later visit. |
 
 ### `scan-alignment.json`
 

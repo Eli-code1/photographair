@@ -169,32 +169,32 @@ final class ComeBackSettlesTests: XCTestCase {
 
     func testTheEndOfAScanAlwaysSavesTheMap() {
         for status in WorldMappingStatus.allCases {
-            XCTAssertTrue(WorldMapSaveRule.decision(at: .endOfScan, kept: nil, now: status).saves, status.rawValue)
-            XCTAssertTrue(WorldMapSaveRule.decision(at: .endOfScan, kept: .mapped, now: status).saves, "a new scan replaces the map whatever it was: \(status.rawValue)")
+            XCTAssertTrue(WorldMapSaveRule.decision(at: .endOfScan, session: .scan, frame: .held, kept: nil, now: status).saves, status.rawValue)
+            XCTAssertTrue(WorldMapSaveRule.decision(at: .endOfScan, session: .scan, frame: .held, kept: .mapped, now: status).saves, "a new scan replaces the map whatever it was: \(status.rawValue)")
         }
     }
 
     func testTheMapIsSavedAgainWhenTheStatusImproves() {
-        XCTAssertTrue(WorldMapSaveRule.decision(at: .statusImproved, kept: .extending, now: .mapped).saves, "the case of the field log")
-        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, kept: .extending, now: .extending).saves)
-        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, kept: .mapped, now: .extending).saves, "a worse map never replaces a better one")
-        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, kept: .mapped, now: .mapped).saves)
-        XCTAssertTrue(WorldMapSaveRule.decision(at: .statusImproved, kept: nil, now: .limited).saves, "without a record the kept map counts as not available")
-        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, kept: nil, now: .notAvailable).saves)
+        XCTAssertTrue(WorldMapSaveRule.decision(at: .statusImproved, session: .scan, frame: .held, kept: .extending, now: .mapped).saves, "the case of the field log")
+        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, session: .scan, frame: .held, kept: .extending, now: .extending).saves)
+        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, session: .scan, frame: .held, kept: .mapped, now: .extending).saves, "a worse map never replaces a better one")
+        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, session: .scan, frame: .held, kept: .mapped, now: .mapped).saves)
+        XCTAssertTrue(WorldMapSaveRule.decision(at: .statusImproved, session: .scan, frame: .held, kept: nil, now: .limited).saves, "without a record the kept map counts as not available")
+        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, session: .scan, frame: .held, kept: nil, now: .notAvailable).saves)
     }
 
     func testWhenTheCameraScreenClosesTheMapIsSavedWhenItIsAsGoodAsTheKeptOne() {
-        XCTAssertTrue(WorldMapSaveRule.decision(at: .cameraScreenClosed, kept: .extending, now: .extending).saves, "the newer map of the same status has seen more of the room")
-        XCTAssertTrue(WorldMapSaveRule.decision(at: .cameraScreenClosed, kept: .extending, now: .mapped).saves)
-        XCTAssertFalse(WorldMapSaveRule.decision(at: .cameraScreenClosed, kept: .mapped, now: .extending).saves)
-        XCTAssertFalse(WorldMapSaveRule.decision(at: .cameraScreenClosed, kept: .limited, now: .notAvailable).saves)
-        XCTAssertFalse(WorldMapSaveRule.decision(at: .cameraScreenClosed, kept: nil, now: .notAvailable).saves, "nothing is known of a map without a status")
-        XCTAssertTrue(WorldMapSaveRule.decision(at: .cameraScreenClosed, kept: nil, now: .limited).saves)
+        XCTAssertTrue(WorldMapSaveRule.decision(at: .cameraScreenClosed, session: .scan, frame: .held, kept: .extending, now: .extending).saves, "the newer map of the same status has seen more of the room")
+        XCTAssertTrue(WorldMapSaveRule.decision(at: .cameraScreenClosed, session: .scan, frame: .held, kept: .extending, now: .mapped).saves)
+        XCTAssertFalse(WorldMapSaveRule.decision(at: .cameraScreenClosed, session: .scan, frame: .held, kept: .mapped, now: .extending).saves)
+        XCTAssertFalse(WorldMapSaveRule.decision(at: .cameraScreenClosed, session: .scan, frame: .held, kept: .limited, now: .notAvailable).saves)
+        XCTAssertFalse(WorldMapSaveRule.decision(at: .cameraScreenClosed, session: .scan, frame: .held, kept: nil, now: .notAvailable).saves, "nothing is known of a map without a status")
+        XCTAssertTrue(WorldMapSaveRule.decision(at: .cameraScreenClosed, session: .scan, frame: .held, kept: nil, now: .limited).saves)
     }
 
     func testTheDecisionSaysWhetherTheMapIsGoodForComingBack() {
-        XCTAssertTrue(WorldMapSaveRule.decision(at: .cameraScreenClosed, kept: .extending, now: .mapped).isGoodForComingBack)
-        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, kept: nil, now: .limited).isGoodForComingBack)
+        XCTAssertTrue(WorldMapSaveRule.decision(at: .cameraScreenClosed, session: .scan, frame: .held, kept: .extending, now: .mapped).isGoodForComingBack)
+        XCTAssertFalse(WorldMapSaveRule.decision(at: .statusImproved, session: .scan, frame: .held, kept: nil, now: .limited).isGoodForComingBack)
     }
 
     func testTheRecordKeepsWhenAndWhyTheMapWasKept() throws {

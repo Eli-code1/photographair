@@ -90,18 +90,20 @@ struct RoomSessionController {
         }
         AppLog.record("ar", "come back: map of the scan status=\(onDisk.record?.mappingStatus.rawValue ?? "unknown") "
             + "bytes=\(onDisk.record?.bytes ?? -1) savedAt=\(onDisk.record.map { ISO8601DateFormatter().string(from: $0.savedAt) } ?? "unknown") "
-            + "savedOn=\(onDisk.record?.savedOn.rawValue ?? "unknown")")
+            + "savedOn=\(onDisk.record?.savedOn.rawValue ?? "unknown") "
+            + "session=\(onDisk.record?.session?.rawValue ?? "unknown")")
+        // A come back keeps the map of the scan, so nothing here watches for a better one.
         sessionManager.beginComeBack(roomID, map: map, record: onDisk.record)
-        watchWorldMapImprovement(projectID: projectID, roomID: roomID)
         return true
     }
 
-    // MARK: - Task 80: a better map
+    // MARK: - The map of the scan
 
     /// Takes the map of the room and saves it with its record when the rule says so for
-    /// `moment` (`WorldMapSaveRule.decision(at:kept:now:)`). At the end of a scan the map is
-    /// always saved; afterwards only a map at least as good as the kept one. Returns true when a
-    /// map was written. After the end of a scan the watch for a better map is started.
+    /// `moment` (`WorldMapSaveRule.decision(at:session:frame:kept:now:)`). At the end of a scan
+    /// the map is always saved. Later in the session of the scan only a map at least as good as
+    /// the kept one, while the position is confirmed. A come back never saves. Returns true when
+    /// a map was written. After the end of a scan the watch for a better map is started.
     @discardableResult
     func saveWorldMap(at moment: WorldMapSaveMoment, projectID: UUID, roomID: UUID) async -> Bool {
         guard holdsSession(of: roomID) else { return false }
@@ -124,9 +126,9 @@ struct RoomSessionController {
         return true
     }
 
-    /// While a camera screen of the room shows, the map is saved again whenever ARKit's mapping
-    /// status improves over the kept map (extending to mapped). One look a second; the session
-    /// manager keeps the one task and ends it with the visit.
+    /// While a camera screen shows in the session of the scan, the map is saved again whenever
+    /// ARKit's mapping status improves over the kept map (extending to mapped). One look a
+    /// second; the session manager keeps the one task and ends it with the visit.
     func watchWorldMapImprovement(projectID: UUID, roomID: UUID) {
         let generation = sessionManager.scanGeneration
         let task = Task { [self] in
@@ -140,10 +142,10 @@ struct RoomSessionController {
         sessionManager.keepWorldMapWatch(task)
     }
 
-    /// A camera screen closes (`.annotationClosed`, `.scanCompletionClosed`). Task 80: when the
-    /// rules end the session, the map is taken once more first, while the camera still runs,
-    /// and kept when it is as good as the kept one. Then the session ends as `handle` ends it.
-    /// Takes a few hundredths of a second (0.02 s to get the map in the field log).
+    /// A camera screen closes (`.annotationClosed`, `.scanCompletionClosed`). When the rules end
+    /// the session of the scan, the map is taken once more first, while the camera still runs,
+    /// and kept when the rule says so. A come back takes nothing. Either way a map that is not
+    /// saved writes one line to the recorder. Then the session ends as `handle` ends it.
     func closeCameraScreen(_ event: SessionLifetimeEvent, projectID: UUID, roomID: UUID) async {
         let decision = SessionLifetimeRules.decision(for: event, sessionHoldsThisRoom: holdsSession(of: roomID))
         guard decision == .end else {
@@ -153,6 +155,8 @@ struct RoomSessionController {
         let generation = sessionManager.scanGeneration
         if sessionManager.worldMapWouldBeKept(at: .cameraScreenClosed) {
             await saveWorldMap(at: .cameraScreenClosed, projectID: projectID, roomID: roomID)
+        } else {
+            sessionManager.recordWorldMapNotSaved(at: .cameraScreenClosed)
         }
         // Another screen may have begun a scan or a come back of a room while the map was taken.
         guard holdsSession(of: roomID), sessionManager.scanGeneration == generation else { return }
