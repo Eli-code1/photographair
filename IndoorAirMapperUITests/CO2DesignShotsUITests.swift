@@ -274,8 +274,9 @@ final class CO2DesignShotsUITests: XCTestCase {
         both("26-past-refused-no-scan")
     }
 
+    /// Run with the simulator set to dark (`simctl ui <id> appearance dark`): the page has no switch of its own.
     func test7DarkCheck() {
-        let app = launch(["-uiTestingCO2Seed", "past", "-AppleInterfaceStyle", "Dark"])
+        let app = launch(["-uiTestingCO2Seed", "past"])
         XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
         save("27-dark-past-list")
         open(4, in: app)
