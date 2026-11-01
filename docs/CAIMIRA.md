@@ -59,7 +59,7 @@ the fit to 1 percent), and the risk recipe at a million samples against a seeded
 | Where the app differs from CAiMIRA | Why |
 |---|---|
 | The curve starts from the first kept reading (`startConcentration`) | CAiMIRA starts from outdoor air, which a room with breath in it isn't. Checked on made up curves with known answers, not against the package, which has no such option |
-| No number when the kept readings swing under 100 ppm (`minimumSwingPPM`) | A flat line gives breathing over air, not the two apart, and the fit stays near its starting guess of 1 |
+| No number when the kept readings swing under 100 ppm (`minimumSwingPPM`), read through a running median of 5 | A flat line gives breathing over air, not the two apart, and the fit stays near its starting guess of 1 |
 | "Doesn't fit" when the exhalation or the misfit is out of range (`fitsTheReadings`) | CAiMIRA reports whatever it finds |
 | No number when the air change isn't pinned down (`airChangesArePinnedDown`) | A steady rise with the same people fits many pairs of breathing and air equally well, so CAiMIRA's answer is whichever its search stopped at |
 
