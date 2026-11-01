@@ -16,6 +16,8 @@ import Observation
     static let co2MovesArgument = "-uiTestingCO2Moves"
     /// Followed by a number: this many log downloads fail, whoever asks for them, then they work.
     static let logFailsArgument = "-uiTestingAranetLogFails"
+    /// No sensor is heard, as when the person has walked away from it.
+    static let silentArgument = "-uiTestingAranetSilent"
 
     private(set) var access: CO2SensorAccess = .unknown
     private(set) var sensorsInRange: [CO2SensorInRange] = []
@@ -32,6 +34,7 @@ import Observation
 
     func startScanning(askingPermission: Bool) {
         access = .ready
+        if ProcessInfo.processInfo.arguments.contains(Self.silentArgument) { return }
         announce()
         guard ticker == nil else { return }
         ticker = Task { [weak self] in

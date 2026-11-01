@@ -432,7 +432,7 @@ Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "se
 | `logReadAt` | When the sensor's log was downloaded after the stop; absent until it was. |
 | `sensorIntervalSeconds` | The sensor's logging interval at the start, when the iPad knew it. |
 | `air` | What the person said on the fresh air form and what came of it; absent until then. `peopleChanges`, `airChangedAt`, `estimate`, and `airCleanerRunning` (true when an air cleaner ran; `estimate.infectionRiskPercent` is then absent; absent in files from before the question). |
-| `quality` | `minutesRun`, `settling`, `kept`, `flagged`, and the flagged minutes per reason: `stuck`, `moved`, `breath`, `gap`. A minute flagged for two reasons counts once in `flagged` and once under each reason. The screen's line: "2 h 10 min, 118 minutes kept, 7 flagged: moved 5, breath 2". |
+| `quality` | `minutesRun`, `settling`, `kept`, `flagged`, and the flagged minutes per reason: `stuck`, `moved`, `breath`, `gap`. A minute flagged for two reasons counts once in `flagged` and once under each reason. The flight recorder's line: "2 h 10 min, 118 minutes kept, 7 flagged: moved 5, breath 2". The screens say the length, and what was left out only when something real was. |
 
 The checks, per whole minute from the start (the first reading of the minute; starting values from the field protocol, to be revised after the validation rooms, `CO2SessionRules`):
 

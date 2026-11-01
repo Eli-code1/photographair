@@ -116,7 +116,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case consentScreen, settingsConsent
     // Task 82: the CO2 sensor row of the room screen and its sheet; the line when Bluetooth is off
     // or refused; the line when the sensor's log could not be read.
-    case roomCO2Sensor, roomCO2SensorBluetooth, roomCO2SensorLogNotRead
+    case roomCO2Sensor, roomCO2SensorBluetooth
     // Task 89: the room's CO2 row and page (guided sessions); the sensor setup and the
     // line when it could not be changed.
     case roomCO2Page, roomCO2Interval
@@ -210,7 +210,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 82.
         case .roomCO2Sensor:
             return .information
-        case .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead:
+        case .roomCO2SensorBluetooth:
             return .shouldKnow
         // Task 89.
         case .roomCO2Page:
@@ -311,7 +311,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .alertTitles:
             return .firstScreen
         // Task 82.
-        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2ReadingElsewhere:
+        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2ReadingElsewhere:
             return .roomScreen
         }
     }
@@ -459,10 +459,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
                     CO2SensorText.liveValue(co2PPM: 612, ageSeconds: 130), CO2SensorText.liveValue(co2PPM: nil, ageSeconds: nil)]
         case .roomCO2SensorBluetooth:
             return [CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.bluetoothUnavailable, CO2SensorText.openSettings]
-        case .roomCO2SensorLogNotRead: return [CO2SessionText.logNotRead]
         // Task 89.
         case .roomCO2Page:
-            let interval = [CO2SessionText.setupNotDone, CO2SessionText.logNotRead, CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600), CO2SessionText.coachBarelyMoved]
+            let interval = [CO2SessionText.setupNotDone, CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600), CO2SessionText.coachBarelyMoved]
             return CO2SessionText.allTexts.filter { !interval.contains($0) }
         case .roomCO2Interval: return [CO2SessionText.setupNotDone]
         case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.placeNeedsScan]

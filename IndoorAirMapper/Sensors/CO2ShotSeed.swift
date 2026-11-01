@@ -1,0 +1,142 @@
+#if DEBUG
+import Foundation
+import IndoorAirMapperCore
+
+/// UI tests only (`-uiTestingCO2Seed` with a name): made-up readings for the pictures of the CO2 screens,
+/// each case of the design review in a store without files. Nothing here comes from a real room.
+@MainActor enum CO2ShotSeed {
+    static let argument = "-uiTestingCO2Seed"
+    /// The demo rooms all have a size, so this stands for a room with no scan.
+    static let noRoomSizeArgument = "-uiTestingCO2NoRoomSize"
+    private static let sensorID = "Aranet4 12345"
+
+    struct Seed {
+        var sessions: [CO2Session]
+        var readings: [CO2Reading]
+        var openingLog: OpeningStateLog
+    }
+
+    private static var name: String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
+    /// Each room gets its seed once, the first time it opens.
+    private static var roomsSeeded: Set<UUID> = []
+
+    static func seed(roomID: UUID) -> Seed? {
+        guard let name, !roomsSeeded.contains(roomID) else { return nil }
+        roomsSeeded.insert(roomID)
+        var builder = Builder(roomID: roomID)
+        switch name {
+        case "past": builder.addPast()
+        case "started": builder.addRunning(minutesAgo: 1, lastReadingMinutesAgo: 0)
+        case "ten": builder.addRunning(minutesAgo: 12, lastReadingMinutesAgo: 0)
+        case "away": builder.addRunning(minutesAgo: 130, lastReadingMinutesAgo: 40)
+        default: return nil
+        }
+        return Seed(sessions: builder.sessions, readings: builder.readings, openingLog: builder.log)
+    }
+
+    static func saveLog(_ log: OpeningStateLog, projectID: UUID, store: any ProjectStoring) async throws {
+        guard !log.entries.isEmpty, let logs = OpeningStateLogStorage.logStore(for: store) else { return }
+        try await logs.saveOpeningStateLog(log, projectID: projectID)
+    }
+
+    private struct Builder {
+        let roomID: UUID
+        var sessions: [CO2Session] = []
+        var readings: [CO2Reading] = []
+        var log: OpeningStateLog
+
+        init(roomID: UUID) {
+            self.roomID = roomID
+            log = OpeningStateLog(roomID: roomID)
+        }
+
+        private static func makeReading(_ session: CO2Session, minute: Int, ppm: Int) -> CO2Reading {
+            var reading = CO2Reading(time: session.startedAt.addingTimeInterval(Double(minute) * 60), co2PPM: ppm, temperatureCelsius: 21.4 + Double(minute % 4) * 0.1,
+                                     humidityPercent: 40 + Double(minute % 5) * 0.2, pressureHPa: 1010 + Double(minute % 3) * 0.1, sensorID: sensorID, source: .history)
+            reading.session = .session(session.id)
+            return reading
+        }
+
+        private static func estimate(_ airChanges: [Double], _ litersPerSecond: [Double], fits: Bool = true, risk: Double? = 2.4) -> CO2SessionAir.Estimate {
+            let riskField = risk.map { ",\"infectionRiskPercent\":\($0)" } ?? ""
+            let json = """
+            {"volumeCubicMeters":144,"airChangesPerHour":\(airChanges),"litersPerSecond":\(litersPerSecond),"exhalationRate":0.55,"rootMeanSquarePPM":18,
+            "readingsUsed":55,"fitsTheReadings":\(fits),"exposedPeople":19,"modelVersion":"\(CO2AirRules.modelVersion)"\(riskField)}
+            """
+            // Only ever these made-up numbers, so a failure here is a mistake in this file.
+            return try! JSONDecoder().decode(CO2SessionAir.Estimate.self, from: Data(json.utf8))
+        }
+
+        /// A finished reading `hoursAgo` back.
+        private mutating func addFinished(hoursAgo: Double, minutes run: Int, notes: String = "", skip: Range<Int>? = nil, ppm: (Int) -> Int, air: (CO2Session) -> CO2SessionAir? = { _ in nil }) {
+            let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - hoursAgo * 3600).rounded(.down))
+            var session = CO2Session(roomID: roomID, sensorID: sensorID, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: 1.1), notes: notes, sensorIntervalSeconds: 60)
+            let stop = start.addingTimeInterval(Double(run) * 60)
+            session.stoppedAt = stop
+            session.logReadAt = stop
+            let made = (0..<run).filter { !(skip?.contains($0) ?? false) }.map { Self.makeReading(session, minute: $0, ppm: ppm($0)) }
+            readings += made
+            session.quality = CO2SessionQuality(CO2SessionRules.minutes(start: start, stop: stop, sensorID: sensorID, readings: made))
+            session.air = air(session)
+            sessions.append(session)
+        }
+
+        /// A rise while people are in, a fall after they leave.
+        private static func riseAndFall(_ minute: Int, leftAt: Int = 40) -> Int {
+            let rise = 900 * (1 - exp(-Double(min(minute, leftAt)) / 25))
+            let fall = minute > leftAt ? exp(-Double(minute - leftAt) / 20) : 1
+            return 500 + Int(rise * fall) + minute % 3
+        }
+
+        /// Every case of a past reading, oldest first. The page lists them newest first, so their order
+        /// on screen is the reverse of this.
+        mutating func addPast() {
+            // 6: a 3 day reading with breath, a stretch missing and a window change.
+            addFinished(hoursAgo: 90, minutes: 3 * 24 * 60 + 30, skip: 2000..<2300, ppm: { minute in
+                let day = sin(Double(minute) / (24 * 60) * 2 * .pi) * 300
+                if (900..<904).contains(minute) { return 1500 }
+                return 800 + Int(day) + minute % 3
+            })
+            // 5: one answer: its form gets changed in the test, so it goes stale.
+            addFinished(hoursAgo: 8, minutes: 70, ppm: { Self.riseAndFall($0) }, air: { session in
+                CO2SessionAir(peopleChanges: [.init(at: session.startedAt, people: 20), .init(at: session.startedAt.addingTimeInterval(40 * 60), people: 0)],
+                              airCleanerRunning: false, estimate: Self.estimate([2.7], [108]))
+            })
+            // 4: more than one stretch, with a change in people marked and a fair bit left out.
+            addFinished(hoursAgo: 7, minutes: 80, ppm: { minute in
+                if (55..<58).contains(minute) { return Self.riseAndFall(minute) + 400 }
+                return Self.riseAndFall(minute)
+            }, air: { session in
+                CO2SessionAir(peopleChanges: [.init(at: session.startedAt, people: 20), .init(at: session.startedAt.addingTimeInterval(40 * 60), people: 0)],
+                              airChangedAt: [session.startedAt.addingTimeInterval(50 * 60)], airCleanerRunning: true, estimate: Self.estimate([1.1, 3.0], [44, 120], risk: nil))
+            })
+            // 3: too short.
+            addFinished(hoursAgo: 6, minutes: 18, notes: "By the door, on a chair", ppm: { 620 + $0 % 3 })
+            // 2: flat, so the form isn't offered.
+            addFinished(hoursAgo: 5, minutes: 60, ppm: { 620 + $0 % 4 * 3 })
+            // 1: a fit that doesn't match the readings.
+            addFinished(hoursAgo: 4, minutes: 60, ppm: { Self.riseAndFall($0) }, air: { session in
+                CO2SessionAir(peopleChanges: [.init(at: session.startedAt, people: 2)], airCleanerRunning: false, estimate: Self.estimate([1.2], [48], fits: false, risk: nil))
+            })
+            // 0: long enough, nothing worked out, a window change in the room's log inside it.
+            addFinished(hoursAgo: 2, minutes: 70, ppm: { Self.riseAndFall($0) })
+            if let session = sessions.last {
+                log.entries = [.change(target: .allWindows, targetName: "All windows", surfaceKind: nil, from: "closed", to: "open",
+                                       occurredAt: session.startedAt.addingTimeInterval(30 * 60), recordedAt: session.startedAt.addingTimeInterval(30 * 60), source: .user)]
+            }
+        }
+
+        mutating func addRunning(minutesAgo: Int, lastReadingMinutesAgo: Int) {
+            let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - Double(minutesAgo) * 60).rounded(.down))
+            let session = CO2Session(roomID: roomID, sensorID: sensorID, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: 1.1), notes: "", sensorIntervalSeconds: 60)
+            readings += (0..<(minutesAgo - lastReadingMinutesAgo)).map { Self.makeReading(session, minute: $0, ppm: 600 + $0 * 2 + $0 % 3) }
+            sessions.append(session)
+        }
+    }
+}
+#endif

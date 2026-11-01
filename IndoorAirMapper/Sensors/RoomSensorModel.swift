@@ -17,12 +17,12 @@ import Observation
     private(set) var sessions: [CO2Session] = []
     /// The session whose log is being read.
     private(set) var readingLogOf: UUID?
-    /// The one line when the log could not be read, cleared by the next try.
-    private(set) var logNote: String?
     /// The session whose fresh air is being worked out.
     private(set) var workingOutAirOf: UUID?
-    /// The one line when the fresh air couldn't be worked out.
-    private(set) var airNote: String?
+    /// What the fit said when it refused, by reading: one reading's refusal isn't the next one's.
+    private var airNotes: [UUID: String] = [:]
+    /// The room's size from its scan, nil without one.
+    private(set) var roomVolume: Double?
     /// The sensor being set up right now.
     private(set) var preparing: String?
     /// The sensor whose setup didn't finish, so the sheet offers another try.
@@ -54,7 +54,13 @@ import Observation
     @ObservationIgnored private var catchUpTask: Task<Void, Never>?
     /// The app came to the front or the page opened: read the log once the sensor is heard.
     @ObservationIgnored private var catchUpWanted = false
-    @ObservationIgnored private var lastCatchUpTry: Date?
+    /// The last download tried, by either read: they share one spacing.
+    @ObservationIgnored private var lastLogTry: Date?
+    /// The read of a finished reading's log that started when the sensor was heard.
+    @ObservationIgnored private var waitingLogTask: Task<Void, Never>?
+    /// A finished reading's minutes and its answer to `CO2AirRules.whyNot`, worked out once: a list of past
+    /// readings and a form that redraws on every tap shouldn't go through 4,000 minutes each time.
+    @ObservationIgnored private var finishedMinutes: [UUID: (readings: Int, minutes: [CO2SessionMinute])] = [:]
     /// False for the short-lived model that stops a reading of another room: the radio and its
     /// announcements stay with the room on screen.
     @ObservationIgnored private let listens: Bool
@@ -128,7 +134,16 @@ import Observation
             readings = kept.readings
             sessions = kept.sessions
         }
+        #if DEBUG
+        if directory == nil, let seed = CO2ShotSeed.seed(roomID: roomID) {
+            sessions = seed.sessions
+            readings = seed.readings
+            try? await CO2ShotSeed.saveLog(seed.openingLog, projectID: projectID, store: store)
+            Self.memory[roomID] = Memory(chosen: nil, readings: readings, sessions: sessions)
+        }
+        #endif
         lastLiveTime = readings.filter { $0.source == .live && $0.session.id == running?.id }.map(\.time).max()
+        await refreshRoomVolume()
         guard listens else { return }
         scanner.onAdvertisement = { [weak self] sensor in self?.noteAdvertisement(sensor) }
         updateScanning()
@@ -171,18 +186,18 @@ import Observation
         await readLog(of: session.id)
     }
 
-    /// Downloads the sensor's log and keeps the readings between the session's start and stop.
+    /// Downloads the sensor's log and keeps the readings between the session's start and stop. A log that
+    /// can't be read now waits: the next time the sensor is heard the iPad tries again by itself.
     func readLog(of sessionID: UUID) async {
         guard readingLogOf == nil, let session = sessions.first(where: { $0.id == sessionID }), session.stoppedAt != nil else { return }
         readingLogOf = sessionID
-        logNote = nil
+        lastLogTry = CO2Clock.now()
         defer { readingLogOf = nil }
         // A quiet read still under way holds the connection: this read would be refused.
         await catchUpTask?.value
         do {
             keep(try await scanner.fetchHistory(of: session.sensorID), for: session)
         } catch {
-            logNote = CO2SessionText.logNotRead
             AppLog.record("sensor", "co2 session log refused id=\(sessionID.uuidString) sensor=\(session.sensorID): \(String(describing: error))")
         }
     }
@@ -249,11 +264,27 @@ import Observation
         catchUpIfDue()
     }
 
+    private var logConnectionIsBusy: Bool {
+        catchUpTask != nil || waitingLogTask != nil || readingLogOf != nil || preparing != nil
+    }
+
+    /// The sensor of a finished reading whose log hasn't come in was heard: read it, nothing to tap.
+    private func readWaitingLogIfDue(_ sensor: CO2SensorInRange) {
+        guard let waiting = CO2CatchUp.waitingForLog(sessions, sensorID: sensor.id) else { return }
+        let step = CO2CatchUp.step(sensorHeard: true, isBusy: logConnectionIsBusy, cameraRuns: cameraStartedAt != nil, lastTry: lastLogTry, now: CO2Clock.now())
+        guard step == .read else { return }
+        AppLog.record("sensor", "co2 session log read by itself id=\(waiting.id.uuidString) sensor=\(sensor.id)")
+        waitingLogTask = Task { [weak self] in
+            await self?.readLog(of: waiting.id)
+            self?.waitingLogTask = nil
+        }
+    }
+
     private func catchUpIfDue() {
         guard catchUpWanted, let session = running else { return }
         let now = CO2Clock.now()
-        let step = CO2CatchUp.step(sensorHeard: runningSensor != nil, isBusy: catchUpTask != nil || readingLogOf != nil || preparing != nil,
-                                   cameraRuns: cameraStartedAt != nil, lastTry: lastCatchUpTry, now: now)
+        let step = CO2CatchUp.step(sensorHeard: runningSensor != nil, isBusy: logConnectionIsBusy,
+                                   cameraRuns: cameraStartedAt != nil, lastTry: lastLogTry, now: now)
         switch step {
         case .wait:
             return
@@ -264,7 +295,7 @@ import Observation
             break
         }
         catchUpWanted = false
-        lastCatchUpTry = now
+        lastLogTry = now
         catchUpTask = Task { [weak self, scanner] in
             do {
                 let log = try await scanner.fetchHistory(of: session.sensorID)
@@ -304,10 +335,10 @@ import Observation
     func workOutAir(of sessionID: UUID, air: CO2SessionAir) async {
         guard workingOutAirOf == nil, let session = sessions.first(where: { $0.id == sessionID }) else { return }
         workingOutAirOf = sessionID
-        airNote = nil
+        airNotes[sessionID] = nil
         defer { workingOutAirOf = nil }
-        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
-        let volume = geometry?.dimensions?.volumeCubicMeters
+        await refreshRoomVolume()
+        let volume = roomVolume
         let minutes = minutes(of: session)
         let result = await Task.detached(priority: .userInitiated) {
             Result { try CO2AirRules.estimate(session: session, minutes: minutes, air: air, volumeCubicMeters: volume) }
@@ -319,21 +350,47 @@ import Observation
             saved.estimate = estimate
             AppLog.record("sensor", "co2 air id=\(sessionID.uuidString) volume=\(estimate.volumeCubicMeters) ach=\(estimate.airChangesPerHour) exhalation=\(estimate.exhalationRate) rms=\(estimate.rootMeanSquarePPM) readings=\(estimate.readingsUsed) fits=\(estimate.fitsTheReadings) airCleaner=\(air.airCleanerRunning ?? false) risk=\(estimate.infectionRiskPercent ?? -1) model=\(estimate.modelVersion)")
         case .failure(let error):
-            switch error as? CO2AirRules.Refusal {
-            case .noRoomSize: airNote = CO2SessionText.airNeedsScan
-            case .noPeople: airNote = CO2SessionText.airNeedsPeople
-            case .tooLittleChange: airNote = CO2SessionText.airNeedsChange
-            case .tooFewReadings, nil: airNote = CO2SessionText.airNeedsReadings
-            }
+            airNotes[sessionID] = CO2SessionText.refusalLine(error as? CO2AirRules.Refusal ?? .tooFewReadings,
+                                                             shortStretch: CO2AirRules.hasShortStretch(minutes: minutes, airChangedAt: air.airChangedAt))
             AppLog.record("sensor", "co2 air refused id=\(sessionID.uuidString): \(error)")
         }
         sessions[index].air = saved
         saveSessions()
     }
 
+    /// What the fit said when it last refused this reading.
+    func airNote(of sessionID: UUID) -> String? {
+        airNotes[sessionID]
+    }
+
+    /// Why this reading can't give the fresh air, whoever was in the room. The fit's own guards.
+    func whyNoAir(of session: CO2Session) -> CO2AirRules.Refusal? {
+        CO2AirRules.whyNot(minutes: minutes(of: session), volumeCubicMeters: roomVolume)
+    }
+
+    /// The window, door, or fan changes the room's log already knows inside this reading.
+    func prefilledAirChanges(of session: CO2Session) async -> [Date] {
+        guard let stop = session.stoppedAt, let logs = OpeningStateLogStorage.logStore(for: store),
+              let log = try? await logs.loadOpeningStateLog(projectID: projectID, roomID: roomID) else { return [] }
+        return CO2AirPrefill.leavingEnoughBeside(CO2AirPrefill.airChanges(log: log, start: session.startedAt, stop: stop), minutes: minutes(of: session))
+    }
+
+    private func refreshRoomVolume() async {
+        let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        var volume = geometry?.dimensions?.volumeCubicMeters
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains(CO2ShotSeed.noRoomSizeArgument) { volume = nil }
+        #endif
+        if volume != roomVolume { roomVolume = volume }
+    }
+
     /// The minutes of a session up to its stop, or up to now while it runs.
     func minutes(of session: CO2Session, now: Date = CO2Clock.now()) -> [CO2SessionMinute] {
-        CO2SessionRules.minutes(start: session.startedAt, stop: session.stoppedAt ?? now, sensorID: session.sensorID, readings: readings.filter { $0.session.id == session.id })
+        let held = readings.count
+        if session.stoppedAt != nil, let kept = finishedMinutes[session.id], kept.readings == held { return kept.minutes }
+        let minutes = CO2SessionRules.minutes(start: session.startedAt, stop: session.stoppedAt ?? now, sensorID: session.sensorID, readings: readings.filter { $0.session.id == session.id })
+        if session.stoppedAt != nil { finishedMinutes[session.id] = (held, minutes) }
+        return minutes
     }
 
     private func quality(of session: CO2Session) -> CO2SessionQuality {
@@ -353,6 +410,8 @@ import Observation
         preparing = sensor.id
         setupFailed = nil
         defer { preparing = nil }
+        // One connection at a time: a read that started by itself ends first.
+        await waitingLogTask?.value
         do {
             let outcome = try await scanner.prepare(sensor.id) { [weak self] log in
                 // The room is gone: the log has nowhere to go, so the sensor's copy stays as it is.
@@ -422,6 +481,7 @@ import Observation
     /// Only a running session's sensor is noted, and only from the session's start on.
     private func noteAdvertisement(_ sensor: CO2SensorInRange) {
         if sensor.id == running?.sensorID { catchUpIfDue() }
+        readWaitingLogIfDue(sensor)
         guard let session = running, sensor.id == session.sensorID, let reading = sensor.reading,
               var live = CO2Reading(reading, sensorID: sensor.id, now: sensor.seenAt),
               live.time >= session.startedAt,
@@ -470,6 +530,7 @@ import Observation
         pageWasOpened = true
         updateScanning()
         catchUpRunningSession()
+        Task { await refreshRoomVolume() }
     }
 
     func pageDisappeared() {

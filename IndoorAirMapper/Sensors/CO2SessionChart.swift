@@ -2,65 +2,128 @@ import Charts
 import IndoorAirMapperCore
 import SwiftUI
 
-/// Task 89: CO2 over the minutes of a session. The line is the CO2 of the minutes with a
-/// reading; a flagged minute is shaded and named in the legend (the first reason in the order
-/// stuck, moved, breath, missing; settling for the first minutes).
+/// CO2 over the minutes of a reading. What it draws comes from `CO2ChartRules`: no colour and no line
+/// says whether a number is good or bad. A shaded stretch is a stretch the fresh air doesn't use.
 struct CO2SessionChart: View {
     let minutes: [CO2SessionMinute]
+    let running: Bool
+    let domain: ClosedRange<Date>
+    var marks: [CO2ChartRules.Mark] = []
 
-    private struct Shade: Identifiable {
-        var id: Int
-        var start: Date
-        var end: Date
-        var name: String
+    private struct Series: Identifiable {
+        let id: Int
+        let points: [CO2ChartRules.Point]
     }
 
-    private static let order: [CO2MinuteFlag] = [.stuck, .moved, .breath, .gap, .settling]
-
-    private var shades: [Shade] {
-        minutes.compactMap { minute in
-            guard let flag = Self.order.first(where: { minute.flags.contains($0) }) else { return nil }
-            return Shade(id: minute.index, start: minute.start, end: minute.start.addingTimeInterval(60), name: CO2SessionText.name(of: flag))
-        }
+    private var series: [Series] {
+        CO2ChartRules.lines(minutes).enumerated().map { Series(id: $0.offset, points: $0.element) }
     }
 
-    private var line: [(Date, Int)] {
-        minutes.compactMap { minute in minute.reading?.co2PPM.map { (minute.start.addingTimeInterval(30), $0) } }
+    private var shades: [CO2ChartRules.Shade] {
+        CO2ChartRules.shades(minutes, running: running, domain: domain)
     }
 
-    /// The names in the legend: the CO2 line, then the reasons that are in the chart.
-    private var legend: [(String, Color)] {
-        let present = Set(shades.map(\.name))
-        let all: [(String, Color)] = [
-            (CO2SessionText.rowTitle, .accentColor),
-            (CO2SessionText.legendSettling, .gray),
-            (CO2SessionText.legendStuck, .purple),
-            (CO2SessionText.legendMoved, .orange),
-            (CO2SessionText.legendBreath, .pink),
-            (CO2SessionText.legendMissing, .brown),  // not .secondary: it drew as the same grey as Settling
-        ]
-        return all.filter { $0.0 == CO2SessionText.rowTitle || present.contains($0.0) }
+    private var yDomain: ClosedRange<Int> {
+        CO2ChartRules.yDomain(ppm: minutes.compactMap { $0.reading?.co2PPM })
     }
 
     var body: some View {
+        // Worked out once for this drawing: a 3 day reading has about 4,300 minutes.
+        let series = series
+        let shades = shades
+        let yDomain = yDomain
+        VStack(alignment: .leading, spacing: 8) {
+            chart(series: series, shades: shades, yDomain: yDomain)
+                .accessibilityIdentifier("co2.chart")
+            if !shades.isEmpty {
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color.primary.opacity(Self.shadeOpacity))
+                        .frame(width: 14, height: 10)
+                        .accessibilityHidden(true)
+                    Text(CO2SessionText.shadedNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("co2.chart.shadedNote")
+                }
+            }
+        }
+    }
+
+    private static let shadeOpacity = 0.08
+
+    private func chart(series: [Series], shades: [CO2ChartRules.Shade], yDomain: ClosedRange<Int>) -> some View {
         Chart {
             ForEach(shades) { shade in
                 RectangleMark(xStart: .value(CO2SessionText.timeAxis, shade.start), xEnd: .value(CO2SessionText.timeAxis, shade.end))
-                    .foregroundStyle(by: .value("Minute", shade.name))
-                    .opacity(0.25)
+                    .foregroundStyle(Color.primary.opacity(Self.shadeOpacity))
+                    .annotation(position: .overlay, alignment: .top) {
+                        if shade.showsReason, let reason = shade.reason {
+                            Text(reason)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .padding(.top, 2)
+                        }
+                    }
             }
-            ForEach(line, id: \.0) { point in
-                LineMark(x: .value(CO2SessionText.timeAxis, point.0), y: .value(CO2SessionText.ppmAxis, point.1))
-                    .foregroundStyle(by: .value("Minute", CO2SessionText.rowTitle))
-                    .interpolationMethod(.monotone)
+            RuleMark(y: .value(CO2SessionText.ppmAxis, CO2ChartRules.outdoorPPM))
+                .foregroundStyle(Color.secondary)
+                .lineStyle(StrokeStyle(lineWidth: 0.75, dash: [4, 3]))
+                // At the far end: the first minutes are shaded, and a reading often starts low.
+                .annotation(position: .top, alignment: .trailing, spacing: 1) {
+                    Text(CO2SessionText.outdoorAir)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            ForEach(marks) { mark in
+                RuleMark(x: .value(CO2SessionText.timeAxis, mark.time))
+                    .foregroundStyle(Color.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                    .annotation(position: .top, alignment: .center, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                        if let label = mark.label {
+                            Text(label)
+                                .font(.caption2)
+                                .foregroundStyle(.primary)
+                                .accessibilityIdentifier("co2.chart.mark")
+                        }
+                    }
+            }
+            ForEach(series) { line in
+                if line.points.count == 1, let point = line.points.first {
+                    PointMark(x: .value(CO2SessionText.timeAxis, point.time), y: .value(CO2SessionText.ppmAxis, point.ppm))
+                        .symbolSize(16)
+                        .foregroundStyle(Color.accentColor)
+                } else {
+                    ForEach(line.points, id: \.time) { point in
+                        LineMark(x: .value(CO2SessionText.timeAxis, point.time), y: .value(CO2SessionText.ppmAxis, point.ppm), series: .value("Stretch", line.id))
+                            .interpolationMethod(.linear)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
             }
         }
-        .chartForegroundStyleScale(domain: legend.map(\.0), range: legend.map(\.1))
+        .chartLegend(.hidden)
         .chartYAxisLabel(CO2SessionText.ppmAxis)
-        .chartYScale(domain: .automatic(includesZero: false))
-        .chartLegend(position: .bottom, alignment: .leading)
-        // Aligned: the last time label stays inside the chart instead of being cut off.
-        .chartXAxis { AxisMarks(preset: .aligned) }
-        .accessibilityIdentifier("co2.chart")
+        .chartYScale(domain: yDomain)
+        .chartXScale(domain: domain)
+        .chartXAxis { xAxis }
+    }
+
+    /// No vertical grid lines. A label on the very edge starts at its tick, so the edge doesn't cut it off.
+    @AxisContentBuilder private var xAxis: some AxisContent {
+        let ticks = CO2ChartRules.ticks(hours: CO2ChartRules.hours(of: domain))
+        let spansDays = CO2ChartRules.spansDays(domain)
+        let edge = domain.lowerBound.addingTimeInterval(domain.upperBound.timeIntervalSince(domain.lowerBound) * 0.04)
+        AxisMarks(values: CO2ChartRules.tickTimes(domain: domain)) { value in
+            AxisTick()
+            let anchor: UnitPoint = (value.as(Date.self).map { $0 < edge } ?? false) ? .topLeading : .top
+            if ticks == .days {
+                AxisValueLabel(format: .dateTime.weekday(.abbreviated).month(.abbreviated).day(), anchor: anchor, collisionResolution: .disabled)
+            } else {
+                AxisValueLabel(format: spansDays ? .dateTime.weekday(.abbreviated).hour().minute() : .dateTime.hour().minute(), anchor: anchor, collisionResolution: .disabled)
+            }
+        }
     }
 }

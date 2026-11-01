@@ -154,8 +154,8 @@ extension IPadDrive {
             fail("session \(name)", "the model lost the session")
             return
         }
-        guard read.logReadAt != nil, model.logNote == nil else {
-            fail("session \(name): its log read", "logNote=\(model.logNote ?? "none")")
+        guard read.logReadAt != nil else {
+            fail("session \(name): its log read", "the log hasn't come in")
             return
         }
         let minutes = model.minutes(of: read)
@@ -185,7 +185,7 @@ extension IPadDrive {
         }
         // The real button's path: this room has no scan, so it says what it needs.
         await model.workOutAir(of: read.id, air: air)
-        note("session \(name): the real work out with no scan", "airNote=\"\(model.airNote ?? "none")\"")
+        note("session \(name): the real work out with no scan", "airNote=\"\(model.airNote(of: read.id) ?? "none")\"")
     }
 
     // MARK: background
@@ -243,7 +243,7 @@ extension IPadDrive {
             return
         }
         check(stopped.stoppedAt != nil && model.running == nil, "the session stopped", "stoppedAt=\(stopped.stoppedAt.map { ISO8601DateFormatter().string(from: $0) } ?? "none")")
-        check(stopped.logReadAt != nil && model.logNote == nil, "its log read at the stop", "logReadAt=\(stopped.logReadAt.map { ISO8601DateFormatter().string(from: $0) } ?? "none") logNote=\(model.logNote ?? "none")")
+        check(stopped.logReadAt != nil, "its log read at the stop", "logReadAt=\(stopped.logReadAt.map { ISO8601DateFormatter().string(from: $0) } ?? "none")")
         let minutes = model.minutes(of: stopped)
         check(minutes.contains { $0.reading != nil }, "minutes in the finished session", "minutes=\(minutes.count) withReading=\(minutes.filter { $0.reading != nil }.count) history=\(readings(of: session, in: model, source: .history)) "
             + "live=\(readings(of: session, in: model, source: .live)) quality=\"\(stopped.quality.map(CO2SessionText.qualityLine) ?? "none")\"")

@@ -100,6 +100,20 @@ infection estimate isn't worked out (`infectionRiskPercent` is nil) and the grou
 overstate the risk by an unknown amount. The footer also asks for a closed-off room, because the fit takes the scan's
 size as all the air.
 
+The answer sits directly under the chart (build 78): "About 2.7 air changes an hour", then "A room's worth of fresh air
+about every 22 minutes, about 110 L/s (about 5.5 L/s for each of the 20 people)". That line is arithmetic on the fit's
+numbers and nothing more: 60 over the air changes, liters a second to two significant figures, over the most people in that
+stretch. No verdict, no colour, no check mark. With a change of air each number names its times. The CERN footer stays
+directly under it, and the infection estimate stays last, below the form, and starts closed. Exact values stay in the file.
+
+The fit's guards live in one place, `CO2AirRules.whyNot`, which the fit, the form, the past reading's row and the running
+page's coach all use: no scan, too short, too few readings, CO2 barely moved. When it refuses whoever was in the room, one
+plain line takes the place of the form. The screens promise `CO2AirRules.promisedMinutes`, 40: the fit's half hour of kept
+minutes takes at least 36 from the start (the settle, then 31 whole minutes), and the rest is room for a reading's seconds
+and a lost minute or so, so someone who stops at the promised time isn't turned away for being too short. Window, door or
+fan changes the person logged inside the reading start in the form (`CO2AirPrefill`), except one that would leave fewer
+readings beside it than one number needs; the person can still add that by hand. People at the start isn't prefilled.
+
 CERN's fitting report, doi 10.17181/CERN.US5U.4OJ4, has not been read, because its site blocks automated readers. So the
 fit's limits (`CO2AirRules`) aren't checked against it.
 

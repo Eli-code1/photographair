@@ -60,99 +60,28 @@ struct CO2StartSheet: View {
                         .foregroundStyle(.primary)
                         .accessibilityIdentifier("co2.start.sensor.\(candidate.name)")
                     }
+                    if model.sensorsInRange.isEmpty, model.access.line == nil {
+                        CO2StatusLine(headline: CO2SensorText.noneInRange, identifier: "co2.start.noSensor")
+                            .plainLine()
+                    }
                 } header: {
                     Text(CO2SessionText.sensorHeader)
                 } footer: {
-                    // What the app is doing with the sensor, under the white rows.
-                    VStack(alignment: .leading, spacing: 8) {
-                        if model.preparing != nil {
-                            Text(CO2SessionText.gettingSensorReady)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("co2.start.gettingReady")
-                        } else if let sensor, model.setupFailed == sensor.id {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(CO2SessionText.setupNotDone)
-                                    .font(.callout)
-                                    .foregroundStyle(Color.primary)
-                                    .accessibilityIdentifier("co2.start.setupNotDone")
-                                Button(CO2SessionText.tryAgain) {
-                                    Task { await model.prepare(sensor) }
-                                }
-                                .font(.callout)
-                                .accessibilityIdentifier("co2.start.tryAgain")
-                            }
-                        }
-                        if let sensor, !elsewhere.isEmpty {
-                            readingElsewhereOffer(sensor: sensor)
-                        } else if model.isStoppingElsewhere {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                Text(CO2SessionText.readingTheLog)
-                                    .foregroundStyle(Color.primary)
-                            }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("co2.start.stoppingElsewhere")
-                        }
-                        if model.sensorsInRange.isEmpty, model.access.line == nil {
-                            Text(CO2SensorText.noneInRange)
-                                .accessibilityIdentifier("co2.start.noSensor")
-                        }
+                    if !canPlaceWithCamera {
+                        Text(CO2SessionText.placeFooter(canPlaceWithCamera: false, hasRoomSize: model.roomVolume != nil))
+                            .accessibilityIdentifier("co2.start.placeNeedsScan")
                     }
                 }
+                sensorStatus
                 if model.access.line != nil {
                     Section {
                         CO2SensorAccessLine(access: model.access)
                             .plainLine()
                     }
                 }
-                Section {
-                    Button {
-                        couldNotPlace = false
-                        isPlacingWithCamera = true
-                    } label: {
-                        HStack {
-                            Label(placedPosition == nil ? CO2SessionText.placeWithCamera : CO2SessionText.placeAgain, systemImage: "camera.viewfinder")
-                            Spacer()
-                            if placedPosition != nil {
-                                Text(CO2SessionText.placedWithCamera)
-                                    .foregroundStyle(.secondary)
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(.tint)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                    }
-                    .disabled(!canPlaceWithCamera)
-                    .accessibilityIdentifier("co2.start.placeWithCamera")
-                    Button {
-                        place = .notPlaced
-                    } label: {
-                        HStack {
-                            Text(CO2SessionText.notPlaced)
-                            Spacer()
-                            if place == .notPlaced {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(.tint)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                    }
-                    .foregroundStyle(.primary)
-                    .accessibilityIdentifier("co2.start.notPlaced")
-                } header: {
-                    Text(CO2SessionText.placeHeader)
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if couldNotPlace {
-                            Text(place.couldNotPlaceLine)
-                                .font(.callout)
-                                .foregroundStyle(.primary)
-                                .accessibilityIdentifier("co2.start.couldNotPlace")
-                        }
-                        Text(CO2SessionText.placeFooter(canPlaceWithCamera: canPlaceWithCamera))
-                            .accessibilityIdentifier(canPlaceWithCamera ? "co2.start.placeFooter" : "co2.start.placeNeedsScan")
-                    }
+                // Without a scan there's nothing to choose: the sensor is Not placed by itself.
+                if canPlaceWithCamera {
+                    placeSection
                 }
                 Section {
                     TextField(CO2SessionText.height, text: $heightText)
@@ -160,8 +89,6 @@ struct CO2StartSheet: View {
                         .accessibilityIdentifier("co2.start.height")
                 } header: {
                     Text(CO2SessionText.heightHeader)
-                } footer: {
-                    Text(CO2SessionText.heightFooter)
                 }
                 Section(CO2SessionText.notesHeader) {
                     TextField(CO2SessionText.notes, text: $notes, axis: .vertical)
@@ -194,6 +121,7 @@ struct CO2StartSheet: View {
                     place = .placed(CodableVector3(x: 1, y: 0.8, z: -2))
                 }
                 #endif
+                if !canPlaceWithCamera, place == .undecided { place = .notPlaced }
                 chooseTheLastSensor()
             }
             // It may be heard a moment after the sheet opens.
@@ -235,29 +163,103 @@ struct CO2StartSheet: View {
         dismiss()
     }
 
+    /// What the app is doing with the sensor, on the sheet's background. A button goes on its own row beneath.
+    @ViewBuilder private var sensorStatus: some View {
+        if model.preparing != nil {
+            Section {
+                CO2StatusLine(mark: .working, headline: CO2SessionText.gettingSensorReady, identifier: "co2.start.gettingReady")
+                    .plainLine()
+            }
+        } else if let sensor, model.setupFailed == sensor.id {
+            Section {
+                CO2StatusLine(mark: .info, headline: CO2SessionText.setupNotDone, identifier: "co2.start.setupNotDone")
+                    .plainLine()
+            }
+            .listSectionSpacing(.compact)
+            Section {
+                Button(CO2SessionText.tryAgain) {
+                    Task { await model.prepare(sensor) }
+                }
+                .accessibilityIdentifier("co2.start.tryAgain")
+            }
+        }
+        if let sensor, !elsewhere.isEmpty {
+            readingElsewhereOffer(sensor: sensor)
+        } else if model.isStoppingElsewhere {
+            Section {
+                CO2StatusLine(mark: .working, headline: CO2SessionText.readingTheLog)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("co2.start.stoppingElsewhere")
+                    .plainLine()
+            }
+        }
+    }
+
+    @ViewBuilder private var placeSection: some View {
+        Section {
+            Button {
+                couldNotPlace = false
+                isPlacingWithCamera = true
+            } label: {
+                HStack {
+                    Label(placedPosition == nil ? CO2SessionText.placeWithCamera : CO2SessionText.placeAgain, systemImage: "camera.viewfinder")
+                    Spacer()
+                    if placedPosition != nil {
+                        Text(CO2SessionText.placedWithCamera)
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .accessibilityIdentifier("co2.start.placeWithCamera")
+            Button {
+                place = .notPlaced
+            } label: {
+                HStack {
+                    Label(CO2SessionText.notPlaced, systemImage: "mappin.slash")
+                    Spacer()
+                    if place == .notPlaced {
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .foregroundStyle(.primary)
+            .accessibilityIdentifier("co2.start.notPlaced")
+        } header: {
+            Text(CO2SessionText.placeHeader)
+        } footer: {
+            Text(CO2SessionText.placeFooter)
+                .accessibilityIdentifier("co2.start.placeFooter")
+        }
+        if couldNotPlace {
+            Section {
+                CO2StatusLine(mark: .info, headline: place.couldNotPlaceLine, identifier: "co2.start.couldNotPlace")
+                    .plainLine()
+            }
+        }
+    }
+
     /// Build 75: the sensor is still reading in another room. Start is off, and this says where
     /// and offers to stop that one and start here.
     @ViewBuilder
     private func readingElsewhereOffer(sensor: CO2SensorInRange) -> some View {
         let rooms = elsewhere.map(\.roomName)
-        VStack(alignment: .leading, spacing: 6) {
-            Text(CO2SessionText.sensorStillReading(inRooms: rooms))
-                .font(.callout)
-                .foregroundStyle(Color.primary)
-                .accessibilityIdentifier("co2.start.readingElsewhere")
-            if place == .undecided {
-                Text(CO2SessionText.chooseWhereItSitsFirst)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("co2.start.chooseWhereFirst")
-            }
+        Section {
+            CO2StatusLine(mark: .info, headline: CO2SessionText.sensorStillReading(inRooms: rooms), detail: place == .undecided ? CO2SessionText.chooseWhereItSitsFirst : nil, identifier: "co2.start.readingElsewhere", detailIdentifier: "co2.start.chooseWhereFirst")
+                .plainLine()
+        }
+        .listSectionSpacing(.compact)
+        Section {
             Button(CO2SessionText.stopElsewhereAndStartHere(rooms: rooms.count)) {
                 Task {
                     await model.stopElsewhereAndStart(sensor: sensor, placement: placement, notes: trimmedNotes)
                     if model.running != nil { dismiss() }
                 }
             }
-            .buttonStyle(.bordered)
             .disabled(place == .undecided || model.isStoppingElsewhere || model.preparing != nil)
             .accessibilityIdentifier("co2.start.stopElsewhere")
         }
