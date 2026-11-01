@@ -24,7 +24,7 @@ struct PrivacyPolicyView: View {
             .frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("privacyPolicy.scroll")
-        .navigationTitle(ConsentText.policyLink)
+        .navigationTitle(ConsentText.policyRow)
         .navigationBarTitleDisplayMode(.inline)
     }
 

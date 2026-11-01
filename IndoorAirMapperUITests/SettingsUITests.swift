@@ -134,7 +134,7 @@ final class SettingsUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         // Task 85: from the top down, each row scrolled to where an iPhone needs it.
         XCTAssertTrue(header("About", in: app).waitForExistence(timeout: 5), "missing section About")
-        XCTAssertTrue(app.staticTexts["Rooms, readings and the pictures you check go to the research lab. Pictures with people in them stay on this iPad."].exists)
+        XCTAssertTrue(app.staticTexts["Nothing goes to the lab from this iPad. Rooms and pictures stay here unless you export or share them."].exists)
         // The version and build come from the build settings (0.1.0 (1) in a debug build), so only the name is pinned.
         let version = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS 'PhotographAir ' OR value CONTAINS 'PhotographAir '")).firstMatch
