@@ -120,13 +120,16 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomCO2Page, roomCO2Interval
     // Build 75: the sheet's line when placing can't happen; the reminder before the log runs out.
     case roomCO2CouldNotPlace, roomCO2LogReminder
+    // Build 75: the sheet's line when the sensor is still reading in another room; the line when
+    // the room's saved map may be off.
+    case roomCO2ReadingElsewhere, annotateSavedMapMayBeOff
 
     public var kind: MessageKind {
         switch self {
         // Nothing can go on without the user.
         case .capturePlaceLost,
              .scanChoiceNotSaved, .scanResultMissing, .scanPositionNotConfirmed, .scanPlacingIsOver, .scanNothingFound, .scanFailed,
-             .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateRefused,
+             .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateRefused, .annotateSavedMapMayBeOff,
              .ventsCouldNotBeLoadedOrSaved,
              .exportFailed, .exportCheckFailed,
              .statusCritical:
@@ -208,7 +211,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2Interval:
             return .shouldKnow
         // Build 75.
-        case .roomCO2CouldNotPlace:
+        case .roomCO2CouldNotPlace, .roomCO2ReadingElsewhere:
             return .shouldKnow
         case .roomCO2LogReminder:
             return .mustAct
@@ -227,7 +230,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomSessionActive, .roomSessionEnded, .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
              .roomTwoSamplersOneID:
             return .roomScreen
-        case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver,
+        case .annotateFindingThePlace, .annotatePositionNotConfirmed, .annotatePositionLost, .annotatePlacingIsOver, .annotateSavedMapMayBeOff,
              .annotatePlacingOpensAfterTheScan, .annotateRefused, .annotateUncertainPosition,
              .annotateLookingForTheEdges, .annotateEdgesNotFound, .annotateOutlineHints:
             return .annotationScreen
@@ -294,7 +297,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .alertTitles:
             return .firstScreen
         // Task 82.
-        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder:
+        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2ReadingElsewhere:
             return .roomScreen
         }
     }
@@ -448,6 +451,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2Interval: return [CO2SessionText.setupNotDone]
         case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace]
         case .roomCO2LogReminder: return [CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)]
+        case .roomCO2ReadingElsewhere:
+            return [CO2SessionText.sensorStillReading(inRooms: ["D893"]), CO2SessionText.sensorStillReading(inRooms: ["D893", "A882"]),
+                    CO2SessionText.stopElsewhereAndStartHere(rooms: 1), CO2SessionText.stopElsewhereAndStartHere(rooms: 2), CO2SessionText.chooseWhereItSitsFirst]
+        case .annotateSavedMapMayBeOff: return [SavedMapAdvice.line, RoomFirstButtonRule.scanAgainTitle, SavedMapAdvice.scanAsNewRoomTitle]
 
         // Design A.
         case .projectsWords:
