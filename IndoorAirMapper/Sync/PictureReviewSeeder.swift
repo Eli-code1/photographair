@@ -17,6 +17,9 @@ enum PictureReviewSeeder {
     /// Added to the seed: a tall vent crop and a scan picture, each with its sidecar, for the groups.
     static let groupsArgument = "-seedPictureReviewGroups"
 
+    /// Added to the seed: a second file with the same bytes as the wall photo.
+    static let copiesArgument = "-seedPictureReviewCopies"
+
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
 
     static let directory: URL? = {
@@ -27,6 +30,9 @@ enum PictureReviewSeeder {
             try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
             for (name, color, sign) in [("wall", UIColor.systemGray4, nil), ("sign", UIColor.white, "ROOM SAMPLE SIGN"), ("floor", UIColor.brown, nil)] as [(String, UIColor, String?)] {
                 try picture(color: color, sign: sign)?.write(to: photos.appendingPathComponent(name + ".jpg"))
+            }
+            if ProcessInfo.processInfo.arguments.contains(copiesArgument) {
+                try FileManager.default.copyItem(at: photos.appendingPathComponent("wall.jpg"), to: photos.appendingPathComponent("wall-copy.jpg"))
             }
             if ProcessInfo.processInfo.arguments.contains(groupsArgument) {
                 try seedGroups(in: folder)

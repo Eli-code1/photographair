@@ -5,7 +5,9 @@ import IndoorAirMapperCore
 /// Task 71: Settings, Diagnostics, "Share pictures for research". Lists the projects with their
 /// saved pictures, packs the chosen ones into one zip in the temporary folder, and presents the
 /// system share sheet. The zip is removed when the share sheet closes. No domain logic here: the
-/// rule and the zip are `PicturesForResearch` in the package.
+/// rule and the zip are `PicturesForResearch` in the package. Only pictures someone let go are in
+/// the file, and the room screen doesn't ask someone who said no to sending to check any, so this
+/// sheet offers it to them, a room at a time.
 struct SharePicturesView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +17,8 @@ struct SharePicturesView: View {
     @State private var packing = false
     @State private var failed = false
     @State private var shared: SharedZip?
+    @State private var waitingRooms: [PictureWaitingRoom] = []
+    @State private var reviewing: PictureWaitingRoom?
 
     private struct SharedZip: Identifiable {
         let url: URL
@@ -22,7 +26,12 @@ struct SharePicturesView: View {
     }
 
     private var chosenProjects: [PictureShareProject] { projects.filter { chosen.contains($0.id) } }
-    private var chosenBytes: Int64 { chosenProjects.reduce(0) { $0 + $1.byteCount } }
+    /// The rooms of the chosen projects with pictures waiting, for someone who said no to sending.
+    /// Someone who sends has the card on the room screen.
+    private var roomsToCheck: [PictureWaitingRoom] {
+        guard environment.syncEngine.consentDeclined else { return [] }
+        return waitingRooms.filter { chosen.contains($0.projectID) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -42,8 +51,22 @@ struct SharePicturesView: View {
                         .accessibilityIdentifier("sharePictures.project.\(project.id.uuidString)")
                     }
                 } footer: {
-                    Text(PicturesForResearch.sizeLine(bytes: chosenBytes))
-                        .accessibilityIdentifier("sharePictures.sizeLine")
+                    if loaded {
+                        Text(PicturesForResearch.footerLine(projects: projects, chosen: chosenProjects, waiting: waitingRooms))
+                            .accessibilityIdentifier("sharePictures.sizeLine")
+                    }
+                }
+                if !roomsToCheck.isEmpty {
+                    Section(PicturesForResearch.checkSectionTitle) {
+                        ForEach(roomsToCheck) { room in
+                            Button {
+                                reviewing = room
+                            } label: {
+                                LabeledContent(room.name, value: PicturesForResearch.waitingLine(count: room.count))
+                            }
+                            .accessibilityIdentifier("sharePictures.check.\(room.id.uuidString)")
+                        }
+                    }
                 }
                 Section {
                     Button {
@@ -52,7 +75,7 @@ struct SharePicturesView: View {
                         Text(PicturesForResearch.shareButtonTitle).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(chosenBytes == 0 || packing)
+                    .disabled(!PicturesForResearch.canShare(chosenProjects) || packing)
                     .accessibilityIdentifier("sharePictures.shareButton")
                     if failed {
                         Text("The file couldn't be made. Try again.").font(.footnote).foregroundStyle(.secondary)
@@ -70,16 +93,44 @@ struct SharePicturesView: View {
                     Button("Done") { dismiss() }.accessibilityIdentifier("sharePictures.done")
                 }
             }
-            .task {
-                projects = await PicturesForResearch.projects(in: environment.projectStore)
-                chosen = Set(projects.filter { $0.pictureCount + $0.answeredPictureCount > 0 }.map(\.id))
-                loaded = true
-            }
+            .task { await load() }
             .sheet(item: $shared, onDismiss: removeZip) { zip in
                 ActivityView(url: zip.url)
             }
+            .sheet(item: $reviewing, onDismiss: { Task { await load() } }) { room in
+                PictureReviewView(directory: room.directory, onDone: {})
+            }
         }
     }
+
+    /// Also after a Check pictures screen closes. Hashes the pictures, so not on the main thread;
+    /// what the person turned on or off stays as it was.
+    private func load() async {
+        var listed = await PicturesForResearch.projects(in: environment.projectStore)
+        #if DEBUG
+        if let seeded = PictureReviewSeeder.directory {
+            listed.append(await Task.detached {
+                PictureShareProject(id: Self.seededProjectID, name: "Seeded pictures", rooms: [PictureShareRoom(id: Self.seededRoomID, name: "Seeded room", directory: seeded)])
+            }.value)
+        }
+        #endif
+        let found = listed
+        let waiting = await Task.detached { PicturesForResearch.waitingRooms(in: found) }.value
+        projects = listed
+        waitingRooms = waiting
+        if loaded {
+            chosen.formIntersection(listed.map(\.id))
+        } else {
+            let withPictures = listed.filter { $0.pictureCount + $0.answeredPictureCount > 0 }.map(\.id)
+            chosen = Set(withPictures + waiting.map(\.projectID))
+        }
+        loaded = true
+    }
+
+    #if DEBUG
+    private static let seededProjectID = UUID()
+    private static let seededRoomID = UUID()
+    #endif
 
     private func binding(for project: PictureShareProject) -> Binding<Bool> {
         Binding(
@@ -99,10 +150,22 @@ struct SharePicturesView: View {
         let build = info?["CFBundleVersion"] as? String ?? "unknown"
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("PicturesToShare", isDirectory: true)
         Task.detached {
-            let result = try? PicturesForResearch.makeArchive(projects: picked, appVersion: version, build: build, date: Date(), in: folder)
-            await MainActor.run {
-                packing = false
-                if let result { shared = SharedZip(url: result) } else { failed = true }
+            do {
+                let result = try PicturesForResearch.makeArchive(projects: picked, appVersion: version, build: build, date: Date(), in: folder)
+                await MainActor.run {
+                    packing = false
+                    shared = SharedZip(url: result)
+                }
+            } catch PicturesForResearch.ShareError.nothingToShare {
+                // A picture was marked or removed since the list was read: read it again, and the
+                // line under the list says so.
+                await load()
+                await MainActor.run { packing = false }
+            } catch {
+                await MainActor.run {
+                    packing = false
+                    failed = true
+                }
             }
         }
     }

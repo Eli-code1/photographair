@@ -30,6 +30,31 @@ final class PictureReviewGroupsTests: XCTestCase {
         XCTAssertEqual(groups.flatMap(\.pictures).map(\.relativePath), ["answered-pictures/one.jpg", "dataset-frames/four.jpg"])
     }
 
+    /// The card and the screen say one number: a copy isn't counted twice.
+    func testTheCountIsTheTilesOfTheScreen() {
+        let pictures = [picture("answered-pictures/one.jpg", .answeredPicture, hash: "same"), picture("answered-pictures/two.jpg", .answeredPicture, hash: "same"), picture("dataset-frames/three.jpg", .scanPicture, hash: "same"), picture("dataset-frames/four.jpg", .scanPicture, hash: "other")]
+        XCTAssertEqual(PictureReview.tiles(of: pictures).map(\.relativePath), PictureReview.groups(of: pictures).flatMap(\.pictures).map(\.relativePath))
+        XCTAssertEqual(PictureReview.tiles(of: pictures).count, 2)
+        XCTAssertEqual(PictureReview.tiles(of: []).count, 0)
+    }
+
+    /// From real files: three copies of one vent's picture and one other picture wait as two tiles.
+    func testARoomFolderWithCopiesWaitsAsOneTileEach() throws {
+        let room = FileManager.default.temporaryDirectory.appendingPathComponent("tiles-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: room) }
+        let vents = room.appendingPathComponent(HVACAnsweredPictures.folderName, isDirectory: true)
+        try FileManager.default.createDirectory(at: vents, withIntermediateDirectories: true)
+        for name in ["one", "two", "three"] {
+            try Data("the same picture".utf8).write(to: vents.appendingPathComponent(name + ".jpg"))
+            try Data("{}".utf8).write(to: vents.appendingPathComponent(name + ".json"))
+        }
+        try Data("another picture".utf8).write(to: vents.appendingPathComponent("four.jpg"))
+        try Data("{}".utf8).write(to: vents.appendingPathComponent("four.json"))
+        let waiting = PictureReview.waiting(inRoomDirectory: room)
+        XCTAssertEqual(waiting.count, 4, "every copy is a file")
+        XCTAssertEqual(PictureReview.tiles(of: waiting).count, 2)
+    }
+
     func testAVentCropShowsWholeAndTheOthersFill() {
         XCTAssertFalse(picture("answered-pictures/a.jpg", .answeredPicture).fillsItsTile)
         XCTAssertTrue(picture("dataset-frames/a.jpg", .scanPicture).fillsItsTile)

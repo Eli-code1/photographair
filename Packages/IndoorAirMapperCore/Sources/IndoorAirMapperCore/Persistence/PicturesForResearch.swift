@@ -13,7 +13,7 @@ import Foundation
 /// The last three let the owner project the placed vents into the pictures by pose. annotations.json
 /// holds the person's notes and labels on what they placed, and the manifest the project and room
 /// names; `noteLine` says so. A picture goes in only if a person let it go on Check pictures, the
-/// same decision as the sync (`SyncPeopleBook.lets`). Nothing else goes in: not room.json or
+/// same decision as the sync (`SyncPeopleBook.lets`), whatever the answer about sending. Nothing else goes in: not room.json or
 /// project.json, not the user's own photos/, not world maps, not the model. A manifest names the app build, the date, the projects and rooms with
 /// their ids, and the counts. The research export (docs/EXPORT-FORMAT.md) is unchanged.
 public enum PicturesForResearch {
@@ -22,6 +22,9 @@ public enum PicturesForResearch {
     public static let shareButtonTitle = "Share"
     public static let noteLine = "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it."
     public static let noProjectsLine = "No projects yet."
+    public static let nothingToShareLine = "There are no pictures to share."
+    public static let checkFirstLine = "Check your pictures first: only the ones you've looked at go in the file."
+    public static let checkSectionTitle = PictureReviewText.cardButton
 
     static let archivePrefix = "PhotographAir-pictures-"
     static let manifestFileName = "manifest.json"
@@ -30,6 +33,8 @@ public enum PicturesForResearch {
 
     public enum ShareError: Error, Equatable {
         case nothingChosen
+        /// The chosen projects hold no picture that can go, so there is no file to make.
+        case nothingToShare
         case couldNotWrite
     }
 
@@ -61,6 +66,50 @@ public enum PicturesForResearch {
         guard bytes > 0 else { return "Nothing chosen to share." }
         let megabytes = Int((Double(bytes) / 1_000_000).rounded())
         return megabytes < 1 ? "The file will be under 1 MB." : "The file will be about \(megabytes) MB."
+    }
+
+    /// The line under the projects: how big the file will be, or why there is none. `waiting` is
+    /// `waitingRooms(in:)` of all the projects.
+    public static func footerLine(projects: [PictureShareProject], chosen: [PictureShareProject], waiting: [PictureWaitingRoom]) -> String {
+        if canShare(chosen) { return sizeLine(bytes: chosen.reduce(0) { $0 + $1.byteCount }) }
+        let chosenIDs = Set(chosen.map(\.id))
+        if waiting.contains(where: { chosenIDs.contains($0.projectID) }) { return checkFirstLine }
+        return canShare(projects) || !waiting.isEmpty ? sizeLine(bytes: 0) : nothingToShareLine
+    }
+
+    /// Share is only on when the file would hold a picture.
+    public static func canShare(_ chosen: [PictureShareProject]) -> Bool {
+        chosen.contains { $0.pictureCount + $0.answeredPictureCount > 0 }
+    }
+
+    /// "3 pictures wait", the count of a room's row on the sheet.
+    public static func waitingLine(count: Int) -> String {
+        "\(count) \(count == 1 ? "picture waits" : "pictures wait")"
+    }
+
+    /// The rooms where looking at the pictures could put something in the file. A room where only
+    /// photos or a picture without its sidecar wait isn't one, since those never go in. Each count
+    /// is what the room's Check pictures screen shows, so copies count once and photos count too.
+    /// This hashes the pictures: not on the main thread.
+    public static func waitingRooms(in projects: [PictureShareProject]) -> [PictureWaitingRoom] {
+        projects.flatMap { project in
+            project.rooms.compactMap { room -> PictureWaitingRoom? in
+                guard hasPictureWaitingForTheFile(inRoomDirectory: room.directory) else { return nil }
+                let count = PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: room.directory)).count
+                return PictureWaitingRoom(id: room.id, projectID: project.id, name: room.name, directory: room.directory, count: count)
+            }
+        }
+    }
+
+    private static func hasPictureWaitingForTheFile(inRoomDirectory roomDirectory: URL) -> Bool {
+        let book = SyncPeopleBook.load(fromDirectory: roomDirectory)
+        return [DatasetFrames.folderName, HVACAnsweredPictures.folderName].contains { name in
+            let folder = roomDirectory.appendingPathComponent(name, isDirectory: true)
+            return pairedFiles(in: folder).filter { $0.hasSuffix(".jpg") }.contains { file in
+                guard let hash = try? SyncManifest.sha256(ofFileAt: folder.appendingPathComponent(file)) else { return false }
+                return book.decisions[hash] == nil
+            }
+        }
     }
 
     // MARK: What is in
@@ -171,6 +220,8 @@ public enum PicturesForResearch {
                 manifestProjects.append(.init(id: project.id, name: project.name, rooms: manifestRooms))
             }
             let manifest = PicturesForResearchManifest(appVersion: appVersion, build: build, createdAt: date, projects: manifestProjects)
+            // Asked of what was really packed: a mark can change after the sheet read its list.
+            guard manifest.pictureCount + manifest.answeredPictureCount > 0 else { throw ShareError.nothingToShare }
             try JSONCoding.encoder().encode(manifest).write(to: content.appendingPathComponent(manifestFileName))
 
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -205,6 +256,16 @@ public struct PictureShareRoom: Identifiable, Equatable, Sendable {
         answeredPictureCount = PicturesForResearch.answeredPictureCount(inRoomDirectory: directory)
         byteCount = PicturesForResearch.byteCount(inRoomDirectory: directory)
     }
+}
+
+/// A room with pictures that could go in the file once someone has looked at them.
+public struct PictureWaitingRoom: Identifiable, Equatable, Sendable {
+    public var id: UUID
+    public var projectID: UUID
+    public var name: String
+    public var directory: URL
+    /// What its Check pictures screen shows.
+    public var count: Int
 }
 
 public struct PictureShareProject: Identifiable, Equatable, Sendable {

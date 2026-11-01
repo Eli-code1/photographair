@@ -72,6 +72,118 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         return try ZipArchiveReader(url: url).entries.map(\.path)
     }
 
+    // MARK: Sending to the lab is off
+
+    /// The owner's concern is what pictures capture, and the people check runs only on Check
+    /// pictures. So the zip keeps to the marks for everyone, and nothing here can even ask about
+    /// sending: nobody looked, it stays out.
+    func testWithSendingOffOnlyAPictureLetGoIsInTheZip() throws {
+        let (room, hashes) = try makeUncheckedRoom("off")
+        try PictureReview.record([hashes["dataset-frames/empty"]!: .send, hashes["answered-pictures/person"]!: .stays], directory: room)
+        let shared = PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "R", directory: room)])
+        XCTAssertEqual(shared.pictureCount, 1)
+        XCTAssertEqual(shared.answeredPictureCount, 0)
+        let output = root.appendingPathComponent("off-out", isDirectory: true)
+        let url = try PicturesForResearch.makeArchive(projects: [shared], appVersion: "1", build: "1", date: Date(), in: output)
+        let pictures = try ZipArchiveReader(url: url).entries.map(\.path).filter { $0.hasSuffix(".jpg") }
+        XCTAssertEqual(pictures.count, 1, "\(pictures)")
+        XCTAssertTrue(pictures[0].hasSuffix("dataset-frames/empty.jpg"), "\(pictures)")
+    }
+
+    // MARK: Pictures waiting for a look
+
+    private func project(_ room: URL) -> PictureShareProject {
+        PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "Room " + room.lastPathComponent, directory: room)])
+    }
+
+    /// The row says what its Check pictures screen will show: copies count once.
+    func testARoomWithPicturesWaitingIsListedWithTheCountOfItsScreen() throws {
+        let (room, _) = try makeUncheckedRoom("waits")
+        try write("the picture answered-pictures/vent", "answered-pictures/copy.jpg", in: room)
+        try write("{}", "answered-pictures/copy.json", in: room)
+        let chosen = project(room)
+        let rooms = PicturesForResearch.waitingRooms(in: [chosen])
+        XCTAssertEqual(rooms.map(\.name), ["Room waits"])
+        XCTAssertEqual(rooms.first?.projectID, chosen.id)
+        XCTAssertEqual(rooms.first?.id, chosen.rooms[0].id)
+        XCTAssertEqual(rooms.first?.directory, room)
+        XCTAssertEqual(rooms.first?.count, 4, "five files, one of them a copy")
+        XCTAssertEqual(rooms.first?.count, PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: room)).count)
+    }
+
+    func testARoomWithNothingWaitingIsNotListed() throws {
+        let (room, hashes) = try makeUncheckedRoom("decided")
+        XCTAssertEqual(PicturesForResearch.waitingRooms(in: [project(room)]).count, 1)
+        var decisions: [String: PictureDecision] = [:]
+        for hash in hashes.values { decisions[hash] = .stays }
+        try PictureReview.record(decisions, directory: room)
+        XCTAssertEqual(PicturesForResearch.waitingRooms(in: [project(room)]), [], "a picture marked to stay isn't waiting")
+    }
+
+    /// The file holds no photos and no picture without its sidecar, so checking those wouldn't put
+    /// anything in it, and the sheet doesn't ask for that.
+    func testARoomWhereNothingWaitingCouldGoInTheFileIsNotListed() throws {
+        let room = root.appendingPathComponent("photos-only", isDirectory: true)
+        try writeJPEG("photos/001.jpg", in: room)
+        try writeJPEG("dataset-frames/stopped-save.jpg", in: room)
+        XCTAssertFalse(PictureReview.waiting(inRoomDirectory: room).isEmpty)
+        XCTAssertEqual(PicturesForResearch.waitingRooms(in: [project(room)]), [])
+    }
+
+    /// Letting a picture go on the screen is what puts it in the file.
+    func testLettingAPictureGoMakesSomethingToShare() throws {
+        let (room, hashes) = try makeUncheckedRoom("let-go")
+        XCTAssertFalse(PicturesForResearch.canShare([project(room)]))
+        try PictureReview.record([hashes["answered-pictures/vent"]!: .send], directory: room)
+        XCTAssertTrue(PicturesForResearch.canShare([project(room)]))
+    }
+
+    // MARK: Nothing to share
+
+    /// Room files alone aren't what the person came for: no file, and the sheet says so.
+    func testNoFileIsMadeWithoutAPicture() throws {
+        let (room, _) = try makeUncheckedRoom("no-file")
+        let project = PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "R", directory: room)])
+        XCTAssertGreaterThan(project.byteCount, 0, "the room files")
+        XCTAssertFalse(PicturesForResearch.canShare([project]))
+        XCTAssertFalse(PicturesForResearch.canShare([]))
+        let output = root.appendingPathComponent("no-file-out", isDirectory: true)
+        XCTAssertThrowsError(try PicturesForResearch.makeArchive(projects: [project], appVersion: "1", build: "1", date: Date(), in: output)) { error in
+            XCTAssertEqual(error as? PicturesForResearch.ShareError, .nothingToShare)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.appendingPathComponent(PicturesForResearch.archiveName(date: Date())).path), "no empty file")
+    }
+
+    func testTheLineUnderTheProjects() throws {
+        let bare = root.appendingPathComponent("line-bare", isDirectory: true)
+        try write("{}", "annotations.json", in: bare)
+        let (waitingRoom, _) = try makeUncheckedRoom("line-waiting")
+        let (letGoRoom, hashes) = try makeUncheckedRoom("line-let-go")
+        var decisions: [String: PictureDecision] = [:]
+        for hash in hashes.values { decisions[hash] = .send }
+        try PictureReview.record(decisions, directory: letGoRoom)
+        let nothing = project(bare), waits = project(waitingRoom), some = project(letGoRoom)
+        let waiting = PicturesForResearch.waitingRooms(in: [nothing, waits, some])
+        let check = "Check your pictures first: only the ones you've looked at go in the file."
+        let none = "There are no pictures to share."
+        let notChosen = "Nothing chosen to share."
+
+        XCTAssertEqual(PicturesForResearch.footerLine(projects: [], chosen: [], waiting: []), none)
+        XCTAssertEqual(PicturesForResearch.footerLine(projects: [nothing], chosen: [nothing], waiting: []), none)
+        XCTAssertEqual(PicturesForResearch.footerLine(projects: [nothing], chosen: [], waiting: []), none)
+        XCTAssertEqual(PicturesForResearch.footerLine(projects: [waits], chosen: [waits], waiting: waiting), check)
+        XCTAssertEqual(PicturesForResearch.footerLine(projects: [waits], chosen: [], waiting: waiting), notChosen, "there are pictures, none chosen")
+        XCTAssertEqual(PicturesForResearch.footerLine(projects: [nothing, waits], chosen: [nothing], waiting: waiting), notChosen)
+        XCTAssertEqual(PicturesForResearch.footerLine(projects: [some], chosen: [], waiting: []), notChosen)
+        XCTAssertEqual(PicturesForResearch.footerLine(projects: [some], chosen: [some], waiting: []), "The file will be under 1 MB.")
+        XCTAssertEqual(PicturesForResearch.footerLine(projects: [some, waits], chosen: [some, waits], waiting: waiting), "The file will be under 1 MB.", "what's let go can go now")
+    }
+
+    func testTheWaitingLineCounts() {
+        XCTAssertEqual(PicturesForResearch.waitingLine(count: 1), "1 picture waits")
+        XCTAssertEqual(PicturesForResearch.waitingLine(count: 5), "5 pictures wait")
+    }
+
     // MARK: The marks of Check pictures
 
     func testAPictureMarkedToStayIsNotInTheZip() throws {
@@ -192,7 +304,10 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         XCTAssertEqual(PicturesForResearch.shareButtonTitle, "Share")
         XCTAssertEqual(PicturesForResearch.noteLine, "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it.")
         XCTAssertFalse(PicturesForResearch.noteLine.lowercased().contains("no notes"), "annotations.json holds notes")
-        for text in [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.sizeLine(bytes: 5_000_000),
+        for line in [PicturesForResearch.nothingToShareLine, PicturesForResearch.checkFirstLine, PicturesForResearch.checkSectionTitle, PicturesForResearch.waitingLine(count: 1), PicturesForResearch.waitingLine(count: 5)] {
+            XCTAssertTrue(AppMessage.settingsSharePictures.texts.contains(line), line)
+        }
+        for text in [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.nothingToShareLine, PicturesForResearch.checkFirstLine, PicturesForResearch.checkSectionTitle, PicturesForResearch.waitingLine(count: 1), PicturesForResearch.sizeLine(bytes: 5_000_000),
                      PicturesForResearch.countsLine(pictures: 1, answered: 0), PicturesForResearch.countsLine(pictures: 12, answered: 3)] {
             XCTAssertFalse(text.contains("\u{2014}"), text)
             for word in ["tracking", "frame", "coordinate", "relocalize", "features"] {

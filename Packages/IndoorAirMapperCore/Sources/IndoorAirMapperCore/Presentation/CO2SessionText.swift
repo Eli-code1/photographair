@@ -38,6 +38,8 @@ public enum CO2SessionText {
     public static let freshAirTapToWorkOut = "Fresh air: tap to work it out"
     /// On the sheet, when placing with the camera can't happen.
     public static let couldNotPlace = "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading."
+    /// The same try, for a sensor that already has its place from before.
+    public static let couldNotPlaceAgain = "The iPad couldn't confirm its place in the room, so the sensor keeps the place you marked before. You can still start the reading."
     public static let aimHint = "Aim at the CO2 sensor"
     public static let placeHere = "Place the sensor here"
     public static let chartTitle = "CO2 over time"
@@ -189,7 +191,7 @@ public enum CO2SessionText {
     public static var allTexts: [String] {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, notPlaced, placeFooter, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
-         readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, runningAirHint, freshAirTapToWorkOut, couldNotPlace,
+         readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, runningAirHint, freshAirTapToWorkOut, couldNotPlace, couldNotPlaceAgain,
          logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink,

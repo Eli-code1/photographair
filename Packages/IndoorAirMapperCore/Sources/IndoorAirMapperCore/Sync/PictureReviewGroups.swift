@@ -21,6 +21,11 @@ public struct PictureReviewGroup: Equatable, Sendable, Identifiable {
 }
 
 extension PictureReview {
+    /// What the Check pictures screen shows, and what its card counts: the same bytes are one tile.
+    public static func tiles(of pictures: [ReviewPicture]) -> [ReviewPicture] {
+        groups(of: pictures).flatMap(\.pictures)
+    }
+
     /// The groups that have pictures, in a fixed order, each file once.
     public static func groups(of pictures: [ReviewPicture]) -> [PictureReviewGroup] {
         // A file is in one folder, so one path can't be listed twice. The same bytes can be: every
