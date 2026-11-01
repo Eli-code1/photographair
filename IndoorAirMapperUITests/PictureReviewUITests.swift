@@ -64,7 +64,7 @@ final class PictureReviewUITests: XCTestCase {
         save("picture-review-2-screen")
 
         // The person sees something the check can't, and keeps a picture marked as able to go.
-        app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Can go to the lab'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "identifier == 'pictureReview.tile' AND label == 'Can go'")).firstMatch.tap()
         let moved = NSPredicate(format: "label == '2 stay on this iPad, 1 can go.'")
         wait(for: [XCTNSPredicateExpectation(predicate: moved, object: tally)], timeout: 5)
         save("picture-review-3-after-a-tap")

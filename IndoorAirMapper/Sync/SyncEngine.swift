@@ -238,6 +238,11 @@ struct SyncDeviceFacts: Sendable {
         ConsentRule.allowsSending(consent, policyVersion: policyVersion)
     }
 
+    /// This iPad sends to the lab now: the person agreed and the build has a key.
+    var sendsToLab: Bool {
+        consentAllowsSending && isSetUp
+    }
+
     /// The person said no: the app stops asking for things only sending needs (Check pictures).
     var consentDeclined: Bool {
         consent?.choice == .declined && !needsConsentAnswer
