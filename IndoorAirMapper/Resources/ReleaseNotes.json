@@ -7,6 +7,18 @@
       "Share pictures now makes a file only when it holds a picture. If you aren't sending to the lab, you can check pictures right from that sheet.",
       "If Place again doesn't work, the sensor keeps the place you marked before.",
       "The Check pictures card now counts the same pictures its screen shows."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Start a reading and go",
+        "text": "Come back any time within 3 days and the app fills in the minutes it missed from the sensor."
+      },
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Tidier picture checks",
+        "text": "Pictures come in groups, each one once, at the right size."
+      }
     ]
   },
   {
