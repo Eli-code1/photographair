@@ -38,7 +38,11 @@ struct SharePicturesView: View {
             List {
                 Section {
                     if loaded && projects.isEmpty {
-                        Text(PicturesForResearch.noProjectsLine).foregroundStyle(.secondary)
+                        // A fact, not an option: on the screen's background, outside the white rows.
+                        Text(PicturesForResearch.noProjectsLine)
+                            .foregroundStyle(.secondary)
+                            .listRowBackground(Color.clear)
+                            .accessibilityIdentifier("sharePictures.noProjectsLine")
                     }
                     ForEach(projects) { project in
                         Toggle(isOn: binding(for: project)) {
@@ -98,7 +102,7 @@ struct SharePicturesView: View {
                 ActivityView(url: zip.url)
             }
             .sheet(item: $reviewing, onDismiss: { Task { await load() } }) { room in
-                PictureReviewView(directory: room.directory, onDone: {})
+                PictureReviewView(directory: room.directory, sendingToLab: environment.syncEngine.sendsToLab, onDone: {})
             }
         }
     }
