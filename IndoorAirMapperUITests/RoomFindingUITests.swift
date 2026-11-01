@@ -83,7 +83,8 @@ final class RoomFindingUITests: XCTestCase {
     }
 
     /// Build 75: a map not marked as the scan's gets the offer at the first failed check, with Try
-    /// Again still there. The button goes the way "Scan Again" goes.
+    /// Again still there. The harness's room has annotations, so the button is "Scan as New Room",
+    /// and it goes the way "Scan Again" goes.
     func testAFailedCheckOnAMapNotMarkedSaysWhatFixesIt() {
         element("harness.checkFailsMapNotKnown").tap()
         let line = element("annotate.savedMapLine")
@@ -91,7 +92,7 @@ final class RoomFindingUITests: XCTestCase {
         XCTAssertEqual(line.label, "This room's saved map may be off: scan it again to place things here.")
         XCTAssertTrue(element("annotate.retryWorldFrame").exists)
         let button = element("annotate.savedMapScan")
-        XCTAssertEqual(button.label, "Scan Again")
+        XCTAssertEqual(button.label, "Scan as New Room")
         button.tap()
         waitForReadout("events", "scanAgain")
     }

@@ -211,12 +211,19 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(line.waitForExistence(timeout: 5))
         XCTAssertEqual(line.label, "This sensor is still reading in HVAC Candidate Test Room. Stopping it keeps its readings.")
         XCTAssertTrue(element("co2.start.chooseWhereFirst", in: app).exists)
-        XCTAssertFalse(element("co2.start.go", in: app).isEnabled, "Start waits for the other reading")
+        // Xcode 27.1: a disabled toolbar button reads as enabled to the test, so it taps and checks.
+        func startDoesNothing(_ reason: String) {
+            element("co2.start.go", in: app).tap()
+            XCTAssertTrue(element("co2.start.cancel", in: app).exists, reason)
+            XCTAssertFalse(element("co2.youCanGo", in: app).exists, reason)
+        }
+        startDoesNothing("nothing placed")
         let offer = element("co2.start.stopElsewhere", in: app)
         XCTAssertEqual(offer.label, "Stop that one and start here")
         XCTAssertFalse(offer.isEnabled, "where it sits comes first")
         element("co2.start.notPlaced", in: app).tap()
         XCTAssertTrue(offer.isEnabled)
+        startDoesNothing("the other reading still holds the sensor")
         save("co2-reading-elsewhere", of: app)
         offer.tap()
         XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 15))
