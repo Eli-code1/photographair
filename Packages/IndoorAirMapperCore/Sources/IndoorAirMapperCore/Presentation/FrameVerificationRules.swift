@@ -52,12 +52,30 @@ public enum FrameVerificationRules {
 
     /// How an attempt ended. An attempt in which no camera frame had depth could not run: the
     /// check never falls back to anything else, and the user could not have done better.
-    public static func outcome(ofAttemptThatEndedWith step: Step, framesWithDepth: Int) -> FrameVerificationOutcome {
+    ///
+    /// Build 78: a check that saw too little says nothing about the frame either (`sawTooLittle`).
+    public static func outcome(ofAttemptThatEndedWith step: Step, framesWithDepth: Int, result: ScanAlignmentResult? = nil) -> FrameVerificationOutcome {
         switch step {
         case .passed:
             return .passed
         case .failed, .keepSampling:
-            return framesWithDepth > 0 ? .failed : .couldNotRun
+            guard framesWithDepth > 0 else { return .couldNotRun }
+            return result.map(sawTooLittle) == true ? .sawTooLittle : .failed
+        }
+    }
+
+    /// Whether what the check saw is too little to call the frame off. Someone at a desk or a
+    /// monitor sees one upright surface up close, which lies off the walls of the room model
+    /// whether or not the frame is right, so walls of one direction don't count against it. It takes
+    /// walls of two directions that disagree, or a floor that was seen somewhere else.
+    public static func sawTooLittle(_ result: ScanAlignmentResult) -> Bool {
+        switch result.reason {
+        case .tooFewWallSamples, .tooFewWallDirections, .tooFewFloorSamples:
+            return true
+        case .wallsDoNotMatch:
+            return result.wallDirectionCount < 2
+        case .floorHeightDoesNotMatch, .floorHeightChanged, .noDepthData, .noFloorInModel, nil:
+            return false
         }
     }
 
@@ -81,6 +99,9 @@ public enum FrameVerificationOutcome: String, Equatable, Sendable {
     case failed
     /// No camera frame had depth during the attempt.
     case couldNotRun
+    /// Build 78: too little of the room was in view to say anything (`FrameVerificationRules.sawTooLittle`).
+    /// Placing stays closed, and the attempt doesn't count.
+    case sawTooLittle
     /// The session moved on, or the app was interrupted. Nothing can be said.
     case brokenOff
     /// The frame was put back, and the check that followed did not confirm it in its time.
@@ -97,7 +118,7 @@ public enum FrameVerificationOutcome: String, Equatable, Sendable {
         switch self {
         case .passed, .failed, .correctionTakenBack:
             return true
-        case .couldNotRun, .brokenOff:
+        case .couldNotRun, .sawTooLittle, .brokenOff:
             return false
         }
     }
@@ -259,7 +280,7 @@ public struct FrameVerificationAttempt: Sendable {
         let step = FrameVerificationRules.step(result: result, elapsedSeconds: elapsed)
         switch step {
         case .passed, .failed:
-            return FrameVerificationRules.outcome(ofAttemptThatEndedWith: step, framesWithDepth: framesWithDepth)
+            return FrameVerificationRules.outcome(ofAttemptThatEndedWith: step, framesWithDepth: framesWithDepth, result: result)
         case .keepSampling:
             return time - firstStartedAt >= FrameVerificationRules.longestAttemptSeconds ? .brokenOff : nil
         }

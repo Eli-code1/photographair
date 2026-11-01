@@ -285,6 +285,12 @@ final class AnnotateModel {
     /// Build 75: placing the sensor can't happen on this visit: the CO2 sheet hears it, then the
     /// screen closes. The position check isn't changed by this and no position comes back.
     @ObservationIgnored var cannotPlaceCO2Sensor: (() -> Void)?
+    /// Build 78: the line while the middle of the screen has no surface the iPad can measure.
+    private(set) var aimLine: String?
+    @ObservationIgnored private var aimWatch = AimWatch()
+    /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
+    @ObservationIgnored private var automaticCheck: Task<Void, Never>?
+    @ObservationIgnored private var lastCheckEndedAt: TimeInterval?
 
     init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil, outlineFinder: (any VentOutlineFinding)? = nil, comesBack: Bool = false) {
         self.projectID = projectID
@@ -403,6 +409,7 @@ final class AnnotateModel {
     func openPlacing() async {
         let text = await frameSource.prepareForPlacing(projectID: projectID, roomID: roomID)
         logFrame("prepareForPlacing returned \(text == nil ? "ready" : "not ready")")
+        lastCheckEndedAt = ProcessInfo.processInfo.systemUptime
         continuableVerdict = await continuableDocument()?.result.verdict
         refreshPlacementAllowed()
         AppLog.record("annotate", "prepared placementAllowed=\(sessionManager.isPlacementAllowed) \(sessionManager.sessionDescription)")
@@ -438,6 +445,8 @@ final class AnnotateModel {
         AppLog.record("annotate", "close \(sessionManager.sessionDescription)")
         refreshTask?.cancel()
         refreshTask = nil
+        automaticCheck?.cancel()
+        automaticCheck = nil
         confirmationTask?.cancel()
         endVisitIfTheRoomWasNotFound()
         // Done during the outline search: the search stops with the screen (review A, M3).
@@ -524,6 +533,63 @@ final class AnnotateModel {
             lastFramePresentation = presentation
             logFrame("frame verified=\(verified) markers=\(presentation.showsMarkers) progress=\(presentation.showsProgress) tryAgain=\(presentation.showsTryAgain) review=\(presentation.showsOpenReview)")
         }
+        startPositionCheckIfOneWaits()
+        watchTheAim()
+    }
+
+    /// Build 78: a frame that became unverified is checked again without a tap.
+    private func startPositionCheckIfOneWaits() {
+        guard automaticCheck == nil, PositionCheckAuto.shouldStart(
+            waitsForCheck: frameSource.waitsForPositionCheck(for: roomID),
+            isBusy: isPreparing || isSaving || sheet != nil || isFindingRoom,
+            trackingIsNormal: frameSource.isTrackingNormal,
+            lastOutcome: frameSource.lastPositionCheckOutcome,
+            secondsSinceLastCheckEnded: lastCheckEndedAt.map { ProcessInfo.processInfo.systemUptime - $0 }
+        ) else { return }
+        logFrame("position check starts by itself last=\(frameSource.lastPositionCheckOutcome?.rawValue ?? "none")")
+        automaticCheck = Task { [weak self] in
+            await self?.openPlacing()
+            self?.automaticCheck = nil
+        }
+    }
+
+    /// Build 78: says what to do while the aim has no surface, before a tap finds that out. The
+    /// result is only looked at and thrown away: a position comes from `place()` and nowhere else.
+    private func watchTheAim() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if placeButtonTitle != nil, canPlace {
+            aimWatch.observe(surfaceInAim: raycaster.hasSurfaceInAim(), at: now)
+        } else {
+            aimWatch.reset()
+        }
+        let line = aimWatch.line(at: now)
+        if aimLine != line {
+            aimLine = line
+            logFrame("aim line \(line == nil ? "gone" : "shown") mode=\(String(describing: mode).prefix(40))")
+        }
+    }
+
+    /// Build 78: while the sensor waits for its place there's one thing to do.
+    var showsTools: Bool {
+        AnnotateToolbarPolicy.showsTools(isPlacingCO2Sensor: mode == .placingCO2Sensor)
+    }
+
+    /// The line and the buttons of the search for the room. The way out while placing the CO2
+    /// sensor is its own sheet.
+    var findingLine: String? {
+        guard let roomFinding else { return nil }
+        return mode == .placingCO2Sensor ? CO2PlacementRules.findingLine(for: roomFinding.phase) : roomFinding.line
+    }
+
+    var findingButtons: [RoomFindingButton] {
+        guard let roomFinding else { return [] }
+        return mode == .placingCO2Sensor ? CO2PlacementRules.findingButtons(for: roomFinding.phase) : roomFinding.buttons
+    }
+
+    /// "Back to the Reading" during the search: the person decides, not the clock.
+    func goBackToTheReading() {
+        logFrame("co2 sensor: the person went back during the search")
+        stopPlacingCO2SensorWithoutAPlace()
     }
 
     /// Only while the sensor still waits for its place.
@@ -531,6 +597,10 @@ final class AnnotateModel {
         guard placesCO2Sensor != nil, !co2SensorPlacementEnded,
               CO2PlacementRules.cannotPlace(isPreparing: isPreparing, isRoomActive: isRoomActive, finding: roomFinding?.phase, hasGivenUp: frameSource.hasGivenUpOnFrame) else { return }
         AppLog.record("sensor", "co2 sensor can't be placed room=\(roomID.uuidString) finding=\(roomFinding?.phase.rawValue ?? "none") givenUp=\(frameSource.hasGivenUpOnFrame) roomActive=\(isRoomActive)")
+        stopPlacingCO2SensorWithoutAPlace()
+    }
+
+    private func stopPlacingCO2SensorWithoutAPlace() {
         placesCO2Sensor = nil
         cannotPlaceCO2Sensor?()
         cannotPlaceCO2Sensor = nil
@@ -641,6 +711,7 @@ final class AnnotateModel {
     /// The candidate review gets this model's editor (one editor per room), and may have
     /// confirmed a vent through it, so markers are refreshed from the editor when it closes.
     func sheetDismissed(_ dismissed: Sheet?) async {
+        if dismissed == .editSampler || dismissed == .editHVAC { formRefusal = nil }
         if dismissed == .markedCandidate { dismissMarked() }
         if startsManualHVACAfterSheet {
             startsManualHVACAfterSheet = false
@@ -963,7 +1034,14 @@ final class AnnotateModel {
             succeeded = false
             AppLog.persistence.error("Annotation save failed: \(error.localizedDescription, privacy: .public)")
             savedConfirmation = nil
-            message = "The change could not be saved: \(error.localizedDescription) The room is still saved as it was. Try again."
+            let text = "The change could not be saved: \(error.localizedDescription) The room is still saved as it was. Try again."
+            // Build 78: an alert of this screen can't appear over a form, so the Save would look
+            // like it did nothing. The form says it.
+            if sheet != nil {
+                formRefusal = text
+            } else {
+                message = text
+            }
         }
         environment.diagnostics.recordSave(succeeded: succeeded, what: what)
         annotations = await editor.current

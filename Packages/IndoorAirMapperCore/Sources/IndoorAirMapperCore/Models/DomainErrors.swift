@@ -32,7 +32,7 @@ public enum PlacementError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .raycastMissed:
-            return "Couldn't work out that 3D position. Move closer, or aim at a visible surface near the sampler, and try again."
+            return "The iPad couldn't measure that spot, so nothing was placed. Step back to about arm's length and aim at something solid next to it (glass and dark screens read poorly)."
         case .trackingTooPoor:
             // Not the text of spec §137: the owner ruled that "tracking" never appears on screen.
             return PositionSensingAdvice.placementRefused

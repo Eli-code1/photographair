@@ -143,7 +143,8 @@ struct CO2StartSheet: View {
                                 .foregroundStyle(.primary)
                                 .accessibilityIdentifier("co2.start.couldNotPlace")
                         }
-                        Text(CO2SessionText.placeFooter)
+                        Text(CO2SessionText.placeFooter(canPlaceWithCamera: canPlaceWithCamera))
+                            .accessibilityIdentifier(canPlaceWithCamera ? "co2.start.placeFooter" : "co2.start.placeNeedsScan")
                     }
                 }
                 Section {

@@ -11,8 +11,10 @@ public enum ScanRules {
     /// A new scan gives the room a new coordinate frame. Everything the user placed in the old
     /// frame would no longer line up, so a room with annotations is never scanned again in place.
     /// Rejected HVAC candidates do not count: they are notes to the detector, not placed by the user.
-    public static func canRescanInPlace(annotations: RoomAnnotations) -> Bool {
-        annotations.samplers.isEmpty
+    /// Build 78: so does the place of a CO2 sensor, which is a position in that frame too.
+    public static func canRescanInPlace(annotations: RoomAnnotations, co2Sessions: [CO2Session] = []) -> Bool {
+        !co2Sessions.contains { $0.placement.isPlaced }
+            && annotations.samplers.isEmpty
             && annotations.hvac.isEmpty
             && annotations.measurements.isEmpty
             && annotations.referencePoints.isEmpty

@@ -45,6 +45,11 @@ protocol AnnotateFrameSource: AnyObject {
     func endVisitBeforeTheRoomWasFound(roomID: UUID)
     /// True when the session of `roomID` was started from its saved map on this visit.
     func cameBackFromTheSavedMap(for roomID: UUID) -> Bool
+
+    // Build 78: the check that starts without a tap (`PositionCheckAuto`).
+    /// The frame of `roomID` is unverified, no check runs, and placing hasn't ended for this visit.
+    func waitsForPositionCheck(for roomID: UUID) -> Bool
+    var isTrackingNormal: Bool { get }
 }
 
 /// One look at the search for the room (task 53).
@@ -68,6 +73,10 @@ struct AnnotateFrameCapture {
 }
 
 extension AnnotateFrameSource {
+    /// The form harness drives its checks by hand.
+    func waitsForPositionCheck(for roomID: UUID) -> Bool { false }
+    var isTrackingNormal: Bool { false }
+
     /// Taken when the user aims: nil when the frame is not verified then, so the position can
     /// never be stored.
     func positionToken(for roomID: UUID) -> FrameGenerationToken? {
@@ -160,4 +169,11 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
     func cameBackFromTheSavedMap(for roomID: UUID) -> Bool {
         sessionManager.cameBackFromTheSavedMap(for: roomID)
     }
+
+    func waitsForPositionCheck(for roomID: UUID) -> Bool {
+        holdsRoom(roomID) && sessionManager.worldFrameState == .unverified
+            && !sessionManager.isConfirmingPosition && !sessionManager.hasGivenUpOnFrame
+    }
+
+    var isTrackingNormal: Bool { sessionManager.trackingCondition == .normal }
 }

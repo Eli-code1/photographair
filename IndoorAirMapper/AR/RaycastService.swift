@@ -49,6 +49,14 @@ protocol Raycasting {
     /// Along a ray in the room, for a point of an image taken earlier: the ray of the camera that
     /// took that image (`CapturedCamera.ray`), so the point is not cast from a later pose.
     @MainActor func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Result<RaycastHit, PlacementError>
+    /// Build 78: whether the middle of the screen has a surface to measure now, for the line that
+    /// says so. Nothing is kept. True when it can't be told, so no line shows for another reason.
+    @MainActor func hasSurfaceInAim() -> Bool
+}
+
+extension Raycasting {
+    /// The form harness has fake hits in turn, and a look must not use one up.
+    @MainActor func hasSurfaceInAim() -> Bool { true }
 }
 
 @MainActor
@@ -106,6 +114,12 @@ final class RaycastService: Raycasting, CandidateRaycasting {
             return .failure(.raycastMissed)
         }
         return Self.hit(from: nearest.worldTransform, trackingQuality: tracking.quality)
+    }
+
+    func hasSurfaceInAim() -> Bool {
+        guard let frame = sessionManager.currentFrameWhileRunning else { return true }
+        let query = frame.raycastQuery(from: CGPoint(x: 0.5, y: 0.5), allowing: .estimatedPlane, alignment: .any)
+        return !sessionManager.session.raycast(query).isEmpty
     }
 
     func raycastFromScreenCenter() -> Result<RaycastHit, PlacementError> {

@@ -107,12 +107,15 @@ public enum RoomFindingPhase: String, Equatable, Sendable, CaseIterable {
 
 public enum RoomFindingButton: String, Equatable, Sendable, CaseIterable {
     case keepLooking, openReview, scanAgain
+    /// Build 78: placing the CO2 sensor, back to its sheet.
+    case backToTheReading
 
     public var title: String {
         switch self {
         case .keepLooking: return "Keep Looking"
         case .openReview: return AnnotateFramePresentation.openReviewTitle
         case .scanAgain: return "Scan Again"
+        case .backToTheReading: return "Back to the Reading"
         }
     }
 }
@@ -123,6 +126,9 @@ public enum RoomFindingTexts {
     public static let lookAround = WorldFrameTexts.findingTheRoom + ". Look around slowly, the way you did when you scanned it."
     public static let notFoundYet = "The iPad hasn't found this room yet. Keep looking around, or place in Review in 3D instead."
     public static let notFound = "The iPad couldn't find this room. Place in Review in 3D, or scan the room again."
+    /// Build 78: the same two while placing the CO2 sensor, whose way out is its own sheet.
+    public static let sensorNotFoundYet = "The iPad hasn't found this room yet. Keep looking around, or go back and start the reading without a place."
+    public static let sensorNotFound = "The iPad couldn't find this room. Go back and start the reading without a place."
 }
 
 /// Where a visit that came back to a room stands, for the screen and the flight recorder.
