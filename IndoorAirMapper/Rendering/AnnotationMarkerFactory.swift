@@ -25,6 +25,8 @@ enum AnnotationMarkerFactory {
 
     private static let stemHeight: Float = 0.30
     private static let samplerBoxSide: Float = 0.14
+    static let co2SensorNamePrefix = "co2Sensor-"
+    static let co2SensorLabelOffset: Float = 0.14
     private static let co2SensorDotRadius: Float = 0.035
     private static let co2SensorEdgeRadius: Float = 0.046
 
@@ -223,23 +225,26 @@ enum AnnotationMarkerFactory {
         return root
     }
 
-    /// A placed CO2 sensor: a dot with a white edge at the exact saved place, and its name above.
+    /// A placed CO2 sensor: a dot with a white edge at the exact saved place, and its name next to it.
     /// Read-only, so unlike every marker above it has no collision shape and a tap goes past it,
     /// and its root's name is no annotation UUID. The dot ignores depth like the labels: a sensor
     /// saved behind a monitor or inside a wall still shows, and turning the room tells where it is.
+    /// The review keeps the label `co2SensorLabelOffset` above the dot on screen, in any view.
     static func co2SensorMarker(at position: SIMD3<Float>, spotIndex: Int) -> Entity {
-        let root = placedRoot(name: "co2Sensor-\(spotIndex)", matrix: simd_float4x4(translation: position))
+        let root = placedRoot(name: "\(co2SensorNamePrefix)\(spotIndex)", matrix: simd_float4x4(translation: position))
         let head = screenScaledGroup(in: root)
         head.addChild(onTopDot(radius: co2SensorEdgeRadius, color: .white, order: 8))
         head.addChild(onTopDot(radius: co2SensorDotRadius, color: RenderStyle.co2Sensor, order: 9))
         let label = RenderStyle.label(CO2SessionText.sensorMarker, drawsOnTop: true)
-        label.position = SIMD3<Float>(0, 0.14, 0)
+        label.position = SIMD3<Float>(0, co2SensorLabelOffset, 0)
         head.addChild(label)
         return root
     }
 
     private static func onTopDot(radius: Float, color: UIColor, order: Int32) -> ModelEntity {
-        var material = RenderStyle.unlit(color)
+        // Just under full opacity, to be drawn with the see-through walls and after them, as the
+        // vent plates are. A fully solid dot gets the walls drawn over it and looks pale.
+        var material = RenderStyle.unlit(color, opacity: 0.99)
         material.readsDepth = false
         let dot = ModelEntity(mesh: .generateSphere(radius: radius), materials: [material])
         dot.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: order))

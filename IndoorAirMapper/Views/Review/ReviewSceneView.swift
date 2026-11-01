@@ -211,8 +211,14 @@ struct ReviewSceneView: View {
             let scale = ReviewMarkerScale.scale(distanceMeters: distance, viewportHeightPoints: viewportHeight, verticalFOVRadians: RoomReviewModel.verticalFOVRadians)
             group.scale = SIMD3<Float>(repeating: scale)
         }
-        for label in cache.labels + cache.frontWords {
+        for label in cache.labels + cache.frontWords + cache.co2SensorLabels {
             label.setOrientation(cameraTransform.rotation, relativeTo: nil)
+        }
+        // Straight above the dot on screen, also in the top view, where a label above it in the
+        // room would cover it.
+        let screenUp = cameraTransform.rotation.act(SIMD3<Float>(0, 1, 0))
+        for label in cache.co2SensorLabels {
+            label.position = screenUp * AnnotationMarkerFactory.co2SensorLabelOffset
         }
         spreadLabels(cameraTransform: cameraTransform)
     }
@@ -303,6 +309,9 @@ struct ReviewSceneView: View {
     /// The "Front" words at the tips of facing arrows: turned to the screen, but never moved apart
     /// from the other labels, because they belong at their arrow.
     var frontWords: [Entity] = []
+    /// The names of placed CO2 sensors: never moved apart from their dots, and never moving the
+    /// labels of samplers and vents, which stay where they are in a room without a sensor.
+    var co2SensorLabels: [Entity] = []
     /// Each label's own place in its parent, before any spreading.
     var labelPositions: [ObjectIdentifier: SIMD3<Float>] = [:]
     /// A sampler model's selection ring and dot, by sampler ID.
@@ -324,6 +333,7 @@ struct ReviewSceneView: View {
         scaledGroups = []
         labels = []
         frontWords = []
+        co2SensorLabels = []
         labelPositions = [:]
         selectionHighlights = [:]
         turnPreview = nil
@@ -342,8 +352,12 @@ struct ReviewSceneView: View {
             }
             if entity.name == AnnotationMarkerFactory.labelName {
                 entity.components.remove(BillboardComponent.self)
-                labels.append(entity)
-                labelPositions[ObjectIdentifier(entity)] = entity.position
+                if entity.parent?.parent?.name.hasPrefix(AnnotationMarkerFactory.co2SensorNamePrefix) == true {
+                    co2SensorLabels.append(entity)
+                } else {
+                    labels.append(entity)
+                    labelPositions[ObjectIdentifier(entity)] = entity.position
+                }
             }
             stack.append(contentsOf: entity.children)
         }
