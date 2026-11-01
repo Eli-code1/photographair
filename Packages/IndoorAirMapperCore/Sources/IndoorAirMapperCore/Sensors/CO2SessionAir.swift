@@ -49,6 +49,11 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
 public enum CO2AirRules {
     /// A fit needs this long a stretch of kept minutes...
     public static let minimumHours = 0.5
+    /// The length of a reading the screens promise. Measured from the first kept reading to the last, the
+    /// fit's half hour takes the settle plus 31 minutes, 36 at the very least. A reading's seconds in its
+    /// minute and a lost minute at either end can use up a little more, so the promise is 40: someone who
+    /// stops when the screen said they could isn't turned away for being too short.
+    public static let promisedMinutes = 40
     /// ...and this many readings for every number it finds.
     public static let readingsPerFittedValue = 6
     /// CAiMIRA's own range of breathing, seated at rest to heavy exercise (0.51 to 3.30), with room either side.
@@ -77,15 +82,15 @@ public enum CO2AirRules {
     /// The CO2 fit over the kept minutes, starting from the first kept reading.
     public static func estimate(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir,
                                 volumeCubicMeters: Double?) throws -> CO2SessionAir.Estimate {
-        guard let volumeCubicMeters, volumeCubicMeters > 0 else { throw Refusal.noRoomSize }
+        if let refusal = roomRefusal(volumeCubicMeters) { throw refusal }
+        guard let volumeCubicMeters else { throw Refusal.noRoomSize }
         let kept = keptReadings(minutes)
         guard let first = kept.first, let last = kept.last else { throw Refusal.tooFewReadings }
         let origin = first.time
         func hours(_ date: Date) -> Double { date.timeIntervalSince(origin) / 3600 }
         let end = hours(last.time)
-        let airTimes = air.airChangedAt.map(hours).filter { $0 > 0 && $0 < end }
-        let ventilationTimes = Array(Set([0, end] + airTimes)).sorted()
-        guard hasEnoughToFit(hours: end, readings: kept.count, ventilationTimes: ventilationTimes.count) else { throw Refusal.tooFewReadings }
+        let ventilationTimes = ventilationHours(airChangedAt: air.airChangedAt, origin: origin, end: end)
+        if let refusal = lengthRefusal(kept, ventilationTimes: ventilationTimes.count) { throw refusal }
 
         let changes = air.peopleChanges.sorted { $0.at < $1.at }
         var occupancyTimes = [0.0]
@@ -109,7 +114,7 @@ public enum CO2AirRules {
             concentrations: measured,
             startConcentration: first.ppm)
         let rise = swingPPM(measured)
-        guard rise >= minimumSwingPPM else { throw Refusal.tooLittleChange }
+        if let refusal = swingRefusal(measured) { throw refusal }
         let fit = model.fit()
         let rootMeanSquare = fit.misfit / Double(measured.count).squareRoot()
         let fits = (nobodyInTheseMinutes || plausibleExhalation.contains(fit.exhalationRate))
@@ -145,6 +150,89 @@ public enum CO2AirRules {
         hours >= minimumHours && readings >= ventilationTimes * readingsPerFittedValue
     }
 
+    // MARK: The guards, one place for the fit, the form and the running page
+
+    /// Why a finished reading can't give the fresh air, whoever was in the room. Nil when it's worth asking.
+    public static func whyNot(minutes: [CO2SessionMinute], volumeCubicMeters: Double?) -> Refusal? {
+        roomRefusal(volumeCubicMeters) ?? readingRefusal(keptReadings(minutes))
+    }
+
+    /// What the readings alone say, with no change of air marked: the fit has only their start and their end.
+    static func readingRefusal(_ kept: [(time: Date, ppm: Double)]) -> Refusal? {
+        lengthRefusal(kept, ventilationTimes: 2) ?? swingRefusal(kept.map(\.ppm))
+    }
+
+    private static func roomRefusal(_ volumeCubicMeters: Double?) -> Refusal? {
+        guard let volumeCubicMeters, volumeCubicMeters > 0 else { return .noRoomSize }
+        return nil
+    }
+
+    private static func lengthRefusal(_ kept: [(time: Date, ppm: Double)], ventilationTimes: Int) -> Refusal? {
+        guard let first = kept.first, let last = kept.last,
+              hasEnoughToFit(hours: last.time.timeIntervalSince(first.time) / 3600, readings: kept.count, ventilationTimes: ventilationTimes) else { return .tooFewReadings }
+        return nil
+    }
+
+    private static func swingRefusal(_ measured: [Double]) -> Refusal? {
+        swingPPM(measured) >= minimumSwingPPM ? nil : .tooLittleChange
+    }
+
+    /// The fit's times for the air, in hours from the first kept reading: its start, its end, and each
+    /// change between them.
+    private static func ventilationHours(airChangedAt: [Date], origin: Date, end: Double) -> [Double] {
+        let airTimes = airChangedAt.map { $0.timeIntervalSince(origin) / 3600 }.filter { $0 > 0 && $0 < end }
+        return Array(Set([0, end] + airTimes)).sorted()
+    }
+
+    /// The stretches the fit gives one number each, by the same times. `Estimate` doesn't save them.
+    public static func stretches(minutes: [CO2SessionMinute], airChangedAt: [Date]) -> [DateInterval] {
+        let kept = keptReadings(minutes)
+        guard let origin = kept.first?.time, let last = kept.last?.time, last > origin else { return [] }
+        let times = ventilationHours(airChangedAt: airChangedAt, origin: origin, end: last.timeIntervalSince(origin) / 3600)
+        return zip(times, times.dropFirst()).map { start, end in
+            DateInterval(start: origin.addingTimeInterval(start * 3600), end: origin.addingTimeInterval(end * 3600))
+        }
+    }
+
+    /// A change of air leaves fewer readings on one side than one number needs.
+    public static func hasShortStretch(minutes: [CO2SessionMinute], airChangedAt: [Date]) -> Bool {
+        let kept = keptReadings(minutes)
+        return stretches(minutes: minutes, airChangedAt: airChangedAt).contains { stretch in
+            kept.filter { $0.time >= stretch.start && $0.time < stretch.end }.count < readingsPerFittedValue
+        }
+    }
+
+    /// The most people in the room during a stretch, by the fit's reading of the changes.
+    public static func mostPeople(in stretch: DateInterval, changes: [CO2SessionAir.PeopleChange]) -> Int {
+        let sorted = changes.sorted { $0.at < $1.at }
+        let atStart = sorted.last { $0.at <= stretch.start }?.people ?? sorted.first?.people ?? 0
+        return sorted.filter { $0.at > stretch.start && $0.at < stretch.end }.map(\.people).reduce(atStart, max)
+    }
+
+    /// Where a new row of the form starts: when CO2 moved most, or the middle of the kept minutes when it
+    /// barely moved. Always between the first kept reading and the last, where the fit uses it. Nothing
+    /// within a few minutes of a row already there, which would only say the same thing again.
+    public static func defaultChangeTime(minutes: [CO2SessionMinute], avoiding: [Date] = []) -> Date? {
+        let kept = keptReadings(minutes)
+        guard kept.count > 2 else {
+            guard let first = minutes.first, let last = minutes.last else { return nil }
+            return first.start.addingTimeInterval(last.start.addingTimeInterval(60).timeIntervalSince(first.start) / 2)
+        }
+        let middle = kept[kept.count / 2].time
+        let medians = runningMedians(kept.map(\.ppm))
+        guard swingPPM(kept.map(\.ppm)) >= minimumSwingPPM else { return middle }
+        // The jump across a stretch with no readings is only time passing.
+        let free = (1..<(kept.count - 1)).filter { index in
+            kept[index].time.timeIntervalSince(kept[index - 1].time) <= defaultRowNeighbourSeconds
+                && !avoiding.contains { abs($0.timeIntervalSince(kept[index].time)) <= defaultRowSpacingSeconds }
+        }
+        let most = free.max { abs(medians[$0] - medians[$0 - 1]) < abs(medians[$1] - medians[$1 - 1]) }
+        return most.map { kept[$0].time } ?? middle
+    }
+
+    private static let defaultRowSpacingSeconds: TimeInterval = 300
+    private static let defaultRowNeighbourSeconds: TimeInterval = 150
+
     /// The sensor's stated error at this average reading.
     public static func sensorErrorPPM(atAverage ppm: Double) -> Double {
         sensorErrorFixedPPM + sensorErrorShare * ppm
@@ -158,13 +246,17 @@ public enum CO2AirRules {
 
     /// Highest less lowest of the running median. A window at either end is shorter.
     public static func swingPPM(_ readings: [Double]) -> Double {
+        let medians = runningMedians(readings)
+        return (medians.max() ?? 0) - (medians.min() ?? 0)
+    }
+
+    private static func runningMedians(_ readings: [Double]) -> [Double] {
         let reach = swingMedianReadings / 2
-        let medians = readings.indices.map { index -> Double in
+        return readings.indices.map { index -> Double in
             let window = readings[max(index - reach, 0)...min(index + reach, readings.count - 1)].sorted()
             let middle = window.count / 2
             return window.count % 2 == 1 ? window[middle] : (window[middle - 1] + window[middle]) / 2
         }
-        return (medians.max() ?? 0) - (medians.min() ?? 0)
     }
 
     /// Holds each fitted air change at half and at double, and searches the other fitted values again. Both

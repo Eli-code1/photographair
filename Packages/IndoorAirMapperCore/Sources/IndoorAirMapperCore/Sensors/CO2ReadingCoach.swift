@@ -14,14 +14,12 @@ public enum CO2ReadingCoach {
         case canTry
     }
 
-    /// A running reading knows of no change of air yet, so its fit has only its start and its end.
-    private static let ventilationTimesWhileRunning = 2
-
+    /// A running reading knows of no change of air yet, as the rule says.
     public static func look(minutes: [CO2SessionMinute]) -> Look {
-        let kept = CO2AirRules.keptReadings(minutes)
-        guard let first = kept.first, let last = kept.last,
-              CO2AirRules.hasEnoughToFit(hours: last.time.timeIntervalSince(first.time) / 3600, readings: kept.count,
-                                         ventilationTimes: ventilationTimesWhileRunning) else { return .tooSoon }
-        return CO2AirRules.swingPPM(kept.map(\.ppm)) >= CO2AirRules.minimumSwingPPM ? .canTry : .barelyMoved
+        switch CO2AirRules.readingRefusal(CO2AirRules.keptReadings(minutes)) {
+        case nil: return .canTry
+        case .tooLittleChange: return .barelyMoved
+        case .tooFewReadings, .noRoomSize, .noPeople: return .tooSoon
+        }
     }
 }
