@@ -18,6 +18,7 @@ struct CO2PageView: View {
             Section {
                 Text(CO2SessionText.pageLine)
                     .accessibilityIdentifier("co2.pageLine")
+                    .listRowBackground(Color.clear)
             }
             if let running = model.running {
                 CO2RunningSection(model: model, session: running)

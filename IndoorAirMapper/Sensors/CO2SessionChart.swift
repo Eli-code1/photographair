@@ -59,6 +59,8 @@ struct CO2SessionChart: View {
         .chartYAxisLabel(CO2SessionText.ppmAxis)
         .chartYScale(domain: .automatic(includesZero: false))
         .chartLegend(position: .bottom, alignment: .leading)
+        // Aligned: the last time label stays inside the chart instead of being cut off.
+        .chartXAxis { AxisMarks(preset: .aligned) }
         .accessibilityIdentifier("co2.chart")
     }
 }
