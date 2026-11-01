@@ -43,6 +43,18 @@ a quarter both ways) marks the ones it thinks show people, or couldn't read, as 
 mark; Done records the marks. The check alone isn't enough: on 136 of the owner's pictures it missed about 8 with part of
 a person (shoe tips, a hand, the edge of a shirt) and held back about 23 empty ones. So the person decides.
 
+Since 2026-10-31 a picture with readable text is held back too (`SyncVisionTextCheck`, `PictureTextRule`): the same three
+looks, on the iPad only. One word box of at least 3 letters or digits, at a confidence of 0.3 or more, is enough; a request
+that can't run means the picture stays. The screen asks the person to look for papers, screens, whiteboards, badges and
+anything else with someone's information, and doesn't say why a picture was marked. The words are never stored, logged,
+sent or exported: `people-check.json` keeps a count of word boxes per picture (`textBoxCounts`), and no more. A picture
+already decided on before this check isn't looked at again. A verdict of "no people" from before it isn't enough to let a
+picture go: it still gets the text check.
+
+Measured on the Mac on the 1,081 lab pictures, with the rule fixed first: 66 held, 38 of them not already held by the people
+check, none with more than 2 word boxes. On a made-up page, text at about 1.3% of the picture's height was found and text at
+about 1.1% or less was not, at any setting, so small text gets through and the person's look has to catch it.
+
 The verdicts of the check and the person's decisions are kept by the picture's SHA-256 in `people-check.json` in the room
 folder, which never goes to the lab. A changed picture waits for a look again. Pictures sent before 2026-10-27 are already
 on the lab; the app can't delete them there.
@@ -87,7 +99,7 @@ Per room, in this order, so the facts of a room reach the lab in a minute on any
 | Order | What | Kind folder on the server |
 |---|---|---|
 | 1 | the room's JSON files: room.json, annotations.json, airflow.json, room-geometry.json, hvac-candidates.json, hvac-scan-marks.json, scan-alignment.json, world-map.json, captured-room.json, co2-sensor.json and the rest, by name | `room` |
-| 2 | the room's CO2 readings, co2-readings.csv (task 82), when the room has the file | `sensor` |
+| 2 | the room's CO2 readings, co2-readings.csv (task 82), when the room has the file, then any co2-sensor-log-before-setup-*.csv (a sensor's whole log before the app changed its interval; a file only, its own kind `sensorLog`, never rows) | `sensor` |
 | 3 | the answered vent pictures with their sidecars (task 62) | `answered-pictures` |
 | 4 | the person's photos of the room | `photos` |
 | 5 | the scan pictures with their sidecars (task 59) | `dataset-frames` |

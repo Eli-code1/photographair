@@ -37,7 +37,9 @@ public enum CO2SessionText {
     public static let placeHere = "Place the sensor here"
     public static let chartTitle = "CO2 over time"
     public static let airSection = "Fresh air"
-    public static let airFooter = "Fill this in after a reading with people in the room. It works best when the room also gets a stretch with fewer people."
+    public static let airFooter = "Fill this in after a reading with people in the room, in a closed-off room: in an open area, the scan's size isn't all the air. Mark any time a door or window changed. It works best when the room also gets a stretch with fewer people."
+    public static let airCleanerToggle = "An air cleaner was running"
+    public static let airCleanerLine = "An air cleaner removes particles but not CO2, so this number leaves out what it cleans."
     public static let peopleAtStart = "People at the start"
     public static let peopleChange = "People changed at"
     public static let peopleSection = "People from then on"
@@ -163,7 +165,7 @@ public enum CO2SessionText {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, notPlaced, placeFooter, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
          readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, aimHint, placeHere, chartTitle,
-         ppmAxis, timeAxis, airSection, airFooter, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
+         ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink,
          airLine(airChangesPerHour: 2.1, litersPerSecond: 50), riskLine(percent: 3), legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false),

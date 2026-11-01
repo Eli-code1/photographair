@@ -260,5 +260,95 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertFalse(risk.label.contains("%"), risk.label)
         app.swipeUp()
         save("13-fresh-air-beta-open", of: app)
+
+        // An air cleaner ran: the fresh air stays with a line under it, and no estimate is made.
+        let cleaner = element("co2.air.cleaner", in: app)
+        for _ in 0..<8 where !(cleaner.exists && cleaner.isHittable) { app.swipeDown() }
+        XCTAssertEqual(cleaner.value as? String, "0")
+        cleaner.switches.firstMatch.tap()
+        XCTAssertEqual(cleaner.value as? String, "1")
+        scrollTo(workOut, in: app)
+        workOut.tap()
+        let cleanerLine = element("co2.air.cleanerLine", in: app)
+        scrollTo(cleanerLine, in: app)
+        XCTAssertTrue(cleanerLine.waitForExistence(timeout: 30))
+        XCTAssertEqual(cleanerLine.label, "An air cleaner removes particles but not CO2, so this number leaves out what it cleans.")
+        XCTAssertTrue(result.exists)
+        XCTAssertFalse(beta.exists)
+        XCTAssertFalse(element("co2.air.risk", in: app).exists)
+        save("14-fresh-air-air-cleaner", of: app)
+
+        // Reopened, the toggle shows what was saved.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(past.waitForExistence(timeout: 5))
+        past.tap()
+        XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+        for _ in 0..<8 where !(cleaner.exists && cleaner.isHittable) { app.swipeUp() }
+        XCTAssertEqual(cleaner.value as? String, "1")
+        save("15-fresh-air-air-cleaner-reopened", of: app)
+    }
+
+    /// The log has to come off a sensor before its interval changes. While it won't, setup stays not
+    /// done with Try again, Smart Home still turns on, and a finished reading waits for its log. The
+    /// download that works keeps that reading's minutes. A store with files, so the saved log can be
+    /// looked for afterwards.
+    func testASensorsLogComesOffBeforeItsIntervalChangesAndKeepsAWaitingReading() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub", "-uiTestingCO2FastClock", "-uiTestingAranetLogFails", "3"]
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        scrollTo(row, in: app)
+        row.tap()
+        let start = element("co2.start", in: app)
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+
+        // First failure: not set up, though it now shares its readings.
+        let slow = element("co2.start.sensor.Aranet4 2A7F1", in: app)
+        XCTAssertTrue(slow.waitForExistence(timeout: 5))
+        slow.tap()
+        let notDone = element("co2.start.setupNotDone", in: app)
+        XCTAssertTrue(notDone.waitForExistence(timeout: 10))
+        XCTAssertEqual(notDone.label, "The sensor didn't get set up this time: stay within a few meters of it and tap Try again.")
+        XCTAssertTrue(slow.label.contains("ppm"), slow.label)
+        save("16-setup-log-failed", of: app)
+
+        // Second failure: Try again runs it once more and ends the same way.
+        element("co2.start.tryAgain", in: app).tap()
+        XCTAssertTrue(element("co2.start.gettingReady", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(notDone.waitForExistence(timeout: 10))
+
+        // A reading on it, whose own log also fails (the third): it waits.
+        element("co2.start.notPlaced", in: app).tap()
+        element("co2.start.go", in: app).tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 10)
+        element("co2.stop", in: app).tap()
+        let readLog = element("co2.readLog.0", in: app)
+        XCTAssertTrue(readLog.waitForExistence(timeout: 10))
+        XCTAssertTrue(element("co2.logNotRead", in: app).exists)
+
+        // The sheet again, the sensor chosen by itself: the download works and the reading gets its minutes.
+        start.tap()
+        XCTAssertTrue(element("co2.start.cancel", in: app).waitForExistence(timeout: 5))
+        let gone = NSPredicate(format: "exists == false")
+        XCTAssertTrue(element("co2.start.gettingReady", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: element("co2.start.gettingReady", in: app))], timeout: 10), .completed)
+        XCTAssertFalse(notDone.exists)
+        save("17-setup-after-the-log-came-off", of: app)
+        element("co2.start.cancel", in: app).tap()
+        let past = element("co2.pastSession.0", in: app)
+        XCTAssertTrue(past.waitForExistence(timeout: 5))
+        let kept = NSPredicate(format: "label CONTAINS %@", "minutes kept")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: kept, evaluatedWith: past)], timeout: 10), .completed, past.label)
+        XCTAssertFalse(readLog.exists)
+        save("18-waiting-reading-kept", of: app)
     }
 }

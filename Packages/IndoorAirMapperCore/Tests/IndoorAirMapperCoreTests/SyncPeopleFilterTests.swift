@@ -22,6 +22,11 @@ final class SyncPeopleFilterTests: XCTestCase {
         }
     }
 
+    /// These tests are about people: no picture here has text in it.
+    struct NoText: SyncTextChecking {
+        func textBoxCount(imageAt url: URL) async throws -> Int { 0 }
+    }
+
     private struct Made {
         let store: ProjectStore
         let directory: URL
@@ -76,7 +81,7 @@ final class SyncPeopleFilterTests: XCTestCase {
         let made = try await makeRoom()
         let pictures = PictureReview.pictures(inRoomDirectory: made.directory)
         XCTAssertEqual(pictures.count, 5, "only pictures, never their sidecars")
-        let marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker())
+        let marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker(), textChecker: NoText())
         XCTAssertEqual(marks[path("frame-0001.jpg", in: made)], .send)
         XCTAssertEqual(marks[path("frame-0002.jpg", in: made)], .stays)
         XCTAssertEqual(marks[path("frame-0003.jpg", in: made)], .stays, "a picture the check couldn't read stays")
@@ -87,7 +92,7 @@ final class SyncPeopleFilterTests: XCTestCase {
     func testAfterDoneOnlyThePicturesLetGoAreSentWithTheirSidecars() async throws {
         let made = try await makeRoom()
         let pictures = PictureReview.pictures(inRoomDirectory: made.directory)
-        var marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker())
+        var marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker(), textChecker: NoText())
         // The person sees the vent picture shows a hand the check missed, and keeps it too.
         marks[path("vent.jpg", in: made)] = .stays
         try PictureReview.record(marks, directory: made.directory)
@@ -104,7 +109,7 @@ final class SyncPeopleFilterTests: XCTestCase {
     func testThePersonCanLetGoAPictureTheCheckHeldBack() async throws {
         let made = try await makeRoom()
         let pictures = PictureReview.pictures(inRoomDirectory: made.directory)
-        var marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker())
+        var marks = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: StubChecker(), textChecker: NoText())
         marks[path("frame-0003.jpg", in: made)] = .send
         try PictureReview.record(marks, directory: made.directory)
         let paths = try await sent(made)
@@ -125,8 +130,8 @@ final class SyncPeopleFilterTests: XCTestCase {
         let made = try await makeRoom()
         let checker = StubChecker()
         let pictures = PictureReview.pictures(inRoomDirectory: made.directory)
-        _ = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: checker)
-        _ = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: checker)
+        _ = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: checker, textChecker: NoText())
+        _ = await PictureReview.firstMarks(for: pictures, directory: made.directory, checker: checker, textChecker: NoText())
         XCTAssertEqual(checker.questions.filter { $0 == "frame-0002.jpg" }.count, 1, "a verdict is kept")
         XCTAssertEqual(checker.questions.filter { $0 == "frame-0003.jpg" }.count, 2, "a picture it couldn't read is asked about again")
     }

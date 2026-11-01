@@ -38,6 +38,20 @@ enum CO2ReadingsExport {
         }
     }
 
+    /// The logs saved before a sensor's setup (`CO2SensorLogFile`), byte for byte, by their own
+    /// names. A file that exists but cannot be read fails the room's export.
+    static func sensorLogFiles(store: any ProjectStoring, room: RoomRecord, projectID: UUID) async throws -> [(name: String, data: Data)] {
+        guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.id) else { return [] }
+        return try CO2SensorLogFile.names(in: directory).map { name in
+            do {
+                return (name, try Data(contentsOf: directory.appendingPathComponent(name)))
+            } catch {
+                AppLog.export.error("Room \(room.id.uuidString, privacy: .public): \(name, privacy: .public) could not be read")
+                throw ExportError.failedToExportRoom(roomName: room.name)
+            }
+        }
+    }
+
     /// The README section. Starts and ends without a blank line; the README puts it between sections.
     static let readmeSection = """
         CO2 READINGS
@@ -58,6 +72,11 @@ enum CO2ReadingsExport {
                               settling, kept, flagged, and the flagged minutes by reason
                               (stuck, moved, breath, gap). A minute with two reasons counts
                               once in flagged.
+          co2-sensor-log-before-setup-<sensor>-<time>.csv
+                              Only when the app changed a sensor's interval: the sensor's whole
+                              log as it was just before, in the columns of co2-readings.csv with
+                              an empty session. It can hold hours from anywhere the sensor has
+                              been, so none of it counts for the room.
 
         The checks of a session, per minute (starting values of the field protocol, to be
         revised): settling, the first 5 minutes; stuck, the same CO2, temperature and humidity
