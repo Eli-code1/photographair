@@ -13,6 +13,8 @@ import Observation
     /// The log rises smoothly from 600 to 1200 ppm, every value different and no breath spike, so a
     /// reading has every minute kept and enough change for the fresh air fit.
     static let co2MovesArgument = "-uiTestingCO2Moves"
+    /// Followed by a number: this many log downloads fail, whoever asks for them, then they work.
+    static let logFailsArgument = "-uiTestingAranetLogFails"
 
     private(set) var access: CO2SensorAccess = .unknown
     private(set) var sensorsInRange: [CO2SensorInRange] = []
@@ -21,6 +23,11 @@ import Observation
     @ObservationIgnored private var intervals: [String: Int] = ["Aranet4 12345": 60, "Aranet4 2A7F1": 300]
     @ObservationIgnored private var sharing: Set<String> = ["Aranet4 12345"]
     @ObservationIgnored private var tick = 0
+    @ObservationIgnored private var logFailuresLeft: Int = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: AranetStubScanner.logFailsArgument), arguments.indices.contains(index + 1) else { return 0 }
+        return Int(arguments[index + 1]) ?? 0
+    }()
 
     func startScanning(askingPermission: Bool) {
         access = .ready
@@ -51,6 +58,10 @@ import Observation
     }
 
     func fetchHistory(of sensorID: String) async throws -> [CO2Reading] {
+        if logFailuresLeft > 0 {
+            logFailuresLeft -= 1
+            throw CO2SensorError.noLog
+        }
         let now = CO2Clock.now()
         if ProcessInfo.processInfo.arguments.contains(Self.co2MovesArgument) {
             let timeConstant = 120.0
@@ -68,12 +79,20 @@ import Observation
         }
     }
 
-    func prepare(_ sensorID: String) async throws -> AranetSetupOutcome {
+    func prepare(_ sensorID: String, keepLog: @MainActor ([CO2Reading]) async throws -> Void) async throws -> AranetSetupOutcome {
         try await Task.sleep(for: .seconds(1))
-        intervals[sensorID] = 60
         sharing.insert(sensorID)
+        let change = try await AranetSetup.changeInterval(
+            from: intervals[sensorID] ?? AranetInterval.wantedSeconds,
+            downloadLog: { try await self.fetchHistory(of: sensorID) },
+            keepLog: keepLog,
+            writeInterval: {
+                self.intervals[sensorID] = AranetInterval.wantedSeconds
+                return AranetInterval.wantedSeconds
+            }
+        )
         announce()
-        return AranetSetupOutcome(smartHomeOn: true, intervalSeconds: 60)
+        return AranetSetupOutcome(smartHomeOn: true, intervalSeconds: change.intervalSeconds, readingsDownloaded: change.readingsDownloaded, logRefusal: change.refusal)
     }
 
     private func reading(co2: Int, age: Int, sensor: String) -> AranetReading {

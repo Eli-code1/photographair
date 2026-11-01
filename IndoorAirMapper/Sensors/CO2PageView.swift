@@ -168,6 +168,7 @@ struct CO2AirSection: View {
     @State private var peopleAtStart = 1
     @State private var peopleChanges: [PeopleRow] = []
     @State private var airChanges: [TimeRow] = []
+    @State private var airCleanerRunning = false
     @State private var loaded = false
 
     private struct PeopleRow: Identifiable {
@@ -210,6 +211,8 @@ struct CO2AirSection: View {
                 airChanges.append(TimeRow(at: session.stoppedAt ?? session.startedAt))
             }
             .accessibilityIdentifier("co2.air.addAirChange")
+            Toggle(CO2SessionText.airCleanerToggle, isOn: $airCleanerRunning)
+                .accessibilityIdentifier("co2.air.cleaner")
             if isWorking {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -219,7 +222,7 @@ struct CO2AirSection: View {
             } else {
                 Button(CO2SessionText.workOutAir, systemImage: "function") {
                     let people = [CO2SessionAir.PeopleChange(at: session.startedAt, people: peopleAtStart)] + peopleChanges.map { .init(at: $0.at, people: $0.people) }
-                    Task { await model.workOutAir(of: session.id, air: CO2SessionAir(peopleChanges: people, airChangedAt: airChanges.map(\.at))) }
+                    Task { await model.workOutAir(of: session.id, air: CO2SessionAir(peopleChanges: people, airChangedAt: airChanges.map(\.at), airCleanerRunning: airCleanerRunning)) }
                 }
                 .accessibilityIdentifier("co2.air.workOut")
             }
@@ -240,6 +243,13 @@ struct CO2AirSection: View {
                     ForEach(estimate.airChangesPerHour.indices, id: \.self) { index in
                         Text(CO2SessionText.airLine(airChangesPerHour: estimate.airChangesPerHour[index], litersPerSecond: estimate.litersPerSecond[index]))
                             .accessibilityIdentifier("co2.air.result.\(index)")
+                            .listRowBackground(Color.clear)
+                    }
+                    // What was saved with this number, not the toggle as it stands now.
+                    if session.air?.airCleanerRunning == true {
+                        Text(CO2SessionText.airCleanerLine)
+                            .font(.callout)
+                            .accessibilityIdentifier("co2.air.cleanerLine")
                             .listRowBackground(Color.clear)
                     }
                 } else {
@@ -281,5 +291,6 @@ struct CO2AirSection: View {
         peopleAtStart = air.peopleChanges.first?.people ?? 1
         peopleChanges = air.peopleChanges.dropFirst().map { PeopleRow(at: $0.at, people: $0.people) }
         airChanges = air.airChangedAt.map { TimeRow(at: $0) }
+        airCleanerRunning = air.airCleanerRunning ?? false
     }
 }
