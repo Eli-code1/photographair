@@ -19,6 +19,14 @@ enum CO2ReadingReminders {
         #endif
         return CO2LocalReminders()
     }
+
+    /// Build 75: a room or project was deleted, so its readings have nothing left to remind about.
+    @MainActor
+    static func remove(for sessions: [CO2Session]) {
+        guard !sessions.isEmpty else { return }
+        let reminders = make()
+        for session in sessions { reminders.remove(for: session) }
+    }
 }
 
 @MainActor

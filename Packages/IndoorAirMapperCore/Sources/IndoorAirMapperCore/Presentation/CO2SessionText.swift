@@ -115,6 +115,26 @@ public enum CO2SessionText {
     }
 
     /// "None yet", "Reading now", "1 reading", "3 readings".
+    // Build 75: one sensor has one running reading across all rooms.
+    public static let chooseWhereItSitsFirst = "Choose where it sits first."
+    public static let projectRowReadingNow = "CO2: Reading now"
+
+    /// Builds before this rule could leave one sensor reading in more than one room.
+    public static func sensorStillReading(inRooms rooms: [String]) -> String {
+        let names: String
+        switch rooms.count {
+        case 0, 1: names = rooms.first ?? "another room"
+        case 2: names = "\(rooms[0]) and \(rooms[1])"
+        default: names = rooms.dropLast().joined(separator: ", ") + ", and " + rooms[rooms.count - 1]
+        }
+        let keeping = rooms.count > 1 ? "Stopping them keeps their readings." : "Stopping it keeps its readings."
+        return "This sensor is still reading in \(names). \(keeping)"
+    }
+
+    public static func stopElsewhereAndStartHere(rooms: Int) -> String {
+        rooms > 1 ? "Stop those and start here" : "Stop that one and start here"
+    }
+
     public static func rowValue(sessions: Int, running: Bool) -> String {
         if running { return readingNow }
         switch sessions {
@@ -174,7 +194,7 @@ public enum CO2SessionText {
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink,
          airLine(airChangesPerHour: 2.1, litersPerSecond: 50), riskLine(percent: 3), legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
-         rowValue(sessions: 3, running: false),
+         rowValue(sessions: 3, running: false), projectRowReadingNow,
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
          qualityLine(CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0))]
             + betaLines

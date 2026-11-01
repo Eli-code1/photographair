@@ -270,6 +270,11 @@ final class AnnotateModel {
     @ObservationIgnored private let raycaster: any Raycasting
     /// Sampled from `frameSource`, which reads the newest frame and is not observable.
     private(set) var frameVerifiedNow = false
+    /// Build 75: sequences of position checks that failed on this visit, and the map they ran on.
+    private(set) var failedCheckSequences = 0
+    private(set) var savedMapOrigin: SavedMapOrigin = .noMap
+    /// A scan flow opens behind this screen when it closes for a new scan.
+    var canScanFromHere = false
     /// Harness readout: whether the AR view would draw markers now.
     var showsMarkers: Bool { framePresentation.showsMarkers }
     @ObservationIgnored private var lastFramePresentation: AnnotateFramePresentation?
@@ -350,6 +355,16 @@ final class AnnotateModel {
         return messages.isEmpty ? nil : messages.joined(separator: "\n\n")
     }
 
+    /// Build 75: the line and the button that say what fixes a room whose check keeps failing.
+    var savedMapOffer: SavedMapOffer? {
+        SavedMapAdvice.offer(
+            origin: savedMapOrigin, failedSequences: failedCheckSequences,
+            isFrameVerified: frameVerifiedNow, isConfirming: isPreparing || frameSource.isVerifyingFrame,
+            canScanFromHere: canScanFromHere && placesCO2Sensor == nil,
+            canRescanInPlace: ScanRules.canRescanInPlace(annotations: annotations)
+        )
+    }
+
     var offersRetryWorldFrame: Bool {
         framePresentation.showsTryAgain && !isPreparing
     }
@@ -391,6 +406,15 @@ final class AnnotateModel {
         continuableVerdict = await continuableDocument()?.result.verdict
         refreshPlacementAllowed()
         AppLog.record("annotate", "prepared placementAllowed=\(sessionManager.isPlacementAllowed) \(sessionManager.sessionDescription)")
+        await noteCheckSequence()
+    }
+
+    /// Counts a sequence of checks that really failed. The offer goes into the recording too.
+    private func noteCheckSequence() async {
+        guard SavedMapAdvice.sequenceFailed(lastOutcome: frameSource.lastPositionCheckOutcome, isFrameVerified: isFrameVerified) else { return }
+        savedMapOrigin = await frameSource.savedMapOrigin(projectID: projectID, roomID: roomID)
+        failedCheckSequences += 1
+        logFrame("position check sequence failed count=\(failedCheckSequences) map=\(savedMapOrigin.rawValue) offersScan=\(savedMapOffer != nil)")
     }
 
     /// Log line for every change of the frame state, also in the flight recorder.

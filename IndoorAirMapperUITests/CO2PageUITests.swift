@@ -177,6 +177,76 @@ final class CO2PageUITests: XCTestCase {
         return app
     }
 
+    /// Build 75: a sensor still reading in another room. The project's row says so, the sheet names
+    /// the room, and stopping that one keeps its reading on its own page.
+    func testASensorStillReadingInAnotherRoomIsStoppedAndKeptWhenStartingHere() {
+        let app = openCO2Page()
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 10))
+        sensor.tap()
+        element("co2.start.notPlaced", in: app).tap()
+        element("co2.start.go", in: app).tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 5))
+
+        // Back to the project: the page, then the room.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(element("room.co2", in: app).waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let readingRoom = element("project.viewRoom.HVAC Candidate Test Room", in: app)
+        XCTAssertTrue(readingRoom.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForLabelContaining(readingRoom, "CO2: Reading now", timeout: 5), readingRoom.label)
+        let otherRoom = element("project.viewRoom.Classroom 101", in: app)
+        XCTAssertFalse(otherRoom.label.contains("CO2: Reading now"), otherRoom.label)
+
+        otherRoom.tap()
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        scrollTo(row, in: app)
+        row.tap()
+        element("co2.start", in: app).tap()
+        XCTAssertTrue(sensor.waitForExistence(timeout: 10))
+        sensor.tap()
+        let line = element("co2.start.readingElsewhere", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertEqual(line.label, "This sensor is still reading in HVAC Candidate Test Room. Stopping it keeps its readings.")
+        XCTAssertTrue(element("co2.start.chooseWhereFirst", in: app).exists)
+        // Xcode 27.1: a disabled toolbar button reads as enabled to the test, so it taps and checks.
+        func startDoesNothing(_ reason: String) {
+            element("co2.start.go", in: app).tap()
+            XCTAssertTrue(element("co2.start.cancel", in: app).exists, reason)
+            XCTAssertFalse(element("co2.youCanGo", in: app).exists, reason)
+        }
+        startDoesNothing("nothing placed")
+        let offer = element("co2.start.stopElsewhere", in: app)
+        XCTAssertEqual(offer.label, "Stop that one and start here")
+        XCTAssertFalse(offer.isEnabled, "where it sits comes first")
+        element("co2.start.notPlaced", in: app).tap()
+        XCTAssertTrue(offer.isEnabled)
+        startDoesNothing("the other reading still holds the sensor")
+        save("co2-reading-elsewhere", of: app)
+        offer.tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 15))
+
+        // The other room: its reading is stopped and kept, its log read.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(readingRoom.waitForExistence(timeout: 5))
+        readingRoom.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        scrollTo(row, in: app)
+        row.tap()
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5), "the stopped reading is kept")
+        XCTAssertFalse(element("co2.youCanGo", in: app).exists)
+        XCTAssertFalse(element("co2.readLog.0", in: app).exists, "its log was read when it stopped")
+    }
+
+    private func waitForLabelContaining(_ element: XCUIElement, _ text: String, timeout: TimeInterval) -> Bool {
+        let predicate = NSPredicate(format: "label CONTAINS %@", text)
+        return XCTWaiter.wait(for: [expectation(for: predicate, evaluatedWith: element)], timeout: timeout) == .completed
+    }
+
     /// Build 75: when placing can't happen the sheet comes back with its one line and Not placed, so
     /// Start works. In the simulator there's neither a session nor a map to come back with.
     func testPlacingThatCannotHappenComesBackNotPlacedAndStartWorks() {

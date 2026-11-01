@@ -47,6 +47,8 @@ final class AppMessagesTests: XCTestCase {
         .annotatePositionNotConfirmed: .mustAct,
         .annotatePositionLost: .mustAct,
         .annotatePlacingIsOver: .mustAct,
+        // Build 75: the room's saved map may be off, and a scan fixes it.
+        .annotateSavedMapMayBeOff: .mustAct,
         .annotatePlacingOpensAfterTheScan: .information,
         .annotateRefused: .mustAct,
         .annotateUncertainPosition: .shouldKnow,
@@ -138,6 +140,8 @@ final class AppMessagesTests: XCTestCase {
         .roomPictureCheck: .information,
         // The first-launch ask and its row in Settings.
         .consentScreen: .shouldKnow,
+        // Build 75: the sensor is still reading in another room.
+        .roomCO2ReadingElsewhere: .shouldKnow,
         .settingsConsent: .information,
         // Task 82.
         .roomCO2Sensor: .information,
