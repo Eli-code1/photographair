@@ -90,7 +90,7 @@ struct ReviewSceneView: View {
                 #if DEBUG
                 let start = Date()
                 #endif
-                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate, furniture: model.furnitureModels, openings: model.openings)
+                let scene = RoomSceneBuilder.build(geometry: model.geometry, annotations: model.annotations, airflow: model.airflowEstimate, furniture: model.furnitureModels, openings: model.openings, co2Sensors: model.co2SensorSpots)
                 #if DEBUG
                 // Read from the owner's iPad to decide whether scene building must move further off the main actor.
                 let milliseconds = Int(Date().timeIntervalSince(start) * 1000)
@@ -360,7 +360,7 @@ struct ReviewSceneView: View {
     }
 }
 
-/// Invisible accessibility elements at each sampler's and vent's projected screen point, so
+/// Invisible accessibility elements at each sampler's, vent's and placed CO2 sensor's projected screen point, so
 /// VoiceOver users can reach markers. They do not take touches: a tap at their position goes to
 /// the gesture view underneath and through the same hit test as any other tap.
 private struct ReviewMarkerAccessibilityLayer: View {
@@ -375,6 +375,11 @@ private struct ReviewMarkerAccessibilityLayer: View {
             ForEach(model.annotations.hvac) { hvac in
                 let name = ReviewInspectorFormatter.ventName(hvac.id, in: model.annotations.hvac)
                 marker(position: hvac.transform.position, label: "\(name) vent", identifier: "review.marker.\(name)", id: hvac.id)
+            }
+            if model.isCategoryVisible("co2Sensors") {
+                ForEach(Array(model.co2SensorSpots.enumerated()), id: \.element.id) { index, spot in
+                    sensorMarker(position: spot.position.simd, identifier: "review.co2Sensor.\(index)")
+                }
             }
         }
         .frame(width: size.width, height: size.height)
@@ -393,6 +398,19 @@ private struct ReviewMarkerAccessibilityLayer: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier(identifier)
                 .accessibilityAction { model.select(annotationID: id) }
+        }
+    }
+
+    /// A placed CO2 sensor can be read but not selected, so it isn't a button and has no action.
+    @ViewBuilder
+    private func sensorMarker(position: SIMD3<Float>, identifier: String) -> some View {
+        if model.isLoaded, let point = model.project(position), abs(point.x) <= 1, abs(point.y) <= 1 {
+            Color.clear
+                .frame(width: 44, height: 44)
+                .position(x: CGFloat(point.x + 1) / 2 * size.width, y: CGFloat(1 - point.y) / 2 * size.height)
+                .accessibilityElement()
+                .accessibilityLabel(CO2SessionText.sensorMarker)
+                .accessibilityIdentifier(identifier)
         }
     }
 }

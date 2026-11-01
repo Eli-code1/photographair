@@ -13,6 +13,8 @@ enum RenderStyle {
     static let returnAir = UIColor(red: 0.85, green: 0.20, blue: 0.25, alpha: 1)
     static let exhaust = UIColor(red: 0.55, green: 0.30, blue: 0.80, alpha: 1)
     static let unknownHVAC = UIColor(white: 0.45, alpha: 1)
+    /// A placed CO2 sensor: a color no sampler, vent, measurement or airflow mark uses.
+    static let co2Sensor = UIColor(red: 0.80, green: 0.10, blue: 0.58, alpha: 1)
     static let measurement = UIColor(red: 0.95, green: 0.85, blue: 0.10, alpha: 1)
     static let referencePoint = UIColor(red: 0.10, green: 0.65, blue: 0.35, alpha: 1)
     /// One color for every arrow and streamline, chosen to differ from all vent colors so an

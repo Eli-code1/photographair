@@ -32,6 +32,9 @@ enum ReviewAirflowStatus: Equatable {
     /// Furniture designs for the geometry's objects, computed off the main actor at load.
     private(set) var furnitureModels: [UUID: FurnitureModel] = [:]
     private(set) var annotations: RoomAnnotations
+    /// Where this room's CO2 sensors were placed with the camera. Read-only here, and kept apart
+    /// from the annotations, so they never count as a sampler or a vent.
+    private(set) var co2SensorSpots: [CO2SensorSpot] = []
     private(set) var airflowDocument: AirflowDocument
     private(set) var airflowStatus: ReviewAirflowStatus = .off
     private(set) var isLoaded = false
@@ -139,6 +142,8 @@ enum ReviewAirflowStatus: Equatable {
         let objects = geometry?.objects ?? []
         furnitureModels = await Task.detached(priority: .userInitiated) { FurnitureDesigner.models(for: objects) }.value
         await loadOpeningStates()
+        // A file that can't be read is logged there and shows no sensor; the room still opens.
+        co2SensorSpots = CO2SensorSpots.spots(from: await CO2RunningReadings.sessions(ofRoom: roomID, projectID: projectID, store: store, kept: RoomSensorModel.keptSessions))
         isLoaded = true
         frame(viewMode)
         sceneRevision += 1

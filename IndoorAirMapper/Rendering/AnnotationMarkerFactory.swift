@@ -25,6 +25,8 @@ enum AnnotationMarkerFactory {
 
     private static let stemHeight: Float = 0.30
     private static let samplerBoxSide: Float = 0.14
+    private static let co2SensorDotRadius: Float = 0.035
+    private static let co2SensorEdgeRadius: Float = 0.046
 
     static let trueScaleModelName = "trueScaleModel"
     static let selectionHighlightName = "selectionHighlight"
@@ -219,6 +221,29 @@ enum AnnotationMarkerFactory {
         makeGroupTappable(head)
         makeTappable(root, rig: rig, size: SIMD3<Float>(repeating: 0.12), center: .zero)
         return root
+    }
+
+    /// A placed CO2 sensor: a dot with a white edge at the exact saved place, and its name above.
+    /// Read-only, so unlike every marker above it has no collision shape and a tap goes past it,
+    /// and its root's name is no annotation UUID. The dot ignores depth like the labels: a sensor
+    /// saved behind a monitor or inside a wall still shows, and turning the room tells where it is.
+    static func co2SensorMarker(at position: SIMD3<Float>, spotIndex: Int) -> Entity {
+        let root = placedRoot(name: "co2Sensor-\(spotIndex)", matrix: simd_float4x4(translation: position))
+        let head = screenScaledGroup(in: root)
+        head.addChild(onTopDot(radius: co2SensorEdgeRadius, color: .white, order: 8))
+        head.addChild(onTopDot(radius: co2SensorDotRadius, color: RenderStyle.co2Sensor, order: 9))
+        let label = RenderStyle.label(CO2SessionText.sensorMarker, drawsOnTop: true)
+        label.position = SIMD3<Float>(0, 0.14, 0)
+        head.addChild(label)
+        return root
+    }
+
+    private static func onTopDot(radius: Float, color: UIColor, order: Int32) -> ModelEntity {
+        var material = RenderStyle.unlit(color)
+        material.readsDepth = false
+        let dot = ModelEntity(mesh: .generateSphere(radius: radius), materials: [material])
+        dot.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: order))
+        return dot
     }
 
     // MARK: Helpers
