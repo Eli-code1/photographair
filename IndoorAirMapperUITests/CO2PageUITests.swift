@@ -202,4 +202,63 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertFalse(element("co2.air.result.0", in: app).exists)
         save("11-fresh-air-flat-reading", of: app)
     }
+
+    /// A reading whose CO2 moves gives a number: fresh air shows, and the infection estimate waits behind
+    /// its closed group, a band and never a percent.
+    func testAMovingReadingShowsFreshAirAndKeepsTheEstimateClosed() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub", "-uiTestingCO2FastClock", "-uiTestingCO2Moves"]
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        scrollTo(row, in: app)
+        row.tap()
+        let start = element("co2.start", in: app)
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 5))
+        sensor.tap()
+        element("co2.start.notPlaced", in: app).tap()
+        element("co2.start.go", in: app).tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 5))
+        // A second is a minute here: 50 minutes of reading.
+        Thread.sleep(forTimeInterval: 50)
+        element("co2.stop", in: app).tap()
+        let past = element("co2.pastSession.0", in: app)
+        XCTAssertTrue(past.waitForExistence(timeout: 15))
+        let done = NSPredicate(format: "label CONTAINS %@", "minutes kept")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: done, evaluatedWith: element("co2.quality", in: app))], timeout: 15), .completed)
+        past.tap()
+        let workOut = element("co2.air.workOut", in: app)
+        XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+        scrollTo(workOut, in: app)
+        workOut.tap()
+
+        let result = element("co2.air.result.0", in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 30), "the stub's curve should fit")
+        XCTAssertFalse(element("co2.air.looksOff", in: app).exists)
+        let beta = element("co2.air.beta", in: app)
+        scrollTo(beta, in: app)
+        XCTAssertTrue(beta.exists)
+
+        // Closed: no band and no estimate anywhere on the screen.
+        XCTAssertFalse(element("co2.air.risk", in: app).exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "in 100")).firstMatch.exists)
+        save("12-fresh-air-beta-closed", of: app)
+
+        beta.tap()
+        let risk = element("co2.air.risk", in: app)
+        XCTAssertTrue(risk.waitForExistence(timeout: 5))
+        XCTAssertTrue(risk.label.contains("in 100"), risk.label)
+        XCTAssertFalse(risk.label.contains("%"), risk.label)
+        app.swipeUp()
+        save("13-fresh-air-beta-open", of: app)
+    }
 }
