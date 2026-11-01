@@ -226,6 +226,8 @@ struct AnnotateStatusBanner: View {
     /// "Open 3D Review" once the session has given up on the frame: placing on the room model in
     /// the review is the way to continue.
     let onOpenReview: () -> Void
+    /// Build 75: into the scan flow, when the room's saved map may be off.
+    var onScanAgain: () -> Void = {}
 
     var body: some View {
         let presentation = model.framePresentation
@@ -238,6 +240,11 @@ struct AnnotateStatusBanner: View {
                 Text(text)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("annotate.status")
+                if let offer = model.savedMapOffer {
+                    Text(offer.line)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("annotate.savedMapLine")
+                }
                 if model.frameVerifiedNow, model.sessionManager.placementBlockMessage != nil, let title = model.continueChoiceTitle {
                     Button(title) { Task { await model.continueDespiteAlignment() } }
                         .buttonStyle(.borderedProminent)
@@ -251,6 +258,11 @@ struct AnnotateStatusBanner: View {
                     Button(AnnotateFramePresentation.openReviewTitle, action: onOpenReview)
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("annotate.openReview")
+                }
+                if let offer = model.savedMapOffer {
+                    Button(offer.buttonTitle, action: onScanAgain)
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("annotate.savedMapScan")
                 }
             }
             .padding(14)

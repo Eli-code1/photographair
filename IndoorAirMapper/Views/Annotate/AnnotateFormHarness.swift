@@ -139,9 +139,21 @@ final class HarnessFrameSource: AnnotateFrameSource {
     var isVerifyingFrame: Bool { state == .verifying }
     var hasGivenUpOnFrame: Bool { state == .gaveUp }
 
+    // Build 75: a check that keeps failing, on a map the harness says where it came from.
+    var checksKeepFailing = false
+    var mapOrigin: SavedMapOrigin = .theScan
+    private(set) var lastPositionCheckOutcome: FrameVerificationOutcome?
+
+    func savedMapOrigin(projectID: UUID, roomID: UUID) async -> SavedMapOrigin { mapOrigin }
+
     /// A tap of Try Again verifies the frame, as a successful attempt would.
     func prepareForPlacing(projectID: UUID, roomID: UUID) async -> String? {
         prepareCalls += 1
+        if checksKeepFailing {
+            state = .unverified
+            lastPositionCheckOutcome = .failed
+            return frameMessage
+        }
         if state == .unverified { state = .verified }
         return frameMessage
     }
@@ -198,6 +210,7 @@ private struct AnnotateFormHarnessView: View {
                             events.isScreenOpen = false
                         },
                         onOpenReview: { events.items.append("openReview") },
+                        onScanAgain: { events.items.append("scanAgain") },
                         showsCamera: false
                     )
                 } else {
@@ -223,6 +236,7 @@ private struct AnnotateFormHarnessView: View {
             raycaster = fakeRaycaster
             seedCandidates(roomID: bundle.room.id)
             let created = AnnotateModel(projectID: bundle.project.id, roomID: bundle.room.id, environment: environment, frameSource: frameSource, raycaster: fakeRaycaster, outlineFinder: outlineFinder)
+            created.canScanFromHere = true
             outlineFinder.model = created
             await created.prepare()
             model = created
@@ -363,6 +377,9 @@ private struct HarnessFrameControls: View {
             button("harness.comeBack", "Come Back") { Task { await model.startComingBack() } }
             button("harness.findingPlus60", "+60 s") { frameSource.findingSeconds = (frameSource.findingSeconds ?? 0) + 60 }
             button("harness.roomFound", "Found") { frameSource.roomFound = true }
+            // Build 75: the position check fails, on a map of the scan or one not marked.
+            button("harness.checkFailsMapOfScan", "Fail Scan Map") { failCheck(on: .theScan) }
+            button("harness.checkFailsMapNotKnown", "Fail Old Map") { failCheck(on: .notKnown) }
             // Review A, I1: one second of a camera that moves every frame, as a hand-held iPad
             // does; the readout then says how often the screen and the highlights were drawn.
             button("harness.cameraMoves", "Camera Moves") {
@@ -395,6 +412,12 @@ private struct HarnessFrameControls: View {
         .controlSize(.mini)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
+    }
+
+    private func failCheck(on origin: SavedMapOrigin) {
+        frameSource.checksKeepFailing = true
+        frameSource.mapOrigin = origin
+        Task { await model.openPlacing() }
     }
 
     private var readout: String {

@@ -9,7 +9,8 @@ struct AnnotateView: View {
     let projectID: UUID
     let roomID: UUID
     /// Task 53: "Scan Again" when the room was not found. The room screen opens the scan flow.
-    var onScanAgain: () -> Void = {}
+    /// Nil where no scan flow opens behind this screen.
+    var onScanAgain: (() -> Void)?
     /// Task 89: the CO2 page opens this screen to place its sensor. The position comes back here
     /// and the screen closes; nil is the ordinary annotation screen.
     var placesCO2Sensor: ((CodableVector3) -> Void)?
@@ -23,7 +24,7 @@ struct AnnotateView: View {
     /// Task 53: true once it is known whether the room can be found again with its saved map.
     @State private var hasLookedForTheMap = false
 
-    init(projectID: UUID, roomID: UUID, onScanAgain: @escaping () -> Void = {}, placesCO2Sensor: ((CodableVector3) -> Void)? = nil, cannotPlaceCO2Sensor: (() -> Void)? = nil) {
+    init(projectID: UUID, roomID: UUID, onScanAgain: (() -> Void)? = nil, placesCO2Sensor: ((CodableVector3) -> Void)? = nil, cannotPlaceCO2Sensor: (() -> Void)? = nil) {
         self.projectID = projectID
         self.roomID = roomID
         self.onScanAgain = onScanAgain
@@ -78,6 +79,7 @@ struct AnnotateView: View {
             hasLookedForTheMap = true
             guard sessionHoldsRoom || comesBack else { return }
             let current = AnnotateModel(projectID: projectID, roomID: roomID, environment: environment, comesBack: comesBack)
+            current.canScanFromHere = onScanAgain != nil
             if let placesCO2Sensor {
                 current.placesCO2Sensor = placesCO2Sensor
                 current.cannotPlaceCO2Sensor = cannotPlaceCO2Sensor
@@ -95,7 +97,7 @@ struct AnnotateView: View {
 
     private func scanAgain() {
         close()
-        onScanAgain()
+        onScanAgain?()
     }
 
     /// Through the same frame source the screen's model uses, so the room check has one place.
@@ -195,7 +197,7 @@ struct AnnotateScreen: View {
                         if model.isFindingRoom, let finding = model.roomFinding {
                             RoomFindingBanner(finding: finding, onKeepLooking: model.keepLooking, onOpenReview: onOpenReview, onScanAgain: onScanAgain)
                         } else {
-                            AnnotateStatusBanner(model: model, onOpenReview: onOpenReview)
+                            AnnotateStatusBanner(model: model, onOpenReview: onOpenReview, onScanAgain: onScanAgain)
                             AnnotateSaveStatus(model: model)
                         }
                     }

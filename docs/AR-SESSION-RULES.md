@@ -393,6 +393,27 @@ such a room shows as a position check that keeps failing, or as markers that loo
 gives it a clean map. A room with annotations is not scanned again in place (rule 10), so that
 is "Scan as New Room".
 
+### A check that keeps failing says what fixes it (build 75)
+
+Found on the owner's iPad: rooms whose map was written over by old builds (`world-map.json` with no
+`session`, `savedOn` `cameraScreenClosed`) fail the position check on every visit. The check is not
+loosened. `SavedMapAdvice` in the package decides when the annotation screen adds the line "This
+room's saved map may be off: scan it again to place things here." and a button into the existing
+scan flow ("Scan Again", or "Scan as New Room" for a room with annotations; `ScanRules.canRescanInPlace`
+still decides, and the scan flow still enforces it).
+
+| The map (`SavedMapOrigin`) | When the offer shows |
+|---|---|
+| Not marked `session=scan` (no record, no `session`, or `comeBack`) | after the first sequence of checks that fails |
+| Marked `session=scan` | after two sequences that fail; until then the wording is as it was |
+| No saved map | never: there is no map to blame |
+
+Only a check that failed counts (`failed`, `correctionTakenBack`), not one that could not run or
+was broken off. Try Again and Open 3D Review stay as they are. The offer shows only where a scan
+flow opens behind the screen (`AnnotateModel.canScanFromHere`): not while placing the CO2 sensor, and
+not on the camera screen opened from the scan flow. The recorder has a line "position check sequence
+failed" with the count, the map, and whether the offer shows.
+
 ### Only the come back carries the map (task 64)
 
 Found in the field (pull d, 2026-10-11): after a come back, five new scans in three rooms
