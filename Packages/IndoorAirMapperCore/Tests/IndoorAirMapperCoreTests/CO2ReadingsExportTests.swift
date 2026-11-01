@@ -96,6 +96,20 @@ final class CO2ReadingsExportTests: ExportServiceTestCase {
         }
     }
 
+    /// The log saved before a sensor's setup goes out as it is, next to the room's readings, which it stays out of.
+    func testTheLogSavedBeforeSetupGoesOutUntouched() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeSyntheticProject(store)
+        let directoryURL = await store.roomDirectoryURL(projectID: project.id, roomID: room.id)
+        let directory = try XCTUnwrap(directoryURL)
+        let log = [CO2ReadingsTests.reading(0), CO2ReadingsTests.reading(60)]
+        let saved = try CO2SensorLogFile.save(log, sensorID: "Aranet4 12345", at: CO2ReadingsTests.t0, to: directory)
+        let result = try await makeService(store).exportProject(id: project.id)
+        XCTAssertEqual(try text(result, "rooms/room-214/\(saved.lastPathComponent)"), CO2ReadingsFile.csv(log))
+        XCTAssertEqual(try text(result, "rooms/room-214/co2-readings.csv"), CO2ReadingsFile.header + "\r\n")
+        XCTAssertTrue(CO2ReadingsExport.readmeSection.contains(CO2SensorLogFile.prefix))
+    }
+
     func testTheReadmeSectionHasNoLongLineAndNoDash() {
         for line in CO2ReadingsExport.readmeSection.components(separatedBy: "\n") {
             XCTAssertLessThanOrEqual(line.count, 90, line)

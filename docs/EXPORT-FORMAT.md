@@ -80,6 +80,7 @@ IndoorAirMapper-<ProjectName>/
         ├── opening-states.json
         ├── co2-readings.csv
         ├── co2-sessions.json
+        ├── co2-sensor-log-before-setup-<sensor>-<time>.csv   (only when the app changed a sensor's interval)
         ├── room-geometry.json          (when the room has geometry)
         ├── room.usdz                   (when the scan wrote a model)
         ├── captured-room.json          (when RoomPlan produced one)
@@ -406,6 +407,14 @@ A value the sensor had none for is an empty field (the sensor stores such number
 
 The LabKey list `CO2Readings` gets one row per reading of a session, with its `session` (docs/SYNC.md). Readings outside a session are never sent as rows.
 
+### `co2-sensor-log-before-setup-<sensor>-<time>.csv`
+
+Aranet says that changing a sensor's interval rearranges the log it holds. So before the app changes the interval, it downloads the sensor's whole log and saves it here, one file per download, for example `co2-sensor-log-before-setup-Aranet4-12345-20270115T080000Z.csv` (the sensor's name with anything but letters and digits as `-`; the time in UTC, of the iPad). A sensor already at one minute gets no download and no file, and neither does an empty log.
+
+The columns are those of `co2-readings.csv`: every `source` is `history` and every `session` is empty. The file is never written again. It can hold hours from anywhere the sensor has been, so it doesn't count for the room: it isn't in `co2-readings.csv`, belongs to no session and gets no row in any LabKey list. Only the minutes of a finished session of this room that was still waiting for its log are copied from the download into `co2-readings.csv`, as a log read at Stop would.
+
+It reaches the lab with the room's files, under `sensor/` (docs/SYNC.md), and is in the export as it is on the iPad. A file that exists but can't be read fails the room's export.
+
 ### `co2-sessions.json`
 
 Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "sessions": [...]}`, an empty list for a room without one. A session:
@@ -420,6 +429,7 @@ Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "se
 | `notes` | What the person wrote. |
 | `logReadAt` | When the sensor's log was downloaded after the stop; absent until it was. |
 | `sensorIntervalSeconds` | The sensor's logging interval at the start, when the iPad knew it. |
+| `air` | What the person said on the fresh air form and what came of it; absent until then. `peopleChanges`, `airChangedAt`, `estimate`, and `airCleanerRunning` (true when an air cleaner ran; `estimate.infectionRiskPercent` is then absent; absent in files from before the question). |
 | `quality` | `minutesRun`, `settling`, `kept`, `flagged`, and the flagged minutes per reason: `stuck`, `moved`, `breath`, `gap`. A minute flagged for two reasons counts once in `flagged` and once under each reason. The screen's line: "2 h 10 min, 118 minutes kept, 7 flagged: moved 5, breath 2". |
 
 The checks, per whole minute from the start (the first reading of the minute; starting values from the field protocol, to be revised after the validation rooms, `CO2SessionRules`):

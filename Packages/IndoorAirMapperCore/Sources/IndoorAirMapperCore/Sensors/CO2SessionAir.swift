@@ -33,11 +33,15 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
     public var peopleChanges: [PeopleChange]
     /// When a window, door or fan changed during the reading.
     public var airChangedAt: [Date]
+    /// An air cleaner ran during the reading. CO2 can't see what it removes, so the fresh air leaves
+    /// that out and no infection estimate is made. Nil in a file from before the question.
+    public var airCleanerRunning: Bool?
     public var estimate: Estimate?
 
-    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], estimate: Estimate? = nil) {
+    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airCleanerRunning: Bool? = nil, estimate: Estimate? = nil) {
         self.peopleChanges = peopleChanges
         self.airChangedAt = airChangedAt
+        self.airCleanerRunning = airCleanerRunning
         self.estimate = estimate
     }
 }
@@ -113,7 +117,7 @@ public enum CO2AirRules {
             rootMeanSquarePPM: rootMeanSquare,
             readingsUsed: measured.count,
             fitsTheReadings: fits,
-            infectionRiskPercent: fits ? try? infectionRisk(volume: volumeCubicMeters, ventilationTimes: ventilationTimes,
+            infectionRiskPercent: fits && air.airCleanerRunning != true ? try? infectionRisk(volume: volumeCubicMeters, ventilationTimes: ventilationTimes,
                                                             airChanges: fit.airChanges, hours: end, exposed: exposed) : nil,
             exposedPeople: exposed,
             modelVersion: modelVersion)
