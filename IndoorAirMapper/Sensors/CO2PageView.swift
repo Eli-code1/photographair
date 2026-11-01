@@ -1,9 +1,8 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// Task 89: the room's CO2 page. "Start a reading", then the running session (the settle
-/// "you can go" line, the current reading, the chart so far, Stop), and the past sessions with their
-/// quality line, each opening its chart. Every reading of the room comes from here.
+/// Task 89: the room's CO2 page. "Start a reading", then the running session (the current reading, the
+/// chart so far, Stop), and the past sessions, each opening its chart. Every reading of the room comes from here.
 struct CO2PageView: View {
     let projectID: UUID
     let roomID: UUID
@@ -11,16 +10,21 @@ struct CO2PageView: View {
     /// The room has a scan the camera can place the sensor in.
     let canPlaceWithCamera: Bool
     @State private var isStarting = false
+    /// A reading that just stopped and can give the fresh air opens by itself.
+    @State private var openedSession: UUID?
 
     var body: some View {
         List {
-            Section {
-                Text(CO2SessionText.pageLine)
-                    .accessibilityIdentifier("co2.pageLine")
-                    .listRowBackground(Color.clear)
+            if model.sessions.isEmpty {
+                Section {
+                    Text(CO2SessionText.pageLine)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("co2.pageLine")
+                        .plainLine()
+                }
             }
             if let running = model.running {
-                CO2RunningSection(model: model, session: running)
+                CO2RunningSection(model: model, session: running, stopped: openIfItCanGiveTheFreshAir)
             } else {
                 Section {
                     Button(CO2SessionText.startReading, systemImage: "play.circle") { isStarting = true }
@@ -29,20 +33,9 @@ struct CO2PageView: View {
             }
             if model.readingLogOf != nil {
                 Section {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text(CO2SessionText.readingTheLog)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("co2.readingLog")
-                    .plainLine()
-                }
-            }
-            if let note = model.logNote {
-                Section {
-                    Text(note)
-                        .font(.callout)
-                        .accessibilityIdentifier("co2.logNotRead")
+                    CO2StatusLine(mark: .working, headline: CO2SessionText.readingTheLog)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("co2.readingLog")
                         .plainLine()
                 }
             }
@@ -57,15 +50,9 @@ struct CO2PageView: View {
                     NavigationLink {
                         CO2SessionDetailView(model: model, sessionID: session.id)
                     } label: {
-                        CO2PastSessionRow(session: session)
+                        CO2PastSessionRow(session: session, whyNot: model.whyNoAir(of: session))
                     }
                     .accessibilityIdentifier("co2.pastSession.\(index)")
-                    if session.logReadAt == nil, model.readingLogOf == nil {
-                        Button(CO2SessionText.readTheLog) {
-                            Task { await model.readLog(of: session.id) }
-                        }
-                        .accessibilityIdentifier("co2.readLog.\(index)")
-                    }
                 }
             }
             if model.access.line != nil {
@@ -76,6 +63,9 @@ struct CO2PageView: View {
             }
         }
         .navigationTitle(CO2SessionText.pageTitle)
+        .navigationDestination(item: $openedSession) { id in
+            CO2SessionDetailView(model: model, sessionID: id)
+        }
         .sheet(isPresented: $isStarting) {
             CO2StartSheet(projectID: projectID, roomID: roomID, model: model, canPlaceWithCamera: canPlaceWithCamera)
         }
@@ -86,64 +76,110 @@ struct CO2PageView: View {
             model.catchUpRunningSession()
         }
     }
+
+    private func openIfItCanGiveTheFreshAir(_ id: UUID) {
+        guard let session = model.sessions.first(where: { $0.id == id }), session.logReadAt != nil, model.whyNoAir(of: session) == nil else { return }
+        openedSession = id
+    }
 }
 
-/// The running session: what the sensor reads now, the settle, the chart so far, Stop.
+/// The running session: what the sensor reads now, where it sits, how long it has run, the chart so far.
+/// Stop is the only white row.
 struct CO2RunningSection: View {
     let model: RoomSensorModel
     let session: CO2Session
+    let stopped: (UUID) -> Void
 
     var body: some View {
         Section(CO2SessionText.readingNow) {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let now = CO2Clock.now()
-                let minutes = model.minutes(of: session, now: now)
-                VStack(alignment: .leading, spacing: 8) {
-                    LabeledContent(session.sensorID) {
-                        Text(CO2SensorText.liveValue(co2PPM: model.runningSensor?.reading?.co2PPM, ageSeconds: model.runningSensor?.ageSeconds(now: now)))
-                            .accessibilityIdentifier("co2.current")
-                    }
-                    Text(CO2SessionText.placement(session.placement))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Text(CO2SessionText.youCanGo)
-                        .font(.callout)
-                        .accessibilityIdentifier("co2.youCanGo")
-                    // What the reading still needs takes the place of the hint, once there's something to say.
-                    if let coach = CO2SessionText.coachLine(CO2ReadingCoach.look(minutes: minutes)) {
-                        Text(coach)
-                            .font(.callout)
-                            .accessibilityIdentifier("co2.coach")
-                    } else {
-                        Text(CO2SessionText.runningAirHint)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("co2.runningAirHint")
-                    }
-                    CO2SessionChart(minutes: minutes)
-                        .frame(height: 220)
-                        .id(context.date)
+            VStack(alignment: .leading, spacing: 10) {
+                // Only the words "just now" change every second.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    currentReading(now: CO2Clock.now())
+                }
+                // A minute on the sensor's clock: a 3 day reading has about 4,300 points to draw.
+                TimelineView(.periodic(from: .now, by: CO2Clock.realSeconds(60))) { _ in
+                    minuteByMinute(now: CO2Clock.now())
                 }
             }
-            Button(CO2SessionText.stop, systemImage: "stop.circle", role: .destructive) {
-                Task { await model.stop() }
+            .plainLine()
+        }
+        Section {
+            Button(CO2SessionText.stop, systemImage: "stop.circle") {
+                let id = session.id
+                Task {
+                    await model.stop()
+                    stopped(id)
+                }
             }
             .accessibilityIdentifier("co2.stop")
+        }
+    }
+
+    /// What the radio last heard, or the last reading the iPad holds when it hears nothing now.
+    @ViewBuilder private func currentReading(now: Date) -> some View {
+        let last = model.readings.last { $0.session.id == session.id && $0.co2PPM != nil }
+        let heard = model.runningSensor?.reading?.co2PPM
+        let value = heard ?? last?.co2PPM
+        let age = heard != nil ? model.runningSensor?.ageSeconds(now: now) : last.map { max(Int(now.timeIntervalSince($0.time)), 0) }
+        VStack(alignment: .leading, spacing: 2) {
+            if let value {
+                Text(CO2SensorText.ppm(value))
+                    .font(.title.weight(.medium))
+                    .monospacedDigit()
+                    .accessibilityIdentifier("co2.current")
+            }
+            Text(CO2SensorText.currentLine(ageSeconds: age, sensorID: session.sensorID))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func minuteByMinute(now: Date) -> some View {
+        let minutes = model.minutes(of: session, now: now)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(CO2SessionText.placement(session.placement))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Text(CO2SessionText.runningLine(session: session, now: now))
+                .font(.callout)
+                .accessibilityIdentifier("co2.youCanGo")
+            // What the reading still needs takes the place of the hint, once there's something to say.
+            if let coach = CO2SessionText.coachLine(CO2ReadingCoach.look(minutes: minutes)) {
+                Text(coach)
+                    .font(.callout)
+                    .accessibilityIdentifier("co2.coach")
+            } else {
+                Text(CO2SessionText.runningAirHint)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("co2.runningAirHint")
+            }
+            if CO2ChartRules.isAway(minutes: minutes, start: session.startedAt, now: now) {
+                Text(CO2SessionText.runningAway)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("co2.away")
+            }
+            CO2SessionChart(minutes: minutes, running: true, domain: CO2ChartRules.runningDomain(start: session.startedAt, now: now))
+                .frame(height: 240)
+                .padding(.top, 4)
         }
     }
 }
 
 struct CO2PastSessionRow: View {
     let session: CO2Session
+    let whyNot: CO2AirRules.Refusal?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
-            Text(session.logReadAt == nil ? CO2SessionText.logWaits : (session.quality.map(CO2SessionText.qualityLine) ?? ""))
+            Text(session.logReadAt == nil ? CO2SessionText.logWaits : (session.quality.map { CO2SessionText.duration(minutes: $0.minutesRun) } ?? ""))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("co2.quality")
-            if let air = CO2SessionText.pastRowAirLine(session) {
+            if let air = CO2SessionText.pastRowAirLine(session, whyNot: whyNot) {
                 Text(air)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -154,188 +190,329 @@ struct CO2PastSessionRow: View {
     }
 }
 
-/// A past session: where the sensor sat, its quality line, the notes, the chart.
+/// A past session: where the sensor sat, the chart, the fresh air's answer, the form it came from, and
+/// last of all the infection estimate. The form lives here so the chart's marks move with it.
 struct CO2SessionDetailView: View {
     let model: RoomSensorModel
     let sessionID: UUID
+    @State private var form = CO2AirForm()
+    @State private var formIsLoaded = false
+
+    private static let answerAnchor = "co2.air.answer"
+
+    private var session: CO2Session? { model.sessions.first { $0.id == sessionID } }
 
     var body: some View {
-        List {
-            if let session = model.sessions.first(where: { $0.id == sessionID }) {
-                Section {
-                    LabeledContent(CO2SessionText.sensorSection, value: session.sensorID)
-                    Text(CO2SessionText.placement(session.placement))
-                    if let quality = session.quality, session.logReadAt != nil {
-                        Text(CO2SessionText.qualityLine(quality))
-                            .accessibilityIdentifier("co2.detail.quality")
-                    } else {
-                        Text(CO2SessionText.logWaits)
-                            .accessibilityIdentifier("co2.detail.quality")
+        ScrollViewReader { proxy in
+            List {
+                if let session {
+                    factLines(session)
+                    let minutes = model.minutes(of: session)
+                    let domain = CO2ChartRules.pastDomain(start: session.startedAt, stop: session.stoppedAt ?? session.startedAt)
+                    Section(CO2SessionText.chartTitle) {
+                        CO2SessionChart(minutes: minutes, running: false, domain: domain,
+                                        marks: CO2ChartRules.marks(peopleChanges: form.peopleChanges(startedAt: session.startedAt), airChangedAt: form.airRows.map(\.at), domain: domain))
+                            .frame(height: 300)
+                            .padding(.top, 4)
+                            .plainLine()
                     }
-                    if !session.notes.isEmpty {
-                        Text(session.notes)
-                            .foregroundStyle(.secondary)
-                    }
+                    CO2AirSection(model: model, session: session, minutes: minutes, form: $form, formIsLoaded: formIsLoaded, answerAnchor: Self.answerAnchor)
                 }
-                Section(CO2SessionText.chartTitle) {
-                    CO2SessionChart(minutes: model.minutes(of: session))
-                        .frame(height: 300)
-                }
-                CO2AirSection(model: model, session: session)
+            }
+            .onChange(of: model.workingOutAirOf) { old, new in
+                guard old == sessionID, new == nil else { return }
+                withAnimation { proxy.scrollTo(Self.answerAnchor, anchor: .top) }
             }
         }
-        .navigationTitle(model.sessions.first { $0.id == sessionID }?.startedAt.formatted(date: .abbreviated, time: .shortened) ?? CO2SessionText.pageTitle)
+        .navigationTitle(session?.startedAt.formatted(date: .abbreviated, time: .shortened) ?? CO2SessionText.pageTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .co2HardTopEdge()
+        .task {
+            guard !formIsLoaded, let session else { return }
+            let prefilled = session.air == nil ? await model.prefilledAirChanges(of: session) : []
+            form = CO2AirForm(saved: session.air, prefilledAirChanges: prefilled)
+            formIsLoaded = true
+        }
+    }
+
+    /// Facts, on the screen's background: nothing here can be tapped.
+    @ViewBuilder private func factLines(_ session: CO2Session) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(CO2SessionText.sensorLine(session.sensorID))
+                Text(CO2SessionText.placement(session.placement))
+                if session.logReadAt == nil {
+                    Text(CO2SessionText.logWaits)
+                        .accessibilityIdentifier("co2.detail.quality")
+                } else if let line = session.quality.flatMap(CO2SessionText.leftOutLine) {
+                    Text(line)
+                        .accessibilityIdentifier("co2.detail.quality")
+                }
+                if !session.notes.isEmpty {
+                    Text(session.notes)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("co2.detail.notes")
+                }
+            }
+            .font(.callout)
+            .plainLine()
+        }
     }
 }
 
-/// Who was in the room during a finished reading, and the fresh air that works out from it.
+private extension View {
+    /// The list's top edge stays a clean line under the bar, where iOS has the setting.
+    @ViewBuilder func co2HardTopEdge() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            self
+        }
+    }
+}
+
+/// The fresh air of a finished reading: the answer, what it was worked out from, the estimate. When the
+/// fit would refuse whoever was there, one line takes the place of the form.
 struct CO2AirSection: View {
     let model: RoomSensorModel
     let session: CO2Session
-    @State private var peopleAtStart = 1
-    @State private var peopleChanges: [PeopleRow] = []
-    @State private var airChanges: [TimeRow] = []
-    @State private var airCleanerRunning = false
-    @State private var loaded = false
+    let minutes: [CO2SessionMinute]
+    @Binding var form: CO2AirForm
+    /// Until then the form holds nothing yet, which says nothing about the answer.
+    let formIsLoaded: Bool
+    let answerAnchor: String
     @State private var betaIsOpen = false
     #if DEBUG
     @Environment(\.ipadDriveOpensBeta) private var driveOpensBeta
     #endif
 
-    private struct PeopleRow: Identifiable {
-        let id = UUID()
-        var at: Date
-        var people: Int
-    }
-
-    private struct TimeRow: Identifiable {
-        let id = UUID()
-        var at: Date
-    }
-
     private var range: ClosedRange<Date> { session.startedAt...(session.stoppedAt ?? session.startedAt) }
     private var isWorking: Bool { model.workingOutAirOf == session.id }
+    private var estimate: CO2SessionAir.Estimate? { session.air?.estimate }
+    private var isStale: Bool { formIsLoaded && form.differs(from: session.air, startedAt: session.startedAt) }
+
+    /// The reason to show instead of the form. An answer saved earlier keeps its form.
+    private var whyNot: CO2AirRules.Refusal? {
+        guard estimate == nil, session.logReadAt != nil else { return nil }
+        return model.whyNoAir(of: session)
+    }
+
+    private var timeOnly: Bool {
+        Calendar.current.isDate(range.lowerBound, inSameDayAs: range.upperBound)
+    }
+
+    private var pickerParts: DatePickerComponents {
+        timeOnly ? [.hourAndMinute] : [.date, .hourAndMinute]
+    }
 
     var body: some View {
-        Section {
-            Stepper(value: $peopleAtStart, in: 0...200) {
-                LabeledContent(CO2SessionText.peopleAtStart, value: "\(peopleAtStart)")
-            }
-            .accessibilityIdentifier("co2.air.peopleAtStart")
-            ForEach($peopleChanges) { $row in
-                DatePicker(CO2SessionText.peopleChange, selection: $row.at, in: range, displayedComponents: [.date, .hourAndMinute])
-                Stepper(value: $row.people, in: 0...200) {
-                    LabeledContent(CO2SessionText.peopleSection, value: "\(row.people)")
-                }
-                .accessibilityIdentifier("co2.air.people")
-                Button(CO2SessionText.remove, role: .destructive) { peopleChanges.removeAll { $0.id == row.id } }
-            }
-            Button(CO2SessionText.addPeopleChange, systemImage: "person.badge.plus") {
-                var at = session.stoppedAt ?? session.startedAt
-                #if DEBUG
-                // UI tests: the time, without the wheels, which a clock change or midnight can break.
-                at.addTimeInterval(-60 * Double(UserDefaults.standard.integer(forKey: "uiTestingPeopleLeftMinutesAgo")))
-                #endif
-                peopleChanges.append(PeopleRow(at: at, people: 0))
-            }
-            .accessibilityIdentifier("co2.air.addPeople")
-            ForEach($airChanges) { $row in
-                DatePicker(CO2SessionText.airChangedAt, selection: $row.at, in: range, displayedComponents: [.date, .hourAndMinute])
-                Button(CO2SessionText.remove, role: .destructive) { airChanges.removeAll { $0.id == row.id } }
-            }
-            Button(CO2SessionText.addAirChange, systemImage: "wind") {
-                airChanges.append(TimeRow(at: session.stoppedAt ?? session.startedAt))
-            }
-            .accessibilityIdentifier("co2.air.addAirChange")
-            Toggle(CO2SessionText.airCleanerToggle, isOn: $airCleanerRunning)
-                .accessibilityIdentifier("co2.air.cleaner")
-            if !isWorking {
-                Button(CO2SessionText.workOutAir, systemImage: "function") {
-                    let people = [CO2SessionAir.PeopleChange(at: session.startedAt, people: peopleAtStart)] + peopleChanges.map { .init(at: $0.at, people: $0.people) }
-                    Task { await model.workOutAir(of: session.id, air: CO2SessionAir(peopleChanges: people, airChangedAt: airChanges.map(\.at), airCleanerRunning: airCleanerRunning)) }
-                }
-                .accessibilityIdentifier("co2.air.workOut")
-            }
-        } header: {
-            Text(CO2SessionText.airSection)
-        } footer: {
-            // What the work is doing and what it said, under the white rows.
-            VStack(alignment: .leading, spacing: 6) {
-                if isWorking {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text(CO2SessionText.workingOutAir)
-                            .foregroundStyle(Color.primary)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                if let note = model.airNote {
-                    Text(note)
-                        .font(.callout)
-                        .foregroundStyle(Color.primary)
-                        .accessibilityIdentifier("co2.air.note")
-                }
-                Text(CO2SessionText.airFooter)
-            }
+        answerSection
+        if session.logReadAt != nil, whyNot == nil {
+            formSections
         }
-        .onAppear(perform: load)
-        if let estimate = session.air?.estimate, !isWorking {
+        betaSection
+            .onAppear {
+                #if DEBUG
+                if driveOpensBeta { betaIsOpen = true }
+                #endif
+            }
+    }
+
+    // MARK: The answer
+
+    @ViewBuilder private var answerSection: some View {
+        if isWorking {
+            Section {
+                CO2StatusLine(mark: .working, headline: CO2SessionText.workingOutAir)
+                    .accessibilityElement(children: .combine)
+                    .plainLine()
+                    .id(answerAnchor)
+            }
+        } else if let whyNot {
+            Section {
+                CO2StatusLine(mark: .info, headline: CO2SessionText.whyNotLine(whyNot, minutes: minutes), identifier: "co2.air.whyNot")
+                    .plainLine()
+            }
+        } else if let air = session.air, let estimate = air.estimate {
             Section {
                 if estimate.fitsTheReadings {
-                    ForEach(estimate.airChangesPerHour.indices, id: \.self) { index in
-                        Text(CO2SessionText.airLine(airChangesPerHour: estimate.airChangesPerHour[index], litersPerSecond: estimate.litersPerSecond[index]))
-                            .accessibilityIdentifier("co2.air.result.\(index)")
-                            .listRowBackground(Color.clear)
+                    ForEach(Array(CO2SessionText.airAnswerLines(air: air, minutes: minutes).enumerated()), id: \.offset) { index, line in
+                        CO2StatusLine(mark: .wind, size: .answer, headline: line.headline, detail: line.detail, isMuted: isStale, identifier: "co2.air.result.\(index)")
+                            .plainLine()
+                            .id(index == 0 ? answerAnchor : "\(answerAnchor).\(index)")
                     }
                     // What was saved with this number, not the toggle as it stands now.
-                    if session.air?.airCleanerRunning == true {
+                    if air.airCleanerRunning == true {
                         Text(CO2SessionText.airCleanerLine)
                             .font(.callout)
+                            .foregroundStyle(.secondary)
                             .accessibilityIdentifier("co2.air.cleanerLine")
-                            .listRowBackground(Color.clear)
+                            .plainLine()
                     }
                 } else {
-                    Text(CO2SessionText.airLooksOff)
-                        .accessibilityIdentifier("co2.air.looksOff")
-                        .listRowBackground(Color.clear)
+                    CO2StatusLine(mark: .info, headline: CO2SessionText.airLooksOff, isMuted: isStale, identifier: "co2.air.looksOff")
+                        .plainLine()
+                        .id(answerAnchor)
                 }
+                staleLine
             } footer: {
                 Text(CO2SessionText.airModelFooter)
             }
-            if let risk = estimate.infectionRiskPercent, risk.isFinite {
-                Section {
-                    DisclosureGroup(isExpanded: $betaIsOpen) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(CO2SessionText.riskLine(percent: risk))
-                                .font(.callout)
-                                .accessibilityIdentifier("co2.air.risk")
-                            ForEach(CO2SessionText.betaLines, id: \.self) { line in
-                                Text(line)
-                                    .font(.footnote)
-                            }
-                        }
-                        Link(CO2SessionText.aboutCaimiraLink, destination: CO2SessionText.aboutCaimiraURL)
-                        Link(CO2SessionText.paperLink, destination: CO2SessionText.paperURL)
-                    } label: {
-                        // On the label: on the whole group it would replace the identifiers inside it.
-                        Text(CO2SessionText.betaLabel)
-                            .accessibilityIdentifier("co2.air.beta")
-                    }
-                }
+        } else if let note = model.airNote(of: session.id) {
+            Section {
+                CO2StatusLine(mark: .info, headline: note, isMuted: isStale, identifier: "co2.air.note")
+                    .plainLine()
+                    .id(answerAnchor)
+                staleLine
             }
         }
     }
 
-    private func load() {
+    @ViewBuilder private var staleLine: some View {
+        if isStale {
+            Text(CO2SessionText.airStale)
+                .font(.callout)
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("co2.air.stale")
+                .plainLine()
+        }
+    }
+
+    // MARK: The form
+
+    @ViewBuilder private var formSections: some View {
+        Section {
+            Stepper(value: $form.peopleAtStart, in: 0...200) {
+                LabeledContent(CO2SessionText.peopleAtStart) {
+                    Text("\(form.peopleAtStart)")
+                        .foregroundStyle(.primary)
+                        .monospacedDigit()
+                }
+            }
+            .accessibilityIdentifier("co2.air.peopleAtStart")
+            ForEach($form.peopleRows) { $row in
+                peopleRow($row)
+            }
+            Button(CO2SessionText.addPeopleChange, systemImage: "person.badge.plus") {
+                form.peopleRows.append(.init(at: newPeopleTime, people: 0))
+            }
+            .accessibilityIdentifier("co2.air.addPeople")
+            ForEach($form.airRows) { $row in
+                airRow($row)
+            }
+            Button(CO2SessionText.addAirChange, systemImage: "wind") {
+                form.airRows.append(.init(at: newTime))
+            }
+            .accessibilityIdentifier("co2.air.addAirChange")
+            Toggle(CO2SessionText.airCleanerToggle, isOn: $form.airCleanerRunning)
+                .accessibilityIdentifier("co2.air.cleaner")
+        } header: {
+            Text(CO2SessionText.airSection)
+        } footer: {
+            Text(CO2SessionText.airFooter)
+        }
+        if !isWorking {
+            Section {
+                Button(CO2SessionText.workOutAir) {
+                    let air = form.air(startedAt: session.startedAt)
+                    Task { await model.workOutAir(of: session.id, air: air) }
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("co2.air.workOut")
+                .plainLine()
+            }
+        }
+    }
+
+    /// When CO2 moved most, so a row left as it is still counts. Not on a row that's already there.
+    private var newTime: Date {
+        let taken = form.peopleRows.map(\.at) + form.airRows.map(\.at)
+        return CO2AirRules.defaultChangeTime(minutes: minutes, avoiding: taken) ?? range.upperBound
+    }
+
+    private var newPeopleTime: Date {
         #if DEBUG
-        if driveOpensBeta { betaIsOpen = true }
+        // UI tests: the time, without the wheels, which a clock change or midnight can break.
+        let minutesAgo = UserDefaults.standard.integer(forKey: "uiTestingPeopleLeftMinutesAgo")
+        if minutesAgo > 0 { return range.upperBound.addingTimeInterval(-60 * Double(minutesAgo)) }
         #endif
-        guard !loaded else { return }
-        loaded = true
-        guard let air = session.air else { return }
-        peopleAtStart = air.peopleChanges.first?.people ?? 1
-        peopleChanges = air.peopleChanges.dropFirst().map { PeopleRow(at: $0.at, people: $0.people) }
-        airChanges = air.airChangedAt.map { TimeRow(at: $0) }
-        airCleanerRunning = air.airCleanerRunning ?? false
+        return newTime
+    }
+
+    private func peopleRow(_ row: Binding<CO2AirForm.PeopleRow>) -> some View {
+        let id = row.wrappedValue.id
+        let picker = DatePicker(CO2SessionText.peopleChange, selection: row.at, in: range, displayedComponents: pickerParts)
+            .fixedSize()
+        let stepper = Stepper(value: row.people, in: 0...200) {
+            Text(CO2SessionText.peopleLabel(row.wrappedValue.people))
+                .foregroundStyle(.primary)
+                .monospacedDigit()
+        }
+        .fixedSize()
+        .accessibilityIdentifier("co2.air.people")
+        let remove = removeButton { form.peopleRows.removeAll { $0.id == id } }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                picker
+                Spacer(minLength: 0)
+                stepper
+                remove
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    picker
+                    Spacer(minLength: 0)
+                    remove
+                }
+                stepper
+            }
+        }
+    }
+
+    private func airRow(_ row: Binding<CO2AirForm.TimeRow>) -> some View {
+        let id = row.wrappedValue.id
+        return HStack(spacing: 16) {
+            DatePicker(CO2SessionText.airChangedAt, selection: row.at, in: range, displayedComponents: pickerParts)
+            removeButton { form.airRows.removeAll { $0.id == id } }
+        }
+        .accessibilityIdentifier("co2.air.airRow")
+    }
+
+    private func removeButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "minus.circle")
+        }
+        .buttonStyle(.borderless)
+        .tint(Color.secondary)
+        .accessibilityLabel(CO2SessionText.remove)
+        .accessibilityIdentifier("co2.air.remove")
+    }
+
+    // MARK: The estimate, last
+
+    @ViewBuilder private var betaSection: some View {
+        if let estimate, !isWorking, let risk = estimate.infectionRiskPercent, risk.isFinite {
+            Section {
+                DisclosureGroup(isExpanded: $betaIsOpen) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(CO2SessionText.riskLine(percent: risk))
+                            .font(.callout)
+                            .frame(maxWidth: 720, alignment: .leading)
+                            .accessibilityIdentifier("co2.air.risk")
+                        ForEach(CO2SessionText.betaLines, id: \.self) { line in
+                            Text(line)
+                                .font(.footnote)
+                                .frame(maxWidth: 720, alignment: .leading)
+                        }
+                    }
+                    Link(CO2SessionText.aboutCaimiraLink, destination: CO2SessionText.aboutCaimiraURL)
+                    Link(CO2SessionText.paperLink, destination: CO2SessionText.paperURL)
+                } label: {
+                    // On the label: on the whole group it would replace the identifiers inside it.
+                    Text(CO2SessionText.betaLabel)
+                        .accessibilityIdentifier("co2.air.beta")
+                }
+            }
+        }
     }
 }
