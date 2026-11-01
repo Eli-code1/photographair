@@ -1,0 +1,132 @@
+import Foundation
+
+/// Build 75, the owner's iPad test of build 74: a reading carries on with the app closed, so the
+/// iPad reads the sensor's log when it comes back, and a reminder comes before the log runs out.
+extension CO2Session {
+    /// The readings of a log from the start on, marked as this session's, up to the stop if there
+    /// is one. Unlike `readings(fromLog:)` this works while the session runs.
+    public func readingsSoFar(fromLog log: [CO2Reading]) -> [CO2Reading] {
+        log.filter { reading in
+            reading.time >= startedAt && stoppedAt.map { reading.time < $0 } ?? true
+        }.map { reading in
+            var tagged = reading
+            tagged.session = .session(id)
+            return tagged
+        }
+    }
+}
+
+extension CO2ReadingsJoin {
+    /// The readings of a download that aren't already held. The times of a log are worked out from
+    /// the iPad's clock at each download, so the same reading can come back some seconds off, and
+    /// the file's check by the exact second wouldn't see it. Readings seen in passing don't count
+    /// here: `joined` already lets the log's reading win over those.
+    public static func notYetHeld(_ new: [CO2Reading], existing: [CO2Reading]) -> [CO2Reading] {
+        var heldTimes: [String: [TimeInterval]] = [:]
+        for reading in existing where reading.source == .history {
+            heldTimes[reading.sensorID, default: []].append(reading.time.timeIntervalSince1970)
+        }
+        for sensor in heldTimes.keys { heldTimes[sensor]?.sort() }
+        return new.filter { reading in
+            guard let times = heldTimes[reading.sensorID] else { return true }
+            return !hasTime(near: reading.time.timeIntervalSince1970, in: times)
+        }
+    }
+
+    /// A log can hold 5,040 readings, so each one is looked up, not compared with all the others.
+    private static func hasTime(near time: TimeInterval, in sorted: [TimeInterval]) -> Bool {
+        var low = 0
+        var high = sorted.count
+        while low < high {
+            let middle = (low + high) / 2
+            if sorted[middle] < time { low = middle + 1 } else { high = middle }
+        }
+        let neighbours = [low - 1, low].filter { sorted.indices.contains($0) }
+        return neighbours.contains { abs(sorted[$0] - time) < sameMeasurementSeconds }
+    }
+}
+
+/// When the iPad reads the sensor's log during a running session.
+public enum CO2CatchUp {
+    /// A download takes the sensor's connection for a while, so a few minutes between tries.
+    public static let minimumSecondsBetweenTries: TimeInterval = 300
+
+    public enum Step: Equatable, Sendable {
+        /// Read the log now.
+        case read
+        /// Not yet: ask again when the sensor is heard, or when the other work has ended.
+        case wait
+        /// Tried a moment ago: nothing to do.
+        case skip
+    }
+
+    /// `isBusy`: another download or a setup holds the connection. `cameraRuns`: the camera's
+    /// screen shows, and the download can wait until it closes.
+    public static func step(sensorHeard: Bool, isBusy: Bool, cameraRuns: Bool, lastTry: Date?, now: Date) -> Step {
+        guard sensorHeard, !isBusy, !cameraRuns else { return .wait }
+        if let lastTry, now.timeIntervalSince(lastTry) < minimumSecondsBetweenTries { return .skip }
+        return .read
+    }
+}
+
+/// How long the sensor's log lasts, and when the person gets reminded to stop the reading.
+public enum CO2LogLimit {
+    /// What the Aranet4 keeps; after that its oldest readings go.
+    public static let capacityReadings = 5040
+    /// The reminder comes this many readings in: 3 days at one a minute, half a day before the end.
+    public static let reminderReadings = 4320
+
+    /// Seconds from the start to the reminder, by the sensor's interval. An unknown interval counts
+    /// as the shortest the app sets, so the reminder comes early rather than late.
+    public static func reminderDelaySeconds(intervalSeconds: Int?) -> TimeInterval {
+        let known = intervalSeconds.flatMap { $0 > 0 ? $0 : nil }
+        return TimeInterval(reminderReadings * (known ?? CO2SessionRules.expectedIntervalSeconds))
+    }
+
+    public static func reminderDate(for session: CO2Session) -> Date {
+        session.startedAt.addingTimeInterval(reminderDelaySeconds(intervalSeconds: session.sensorIntervalSeconds))
+    }
+
+    public static func reminderIdentifier(for session: CO2Session) -> String {
+        "co2-reading-" + session.id.uuidString
+    }
+}
+
+/// When the screen that places the CO2 sensor gives up and goes back to the sheet.
+public enum CO2PlacementRules {
+    /// `finding` is nil when the session already held the room, or never started looking for it.
+    public static func cannotPlace(isPreparing: Bool, isRoomActive: Bool, finding: RoomFindingPhase?, hasGivenUp: Bool) -> Bool {
+        guard !isPreparing else { return false }
+        switch finding {
+        case .lookingAround:
+            return false
+        case .notFoundYet, .notFound:
+            // The way out of the search is another screen, which means nothing to the CO2 sheet.
+            return true
+        case .found, nil:
+            return hasGivenUp || !isRoomActive
+        }
+    }
+}
+
+extension CO2SessionText {
+    /// The line under a past reading about its fresh air, nil when there's nothing to say.
+    public static func pastRowAirLine(_ session: CO2Session) -> String? {
+        if let estimate = session.air?.estimate {
+            guard estimate.fitsTheReadings else { return airLooksOff }
+            return zip(estimate.airChangesPerHour, estimate.litersPerSecond)
+                .map { airLine(airChangesPerHour: $0, litersPerSecond: $1) }
+                .joined(separator: "\n")
+        }
+        guard !session.isRunning, session.logReadAt != nil, let quality = session.quality else { return nil }
+        // The fit measures from the first kept minute to the last, so it takes one minute more than its length.
+        let longEnough = quality.minutesRun - quality.settling > Int(CO2AirRules.minimumHours * 60)
+        return longEnough && quality.kept >= CO2AirRules.readingsPerFittedValue ? freshAirTapToWorkOut : nil
+    }
+
+    /// "Your CO2 reading has run for 3 days: open the app and tap Stop so nothing's lost."
+    public static func logReminder(afterSeconds seconds: TimeInterval) -> String {
+        let days = Int(seconds / (24 * 3600))
+        return "Your CO2 reading has run for \(days) \(days == 1 ? "day" : "days"): open the app and tap Stop so nothing's lost."
+    }
+}

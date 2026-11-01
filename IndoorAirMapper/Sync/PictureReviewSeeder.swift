@@ -14,6 +14,9 @@ enum PictureReviewSeeder {
         func showsPeople(imageAt url: URL) async throws -> Bool { false }
     }
 
+    /// Added to the seed: a tall vent crop and a scan picture, each with its sidecar, for the groups.
+    static let groupsArgument = "-seedPictureReviewGroups"
+
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
 
     static let directory: URL? = {
@@ -25,14 +28,28 @@ enum PictureReviewSeeder {
             for (name, color, sign) in [("wall", UIColor.systemGray4, nil), ("sign", UIColor.white, "ROOM SAMPLE SIGN"), ("floor", UIColor.brown, nil)] as [(String, UIColor, String?)] {
                 try picture(color: color, sign: sign)?.write(to: photos.appendingPathComponent(name + ".jpg"))
             }
+            if ProcessInfo.processInfo.arguments.contains(groupsArgument) {
+                try seedGroups(in: folder)
+            }
         } catch {
             return nil
         }
         return folder
     }()
 
-    private static func picture(color: UIColor, sign: String?) -> Data? {
-        let size = CGSize(width: 960, height: 720)
+    private static func seedGroups(in folder: URL) throws {
+        let vents = folder.appendingPathComponent(HVACAnsweredPictures.folderName, isDirectory: true)
+        let frames = folder.appendingPathComponent(DatasetFrames.folderName, isDirectory: true)
+        for directory in [vents, frames] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        try picture(color: .systemTeal, sign: nil, size: CGSize(width: 200, height: 600))?.write(to: vents.appendingPathComponent("vent.jpg"))
+        try Data("{}".utf8).write(to: vents.appendingPathComponent("vent.json"))
+        try picture(color: .systemIndigo, sign: nil)?.write(to: frames.appendingPathComponent("frame-0001.jpg"))
+        try Data("{}".utf8).write(to: frames.appendingPathComponent("frame-0001.json"))
+    }
+
+    private static func picture(color: UIColor, sign: String?, size: CGSize = CGSize(width: 960, height: 720)) -> Data? {
         return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { context in
             color.setFill()
             context.fill(CGRect(origin: .zero, size: size))

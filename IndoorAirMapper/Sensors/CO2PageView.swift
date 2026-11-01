@@ -11,6 +11,7 @@ struct CO2PageView: View {
     /// The room has a scan the camera can place the sensor in.
     let canPlaceWithCamera: Bool
     @State private var isStarting = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         List {
@@ -76,6 +77,9 @@ struct CO2PageView: View {
         }
         .onAppear { model.pageAppeared() }
         .onDisappear { model.pageDisappeared() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.catchUpRunningSession() }
+        }
     }
 }
 
@@ -99,6 +103,10 @@ struct CO2RunningSection: View {
                     Text(CO2SessionText.youCanGo)
                         .font(.callout)
                         .accessibilityIdentifier("co2.youCanGo")
+                    Text(CO2SessionText.runningAirHint)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("co2.runningAirHint")
                     CO2SessionChart(minutes: model.minutes(of: session, now: now))
                         .frame(height: 220)
                         .id(context.date)
@@ -122,6 +130,12 @@ struct CO2PastSessionRow: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("co2.quality")
+            if let air = CO2SessionText.pastRowAirLine(session) {
+                Text(air)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("co2.pastRowAir")
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -204,7 +218,12 @@ struct CO2AirSection: View {
                 Button(CO2SessionText.remove, role: .destructive) { peopleChanges.removeAll { $0.id == row.id } }
             }
             Button(CO2SessionText.addPeopleChange, systemImage: "person.badge.plus") {
-                peopleChanges.append(PeopleRow(at: session.stoppedAt ?? session.startedAt, people: 0))
+                var at = session.stoppedAt ?? session.startedAt
+                #if DEBUG
+                // UI tests: the time, without the wheels, which a clock change or midnight can break.
+                at.addTimeInterval(-60 * Double(UserDefaults.standard.integer(forKey: "uiTestingPeopleLeftMinutesAgo")))
+                #endif
+                peopleChanges.append(PeopleRow(at: at, people: 0))
             }
             .accessibilityIdentifier("co2.air.addPeople")
             ForEach($airChanges) { $row in

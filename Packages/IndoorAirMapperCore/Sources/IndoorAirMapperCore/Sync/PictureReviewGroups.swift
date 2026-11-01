@@ -1,0 +1,49 @@
+import Foundation
+
+/// Build 75: the Check pictures screen shows a room's pictures in labeled groups, so a vent's crop,
+/// a scan picture of it and a photo of it read as what they are: different files.
+public struct PictureReviewGroup: Equatable, Sendable, Identifiable {
+    public enum Kind: String, CaseIterable, Sendable {
+        case vent, photo, scan
+
+        public var title: String {
+            switch self {
+            case .vent: return "Vent pictures"
+            case .photo: return "Your photos"
+            case .scan: return "Scan pictures"
+            }
+        }
+    }
+
+    public var id: String { kind.rawValue }
+    public let kind: Kind
+    public let pictures: [ReviewPicture]
+}
+
+extension PictureReview {
+    /// The groups that have pictures, in a fixed order, each file once.
+    public static func groups(of pictures: [ReviewPicture]) -> [PictureReviewGroup] {
+        // A file is in one folder, so one path can't be listed twice. The same bytes can be: every
+        // answer about a candidate keeps its own copy of the candidate's picture. The mark goes by
+        // the bytes, so one tile decides for all the copies.
+        var seen = Set<String>()
+        return PictureReviewGroup.Kind.allCases.compactMap { kind in
+            let unique = pictures.filter { $0.groupKind == kind && seen.insert($0.sha256).inserted }
+            return unique.isEmpty ? nil : PictureReviewGroup(kind: kind, pictures: unique)
+        }
+    }
+}
+
+extension ReviewPicture {
+    /// A vent's crop shows whole, so nothing of it is cut off. The others fill their cell.
+    public var fillsItsTile: Bool { kind != .answeredPicture }
+
+    var groupKind: PictureReviewGroup.Kind? {
+        switch kind {
+        case .answeredPicture: return .vent
+        case .photo: return .photo
+        case .scanPicture: return .scan
+        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor, .sensorLog, .log: return nil
+        }
+    }
+}

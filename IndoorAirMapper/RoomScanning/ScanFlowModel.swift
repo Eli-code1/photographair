@@ -561,7 +561,9 @@ final class ScanFlowModel {
         let store = store, projectID = projectID, roomID = roomID
         Task {
             do {
+                let readings = await CO2RunningReadings.sessions(ofRoom: roomID, projectID: projectID, store: store)
                 try await store.deleteRoom(projectID: projectID, roomID: roomID)
+                CO2ReadingReminders.remove(for: readings)
                 AppLog.record("scan", "the new room of the scan was removed again room=\(roomID.uuidString)")
             } catch {
                 AppLog.record("scan", "the new room of the scan could not be removed: \(String(describing: error).prefix(200))")

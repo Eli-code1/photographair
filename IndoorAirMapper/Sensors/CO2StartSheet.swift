@@ -19,6 +19,8 @@ struct CO2StartSheet: View {
     @State private var heightText = ""
     @State private var notes = ""
     @State private var isPlacingWithCamera = false
+    /// Placing with the camera couldn't happen on the last try.
+    @State private var couldNotPlace = false
 
     private var sensor: CO2SensorInRange? {
         model.sensorsInRange.first { $0.id == sensorID }
@@ -28,8 +30,14 @@ struct CO2StartSheet: View {
         Double(heightText.replacingOccurrences(of: ",", with: ".")).flatMap { $0 >= 0 && $0 < 10 ? $0 : nil }
     }
 
+    /// The readings that hold the chosen sensor in other rooms.
+    private var elsewhere: [CO2RunningReading] {
+        sensor.map { model.readingsElsewhere(on: $0.id) } ?? []
+    }
+
     private var canStart: Bool {
         sensor != nil && place != .undecided && model.preparing == nil
+            && model.hasLookedForRunningReadings && elsewhere.isEmpty && !model.isStoppingElsewhere
     }
 
     var body: some View {
@@ -72,6 +80,16 @@ struct CO2StartSheet: View {
                             .accessibilityIdentifier("co2.start.tryAgain")
                         }
                     }
+                    if let sensor, !elsewhere.isEmpty {
+                        readingElsewhereOffer(sensor: sensor)
+                    } else if model.isStoppingElsewhere {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(CO2SessionText.readingTheLog)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("co2.start.stoppingElsewhere")
+                    }
                 } header: {
                     Text(CO2SessionText.sensorSection)
                 } footer: {
@@ -87,6 +105,7 @@ struct CO2StartSheet: View {
                 }
                 Section {
                     Button {
+                        couldNotPlace = false
                         isPlacingWithCamera = true
                     } label: {
                         HStack {
@@ -121,7 +140,15 @@ struct CO2StartSheet: View {
                 } header: {
                     Text(CO2SessionText.placeSection)
                 } footer: {
-                    Text(CO2SessionText.placeFooter)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if couldNotPlace {
+                            Text(CO2SessionText.couldNotPlace)
+                                .font(.callout)
+                                .foregroundStyle(.primary)
+                                .accessibilityIdentifier("co2.start.couldNotPlace")
+                        }
+                        Text(CO2SessionText.placeFooter)
+                    }
                 }
                 Section {
                     TextField(CO2SessionText.height, text: $heightText)
@@ -143,6 +170,7 @@ struct CO2StartSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(CO2SessionText.cancel) { dismiss() }
+                        .disabled(model.isStoppingElsewhere)
                         .accessibilityIdentifier("co2.start.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -151,6 +179,8 @@ struct CO2StartSheet: View {
                         .accessibilityIdentifier("co2.start.go")
                 }
             }
+            .interactiveDismissDisabled(model.isStoppingElsewhere)
+            .task { await model.refreshRunningReadings() }
             .task(id: sensorID) {
                 if let sensor { await model.prepare(sensor) }
             }
@@ -163,6 +193,9 @@ struct CO2StartSheet: View {
             .fullScreenCover(isPresented: $isPlacingWithCamera) {
                 AnnotateView(projectID: projectID, roomID: roomID, placesCO2Sensor: { position in
                     place = .placed(position)
+                }, cannotPlaceCO2Sensor: {
+                    place = .notPlaced
+                    couldNotPlace = true
                 })
             }
         }
@@ -173,10 +206,44 @@ struct CO2StartSheet: View {
         return nil
     }
 
+    private var placement: CO2SensorPlacement {
+        CO2SensorPlacement(position: placedPosition, heightMeters: height)
+    }
+
+    private var trimmedNotes: String {
+        notes.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func start() {
         guard let sensor else { return }
-        let placement = CO2SensorPlacement(position: placedPosition, heightMeters: height)
-        model.start(sensor: sensor, placement: placement, notes: notes.trimmingCharacters(in: .whitespacesAndNewlines))
+        model.start(sensor: sensor, placement: placement, notes: trimmedNotes)
         dismiss()
+    }
+
+    /// Build 75: the sensor is still reading in another room. Start is off, and this says where
+    /// and offers to stop that one and start here.
+    @ViewBuilder
+    private func readingElsewhereOffer(sensor: CO2SensorInRange) -> some View {
+        let rooms = elsewhere.map(\.roomName)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(CO2SessionText.sensorStillReading(inRooms: rooms))
+                .font(.callout)
+                .accessibilityIdentifier("co2.start.readingElsewhere")
+            if place == .undecided {
+                Text(CO2SessionText.chooseWhereItSitsFirst)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("co2.start.chooseWhereFirst")
+            }
+            Button(CO2SessionText.stopElsewhereAndStartHere(rooms: rooms.count)) {
+                Task {
+                    await model.stopElsewhereAndStart(sensor: sensor, placement: placement, notes: trimmedNotes)
+                    if model.running != nil { dismiss() }
+                }
+            }
+            .buttonStyle(.bordered)
+            .disabled(place == .undecided || model.isStoppingElsewhere || model.preparing != nil)
+            .accessibilityIdentifier("co2.start.stopElsewhere")
+        }
     }
 }

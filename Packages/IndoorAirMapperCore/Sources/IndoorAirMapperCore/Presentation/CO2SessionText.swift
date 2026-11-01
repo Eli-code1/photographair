@@ -33,6 +33,11 @@ public enum CO2SessionText {
     public static let tryAgain = "Try again"
     /// The sensor's log holds about 5,040 readings: three and a half days at one a minute.
     public static let youCanGo = "You can go now: leave the sensor where it is and come back within 3 days to tap Stop."
+    /// Under the running reading, so the fresh air can be found before the reading ends.
+    public static let runningAirHint = "After \(Int(CO2AirRules.minimumHours * 60)) minutes or more with people coming or going, this can work out the room's fresh air."
+    public static let freshAirTapToWorkOut = "Fresh air: tap to work it out"
+    /// On the sheet, when placing with the camera can't happen.
+    public static let couldNotPlace = "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading."
     public static let aimHint = "Aim at the CO2 sensor"
     public static let placeHere = "Place the sensor here"
     public static let chartTitle = "CO2 over time"
@@ -110,6 +115,26 @@ public enum CO2SessionText {
     }
 
     /// "None yet", "Reading now", "1 reading", "3 readings".
+    // Build 75: one sensor has one running reading across all rooms.
+    public static let chooseWhereItSitsFirst = "Choose where it sits first."
+    public static let projectRowReadingNow = "CO2: Reading now"
+
+    /// Builds before this rule could leave one sensor reading in more than one room.
+    public static func sensorStillReading(inRooms rooms: [String]) -> String {
+        let names: String
+        switch rooms.count {
+        case 0, 1: names = rooms.first ?? "another room"
+        case 2: names = "\(rooms[0]) and \(rooms[1])"
+        default: names = rooms.dropLast().joined(separator: ", ") + ", and " + rooms[rooms.count - 1]
+        }
+        let keeping = rooms.count > 1 ? "Stopping them keeps their readings." : "Stopping it keeps its readings."
+        return "This sensor is still reading in \(names). \(keeping)"
+    }
+
+    public static func stopElsewhereAndStartHere(rooms: Int) -> String {
+        rooms > 1 ? "Stop those and start here" : "Stop that one and start here"
+    }
+
     public static func rowValue(sessions: Int, running: Bool) -> String {
         if running { return readingNow }
         switch sessions {
@@ -164,11 +189,12 @@ public enum CO2SessionText {
     public static var allTexts: [String] {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, notPlaced, placeFooter, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
-         readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, aimHint, placeHere, chartTitle,
+         readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, runningAirHint, freshAirTapToWorkOut, couldNotPlace,
+         logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink,
          airLine(airChangesPerHour: 2.1, litersPerSecond: 50), riskLine(percent: 3), legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
-         rowValue(sessions: 3, running: false),
+         rowValue(sessions: 3, running: false), projectRowReadingNow,
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
          qualityLine(CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0))]
             + betaLines

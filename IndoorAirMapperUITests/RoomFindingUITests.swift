@@ -82,6 +82,33 @@ final class RoomFindingUITests: XCTestCase {
         waitForReadout("afterComingBack", "true")
     }
 
+    /// Build 75: a map not marked as the scan's gets the offer at the first failed check, with Try
+    /// Again still there. The harness's room has annotations, so the button is "Scan as New Room",
+    /// and it goes the way "Scan Again" goes.
+    func testAFailedCheckOnAMapNotMarkedSaysWhatFixesIt() {
+        element("harness.checkFailsMapNotKnown").tap()
+        let line = element("annotate.savedMapLine")
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertEqual(line.label, "This room's saved map may be off: scan it again to place things here.")
+        XCTAssertTrue(element("annotate.retryWorldFrame").exists)
+        let button = element("annotate.savedMapScan")
+        XCTAssertEqual(button.label, "Scan as New Room")
+        button.tap()
+        waitForReadout("events", "scanAgain")
+    }
+
+    /// Build 75: a map of the scan keeps its wording after one failure, and gets the offer after two.
+    func testAMapOfTheScanGetsTheOfferOnlyAfterTheFailuresRepeat() {
+        element("harness.checkFailsMapOfScan").tap()
+        let retry = element("annotate.retryWorldFrame")
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertFalse(element("annotate.savedMapLine").exists)
+        XCTAssertFalse(element("annotate.savedMapScan").exists)
+        retry.tap()
+        XCTAssertTrue(element("annotate.savedMapLine").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.savedMapScan").exists)
+    }
+
     func testClosingTheScreenBeforeTheRoomWasFoundEndsTheVisit() {
         element("harness.comeBack").tap()
         waitForLine("Finding the room. Look around slowly, the way you did when you scanned it.")

@@ -270,6 +270,11 @@ final class AnnotateModel {
     @ObservationIgnored private let raycaster: any Raycasting
     /// Sampled from `frameSource`, which reads the newest frame and is not observable.
     private(set) var frameVerifiedNow = false
+    /// Build 75: sequences of position checks that failed on this visit, and the map they ran on.
+    private(set) var failedCheckSequences = 0
+    private(set) var savedMapOrigin: SavedMapOrigin = .noMap
+    /// A scan flow opens behind this screen when it closes for a new scan.
+    var canScanFromHere = false
     /// Harness readout: whether the AR view would draw markers now.
     var showsMarkers: Bool { framePresentation.showsMarkers }
     @ObservationIgnored private var lastFramePresentation: AnnotateFramePresentation?
@@ -277,6 +282,9 @@ final class AnnotateModel {
     @ObservationIgnored var placesCO2Sensor: ((CodableVector3) -> Void)?
     /// Task 89: the sensor was placed or the person cancelled: the screen closes.
     private(set) var co2SensorPlacementEnded = false
+    /// Build 75: placing the sensor can't happen on this visit: the CO2 sheet hears it, then the
+    /// screen closes. The position check isn't changed by this and no position comes back.
+    @ObservationIgnored var cannotPlaceCO2Sensor: (() -> Void)?
 
     init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil, outlineFinder: (any VentOutlineFinding)? = nil, comesBack: Bool = false) {
         self.projectID = projectID
@@ -347,6 +355,16 @@ final class AnnotateModel {
         return messages.isEmpty ? nil : messages.joined(separator: "\n\n")
     }
 
+    /// Build 75: the line and the button that say what fixes a room whose check keeps failing.
+    var savedMapOffer: SavedMapOffer? {
+        SavedMapAdvice.offer(
+            origin: savedMapOrigin, failedSequences: failedCheckSequences,
+            isFrameVerified: frameVerifiedNow, isConfirming: isPreparing || frameSource.isVerifyingFrame,
+            canScanFromHere: canScanFromHere && placesCO2Sensor == nil,
+            canRescanInPlace: ScanRules.canRescanInPlace(annotations: annotations)
+        )
+    }
+
     var offersRetryWorldFrame: Bool {
         framePresentation.showsTryAgain && !isPreparing
     }
@@ -388,6 +406,15 @@ final class AnnotateModel {
         continuableVerdict = await continuableDocument()?.result.verdict
         refreshPlacementAllowed()
         AppLog.record("annotate", "prepared placementAllowed=\(sessionManager.isPlacementAllowed) \(sessionManager.sessionDescription)")
+        await noteCheckSequence()
+    }
+
+    /// Counts a sequence of checks that really failed. The offer goes into the recording too.
+    private func noteCheckSequence() async {
+        guard SavedMapAdvice.sequenceFailed(lastOutcome: frameSource.lastPositionCheckOutcome, isFrameVerified: isFrameVerified) else { return }
+        savedMapOrigin = await frameSource.savedMapOrigin(projectID: projectID, roomID: roomID)
+        failedCheckSequences += 1
+        logFrame("position check sequence failed count=\(failedCheckSequences) map=\(savedMapOrigin.rawValue) offersScan=\(savedMapOffer != nil)")
     }
 
     /// Log line for every change of the frame state, also in the flight recorder.
@@ -479,6 +506,7 @@ final class AnnotateModel {
     /// rebuilt without any action by the user.
     private func refreshPlacementAllowed() {
         watchRoomFinding()
+        endCO2PlacementIfItCannotHappen()
         let verified = isFrameVerified
         if frameVerifiedNow != verified {
             frameVerifiedNow = verified
@@ -496,6 +524,18 @@ final class AnnotateModel {
             lastFramePresentation = presentation
             logFrame("frame verified=\(verified) markers=\(presentation.showsMarkers) progress=\(presentation.showsProgress) tryAgain=\(presentation.showsTryAgain) review=\(presentation.showsOpenReview)")
         }
+    }
+
+    /// Only while the sensor still waits for its place.
+    private func endCO2PlacementIfItCannotHappen() {
+        guard placesCO2Sensor != nil, !co2SensorPlacementEnded,
+              CO2PlacementRules.cannotPlace(isPreparing: isPreparing, isRoomActive: isRoomActive, finding: roomFinding?.phase, hasGivenUp: frameSource.hasGivenUpOnFrame) else { return }
+        AppLog.record("sensor", "co2 sensor can't be placed room=\(roomID.uuidString) finding=\(roomFinding?.phase.rawValue ?? "none") givenUp=\(frameSource.hasGivenUpOnFrame) roomActive=\(isRoomActive)")
+        placesCO2Sensor = nil
+        cannotPlaceCO2Sensor?()
+        cannotPlaceCO2Sensor = nil
+        mode = .idle
+        co2SensorPlacementEnded = true
     }
 
     // MARK: - Tools

@@ -22,6 +22,10 @@ protocol AnnotateFrameSource: AnyObject {
     /// status and no Try again meanwhile.
     var isVerifyingFrame: Bool { get }
     var hasGivenUpOnFrame: Bool { get }
+    /// How the last position check ended, nil when none ran in this session.
+    var lastPositionCheckOutcome: FrameVerificationOutcome? { get }
+    /// Build 75: where the saved map of the room came from.
+    func savedMapOrigin(projectID: UUID, roomID: UUID) async -> SavedMapOrigin
     /// Opening the screen and "Try Again". Returns the text to show, nil when placing is possible.
     func prepareForPlacing(projectID: UUID, roomID: UUID) async -> String?
     /// The alignment lock and usable tracking (`ARSessionManager.isPlacementAllowed`).
@@ -129,6 +133,11 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
     var offersTryAgainForFrame: Bool { sessionManager.offersTryAgainForFrame }
     var isVerifyingFrame: Bool { sessionManager.isConfirmingPosition }
     var hasGivenUpOnFrame: Bool { sessionManager.hasGivenUpOnFrame }
+    var lastPositionCheckOutcome: FrameVerificationOutcome? { sessionManager.lastFrameVerificationOutcome }
+
+    func savedMapOrigin(projectID: UUID, roomID: UUID) async -> SavedMapOrigin {
+        SavedMapOrigin(onDisk: await WorldMapFiles.read(store: environment.projectStore, projectID: projectID, roomID: roomID))
+    }
 
     func prepareForPlacing(projectID: UUID, roomID: UUID) async -> String? {
         await RoomSessionController(environment: environment).prepareForPlacing(projectID: projectID, roomID: roomID)
