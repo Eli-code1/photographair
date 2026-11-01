@@ -18,7 +18,7 @@ struct PictureReviewView: View {
 
     private var groups: [PictureReviewGroup] { PictureReview.groups(of: pictures) }
     /// What the screen shows: the same bytes are one tile, with one mark.
-    private var tiles: [ReviewPicture] { groups.flatMap(\.pictures) }
+    private var tiles: [ReviewPicture] { PictureReview.tiles(of: pictures) }
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 8)]
 

@@ -182,13 +182,13 @@ struct RoomDetailView: View {
         #if DEBUG
         if let seeded = PictureReviewSeeder.directory {
             roomDirectory = seeded
-            picturesWaiting = PictureReview.waiting(inRoomDirectory: seeded).count
+            picturesWaiting = PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: seeded)).count
             return
         }
         #endif
         guard let directory = await environment.projectStore.roomDirectoryURL(projectID: projectID, roomID: roomID) else { return }
         roomDirectory = directory
-        picturesWaiting = await Task.detached { PictureReview.waiting(inRoomDirectory: directory).count }.value
+        picturesWaiting = await Task.detached { PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: directory)).count }.value
     }
 
     /// Task 66: which button is the big one and which rows follow, from the package's rule.

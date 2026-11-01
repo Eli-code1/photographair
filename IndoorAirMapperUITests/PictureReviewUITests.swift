@@ -73,6 +73,18 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(element("room.picturesWaiting", in: app).waitForNonExistence(timeout: 10), "after Done nothing waits")
     }
 
+    /// The same bytes are one tile on the screen, so the card counts them once too.
+    func testTheCardCountsThePicturesTheScreenShows() {
+        let app = openRoom(extra: ["-seedPictureReviewCopies"])
+        let card = element("room.picturesWaiting", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.label.contains("3 pictures wait"), card.label)
+        element("room.checkPictures", in: app).tap()
+        XCTAssertTrue(element("pictureReview.tally", in: app).waitForExistence(timeout: 60))
+        XCTAssertEqual(app.buttons.matching(identifier: "pictureReview.tile").count, 3)
+        save("picture-review-5-card-counts-the-screen")
+    }
+
     /// Build 75: a vent's crop, a photo and a scan picture sit under their own titles, every tile the
     /// same size, and a tap in any group moves the one tally.
     func testPicturesGoInLabeledGroupsWithSameSizeTilesAndOneTally() {
