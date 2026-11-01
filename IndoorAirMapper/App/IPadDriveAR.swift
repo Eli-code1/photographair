@@ -33,7 +33,7 @@ extension IPadDrive {
     func startARRoom(named name: String) async throws -> ARRoom? {
         let (project, room) = try await makeRoom(named: name)
         guard ARWorldTrackingConfiguration.isSupported else {
-            fail("world tracking", "not supported on this iPad")
+            fail("ARKit position", "not supported on this iPad")
             return nil
         }
         note("this iPad", "lidar=\(ARSessionManager.isLiDARSupported) depth=\(ARSessionManager.isDepthSupported)")
@@ -43,7 +43,7 @@ extension IPadDrive {
         manager.runAnnotationConfiguration()
         let normal = await wait(upTo: 60) { manager.trackingCondition == .normal }
         let seconds = ProcessInfo.processInfo.systemUptime - started
-        check(normal, "tracking normal", "after \(String(format: "%.1f", seconds)) s, tracking=\(manager.trackingCondition.rawValue) \(manager.sessionDescription)")
+        check(normal, "ARKit position normal", "after \(String(format: "%.1f", seconds)) s, tracking=\(manager.trackingCondition.rawValue) \(manager.sessionDescription)")
         guard normal else { return nil }
         let held = await wait(upTo: 30) { manager.worldFrameState == .held }
         check(held, "the frame of the room held", "state=\(manager.worldFrameState.rawValue)")
