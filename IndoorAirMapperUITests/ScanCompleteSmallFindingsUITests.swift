@@ -29,6 +29,27 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         }
     }
 
+    /// Build 78: a weak map gets one line on the completion screen, and Later stays.
+    func testAWeakMapAsksForALookAndLaterStays() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteWeakMap"]
+        app.launch()
+        let line = element("scan.weakMapLine", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertEqual(line.label, "Look around the room for a moment so the iPad can find it again later.")
+        XCTAssertEqual(element("scan.completeCloseButton", in: app).label, "Later")
+        XCTAssertTrue(element("scan.completeCloseButton", in: app).isEnabled)
+        save("scan-complete-weak-map")
+    }
+
+    func testAScanWithoutAWeakMapHasNoLine() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
+        app.launch()
+        XCTAssertTrue(element("scan.completeTitle", in: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(element("scan.weakMapLine", in: app).exists)
+    }
+
     func testAScanWithSmallFindingsLooksLikeAScanThatIsFine() {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]

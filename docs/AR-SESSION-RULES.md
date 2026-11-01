@@ -446,6 +446,29 @@ New Room" made is removed again when its scan ends (cancel or failure) before an
 room data it stays as "not scanned", with what the attempt saved. There is no "failed" status.
 The self test `comeBack` ends with a new scan after the come back ("comeBack newScan").
 
+## What a person hits while placing (build 78)
+
+Found by reading the whole placing path; only an iPad that someone carries can show how often.
+
+| Moment | What happens now |
+|---|---|
+| The frame became unverified while a camera screen shows (limited for more than 2 s on a plain surface or in low light, a fast walk, the screen locked) | Placing stays closed and the check starts by itself once the iPad reports normal again, at most `PositionCheckAuto.mostChecksInARowWithoutATap` times in a row. Every check starts with no samples, so each is a fresh chance for a frame that's off to pass on a lucky glance. Then Try Again waits for a tap. No check starts by itself after a surface disagreed or after an attempt was used up |
+| A check that didn't pass saw too little (`FrameVerificationRules.outcome`, read from the real result, not only its reason) | `sawTooLittle` (too few samples, walls that agree on one side, a floor not seen) and `sawTooLittleButItDisagrees` (one upright facing that lies off the walls, a monitor up close; or a level at least `lowestFurnitureMeters` above the floor of the scan and within `withinReachMeters` under the camera, a desk) use up no attempt and offer no saved-map advice. Placing stays closed. Real failures: a floor lower than it was, whatever the reason says; a small rise; a rise seen from standing height; upright surfaces of two facings that disagree, also facing walls and a frame turned so far that it faces no wall. Three of those end placing for the visit |
+| Attempts and Try Again | Attempts used before a sequence count for it (`PositionCheckSequence.checksCounted`), so quiet checks never use the last one, and a tap always runs a check |
+| The middle of the screen has no surface to measure for more than a moment | The Place button stays on and one line says to step back or aim next to it (`AimWatch`, `Raycasting.hasSurfaceInAim`). The look keeps nothing: positions come from `place()` |
+| Placing the CO2 sensor, the room isn't found | The screen no longer closes by the clock. At 60 s it offers Keep Looking and Back to the Reading (`CO2PlacementRules.findingButtons`), at 180 s Back to the Reading |
+| Placing the CO2 sensor | No tools on the screen, so the aim can't be left with nothing to go back to (`AnnotateToolbarPolicy.showsTools`) |
+| A room without a saved map, on the CO2 sheet | Place with the camera is off and its footer says to scan first (`CO2PlacementRules.canPlaceWithCamera`). Before, a room model was enough, and the camera screen then failed |
+| A camera screen opens while the last one still takes its map | The new screen waits for the close (`ARSessionManager.waitForCameraScreenClose`, up to 5 s). Before, the close ended the session under it |
+| A CO2 reading has a place from the camera | The room is no longer scanned again in place (rule 10, `ScanRules.canRescanInPlace`) |
+| The scan ended with a weak map (`limited`, `notAvailable`) | The completion screen says to look around (`WorldMapCaptureHint.completionLine`) for as long as the map can improve there. The watch saves a better map and the line goes. Later stays available |
+
+What still stands: limited for more than 2 s closes placing, though `PlacementPolicy` allows a hit in
+that state. The rule of the table under "Words that never appear on screen" ("placing is allowed")
+holds for the first 2 s only. This is a choice between a closed screen and a position that may have
+drifted without anyone noticing, and it stays until field logs say how often it closes placing
+(the recorder line `world frame held to unverified on trackingObserved`).
+
 ## Position accuracy
 
 This is the text that `ScanAccuracyNotes.exportReadmeSection()` returns for the README of an
@@ -507,8 +530,10 @@ Two things were changed after the scans of two rooms were called suspect that we
   the capture screen). With fewer the floor is not judged (`floorWasJudged`), and the check
   of a scan goes by the walls. A level that lies above the floor of the room model by more
   than 5 cm is not judged in the check of a scan either: it can be a bed or a table. A
-  position check cannot pass without the floor (`ScanAlignmentRule.needsTheFloor`), and
-  takes the lowest level for the floor wherever it lies.
+  position check asks for the floor (`ScanAlignmentRule.needsTheFloor`, verdict
+  `insufficientData`, reason `tooFewFloorSamples`) and takes the lowest level for the floor
+  wherever it lies. It can still pass without it: walls that pass with the floor not seen are a
+  small finding (`floorNotJudged`), and `ScanAlignmentResult.passes` goes by the kind.
 
 Task 43 (the owner's room "Huddle", four scans in seven minutes, three called serious and the
 fourth small). One wall read 0.23, 0.23, 0.17, and 0.28 of its samples on its walls while the
@@ -744,8 +769,8 @@ finding of the scan check.
 | `worldFrameState == .held` and `isPlacementAllowed` | Positions are in the frame of the scan | Allow placing |
 | `worldFrameState == .restoring` | The frame is being verified (after a configuration change or after the app came back to the foreground). Usually under one second | Disable placing, no message needed |
 | `isConfirmingPosition` (`isVerifyingFrame`, or the sequence of checks runs) | The app confirms the position: the pose settles, the check runs, a failed check runs again quietly | Show `frameMessage` ("Checking the walls", or "Look around slowly" or "Point the iPad at the floor" when the check asks for it), hide markers, disable placing, no "Try Again". When it ends well, `isFrameVerified` becomes true and the markers return by themselves. Task 80: a check that passed with the floor 1 to 10 cm higher or lower than the check of the scan found it shifts the drawn markers by that much for the visit (`TrueFloorShift`, `ARSessionManager.trueFloorShiftMeters`); the stored positions do not change |
-| `worldFrameState == .unverified` | The map of ARKit may have moved against the room | Hide markers, store no camera pose, disable placing. Show `frameMessage` ("The iPad's position in the room could not be confirmed. Look around slowly at the walls and the floor.") with a "Try Again" button that calls `RoomSessionController.prepareForPlacing` |
-| `worldFrameState == .lost` and `hasGivenUpOnFrame` | The position could not be confirmed in 3 attempts | Show `frameMessage` ("Placing in AR is not available for this room anymore. You can still edit annotations and type positions in Review in 3D."). No "Try Again" |
+| `worldFrameState == .unverified` | The map of ARKit may have moved against the room | Hide markers, store no camera pose, disable placing. Show `frameMessage` ("The iPad's position in the room could not be confirmed. Look around slowly at the walls and the floor.") with a "Try Again" button that calls `RoomSessionController.prepareForPlacing`. Build 78: the annotation screen also starts that call by itself (`PositionCheckAuto`) |
+| `worldFrameState == .lost` and `hasGivenUpOnFrame` | The position could not be confirmed in 3 attempts | Show `frameMessage` ("The iPad couldn't confirm its place on this visit. Close this screen and open the camera again, or place in Review in 3D."). No "Try Again". Closing ends the session, so the next opening starts afresh with the map |
 | `worldFrameState == .lost` otherwise | The marker could not be read or kept jumping | Show `frameMessage` ("The iPad lost its position in the room. Your room scan and everything you placed are saved. Tap Try Again, then look around slowly at the walls and the floor.") with the one button "Try Again", which calls `RoomSessionController.prepareForPlacing` |
 | `worldFrameState == .notEstablished` or `activeRoomID != roomID` | This session has no scan of this room (a camera screen was closed, the app was restarted) | A camera screen comes back with the saved map (`beginComeBack`, "Coming back to a room"). Without a map placing in AR is not possible; editing typed positions in the review screen still is |
 | `placementBlockMessage != nil` | The room model may not line up with the camera view, or could not be checked, and the user has not chosen to continue. Or the room has no `scan-alignment.json` | Show the message. Offer what the scan completion screen offers: scan again, or continue (`ScanAlignmentGate.recordChoice`, which writes the choice into the file first) |

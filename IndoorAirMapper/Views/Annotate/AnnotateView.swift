@@ -64,6 +64,10 @@ struct AnnotateView: View {
                 await model.prepare()
                 return
             }
+            // Build 78: a camera screen closed a moment ago may still be taking the map, and would
+            // end the session under this screen afterwards.
+            await environment.arSessionManager.waitForCameraScreenClose()
+            guard !Task.isCancelled else { return }
             // Task 53: a room whose session has ended is found again with its saved map.
             let mapIsThere = sessionHoldsRoom ? false : await canComeBack()
             let comesBack = !sessionHoldsRoom && mapIsThere
@@ -132,7 +136,7 @@ struct AnnotateView: View {
         let controller = RoomSessionController(environment: environment)
         let projectID = projectID
         let roomID = roomID
-        Task { await controller.closeCameraScreen(.annotationClosed, projectID: projectID, roomID: roomID) }
+        controller.beginClosingCameraScreen(.annotationClosed, projectID: projectID, roomID: roomID)
         dismiss()
     }
 
@@ -195,7 +199,11 @@ struct AnnotateScreen: View {
                     Spacer()
                     VStack(spacing: 8) {
                         if model.isFindingRoom, let finding = model.roomFinding {
-                            RoomFindingBanner(finding: finding, onKeepLooking: model.keepLooking, onOpenReview: onOpenReview, onScanAgain: onScanAgain)
+                            RoomFindingBanner(
+                                finding: finding, line: model.findingLine, buttons: model.findingButtons,
+                                onKeepLooking: model.keepLooking, onOpenReview: onOpenReview, onScanAgain: onScanAgain,
+                                onBackToTheReading: model.goBackToTheReading
+                            )
                         } else {
                             AnnotateStatusBanner(model: model, onOpenReview: onOpenReview, onScanAgain: onScanAgain)
                             AnnotateSaveStatus(model: model)
@@ -218,7 +226,9 @@ struct AnnotateScreen: View {
                     VentOutlineButtons(model: model)
                 } else {
                     AnnotateModePanel(model: model)
-                    AnnotateToolbar(model: model)
+                    if model.showsTools {
+                        AnnotateToolbar(model: model)
+                    }
                 }
             }
             .padding()
@@ -270,12 +280,14 @@ struct AnnotateScreen: View {
                 ) { values, originalValues, position in
                     await model.saveSamplerEdit(id: sampler.id, values: values, originalValues: originalValues, position: position)
                 }
+                .safeAreaInset(edge: .top) { FormSaveFailureLine(text: model.formRefusal) }
             }
         case .editHVAC:
             if case .hvac(let hvac) = model.selected {
                 HVACEditSheet(hvac: hvac) { form, position in
                     await model.saveHVACEdit(id: hvac.id, form: form, position: position)
                 }
+                .safeAreaInset(edge: .top) { FormSaveFailureLine(text: model.formRefusal) }
             }
         case .hvacCandidates:
             candidateReview()

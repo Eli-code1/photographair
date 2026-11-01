@@ -43,6 +43,12 @@ public enum AnnotateToolbarPolicy {
         return HVACCandidateText.listTitle(count: count)
     }
 
+    /// Build 78: while the CO2 page waits for the place of its sensor there's one thing to do. A
+    /// tool would leave that aim with nothing to go back to.
+    public static func showsTools(isPlacingCO2Sensor: Bool) -> Bool {
+        !isPlacingCO2Sensor
+    }
+
     /// Whether a tool can be chosen. Choosing a placing tool stays possible while placing is not
     /// allowed, so the user sees the hint and the reason; the Place button itself is gated by
     /// `canPlace`.

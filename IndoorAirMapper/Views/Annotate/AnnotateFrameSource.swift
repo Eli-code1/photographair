@@ -45,6 +45,16 @@ protocol AnnotateFrameSource: AnyObject {
     func endVisitBeforeTheRoomWasFound(roomID: UUID)
     /// True when the session of `roomID` was started from its saved map on this visit.
     func cameBackFromTheSavedMap(for roomID: UUID) -> Bool
+
+    // Build 78: the check that starts without a tap (`PositionCheckAuto`).
+    /// The frame of `roomID` is unverified, no check runs, and placing hasn't ended for this visit.
+    func waitsForPositionCheck(for roomID: UUID) -> Bool
+    var isTrackingNormal: Bool { get }
+    /// Attempts that failed since the frame became unverified.
+    var failedPositionChecks: Int { get }
+    /// For the offer to scan. A file that can't be read counts as nothing here: the scan flow itself
+    /// refuses then.
+    func co2Sessions(projectID: UUID, roomID: UUID) async -> [CO2Session]
 }
 
 /// One look at the search for the room (task 53).
@@ -68,6 +78,12 @@ struct AnnotateFrameCapture {
 }
 
 extension AnnotateFrameSource {
+    /// The form harness drives its checks by hand.
+    func waitsForPositionCheck(for roomID: UUID) -> Bool { false }
+    var isTrackingNormal: Bool { false }
+    var failedPositionChecks: Int { 0 }
+    func co2Sessions(projectID: UUID, roomID: UUID) async -> [CO2Session] { [] }
+
     /// Taken when the user aims: nil when the frame is not verified then, so the position can
     /// never be stored.
     func positionToken(for roomID: UUID) -> FrameGenerationToken? {
@@ -159,5 +175,18 @@ final class SessionManagerFrameSource: AnnotateFrameSource {
 
     func cameBackFromTheSavedMap(for roomID: UUID) -> Bool {
         sessionManager.cameBackFromTheSavedMap(for: roomID)
+    }
+
+    func waitsForPositionCheck(for roomID: UUID) -> Bool {
+        holdsRoom(roomID) && sessionManager.worldFrameState == .unverified
+            && !sessionManager.isConfirmingPosition && !sessionManager.hasGivenUpOnFrame
+    }
+
+    var isTrackingNormal: Bool { sessionManager.trackingCondition == .normal }
+    var failedPositionChecks: Int { sessionManager.failedPositionChecks }
+
+    func co2Sessions(projectID: UUID, roomID: UUID) async -> [CO2Session] {
+        guard let directory = await environment.projectStore.roomDirectoryURL(projectID: projectID, roomID: roomID) else { return [] }
+        return (try? CO2SessionsFile.load(from: directory)) ?? []
     }
 }

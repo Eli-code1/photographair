@@ -6,6 +6,8 @@ import simd
 /// and no one moving the iPad. Debug builds only: none of this is in a Release build.
 public enum IPadDriveScenario: String, CaseIterable, Sendable {
     case aranet, background, ar, screens
+    /// The `ar` scenario with a person walking: a real map before the come back.
+    case arwalk
 
     public static let launchArgument = "-ipadDrive"
 
@@ -24,8 +26,33 @@ public enum IPadDriveScenario: String, CaseIterable, Sendable {
         case .aranet: return 1200
         case .background: return 900
         case .ar: return 900
+        case .arwalk: return 1200
         case .screens: return 300
         }
+    }
+}
+
+/// What the iPad shows under a scenario's own screen, so a blank screen doesn't look like a fault.
+public enum IPadDriveScreenLine {
+    public static let running = "A test is running on this iPad. You can leave it be."
+    public static let finished = "The test is finished. You can close the app."
+}
+
+/// The `arwalk` scenario: someone carries the iPad, so the saved map is a fair one.
+public enum IPadDriveWalk {
+    public static let longestWalkSeconds: TimeInterval = 120
+    /// How long the iPad waits while the person turns away.
+    public static let turnAwaySeconds: TimeInterval = 15
+
+    public static let walkLine = "Move the iPad slowly around the room: all the walls, the floor and the corners."
+    public static let placeLine = "Hold the iPad still and aim at something solid about an arm's length away."
+    public static let turnAwayLine = "Turn away and walk a few steps, then turn back toward the room."
+    public static let comeBackLine = "Look around the room slowly, the way you did before."
+
+    /// Walks until the map is mapped; `extending` keeps walking, since it can still get better,
+    /// and when the time is up the map is taken as it is and the status goes in the log.
+    public static func mapIsReady(status: WorldMappingStatus, elapsedSeconds: TimeInterval) -> Bool {
+        status == .mapped || elapsedSeconds >= longestWalkSeconds
     }
 }
 

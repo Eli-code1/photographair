@@ -7,12 +7,16 @@ import SwiftUI
 /// the user only has to look around.
 struct RoomFindingBanner: View {
     let finding: RoomFinding
+    /// Of the search as this screen words it (`AnnotateModel.findingLine`).
+    let line: String?
+    let buttons: [RoomFindingButton]
     let onKeepLooking: () -> Void
     let onOpenReview: () -> Void
     let onScanAgain: () -> Void
+    var onBackToTheReading: () -> Void = {}
 
     var body: some View {
-        if let line = finding.line {
+        if let line {
             VStack(spacing: 10) {
                 if finding.showsProgress {
                     ProgressView()
@@ -21,9 +25,9 @@ struct RoomFindingBanner: View {
                 Text(line)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("annotate.findingRoom")
-                if !finding.buttons.isEmpty {
+                if !buttons.isEmpty {
                     HStack(spacing: 12) {
-                        ForEach(finding.buttons, id: \.self) { button in
+                        ForEach(buttons, id: \.self) { button in
                             Button(button.title) { action(for: button)() }
                                 .buttonStyle(.bordered)
                                 .accessibilityIdentifier("annotate.findingRoom.\(button.rawValue)")
@@ -42,6 +46,7 @@ struct RoomFindingBanner: View {
         case .keepLooking: return onKeepLooking
         case .openReview: return onOpenReview
         case .scanAgain: return onScanAgain
+        case .backToTheReading: return onBackToTheReading
         }
     }
 }

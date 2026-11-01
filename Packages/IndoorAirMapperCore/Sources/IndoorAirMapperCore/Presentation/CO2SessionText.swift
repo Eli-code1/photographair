@@ -18,6 +18,11 @@ public enum CO2SessionText {
     public static let placedWithCamera = "Placed with the camera"
     public static let notPlaced = "Not placed"
     public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not placed)."
+    /// Build 78: under a Place with the camera that's off, so the off button says why.
+    public static let placeNeedsScan = "Mark the sensor with the camera after a new scan of this room (or choose Not placed)."
+    public static func placeFooter(canPlaceWithCamera: Bool) -> String {
+        canPlaceWithCamera ? placeFooter : placeNeedsScan
+    }
     public static let height = "Height (m)"
     public static let heightFooter = "Measure from the floor to the sensor."
     public static let notes = "Notes"
@@ -190,7 +195,7 @@ public enum CO2SessionText {
     /// Every fixed text and an example of each built one, for the word checks.
     public static var allTexts: [String] {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
-         placeAgain, placedWithCamera, notPlaced, placeFooter, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
+         placeAgain, placedWithCamera, notPlaced, placeFooter, placeNeedsScan, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
          readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, runningAirHint, freshAirTapToWorkOut, couldNotPlace, couldNotPlaceAgain,
          logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
