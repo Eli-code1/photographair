@@ -1,7 +1,7 @@
 import Foundation
 
 /// Task 89: the words of the room's CO2 row and of its page. "Sensor" and "reading" are the
-/// words; nothing names the radio, and nothing speaks of viruses beyond the page's one line.
+/// words; nothing names the radio, and only the page's one line and the closed infection estimate speak of viruses.
 public enum CO2SessionText {
     public static let rowTitle = "CO2"
     public static let pageTitle = "CO2"
@@ -52,19 +52,39 @@ public enum CO2SessionText {
     public static let airNeedsPeople = "Add at least one person: the fit needs someone breathing in the room."
     public static let airNeedsChange = "CO2 barely moved in this reading, so the fresh air can't be told apart from the breathing: read again with people coming in or leaving."
     public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them: check the people and times."
-    public static let airFromModel = "From CERN's CAiMIRA model."
-    public static let riskLabel = "If one person here had COVID"
-    public static let riskFooter = "A model's estimate for this room and time, with people seated and talking some, no masks. It isn't a measurement."
+    public static let airModelFooter = "Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."
+
+    // The infection estimate, behind a closed group. CERN says the number is for comparing, not an absolute risk:
+    // docs/CAIMIRA.md.
+    public static let betaLabel = "Infection estimate (beta)"
+    public static let betaNotSafety = "A low number doesn't mean no risk, and it can't tell you whether this room is safe. Use it to compare rooms and changes, like more fresh air. Nobody here is known to be infected."
+    public static let betaAssumes = "It assumes people seated, talking a third of the time, no masks, the original virus, and room air only (nobody face to face). It leaves out touching surfaces and other ways of catching it, and it's only as good as what you entered."
+    public static let betaCERNSays = "CERN says CAiMIRA hasn't been reviewed, approved or certified by health authorities, that its absolute risk is uncertain, and that it's provided as is, with no warranty. CERN can't advise on medical questions, and this isn't medical advice."
+    public static let betaOurVersion = "PhotographAir uses its own Swift version of the model and starts the CO2 curve at your first reading, where CAiMIRA starts from outdoor air. CERN hasn't reviewed or endorsed this app."
+    public static let betaCitation = "Henriques et al. 2022, Interface Focus 12:20210076. CAiMIRA is open source (Apache 2.0, Copyright 2020 CERN)."
+    /// What follows `riskLine` when the group is open, in order.
+    public static let betaLines = [betaNotSafety, betaAssumes, betaCERNSays, betaOurVersion, betaCitation]
+    public static let aboutCaimiraLink = "About CAiMIRA"
+    public static let aboutCaimiraURL = URL(string: "https://caimira.docs.cern.ch/root/about/")!
+    public static let paperLink = "The paper"
+    public static let paperURL = URL(string: "https://doi.org/10.1098/rsfs.2021.0076")!
 
     /// "2.1 air changes an hour (about 50 L/s)".
     public static func airLine(airChangesPerHour: Double, litersPerSecond: Double) -> String {
         "\(airChangesPerHour.formatted(.number.precision(.fractionLength(1)))) air changes an hour (about \(Int(litersPerSecond.rounded())) L/s)"
     }
 
-    /// "About 3% chance for someone else in the room", "Under 1% chance for someone else in the room".
+    /// A band and never a precise number: "If one person here had COVID, the model gives 1 to 5 in 100 for one
+    /// other person sharing this room's air for this time."
     public static func riskLine(percent: Double) -> String {
-        let chance = percent < 1 ? "Under 1%" : "About \(Int(percent.rounded()))%"
-        return "\(chance) chance for someone else in the room"
+        let band: String
+        switch percent {
+        case ..<1: band = "fewer than 1 in 100"
+        case ..<5: band = "1 to 5 in 100"
+        case ..<20: band = "5 to 20 in 100"
+        default: band = "more than 20 in 100"
+        }
+        return "If one person here had COVID, the model gives \(band) for one other person sharing this room's air for this time."
     }
     public static let ppmAxis = "ppm"
     public static let timeAxis = "Time"
@@ -144,10 +164,11 @@ public enum CO2SessionText {
          placeAgain, placedWithCamera, notPlaced, placeFooter, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
          readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
-         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airLooksOff, airFromModel, riskLabel, riskFooter,
+         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink,
          airLine(airChangesPerHour: 2.1, litersPerSecond: 50), riskLine(percent: 3), legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false),
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
          qualityLine(CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0))]
+            + betaLines
     }
 }
