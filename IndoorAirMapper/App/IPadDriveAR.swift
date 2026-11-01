@@ -39,6 +39,7 @@ extension IPadDrive {
         }
         note("this iPad", "lidar=\(ARSessionManager.isLiDARSupported) depth=\(ARSessionManager.isDepthSupported)")
         let started = ProcessInfo.processInfo.systemUptime
+        if walks { instruction = IPadDriveWalk.walkLine }
         manager.beginRoom(room.id)
         manager.markScanFrame()
         manager.runAnnotationConfiguration()
@@ -46,12 +47,12 @@ extension IPadDrive {
         let seconds = ProcessInfo.processInfo.systemUptime - started
         check(normal, "ARKit position normal", "after \(String(format: "%.1f", seconds)) s, tracking=\(manager.trackingCondition.rawValue) \(manager.sessionDescription)")
         guard normal else { return nil }
-        let held = await wait(upTo: 30) { manager.worldFrameState == .held }
         // Someone carrying the iPad may already be moving: then the position check decides later, as
         // it does for anyone. Only an iPad that stands still has to hold from the start.
         if walks {
             note("the frame of the room before the walk", "state=\(manager.worldFrameState.rawValue)")
         } else {
+            let held = await wait(upTo: 30) { manager.worldFrameState == .held }
             check(held, "the frame of the room held", "state=\(manager.worldFrameState.rawValue)")
             guard held else { return nil }
         }
