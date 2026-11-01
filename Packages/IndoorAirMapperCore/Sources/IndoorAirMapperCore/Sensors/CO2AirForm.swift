@@ -29,19 +29,32 @@ public struct CO2AirForm: Equatable, Sendable {
     public var peopleRows: [PeopleRow] = []
     public var airRows: [TimeRow] = []
     public var airCleanerRunning = false
+    /// What the person answered about a fall of the CO2. Kept apart from the rows, which stay ordinary rows.
+    public internal(set) var fallQuestion: CO2SessionAir.FallQuestion?
+    /// The row that answer made, while it's still there.
+    var fallRowID: UUID?
 
     public init() {}
 
     /// What was saved, or a new form with the changes the room's log already knows.
     public init(saved: CO2SessionAir?, prefilledAirChanges: [Date]) {
-        guard let saved else {
+        guard let saved, !Self.needsPrefill(saved: saved) else {
             airRows = prefilledAirChanges.map { TimeRow(at: $0) }
+            fallQuestion = saved?.fallQuestion
+            restoreFallRow()
             return
         }
         peopleAtStart = saved.peopleChanges.first?.people ?? 1
         peopleRows = saved.peopleChanges.dropFirst().map { PeopleRow(at: $0.at, people: $0.people) }
         airRows = saved.airChangedAt.map { TimeRow(at: $0) }
         airCleanerRunning = saved.airCleanerRunning ?? false
+        fallQuestion = saved.fallQuestion
+        restoreFallRow()
+    }
+
+    /// Nothing has gone through Work out yet, whether or not a question was answered: the form starts new.
+    public static func needsPrefill(saved: CO2SessionAir?) -> Bool {
+        saved?.peopleChanges.isEmpty ?? true
     }
 
     public func peopleChanges(startedAt: Date) -> [CO2SessionAir.PeopleChange] {
@@ -49,12 +62,12 @@ public struct CO2AirForm: Equatable, Sendable {
     }
 
     public func air(startedAt: Date) -> CO2SessionAir {
-        CO2SessionAir(peopleChanges: peopleChanges(startedAt: startedAt), airChangedAt: airRows.map(\.at), airCleanerRunning: airCleanerRunning)
+        CO2SessionAir(peopleChanges: peopleChanges(startedAt: startedAt), airChangedAt: airRows.map(\.at), airCleanerRunning: airCleanerRunning, fallQuestion: fallQuestionAsItStands)
     }
 
     /// The form no longer says what the saved answer was worked out from. No saved answer, nothing to differ from.
     public func differs(from saved: CO2SessionAir?, startedAt: Date) -> Bool {
-        guard let saved else { return false }
+        guard let saved, !Self.needsPrefill(saved: saved) else { return false }
         func people(_ changes: [CO2SessionAir.PeopleChange]) -> [CO2SessionAir.PeopleChange] { changes.sorted { $0.at < $1.at } }
         return people(peopleChanges(startedAt: startedAt)) != people(saved.peopleChanges)
             || airRows.map(\.at).sorted() != saved.airChangedAt.sorted()

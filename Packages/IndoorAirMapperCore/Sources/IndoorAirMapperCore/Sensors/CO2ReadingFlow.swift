@@ -98,6 +98,35 @@ public enum CO2LogLimit {
     }
 }
 
+/// The owner's ruling: the system's question about the reminder comes at the end of the first reading, not
+/// as an extra popup at the moment someone is starting one. So that first reading has no reminder.
+public enum CO2ReminderPermission {
+    public enum Status: Equatable, Sendable {
+        case notAsked, given, refused
+    }
+
+    /// Starting a reading never asks. It schedules only with permission already given.
+    public static func schedulesAtStart(_ status: Status) -> Bool {
+        switch status {
+        case .given: return true
+        case .notAsked, .refused: return false
+        }
+    }
+
+    /// Asks once: the system only ever shows this question while it's not been answered.
+    public static func asksAfterStop(_ status: Status, aReadingIsRunning: Bool) -> Bool {
+        guard !aReadingIsRunning else { return false }
+        switch status {
+        case .notAsked: return true
+        case .given, .refused: return false
+        }
+    }
+
+    /// Stop opens the finished reading by itself. A push takes about a third of a second, so the question
+    /// comes after it instead of on top of it.
+    public static let secondsAfterStop: TimeInterval = 1
+}
+
 /// Where the sensor sits, as chosen on the Start a reading sheet.
 public enum CO2PlaceChoice: Equatable, Sendable {
     case undecided, notPlaced, placed(CodableVector3)
