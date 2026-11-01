@@ -102,6 +102,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomScreenLines
     // Design B: the guidance before a scan, three lines.
     case scanGuidance
+    // The owner: keep people and what has someone's information out of the saved pictures.
+    case scanPrivacyNote
     // Design E: the Export screen's three choices, and the titles of the alerts that say what failed.
     case exportChoices, alertTitles
     // Task 81: Settings, Sync: what the iPad sends to the lab and what the status line says.
@@ -126,7 +128,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .statusCritical:
             return .mustAct
         // Going on is fine, and the user would want to know.
-        case .captureFinishQuestion,
+        case .captureFinishQuestion, .scanPrivacyNote,
              .scanSeriousFinding, .scanNotChecked, .scanOtherRoomQuestion, .scanAgainReplaces, .scanReplacesTheScanBefore,
              .scanOfARoomWithAnnotations,
              .roomOlderCheck, .roomFailsTodaysCheck, .roomModelFileMissing,
@@ -271,7 +273,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .scanCompletion
         case .roomScreenLines:
             return .roomScreen
-        case .scanGuidance:
+        case .scanGuidance, .scanPrivacyNote:
             return .captureScreen
         // Design E.
         case .exportChoices:
@@ -471,6 +473,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
                     RoomScreenText.historyValue(count: 0), RoomScreenText.historyValue(count: 3)]
         case .scanGuidance:
             return [ScanGuidanceText.title] + ScanGuidanceText.lines.map(\.text)
+        case .scanPrivacyNote:
+            return [ScanPrivacyNote.text]
         // Design E.
         case .exportChoices:
             return ExportChoiceText.allTexts
