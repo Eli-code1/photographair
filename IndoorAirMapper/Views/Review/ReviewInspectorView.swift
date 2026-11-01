@@ -43,12 +43,12 @@ struct ReviewInspectorView: View {
                         }
                     }
                 }
+            } footer: {
+                // The notes are under the rows; the values stay in rows, this is the record's details.
                 if let hvac = model.selectedHVAC, let note = VentSurfaceSnap.note(for: hvac, geometry: model.geometry) {
                     Text(note)
-                        .foregroundStyle(.secondary)
                         .accessibilityIdentifier("review.inspector.shownFlat")
                 }
-            } footer: {
                 if let note = drawingNote {
                     Text(note).accessibilityIdentifier("review.inspector.drawingNote")
                 }

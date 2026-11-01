@@ -229,6 +229,7 @@ private struct ReviewPositionSection: View {
             Section {
                 LabeledContent("Position", value: position.parsedPosition().map { ReviewInspectorFormatter.position($0) } ?? ReviewInspectorFormatter.notAvailable)
                     .accessibilityIdentifier("review.edit.position")
+                    .plainLine()
             } footer: {
                 Text(TypedPositionRepair.movesOnTheModel)
             }

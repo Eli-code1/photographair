@@ -13,21 +13,30 @@ struct DiagnosticsView: View {
         let diagnostics = environment.diagnostics
         @Bindable var environment = environment
         List {
+            // Facts, not options: on the screen's background. Only the links and switches are rows.
             Section("Scanning") {
-                LabeledContent("AR tracking state", value: diagnostics.arTrackingState)
-                LabeledContent("World mapping status", value: diagnostics.worldMappingStatus)
-                LabeledContent("Mesh anchor count", value: "\(diagnostics.meshAnchorCount)")
-                LabeledContent("RoomPlan state", value: diagnostics.roomPlanState)
-                LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
-                LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
-                LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
+                Group {
+                    LabeledContent("AR tracking state", value: diagnostics.arTrackingState)
+                    LabeledContent("World mapping status", value: diagnostics.worldMappingStatus)
+                    LabeledContent("Mesh anchor count", value: "\(diagnostics.meshAnchorCount)")
+                    LabeledContent("RoomPlan state", value: diagnostics.roomPlanState)
+                    LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
+                    LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
+                    LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
+                }
+                .plainLine()
+            }
+            Section {
                 // Task 66: the reasons left the user's screens; the researchers read them here.
                 NavigationLink(HVACCandidateReasonsText.title) { CandidateReasonsView() }
                     .accessibilityIdentifier("diagnostics.candidateReasons")
             }
             Section("Current context") {
-                LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")
-                LabeledContent("Room ID", value: diagnostics.currentRoomID?.uuidString ?? "None")
+                Group {
+                    LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")
+                    LabeledContent("Room ID", value: diagnostics.currentRoomID?.uuidString ?? "None")
+                }
+                .plainLine()
             }
             // Design batch E: moved here from Settings (review D, L2 and L7).
             Section("Status") {
@@ -46,14 +55,17 @@ struct DiagnosticsView: View {
                 .accessibilityIdentifier("settings.hvacAnswersLink")
             }
             Section("Save and export") {
-                LabeledContent("Last save status", value: diagnostics.lastSaveStatus)
-                if let lastSaveAt = diagnostics.lastSaveAt {
-                    LabeledContent("Last save at") { Text(lastSaveAt, format: .dateTime) }
+                Group {
+                    LabeledContent("Last save status", value: diagnostics.lastSaveStatus)
+                    if let lastSaveAt = diagnostics.lastSaveAt {
+                        LabeledContent("Last save at") { Text(lastSaveAt, format: .dateTime) }
+                    }
+                    LabeledContent("Last export status", value: diagnostics.lastExportStatus)
+                    if let lastExportAt = diagnostics.lastExportAt {
+                        LabeledContent("Last export at") { Text(lastExportAt, format: .dateTime) }
+                    }
                 }
-                LabeledContent("Last export status", value: diagnostics.lastExportStatus)
-                if let lastExportAt = diagnostics.lastExportAt {
-                    LabeledContent("Last export at") { Text(lastExportAt, format: .dateTime) }
-                }
+                .plainLine()
             }
             #if DEBUG
             Section("Development") {
@@ -61,10 +73,15 @@ struct DiagnosticsView: View {
                     .accessibilityIdentifier("diagnostics.samplerPreviewLink")
                 NavigationLink("Furniture preview") { FurniturePreviewView() }
                     .accessibilityIdentifier("diagnostics.furniturePreviewLink")
-                LabeledContent("Object symbols", value: RenderingSelfChecks.symbolCheck)
-                    .accessibilityIdentifier("diagnostics.symbolCheck")
-                LabeledContent("Sampler markers", value: RenderingSelfChecks.samplerMarkerCheck)
-                    .accessibilityIdentifier("diagnostics.samplerMarkerCheck")
+            }
+            Section {
+                Group {
+                    LabeledContent("Object symbols", value: RenderingSelfChecks.symbolCheck)
+                        .accessibilityIdentifier("diagnostics.symbolCheck")
+                    LabeledContent("Sampler markers", value: RenderingSelfChecks.samplerMarkerCheck)
+                        .accessibilityIdentifier("diagnostics.samplerMarkerCheck")
+                }
+                .plainLine()
             }
             #endif
             // MARK: - Task 22 additions

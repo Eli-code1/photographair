@@ -20,10 +20,6 @@ struct OpeningInspectorView: View {
                         Task { await model.setOpeningState(state, for: item) }
                     }
                     .disabled(!model.canChangeOpeningStates)
-                    Text(OpeningStateText.basisNote(item.resolved.basis, kind: item.kind))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("opening.basis")
                 }
                 .padding(.vertical, 4)
             } header: {
@@ -35,6 +31,9 @@ struct OpeningInspectorView: View {
                         .textCase(nil)
                         .accessibilityIdentifier("opening.done")
                 }
+            } footer: {
+                Text(OpeningStateText.basisNote(item.resolved.basis, kind: item.kind))
+                    .accessibilityIdentifier("opening.basis")
             }
             Section {
                 Button("Rename", systemImage: "pencil") {

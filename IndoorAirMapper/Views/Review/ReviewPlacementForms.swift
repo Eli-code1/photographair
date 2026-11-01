@@ -117,18 +117,23 @@ private struct ReviewPlacementFormShell<Fields: View>: View {
                         Text(errorMessage)
                             .foregroundStyle(.red)
                             .accessibilityIdentifier("review.place.form.error")
+                            .plainLine()
                     }
                 }
                 fields()
                 Section {
-                    if let description = model.placementDescription {
-                        Text(description)
-                            .accessibilityIdentifier("review.place.form.position")
+                    // Worked out, never typed: on the screen's background.
+                    Group {
+                        if let description = model.placementDescription {
+                            Text(description)
+                                .accessibilityIdentifier("review.place.form.position")
+                        }
+                        if let facing = model.suggestedFacingFormText {
+                            Text(facing)
+                                .accessibilityIdentifier("review.place.form.facing")
+                        }
                     }
-                    if let facing = model.suggestedFacingFormText {
-                        Text(facing)
-                            .accessibilityIdentifier("review.place.form.facing")
-                    }
+                    .plainLine()
                 } header: {
                     Text("Position")
                 } footer: {

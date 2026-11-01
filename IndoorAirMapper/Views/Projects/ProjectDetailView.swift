@@ -29,16 +29,21 @@ struct ProjectDetailView: View {
         List {
             if let project {
                 Section {
-                    if let site = project.site { LabeledContent("Building or site", value: site) }
-                    if let investigator = project.investigator { LabeledContent("Investigator", value: investigator) }
-                    LabeledContent("Date") { Text(project.date, format: .dateTime.year().month(.wide).day()) }
-                    if let notes = project.notes { Text(notes).foregroundStyle(.secondary) }
+                    // Facts, not options: on the screen's background, above the rooms.
+                    Group {
+                        if let site = project.site { LabeledContent("Building or site", value: site) }
+                        if let investigator = project.investigator { LabeledContent("Investigator", value: investigator) }
+                        LabeledContent("Date") { Text(project.date, format: .dateTime.year().month(.wide).day()) }
+                        if let notes = project.notes { Text(notes).foregroundStyle(.secondary) }
+                    }
+                    .plainLine()
                 }
             }
             Section {
                 if rooms.isEmpty {
                     Text(ProjectScreenText.noRoomsYet)
                         .foregroundStyle(.secondary)
+                        .plainLine()
                 }
                 ForEach(rooms) { summary in
                     RoomRow(summary: summary, projectID: projectID, isReading: roomsReading.contains(summary.id), canScan: environment.isLiDARSupported) {
