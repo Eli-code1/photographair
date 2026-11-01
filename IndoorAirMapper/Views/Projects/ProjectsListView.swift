@@ -165,7 +165,10 @@ struct ProjectsListView: View {
 
     private func delete(_ summary: ProjectSummary) async {
         do {
+            // Read before the folders go: their reminders would otherwise still come.
+            let readings = await CO2RunningReadings.sessions(ofProject: summary.id, store: environment.projectStore)
             try await environment.projectStore.deleteProject(id: summary.id)
+            CO2ReadingReminders.remove(for: readings)
         } catch {
             errorTitle = AlertTitles.projectNotDeleted
             errorMessage = error.localizedDescription

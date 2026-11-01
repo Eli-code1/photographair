@@ -27,6 +27,12 @@ import Observation
     private(set) var preparing: String?
     /// The sensor whose setup didn't finish, so the sheet offers another try.
     private(set) var setupFailed: String?
+    /// Build 75: the running readings of every room, as the store said at the last look.
+    private(set) var runningEverywhere: [CO2RunningReading] = []
+    /// The store was looked through, so the sheet knows whether a sensor is free.
+    private(set) var hasLookedForRunningReadings = false
+    /// A reading in another room is stopping so that one can start here.
+    private(set) var isStoppingElsewhere = false
 
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let scanner: any CO2SensorScanning
@@ -49,6 +55,9 @@ import Observation
     /// The app came to the front or the page opened: read the log once the sensor is heard.
     @ObservationIgnored private var catchUpWanted = false
     @ObservationIgnored private var lastCatchUpTry: Date?
+    /// False for the short-lived model that stops a reading of another room: the radio and its
+    /// announcements stay with the room on screen.
+    @ObservationIgnored private let listens: Bool
 
     /// In-memory keeping for a store without files.
     private struct Memory {
@@ -59,8 +68,12 @@ import Observation
 
     @MainActor private static var memory: [UUID: Memory] = [:]
 
-    init(projectID: UUID, roomID: UUID, store: any ProjectStoring, scanner: any CO2SensorScanning, reminders: (any CO2ReadingReminding)? = nil, onChange: @escaping () -> Void) {
+    /// What a store without files keeps, by room, for looking through all the rooms.
+    static var keptSessions: [UUID: [CO2Session]] { memory.mapValues(\.sessions) }
+
+    init(projectID: UUID, roomID: UUID, store: any ProjectStoring, scanner: any CO2SensorScanning, reminders: (any CO2ReadingReminding)? = nil, listens: Bool = true, onChange: @escaping () -> Void) {
         self.reminders = reminders ?? CO2ReadingReminders.make()
+        self.listens = listens
         self.projectID = projectID
         self.roomID = roomID
         self.store = store
@@ -109,6 +122,7 @@ import Observation
             sessions = kept.sessions
         }
         lastLiveTime = readings.filter { $0.source == .live && $0.session.id == running?.id }.map(\.time).max()
+        guard listens else { return }
         scanner.onAdvertisement = { [weak self] sensor in self?.noteAdvertisement(sensor) }
         updateScanning()
     }
@@ -118,6 +132,11 @@ import Observation
     /// Starts a spot reading with this sensor, placed or not, at the height given.
     func start(sensor: CO2SensorInRange, placement: CO2SensorPlacement, notes: String) {
         guard running == nil else { return }
+        // One sensor has one running reading across all rooms. The sheet offers the way out.
+        guard readingsElsewhere(on: sensor.id).isEmpty else {
+            AppLog.record("sensor", "co2 session not started, the sensor reads in another room sensor=\(sensor.id) room=\(roomID.uuidString)")
+            return
+        }
         let now = CO2Clock.now()
         let session = CO2Session(roomID: roomID, sensorID: sensor.id, purpose: .spotReading, startedAt: now, placement: placement, notes: notes, sensorIntervalSeconds: preparedIntervals[sensor.id] ?? sensor.intervalSeconds)
         sessions.append(session)
@@ -171,6 +190,44 @@ import Observation
         saveSessions()
         let line = sessions[index].quality.map(CO2SessionText.qualityLine) ?? ""
         AppLog.record("sensor", "co2 session log read id=\(session.id.uuidString) log=\(log.count) inside=\(inside.count) added=\(added) quality=\(line)")
+    }
+
+    // MARK: One sensor, one running reading
+
+    /// The readings that hold this sensor in other rooms.
+    func readingsElsewhere(on sensorID: String) -> [CO2RunningReading] {
+        CO2OneSensorRule.runningElsewhere(sensorID: sensorID, roomID: roomID, among: runningEverywhere)
+    }
+
+    func refreshRunningReadings() async {
+        runningEverywhere = await CO2RunningReadings.all(store: store, kept: Self.keptSessions)
+        hasLookedForRunningReadings = true
+    }
+
+    /// Stops the readings that hold the sensor in other rooms, each by the same Stop and the same
+    /// keeping as on its own page, then starts here. A log that can't be read now waits on that
+    /// room's page, with its reading kept. Setup rewrites the sensor's log, so it only runs when
+    /// those logs are safely in; otherwise the new reading starts with the interval the sensor has.
+    func stopElsewhereAndStart(sensor: CO2SensorInRange, placement: CO2SensorPlacement, notes: String) async {
+        guard !isStoppingElsewhere, running == nil else { return }
+        isStoppingElsewhere = true
+        defer { isStoppingElsewhere = false }
+        await refreshRunningReadings()
+        var everyLogIsIn = true
+        for other in readingsElsewhere(on: sensor.id) {
+            let room = RoomSensorModel(projectID: other.projectID, roomID: other.roomID, store: store, scanner: scanner, reminders: reminders, listens: false, onChange: onChange)
+            await room.load()
+            await room.stop()
+            let logIsIn = room.sessions.first { $0.id == other.id }?.logReadAt != nil
+            if !logIsIn { everyLogIsIn = false }
+            AppLog.record("sensor", "co2 session stopped for a start in another room id=\(other.id.uuidString) sensor=\(sensor.id) room=\(other.roomID.uuidString) startsIn=\(roomID.uuidString) logRead=\(logIsIn)")
+        }
+        if everyLogIsIn {
+            await prepare(sensor)
+        } else {
+            await refreshRunningReadings()
+        }
+        start(sensor: sensor, placement: placement, notes: notes)
     }
 
     // MARK: The reading goes on with the app closed
@@ -280,6 +337,9 @@ import Observation
     /// Task 89: "Set to 1 minute" for a sensor that logs less often.
     /// Gets a chosen sensor ready, once, if it still needs it. Nothing to tap.
     func prepare(_ sensor: CO2SensorInRange) async {
+        await refreshRunningReadings()
+        // The sensor's log still holds that reading's minutes, and setup rewrites the log.
+        guard readingsElsewhere(on: sensor.id).isEmpty else { return }
         guard preparing == nil, preparedIntervals[sensor.id] == nil,
               AranetSetup.isNeeded(sharesReadings: sensor.sharesReadings, intervalSeconds: sensor.intervalSeconds) else { return }
         preparing = sensor.id
@@ -425,6 +485,7 @@ import Observation
     }
 
     private func updateScanning() {
+        guard listens else { return }
         let screen: CO2SensorScreen
         if let cameraStartedAt {
             screen = .cameraScreen(secondsSinceCameraStarted: Date().timeIntervalSince(cameraStartedAt))

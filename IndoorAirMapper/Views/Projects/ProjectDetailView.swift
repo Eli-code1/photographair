@@ -9,6 +9,8 @@ struct ProjectDetailView: View {
     @Environment(AppRouter.self) private var router
     @State private var project: Project?
     @State private var rooms: [RoomSummary] = []
+    /// Build 75: the rooms of this project with a reading nobody has stopped yet.
+    @State private var roomsReading: Set<UUID> = []
     @State private var isAskingForRoomName = false
     @State private var newRoomName = ""
     @State private var errorMessage: String?
@@ -39,7 +41,7 @@ struct ProjectDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(rooms) { summary in
-                    RoomRow(summary: summary, projectID: projectID, canScan: environment.isLiDARSupported) {
+                    RoomRow(summary: summary, projectID: projectID, isReading: roomsReading.contains(summary.id), canScan: environment.isLiDARSupported) {
                         scanning = ScanTarget(roomID: summary.id)
                     }
                 }
@@ -105,6 +107,8 @@ struct ProjectDetailView: View {
             environment.diagnostics.currentProjectID = projectID
             await load()
         }
+        // Back from a room: a reading may have started or stopped there.
+        .onAppear { Task { await loadRoomsReading() } }
     }
 
     private func load() async {
@@ -115,6 +119,13 @@ struct ProjectDetailView: View {
             errorTitle = AlertTitles.projectNotLoaded
             errorMessage = error.localizedDescription
         }
+        await loadRoomsReading()
+    }
+
+    /// Build 75: a reading nobody stopped shows on its room's row, so it isn't forgotten.
+    private func loadRoomsReading() async {
+        let running = await CO2RunningReadings.ofProject(projectID, store: environment.projectStore, kept: RoomSensorModel.keptSessions)
+        roomsReading = Set(running.map(\.roomID))
     }
 
     private func createRoom() async {
@@ -140,6 +151,7 @@ struct ProjectDetailView: View {
 private struct RoomRow: View {
     let summary: RoomSummary
     let projectID: UUID
+    var isReading = false
     var canScan = true
     var onScan: () -> Void = {}
 
@@ -153,6 +165,10 @@ private struct RoomRow: View {
                         .font(.headline)
                     Text(RoomCardFormatter.rowLine(scanStatus: summary.room.scanStatus, samplerCount: summary.samplerCount, ventCount: summary.hvacCount))
                         .foregroundStyle(.secondary)
+                    if isReading {
+                        Text(CO2SessionText.projectRowReadingNow)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
