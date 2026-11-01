@@ -48,7 +48,7 @@ extension IPadDrive {
         await shot("fresh-air-result-beta-open")
 
         try seedPictures(directory: directory)
-        show(PictureReviewView(directory: directory, onDone: {}))
+        show(PictureReviewView(directory: directory, sendingToLab: environment.syncEngine.sendsToLab, onDone: {}))
         // The real people and text checks look at each picture.
         await pause(25)
         await shot("check-pictures")

@@ -92,7 +92,7 @@ struct RoomDetailView: View {
         .navigationTitle(values?.name ?? "")
         .sheet(isPresented: $showsPictureReview) {
             if let roomDirectory {
-                PictureReviewView(directory: roomDirectory) {
+                PictureReviewView(directory: roomDirectory, sendingToLab: environment.syncEngine.sendsToLab) {
                     environment.syncEngine.roomChanged()
                     Task { await countWaitingPictures() }
                 }

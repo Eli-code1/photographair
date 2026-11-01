@@ -38,7 +38,11 @@ struct SharePicturesView: View {
             List {
                 Section {
                     if loaded && projects.isEmpty {
-                        Text(PicturesForResearch.noProjectsLine).foregroundStyle(.secondary)
+                        // A fact, not an option: on the screen's background, outside the white rows.
+                        Text(PicturesForResearch.noProjectsLine)
+                            .foregroundStyle(.secondary)
+                            .listRowBackground(Color.clear)
+                            .accessibilityIdentifier("sharePictures.noProjectsLine")
                     }
                     ForEach(projects) { project in
                         Toggle(isOn: binding(for: project)) {
@@ -77,12 +81,15 @@ struct SharePicturesView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!PicturesForResearch.canShare(chosenProjects) || packing)
                     .accessibilityIdentifier("sharePictures.shareButton")
-                    if failed {
-                        Text("The file couldn't be made. Try again.").font(.footnote).foregroundStyle(.secondary)
-                    }
                 } footer: {
-                    Text(PicturesForResearch.noteLine)
-                        .accessibilityIdentifier("sharePictures.noteLine")
+                    VStack(alignment: .leading, spacing: 4) {
+                        if failed {
+                            Text(PicturesForResearch.couldNotMakeFileLine)
+                                .accessibilityIdentifier("sharePictures.failedLine")
+                        }
+                        Text(PicturesForResearch.noteLine)
+                            .accessibilityIdentifier("sharePictures.noteLine")
+                    }
                 }
             }
             .accessibilityIdentifier("sharePictures.list")
@@ -98,7 +105,7 @@ struct SharePicturesView: View {
                 ActivityView(url: zip.url)
             }
             .sheet(item: $reviewing, onDismiss: { Task { await load() } }) { room in
-                PictureReviewView(directory: room.directory, onDone: {})
+                PictureReviewView(directory: room.directory, sendingToLab: environment.syncEngine.sendsToLab, onDone: {})
             }
         }
     }

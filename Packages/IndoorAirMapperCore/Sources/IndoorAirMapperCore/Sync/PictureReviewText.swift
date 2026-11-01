@@ -9,10 +9,18 @@ public enum PictureReviewText {
     public static let screenHint = "Tap any picture that shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information, so it stays on this iPad. The iPad has already marked some, but it can miss things, so look at each one."
     public static let looking = "Looking through the pictures"
     public static let staysBadge = "Stays on this iPad"
-    /// What VoiceOver says for a picture that can go.
-    public static let goesLabel = "Can go to the lab"
+    static let goesToLabLabel = "Can go to the lab"
+    static let goesLabel = "Can go"
     public static let doneButton = "Done"
     public static let laterButton = "Not now"
+
+    /// What VoiceOver says for a picture on the grid. It names the lab only when this iPad really
+    /// sends there. With sending off a picture left as it is can still go in a shared file, so the
+    /// words are the same "can go" as the line over the grid.
+    public static func tileLabel(stays: Bool, sendingToLab: Bool) -> String {
+        if stays { return staysBadge }
+        return sendingToLab ? goesToLabLabel : goesLabel
+    }
 
     /// "36 pictures wait. Mark any that show someone or their information, so they stay on this iPad."
     public static func cardDetail(waiting: Int) -> String {
@@ -25,7 +33,7 @@ public enum PictureReviewText {
     }
 
     public static var allTexts: [String] {
-        [cardTitle, cardButton, screenTitle, screenHint, looking, staysBadge, goesLabel, doneButton, laterButton,
+        [cardTitle, cardButton, screenTitle, screenHint, looking, staysBadge, goesToLabLabel, goesLabel, doneButton, laterButton,
          cardDetail(waiting: 1), cardDetail(waiting: 36), tally(stays: 1, goes: 1), tally(stays: 4, goes: 32)]
     }
 }

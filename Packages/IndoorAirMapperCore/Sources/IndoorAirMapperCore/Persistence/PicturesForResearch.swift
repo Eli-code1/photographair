@@ -22,6 +22,7 @@ public enum PicturesForResearch {
     public static let shareButtonTitle = "Share"
     public static let noteLine = "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it."
     public static let noProjectsLine = "No projects yet."
+    public static let couldNotMakeFileLine = "The file couldn't be made. Try again."
     public static let nothingToShareLine = "There are no pictures to share."
     public static let checkFirstLine = "Check your pictures first: only the ones you've looked at go in the file."
     public static let checkSectionTitle = PictureReviewText.cardButton

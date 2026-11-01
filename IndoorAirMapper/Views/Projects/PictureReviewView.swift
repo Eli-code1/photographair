@@ -10,6 +10,8 @@ import IndoorAirMapperCore
 /// (`PictureReview.record`); only pictures left as "can go" are ever sent.
 struct PictureReviewView: View {
     let directory: URL
+    /// Whether this iPad sends to the lab now, for what VoiceOver says about a tile.
+    let sendingToLab: Bool
     let onDone: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var pictures: [ReviewPicture] = []
@@ -48,7 +50,7 @@ struct PictureReviewView: View {
                                     .accessibilityIdentifier("pictureReview.group.\(group.id)")
                                 LazyVGrid(columns: columns, spacing: 8) {
                                     ForEach(group.pictures) { picture in
-                                        PictureReviewTile(picture: picture, stays: marks[picture.sha256] != .send) {
+                                        PictureReviewTile(picture: picture, stays: marks[picture.sha256] != .send, sendingToLab: sendingToLab) {
                                             marks[picture.sha256] = marks[picture.sha256] == .send ? .stays : .send
                                         }
                                     }
@@ -114,6 +116,7 @@ struct PictureReviewView: View {
 private struct PictureReviewTile: View {
     let picture: ReviewPicture
     let stays: Bool
+    let sendingToLab: Bool
     let toggle: () -> Void
     @State private var image: UIImage?
 
@@ -144,7 +147,7 @@ private struct PictureReviewTile: View {
                 .opacity(stays ? 0.75 : 1)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(stays ? PictureReviewText.staysBadge : PictureReviewText.goesLabel)
+        .accessibilityLabel(PictureReviewText.tileLabel(stays: stays, sendingToLab: sendingToLab))
         .accessibilityIdentifier("pictureReview.tile")
         .task(id: picture.sha256) {
             let url = picture.url

@@ -90,17 +90,25 @@ struct SettingsView: View {
             }
 
             // L12: everything about the pictures the testers send, in one place.
-            Section(SettingsText.title(of: .researchPictures)) {
+            Section {
                 Toggle(SettingsText.saveScanPicturesSwitch, isOn: $environment.featureFlags.datasetFrameCapture)
                     .accessibilityIdentifier("settings.datasetFrameCapture")
                 Toggle(SettingsText.saveVentPicturesSwitch, isOn: $environment.featureFlags.hvacTrainingDataCapture)
                     .accessibilityIdentifier("settings.hvacTrainingDataCapture")
-                ForEach(pictureCounts) { row in
-                    LabeledContent(row.name, value: row.counts)
-                        .accessibilityIdentifier("settings.pictures.\(row.name)")
-                }
                 Button(PicturesForResearch.rowTitle, systemImage: "square.and.arrow.up") { sharingPictures = true }
                     .accessibilityIdentifier("settings.sharePictures")
+            } header: {
+                Text(SettingsText.title(of: .researchPictures))
+            } footer: {
+                // Facts, not options: under the white rows.
+                if !pictureCounts.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(pictureCounts) { row in
+                            Text("\(row.name): \(row.counts)")
+                                .accessibilityIdentifier("settings.pictures.\(row.name)")
+                        }
+                    }
+                }
             }
 
             Section(SettingsText.title(of: .demo)) {

@@ -154,6 +154,16 @@ final class PictureTextCheckTests: XCTestCase {
         XCTAssertTrue(PictureReviewText.cardDetail(waiting: 2).contains("information"))
     }
 
+    /// What VoiceOver says for a tile. The lab is named only when the iPad really sends; with sending
+    /// off the picture can still go in a shared file, and the words match the "can go" over the grid.
+    func testATileSaysWhatItsMarkMeansWhetherSendingIsOnOrOff() {
+        XCTAssertEqual(PictureReviewText.tileLabel(stays: false, sendingToLab: true), "Can go to the lab")
+        XCTAssertEqual(PictureReviewText.tileLabel(stays: false, sendingToLab: false), "Can go")
+        XCTAssertEqual(PictureReviewText.tileLabel(stays: true, sendingToLab: true), "Stays on this iPad")
+        XCTAssertEqual(PictureReviewText.tileLabel(stays: true, sendingToLab: false), "Stays on this iPad")
+        XCTAssertFalse(PictureReviewText.tileLabel(stays: false, sendingToLab: false).lowercased().contains("lab"))
+    }
+
     func testTheScreenDoesNotSayHowTheMarksWereMade() {
         for text in PictureReviewText.allTexts {
             for word in ["text", "vision", "word", "confidence", "detect", "recogni", "looking for"] {
