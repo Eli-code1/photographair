@@ -118,6 +118,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     // Task 89: the room's CO2 row and page (guided sessions); the sensor setup and the
     // line when it could not be changed.
     case roomCO2Page, roomCO2Interval
+    // Build 75: the sheet's line when placing can't happen; the reminder before the log runs out.
+    case roomCO2CouldNotPlace, roomCO2LogReminder
 
     public var kind: MessageKind {
         switch self {
@@ -205,6 +207,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .information
         case .roomCO2Interval:
             return .shouldKnow
+        // Build 75.
+        case .roomCO2CouldNotPlace:
+            return .shouldKnow
+        case .roomCO2LogReminder:
+            return .mustAct
         }
     }
 
@@ -287,7 +294,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .alertTitles:
             return .firstScreen
         // Task 82.
-        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead, .roomCO2Page, .roomCO2Interval:
+        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2SensorLogNotRead, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder:
             return .roomScreen
         }
     }
@@ -426,7 +433,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .settingsSync: return SyncText.allTexts
         case .consentScreen: return ConsentText.allTexts
         case .settingsConsent: return ConsentText.settingsTexts
-        case .roomPictureCheck: return PictureReviewText.allTexts
+        case .roomPictureCheck: return PictureReviewText.allTexts + PictureReviewGroup.Kind.allCases.map(\.title)
         // Task 82.
         case .roomCO2Sensor:
             return [CO2SensorText.noneInRange, CO2SensorText.noReadingYet, CO2SensorText.inRangeValue(co2PPM: 612, sharesReadings: true),
@@ -436,9 +443,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2SensorLogNotRead: return [CO2SessionText.logNotRead]
         // Task 89.
         case .roomCO2Page:
-            let interval = [CO2SessionText.setupNotDone, CO2SessionText.logNotRead]
+            let interval = [CO2SessionText.setupNotDone, CO2SessionText.logNotRead, CO2SessionText.couldNotPlace, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)]
             return CO2SessionText.allTexts.filter { !interval.contains($0) }
         case .roomCO2Interval: return [CO2SessionText.setupNotDone]
+        case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace]
+        case .roomCO2LogReminder: return [CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)]
 
         // Design A.
         case .projectsWords:

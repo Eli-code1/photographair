@@ -93,7 +93,7 @@ public enum SyncPeopleFilter {
 
 /// One picture on the Check pictures screen.
 public struct ReviewPicture: Sendable, Equatable, Identifiable {
-    /// The file, not its contents: two pictures with the same bytes are still two tiles.
+    /// The file, not its contents. The screen shows the same bytes once (`PictureReview.groups`).
     public var id: String { relativePath }
     public let relativePath: String
     public let url: URL

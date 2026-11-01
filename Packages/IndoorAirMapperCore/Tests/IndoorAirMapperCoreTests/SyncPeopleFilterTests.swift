@@ -144,8 +144,8 @@ final class SyncPeopleFilterTests: XCTestCase {
         XCTAssertFalse(manifest.contains { $0.relativePath.contains(SyncPeopleBook.fileName) })
     }
 
-    /// Two pictures with the same bytes are two tiles on the screen.
-    func testTwoIdenticalPicturesAreTwoTiles() async throws {
+    /// Two pictures with the same bytes are two files, each with its own id.
+    func testTwoIdenticalPicturesKeepTheirOwnIDs() async throws {
         let made = try await makeRoom()
         let frames = made.directory.appendingPathComponent(DatasetFrames.folderName)
         try Data("an empty room".utf8).write(to: frames.appendingPathComponent("frame-0009.jpg"))
