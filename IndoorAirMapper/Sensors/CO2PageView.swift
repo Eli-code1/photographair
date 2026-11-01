@@ -11,7 +11,6 @@ struct CO2PageView: View {
     /// The room has a scan the camera can place the sensor in.
     let canPlaceWithCamera: Bool
     @State private var isStarting = false
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         List {
@@ -78,8 +77,9 @@ struct CO2PageView: View {
         }
         .onAppear { model.pageAppeared() }
         .onDisappear { model.pageDisappeared() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.catchUpRunningSession() }
+        // The app's own notice: on the iPad the scene's phase didn't reach this page (build 76).
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            model.catchUpRunningSession()
         }
     }
 }

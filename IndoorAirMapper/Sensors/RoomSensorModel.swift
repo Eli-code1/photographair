@@ -236,7 +236,8 @@ import Observation
     /// read quietly, so the chart catches up; the session goes on, and its log still counts as
     /// unread until Stop reads it. The sensor may be out of range, so a failure only gets logged.
     func catchUpRunningSession() {
-        guard running != nil else { return }
+        guard let session = running else { return }
+        AppLog.record("sensor", "co2 session catch up asked id=\(session.id.uuidString) sensorHeard=\(runningSensor != nil)")
         catchUpWanted = true
         catchUpIfDue()
     }
