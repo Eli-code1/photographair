@@ -198,7 +198,7 @@ final class CO2PageUITests: XCTestCase {
         // The stub's CO2 stays flat, and a flat line can't give a number: the page says so.
         let note = element("co2.air.note", in: app)
         XCTAssertTrue(note.waitForExistence(timeout: 30))
-        XCTAssertTrue(note.label.contains("barely moved"), note.label)
+        XCTAssertTrue(note.label.contains("can't tell the fresh air"), note.label)
         XCTAssertFalse(element("co2.air.result.0", in: app).exists)
         save("11-fresh-air-flat-reading", of: app)
     }
