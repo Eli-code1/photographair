@@ -130,11 +130,25 @@ extension IPadDrive {
             let newestAge = Date().timeIntervalSince(last)
             pass("the log read", "readings=\(log.count) first=\(ISO8601DateFormatter().string(from: first)) last=\(ISO8601DateFormatter().string(from: last)) "
                 + "medianSpacingSeconds=\(Int(spacing)) newestAgeSeconds=\(Int(newestAge)) seconds=\(String(format: "%.1f", seconds))")
+            keepTheLog(log)
             return log
         } catch {
             fail("the log read", String(describing: error))
             return nil
         }
+    }
+
+    /// The numbers themselves, for reading on the Mac. Only the sensor's readings are in it.
+    private func keepTheLog(_ log: [CO2Reading]) {
+        let formatter = ISO8601DateFormatter()
+        var text = "time,co2_ppm,temperature_c,humidity_percent,pressure_hpa\n"
+        for reading in log {
+            let values: [String] = [formatter.string(from: reading.time), reading.co2PPM.map(String.init) ?? "",
+                                    reading.temperatureCelsius.map { String($0) } ?? "", reading.humidityPercent.map { String($0) } ?? "",
+                                    reading.pressureHPa.map { String($0) } ?? ""]
+            text += values.joined(separator: ",") + "\n"
+        }
+        try? text.write(to: Self.documents.appendingPathComponent("ipad-drive-sensor-log.csv"), atomically: true, encoding: .utf8)
     }
 
     /// A real guided session over minutes already on the sensor: the record of the session goes in
