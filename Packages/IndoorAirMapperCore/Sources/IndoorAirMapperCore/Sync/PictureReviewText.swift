@@ -6,7 +6,7 @@ public enum PictureReviewText {
     public static let cardTitle = "Check the pictures before they're sent"
     public static let cardButton = "Check pictures"
     public static let screenTitle = "Check pictures"
-    public static let screenHint = "Tap any picture that shows a person, papers, a screen, a whiteboard, a badge or anything else with someone's information, so it stays on this iPad. The iPad has already marked some, but it can miss things, so look at each one."
+    public static let screenHint = "Tap any picture that shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information, so it stays on this iPad. The iPad has already marked some, but it can miss things, so look at each one."
     public static let looking = "Looking through the pictures"
     public static let staysBadge = "Stays on this iPad"
     /// What VoiceOver says for a picture that can go.

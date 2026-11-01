@@ -12,7 +12,7 @@ public enum ConsentText {
     public static let intro = "PhotographAir is part of university research. It can send what you record to the research lab, and it's your choice. The app works the same either way."
 
     public static let rows = [
-        Row(title: "What's sent", text: "Your room scans and the 3D model, the vents and samplers you place, CO2 readings, what you type (names of projects and rooms, the site, the investigator, and notes), the pictures you've checked, the app's logs, and this iPad's name, its model and an ID for it."),
+        Row(title: "What's sent", text: "Your room scans and the 3D model, the vents and samplers you place, CO2 readings, what you type (names of projects and rooms, the site, the investigator, and notes), the pictures you've checked, the app's logs, and this iPad's name, its model, and an ID for it."),
         Row(title: "Where it goes", text: "To the research lab's LabKey server, dholk.primate.wisc.edu. The app sends to no one else, and it collects no location."),
         Row(title: "Pictures get checked first", text: "A picture goes only after you look at it on the room's screen. The iPad first marks the ones it thinks show people, though it can miss someone, so look closely. Any you mark stay on this iPad."),
         Row(title: "When", text: "On its own, over Wi-Fi, while the app is open and while the iPad charges with the app closed. Rooms already on this iPad go too."),
@@ -29,7 +29,7 @@ public enum ConsentText {
     public static let policyRow = "Privacy policy"
     /// The switch in Settings, Sync.
     public static let settingsSwitch = "Send to the lab"
-    public static let settingsOffFooter = "Nothing goes to the lab from this iPad. If you turn this on, the rooms on this iPad go then, and pictures after you check them. What the lab already has stays there."
+    public static let settingsOffFooter = "Nothing goes to the lab from this iPad. If you turn this on, the rooms on this iPad start going, and the pictures go once you check them. What the lab already has stays there."
 
     /// Every text of the screen, for the table of `AppMessage`.
     public static var allTexts: [String] {

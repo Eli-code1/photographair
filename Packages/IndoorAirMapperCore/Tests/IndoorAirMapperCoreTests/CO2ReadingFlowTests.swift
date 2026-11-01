@@ -32,7 +32,7 @@ final class CO2ReadingFlowTests: XCTestCase {
     // MARK: The fresh air lines
 
     func testTheRunningHintUsesTheFitsOwnLength() {
-        XCTAssertEqual(CO2SessionText.runningAirHint, "After 30 minutes or more with people coming or going, this can work out the room's fresh air.")
+        XCTAssertEqual(CO2SessionText.runningAirHint, "After 30 minutes or more with people coming or going, the app can work out the room's fresh air.")
         XCTAssertTrue(CO2SessionText.runningAirHint.contains("\(Int(CO2AirRules.minimumHours * 60)) minutes"))
     }
 
