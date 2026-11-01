@@ -104,6 +104,7 @@ struct ReviewSuggestionPanel: View {
                 } header: {
                     Text(line)
                         .font(.subheadline.weight(.regular))
+                        .foregroundStyle(Color.primary)
                         .textCase(nil)
                         .accessibilityIdentifier("review.suggestion.ventLine")
                 }

@@ -36,7 +36,6 @@ struct RoomSessionRows: View {
         ) {
             Text(note)
                 .font(.callout)
-                .foregroundStyle(.secondary)
                 .accessibilityIdentifier("room.sessionEndedNote")
         }
     }

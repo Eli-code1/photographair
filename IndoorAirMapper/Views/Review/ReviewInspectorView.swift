@@ -47,10 +47,13 @@ struct ReviewInspectorView: View {
                 // The notes are under the rows; the values stay in rows, this is the record's details.
                 if let hvac = model.selectedHVAC, let note = VentSurfaceSnap.note(for: hvac, geometry: model.geometry) {
                     Text(note)
+                        .foregroundStyle(Color.primary)
                         .accessibilityIdentifier("review.inspector.shownFlat")
                 }
                 if let note = drawingNote {
-                    Text(note).accessibilityIdentifier("review.inspector.drawingNote")
+                    Text(note)
+                        .foregroundStyle(Color.primary)
+                        .accessibilityIdentifier("review.inspector.drawingNote")
                 }
             }
             // Task 18: a vent confirmed from an automatic candidate keeps the candidate's picture.

@@ -145,7 +145,7 @@ These are the parts of the app that the automated device self-test (a debug tool
 If anything above fails, or behaves unexpectedly, please include:
 
 - **The exported ZIP file**, if you got far enough to export (even a failed or incomplete one, if the app allowed you to save it).
-- **A screenshot of Settings > Diagnostics** from right after the problem happened. It shows the AR tracking state, RoomPlan state, HVAC candidate count, last save and export status, and other live details that are otherwise gone the moment you leave the screen.
+- **A screenshot of Settings > Diagnostics** from right after the problem happened. It shows the AR position state, RoomPlan state, HVAC candidate count, last save and export status, and other live details that are otherwise gone the moment you leave the screen.
 - **A screenshot of Settings > System Status.**
 - **The exact text of any error message or alert** the app showed (a screenshot is fine, or copy it out if you can).
 - Roughly what you were doing right before it happened (which step in this checklist, what room, how big it was, and anything unusual about the room, like lots of glass or very low light).
