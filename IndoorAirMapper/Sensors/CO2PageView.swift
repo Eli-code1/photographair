@@ -170,6 +170,10 @@ struct CO2AirSection: View {
     @State private var airChanges: [TimeRow] = []
     @State private var airCleanerRunning = false
     @State private var loaded = false
+    @State private var betaIsOpen = false
+    #if DEBUG
+    @Environment(\.ipadDriveOpensBeta) private var driveOpensBeta
+    #endif
 
     private struct PeopleRow: Identifiable {
         let id = UUID()
@@ -262,7 +266,7 @@ struct CO2AirSection: View {
             }
             if let risk = estimate.infectionRiskPercent, risk.isFinite {
                 Section {
-                    DisclosureGroup {
+                    DisclosureGroup(isExpanded: $betaIsOpen) {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(CO2SessionText.riskLine(percent: risk))
                                 .font(.callout)
@@ -285,6 +289,9 @@ struct CO2AirSection: View {
     }
 
     private func load() {
+        #if DEBUG
+        if driveOpensBeta { betaIsOpen = true }
+        #endif
         guard !loaded else { return }
         loaded = true
         guard let air = session.air else { return }

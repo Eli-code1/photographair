@@ -57,7 +57,8 @@ struct IndoorAirMapperApp: App {
         // Shows the device self test instead of the app when it was asked for (see DeviceSelfTest.swift),
         // or the annotation form harness for UI tests (see AnnotateFormHarness.swift).
         // Task 58: or the outlines of the scan with their badges (see ScanOverlayHarness.swift).
-        ScanCompleteHarnessGate { ScanOverlayHarnessGate { AnnotateFormHarnessGate { DeviceSelfTestGate { root } } } }
+        // The iPad's self-driving mode (IPadDrive.swift), when it was asked for.
+        IPadDriveGate { ScanCompleteHarnessGate { ScanOverlayHarnessGate { AnnotateFormHarnessGate { DeviceSelfTestGate { root } } } } }
         #else
         root
         #endif
