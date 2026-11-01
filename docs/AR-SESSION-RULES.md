@@ -284,14 +284,16 @@ What this means for a screen:
   for a scanned room without the map of its scan (scanned before task 53): "To add or move
   things, use Review in 3D. To place with the camera again, scan the room as a new room."
   `RoomSessionRows` draws it. The `frameMessage` belongs to camera screens only.
-- The world map is saved at the end of the scan, and since task 80 again whenever ARKit's
-  mapping status improves while a camera screen of the room shows (extending to mapped, one
-  look a second), and once more when the camera screen closes, when the map is as good as the
-  kept one (`WorldMapSaveRule.decision(at:kept:now:)`, `WorldMapSaveMoment`,
-  `RoomSessionController.saveWorldMap`, `watchWorldMapImprovement`, `closeCameraScreen`).
-  `world-map.json` says the status, the time, and the moment of the kept map (`savedOn`). A
-  camera screen that closes calls `RoomSessionController.closeCameraScreen(_:projectID:roomID:)`,
-  which takes the map while the camera still runs and then ends the session as `handle` does.
+- The world map comes from the session of the scan and from no other ("Only the session of the
+  scan writes the map"). It is saved at the end of the scan. In that same session it is saved
+  again when ARKit's mapping status improves while a camera screen shows (extending to mapped,
+  one look a second), and when the camera screen closes if the map is as good as the kept one,
+  both only while the frame is `held` (`WorldMapSaveRule.decision(at:session:frame:kept:now:)`,
+  `WorldMapSaveMoment`, `RoomSessionController.saveWorldMap`, `watchWorldMapImprovement`,
+  `closeCameraScreen`). `world-map.json` says the status, the time, the moment (`savedOn`), and
+  the kind of session (`session`) of the kept map. A camera screen that closes calls
+  `RoomSessionController.closeCameraScreen(_:projectID:roomID:)`, which takes the map if the rule
+  says so while the camera still runs and then ends the session as `handle` does.
   Placing changes nothing in the map: positions are stored in the room's files, not as anchors
   of the session, and the only anchor of the app is the marker on the origin of the scan, which
   the map carries since the scan.
@@ -333,7 +335,8 @@ What happens then, in this order:
    the marker moves with the map. Then `prepareForPlacing` runs the position check against the
    saved room model, as after an interruption, and the alignment gate decides. When it passes,
    the screen is the same as after a scan. Three rejected checks close placing for this visit
-   with the existing line and "Open 3D Review".
+   with the existing line and "Open 3D Review". The saved map stays as it is, whatever the check
+   said ("Only the session of the scan writes the map").
    Task 80 (field finding 26: the check began 0.3 s after the room was found and failed, ARKit
    put the origin back by 3 cm two seconds later, the check started over and passed 12 s after
    that): the check waits until the pose has been steady for 2 s (`PoseSettling.settleSeconds`:
@@ -358,6 +361,37 @@ provenance says `placedAfterRelocalization: true`.
 
 Only the iPad can show whether ARKit finds the room, how long it takes, and how far a point
 placed after coming back lies from the same point placed after the scan (self test `comeBack`).
+
+### Only the session of the scan writes the map
+
+Found in the logs of build 73: on coming back to a room the position was really off by up to
+about 1 m (live wall samples behind one set of walls and in front of the opposite ones). Task 80
+saved the map on close even when the position was unverified, and each save replaced the only
+copy. Two returns passed on the map from the scan's own session; every return after a re-save
+failed. That link is a hypothesis on a tiny sample, and ARKit's relocation cannot be tested in the
+simulator. The logs of the next builds are there to prove or disprove it.
+
+| Session | Moment | Saves the map |
+|---|---|---|
+| a scan, a new scan of the room too | end of the scan | always, whatever the status or the frame |
+| the same session, later | the status improved, the camera screen closed | only while the frame is `held`, and as good or better as before (`notBetterThanKeptMap`, `positionNotHeld`) |
+| a come back | any | never, whatever the position check says (`comeBackKeepsTheScanMap`) |
+
+The recorder has one line each time a camera screen closes without saving:
+`world map not saved: reason=comeBackKeepsTheScanMap moment=cameraScreenClosed session=comeBack frame=unverified gaveUp=false status=mapped keptStatus=extending keptSavedOn=endOfScan keptSession=scan`.
+The line "come back: map of the scan" says `savedOn` and `session` of the map it starts from.
+
+What is given up against task 80: the map no longer learns from later visits. A scan whose map
+stayed "extending" or "limited", or that saw only part of the room, keeps that map until a new
+scan. Finding the room may then be slower or fail, which is why the capture hint asks to move a
+little more.
+
+A room scanned before this rule may already have a map from a come back. Its `world-map.json` has
+no `session`, so the lines say `session=unknown`, and with a `savedOn` other than `endOfScan` the
+map may be one of those. `savedOn=endOfScan` is the map of the scan. Nothing on a screen says so:
+such a room shows as a position check that keeps failing, or as markers that look off. A new scan
+gives it a clean map. A room with annotations is not scanned again in place (rule 10), so that
+is "Scan as New Room".
 
 ### Only the come back carries the map (task 64)
 
