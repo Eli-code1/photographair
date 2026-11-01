@@ -14,6 +14,14 @@ enum ScanCompleteHarness {
     /// Design batch B: the guidance before a scan, which the simulator never reaches (no LiDAR).
     static let guidanceArgument = "-scanGuidanceHarness"
     static var showsGuidance: Bool { ProcessInfo.processInfo.arguments.contains(guidanceArgument) }
+    /// The bars and lines of the capture screen over a bright stand-in for RoomPlan's view.
+    static let captureArgument = "-scanCaptureHarness"
+    static var showsCapture: Bool { ProcessInfo.processInfo.arguments.contains(captureArgument) }
+    static let brightWall: UIView = {
+        let view = UIView()
+        view.backgroundColor = UIColor(white: 0.92, alpha: 1)
+        return view
+    }()
     static var showsSmallFindings: Bool { ProcessInfo.processInfo.arguments.contains(smallFindingsArgument) }
 
     static var smallFindings: ScanAlignmentResult {
@@ -39,6 +47,16 @@ struct ScanCompleteHarnessGate<Content: View>: View {
         if ScanCompleteHarness.showsGuidance {
             ScanGuidanceView(onStart: {}, onCancel: {})
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if ScanCompleteHarness.showsCapture {
+            ScanCaptureView(
+                captureView: ScanCompleteHarness.brightWall,
+                isProcessing: false,
+                isFinishAllowed: { _ in false },
+                trackingMessage: nil,
+                finishHint: { _ in "Keep scanning: 8 s" },
+                onCancel: {},
+                onFinish: {}
+            )
         } else if ScanCompleteHarness.isRequested {
             ScrollView {
                 if ScanCompleteHarness.showsSmallFindings {

@@ -188,6 +188,11 @@ struct AnnotateScreen: View {
                     Spacer()
                 }
                 Spacer()
+                // Pictures of what may be a vent are saved here too, and photos. Not while the room
+                // is being found: detection starts after that.
+                if !model.isFindingRoom {
+                    ScanPrivacyLine()
+                }
                 AnnotateSelectionPanel(model: model)
                 if model.isFindingRoom {
                     // Task 53: nothing to place yet. The camera and the one line are all.
