@@ -37,11 +37,12 @@ final class CO2AirRulesTests: XCTestCase {
     }
 
     func testFlaggedMinutesAreLeftOut() throws {
-        var readings = try minutes(count: 120, first: 500, volume: 60, people: [(0, 2)], exhalation: 0.5, air: 2)
+        // People leave halfway: a rise with the same people all along is refused now, and this test is about the flags.
+        var readings = try minutes(count: 120, first: 500, volume: 60, people: [(0, 6), (1, 0)], exhalation: 0.5, air: 2)
         for index in 0..<5 { readings[index].flags = [.settling] }
         readings[50].reading?.co2PPM = 4000
         readings[50].flags = [.breath]
-        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)])
+        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 6), .init(at: start.addingTimeInterval(3600), people: 0)])
         let estimate = try CO2AirRules.estimate(session: session(), minutes: readings, air: air, volumeCubicMeters: 60)
         XCTAssertEqual(estimate.readingsUsed, 114)
         XCTAssertEqual(estimate.airChangesPerHour[0], 2, accuracy: 0.15)

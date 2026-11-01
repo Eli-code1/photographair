@@ -10,8 +10,9 @@ import Observation
 /// long enough shows flagged minutes. Nothing reaches the radio.
 @MainActor @Observable final class AranetStubScanner: CO2SensorScanning {
     static let launchArgument = "-uiTestingAranetStub"
-    /// The log rises smoothly from 600 to 1200 ppm, every value different and no breath spike, so a
-    /// reading has every minute kept and enough change for the fresh air fit.
+    /// The log is `CO2MovingTestCurve`: a rise while people are in, then a decay after they leave, with no
+    /// breath spike, so a reading has every minute kept and the fresh air fit can tell the air from the
+    /// breathing once the test enters the people.
     static let co2MovesArgument = "-uiTestingCO2Moves"
     /// Followed by a number: this many log downloads fail, whoever asks for them, then they work.
     static let logFailsArgument = "-uiTestingAranetLogFails"
@@ -64,11 +65,10 @@ import Observation
         }
         let now = CO2Clock.now()
         if ProcessInfo.processInfo.arguments.contains(Self.co2MovesArgument) {
-            let timeConstant = 120.0
-            return (0..<120).map { index in
-                let rise = (1 - exp(-Double(index) / timeConstant)) / (1 - exp(-119 / timeConstant))
-                let time = now.addingTimeInterval(Double((index - 120) * 60))
-                return CO2Reading(time: time, co2PPM: Int((600 + 600 * rise).rounded()), temperatureCelsius: 21.5, humidityPercent: 45, pressureHPa: 1010.2, sensorID: sensorID, source: .history)
+            let curve = CO2MovingTestCurve.logPPM
+            return curve.indices.map { index in
+                let time = now.addingTimeInterval(Double((index - curve.count) * 60))
+                return CO2Reading(time: time, co2PPM: Int(curve[index].rounded()), temperatureCelsius: 21.5, humidityPercent: 45, pressureHPa: 1010.2, sensorID: sensorID, source: .history)
             }
         }
         let spike = [-7: 790, -6: 770, -5: 720, -4: 680]

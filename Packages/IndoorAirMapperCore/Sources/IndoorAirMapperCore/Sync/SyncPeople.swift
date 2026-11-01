@@ -57,6 +57,12 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         decisions[sha256] == .send
     }
 
+    /// A person marked this picture to stay here. An export reads this: a picture nobody has decided about
+    /// still goes in one, which is the person's own record, and they choose where it goes.
+    public func keepsOnThisIPad(sha256: String) -> Bool {
+        decisions[sha256] == .stays
+    }
+
     public static func load(fromDirectory directory: URL) -> SyncPeopleBook {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent(fileName)),
               let book = try? JSONCoding.decoder().decode(SyncPeopleBook.self, from: data) else { return SyncPeopleBook() }

@@ -159,7 +159,8 @@ enum ExportReadme {
                                   notAvailable), its size, and its number of anchors. limited
                                   and notAvailable: the room may not be found again.
               photos/             Reference photographs. annotations.json refers to them by path, for
-                                  example photos/001.heic.
+                                  example photos/001.heic. A photo marked to stay on the iPad is
+                                  left out, and nothing in the export mentions it.
               training/           Optional HVAC detection training images with their metadata, only
                                   when training data capture was turned on. Only pairs of a
                                   picture and its .json are exported.

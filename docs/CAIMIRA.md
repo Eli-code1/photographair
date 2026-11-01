@@ -59,8 +59,27 @@ the fit to 1 percent), and the risk recipe at a million samples against a seeded
 | Where the app differs from CAiMIRA | Why |
 |---|---|
 | The curve starts from the first kept reading (`startConcentration`) | CAiMIRA starts from outdoor air, which a room with breath in it isn't. Checked on made up curves with known answers, not against the package, which has no such option |
-| No number when the kept readings swing under 100 ppm (`minimumSwingPPM`) | A flat line gives breathing over air, not the two apart, and the fit stays near its starting guess of 1 |
+| No number when the kept readings swing under 100 ppm (`minimumSwingPPM`), read through a running median of 5 | A flat line gives breathing over air, not the two apart, and the fit stays near its starting guess of 1 |
 | "Doesn't fit" when the exhalation or the misfit is out of range (`fitsTheReadings`) | CAiMIRA reports whatever it finds |
+| No number when the air change isn't pinned down (`airChangesArePinnedDown`) | A steady rise with the same people fits many pairs of breathing and air equally well, so CAiMIRA's answer is whichever its search stopped at |
+
+### When the air change is pinned down
+Written down before any curve was measured against it, and not changed after. Each fitted air change is held at half and at
+double its value, and the other fitted values are searched again. If the readings can't tell that answer from the fitted one
+at either end, the reading is refused with the same words as a flat one.
+
+| Choice | What | Why |
+|---|---|---|
+| The margin | 30 ppm plus 3 percent of the kept readings' average | That is the sensor's stated error. Two curves closer than it are curves the sensor doesn't promise to tell apart. It isn't drawn from any room |
+| What is compared | The square root of (held misfit squared minus best misfit squared), both root mean square | Noise adds to a misfit in squares. A plain difference shrinks as noise grows, so noise alone would refuse a good reading, and one odd reading would hide the gap. This is the distance between the two curves, about the same with or without noise |
+| Both ends | Both half and double must clear the margin | A range with one open end is not a number |
+| After the fit check | A fit that already doesn't match keeps its own answer, "doesn't fit" | There is no number to doubt, and it tells the person something different |
+| The swing | `minimumSwingPPM` is measured on a running median of 5 kept readings | One odd reading isn't a change in the room's air |
+
+The margin is the whole stated error, not a share of it, though part of that error is a steady offset that wouldn't hide the
+shape of a curve. That can refuse a reading that could have given a number. The owner's finding was a number the data couldn't
+support, so this errs toward no number. The misfit is over all the kept readings, so a long steady stretch can dilute a short
+decay and refuse it too. Neither has been measured on held-out buildings.
 
 These limits come from the sensor's stated error and CAiMIRA's breathing range, not from any measured room. They have not
 been measured on held-out buildings yet. The risk is one infected person, seated, talking a third of the time, no masks,

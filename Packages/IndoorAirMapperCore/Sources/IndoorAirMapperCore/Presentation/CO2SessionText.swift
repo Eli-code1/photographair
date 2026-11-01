@@ -57,7 +57,7 @@ public enum CO2SessionText {
     public static let airNeedsScan = "Scan the room first: the fresh air depends on its size."
     public static let airNeedsReadings = "This reading is too short: read for at least 30 minutes, then try again."
     public static let airNeedsPeople = "Add at least one person: the fit needs someone breathing in the room."
-    public static let airNeedsChange = "CO2 barely moved in this reading, so the fresh air can't be told apart from the breathing: read again with people coming in or leaving."
+    public static let airNeedsChange = "This reading can't tell the fresh air apart from the breathing: read again with people coming in or leaving."
     public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them: check the people and times."
     public static let airModelFooter = "Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."
 
