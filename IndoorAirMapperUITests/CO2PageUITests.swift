@@ -219,6 +219,17 @@ final class CO2PageUITests: XCTestCase {
         past.tap()
         let workOut = element("co2.air.workOut", in: app)
         XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+        // A rise alone gives no number, so the people in the stub's curve are entered.
+        let peopleAtStart = element("co2.air.peopleAtStart", in: app)
+        scrollTo(peopleAtStart, in: app)
+        let more = peopleAtStart.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Increment")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        for _ in 1..<CO2MovesPeople.inTheRoom { more.tap() }
+        let addPeople = element("co2.air.addPeople", in: app)
+        scrollTo(addPeople, in: app)
+        addPeople.tap()
+        XCTAssertTrue(element("co2.air.people", in: app).waitForExistence(timeout: 5))
+        movePeopleChangeBack(minutes: CO2MovesPeople.minutesAfterLeaving, in: app)
         scrollTo(workOut, in: app)
         workOut.tap()
         XCTAssertTrue(element("co2.air.result.0", in: app).waitForExistence(timeout: 30), "the stub's curve should fit")
