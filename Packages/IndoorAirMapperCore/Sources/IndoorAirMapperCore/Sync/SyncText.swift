@@ -23,6 +23,7 @@ public enum SyncText {
         switch status {
         case .notSetUp: return "Sync is not set up in this build"
         case .paused: return "Paused"
+        case .notSending: return notSendingLine
         case .waitingForWiFi: return "Waiting for Wi-Fi"
         case .held(let hold, let filesLeft):
             switch hold {
@@ -31,6 +32,7 @@ public enum SyncText {
             case .lowDataMode: return "Waiting for Low Data Mode to end, " + filesLeftText(filesLeft)
             case .wiFiOnly: return "Waiting for Wi-Fi"
             case .paused: return "Paused"
+            case .noConsent: return notSendingLine
             case .notSetUp: return "Sync is not set up in this build"
             }
         case .sending(let filesLeft): return "Sending, " + filesLeftText(filesLeft)
@@ -39,6 +41,9 @@ public enum SyncText {
         case .labRefused: return labRefusedLine
         }
     }
+
+    /// The person's answer: sending is off.
+    public static let notSendingLine = "Not sending to the lab"
 
     /// Task 87: the last send was refused by the lab.
     public static let labRefusedLine = "The lab didn't take the last send. It tries again."
@@ -52,13 +57,13 @@ public enum SyncText {
         case .everythingSent: return .done
         case .sending: return .sending
         case .tryingAgain, .waitingForWiFi: return .waiting
-        case .paused: return .paused
+        case .paused, .notSending: return .paused
         case .labRefused: return .refused
         case .notSetUp: return .off
         case .held(let hold, _):
             switch hold {
             case .noConnection, .lowBattery, .lowDataMode, .wiFiOnly: return .waiting
-            case .paused: return .paused
+            case .paused, .noConsent: return .paused
             case .notSetUp: return .off
             }
         }
@@ -77,7 +82,7 @@ public enum SyncText {
     /// Every text of the section, for the table of `AppMessage`.
     public static var allTexts: [String] {
         [sectionTitle, cellularSwitch, pauseSwitch, lastSentPrefix, lastSentNever, footer, notSetUpFooter]
-            + [SyncStatus.notSetUp, .paused, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
+            + [SyncStatus.notSetUp, .paused, .notSending, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
                .held(.lowDataMode, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .everythingSent, .labRefused].map(statusLine)
     }
 }
