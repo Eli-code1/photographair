@@ -445,6 +445,8 @@ final class CO2PageUITests: XCTestCase {
         save("12-fresh-air-beta-closed", of: app)
 
         beta.tap()
+        // The group opens below the screen's edge, and a list only builds rows it can show.
+        app.swipeUp()
         let risk = element("co2.air.risk", in: app)
         XCTAssertTrue(risk.waitForExistence(timeout: 5))
         XCTAssertTrue(risk.label.contains("in 100"), risk.label)
@@ -480,7 +482,7 @@ final class CO2PageUITests: XCTestCase {
     }
 
     /// Opens the new row's time and turns its wheels back, as a person would. The wheels say things like
-    /// "5 o'clock" and "07 minutes", so only the number in each is swapped.
+    /// "5 o'clock" and "07 minutes", but they take bare "5" and "07".
     private func movePeopleChangeBack(minutes: Int, in app: XCUIApplication) {
         let picker = app.datePickers.firstMatch
         scrollTo(picker, in: app)
@@ -489,17 +491,12 @@ final class CO2PageUITests: XCTestCase {
         let minuteWheel = app.pickerWheels.element(boundBy: 1)
         XCTAssertTrue(minuteWheel.waitForExistence(timeout: 5))
         func number(_ wheel: XCUIElement) -> Int { Int((wheel.value as? String ?? "").prefix { $0.isNumber }) ?? 0 }
-        func text(_ wheel: XCUIElement, _ value: Int, width: Int) -> String {
-            let old = wheel.value as? String ?? ""
-            let digits = old.prefix { $0.isNumber }
-            return String(format: "%0\(width)d", value) + old.dropFirst(digits.count)
-        }
         let minute = number(minuteWheel)
         if minute < minutes {
             let hour = number(hourWheel)
-            hourWheel.adjust(toPickerWheelValue: text(hourWheel, hour == 1 ? 12 : hour - 1, width: 1))
+            hourWheel.adjust(toPickerWheelValue: String(hour == 1 ? 12 : hour - 1))
         }
-        minuteWheel.adjust(toPickerWheelValue: text(minuteWheel, (minute - minutes + 60) % 60, width: 2))
+        minuteWheel.adjust(toPickerWheelValue: String(format: "%02d", (minute - minutes + 60) % 60))
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.02)).tap()
     }
 
