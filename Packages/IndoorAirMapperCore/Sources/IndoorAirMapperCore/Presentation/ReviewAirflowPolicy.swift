@@ -25,7 +25,7 @@ public enum ReviewAirflowText {
     public static let notEstimatedLegend = "Not estimated here. Air may be still or mixed."
     public static let noLineLegend = "No line does not mean no air movement."
     /// The owner's own words (2026-10-15), under the Show airflow switch and at the end of the legend.
-    public static let estimateNotice = "Airflow is an estimation. PhotographAir does not capture enough datapoints for true CFD. Please take the output under advisement."
+    public static let estimateNotice = "Airflow is an estimation. PhotographAir does not capture enough datapoints for true CFD. Take the output under advisement."
     /// Task 68: shown instead of a field of marks when fewer than a third of the room could be estimated.
     /// A calm line (`AppMessage.reviewAirNotEstimated`, should know).
     public static let roomNotEstimatedLine = "Air in this room could not be estimated from the vents placed."

@@ -87,7 +87,7 @@ struct ProjectPackager: Sendable {
     // MARK: Rooms
 
     private func stageRoom(_ room: RoomRecord, projectID: UUID, folderName: String, root: URL) async throws -> (manifest: ExportManifestRoom, expectation: ExportExpectedRoom) {
-        let annotations: RoomAnnotations
+        var annotations: RoomAnnotations
         let geometry: RoomGeometry?
         let airflow: AirflowDocument
         do {
@@ -98,6 +98,9 @@ struct ProjectPackager: Sendable {
             AppLog.export.error("Room \(room.id.uuidString, privacy: .public) could not be read: \(String(describing: error), privacy: .public)")
             throw ExportError.failedToExportRoom(roomName: room.name)
         }
+
+        // Everything below reads this list, so a picture marked to stay is in no file of the export.
+        annotations.photos = await photosToExport(annotations.photos, room: room, projectID: projectID)
 
         let folder = "rooms/\(folderName)"
         let directory = root.appendingPathComponent("rooms", isDirectory: true).appendingPathComponent(folderName, isDirectory: true)
@@ -174,6 +177,28 @@ struct ProjectPackager: Sendable {
             requiresUSDZ: room.geometrySource == .roomPlan
         )
         return (manifest, expectation)
+    }
+
+    /// Leaves out the photos a person marked "Stays on this iPad" on Check pictures, by the mark the
+    /// sync reads. A photo nobody has decided about stays in the list, and so does one that can't be
+    /// read, for validation to name.
+    private func photosToExport(_ photos: [PhotoAnnotation], room: RoomRecord, projectID: UUID) async -> [PhotoAnnotation] {
+        guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.id) else { return photos }
+        let book = SyncPeopleBook.load(fromDirectory: directory)
+        var kept: [PhotoAnnotation] = []
+        for photo in photos {
+            if Self.isSafePhotoPath(photo.relativePath),
+               let source = await store.fileURL(relativePath: photo.relativePath, projectID: projectID, roomID: room.id),
+               let hash = try? SyncManifest.sha256(ofFileAt: source),
+               book.keepsOnThisIPad(sha256: hash) {
+                continue
+            }
+            kept.append(photo)
+        }
+        if kept.count != photos.count {
+            AppLog.export.info("Room \(room.id.uuidString, privacy: .public): \(photos.count - kept.count, privacy: .public) photos marked to stay were left out")
+        }
+        return kept
     }
 
     /// A photo that cannot be found or read is left out here, and validation then fails naming

@@ -22,7 +22,7 @@ The two 3D exports are described at the end, under "The 3D model exports".
 |---|---|---|
 | `annotations.json` | every distance in a sampler's `derivedMetrics` | It could not be computed, for example no floor or no vent in the room. |
 | `annotations.json` | `detectionConfidence` of a vent | The vent was added by hand, so nothing was scored. |
-| `annotations.json` | `referencePhotoPath` of a vent | The vent has no reference picture. |
+| `annotations.json` | `referencePhotoPath` of a vent | The vent has no reference picture, or its picture was marked to stay on the iPad. |
 | `annotations.json` | `typeSuggestion` of a vent | No suggestion was shown when the vent was saved. |
 | `airflow.json` | `estimate` | No estimate was generated for the room. |
 | `manifest.json` | `geometrySource` of a room | The room has no geometry yet. |
@@ -95,6 +95,8 @@ IndoorAirMapper-<ProjectName>/
 The first nine files are in every room folder, also for a room that was never scanned.
 
 The pictures of answered vent candidates that the iPad keeps in a room's `answered-pictures/` folder (task 62) are the owner's raw pictures and are not in the export. The same holds for the scan pictures of `dataset-frames/` (docs/VENT-DETECTOR.md), the candidate pictures, `hvac-candidates.json`, `hvac-scan-marks.json` (the outlines the person tapped during the scan; what they became is in `annotations.json` as `markedDuringScan`), and `co2-sensor.json` (the iPad's own handle for the room's CO2 sensor, task 82; the sensor's name is in `co2-readings.csv`). None of these is in the ZIP.
+
+**Pictures marked to stay.** A photo a person marked "Stays on this iPad" on Check pictures is left out of the export: its file, its entry in `photos`, its count in `photoCount`, and the vent's `referencePhotoPath` that named it. It is the same mark the sync reads, kept by the picture's SHA-256 in `people-check.json`, which is not exported. The sync sends only pictures a person let go; an export differs on purpose for a picture nobody has decided about, which still goes, because an export is the person's own record and they choose where it goes. The iPad's own look alone holds nothing back until the person taps Done. A picture whose bytes changed counts as not decided. `training/` has no marks, and goes as it did.
 
 How the room name becomes the folder name: letters with accents lose the accent, everything is made lowercase, every character that is not a letter or digit becomes a hyphen, several hyphens become one, hyphens at both ends are removed, and the result is cut at 48 characters. "Room 214" gives `room-214`, and "Café Lab / 2nd floor!" gives `cafe-lab-2nd-floor`. A name with nothing left gives `room`. When two rooms would get the same folder name, the later ones get `-2`, `-3`, and so on.
 
@@ -210,7 +212,7 @@ Present when recorded: `widthMeters`, `heightMeters`, `areaSquareMeters`, `surfa
 | `surfaceNormal` | The normal of the surface the vent is on, pointing into the room. It is not the direction of the air. |
 | `direction` | The direction of discharge that a person chose. |
 | `blowsBothWays` | `true` when the air also leaves opposite to `direction` ("To two sides"). Left out otherwise. |
-| `referencePhotoPath` | The picture of the vent that the app kept when the vent was confirmed. The path is relative to the room folder, for example `photos/001.heic`, and the picture is also in the list `photos`. `null` when no picture was kept. |
+| `referencePhotoPath` | The picture of the vent that the app kept when the vent was confirmed. The path is relative to the room folder, for example `photos/001.heic`, and the picture is also in the list `photos`. `null` when no picture was kept, or when it was marked to stay on the iPad. |
 | `typeSuggestion` | What the software suggested when the vent was confirmed, or `null`. |
 | `airAnswer` | The answer to "Does air come out of it, or go in?" (task 66): `airComesOut` (saved as a supply), `airGoesIn` (a return, or an exhaust for a fan), `cannotTell` (the answer "Not sure") or `systemOff` (no longer asked since design batch A, found in older files only), both saved as type `unknown`. Left out when the type was not asked this way. |
 
