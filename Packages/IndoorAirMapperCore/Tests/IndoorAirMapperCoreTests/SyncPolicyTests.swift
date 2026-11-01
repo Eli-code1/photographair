@@ -3,7 +3,7 @@ import XCTest
 
 /// Task 81: when the iPad sends, how long it waits after a failure, how big a batch is, and what Settings says.
 final class SyncPolicyTests: XCTestCase {
-    private let ready = SyncConditions(hasKey: true, paused: false, onWiFi: true, onCellular: false, cellularAllowed: false, lowDataMode: false, batteryFraction: 0.8, onPower: false)
+    private let ready = SyncConditions(hasKey: true, consented: true, paused: false, onWiFi: true, onCellular: false, cellularAllowed: false, lowDataMode: false, batteryFraction: 0.8, onPower: false)
 
     func testOnWiFiWithChargeItSends() {
         XCTAssertNil(SyncPolicy.hold(ready))

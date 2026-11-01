@@ -25,7 +25,9 @@ public enum SettingsText {
     /// L3: the row is always there, at the bottom; no switch hides it.
     public static let diagnosticsRow = "Diagnostics"
     /// L1: the privacy sentence is the footer under About.
-    public static let privacyFooter = "Rooms, readings and the pictures you check go to the research lab. Pictures with people in them stay on this iPad."
+    /// When nothing is sent: the person said no, or the build has no key.
+    public static let privacyFooterNotSending = "Nothing goes to the lab from this iPad. Rooms and pictures stay here unless you export or share them."
+    public static let privacyFooter = "Rooms, readings and the pictures you check go to the research lab. You look at each picture, and any you mark stay on this iPad."
     /// L12: the two picture switches, in Research pictures.
     public static let saveScanPicturesSwitch = "Save scan pictures"
     public static let saveVentPicturesSwitch = "Save vent pictures"
@@ -55,7 +57,7 @@ public enum SettingsText {
     /// Every text of the Settings screen, for the table of `AppMessage`.
     public static var allTexts: [String] {
         sections.map(title(of:)) + [
-            diagnosticsRow, privacyFooter, saveScanPicturesSwitch, saveVentPicturesSwitch, loadDemoButton, versionLabel, releaseNotesRow, releaseNotesValue(newestBuild: 66),
+            diagnosticsRow, privacyFooter, privacyFooterNotSending, saveScanPicturesSwitch, saveVentPicturesSwitch, loadDemoButton, versionLabel, releaseNotesRow, releaseNotesValue(newestBuild: 66),
             tryingOutSection, versionLine(version: "0.2.0", build: "63"),
             PicturesForResearch.countsLine(pictures: 12, answered: 3), PicturesForResearch.rowTitle,
         ]

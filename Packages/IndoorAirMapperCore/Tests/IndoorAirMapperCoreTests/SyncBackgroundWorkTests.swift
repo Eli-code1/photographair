@@ -18,18 +18,18 @@ final class SyncBackgroundScheduleTests: XCTestCase {
 
     func testWorkLeftAsksForTheProcessingTask() {
         let files = SyncWorkLeft(files: 3, rowsWaiting: false, logsWaiting: false)
-        XCTAssertEqual(SyncBackgroundSchedule.catchUp(files, hasKey: true, paused: false), .schedule)
+        XCTAssertEqual(SyncBackgroundSchedule.catchUp(files, hasKey: true, consented: true, paused: false), .schedule)
         let rows = SyncWorkLeft(files: 0, rowsWaiting: true, logsWaiting: false)
-        XCTAssertEqual(SyncBackgroundSchedule.catchUp(rows, hasKey: true, paused: false), .schedule, "a refused list tries again")
+        XCTAssertEqual(SyncBackgroundSchedule.catchUp(rows, hasKey: true, consented: true, paused: false), .schedule, "a refused list tries again")
         let logs = SyncWorkLeft(files: 0, rowsWaiting: false, logsWaiting: true)
-        XCTAssertEqual(SyncBackgroundSchedule.catchUp(logs, hasKey: true, paused: false), .schedule)
+        XCTAssertEqual(SyncBackgroundSchedule.catchUp(logs, hasKey: true, consented: true, paused: false), .schedule)
     }
 
     func testNothingLeftOrNoKeyOrPausedCancelsIt() {
-        XCTAssertEqual(SyncBackgroundSchedule.catchUp(.nothing, hasKey: true, paused: false), .cancel)
+        XCTAssertEqual(SyncBackgroundSchedule.catchUp(.nothing, hasKey: true, consented: true, paused: false), .cancel)
         let files = SyncWorkLeft(files: 3, rowsWaiting: true, logsWaiting: true)
-        XCTAssertEqual(SyncBackgroundSchedule.catchUp(files, hasKey: false, paused: false), .cancel, "a build without a key sends nothing")
-        XCTAssertEqual(SyncBackgroundSchedule.catchUp(files, hasKey: true, paused: true), .cancel, "paused means nothing leaves the iPad")
+        XCTAssertEqual(SyncBackgroundSchedule.catchUp(files, hasKey: false, consented: true, paused: false), .cancel, "a build without a key sends nothing")
+        XCTAssertEqual(SyncBackgroundSchedule.catchUp(files, hasKey: true, consented: true, paused: true), .cancel, "paused means nothing leaves the iPad")
     }
 
     func testTheWorkLeftAfterARun() {

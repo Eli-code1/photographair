@@ -16,13 +16,14 @@ public enum SyncText {
     public static let lastSentNever = "Nothing sent yet"
     /// Task 88: it sends while the app is open and for a short while after you leave it. Task 90: and
     /// while the iPad charges on Wi-Fi, with the app closed.
-    public static let footer = "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so leave it plugged in to catch up. Pictures go only after you check them on the room's screen, and any with people in them stay on the iPad. Pause it for a day you'd rather nothing left the iPad."
+    public static let footer = "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so leave it plugged in to catch up. Pictures go only after you check each one on the room's screen, and any you mark stay on the iPad. Pause it to keep new sends from starting; what's already under way still finishes. To stop everything, turn off Send to the lab."
     public static let notSetUpFooter = "This build sends nothing to the lab. Rooms stay on the iPad until you export or share them."
 
     public static func statusLine(_ status: SyncStatus) -> String {
         switch status {
         case .notSetUp: return "Sync is not set up in this build"
         case .paused: return "Paused"
+        case .notSending: return notSendingLine
         case .waitingForWiFi: return "Waiting for Wi-Fi"
         case .held(let hold, let filesLeft):
             switch hold {
@@ -31,6 +32,7 @@ public enum SyncText {
             case .lowDataMode: return "Waiting for Low Data Mode to end, " + filesLeftText(filesLeft)
             case .wiFiOnly: return "Waiting for Wi-Fi"
             case .paused: return "Paused"
+            case .noConsent: return notSendingLine
             case .notSetUp: return "Sync is not set up in this build"
             }
         case .sending(let filesLeft): return "Sending, " + filesLeftText(filesLeft)
@@ -39,6 +41,9 @@ public enum SyncText {
         case .labRefused: return labRefusedLine
         }
     }
+
+    /// The person's answer: sending is off.
+    public static let notSendingLine = "Not sending to the lab"
 
     /// Task 87: the last send was refused by the lab.
     public static let labRefusedLine = "The lab didn't take the last send. It tries again."
@@ -52,13 +57,13 @@ public enum SyncText {
         case .everythingSent: return .done
         case .sending: return .sending
         case .tryingAgain, .waitingForWiFi: return .waiting
-        case .paused: return .paused
+        case .paused, .notSending: return .paused
         case .labRefused: return .refused
         case .notSetUp: return .off
         case .held(let hold, _):
             switch hold {
             case .noConnection, .lowBattery, .lowDataMode, .wiFiOnly: return .waiting
-            case .paused: return .paused
+            case .paused, .noConsent: return .paused
             case .notSetUp: return .off
             }
         }
@@ -77,7 +82,7 @@ public enum SyncText {
     /// Every text of the section, for the table of `AppMessage`.
     public static var allTexts: [String] {
         [sectionTitle, cellularSwitch, pauseSwitch, lastSentPrefix, lastSentNever, footer, notSetUpFooter]
-            + [SyncStatus.notSetUp, .paused, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
+            + [SyncStatus.notSetUp, .paused, .notSending, .waitingForWiFi, .held(.noConnection, filesLeft: 3), .held(.lowBattery, filesLeft: 3),
                .held(.lowDataMode, filesLeft: 3), .sending(filesLeft: 42), .sending(filesLeft: 1), .tryingAgain(filesLeft: 7), .everythingSent, .labRefused].map(statusLine)
     }
 }

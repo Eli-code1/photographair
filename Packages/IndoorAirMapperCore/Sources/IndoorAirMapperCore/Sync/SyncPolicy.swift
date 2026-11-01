@@ -3,6 +3,8 @@ import Foundation
 /// What the iPad knows about its link and its battery when it thinks of sending.
 public struct SyncConditions: Equatable, Sendable {
     public var hasKey: Bool
+    /// The person agreed to the current version of the policy (`ConsentRule`).
+    public var consented: Bool
     public var paused: Bool
     public var onWiFi: Bool
     public var onCellular: Bool
@@ -12,8 +14,9 @@ public struct SyncConditions: Equatable, Sendable {
     public var batteryFraction: Double
     public var onPower: Bool
 
-    public init(hasKey: Bool, paused: Bool, onWiFi: Bool, onCellular: Bool, cellularAllowed: Bool, lowDataMode: Bool, batteryFraction: Double, onPower: Bool) {
+    public init(hasKey: Bool, consented: Bool, paused: Bool, onWiFi: Bool, onCellular: Bool, cellularAllowed: Bool, lowDataMode: Bool, batteryFraction: Double, onPower: Bool) {
         self.hasKey = hasKey
+        self.consented = consented
         self.paused = paused
         self.onWiFi = onWiFi
         self.onCellular = onCellular
@@ -26,7 +29,7 @@ public struct SyncConditions: Equatable, Sendable {
 
 /// Why the iPad is not sending right now.
 public enum SyncHold: String, Equatable, Sendable {
-    case notSetUp, paused, noConnection, wiFiOnly, lowDataMode, lowBattery
+    case notSetUp, noConsent, paused, noConnection, wiFiOnly, lowDataMode, lowBattery
 }
 
 /// Task 81: when to send, the retry waits, the size of a batch.
@@ -40,6 +43,7 @@ public enum SyncPolicy {
     /// Nil means send. The first reason that holds wins.
     public static func hold(_ conditions: SyncConditions) -> SyncHold? {
         if !conditions.hasKey { return .notSetUp }
+        if !conditions.consented { return .noConsent }
         if conditions.paused { return .paused }
         if !conditions.onWiFi && !conditions.onCellular { return .noConnection }
         if !conditions.onWiFi && !conditions.cellularAllowed { return .wiFiOnly }
@@ -77,6 +81,8 @@ public enum SyncPolicy {
 /// What the Settings status line shows.
 public enum SyncStatus: Equatable, Sendable {
     case notSetUp, paused, waitingForWiFi
+    /// The person chose not to send (or hasn't answered the current policy).
+    case notSending
     case held(SyncHold, filesLeft: Int)
     case sending(filesLeft: Int)
     case tryingAgain(filesLeft: Int)
@@ -90,6 +96,7 @@ public enum SyncStatus: Equatable, Sendable {
         let nothingLeft: SyncStatus = lastRefused ? .labRefused : .everythingSent
         switch hold {
         case .notSetUp: self = .notSetUp
+        case .noConsent: self = .notSending
         case .paused: self = .paused
         case .wiFiOnly: self = filesLeft == 0 ? nothingLeft : .waitingForWiFi
         case .some(let reason): self = filesLeft == 0 ? nothingLeft : .held(reason, filesLeft: filesLeft)

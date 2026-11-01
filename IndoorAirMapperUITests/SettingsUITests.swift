@@ -134,7 +134,7 @@ final class SettingsUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         // Task 85: from the top down, each row scrolled to where an iPhone needs it.
         XCTAssertTrue(header("About", in: app).waitForExistence(timeout: 5), "missing section About")
-        XCTAssertTrue(app.staticTexts["Rooms, readings and the pictures you check go to the research lab. Pictures with people in them stay on this iPad."].exists)
+        XCTAssertTrue(app.staticTexts["Nothing goes to the lab from this iPad. Rooms and pictures stay here unless you export or share them."].exists)
         // The version and build come from the build settings (0.1.0 (1) in a debug build), so only the name is pinned.
         let version = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS 'PhotographAir ' OR value CONTAINS 'PhotographAir '")).firstMatch
@@ -217,7 +217,7 @@ final class SettingsUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(element("sharePictures.shareButton", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("sharePictures.sizeLine", in: app).exists)
-        XCTAssertTrue(app.staticTexts["Pictures and room files only, with no notes or names of people."].exists)
+        XCTAssertTrue(app.staticTexts["Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it."].exists)
         attachScreenshot("share-pictures", of: app)
     }
 }

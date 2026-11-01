@@ -22,11 +22,12 @@ import IndoorAirMapperCore
         monitor.start(queue: DispatchQueue(label: "sync.path"))
     }
 
-    func current(hasKey: Bool, paused: Bool, cellularAllowed: Bool) -> SyncConditions {
+    func current(hasKey: Bool, consented: Bool, paused: Bool, cellularAllowed: Bool) -> SyncConditions {
         let device = UIDevice.current
         let satisfied = path?.status == .satisfied
         return SyncConditions(
             hasKey: hasKey,
+            consented: consented,
             paused: paused,
             onWiFi: satisfied && (path?.usesInterfaceType(.wifi) == true || path?.usesInterfaceType(.wiredEthernet) == true),
             onCellular: satisfied && path?.usesInterfaceType(.cellular) == true,

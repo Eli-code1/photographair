@@ -2,10 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- The app has no account and no analytics. It sends rooms, readings, notes, the pictures a
-	     person has checked (pictures with people in them stay on the iPad), its own logs, and the
-	     iPad's app ID to the research lab (docs/SYNC.md). Nothing is linked to a person or used
-	     for tracking. -->
+	<!-- The app has no account and no analytics. After the person agrees on the first-launch screen
+	     it sends rooms, readings, notes, the pictures a person has checked (pictures a person marks
+	     as showing someone stay on the iPad), its own logs, and the iPad's app ID, model and name to
+	     the research lab (docs/SYNC.md, docs/PRIVACY-POLICY.md). Nothing is used for tracking.
+	     Linked is false below as before; what a person types (an investigator's name) can name
+	     someone, so the owner should settle that answer when the policy is reviewed. -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>

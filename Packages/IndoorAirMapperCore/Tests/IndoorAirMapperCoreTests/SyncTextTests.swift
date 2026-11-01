@@ -64,9 +64,16 @@ final class SyncTextTests: XCTestCase {
         XCTAssertTrue(SyncText.footer.contains("Pause it"), SyncText.footer)
     }
 
-    /// The owner, 2026-10-27: pictures with people stay on the iPad, and the footer says so.
-    func testTheFooterSaysPicturesWithPeopleStay() {
-        XCTAssertTrue(SyncText.footer.contains("Pictures go only after you check them on the room's screen, and any with people in them stay on the iPad."), SyncText.footer)
+    /// A person checks each picture and the ones they mark stay; the footer promises no more than that.
+    func testTheFooterSaysAPersonChecksAndMarkedPicturesStay() {
+        XCTAssertTrue(SyncText.footer.contains("Pictures go only after you check each one on the room's screen, and any you mark stay on the iPad."), SyncText.footer)
+    }
+
+    /// Pause leaves what's under way going; only Send to the lab stops everything.
+    func testTheFooterSaysWhatPauseLeavesGoing() {
+        XCTAssertFalse(SyncText.footer.contains("nothing left the iPad"), SyncText.footer)
+        XCTAssertTrue(SyncText.footer.contains("what's already under way still finishes"), SyncText.footer)
+        XCTAssertTrue(SyncText.footer.contains("To stop everything, turn off Send to the lab."), SyncText.footer)
     }
 
     func testTheTableReadsTheSyncTexts() {

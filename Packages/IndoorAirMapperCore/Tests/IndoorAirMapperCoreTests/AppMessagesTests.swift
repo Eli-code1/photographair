@@ -136,6 +136,9 @@ final class AppMessagesTests: XCTestCase {
         // Task 81.
         .settingsSync: .information,
         .roomPictureCheck: .information,
+        // The first-launch ask and its row in Settings.
+        .consentScreen: .shouldKnow,
+        .settingsConsent: .information,
         // Task 82.
         .roomCO2Sensor: .information,
         .roomCO2SensorBluetooth: .shouldKnow,

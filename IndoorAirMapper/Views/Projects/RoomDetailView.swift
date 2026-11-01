@@ -56,7 +56,8 @@ struct RoomDetailView: View {
         Form {
             actionsSection
             // 2026-10-27: a picture goes to the lab only after someone checked it for people.
-            if picturesWaiting > 0, roomDirectory != nil {
+            // Nothing to check for someone who chose not to send.
+            if picturesWaiting > 0, roomDirectory != nil, !environment.syncEngine.consentDeclined {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(PictureReviewText.cardTitle).font(.headline)

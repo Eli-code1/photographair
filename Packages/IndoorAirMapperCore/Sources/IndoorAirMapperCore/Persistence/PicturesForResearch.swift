@@ -10,15 +10,17 @@ import Foundation
 ///     answered-pictures/  answered vent pictures with their sidecars (task 62)
 ///     annotations.json, room-geometry.json, hvac-candidates.json
 ///
-/// The last three let the owner project the placed vents into the pictures by pose. Nothing else
-/// goes in: not room.json or project.json (notes, people), not the user's own photos/, not world
-/// maps, not the model. A manifest names the app build, the date, the projects and rooms with
+/// The last three let the owner project the placed vents into the pictures by pose. annotations.json
+/// holds the person's notes and labels on what they placed, and the manifest the project and room
+/// names; `noteLine` says so. A picture goes in only if a person let it go on Check pictures, the
+/// same decision as the sync (`SyncPeopleBook.lets`). Nothing else goes in: not room.json or
+/// project.json, not the user's own photos/, not world maps, not the model. A manifest names the app build, the date, the projects and rooms with
 /// their ids, and the counts. The research export (docs/EXPORT-FORMAT.md) is unchanged.
 public enum PicturesForResearch {
     public static let rowTitle = "Share pictures for research"
     public static let sheetTitle = "Pictures for research"
     public static let shareButtonTitle = "Share"
-    public static let noteLine = "Pictures and room files only, with no notes or names of people."
+    public static let noteLine = "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it."
     public static let noProjectsLine = "No projects yet."
 
     static let archivePrefix = "PhotographAir-pictures-"
@@ -64,11 +66,12 @@ public enum PicturesForResearch {
     // MARK: What is in
 
     /// Room-relative paths, sorted. Pictures count only with their sidecar, so a picture a stopped
-    /// save left behind stays out. Subfolders of the two picture folders are not followed.
+    /// save left behind stays out, and only if a person let them go on Check pictures. Subfolders of
+    /// the two picture folders are not followed. This hashes the pictures: not for a view's body.
     public static func files(inRoomDirectory roomDirectory: URL) -> [String] {
         var result: [String] = []
         for folder in [DatasetFrames.folderName, HVACAnsweredPictures.folderName] {
-            result += pairedFiles(in: roomDirectory.appendingPathComponent(folder, isDirectory: true)).map { folder + "/" + $0 }
+            result += filesLetGo(in: roomDirectory.appendingPathComponent(folder, isDirectory: true), roomDirectory: roomDirectory).map { folder + "/" + $0 }
         }
         for name in roomFiles where isRegularFile(roomDirectory.appendingPathComponent(name)) {
             result.append(name)
@@ -77,11 +80,11 @@ public enum PicturesForResearch {
     }
 
     public static func pictureCount(inRoomDirectory roomDirectory: URL) -> Int {
-        pairedFiles(in: DatasetFrames.folder(inRoomDirectory: roomDirectory)).filter { $0.hasSuffix(".jpg") }.count
+        filesLetGo(in: DatasetFrames.folder(inRoomDirectory: roomDirectory), roomDirectory: roomDirectory).filter { $0.hasSuffix(".jpg") }.count
     }
 
     public static func answeredPictureCount(inRoomDirectory roomDirectory: URL) -> Int {
-        pairedFiles(in: HVACAnsweredPictures.folder(inRoomDirectory: roomDirectory)).filter { $0.hasSuffix(".jpg") }.count
+        filesLetGo(in: HVACAnsweredPictures.folder(inRoomDirectory: roomDirectory), roomDirectory: roomDirectory).filter { $0.hasSuffix(".jpg") }.count
     }
 
     /// The sum of the files that would go in.
@@ -90,6 +93,16 @@ public enum PicturesForResearch {
             let size = (try? FileManager.default.attributesOfItem(atPath: roomDirectory.appendingPathComponent(path).path)[.size] as? NSNumber)?.int64Value
             return sum + (size ?? 0)
         }
+    }
+
+    /// A picture that can't be read stays out with its sidecar.
+    private static func filesLetGo(in folder: URL, roomDirectory: URL) -> [String] {
+        let book = SyncPeopleBook.load(fromDirectory: roomDirectory)
+        let stems = pairedFiles(in: folder).filter { $0.hasSuffix(".jpg") }.map { String($0.dropLast(4)) }
+        return stems.filter { stem in
+            guard let hash = try? SyncManifest.sha256(ofFileAt: folder.appendingPathComponent(stem + ".jpg")) else { return false }
+            return book.lets(sha256: hash)
+        }.flatMap { [$0 + ".jpg", $0 + ".json"] }
     }
 
     private static func pairedFiles(in folder: URL) -> [String] {
@@ -178,11 +191,19 @@ public struct PictureShareRoom: Identifiable, Equatable, Sendable {
     public var id: UUID
     public var name: String
     public var directory: URL
+    /// What the sheet shows, worked out once here since it hashes the pictures. The zip asks again
+    /// when it packs (`PicturesForResearch.files`).
+    public let pictureCount: Int
+    public let answeredPictureCount: Int
+    public let byteCount: Int64
 
     public init(id: UUID, name: String, directory: URL) {
         self.id = id
         self.name = name
         self.directory = directory
+        pictureCount = PicturesForResearch.pictureCount(inRoomDirectory: directory)
+        answeredPictureCount = PicturesForResearch.answeredPictureCount(inRoomDirectory: directory)
+        byteCount = PicturesForResearch.byteCount(inRoomDirectory: directory)
     }
 }
 
@@ -197,9 +218,9 @@ public struct PictureShareProject: Identifiable, Equatable, Sendable {
         self.rooms = rooms
     }
 
-    public var pictureCount: Int { rooms.reduce(0) { $0 + PicturesForResearch.pictureCount(inRoomDirectory: $1.directory) } }
-    public var answeredPictureCount: Int { rooms.reduce(0) { $0 + PicturesForResearch.answeredPictureCount(inRoomDirectory: $1.directory) } }
-    public var byteCount: Int64 { rooms.reduce(Int64(0)) { $0 + PicturesForResearch.byteCount(inRoomDirectory: $1.directory) } }
+    public var pictureCount: Int { rooms.reduce(0) { $0 + $1.pictureCount } }
+    public var answeredPictureCount: Int { rooms.reduce(0) { $0 + $1.answeredPictureCount } }
+    public var byteCount: Int64 { rooms.reduce(Int64(0)) { $0 + $1.byteCount } }
 }
 
 /// manifest.json at the top of the zip.

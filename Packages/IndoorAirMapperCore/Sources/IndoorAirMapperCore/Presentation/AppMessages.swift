@@ -110,6 +110,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case settingsSync
     // 2026-10-27: the room's Check pictures card and screen (no picture with people goes to the lab).
     case roomPictureCheck
+    // The first-launch ask, and its switch and policy row in Settings.
+    case consentScreen, settingsConsent
     // Task 82: the CO2 sensor row of the room screen and its sheet; the line when Bluetooth is off
     // or refused; the line when the sensor's log could not be read.
     case roomCO2Sensor, roomCO2SensorBluetooth, roomCO2SensorLogNotRead
@@ -185,10 +187,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .exportChoices:
             return .information
         // Task 81.
-        case .settingsSync:
+        case .settingsSync, .settingsConsent:
             return .information
         case .roomPictureCheck:
             return .information
+        case .consentScreen:
+            return .shouldKnow
         case .alertTitles:
             return .shouldKnow
         // Task 82.
@@ -257,8 +261,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task 66.
         case .ventAirQuestion, .ventsMarkedDuringScan:
             return .ventCandidates
-        case .settingsCandidateReasons, .settingsSharePictures, .settingsSync:
+        case .settingsCandidateReasons, .settingsSharePictures, .settingsSync, .settingsConsent:
             return .settings
+        case .consentScreen:
+            return .firstScreen
         case .roomPictureCheck:
             return .roomScreen
         // Design A.
@@ -418,6 +424,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .settingsCandidateReasons: return [HVACCandidateReasonsText.title, HVACCandidateReasonsText.none] + HVACCandidateWhy.allReasons
         // Task 81.
         case .settingsSync: return SyncText.allTexts
+        case .consentScreen: return ConsentText.allTexts
+        case .settingsConsent: return ConsentText.settingsTexts
         case .roomPictureCheck: return PictureReviewText.allTexts
         // Task 82.
         case .roomCO2Sensor:

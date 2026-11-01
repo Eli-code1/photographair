@@ -1,0 +1,146 @@
+import XCTest
+@testable import IndoorAirMapperCore
+
+/// The consent screen and the privacy policy: what they must say, and how the policy is read.
+final class ConsentTextTests: XCTestCase {
+    /// No em dash on a screen; none of the words the screens never use (CLAUDE.md).
+    private func assertCalm(_ text: String, line: UInt = #line) {
+        XCTAssertFalse(text.contains("\u{2014}"), "an em dash", line: line)
+        for word in ["tracking", "frame", "coordinate", "relocalize", "features"] {
+            XCTAssertFalse(text.lowercased().contains(word), "the word \(word)", line: line)
+        }
+    }
+
+    func testTheScreenSaysWhatGoesWhereHowPicturesAreCheckedAndHowToStop() {
+        let words = ConsentText.rows.map { $0.title + " " + $0.text }.joined(separator: " ")
+        XCTAssertTrue(words.contains("dholk.primate.wisc.edu"), "where it goes")
+        for what in ["room", "CO2", "logs", "type", "model", "name"] { XCTAssertTrue(words.contains(what), what) }
+        XCTAssertTrue(words.contains("Settings"), "how to stop")
+        XCTAssertTrue(words.contains("you look"), "a person checks the pictures")
+        XCTAssertTrue(words.contains("already on this iPad"), "agreeing sends what's already here too")
+        XCTAssertTrue(words.contains("charges"), "it also sends with the app closed")
+    }
+
+    func testTheScreenPromisesNothingTheCheckCannotKeep() {
+        let words = ConsentText.rows.map(\.text).joined(separator: " ").lowercased()
+        XCTAssertFalse(words.contains("delete"), "the app can't delete anything at the lab")
+        XCTAssertFalse(words.contains("anonymous"))
+        XCTAssertTrue(words.contains("can miss"), "the iPad's own look isn't enough")
+    }
+
+    func testEveryTextIsCalmAndIsAMessage() {
+        ConsentText.allTexts.forEach { assertCalm($0) }
+        XCTAssertEqual(AppMessage.consentScreen.kind, .shouldKnow)
+        XCTAssertEqual(AppMessage.settingsConsent.kind, .information)
+        XCTAssertEqual(AppMessage.consentScreen.place, .firstScreen)
+        XCTAssertEqual(AppMessage.settingsConsent.place, .settings)
+    }
+
+    func testTheTitleAndTheWhatIsSentRow() {
+        XCTAssertEqual(ConsentText.title, "PhotographAir Privacy Information")
+        let sent = ConsentText.rows.first { $0.title == "What's sent" }?.text ?? ""
+        XCTAssertTrue(sent.contains("this iPad's name, its model and an ID for it"), sent)
+    }
+
+    func testNoTextAsksPleaseOrExclaims() throws {
+        for text in ConsentText.allTexts + ConsentText.settingsTexts + [try policy(), SyncText.footer, SettingsText.privacyFooter, PicturesForResearch.noteLine] {
+            XCTAssertFalse(text.lowercased().contains("please"), text)
+            XCTAssertFalse(text.contains("!"), text)
+        }
+    }
+
+    func testThePolicyDoesNotClaimTheKeyIsWriteOnly() throws {
+        let text = try policy().lowercased()
+        for claim in ["write only", "write-only", "submitter", "can only add", "the app can't"] {
+            XCTAssertFalse(text.contains(claim), claim)
+        }
+        XCTAssertFalse(text.contains("can include a picture marked"), "the zip keeps to the marks")
+    }
+
+    func testBothChoicesAreOffered() {
+        XCTAssertEqual(ConsentText.agreeButton, "Agree and send")
+        XCTAssertEqual(ConsentText.declineButton, "Continue without sending")
+    }
+
+    func testThePrivacySentenceWhenNothingIsSentDoesNotSayItGoes() {
+        XCTAssertFalse(SettingsText.privacyFooterNotSending.contains("go to the research lab"))
+        XCTAssertTrue(SettingsText.allTexts.contains(SettingsText.privacyFooterNotSending))
+    }
+
+    // MARK: The policy's reader
+
+    func testThePolicyIsReadIntoBlocks() {
+        let text = """
+        # Title
+
+        DRAFT. Not final.
+
+        ## Part one
+        One line
+        of a paragraph.
+
+        - a point
+        - another
+
+        | What | Where |
+        |---|---|
+        | CO2 | the lab |
+
+        [OWNER: who to ask]
+        """
+        XCTAssertEqual(PrivacyPolicyDocument.blocks(of: text), [
+            .title("Title"), .marked("DRAFT. Not final."), .heading("Part one"), .paragraph("One line of a paragraph."),
+            .bullet("a point"), .bullet("another"), .tableRow(["What", "Where"]), .tableRow(["CO2", "the lab"]), .marked("[OWNER: who to ask]"),
+        ])
+    }
+
+    // MARK: The policy itself
+
+    /// .../Packages/IndoorAirMapperCore/Tests/IndoorAirMapperCoreTests/ThisFile.swift, up to the repository.
+    private var repository: URL {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { url.deleteLastPathComponent() }
+        return url
+    }
+
+    private func policy() throws -> String {
+        try String(contentsOf: repository.appendingPathComponent("docs/PRIVACY-POLICY.md"), encoding: .utf8)
+    }
+
+    func testTheCopyInTheAppIsTheSameAsTheOneInDocs() throws {
+        let bundled = try String(contentsOf: repository.appendingPathComponent("IndoorAirMapper/Resources/PrivacyPolicy.md"), encoding: .utf8)
+        XCTAssertEqual(try policy(), bundled)
+    }
+
+    func testThePolicyIsMarkedDraftAtTheTop() throws {
+        let blocks = PrivacyPolicyDocument.blocks(of: try policy())
+        guard case .title = blocks[0], case .marked(let notice) = blocks[1] else { return XCTFail("title, then the notice") }
+        XCTAssertTrue(notice.hasPrefix("DRAFT"))
+    }
+
+    func testThePolicySaysItsOwnVersion() throws {
+        XCTAssertTrue(try policy().contains("Policy version \(ConsentRule.currentPolicyVersion)."))
+    }
+
+    func testEveryFactOnlyTheOwnerHasIsLeftOpen() throws {
+        let lines = try policy().components(separatedBy: "\n").filter { $0.hasPrefix("[OWNER:") }
+        for fact in ["contact", "IRB", "retention", "see the data", "responsible office", "deletion"] {
+            XCTAssertTrue(lines.contains { $0.lowercased().contains(fact.lowercased()) }, fact)
+        }
+    }
+
+    func testThePolicyIsCalmAndClaimsNoLaw() throws {
+        let text = try policy()
+        assertCalm(text)
+        for word in ["HIPAA", "FERPA", "GDPR", "CCPA", "complies", "compliant", "anonymous", "anonymized", "de-identified"] {
+            XCTAssertFalse(text.lowercased().contains(word.lowercased()), word)
+        }
+    }
+
+    func testThePolicyNamesTheFactsOfTheCode() throws {
+        let text = try policy()
+        for fact in [LabKeyClient.defaultBaseURL.host ?? "?", LabKeyClient.defaultFolderPath, "CO2", "world map", "investigator", "no location"] {
+            XCTAssertTrue(text.contains(fact), fact)
+        }
+    }
+}

@@ -82,7 +82,7 @@ import IndoorAirMapperCore
         scheduleRefresh()
         var word = "no engine"
         if let engine {
-            let decision = SyncBackgroundSchedule.catchUp(engine.workLeft, hasKey: engine.isSetUp, paused: engine.paused)
+            let decision = SyncBackgroundSchedule.catchUp(engine.workLeft, hasKey: engine.isSetUp, consented: engine.consentAllowsSending, paused: engine.paused)
             apply(decision)
             word = decision == .schedule ? "catch up asked" : "nothing waiting"
         }

@@ -10,6 +10,27 @@ document and the code disagree, the code is right and this document has to be co
 The rules live in the package, `Packages/IndoorAirMapperCore/Sources/IndoorAirMapperCore/Sync/`; the engine that runs
 them on the iPad is `IndoorAirMapper/Sync/`.
 
+## The person's answer comes first (`ConsentRule`, `SyncSendGate`)
+
+Nothing goes to the lab before a person agreed to the current version of docs/PRIVACY-POLICY.md. The app shows the
+consent screen (`ConsentView`) instead of its other screens until the answer is in; an existing install sees it once on
+its next launch and stops sending until then. A build without a key doesn't ask, since it can't send. "Continue without
+sending" gives the whole app with sending off. Settings, Sync has the switch "Send to the lab" and About has the policy.
+
+| Piece | What it does |
+|---|---|
+| `ConsentRule.currentPolicyVersion` | Raise it when the policy changes: everyone is asked again, and nobody sends until they answer. Change the number in the policy too (a test holds them equal). |
+| `ConsentStore` | The answer (version, choice, date) in `UserDefaults`, key `consent.record`. It never goes to the lab. An unreadable answer counts as none. |
+| `SyncPolicy.hold` | `.noConsent`, right after `.notSetUp`. Every way in (`run`, the end of a session's logs, the big file handoff, the processing task) already asks this hold. `syncNow`'s force doesn't get past it. |
+| `SyncSendGate` | The last step: `LabKeyClient.run`, which every PUT, POST and token request passes, throws `notAllowed` when the gate is shut, and no request leaves. The tests count the requests. |
+| `answerConsent(.declined)` | Shuts the gate, cancels the run under way and the waits, and cancels the uploads the system holds (`SyncBackgroundUploads.cancelAll`); a launch that hasn't agreed cancels them too. A file the lab already answered for stays there. |
+| `SyncBackgroundSchedule.catchUp` | Takes back the request to iOS without consent. |
+
+The one exception is the DEBUG check against the lab (`-syncTestAgainstLab`, below): it has its own store and a gate
+that is always open, and it never ships.
+
+After agreeing, the iPad sends everything it holds that the records don't, also what was made while sending was off.
+
 ## What the person sees
 
 Settings has a section "Sync", under About. The owner, 2026-10-27: the status isn't an option, so it is a line with a
@@ -22,12 +43,14 @@ no Sync now: the iPad sends on its own.
 | The status line | "Everything sent", "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send. It tries again." (task 87: the last run ended with a refusal of the lab, a list, a file or the key), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
 | Under it | "Last sent 27 Oct 2026 at 5:30 PM", or "Nothing sent yet". |
 | Use cellular | off. On, the iPad sends over cellular too. |
-| Pause sync | off. On, nothing leaves the iPad until it is off again. |
+| Send to the lab | the person's answer (above). Off: the status says "Not sending to the lab", the other two switches go away, and the room screen shows no Check pictures card. |
+| Pause sync | off. On, no new batch starts until it is off again. A batch under way goes on to its end, and big files already handed to the system go on (only "Send to the lab" stops those). |
 
 The footer: "Rooms and their pictures are sent to the lab over Wi-Fi while the app is open (and for a short while after
 you leave it), as long as the iPad has charge to spare. It also sends while the iPad charges on Wi-Fi, so leave it
-plugged in to catch up. Pictures go only after you check them on the room's screen, and any with people in them stay on
-the iPad. Pause it for a day you'd rather nothing left the iPad."
+plugged in to catch up. Pictures go only after you check each one on the room's screen, and any you mark stay on the iPad.
+Pause it to keep new sends from starting; what's already under way still finishes. To stop everything, turn off Send to
+the lab."
 
 ### Pictures with people stay on the iPad (`SyncPeopleFilter`, `PictureReview`, 2026-10-27)
 
@@ -66,6 +89,7 @@ Nothing nags. The person taps nothing special: the iPad sends on its own when it
 | Rule | What it means |
 |---|---|
 | A key in the build | without one the engine does nothing |
+| The person agreed | to the current version of the policy (above) |
 | Not paused | the Settings switch |
 | Wi-Fi, or cellular with the switch on | a 0.6 GB room over a hotspot is a surprise bill |
 | Not in Low Data Mode | the system's own sign that the link is poor |
@@ -73,7 +97,7 @@ Nothing nags. The person taps nothing special: the iPad sends on its own when it
 | No camera screen showing | the scan and placing have the iPad to themselves; it looks again every 30 seconds |
 
 It runs at launch, when a room changed (5 seconds after the last save, so also after a scan), when the app comes to
-the front, when the connection changes, and at once from "Sync now". After a failure it tries again after 1 minute,
+the front, and when the connection changes. There is no Sync now button any more. After a failure it tries again after 1 minute,
 then 5, 15, and every hour, with no limit.
 
 Task 88: it sends while the app is open and for a short while after. The client runs on an ordinary session
@@ -295,6 +319,11 @@ The key is never in a file of the repository, never printed, never logged, never
 build can read it out of the app, and all it can do is add.
 
 ## What the account can do
+
+Note, 2026-10-31: the next paragraph, and "can only add" and "all it can do is add" above, are the plan, not today. A test
+that day showed the key stored for the app can list files and read rows. The plan is the Submitter role later (the owner's
+decision). Before that change, test `LabKeyClient.exists()` after a 403 on a write-only key first: `putOutcome` uses it to
+tell "already there" from a refusal, and a write-only key may not be allowed to ask. The policy doesn't claim write only.
 
 Insert only (the Submitter role): write, never read, never change, never delete. The app never reads back (it trusts the
 201), never updates, never deletes. The WebDAV PUT carries `If-None-Match: *`, so an existing name is refused, never

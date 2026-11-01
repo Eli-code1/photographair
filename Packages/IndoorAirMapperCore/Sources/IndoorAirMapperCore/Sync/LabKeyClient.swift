@@ -15,6 +15,8 @@ public enum LabKeyError: Error, Equatable, Sendable {
     case refused(status: Int, message: String)
     /// No answer at all: no connection, a timeout, a cancelled task.
     case noAnswer(String)
+    /// The gate is shut (`SyncSendGate`): the person hasn't agreed, so no request left.
+    case notAllowed
 }
 
 /// Task 81: puts a file into the lab's file store (WebDAV) and appends rows to its lists
@@ -41,6 +43,8 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
 
     public let baseURL: URL
     public let folderPath: String
+    /// Every request passes this first (`run`).
+    private let gate: SyncSendGate
     private let apiKey: String
     private var session: URLSession!
     private let lock = NSLock()
@@ -80,7 +84,8 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         return configuration
     }
 
-    public init(baseURL: URL = LabKeyClient.defaultBaseURL, folderPath: String = LabKeyClient.defaultFolderPath, apiKey: String, configuration: URLSessionConfiguration) {
+    public init(baseURL: URL = LabKeyClient.defaultBaseURL, folderPath: String = LabKeyClient.defaultFolderPath, apiKey: String, configuration: URLSessionConfiguration, gate: SyncSendGate = SyncSendGate(isOpen: true)) {
+        self.gate = gate
         self.baseURL = baseURL
         self.folderPath = folderPath
         self.apiKey = apiKey
@@ -296,6 +301,10 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     /// Starts the task and waits for its answer. A cancel of the Swift task cancels the request,
     /// before it starts or while it runs; it then ends with no answer.
     private func run(temporaryFile: URL?, _ make: @escaping (URLSession) -> URLSessionTask) async throws -> Answer {
+        guard gate.isOpen else {
+            if let temporaryFile { try? FileManager.default.removeItem(at: temporaryFile) }
+            throw LabKeyError.notAllowed
+        }
         let handle = TaskHandle()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Answer, Error>) in

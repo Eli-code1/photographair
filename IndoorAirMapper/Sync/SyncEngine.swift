@@ -59,6 +59,15 @@ struct SyncDeviceFacts: Sendable {
     static let rowsPerInsert = 200
     static let uiTestingKeyArgument = "-uiTestingLabKeyKey"
     static let syncCheckArgument = "-syncTestAgainstLab"
+    /// UI tests of the consent screen: the screen is asked for, and the answer is kept in a defaults
+    /// suite of its own, so it lasts across a relaunch. Without this argument a UI test store counts
+    /// as agreed, so the other tests never see the screen. Debug builds only.
+    static let consentAsksArgument = "-uiTestingConsentAsks"
+    /// With `consentAsksArgument`: forget the answer of an earlier run first.
+    static let consentForgetsArgument = "-uiTestingConsentForgets"
+    /// With `consentAsksArgument`: pretend this policy version, followed by the number.
+    static let consentPolicyVersionArgument = "-uiTestingConsentPolicyVersion"
+    private static let consentTestSuite = "photographair.uitests.consent"
 
     let isSetUp: Bool
     private(set) var status: SyncStatus = .notSetUp
@@ -77,6 +86,12 @@ struct SyncDeviceFacts: Sendable {
     }
     /// True while a camera screen shows (the scan, placing): nothing is sent then.
     @ObservationIgnored var cameraRuns: () -> Bool = { false }
+    /// The person's answer to the policy (`ConsentRule`), kept on the iPad, never sent.
+    private(set) var consent: ConsentRecord?
+    /// The version the screen asks about: `ConsentRule.currentPolicyVersion`, but in a UI test.
+    @ObservationIgnored private let policyVersion: Int
+    /// Every request of the client passes this gate: closed, nothing leaves (`SyncSendGate`).
+    @ObservationIgnored private let gate: SyncSendGate
 
     @ObservationIgnored private let client: LabKeyClient?
     @ObservationIgnored private let store: any ProjectStoring
@@ -121,8 +136,10 @@ struct SyncDeviceFacts: Sendable {
     /// How the last run ended, for the line of a background launch.
     @ObservationIgnored private var lastEnding = "not run"
 
-    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil) {
+    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil, gate: SyncSendGate, policyVersion: Int = ConsentRule.currentPolicyVersion) {
         self.client = client
+        self.gate = gate
+        self.policyVersion = policyVersion
         self.uploads = uploads
         self.logRecordDirectory = logRecordDirectory
         self.checkMode = checkMode
@@ -137,6 +154,9 @@ struct SyncDeviceFacts: Sendable {
         lastSentAt = saved.lastSentAt
         deviceRowSentAt = saved.deviceRowSentAt
         workLeft = saved.workLeft
+        consent = saved.consent
+        // The check against the lab has a store of its own and is never held; every other run asks.
+        gate.isOpen = checkMode || ConsentRule.allowsSending(saved.consent, policyVersion: policyVersion)
         backgroundTime = SyncBackgroundTime(system: SystemBackgroundTime()) { [weak self] in
             self?.backgroundTimeRanOut()
         }
@@ -163,7 +183,19 @@ struct SyncDeviceFacts: Sendable {
         var device = SyncDeviceFacts.current()
         var logRecordDirectory = try? FlightRecorder.defaultDirectory()
         var checkMode = false
+        var policyVersion = ConsentRule.currentPolicyVersion
         #if DEBUG
+        if arguments.contains(consentAsksArgument) {
+            let suite = UserDefaults(suiteName: consentTestSuite)
+            if arguments.contains(consentForgetsArgument) { suite?.removePersistentDomain(forName: consentTestSuite) }
+            settings = SyncSettings(defaults: nil, consentDefaults: suite)
+            if let index = arguments.firstIndex(of: consentPolicyVersionArgument), index + 1 < arguments.count, let version = Int(arguments[index + 1]) {
+                policyVersion = version
+            }
+        } else if !keepsSettings {
+            // A UI test store: every other UI test goes straight to the app.
+            settings = SyncSettings(defaults: nil, launchConsent: ConsentRecord(policyVersion: policyVersion, choice: .agreed, answeredAt: Date()))
+        }
         if arguments.contains(syncCheckArgument) {
             // The check against the lab: the demo project in a store of its own, a device id of its
             // own, settings and records that last for this launch only.
@@ -177,12 +209,13 @@ struct SyncDeviceFacts: Sendable {
             handsOffBigFiles = false
         }
         #endif
+        let gate = SyncSendGate(isOpen: false)
         var client: LabKeyClient?
         if !key.isEmpty {
-            client = LabKeyClient(apiKey: key, configuration: configuration ?? LabKeyClient.ordinaryConfiguration())
+            client = LabKeyClient(apiKey: key, configuration: configuration ?? LabKeyClient.ordinaryConfiguration(), gate: gate)
         }
         let uploads = client != nil && handsOffBigFiles ? SyncBackgroundUploads.shared : nil
-        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, checkMode: checkMode, uploads: uploads)
+        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, checkMode: checkMode, uploads: uploads, gate: gate, policyVersion: policyVersion)
     }
 
     /// "2026-10-22", in the Mac's time zone.
@@ -191,6 +224,59 @@ struct SyncDeviceFacts: Sendable {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
+    }
+
+    // MARK: The person's answer
+
+    /// The app shows the consent screen instead of its screens.
+    var needsConsentAnswer: Bool {
+        !checkMode && ConsentRule.needsAsking(consent, policyVersion: policyVersion, hasKey: isSetUp)
+    }
+
+    /// The person agreed to this version of the policy.
+    var consentAllowsSending: Bool {
+        ConsentRule.allowsSending(consent, policyVersion: policyVersion)
+    }
+
+    /// The person said no: the app stops asking for things only sending needs (Check pictures).
+    var consentDeclined: Bool {
+        consent?.choice == .declined && !needsConsentAnswer
+    }
+
+    /// From the consent screen, and from the switch in Settings. Agreeing starts sending what the
+    /// iPad holds. Declining shuts the gate first, so no new request leaves from here on, then stops
+    /// the run under way and takes back what the system holds for the background.
+    func answerConsent(_ choice: ConsentChoice) {
+        consent = ConsentRecord(policyVersion: policyVersion, choice: choice, answeredAt: Date())
+        gate.isOpen = checkMode || consentAllowsSending
+        persist()
+        AppLog.record("sync", "consent answer=\(choice.rawValue) policy=\(policyVersion)")
+        if consentAllowsSending {
+            // A run still ending from a "no" a moment ago goes on again by itself.
+            stoppedForBackground = false
+            askForTheProcessingTask()
+            refreshStatus()
+            kick(reason: "the person agreed")
+        } else {
+            stopSendingForConsent()
+        }
+    }
+
+    /// Nothing may go on: no waiting run, no run under way, no upload the system still holds, no
+    /// launch asked of iOS. A file the lab already answered for stays there.
+    private func stopSendingForConsent() {
+        retryTask?.cancel()
+        changeTask?.cancel()
+        deferredTask?.cancel()
+        runAgain = false
+        if workTask != nil {
+            stoppedForBackground = true
+            workTask?.cancel()
+        }
+        filesLeft = 0
+        uploads?.cancelAll()
+        askForTheProcessingTask()
+        refreshStatus()
     }
 
     // MARK: When it runs
@@ -209,6 +295,9 @@ struct SyncDeviceFacts: Sendable {
             return
         }
         watchTheApp()
+        // An install that hasn't answered (or said no): the big files an earlier build handed to the
+        // system don't go on behind the screen.
+        if !consentAllowsSending { uploads?.cancelAll() }
         run(reason: "launch")
     }
 
@@ -252,7 +341,7 @@ struct SyncDeviceFacts: Sendable {
         guard !checkMode else { return }
         var work = workLeft
         if force { work.files = max(1, work.files) }
-        askSystem(SyncBackgroundSchedule.catchUp(work, hasKey: client != nil, paused: paused))
+        askSystem(SyncBackgroundSchedule.catchUp(work, hasKey: client != nil, consented: consentAllowsSending, paused: paused))
     }
 
     /// iOS launched the processing task: the ordinary run, on the ordinary session, until it ends
@@ -266,6 +355,7 @@ struct SyncDeviceFacts: Sendable {
             started = true
             refreshStatus()
             watchTheApp()
+            if !consentAllowsSending { uploads?.cancelAll() }
         }
         lastEnding = "held"
         run(reason: "the processing task of iOS")
@@ -310,7 +400,7 @@ struct SyncDeviceFacts: Sendable {
     private static func syncNowIgnores(_ hold: SyncHold) -> Bool {
         switch hold {
         case .wiFiOnly, .lowBattery, .lowDataMode: return true
-        case .notSetUp, .paused, .noConnection: return false
+        case .notSetUp, .noConsent, .paused, .noConnection: return false
         }
     }
 
@@ -321,7 +411,7 @@ struct SyncDeviceFacts: Sendable {
     }
 
     private func currentHold() -> SyncHold? {
-        SyncPolicy.hold(conditions.current(hasKey: client != nil, paused: paused, cellularAllowed: useCellular))
+        SyncPolicy.hold(conditions.current(hasKey: client != nil, consented: gate.isOpen, paused: paused, cellularAllowed: useCellular))
     }
 
     private func refreshStatus() {
@@ -329,7 +419,7 @@ struct SyncDeviceFacts: Sendable {
     }
 
     private func persist() {
-        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt, workLeft: workLeft))
+        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt, workLeft: workLeft, consent: consent))
     }
 
     func run(reason: String, force: Bool = false) {
@@ -783,6 +873,7 @@ struct SyncDeviceFacts: Sendable {
         case LabKeyError.keyNotAccepted(let status): return "the key was not accepted (status \(status))"
         case LabKeyError.refused(let status, let message): return "status \(status): \(message)"
         case LabKeyError.noAnswer(let reason): return "no answer: \(reason)"
+        case LabKeyError.notAllowed: return "sending is off: the person's answer"
         default: return String(describing: error)
         }
     }

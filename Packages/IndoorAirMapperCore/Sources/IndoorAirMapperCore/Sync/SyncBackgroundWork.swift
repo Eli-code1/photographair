@@ -47,10 +47,10 @@ public enum SyncBackgroundSchedule {
         case schedule, cancel
     }
 
-    /// Ask for the processing task when work is left, a key is in the build and sync is not paused;
-    /// else take back any request.
-    public static func catchUp(_ work: SyncWorkLeft, hasKey: Bool, paused: Bool) -> Decision {
-        guard hasKey, !paused, !work.isEmpty else { return .cancel }
+    /// Ask for the processing task when work is left, a key is in the build, the person agreed and
+    /// sync is not paused; else take back any request.
+    public static func catchUp(_ work: SyncWorkLeft, hasKey: Bool, consented: Bool, paused: Bool) -> Decision {
+        guard hasKey, consented, !paused, !work.isEmpty else { return .cancel }
         return .schedule
     }
 
@@ -92,7 +92,7 @@ public enum SyncHandoff {
     /// The files over 4 MB, not handed off already, not the one the ordinary path is sending now.
     /// Paused or no key hands off nothing; any other hold still does (the system waits for the link).
     public static func files(toHandOff files: [SyncFile], book: SyncHandoffBook, inFlight: String?, hold: SyncHold?) -> [SyncFile] {
-        if hold == .paused || hold == .notSetUp { return [] }
+        if hold == .paused || hold == .notSetUp || hold == .noConsent { return [] }
         return files.filter { $0.bytes > minimumBytes && book.pending[$0.labKeyPath] == nil && $0.labKeyPath != inFlight }
     }
 }
