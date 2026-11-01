@@ -50,14 +50,17 @@ extension Caimira {
             guard times.count >= 2 else { throw FitError.tooFewReadings }
             guard ventilationTransitionTimes.count >= 2 else { throw FitError.needsTwoVentilationTimes }
             let present = occupancy.interval()
-            guard let first = present.boundaries().first else { throw FitError.nobodyInTheRoom }
+            // With a measured start, an empty room is just its CO2 falling. CAiMIRA's own start needs someone.
+            guard let firstStart = present.boundaries().first?.start ?? (startConcentration == nil ? nil : 0) else {
+                throw FitError.nobodyInTheRoom
+            }
             self.volume = volume
             self.occupancy = occupancy
             self.ventilationTransitionTimes = ventilationTransitionTimes
             self.times = times
             self.concentrations = concentrations
             self.startConcentration = startConcentration
-            firstPresence = first.start
+            firstPresence = firstStart
             var changes = Set<Double>([0])
             changes.formUnion(present.transitionTimes())
             changes.formUnion(ventilationTransitionTimes)
