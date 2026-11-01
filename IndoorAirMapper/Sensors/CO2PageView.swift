@@ -214,7 +214,12 @@ struct CO2AirSection: View {
                 Button(CO2SessionText.remove, role: .destructive) { peopleChanges.removeAll { $0.id == row.id } }
             }
             Button(CO2SessionText.addPeopleChange, systemImage: "person.badge.plus") {
-                peopleChanges.append(PeopleRow(at: session.stoppedAt ?? session.startedAt, people: 0))
+                var at = session.stoppedAt ?? session.startedAt
+                #if DEBUG
+                // UI tests: the time, without the wheels, which a clock change or midnight can break.
+                at.addTimeInterval(-60 * Double(UserDefaults.standard.integer(forKey: "uiTestingPeopleLeftMinutesAgo")))
+                #endif
+                peopleChanges.append(PeopleRow(at: at, people: 0))
             }
             .accessibilityIdentifier("co2.air.addPeople")
             ForEach($airChanges) { $row in

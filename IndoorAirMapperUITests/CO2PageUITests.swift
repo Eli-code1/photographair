@@ -267,7 +267,7 @@ final class CO2PageUITests: XCTestCase {
 
     /// Build 75: the running line about fresh air, the past row's offer, and the air line once answered.
     func testFreshAirIsEasyToFind() {
-        let app = openCO2Page(["-uiTestingCO2Moves"])
+        let app = openCO2Page(["-uiTestingCO2Moves", "-uiTestingPeopleLeftMinutesAgo", String(CO2MovesPeople.minutesAfterLeaving)])
         element("co2.start", in: app).tap()
         let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
         XCTAssertTrue(sensor.waitForExistence(timeout: 5))
@@ -299,7 +299,6 @@ final class CO2PageUITests: XCTestCase {
         scrollTo(addPeople, in: app)
         addPeople.tap()
         XCTAssertTrue(element("co2.air.people", in: app).waitForExistence(timeout: 5))
-        movePeopleChangeBack(minutes: CO2MovesPeople.minutesAfterLeaving, in: app)
         scrollTo(workOut, in: app)
         workOut.tap()
         XCTAssertTrue(element("co2.air.result.0", in: app).waitForExistence(timeout: 30), "the stub's curve should fit")
@@ -384,7 +383,7 @@ final class CO2PageUITests: XCTestCase {
     /// its closed group, a band and never a percent.
     func testAMovingReadingShowsFreshAirAndKeepsTheEstimateClosed() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub", "-uiTestingCO2FastClock", "-uiTestingCO2Moves"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub", "-uiTestingCO2FastClock", "-uiTestingCO2Moves", "-uiTestingPeopleLeftMinutesAgo", String(CO2MovesPeople.minutesAfterLeaving)]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitForExistence(timeout: 10))
@@ -427,7 +426,6 @@ final class CO2PageUITests: XCTestCase {
         scrollTo(addPeople, in: app)
         addPeople.tap()
         XCTAssertTrue(element("co2.air.people", in: app).waitForExistence(timeout: 5))
-        movePeopleChangeBack(minutes: CO2MovesPeople.minutesAfterLeaving, in: app)
 
         scrollTo(workOut, in: app)
         workOut.tap()
@@ -479,25 +477,6 @@ final class CO2PageUITests: XCTestCase {
         for _ in 0..<8 where !(cleaner.exists && cleaner.isHittable) { app.swipeUp() }
         XCTAssertEqual(cleaner.value as? String, "1")
         save("15-fresh-air-air-cleaner-reopened", of: app)
-    }
-
-    /// Opens the new row's time and turns its wheels back, as a person would. The wheels say things like
-    /// "5 o'clock" and "07 minutes", but they take bare "5" and "07".
-    private func movePeopleChangeBack(minutes: Int, in app: XCUIApplication) {
-        let picker = app.datePickers.firstMatch
-        scrollTo(picker, in: app)
-        picker.buttons.element(boundBy: picker.buttons.count - 1).tap()
-        let hourWheel = app.pickerWheels.element(boundBy: 0)
-        let minuteWheel = app.pickerWheels.element(boundBy: 1)
-        XCTAssertTrue(minuteWheel.waitForExistence(timeout: 5))
-        func number(_ wheel: XCUIElement) -> Int { Int((wheel.value as? String ?? "").prefix { $0.isNumber }) ?? 0 }
-        let minute = number(minuteWheel)
-        if minute < minutes {
-            let hour = number(hourWheel)
-            hourWheel.adjust(toPickerWheelValue: String(hour == 1 ? 12 : hour - 1))
-        }
-        minuteWheel.adjust(toPickerWheelValue: String(format: "%02d", (minute - minutes + 60) % 60))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.02)).tap()
     }
 
     /// The log has to come off a sensor before its interval changes. While it won't, setup stays not
