@@ -87,7 +87,7 @@ struct CO2StartSheet: View {
                         .accessibilityIdentifier("co2.start.stoppingElsewhere")
                     }
                 } header: {
-                    Text(CO2SessionText.sensorSection)
+                    Text(CO2SessionText.sensorHeader)
                 } footer: {
                     if model.sensorsInRange.isEmpty, model.access.line == nil {
                         Text(CO2SensorText.noneInRange)
@@ -134,7 +134,7 @@ struct CO2StartSheet: View {
                     .foregroundStyle(.primary)
                     .accessibilityIdentifier("co2.start.notPlaced")
                 } header: {
-                    Text(CO2SessionText.placeSection)
+                    Text(CO2SessionText.placeHeader)
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if couldNotPlace {
@@ -151,11 +151,11 @@ struct CO2StartSheet: View {
                         .keyboardType(.decimalPad)
                         .accessibilityIdentifier("co2.start.height")
                 } header: {
-                    Text(CO2SessionText.height)
+                    Text(CO2SessionText.heightHeader)
                 } footer: {
                     Text(CO2SessionText.heightFooter)
                 }
-                Section(CO2SessionText.notes) {
+                Section(CO2SessionText.notesHeader) {
                     TextField(CO2SessionText.notes, text: $notes, axis: .vertical)
                         .lineLimit(2...5)
                         .accessibilityIdentifier("co2.start.notes")
@@ -186,11 +186,10 @@ struct CO2StartSheet: View {
                     place = .placed(CodableVector3(x: 1, y: 0.8, z: -2))
                 }
                 #endif
-                // The sensor of the last session, when it is in range.
-                if sensorID == nil, let last = model.chosen?.sensorID, model.sensorsInRange.contains(where: { $0.id == last }) {
-                    sensorID = last
-                }
+                chooseTheLastSensor()
             }
+            // It may be heard a moment after the sheet opens.
+            .onChange(of: model.sensorsInRange.map(\.id)) { chooseTheLastSensor() }
             .fullScreenCover(isPresented: $isPlacingWithCamera) {
                 AnnotateView(projectID: projectID, roomID: roomID, placesCO2Sensor: { position in
                     place = .placed(position)
@@ -203,6 +202,11 @@ struct CO2StartSheet: View {
     }
 
     private var placedPosition: CodableVector3? { place.position }
+
+    /// The sensor of the last session, when it is in range.
+    private func chooseTheLastSensor() {
+        sensorID = CO2StartNeeds.sensorToChoose(current: sensorID, last: model.chosen?.sensorID, inRange: model.sensorsInRange.map(\.id))
+    }
 
     #if DEBUG
     /// The simulator has no scan to place in, so a UI test starts the sheet with a place from before.

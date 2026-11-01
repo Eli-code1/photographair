@@ -242,4 +242,18 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(AppMessage.roomCO2CouldNotPlace.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.roomCO2LogReminder.kind, .mustAct)
     }
+
+    func testTheStartSheetMarksWhatsRequired() {
+        XCTAssertEqual(CO2SessionText.sensorHeader, "Sensor (required)")
+        XCTAssertEqual(CO2SessionText.placeHeader, "Where it sits (required)")
+        XCTAssertEqual(CO2SessionText.heightHeader, "Height (optional)")
+        XCTAssertEqual(CO2SessionText.notesHeader, "Notes (optional)")
+    }
+
+    func testTheLastSensorIsChosenWhenItIsHeardLate() {
+        XCTAssertNil(CO2StartNeeds.sensorToChoose(current: nil, last: "a", inRange: []))
+        XCTAssertEqual(CO2StartNeeds.sensorToChoose(current: nil, last: "a", inRange: ["a"]), "a")
+        XCTAssertEqual(CO2StartNeeds.sensorToChoose(current: "b", last: "a", inRange: ["a", "b"]), "b", "the person's choice stays")
+        XCTAssertNil(CO2StartNeeds.sensorToChoose(current: nil, last: nil, inRange: ["a"]), "someone else's sensor isn't chosen for them")
+    }
 }
