@@ -67,6 +67,12 @@ public enum CO2CatchUp {
         if let lastTry, now.timeIntervalSince(lastTry) < minimumSecondsBetweenTries { return .skip }
         return .read
     }
+
+    /// The finished reading on this sensor that still waits for its log, oldest first. The iPad reads it
+    /// by itself the next time it hears the sensor.
+    public static func waitingForLog(_ sessions: [CO2Session], sensorID: String) -> CO2Session? {
+        sessions.first { !$0.isRunning && $0.logReadAt == nil && $0.sensorID == sensorID }
+    }
 }
 
 /// How long the sensor's log lasts, and when the person gets reminded to stop the reading.
@@ -158,17 +164,15 @@ public enum CO2PlacementRules {
 
 extension CO2SessionText {
     /// The line under a past reading about its fresh air, nil when there's nothing to say.
-    public static func pastRowAirLine(_ session: CO2Session) -> String? {
+    /// `whyNot` is `CO2AirRules.whyNot` of its minutes: nothing is offered that can't work.
+    public static func pastRowAirLine(_ session: CO2Session, whyNot: CO2AirRules.Refusal?) -> String? {
         if let estimate = session.air?.estimate {
             guard estimate.fitsTheReadings else { return airLooksOff }
-            return zip(estimate.airChangesPerHour, estimate.litersPerSecond)
-                .map { airLine(airChangesPerHour: $0, litersPerSecond: $1) }
-                .joined(separator: "\n")
+            guard estimate.airChangesPerHour.count > 1 else { return estimate.airChangesPerHour.first.map(airHeadline) }
+            return estimate.airChangesPerHour.map(oneDecimal).joined(separator: ", then ") + " air changes an hour"
         }
-        guard !session.isRunning, session.logReadAt != nil, let quality = session.quality else { return nil }
-        // The fit measures from the first kept minute to the last, so it takes one minute more than its length.
-        let longEnough = quality.minutesRun - quality.settling > Int(CO2AirRules.minimumHours * 60)
-        return longEnough && quality.kept >= CO2AirRules.readingsPerFittedValue ? freshAirTapToWorkOut : nil
+        guard !session.isRunning, session.logReadAt != nil, whyNot == nil else { return nil }
+        return freshAirTapToWorkOut
     }
 
     /// "Your CO2 reading has run for 3 days: open the app and tap Stop so nothing's lost."

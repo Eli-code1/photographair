@@ -216,10 +216,11 @@ final class PlacementPathTests: XCTestCase {
     }
 
     func testTheOffButtonSaysWhyInTheFooter() {
-        XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: true), CO2SessionText.placeFooter)
-        XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: false), CO2SessionText.placeNeedsScan)
-        XCTAssertTrue(CO2SessionText.placeNeedsScan.contains("new scan"), "true for a room with annotations too, whose scan is a new room")
-        XCTAssertFalse(CO2SessionText.placeNeedsScan.hasPrefix("Scan this room first"))
+        XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: true, hasRoomSize: true), CO2SessionText.placeFooter)
+        XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: false, hasRoomSize: false), CO2SessionText.placeNeedsScan)
+        XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: false, hasRoomSize: true), CO2SessionText.placeNeedsNewScan)
+        XCTAssertTrue(CO2SessionText.placeNeedsNewScan.contains("new scan"), "true for a room with annotations too, whose scan is a new room")
+        XCTAssertFalse(CO2SessionText.placeNeedsNewScan.hasPrefix("Scan this room first"))
     }
 
     func testTheToolsStayAwayWhilePlacingTheSensor() {

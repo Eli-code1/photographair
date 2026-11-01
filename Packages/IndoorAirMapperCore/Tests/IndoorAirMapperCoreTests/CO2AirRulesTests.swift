@@ -201,7 +201,7 @@ final class CO2AirRulesTests: XCTestCase {
     func testTheAirCleanerWordsAndFooter() {
         XCTAssertEqual(CO2SessionText.airCleanerToggle, "An air cleaner was running")
         XCTAssertEqual(CO2SessionText.airCleanerLine, "An air cleaner removes particles but not CO2, so this number leaves out what it cleans.")
-        XCTAssertEqual(CO2SessionText.airFooter, "Fill this in after a reading with people in a closed-off room (in an open area, the scan's size isn't all the air). Mark any time a door or window changed. It works best when the room also gets a stretch with fewer people.")
+        XCTAssertEqual(CO2SessionText.airFooter, "Say who was there and when that changed. (Use this for a closed-off room: in an open area, the scan's size isn't all the air.)")
         XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.airCleanerToggle))
         XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.airCleanerLine))
     }

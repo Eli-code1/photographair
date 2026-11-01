@@ -19,13 +19,16 @@ public enum CO2SessionText {
     public static let notPlaced = "Not placed"
     public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not placed)."
     /// Build 78: under a Place with the camera that's off, so the off button says why.
-    public static let placeNeedsScan = "Mark the sensor with the camera after a new scan of this room (or choose Not placed)."
-    public static func placeFooter(canPlaceWithCamera: Bool) -> String {
-        canPlaceWithCamera ? placeFooter : placeNeedsScan
+    public static let placeNeedsScan = "Scan the room first if you want the sensor's place marked and the fresh air."
+    /// The room has a scan with its size, but no map to place in. A new scan of a room with marks in it
+    /// is a new room, so these words don't say "scan the room again".
+    public static let placeNeedsNewScan = "Mark the sensor's place after a new scan of this room."
+    public static func placeFooter(canPlaceWithCamera: Bool, hasRoomSize: Bool) -> String {
+        guard !canPlaceWithCamera else { return placeFooter }
+        return hasRoomSize ? placeNeedsNewScan : placeNeedsScan
     }
-    public static let height = "Height (m)"
-    public static let heightFooter = "Measure from the floor to the sensor."
-    public static let notes = "Notes"
+    public static let height = "Meters from the floor"
+    public static let notes = "Anything about this reading"
     // The start sheet's headers: Start needs a sensor and a place, the rest can stay empty.
     public static let sensorHeader = "Sensor (required)"
     public static let placeHeader = "Where it sits (required)"
@@ -35,16 +38,14 @@ public enum CO2SessionText {
     public static let pastReadings = "Past readings"
     public static let noPastReadings = "None yet"
     public static let readingTheLog = "Reading the sensor's log"
-    public static let readTheLog = "Read the sensor's log"
-    public static let logNotRead = "The sensor's log couldn't be read this time: stay within a few meters of it and tap Read the sensor's log."
-    public static let logWaits = "The minutes are kept when the sensor's log is read."
+    public static let logWaits = "The minutes come in when the iPad's next near the sensor."
     public static let gettingSensorReady = "Getting the sensor ready"
     public static let setupNotDone = "The sensor didn't get set up this time: stay within a few meters of it and tap Try again."
     public static let tryAgain = "Try again"
-    /// The sensor's log holds about 5,040 readings: three and a half days at one a minute.
-    public static let youCanGo = "You can go now: leave the sensor where it is and come back within 3 days to tap Stop."
     /// Under the running reading, so the fresh air can be found before the reading ends.
-    public static let runningAirHint = "After \(Int(CO2AirRules.minimumHours * 60)) minutes or more with people coming or going, the app can work out the room's fresh air."
+    public static let runningAirHint = "After \(CO2AirRules.promisedMinutes) minutes or more with people coming or going, the app can work out the room's fresh air."
+    /// While the chart waits for minutes the sensor is keeping.
+    public static let runningAway = "The sensor keeps reading while you're away: the chart fills in when you're back near it."
     public static let freshAirTapToWorkOut = "Fresh air: tap to work it out"
     /// What a running reading still needs. A quick look, so it never says the fresh air will come out.
     public static let coachBarelyMoved = "Have someone come in or leave for 15 minutes: CO2 has barely moved, so the app can't work out the fresh air yet."
@@ -57,12 +58,11 @@ public enum CO2SessionText {
     public static let placeHere = "Place the sensor here"
     public static let chartTitle = "CO2 over time"
     public static let airSection = "Fresh air"
-    public static let airFooter = "Fill this in after a reading with people in a closed-off room (in an open area, the scan's size isn't all the air). Mark any time a door or window changed. It works best when the room also gets a stretch with fewer people."
+    public static let airFooter = "Say who was there and when that changed. (Use this for a closed-off room: in an open area, the scan's size isn't all the air.)"
     public static let airCleanerToggle = "An air cleaner was running"
     public static let airCleanerLine = "An air cleaner removes particles but not CO2, so this number leaves out what it cleans."
     public static let peopleAtStart = "People at the start"
     public static let peopleChange = "People changed at"
-    public static let peopleSection = "People from then on"
     public static let addPeopleChange = "Add a change in people"
     public static let addAirChange = "Add a window, door, or fan change"
     public static let airChangedAt = "Window, door, or fan changed at"
@@ -70,9 +70,20 @@ public enum CO2SessionText {
     public static let workOutAir = "Work out the fresh air"
     public static let workingOutAir = "Working out the fresh air"
     public static let airNeedsScan = "Scan the room first: the fresh air depends on its size."
-    public static let airNeedsReadings = "This reading is too short: read for at least 30 minutes, then try again."
+    public static let airNeedsReadings = "This reading is too short: read for at least \(CO2AirRules.promisedMinutes) minutes, then try again."
     public static let airNeedsPeople = "Add at least one person: the fresh air estimate needs someone breathing in the room."
     public static let airNeedsChange = "This reading can't tell the fresh air apart from the breathing: read again with people coming in or leaving."
+    /// A marked change leaves too few minutes beside it for its own number.
+    public static let airNeedsLongerStretch = "A window, door, or fan change leaves too few minutes beside it: remove it, or read for longer."
+    /// When the form no longer says what the answer was worked out from.
+    public static let airStale = "You've changed the people or times since this was worked out: tap \(workOutAir) to update it."
+    // In place of the form, when it can't work.
+    public static let whyNotBarelyMoved = "Read again while people come in or leave: CO2 barely moved in this one."
+    public static let whyNotScan = "Scan the room to get its fresh air: it depends on the room's size."
+    // The chart.
+    public static let shadedNote = "Shaded minutes aren't used for the fresh air."
+    public static let airChangedMark = "Air changed"
+    public static let outdoorAir = "Outdoor air (about \(Int(CO2ChartRules.outdoorPPM.rounded())))"
     public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them. Check the people and times."
     public static let airModelFooter = "Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."
 
@@ -91,9 +102,146 @@ public enum CO2SessionText {
     public static let paperLink = "The paper"
     public static let paperURL = URL(string: "https://doi.org/10.1098/rsfs.2021.0076")!
 
-    /// "2.1 air changes an hour (about 50 L/s)".
-    public static func airLine(airChangesPerHour: Double, litersPerSecond: Double) -> String {
-        "\(airChangesPerHour.formatted(.number.precision(.fractionLength(1)))) air changes an hour (about \(Int(litersPerSecond.rounded())) L/s)"
+    static func oneDecimal(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.minimumFractionDigits = 1
+        formatter.maximumFractionDigits = 1
+        formatter.minimumIntegerDigits = 1
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+    }
+
+    /// "110", "5.7", "1,200": two significant figures. The exact value stays in the file.
+    static func twoFigures(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.numberStyle = .decimal
+        formatter.usesSignificantDigits = true
+        formatter.maximumSignificantDigits = 2
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+    }
+
+    /// "About 2.7 air changes an hour".
+    public static func airHeadline(airChangesPerHour: Double) -> String {
+        "About \(oneDecimal(airChangesPerHour)) air changes an hour"
+    }
+
+    /// Arithmetic on the fit's numbers, in everyday terms, with no verdict: "A room's worth of fresh air
+    /// about every 22 minutes, about 110 L/s (about 5.5 L/s for each of the 20 people)."
+    public static func airDetail(airChangesPerHour: Double, litersPerSecond: Double, mostPeople: Int) -> String {
+        guard airChangesPerHour > 0 else { return "About \(twoFigures(litersPerSecond)) L/s." }
+        let minutes = 60 / airChangesPerHour
+        let every: String
+        if minutes >= 120 {
+            every = "about every \(Int((minutes / 60).rounded())) hours"
+        } else {
+            let whole = max(Int(minutes.rounded()), 1)
+            every = whole == 1 ? "about every minute" : "about every \(whole) minutes"
+        }
+        var line = "A room's worth of fresh air \(every), about \(twoFigures(litersPerSecond)) L/s"
+        if mostPeople == 1 {
+            line += " (about \(twoFigures(litersPerSecond)) L/s for the one person)"
+        } else if mostPeople > 1 {
+            line += " (about \(twoFigures(litersPerSecond / Double(mostPeople))) L/s for each of the \(mostPeople) people)"
+        }
+        return line + "."
+    }
+
+    /// One line for each number of the fit. With more than one, each says the times it's for.
+    public static func airAnswerLines(air: CO2SessionAir, minutes: [CO2SessionMinute], timeZone: TimeZone = .current) -> [CO2AirAnswerLine] {
+        guard let estimate = air.estimate else { return [] }
+        let stretches = CO2AirRules.stretches(minutes: minutes, airChangedAt: air.airChangedAt)
+        let labeled = stretches.count == estimate.airChangesPerHour.count && stretches.count > 1
+        return zip(estimate.airChangesPerHour, estimate.litersPerSecond).enumerated().map { index, values in
+            let stretch = stretches.count == estimate.airChangesPerHour.count ? stretches[index] : nil
+            let most = stretch.map { CO2AirRules.mostPeople(in: $0, changes: air.peopleChanges) } ?? air.peopleChanges.map(\.people).max() ?? 0
+            let plain = airHeadline(airChangesPerHour: values.0)
+            let headline = labeled ? "\(clockRange(from: stretches[index].start, to: stretches[index].end, timeZone: timeZone)): about \(oneDecimal(values.0)) air changes an hour" : plain
+            return CO2AirAnswerLine(headline: headline, detail: airDetail(airChangesPerHour: values.0, litersPerSecond: values.1, mostPeople: most))
+        }
+    }
+
+    private static func clockFormatter(_ format: String, _ timeZone: TimeZone) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = format
+        return formatter
+    }
+
+    /// "8:02 to 8:29 AM", "11:30 AM to 12:30 PM", "Fri 11:30 PM to Sat 12:30 AM".
+    public static func clockRange(from: Date, to: Date, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        guard calendar.isDate(from, inSameDayAs: to) else {
+            let full = clockFormatter("EEE h:mm a", timeZone)
+            return "\(full.string(from: from)) to \(full.string(from: to))"
+        }
+        let time = clockFormatter("h:mm a", timeZone)
+        let sameHalf = clockFormatter("a", timeZone).string(from: from) == clockFormatter("a", timeZone).string(from: to)
+        return "\((sameHalf ? clockFormatter("h:mm", timeZone) : time).string(from: from)) to \(time.string(from: to))"
+    }
+
+    /// The form's line when the fit would refuse this reading whoever was there.
+    public static func whyNotLine(_ refusal: CO2AirRules.Refusal, minutes: [CO2SessionMinute]) -> String {
+        let promise = "Read for at least \(CO2AirRules.promisedMinutes) minutes to get the fresh air"
+        switch refusal {
+        case .noRoomSize: return whyNotScan
+        case .tooLittleChange: return whyNotBarelyMoved
+        case .noPeople: return airNeedsPeople
+        case .tooFewReadings:
+            guard minutes.count >= CO2AirRules.promisedMinutes else { return "\(promise): this one ran \(minutes.count)." }
+            return "\(promise): only \(CO2AirRules.keptReadings(minutes).count) of this one's minutes could be used."
+        }
+    }
+
+    /// What the page says when the fit refused. `shortStretch` when a marked change is the likely reason.
+    public static func refusalLine(_ refusal: CO2AirRules.Refusal, shortStretch: Bool) -> String {
+        switch refusal {
+        case .noRoomSize: return airNeedsScan
+        case .noPeople: return airNeedsPeople
+        case .tooLittleChange: return shortStretch ? airNeedsLongerStretch : airNeedsChange
+        case .tooFewReadings: return airNeedsReadings
+        }
+    }
+
+    /// "20 people", "1 person".
+    public static func peopleLabel(_ count: Int) -> String {
+        count == 1 ? "1 person" : "\(count) people"
+    }
+
+    public static func sensorLine(_ sensorID: String) -> String {
+        "\(sensorSection): \(sensorID)"
+    }
+
+    /// For the first minutes "You can go now" comes first, then the sentence keeps the reading's length up to date.
+    static let youCanGoMinutes = 10
+
+    /// The running reading: how long it has run, and the date to come back by, from the reminder's own rule.
+    public static func runningLine(session: CO2Session, now: Date, timeZone: TimeZone = .current) -> String {
+        let run = max(Int(now.timeIntervalSince(session.startedAt) / 60), 0)
+        let cameBack = CO2LogLimit.reminderDate(for: session)
+        guard now < cameBack else { return "Running for \(duration(minutes: run)). Tap Stop soon so nothing's lost." }
+        let date = clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: cameBack)
+        let leave = "eave the sensor where it is and come back by \(date) to tap Stop."
+        guard run < youCanGoMinutes else { return "Running for \(duration(minutes: run)). L\(leave)" }
+        return "You can go now: l\(leave)" + (run > 0 ? " Running for \(duration(minutes: run))." : "")
+    }
+
+    /// Only when something real was left out, never the settle: "4 minutes left out: someone breathed on the sensor."
+    public static func leftOutLine(_ quality: CO2SessionQuality) -> String? {
+        guard quality.flagged > 0 else { return nil }
+        let reasons = [(quality.stuck, "the sensor kept repeating one reading"), (quality.moved, "the sensor was moved"),
+                       (quality.breath, "someone breathed on the sensor"), (quality.gap, "the sensor has no reading for some")]
+            .filter { $0.0 > 0 }
+            .map(\.1)
+        let said: String
+        switch reasons.count {
+        case 0: said = "something went wrong with the reading"
+        case 1, 2: said = reasons.joined(separator: " and ")
+        default: said = reasons.dropLast().joined(separator: ", ") + ", and " + (reasons.last ?? "")
+        }
+        return "\(quality.flagged == 1 ? "1 minute" : "\(quality.flagged) minutes") left out: \(said)."
     }
 
     /// A band and never a precise number: "If one person here had COVID, the model gives 1 to 5 in 100 for one
@@ -174,8 +322,14 @@ public enum CO2SessionText {
         return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 
-    /// "2 h 10 min", "45 min", "1 h".
+    /// "3 days 1 h", "2 h 10 min", "45 min", "1 h".
     public static func duration(minutes: Int) -> String {
+        if minutes >= 24 * 60 {
+            let days = minutes / (24 * 60)
+            let left = minutes % (24 * 60) / 60
+            let word = days == 1 ? "1 day" : "\(days) days"
+            return left == 0 ? word : "\(word) \(left) h"
+        }
         let hours = minutes / 60
         let rest = minutes % 60
         switch (hours, rest) {
@@ -185,7 +339,7 @@ public enum CO2SessionText {
         }
     }
 
-    /// "2 h 10 min, 118 minutes kept, 7 flagged: moved 5, breath 2".
+    /// For the flight recorder, never a screen: "2 h 10 min, 118 minutes kept, 7 flagged: moved 5, breath 2".
     public static func qualityLine(_ quality: CO2SessionQuality) -> String {
         let run = duration(minutes: quality.minutesRun)
         if quality.kept == 0, quality.flagged == 0 {
@@ -211,16 +365,20 @@ public enum CO2SessionText {
 
     /// Every fixed text and an example of each built one, for the word checks.
     public static var allTexts: [String] {
-        [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
-         placeAgain, placedWithCamera, notPlaced, placeFooter, placeNeedsScan, height, heightFooter, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
-         readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, runningAirHint, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
-         logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
-         ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,
-         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink,
-         airLine(airChangesPerHour: 2.1, litersPerSecond: 50), riskLine(percent: 3), legendSettling, legendStuck, legendMoved, legendBreath, legendMissing,
+        let running = CO2Session(roomID: UUID(), sensorID: "Aranet4 12345", purpose: .spotReading, startedAt: Date(timeIntervalSince1970: 0), placement: .notPlaced(heightMeters: nil), notes: "")
+        let answer = CO2AirAnswerLine(headline: airHeadline(airChangesPerHour: 2.7), detail: airDetail(airChangesPerHour: 2.7, litersPerSecond: 110, mostPeople: 20))
+        let quality = CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0)
+        return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
+         placeAgain, placedWithCamera, notPlaced, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
+         readingTheLog, logWaits, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
+         runningLine(session: running, now: Date(timeIntervalSince1970: 300)), runningLine(session: running, now: Date(timeIntervalSince1970: 7800)), logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
+         ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
+         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airStale, whyNotBarelyMoved, whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
+         airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink, answer.headline, answer.detail, "1.1, then 3.0 air changes an hour",
+         shadedNote, airChangedMark, outdoorAir, peopleLabel(20), riskLine(percent: 3), legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false), projectRowReadingNow,
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
-         qualityLine(CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0))]
+         duration(minutes: 130), leftOutLine(quality) ?? ""]
             + betaLines
     }
 }

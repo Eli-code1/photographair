@@ -31,32 +31,30 @@ final class CO2ReadingFlowTests: XCTestCase {
 
     // MARK: The fresh air lines
 
-    func testTheRunningHintUsesTheFitsOwnLength() {
-        XCTAssertEqual(CO2SessionText.runningAirHint, "After 30 minutes or more with people coming or going, the app can work out the room's fresh air.")
-        XCTAssertTrue(CO2SessionText.runningAirHint.contains("\(Int(CO2AirRules.minimumHours * 60)) minutes"))
+    func testTheRunningHintUsesThePromisedLength() {
+        XCTAssertEqual(CO2SessionText.runningAirHint, "After 40 minutes or more with people coming or going, the app can work out the room's fresh air.")
+        XCTAssertTrue(CO2SessionText.runningAirHint.contains("\(CO2AirRules.promisedMinutes) minutes"))
     }
 
     func testALongEnoughReadingWithNoAnswerOffersFreshAir() {
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 90)), "Fresh air: tap to work it out")
-    }
-
-    func testAShortReadingOffersNothing() {
-        XCTAssertNil(CO2SessionText.pastRowAirLine(finished(minutes: 20)))
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 90), whyNot: nil), "Fresh air: tap to work it out")
     }
 
     /// The row and the fit agree at the edge: the first kept minute comes after the settle, and the
     /// fit asks for `minimumHours` between the first kept minute and the last.
     func testTheRowsEdgeIsTheFitsEdge() throws {
-        func refusal(_ count: Int) -> CO2AirRules.Refusal? {
+        func minutes(_ count: Int) -> [CO2SessionMinute] {
             let readings = (0..<count).map { index -> CO2Reading in
                 var made = reading(atSecond: Double(index * 60))
                 made.co2PPM = 600 + index * 10
                 return made
             }
-            let minutes = CO2SessionRules.minutes(start: start, stop: start.addingTimeInterval(Double(count * 60)), sensorID: sensor, readings: readings)
+            return CO2SessionRules.minutes(start: start, stop: start.addingTimeInterval(Double(count * 60)), sensorID: sensor, readings: readings)
+        }
+        func refusal(_ count: Int) -> CO2AirRules.Refusal? {
             let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)])
             do {
-                _ = try CO2AirRules.estimate(session: session(), minutes: minutes, air: air, volumeCubicMeters: 75)
+                _ = try CO2AirRules.estimate(session: session(), minutes: minutes(count), air: air, volumeCubicMeters: 75)
                 return nil
             } catch {
                 return error as? CO2AirRules.Refusal
@@ -64,40 +62,31 @@ final class CO2ReadingFlowTests: XCTestCase {
         }
         XCTAssertEqual(refusal(35), .tooFewReadings)
         XCTAssertNotEqual(refusal(36), .tooFewReadings)
-        XCTAssertNil(CO2SessionText.pastRowAirLine(finished(minutes: 35)))
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 36)), CO2SessionText.freshAirTapToWorkOut)
-    }
-
-    func testAReadingWithTooFewKeptMinutesOffersNothing() {
-        XCTAssertNil(CO2SessionText.pastRowAirLine(finished(minutes: 90, kept: CO2AirRules.readingsPerFittedValue - 1)))
+        func row(_ count: Int) -> String? {
+            CO2SessionText.pastRowAirLine(finished(minutes: count), whyNot: CO2AirRules.whyNot(minutes: minutes(count), volumeCubicMeters: 75))
+        }
+        XCTAssertNil(row(35))
+        XCTAssertEqual(row(36), CO2SessionText.freshAirTapToWorkOut)
     }
 
     func testARunningReadingOrOneWaitingForItsLogOffersNothing() {
-        XCTAssertNil(CO2SessionText.pastRowAirLine(session()))
+        XCTAssertNil(CO2SessionText.pastRowAirLine(session(), whyNot: nil))
         var waiting = finished(minutes: 90)
         waiting.logReadAt = nil
-        XCTAssertNil(CO2SessionText.pastRowAirLine(waiting))
-    }
-
-    func testAnAnswerIsTheAirLineWithEachStretchOnItsOwnLine() {
-        var answered = finished(minutes: 90)
-        answered.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)], estimate: estimate(airChanges: [2.1], litersPerSecond: [50]))
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered), "2.1 air changes an hour (about 50 L/s)")
-        answered.air?.estimate = estimate(airChanges: [2.1, 4], litersPerSecond: [50, 96])
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered), "2.1 air changes an hour (about 50 L/s)\n4.0 air changes an hour (about 96 L/s)")
+        XCTAssertNil(CO2SessionText.pastRowAirLine(waiting, whyNot: nil))
     }
 
     func testAnAnswerThatDoesNotFitSaysSo() {
         var answered = finished(minutes: 90)
         answered.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)], estimate: estimate(airChanges: [2.1], litersPerSecond: [50], fits: false))
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered), CO2SessionText.airLooksOff)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), CO2SessionText.airLooksOff)
     }
 
     /// Who was there was saved, but the fit refused: there's still no answer.
     func testARefusedFitStillOffersFreshAir() {
         var refused = finished(minutes: 90)
         refused.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)])
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(refused), CO2SessionText.freshAirTapToWorkOut)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(refused, whyNot: nil), CO2SessionText.freshAirTapToWorkOut)
     }
 
     // MARK: Catching up while the reading runs

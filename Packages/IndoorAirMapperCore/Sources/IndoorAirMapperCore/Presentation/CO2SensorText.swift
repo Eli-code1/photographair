@@ -37,6 +37,11 @@ public enum CO2SensorText {
         return "\(ppm(co2PPM)), \(ago(seconds: ageSeconds))"
     }
 
+    /// Under the running reading's number: "just now, Aranet4 12345".
+    public static func currentLine(ageSeconds: Int?, sensorID: String) -> String {
+        "\(ageSeconds.map(ago(seconds:)) ?? notSeenYet), \(sensorID)"
+    }
+
     /// A sensor in range: "612 ppm". One that shares no readings yet gets set up when it's chosen.
     public static func inRangeValue(co2PPM: Int?, sharesReadings: Bool) -> String {
         guard sharesReadings else { return noReadingYet }
