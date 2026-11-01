@@ -19,3 +19,20 @@ public enum ScanGuidanceText {
         ScanGuidanceLine(text: "Move slowly.", symbolName: "tortoise"),
     ]
 }
+
+/// The owner: a note not to photograph people and other things that should not be captured. It
+/// stands above Start, stays as a quiet line during the scan, and stands on the camera screen.
+/// There is nothing to dismiss and no countdown.
+///
+/// Its kind is `shouldKnow`: going on is fine, and the user wants to know before he does. It is not
+/// `mustAct`, since nothing stops him and a warning would frighten; it is not `information`, since
+/// that would tuck it away as a detail.
+public enum ScanPrivacyNote {
+    public static let text = "Keep people out of view, and anything with someone's information, like papers, screens and badges: the iPad saves pictures as you scan."
+
+    /// The note says the iPad saves pictures. A scan saves a camera picture every 2 seconds while
+    /// the first switch is on, and pictures of what may be a vent while the search is on.
+    public static func appliesToScan(savesScanPictures: Bool, searchesForVents: Bool) -> Bool {
+        savesScanPictures || searchesForVents
+    }
+}
