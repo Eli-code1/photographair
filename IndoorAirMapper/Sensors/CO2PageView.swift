@@ -240,10 +240,12 @@ struct CO2AirSection: View {
                     ForEach(estimate.airChangesPerHour.indices, id: \.self) { index in
                         Text(CO2SessionText.airLine(airChangesPerHour: estimate.airChangesPerHour[index], litersPerSecond: estimate.litersPerSecond[index]))
                             .accessibilityIdentifier("co2.air.result.\(index)")
+                            .listRowBackground(Color.clear)
                     }
                 } else {
                     Text(CO2SessionText.airLooksOff)
                         .accessibilityIdentifier("co2.air.looksOff")
+                        .listRowBackground(Color.clear)
                 }
             } footer: {
                 Text(CO2SessionText.airModelFooter)
