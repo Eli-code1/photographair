@@ -93,6 +93,7 @@ struct CO2RunningSection: View {
         Section(CO2SessionText.readingNow) {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let now = CO2Clock.now()
+                let minutes = model.minutes(of: session, now: now)
                 VStack(alignment: .leading, spacing: 8) {
                     LabeledContent(session.sensorID) {
                         Text(CO2SensorText.liveValue(co2PPM: model.runningSensor?.reading?.co2PPM, ageSeconds: model.runningSensor?.ageSeconds(now: now)))
@@ -104,11 +105,18 @@ struct CO2RunningSection: View {
                     Text(CO2SessionText.youCanGo)
                         .font(.callout)
                         .accessibilityIdentifier("co2.youCanGo")
-                    Text(CO2SessionText.runningAirHint)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("co2.runningAirHint")
-                    CO2SessionChart(minutes: model.minutes(of: session, now: now))
+                    // What the reading still needs takes the place of the hint, once there's something to say.
+                    if let coach = CO2SessionText.coachLine(CO2ReadingCoach.look(minutes: minutes)) {
+                        Text(coach)
+                            .font(.callout)
+                            .accessibilityIdentifier("co2.coach")
+                    } else {
+                        Text(CO2SessionText.runningAirHint)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("co2.runningAirHint")
+                    }
+                    CO2SessionChart(minutes: minutes)
                         .frame(height: 220)
                         .id(context.date)
                 }

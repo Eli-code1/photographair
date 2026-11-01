@@ -336,6 +336,45 @@ final class CO2PageUITests: XCTestCase {
         save("19-fresh-air-answered", of: app)
     }
 
+    /// The running page says what the reading still needs: nothing new at first, then what to do about a flat
+    /// line (the stub's announcements stay flat), then, once the log read on opening the page brings in
+    /// a curve that moved, that the fresh air can be tried.
+    func testTheRunningPageSaysWhatTheReadingStillNeeds() {
+        let app = openCO2Page(["-uiTestingCO2Moves"])
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 5))
+        sensor.tap()
+        element("co2.start.notPlaced", in: app).tap()
+        element("co2.start.go", in: app).tap()
+
+        // The first minutes: the usual hint, and no line about what's missing.
+        XCTAssertTrue(element("co2.runningAirHint", in: app).waitForExistence(timeout: 5))
+        let coach = element("co2.coach", in: app)
+        XCTAssertFalse(coach.exists)
+
+        // A second is a minute here: the fit's 30 minutes after the settle.
+        XCTAssertTrue(coach.waitForExistence(timeout: 90))
+        XCTAssertTrue(coach.label.hasPrefix("Have someone come in or leave for 15 minutes: CO2 has barely moved"), coach.label)
+        XCTAssertFalse(element("co2.runningAirHint", in: app).exists)
+        XCTAssertFalse(app.buttons["co2.coach"].exists, "status is never a button")
+        save("20-coach-barely-moved", of: app)
+
+        // Leaving the page and opening it again reads the log, as coming back to the front does.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        scrollTo(row, in: app)
+        row.tap()
+        XCTAssertTrue(waitForLabel(element("co2.coach", in: app), startingWith: "When you stop, you can try working out the fresh air", timeout: 20), element("co2.coach", in: app).label)
+        XCTAssertFalse(app.staticTexts["co2.runningAirHint"].exists)
+        save("21-coach-can-try", of: app)
+
+        element("co2.stop", in: app).tap()
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 15))
+        XCTAssertFalse(element("co2.coach", in: app).exists, "the line belongs to a running reading")
+    }
+
     /// Build 75: the page opening again during a reading reads the log quietly. Its failure says
     /// nothing, and Stop still reads the log.
     func testAQuietReadThatFailsSaysNothingAndStopStillReadsTheLog() {
