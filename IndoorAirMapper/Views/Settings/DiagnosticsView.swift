@@ -16,7 +16,7 @@ struct DiagnosticsView: View {
             // Facts, not options: on the screen's background. Only the links and switches are rows.
             Section("Scanning") {
                 Group {
-                    LabeledContent("AR tracking state", value: diagnostics.arTrackingState)
+                    LabeledContent("AR position state", value: diagnostics.arTrackingState)
                     LabeledContent("World mapping status", value: diagnostics.worldMappingStatus)
                     LabeledContent("Mesh anchor count", value: "\(diagnostics.meshAnchorCount)")
                     LabeledContent("RoomPlan state", value: diagnostics.roomPlanState)

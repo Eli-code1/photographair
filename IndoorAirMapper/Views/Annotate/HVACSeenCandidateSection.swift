@@ -44,6 +44,8 @@ struct HVACSeenCandidateSection: View {
                     }
                 }
             }
+            // On the background: the words say something, and the buttons are buttons on their own.
+            .plainLine()
         }
     }
 }

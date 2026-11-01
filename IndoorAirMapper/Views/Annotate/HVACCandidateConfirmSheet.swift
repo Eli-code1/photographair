@@ -63,6 +63,7 @@ struct HVACCandidateConfirmSheet: View {
                         Label(errorMessage, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red)
                             .accessibilityIdentifier("hvacConfirm.error")
+                            .plainLine()
                     }
                 }
                 Section {
@@ -75,17 +76,20 @@ struct HVACCandidateConfirmSheet: View {
                             .frame(maxWidth: .infinity)
                             .accessibilityLabel("Picture the app took of it")
                             .accessibilityIdentifier("hvacConfirm.picture")
+                            .plainLine()
                     }
                     // Task 56: the picture and the size; the type choices below.
                     Text(row.placeAndSizeText)
                         .accessibilityIdentifier("hvacConfirm.placeAndSize")
-                }
-                Section {
+                        .plainLine()
                     if mayNotBeVent {
                         // What the user should know before he decides: a calm line (task 39).
                         Text(VentSuggestionText.mayNotBeVent)
                             .accessibilityIdentifier("ventSuggestion.mayNotBeVent")
+                            .plainLine()
                     }
+                }
+                Section {
                     VentAirQuestion(choice: $choice, likely: likely, identifierPrefix: "hvacConfirm", isWorking: suggestionState.isLoading)
                     VentTypeHelpButton()
                 }

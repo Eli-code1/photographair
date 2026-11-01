@@ -84,15 +84,10 @@ struct HVACPlacementForm: View {
                         direction: binding.direction,
                         notes: binding.notes,
                         identifierPrefix: "annotate.hvac",
-                        footerNote: pending.placement.surfaceNormal == nil ? ManualHVACPlacement.normalNotMeasuredNote : nil
+                        footerNote: pending.placement.surfaceNormal == nil ? ManualHVACPlacement.normalNotMeasuredNote : nil,
+                        outlineNote: pending.outlineNotFound && pending.size.measured == nil ? VentOutlineTexts.notFoundMessage : nil
                     ) {
-                        // With the sliders: the edges not found, and the three corner taps.
-                        if pending.outlineNotFound, pending.size.measured == nil {
-                            Text(VentOutlineTexts.notFoundMessage)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("annotate.hvac.outlineNotFound")
-                        }
+                        // With the sliders: the three corner taps.
                         Button(VentOutlineTexts.measureByCornersTitle) { model.beginVentSizeMeasurement() }
                             .disabled(pending.placement.surfaceNormal == nil)
                             .accessibilityIdentifier("annotate.hvac.measureByCorners")
@@ -142,6 +137,7 @@ struct PhotoForm: View {
                     Section {
                         Text(refusal)
                             .accessibilityIdentifier("annotate.form.refusal")
+                            .plainLine()
                     }
                 }
                 if let current = model.pendingPhoto {
@@ -208,6 +204,7 @@ private struct PlacementQualitySection: View {
             Section {
                 // What the user should know before he saves: a calm line, no color (task 39).
                 Text(AnnotateMarkingTexts.uncertainPositionNote)
+                    .plainLine()
             }
         }
     }
@@ -239,12 +236,16 @@ private struct FormRefusalSection: View {
 
     var body: some View {
         if let text {
+            // The words over the white row; only Aim Again is in it.
             Section {
-                Text(text)
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("annotate.form.refusal")
                 Button(AnnotateMarkingTexts.aimAgainTitle, action: onAimAgain)
                     .accessibilityIdentifier("annotate.form.aimAgain")
+            } header: {
+                Text(text)
+                    .font(.body)
+                    .foregroundStyle(.red)
+                    .textCase(nil)
+                    .accessibilityIdentifier("annotate.form.refusal")
             }
         }
     }

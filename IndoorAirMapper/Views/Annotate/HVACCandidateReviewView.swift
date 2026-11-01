@@ -112,17 +112,21 @@ struct HVACCandidateReviewView: View {
                         Text(HVACCandidateText.alignmentWarning)
                             .font(.callout)
                             .accessibilityIdentifier("hvacReview.alignmentWarning")
+                            .plainLine()
                     }
                 }
                 if model.state == .failed {
                     Section {
                         Text(HVACCandidateText.loadFailedMessage)
                             .accessibilityIdentifier("hvacReview.loadError")
+                            .plainLine()
                     }
                 } else {
                     if let detectionError = model.detectionError {
                         Section {
-                            Text(detectionError).foregroundStyle(.secondary)
+                            Text(detectionError)
+                                .foregroundStyle(.secondary)
+                                .plainLine()
                         }
                     }
                     let group = model.markedGroup
@@ -151,7 +155,8 @@ struct HVACCandidateReviewView: View {
         }
     }
 
-    /// Spec §139: a normal state, not an error.
+    /// Spec §139: a normal state, not an error. The words on the background, only the button in white.
+    @ViewBuilder
     private var emptyState: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
@@ -160,6 +165,9 @@ struct HVACCandidateReviewView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("hvacReview.emptyState")
+            .plainLine()
+        }
+        Section {
             Button(HVACCandidateText.addFeature) { addManually() }
                 .accessibilityIdentifier("hvacReview.addFeatureButton")
         }
