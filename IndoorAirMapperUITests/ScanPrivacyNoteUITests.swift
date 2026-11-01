@@ -33,6 +33,20 @@ final class ScanPrivacyNoteUITests: XCTestCase {
         }
     }
 
+    /// Turns the iPad and waits for the turn to finish: a frame read during the turn is neither layout.
+    private func turnToLandscape(watching element: XCUIElement) {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        var last = element.frame
+        for _ in 0..<20 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            let now = element.frame
+            if now == last { return }
+            last = now
+        }
+        XCTFail("the screen never settled after the turn")
+    }
+
     /// A plain line of text: on screen, with its words, and not a button.
     private func assertPlainLine(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let shown = element("scan.privacyNote", in: app)
@@ -51,7 +65,7 @@ final class ScanPrivacyNoteUITests: XCTestCase {
         XCTAssertLessThan(shown.frame.maxY, start.frame.minY, "read before Start")
         XCTAssertGreaterThan(shown.frame.minY, element("scan.guidanceText", in: app).frame.maxY - 1)
         save("scan-privacy-guidance-portrait")
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turnToLandscape(watching: start)
         XCTAssertLessThan(element("scan.privacyNote", in: app).frame.maxY, start.frame.minY)
         save("scan-privacy-guidance-landscape")
     }
@@ -65,7 +79,7 @@ final class ScanPrivacyNoteUITests: XCTestCase {
         XCTAssertGreaterThan(shown.frame.minY, app.frame.height * 0.8, "the middle of the picture stays clear")
         XCTAssertLessThanOrEqual(shown.frame.maxY, app.frame.maxY)
         save("scan-privacy-capture-portrait")
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turnToLandscape(watching: shown)
         XCTAssertGreaterThan(element("scan.privacyNote", in: app).frame.minY, app.frame.height * 0.7)
         save("scan-privacy-capture-landscape")
     }

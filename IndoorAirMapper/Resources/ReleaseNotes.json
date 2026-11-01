@@ -1,5 +1,30 @@
 [
   {
+    "build": 75,
+    "date": "2026-11-01",
+    "title": "CO2 readings you can walk away from, and tidier picture checks",
+    "lines": [
+      "Start a CO2 reading and go. When you come back, the app picks up the sensor's log and fills in what it missed, and it reminds you at 3 days.",
+      "A sensor runs one reading at a time, even across rooms. If you can't place the sensor, you can say it isn't placed and keep going.",
+      "Fresh air is easier to find on a finished reading, and a past reading tells you when you can still work it out. The infection estimate sits in its own closed group, marked beta, with CERN's notes.",
+      "Check pictures now groups pictures and shows each one once, at the right size.",
+      "The note on the scan screen has a plain dark backing, so nothing looks shaded over the camera.",
+      "If a room's saved map is damaged, the app offers to scan it again."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Start a reading and go",
+        "text": "Come back any time within 3 days and the app fills in the minutes it missed from the sensor."
+      },
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Tidier picture checks",
+        "text": "Pictures come in groups, each one once, at the right size."
+      }
+    ]
+  },
+  {
     "build": 74,
     "date": "2026-10-31",
     "title": "Fresh air from a CO2 reading, and sensors that set themselves up",

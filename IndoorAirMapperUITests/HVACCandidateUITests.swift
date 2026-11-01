@@ -63,7 +63,9 @@ final class HVACCandidateUITests: XCTestCase {
 
         // Task 66: the type is one picture question; "Air comes out" is a supply.
         XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
-        XCTAssertFalse(element("hvacConfirm.direction.current", in: app).exists, "asked only for supplies")
+        // A square ceiling vent opens with Air comes out suggested, so choose the other way first.
+        element("hvacConfirm.answer.airGoesIn", in: app).tap()
+        XCTAssertTrue(element("hvacConfirm.direction.current", in: app).waitForNonExistence(timeout: 5), "asked only for supplies")
         element("hvacConfirm.answer.airComesOut", in: app).tap()
         XCTAssertTrue(element("hvacConfirm.direction.current", in: app).waitForExistence(timeout: 5))
         // The choices are further down the sheet: short drags without momentum until the row is on screen.
