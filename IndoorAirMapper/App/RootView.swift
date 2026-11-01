@@ -10,15 +10,22 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var router = router
-        NavigationStack(path: $router.path) {
-            Group {
-                if isReady {
-                    ProjectsListView()
-                } else {
-                    ProgressView()
+        Group {
+            // Until the person answers the current policy the app asks that, and nothing else.
+            if environment.syncEngine.needsConsentAnswer {
+                ConsentView()
+            } else {
+                NavigationStack(path: $router.path) {
+                    Group {
+                        if isReady {
+                            ProjectsListView()
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .navigationDestination(for: AppRoute.self, destination: destination)
                 }
             }
-            .navigationDestination(for: AppRoute.self, destination: destination)
         }
         .task {
             guard !isReady else { return }

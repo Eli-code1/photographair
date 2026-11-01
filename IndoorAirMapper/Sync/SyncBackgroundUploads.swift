@@ -97,6 +97,19 @@ import IndoorAirMapperCore
         if handed > 0 { AppLog.record("sync", "background uploads handed over files=\(handed) bytes=\(files.reduce(Int64(0)) { $0 + $1.bytes })") }
     }
 
+    /// The person's answer stops sending: every upload the system holds is cancelled. Each ends as a
+    /// failed upload in the book (`finished`), so it goes again on the ordinary path if the person
+    /// agrees later. A file the lab already took stays there.
+    func cancelAll() {
+        connect()
+        guard let session else { return }
+        Task {
+            let tasks = await session.allTasks
+            for task in tasks { task.cancel() }
+            if !tasks.isEmpty { AppLog.record("sync", "background uploads cancelled files=\(tasks.count)") }
+        }
+    }
+
     /// The app delegate's `handleEventsForBackgroundURLSession`: kept and called when the session
     /// has delivered every answer.
     func backgroundEvents(identifier: String, completion: @escaping () -> Void) {

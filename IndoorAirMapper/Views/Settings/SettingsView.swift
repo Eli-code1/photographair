@@ -32,10 +32,16 @@ struct SettingsView: View {
                     Label(AcknowledgementsText.title, systemImage: "doc.text")
                 }
                 .accessibilityIdentifier("settings.acknowledgementsLink")
+                NavigationLink {
+                    PrivacyPolicyView()
+                } label: {
+                    Label(ConsentText.policyRow, systemImage: "hand.raised")
+                }
+                .accessibilityIdentifier("settings.privacyPolicyLink")
             } header: {
                 Text(SettingsText.title(of: .about))
             } footer: {
-                Text(SettingsText.privacyFooter)
+                Text(sync.consentAllowsSending && sync.isSetUp ? SettingsText.privacyFooter : SettingsText.privacyFooterNotSending)
                     .accessibilityIdentifier("settings.privacyText")
             }
 
@@ -56,12 +62,19 @@ struct SettingsView: View {
             }
             if sync.isSetUp {
                 Section {
-                    Toggle(SyncText.cellularSwitch, isOn: $sync.useCellular)
-                        .accessibilityIdentifier("settings.syncUseCellular")
-                    Toggle(SyncText.pauseSwitch, isOn: $sync.paused)
-                        .accessibilityIdentifier("settings.syncPause")
+                    Toggle(ConsentText.settingsSwitch, isOn: Binding(
+                        get: { sync.consentAllowsSending },
+                        set: { sync.answerConsent($0 ? .agreed : .declined) }
+                    ))
+                    .accessibilityIdentifier("settings.syncConsent")
+                    if sync.consentAllowsSending {
+                        Toggle(SyncText.cellularSwitch, isOn: $sync.useCellular)
+                            .accessibilityIdentifier("settings.syncUseCellular")
+                        Toggle(SyncText.pauseSwitch, isOn: $sync.paused)
+                            .accessibilityIdentifier("settings.syncPause")
+                    }
                 } footer: {
-                    Text(SyncText.footer)
+                    Text(sync.consentAllowsSending ? SyncText.footer : ConsentText.settingsOffFooter)
                         .accessibilityIdentifier("settings.syncFooter")
                 }
             }
