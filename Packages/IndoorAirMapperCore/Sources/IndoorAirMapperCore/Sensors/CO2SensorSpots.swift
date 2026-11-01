@@ -48,3 +48,21 @@ public enum CO2SensorSpots {
         return spots
     }
 }
+
+/// Where a CO2 sensor's label goes on screen, in points. It stays by its dot and moves no other
+/// label, so samplers and vents keep the places they have in a room without a sensor; it only
+/// looks for a side of the dot where it covers none of them.
+public enum CO2SensorLabelPlace {
+    public static let gapPoints: CGFloat = 4
+
+    /// Above the dot, else below, to the right, to the left. Above when no side is free.
+    public static func rect(dot: CGPoint, dotRadius: CGFloat, labelSize: CGSize, occupied: [CGRect]) -> CGRect {
+        let reach = dotRadius + gapPoints
+        let width = labelSize.width, height = labelSize.height
+        let above = CGRect(x: dot.x - width / 2, y: dot.y - reach - height, width: width, height: height)
+        let below = CGRect(x: dot.x - width / 2, y: dot.y + reach, width: width, height: height)
+        let right = CGRect(x: dot.x + reach, y: dot.y - height / 2, width: width, height: height)
+        let left = CGRect(x: dot.x - reach - width, y: dot.y - height / 2, width: width, height: height)
+        return [above, below, right, left].first { place in !occupied.contains { $0.intersects(place) } } ?? above
+    }
+}

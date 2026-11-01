@@ -96,4 +96,50 @@ final class CO2SensorSpotsTests: XCTestCase {
         XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.sensorMarker))
         XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.sensorMarkersLayer))
     }
+
+    // MARK: Where the label goes
+
+    private let dot = CGPoint(x: 100, y: 100)
+    private let size = CGSize(width: 80, height: 20)
+
+    private func place(occupied: [CGRect]) -> CGRect {
+        CO2SensorLabelPlace.rect(dot: dot, dotRadius: 8, labelSize: size, occupied: occupied)
+    }
+
+    func testTheLabelGoesAboveTheDotWhenThatIsFree() {
+        let rect = place(occupied: [])
+        XCTAssertEqual(rect.midX, dot.x)
+        XCTAssertEqual(rect.maxY, dot.y - 8 - CO2SensorLabelPlace.gapPoints)
+    }
+
+    func testTheLabelNeverCoversItsOwnDot() {
+        let circle = CGRect(x: dot.x - 8, y: dot.y - 8, width: 16, height: 16)
+        let above = place(occupied: [])
+        let below = place(occupied: [above])
+        let right = place(occupied: [above, below])
+        let left = place(occupied: [above, below, right])
+        for rect in [above, below, right, left] { XCTAssertFalse(rect.intersects(circle), "\(rect)") }
+    }
+
+    func testTheLabelTriesBelowThenRightThenLeft() {
+        let above = place(occupied: [])
+        let below = place(occupied: [above])
+        XCTAssertGreaterThan(below.minY, dot.y)
+        XCTAssertEqual(below.midX, dot.x)
+        let right = place(occupied: [above, below])
+        XCTAssertGreaterThan(right.minX, dot.x)
+        XCTAssertEqual(right.midY, dot.y)
+        let left = place(occupied: [above, below, right])
+        XCTAssertLessThan(left.maxX, dot.x)
+        XCTAssertEqual(left.midY, dot.y)
+    }
+
+    func testWithNoFreePlaceTheLabelStaysAbove() {
+        let everywhere = CGRect(x: -1000, y: -1000, width: 3000, height: 3000)
+        XCTAssertEqual(place(occupied: [everywhere]), place(occupied: []))
+    }
+
+    func testALabelFarAwayChangesNothing() {
+        XCTAssertEqual(place(occupied: [CGRect(x: 500, y: 500, width: 80, height: 20)]), place(occupied: []))
+    }
 }

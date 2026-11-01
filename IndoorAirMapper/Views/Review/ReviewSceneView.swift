@@ -214,13 +214,47 @@ struct ReviewSceneView: View {
         for label in cache.labels + cache.frontWords + cache.co2SensorLabels {
             label.setOrientation(cameraTransform.rotation, relativeTo: nil)
         }
-        // Straight above the dot on screen, also in the top view, where a label above it in the
-        // room would cover it.
-        let screenUp = cameraTransform.rotation.act(SIMD3<Float>(0, 1, 0))
-        for label in cache.co2SensorLabels {
-            label.position = screenUp * AnnotationMarkerFactory.co2SensorLabelOffset
-        }
         spreadLabels(cameraTransform: cameraTransform)
+        placeCO2SensorLabels(cameraTransform: cameraTransform)
+    }
+
+    /// A sensor's label goes beside its dot as seen on screen, also in the top view, where a label
+    /// above it in the room would cover it, on a side free of other labels (`CO2SensorLabelPlace`).
+    /// Runs after the spreading, so it sees the other labels where they ended up.
+    private func placeCO2SensorLabels(cameraTransform: Transform) {
+        let size = model.viewportSize
+        guard !cache.co2SensorLabels.isEmpty, size.width > 0, size.height > 0 else { return }
+        func metersPerPoint(at point: SIMD3<Float>) -> Float {
+            ReviewCameraFraming.metersPerPoint(atDistance: simd_distance(cameraTransform.translation, point), camera: model.camera, viewportHeightPoints: Float(size.height), verticalFOVRadians: RoomReviewModel.verticalFOVRadians, projection: model.projection)
+        }
+        func screenPoint(_ point: SIMD3<Float>) -> CGPoint? {
+            model.project(point).map { CGPoint(x: CGFloat($0.x + 1) / 2 * size.width, y: CGFloat(1 - $0.y) / 2 * size.height) }
+        }
+        /// The label's size on screen, measured in its own turned space so it is the real plate.
+        func screenSize(of label: Entity, meters: Float) -> CGSize {
+            let extents = label.visualBounds(relativeTo: label).extents * label.scale(relativeTo: nil).x
+            return CGSize(width: CGFloat(extents.x / meters), height: CGFloat(extents.y / meters))
+        }
+        var occupied: [CGRect] = cache.labels.compactMap { label in
+            guard label.isEnabledInHierarchy else { return nil }
+            let center = label.visualBounds(relativeTo: nil).center
+            guard let point = screenPoint(center) else { return nil }
+            let labelSize = screenSize(of: label, meters: metersPerPoint(at: center))
+            return CGRect(x: point.x - labelSize.width / 2, y: point.y - labelSize.height / 2, width: labelSize.width, height: labelSize.height)
+        }
+        let up = cameraTransform.rotation.act(SIMD3<Float>(0, 1, 0))
+        let right = cameraTransform.rotation.act(SIMD3<Float>(1, 0, 0))
+        for label in cache.co2SensorLabels where label.isEnabledInHierarchy {
+            guard let head = label.parent else { continue }
+            let dotPosition = head.position(relativeTo: nil)
+            guard let dot = screenPoint(dotPosition) else { continue }
+            let meters = metersPerPoint(at: dotPosition)
+            let dotRadius = CGFloat(AnnotationMarkerFactory.co2SensorEdgeRadius * head.scale.x / meters)
+            let place = CO2SensorLabelPlace.rect(dot: dot, dotRadius: dotRadius, labelSize: screenSize(of: label, meters: meters), occupied: occupied)
+            occupied.append(place)
+            let shift = right * Float(place.midX - dot.x) * meters - up * Float(place.midY - dot.y) * meters
+            label.setPosition(dotPosition + shift, relativeTo: nil)
+        }
     }
 
     /// Two labels that would cover each other on screen move apart, upward (`ReviewLabelSpread`),
@@ -309,8 +343,8 @@ struct ReviewSceneView: View {
     /// The "Front" words at the tips of facing arrows: turned to the screen, but never moved apart
     /// from the other labels, because they belong at their arrow.
     var frontWords: [Entity] = []
-    /// The names of placed CO2 sensors: never moved apart from their dots, and never moving the
-    /// labels of samplers and vents, which stay where they are in a room without a sensor.
+    /// The names of placed CO2 sensors: kept by their dots, and never moving the labels of samplers
+    /// and vents, which stay where they are in a room without a sensor.
     var co2SensorLabels: [Entity] = []
     /// Each label's own place in its parent, before any spreading.
     var labelPositions: [ObjectIdentifier: SIMD3<Float>] = [:]
