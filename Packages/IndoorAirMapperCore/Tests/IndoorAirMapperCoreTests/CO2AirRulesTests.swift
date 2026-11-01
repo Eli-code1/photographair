@@ -143,4 +143,45 @@ final class CO2AirRulesTests: XCTestCase {
         XCTAssertEqual(CO2SessionText.aboutCaimiraURL.absoluteString, "https://caimira.docs.cern.ch/root/about/")
         XCTAssertEqual(CO2SessionText.paperURL.absoluteString, "https://doi.org/10.1098/rsfs.2021.0076")
     }
+
+    // MARK: An air cleaner
+
+    func testAnAirCleanerKeepsTheFreshAirAndGivesNoInfectionEstimate() throws {
+        let readings = try minutes(count: 180, first: 900, volume: 75, people: [(0, 3), (1.5, 0)], exhalation: 0.6, air: 1.5)
+        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 3), .init(at: start.addingTimeInterval(5400), people: 0)], airCleanerRunning: true)
+        let estimate = try CO2AirRules.estimate(session: session(), minutes: readings, air: air, volumeCubicMeters: 75)
+        XCTAssertEqual(estimate.airChangesPerHour[0], 1.5, accuracy: 0.05)
+        XCTAssertTrue(estimate.fitsTheReadings)
+        XCTAssertNil(estimate.infectionRiskPercent)
+    }
+
+    func testNoAirCleanerStillGivesTheEstimate() throws {
+        let readings = try minutes(count: 180, first: 900, volume: 75, people: [(0, 3), (1.5, 0)], exhalation: 0.6, air: 1.5)
+        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 3), .init(at: start.addingTimeInterval(5400), people: 0)], airCleanerRunning: false)
+        let estimate = try CO2AirRules.estimate(session: session(), minutes: readings, air: air, volumeCubicMeters: 75)
+        XCTAssertNotNil(estimate.infectionRiskPercent)
+    }
+
+    func testAFileFromBeforeTheAirCleanerStillReads() throws {
+        let old = #"{"peopleChanges":[{"at":"2027-01-15T08:00:00Z","people":2}],"airChangedAt":[]}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let air = try decoder.decode(CO2SessionAir.self, from: Data(old.utf8))
+        XCTAssertNil(air.airCleanerRunning)
+        XCTAssertEqual(air.peopleChanges.first?.people, 2)
+    }
+
+    func testTheAirCleanerAnswerIsSavedAndReadBack() throws {
+        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)], airCleanerRunning: true)
+        let back = try JSONDecoder().decode(CO2SessionAir.self, from: JSONEncoder().encode(air))
+        XCTAssertEqual(back.airCleanerRunning, true)
+    }
+
+    func testTheAirCleanerWordsAndFooter() {
+        XCTAssertEqual(CO2SessionText.airCleanerToggle, "An air cleaner was running")
+        XCTAssertEqual(CO2SessionText.airCleanerLine, "An air cleaner removes particles but not CO2, so this number leaves out what it cleans.")
+        XCTAssertEqual(CO2SessionText.airFooter, "Fill this in after a reading with people in the room, in a closed-off room: in an open area, the scan's size isn't all the air. Mark any time a door or window changed. It works best when the room also gets a stretch with fewer people.")
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.airCleanerToggle))
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.airCleanerLine))
+    }
 }

@@ -133,28 +133,28 @@ import Observation
 
     /// Downloads the sensor's log and keeps the readings between the session's start and stop.
     func readLog(of sessionID: UUID) async {
-        guard readingLogOf == nil, let session = sessions.first(where: { $0.id == sessionID }), let stoppedAt = session.stoppedAt else { return }
+        guard readingLogOf == nil, let session = sessions.first(where: { $0.id == sessionID }), session.stoppedAt != nil else { return }
         readingLogOf = sessionID
         logNote = nil
         defer { readingLogOf = nil }
         do {
-            let log = try await scanner.fetchHistory(of: session.sensorID)
-            let inside = log.filter { $0.time >= session.startedAt && $0.time < stoppedAt }.map { reading -> CO2Reading in
-                var tagged = reading
-                tagged.session = .session(session.id)
-                return tagged
-            }
-            let added = append(inside)
-            guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
-            sessions[index].logReadAt = Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down))
-            sessions[index].quality = quality(of: sessions[index])
-            saveSessions()
-            let line = sessions[index].quality.map(CO2SessionText.qualityLine) ?? ""
-            AppLog.record("sensor", "co2 session log read id=\(sessionID.uuidString) log=\(log.count) inside=\(inside.count) added=\(added) quality=\(line)")
+            keep(try await scanner.fetchHistory(of: session.sensorID), for: session)
         } catch {
             logNote = CO2SessionText.logNotRead
             AppLog.record("sensor", "co2 session log refused id=\(sessionID.uuidString) sensor=\(session.sensorID): \(String(describing: error))")
         }
+    }
+
+    /// Keeps the session's minutes of a download and marks its log as read.
+    private func keep(_ log: [CO2Reading], for session: CO2Session) {
+        let inside = session.readings(fromLog: log)
+        let added = append(inside)
+        guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
+        sessions[index].logReadAt = Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down))
+        sessions[index].quality = quality(of: sessions[index])
+        saveSessions()
+        let line = sessions[index].quality.map(CO2SessionText.qualityLine) ?? ""
+        AppLog.record("sensor", "co2 session log read id=\(session.id.uuidString) log=\(log.count) inside=\(inside.count) added=\(added) quality=\(line)")
     }
 
     // MARK: Fresh air
@@ -176,7 +176,7 @@ import Observation
         switch result {
         case .success(let estimate):
             saved.estimate = estimate
-            AppLog.record("sensor", "co2 air id=\(sessionID.uuidString) volume=\(estimate.volumeCubicMeters) ach=\(estimate.airChangesPerHour) exhalation=\(estimate.exhalationRate) rms=\(estimate.rootMeanSquarePPM) readings=\(estimate.readingsUsed) fits=\(estimate.fitsTheReadings) risk=\(estimate.infectionRiskPercent ?? -1) model=\(estimate.modelVersion)")
+            AppLog.record("sensor", "co2 air id=\(sessionID.uuidString) volume=\(estimate.volumeCubicMeters) ach=\(estimate.airChangesPerHour) exhalation=\(estimate.exhalationRate) rms=\(estimate.rootMeanSquarePPM) readings=\(estimate.readingsUsed) fits=\(estimate.fitsTheReadings) airCleaner=\(air.airCleanerRunning ?? false) risk=\(estimate.infectionRiskPercent ?? -1) model=\(estimate.modelVersion)")
         case .failure(let error):
             switch error as? CO2AirRules.Refusal {
             case .noRoomSize: airNote = CO2SessionText.airNeedsScan
@@ -210,16 +210,39 @@ import Observation
         setupFailed = nil
         defer { preparing = nil }
         do {
-            let outcome = try await scanner.prepare(sensor.id)
+            let outcome = try await scanner.prepare(sensor.id) { [weak self] log in
+                // The room is gone: the log has nowhere to go, so the sensor's copy stays as it is.
+                guard let self else { throw CO2SensorError.noLog }
+                try await self.keepBeforeSetup(log, sensorID: sensor.id)
+            }
             if outcome.isDone {
                 preparedIntervals[sensor.id] = outcome.intervalSeconds
             } else {
                 setupFailed = sensor.id
             }
-            AppLog.record("sensor", "setup done sensor=\(sensor.id) smartHome=\(outcome.smartHomeOn) interval=\(outcome.intervalSeconds)")
+            if let refusal = outcome.logRefusal {
+                AppLog.record("sensor", "setup left the interval alone sensor=\(sensor.id): \(refusal)")
+            }
+            AppLog.record("sensor", "setup \(outcome.isDone ? "done" : "not done") sensor=\(sensor.id) smartHome=\(outcome.smartHomeOn) interval=\(outcome.intervalSeconds)")
         } catch {
             setupFailed = sensor.id
             AppLog.record("sensor", "setup refused sensor=\(sensor.id): \(String(describing: error))")
+        }
+    }
+
+    /// What the sensor held just before its interval changes: the whole download goes into its own
+    /// file, and any finished session of this room still waiting for this sensor's log gets its
+    /// minutes. A file that can't be saved throws, and the interval stays as it was.
+    private func keepBeforeSetup(_ log: [CO2Reading], sensorID: String) async throws {
+        AppLog.record("sensor", "log downloaded before setup sensor=\(sensorID) readings=\(log.count)")
+        // Asked again: this may run before `load` has finished.
+        if !log.isEmpty, let folder = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) {
+            let url = try CO2SensorLogFile.save(log, sensorID: sensorID, at: CO2Clock.now(), to: folder)
+            AppLog.record("sensor", "log before setup saved file=\(url.lastPathComponent) room=\(roomID.uuidString)")
+            onChange()
+        }
+        for session in AranetSetup.sessionsWaitingForLog(sessions, sensorID: sensorID) {
+            keep(log, for: session)
         }
     }
 

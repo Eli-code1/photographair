@@ -20,13 +20,16 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
     case projectFile
     /// Task 82: the room's CO2 readings, co2-readings.csv.
     case sensor
+    /// A sensor's whole log, saved before its interval changed (`CO2SensorLogFile`). Its own kind,
+    /// because the CO2Readings rows follow `sensor`, and this file must never become rows.
+    case sensorLog
     /// Task 87: the app's flight recorder and self-test logs, under `devices/<device>/logs/`.
     case log
 
     public var folder: String {
         switch self {
         case .roomFile: return "room"
-        case .sensor: return "sensor"
+        case .sensor, .sensorLog: return "sensor"
         case .answeredPicture, .answeredPictureSidecar: return HVACAnsweredPictures.folderName
         case .photo: return StoreFileNaming.photosFolder
         case .scanPicture, .scanPictureSidecar: return DatasetFrames.folderName
@@ -43,7 +46,7 @@ public enum SyncFileKind: String, Codable, Sendable, CaseIterable {
         case .scanPicture: return "scan"
         case .answeredPicture: return "answered"
         case .photo: return "photo"
-        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor, .log: return nil
+        case .roomFile, .answeredPictureSidecar, .scanPictureSidecar, .worldMap, .model, .projectFile, .sensor, .sensorLog, .log: return nil
         }
     }
 }
@@ -123,6 +126,9 @@ public enum SyncManifest {
         let readings = room.appendingPathComponent(CO2ReadingsFile.fileName)
         if isRegularFile(readings) {
             result += file(.sensor, at: readings, relativePath: CO2ReadingsFile.fileName, base: base, facts: nil)
+        }
+        for name in regularFileNames(in: room) where CO2SensorLogFile.isLogFile(name) {
+            result += file(.sensorLog, at: room.appendingPathComponent(name), relativePath: name, base: base, facts: nil)
         }
         result += pictures(in: room, kind: .answeredPicture, sidecarKind: .answeredPictureSidecar, base: base) { sidecar in
             guard let answer = try? FileStore().read(HVACAnsweredPictureSidecar.self, from: sidecar) else { return nil }

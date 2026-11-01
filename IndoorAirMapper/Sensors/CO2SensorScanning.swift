@@ -56,6 +56,10 @@ struct CO2SensorInRange: Identifiable, Equatable {
 struct AranetSetupOutcome: Equatable {
     var smartHomeOn: Bool
     var intervalSeconds: Int
+    /// How many readings came off the sensor before its interval changed; nil when none did.
+    var readingsDownloaded: Int? = nil
+    /// Why the interval was left alone, for the flight recorder.
+    var logRefusal: String? = nil
     var isDone: Bool { smartHomeOn && AranetInterval.isConfirmed(minutes: 1, readSeconds: intervalSeconds) }
 }
 
@@ -80,6 +84,8 @@ protocol CO2SensorScanning: AnyObject {
     /// Connects once, downloads the sensor's whole log, disconnects.
     func fetchHistory(of sensorID: String) async throws -> [CO2Reading]
     /// Connects once, turns on Smart Home integration and sets a reading a minute, whichever is
-    /// still needed, reads both back, disconnects.
-    func prepare(_ sensorID: String) async throws -> AranetSetupOutcome
+    /// still needed, reads both back, disconnects. A change of interval goes by
+    /// `AranetSetup.changeInterval`: the whole log comes off first and goes to `keepLog`, and if
+    /// either fails the interval stays as it was and the outcome isn't done.
+    func prepare(_ sensorID: String, keepLog: @MainActor ([CO2Reading]) async throws -> Void) async throws -> AranetSetupOutcome
 }

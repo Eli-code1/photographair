@@ -99,7 +99,7 @@ Per room, in this order, so the facts of a room reach the lab in a minute on any
 | Order | What | Kind folder on the server |
 |---|---|---|
 | 1 | the room's JSON files: room.json, annotations.json, airflow.json, room-geometry.json, hvac-candidates.json, hvac-scan-marks.json, scan-alignment.json, world-map.json, captured-room.json, co2-sensor.json and the rest, by name | `room` |
-| 2 | the room's CO2 readings, co2-readings.csv (task 82), when the room has the file | `sensor` |
+| 2 | the room's CO2 readings, co2-readings.csv (task 82), when the room has the file, then any co2-sensor-log-before-setup-*.csv (a sensor's whole log before the app changed its interval; a file only, its own kind `sensorLog`, never rows) | `sensor` |
 | 3 | the answered vent pictures with their sidecars (task 62) | `answered-pictures` |
 | 4 | the person's photos of the room | `photos` |
 | 5 | the scan pictures with their sidecars (task 59) | `dataset-frames` |
