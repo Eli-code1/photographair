@@ -19,6 +19,8 @@ struct CO2StartSheet: View {
     @State private var heightText = ""
     @State private var notes = ""
     @State private var isPlacingWithCamera = false
+    /// Placing with the camera couldn't happen on the last try.
+    @State private var couldNotPlace = false
 
     private var sensor: CO2SensorInRange? {
         model.sensorsInRange.first { $0.id == sensorID }
@@ -87,6 +89,7 @@ struct CO2StartSheet: View {
                 }
                 Section {
                     Button {
+                        couldNotPlace = false
                         isPlacingWithCamera = true
                     } label: {
                         HStack {
@@ -121,7 +124,15 @@ struct CO2StartSheet: View {
                 } header: {
                     Text(CO2SessionText.placeSection)
                 } footer: {
-                    Text(CO2SessionText.placeFooter)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if couldNotPlace {
+                            Text(CO2SessionText.couldNotPlace)
+                                .font(.callout)
+                                .foregroundStyle(.primary)
+                                .accessibilityIdentifier("co2.start.couldNotPlace")
+                        }
+                        Text(CO2SessionText.placeFooter)
+                    }
                 }
                 Section {
                     TextField(CO2SessionText.height, text: $heightText)
@@ -163,6 +174,9 @@ struct CO2StartSheet: View {
             .fullScreenCover(isPresented: $isPlacingWithCamera) {
                 AnnotateView(projectID: projectID, roomID: roomID, placesCO2Sensor: { position in
                     place = .placed(position)
+                }, cannotPlaceCO2Sensor: {
+                    place = .notPlaced
+                    couldNotPlace = true
                 })
             }
         }
