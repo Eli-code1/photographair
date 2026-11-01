@@ -796,6 +796,9 @@ final class ARSessionManager {
         }
     }
 
+    /// Attempts that failed since the frame became unverified (`WorldFrameStateMachine`).
+    var failedPositionChecks: Int { frameMachine.failedVerifications }
+
     // MARK: - A camera screen that closes (build 78)
 
     /// Only `RoomSessionController.beginClosingCameraScreen` calls these two.

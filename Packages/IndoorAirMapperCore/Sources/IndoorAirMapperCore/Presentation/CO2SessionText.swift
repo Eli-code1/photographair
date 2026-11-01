@@ -19,7 +19,7 @@ public enum CO2SessionText {
     public static let notPlaced = "Not placed"
     public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not placed)."
     /// Build 78: under a Place with the camera that's off, so the off button says why.
-    public static let placeNeedsScan = "Scan this room first to mark the sensor with the camera (or choose Not placed)."
+    public static let placeNeedsScan = "Mark the sensor with the camera after a new scan of this room (or choose Not placed)."
     public static func placeFooter(canPlaceWithCamera: Bool) -> String {
         canPlaceWithCamera ? placeFooter : placeNeedsScan
     }

@@ -223,7 +223,8 @@ struct RoomSessionController {
         let generation = sessionManager.scanGeneration
         sessionManager.positionCheckSequenceBegan()
         defer { sessionManager.positionCheckSequenceEnded() }
-        var checksRun = 0
+        // What went before counts, so the person's Try Again stays theirs.
+        var checksRun = PositionCheckSequence.checksCounted(failedAttempts: sessionManager.failedPositionChecks)
         var lastOutcome: FrameVerificationOutcome?
         // A pose that does not settle in its time is checked anyway, once.
         var settleGaveUp = false

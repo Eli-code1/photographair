@@ -229,18 +229,20 @@ final class ScanFlowModel {
         do {
             let annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
             let room = try await store.loadRoom(projectID: projectID, roomID: roomID)
+            // A file that can't be read may hold a placed sensor, so it stops the scan as annotations do.
+            let sessions = try await co2Sessions()
             guard phase == .preparing else { return }
             replacesExistingScan = room.scanStatus == .complete
-            phase = ScanRules.canRescanInPlace(annotations: annotations, co2Sessions: await co2Sessions()) ? .guidance : .rescanBlocked
+            phase = ScanRules.canRescanInPlace(annotations: annotations, co2Sessions: sessions) ? .guidance : .rescanBlocked
         } catch {
             fail(with: error)
         }
     }
 
     /// Build 78: the CO2 readings of the room: a sensor's place is in the frame of the scan too.
-    private func co2Sessions() async -> [CO2Session] {
+    private func co2Sessions() async throws -> [CO2Session] {
         guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: roomID) else { return [] }
-        return (try? CO2SessionsFile.load(from: directory)) ?? []
+        return try CO2SessionsFile.load(from: directory)
     }
 
     /// Build 78: the line of the completion screen while the map of the scan is weak. Looking

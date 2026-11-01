@@ -42,7 +42,7 @@ public enum SavedMapAdvice {
         switch lastOutcome {
         case .failed, .correctionTakenBack:
             return true
-        case .passed, .couldNotRun, .sawTooLittle, .brokenOff, nil:
+        case .passed, .couldNotRun, .sawTooLittle, .sawTooLittleButItDisagrees, .brokenOff, nil:
             return false
         }
     }

@@ -273,6 +273,8 @@ final class AnnotateModel {
     /// Build 75: sequences of position checks that failed on this visit, and the map they ran on.
     private(set) var failedCheckSequences = 0
     private(set) var savedMapOrigin: SavedMapOrigin = .noMap
+    /// Build 78: a sensor's place counts for the offer to scan, as it does in the scan flow.
+    private var co2SessionsOfTheRoom: [CO2Session] = []
     /// A scan flow opens behind this screen when it closes for a new scan.
     var canScanFromHere = false
     /// Harness readout: whether the AR view would draw markers now.
@@ -291,6 +293,10 @@ final class AnnotateModel {
     /// Build 78: the position check that starts without a tap (`PositionCheckAuto`).
     @ObservationIgnored private var automaticCheck: Task<Void, Never>?
     @ObservationIgnored private var lastCheckEndedAt: TimeInterval?
+    /// Checks that started by themselves since the last tap or the last confirmed frame.
+    @ObservationIgnored private var automaticChecksInARow = 0
+    /// One `openPlacing` at a time: the search for the room, a tap and the automatic check all call it.
+    @ObservationIgnored private var isOpeningPlacing = false
 
     init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil, outlineFinder: (any VentOutlineFinding)? = nil, comesBack: Bool = false) {
         self.projectID = projectID
@@ -367,12 +373,21 @@ final class AnnotateModel {
             origin: savedMapOrigin, failedSequences: failedCheckSequences,
             isFrameVerified: frameVerifiedNow, isConfirming: isPreparing || frameSource.isVerifyingFrame,
             canScanFromHere: canScanFromHere && placesCO2Sensor == nil,
-            canRescanInPlace: ScanRules.canRescanInPlace(annotations: annotations)
+            canRescanInPlace: ScanRules.canRescanInPlace(annotations: annotations, co2Sessions: co2SessionsOfTheRoom)
         )
     }
 
     var offersRetryWorldFrame: Bool {
-        framePresentation.showsTryAgain && !isPreparing
+        framePresentation.showsTryAgain && !isPreparing && !positionCheckStartsByItselfSoon
+    }
+
+    /// The pause between two checks that start by themselves: Try Again would only blink.
+    private var positionCheckStartsByItselfSoon: Bool {
+        PositionCheckAuto.startsByItselfSoon(
+            waitsForCheck: frameSource.waitsForPositionCheck(for: roomID), trackingIsNormal: frameSource.isTrackingNormal,
+            lastOutcome: frameSource.lastPositionCheckOutcome, automaticChecksInARow: automaticChecksInARow,
+            failedAttempts: frameSource.failedPositionChecks
+        )
     }
 
     // MARK: - Lifecycle
@@ -407,6 +422,12 @@ final class AnnotateModel {
     /// is not verified, runs the alignment gate, and returns the text to show.
     /// Internal for AnnotateModel+ComeBack.swift.
     func openPlacing() async {
+        guard !isOpeningPlacing else {
+            logFrame("openPlacing already runs")
+            return
+        }
+        isOpeningPlacing = true
+        defer { isOpeningPlacing = false }
         let text = await frameSource.prepareForPlacing(projectID: projectID, roomID: roomID)
         logFrame("prepareForPlacing returned \(text == nil ? "ready" : "not ready")")
         lastCheckEndedAt = ProcessInfo.processInfo.systemUptime
@@ -420,6 +441,7 @@ final class AnnotateModel {
     private func noteCheckSequence() async {
         guard SavedMapAdvice.sequenceFailed(lastOutcome: frameSource.lastPositionCheckOutcome, isFrameVerified: isFrameVerified) else { return }
         savedMapOrigin = await frameSource.savedMapOrigin(projectID: projectID, roomID: roomID)
+        co2SessionsOfTheRoom = await frameSource.co2Sessions(projectID: projectID, roomID: roomID)
         failedCheckSequences += 1
         logFrame("position check sequence failed count=\(failedCheckSequences) map=\(savedMapOrigin.rawValue) offersScan=\(savedMapOffer != nil)")
     }
@@ -466,6 +488,7 @@ final class AnnotateModel {
     /// alignment gate again (rules 2 and 5).
     func retryWorldFrame() async {
         guard offersRetryWorldFrame else { return }
+        automaticChecksInARow = 0
         isPreparing = true
         defer { isPreparing = false }
         await openPlacing()
@@ -521,6 +544,7 @@ final class AnnotateModel {
             frameVerifiedNow = verified
             if verified {
                 markerRevision += 1
+                automaticChecksInARow = 0
             } else {
                 // A marker the user can no longer see must not stay selected for Rotate or Delete.
                 selectedID = nil
@@ -541,12 +565,15 @@ final class AnnotateModel {
     private func startPositionCheckIfOneWaits() {
         guard automaticCheck == nil, PositionCheckAuto.shouldStart(
             waitsForCheck: frameSource.waitsForPositionCheck(for: roomID),
-            isBusy: isPreparing || isSaving || sheet != nil || isFindingRoom,
+            isBusy: isPreparing || isSaving || sheet != nil || isFindingRoom || isOpeningPlacing,
             trackingIsNormal: frameSource.isTrackingNormal,
             lastOutcome: frameSource.lastPositionCheckOutcome,
-            secondsSinceLastCheckEnded: lastCheckEndedAt.map { ProcessInfo.processInfo.systemUptime - $0 }
+            secondsSinceLastCheckEnded: lastCheckEndedAt.map { ProcessInfo.processInfo.systemUptime - $0 },
+            automaticChecksInARow: automaticChecksInARow,
+            failedAttempts: frameSource.failedPositionChecks
         ) else { return }
-        logFrame("position check starts by itself last=\(frameSource.lastPositionCheckOutcome?.rawValue ?? "none")")
+        automaticChecksInARow += 1
+        logFrame("position check starts by itself inARow=\(automaticChecksInARow) last=\(frameSource.lastPositionCheckOutcome?.rawValue ?? "none")")
         automaticCheck = Task { [weak self] in
             await self?.openPlacing()
             self?.automaticCheck = nil

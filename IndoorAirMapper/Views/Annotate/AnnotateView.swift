@@ -67,6 +67,7 @@ struct AnnotateView: View {
             // Build 78: a camera screen closed a moment ago may still be taking the map, and would
             // end the session under this screen afterwards.
             await environment.arSessionManager.waitForCameraScreenClose()
+            guard !Task.isCancelled else { return }
             // Task 53: a room whose session has ended is found again with its saved map.
             let mapIsThere = sessionHoldsRoom ? false : await canComeBack()
             let comesBack = !sessionHoldsRoom && mapIsThere

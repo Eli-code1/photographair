@@ -315,7 +315,7 @@ extension IPadDrive {
         // One iPad at one spot sees one or two walls and a surface: a check that wants more can't say.
         if outcome == .passed, manager.worldFrameState == .held {
             pass("the position check", facts)
-        } else if !hasModel || outcome == .couldNotRun || outcome == .sawTooLittle || outcome == nil || result?.verdict == .insufficientData {
+        } else if !hasModel || outcome == .couldNotRun || outcome == .sawTooLittle || outcome == .sawTooLittleButItDisagrees || outcome == nil || result?.verdict == .insufficientData {
             note("the position check couldn't be judged", facts)
         } else {
             fail("the position check", facts)

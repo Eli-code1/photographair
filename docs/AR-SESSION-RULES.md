@@ -452,8 +452,9 @@ Found by reading the whole placing path; only an iPad that someone carries can s
 
 | Moment | What happens now |
 |---|---|
-| The frame became unverified while a camera screen shows (limited for more than 2 s on a plain surface or in low light, a fast walk, the screen locked) | Placing stays closed and the check starts by itself once the iPad reports normal again (`PositionCheckAuto`). Try again stays for a check that really failed |
-| A check saw too little: one direction of walls or less, or no floor (someone close to a desk or a monitor) | `FrameVerificationOutcome.sawTooLittle`: it counts as no attempt and offers no saved-map advice, placing stays closed, and the check runs again 5 s later. Walls of two directions that disagree, or a floor seen elsewhere, still count, so three of those end placing for the visit |
+| The frame became unverified while a camera screen shows (limited for more than 2 s on a plain surface or in low light, a fast walk, the screen locked) | Placing stays closed and the check starts by itself once the iPad reports normal again, at most `PositionCheckAuto.mostChecksInARowWithoutATap` times in a row. Every check starts with no samples, so each is a fresh chance for a frame that's off to pass on a lucky glance. Then Try Again waits for a tap. No check starts by itself after a surface disagreed or after an attempt was used up |
+| A check that didn't pass saw too little (`FrameVerificationRules.outcome`, read from the real result, not only its reason) | `sawTooLittle` (too few samples, walls that agree on one side, a floor not seen) and `sawTooLittleButItDisagrees` (one upright facing that lies off the walls, a monitor up close; or a level at least `lowestFurnitureMeters` above the floor of the scan and within `withinReachMeters` under the camera, a desk) use up no attempt and offer no saved-map advice. Placing stays closed. Real failures: a floor lower than it was, whatever the reason says; a small rise; a rise seen from standing height; upright surfaces of two facings that disagree, also facing walls and a frame turned so far that it faces no wall. Three of those end placing for the visit |
+| Attempts and Try Again | Attempts used before a sequence count for it (`PositionCheckSequence.checksCounted`), so quiet checks never use the last one, and a tap always runs a check |
 | The middle of the screen has no surface to measure for more than a moment | The Place button stays on and one line says to step back or aim next to it (`AimWatch`, `Raycasting.hasSurfaceInAim`). The look keeps nothing: positions come from `place()` |
 | Placing the CO2 sensor, the room isn't found | The screen no longer closes by the clock. At 60 s it offers Keep Looking and Back to the Reading (`CO2PlacementRules.findingButtons`), at 180 s Back to the Reading |
 | Placing the CO2 sensor | No tools on the screen, so the aim can't be left with nothing to go back to (`AnnotateToolbarPolicy.showsTools`) |
@@ -529,8 +530,10 @@ Two things were changed after the scans of two rooms were called suspect that we
   the capture screen). With fewer the floor is not judged (`floorWasJudged`), and the check
   of a scan goes by the walls. A level that lies above the floor of the room model by more
   than 5 cm is not judged in the check of a scan either: it can be a bed or a table. A
-  position check cannot pass without the floor (`ScanAlignmentRule.needsTheFloor`), and
-  takes the lowest level for the floor wherever it lies.
+  position check asks for the floor (`ScanAlignmentRule.needsTheFloor`, verdict
+  `insufficientData`, reason `tooFewFloorSamples`) and takes the lowest level for the floor
+  wherever it lies. It can still pass without it: walls that pass with the floor not seen are a
+  small finding (`floorNotJudged`), and `ScanAlignmentResult.passes` goes by the kind.
 
 Task 43 (the owner's room "Huddle", four scans in seven minutes, three called serious and the
 fourth small). One wall read 0.23, 0.23, 0.17, and 0.28 of its samples on its walls while the
