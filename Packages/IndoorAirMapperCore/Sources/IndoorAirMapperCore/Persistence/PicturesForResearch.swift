@@ -89,27 +89,33 @@ public enum PicturesForResearch {
 
     /// The rooms where looking at the pictures could put something in the file. A room where only
     /// photos or a picture without its sidecar wait isn't one, since those never go in. Each count
-    /// is what the room's Check pictures screen shows, so copies count once and photos count too.
-    /// This hashes the pictures: not on the main thread.
+    /// is of those same pictures, so it's never more than the file could hold; the same bytes count
+    /// once, since one look decides for all the copies. This hashes the pictures: not on the main
+    /// thread.
     public static func waitingRooms(in projects: [PictureShareProject]) -> [PictureWaitingRoom] {
         projects.flatMap { project in
             project.rooms.compactMap { room -> PictureWaitingRoom? in
-                guard hasPictureWaitingForTheFile(inRoomDirectory: room.directory) else { return nil }
-                let count = PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: room.directory)).count
+                let count = picturesWaitingForTheFile(inRoomDirectory: room.directory)
+                guard count > 0 else { return nil }
                 return PictureWaitingRoom(id: room.id, projectID: project.id, name: room.name, directory: room.directory, count: count)
             }
         }
     }
 
-    private static func hasPictureWaitingForTheFile(inRoomDirectory roomDirectory: URL) -> Bool {
+    /// Nobody has decided about these, and a look could let them in the file. Undecided, they stay
+    /// out of it (`filesLetGo`).
+    private static func picturesWaitingForTheFile(inRoomDirectory roomDirectory: URL) -> Int {
         let book = SyncPeopleBook.load(fromDirectory: roomDirectory)
-        return [DatasetFrames.folderName, HVACAnsweredPictures.folderName].contains { name in
+        var hashes: Set<String> = []
+        for name in [DatasetFrames.folderName, HVACAnsweredPictures.folderName] {
             let folder = roomDirectory.appendingPathComponent(name, isDirectory: true)
-            return pairedFiles(in: folder).filter { $0.hasSuffix(".jpg") }.contains { file in
-                guard let hash = try? SyncManifest.sha256(ofFileAt: folder.appendingPathComponent(file)) else { return false }
-                return book.decisions[hash] == nil
+            for file in pairedFiles(in: folder) where file.hasSuffix(".jpg") {
+                guard let hash = try? SyncManifest.sha256(ofFileAt: folder.appendingPathComponent(file)),
+                      book.decisions[hash] == nil else { continue }
+                hashes.insert(hash)
             }
         }
+        return hashes.count
     }
 
     // MARK: What is in
@@ -264,7 +270,8 @@ public struct PictureWaitingRoom: Identifiable, Equatable, Sendable {
     public var projectID: UUID
     public var name: String
     public var directory: URL
-    /// What its Check pictures screen shows.
+    /// The pictures waiting that could go in the file. Its Check pictures screen can show more, such
+    /// as the person's own photos, which the file never holds.
     public var count: Int
 }
 

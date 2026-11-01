@@ -96,19 +96,42 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "Room " + room.lastPathComponent, directory: room)])
     }
 
-    /// The row says what its Check pictures screen will show: copies count once.
-    func testARoomWithPicturesWaitingIsListedWithTheCountOfItsScreen() throws {
+    /// The row counts what looking could put in the file: copies once, and no photos or a picture
+    /// without its sidecar, which the screen shows but the file never holds.
+    func testARoomWithPicturesWaitingIsListedWithTheCountOfWhatCanGoInTheFile() throws {
         let (room, _) = try makeUncheckedRoom("waits")
         try write("the picture answered-pictures/vent", "answered-pictures/copy.jpg", in: room)
         try write("{}", "answered-pictures/copy.json", in: room)
+        try write("a photo", "photos/001.jpg", in: room)
+        try write("a stopped save", "dataset-frames/stopped-save.jpg", in: room)
         let chosen = project(room)
         let rooms = PicturesForResearch.waitingRooms(in: [chosen])
         XCTAssertEqual(rooms.map(\.name), ["Room waits"])
         XCTAssertEqual(rooms.first?.projectID, chosen.id)
         XCTAssertEqual(rooms.first?.id, chosen.rooms[0].id)
         XCTAssertEqual(rooms.first?.directory, room)
-        XCTAssertEqual(rooms.first?.count, 4, "five files, one of them a copy")
-        XCTAssertEqual(rooms.first?.count, PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: room)).count)
+        XCTAssertEqual(rooms.first?.count, 4, "five paired pictures, one of them a copy; not the photo or the stopped save")
+    }
+
+    /// Everyone counted can reach the file, and nothing else does, once a person lets it all go.
+    func testTheCountIsWhatTheFileHoldsOnceEverythingIsLetGo() throws {
+        let (room, _) = try makeUncheckedRoom("count-is-file")
+        try write("a photo", "photos/001.jpg", in: room)
+        let counted = try XCTUnwrap(PicturesForResearch.waitingRooms(in: [project(room)]).first).count
+        try letEveryPictureGo(in: room)
+        let pictures = try zipPaths(of: room).filter { $0.hasSuffix(".jpg") }
+        XCTAssertEqual(pictures.count, counted, "\(pictures)")
+        XCTAssertFalse(pictures.contains { $0.contains("photos/") }, "\(pictures)")
+    }
+
+    /// A picture someone decided about no longer counts. Undecided ones still aren't in the file.
+    func testADecidedPictureLeavesTheCountAndAnUndecidedOneStaysOutOfTheFile() throws {
+        let (room, hashes) = try makeUncheckedRoom("count-decided")
+        try PictureReview.record([hashes["dataset-frames/empty"]!: .send, hashes["answered-pictures/person"]!: .stays], directory: room)
+        XCTAssertEqual(PicturesForResearch.waitingRooms(in: [project(room)]).first?.count, 2)
+        let pictures = try zipPaths(of: room).filter { $0.hasSuffix(".jpg") }
+        XCTAssertEqual(pictures.count, 1, "\(pictures)")
+        XCTAssertTrue(pictures[0].hasSuffix("dataset-frames/empty.jpg"), "\(pictures)")
     }
 
     func testARoomWithNothingWaitingIsNotListed() throws {
