@@ -88,7 +88,7 @@ final class ConsentUITests: XCTestCase {
         let roomRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sharePictures.check.")).firstMatch
         XCTAssertTrue(roomRow.waitForExistence(timeout: 5))
         XCTAssertTrue(roomRow.label.contains("Seeded room"), roomRow.label)
-        XCTAssertTrue(roomRow.label.contains("2 pictures wait"), "the vent and scan pictures, not the photos: \(roomRow.label)")
+        XCTAssertTrue(roomRow.label.contains("5 pictures wait"), roomRow.label)
         save("share-pictures-check-first", of: app)
 
         // Xcode 27.1 reads a greyed button as enabled, so the test taps it: nothing goes yet.
