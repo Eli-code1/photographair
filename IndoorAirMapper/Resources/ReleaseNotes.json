@@ -6,7 +6,10 @@
     "lines": [
       "Choose an Aranet and the app turns on its sharing and sets it to read every minute. Then one line says you can go.",
       "On a finished CO2 reading, say who was in the room and the app works out the room's fresh air with CERN's CAiMIRA model, plus a risk estimate.",
-      "When the CO2 barely moved or the numbers don't fit the readings, the app says so and gives no number."
+      "When the CO2 barely moved or the numbers don't fit the readings, the app says so and gives no number.",
+      "PhotographAir asks before sending anything to the lab, and Settings lets you change your answer. The privacy policy in the app is a draft.",
+      "Pictures with readable text now wait for your look too, and the scan screen reminds you to keep people, papers and screens out of view.",
+      "Coming back to a room now always uses the map from its scan. If a room keeps failing the position check, scan it again."
     ],
     "highlights": [
       {
