@@ -4,7 +4,7 @@ import XCTest
 /// The owner: a note not to photograph people and other things that should not be captured. A scan
 /// saves camera pictures, so the note stands before the scan and stays during it.
 final class ScanPrivacyNoteTests: XCTestCase {
-    func testTheOwnersWordsExactly() {
+    func testTheWordsExactly() {
         XCTAssertEqual(
             ScanPrivacyNote.text,
             "Keep people out of view, and anything with someone's information, like papers, screens and badges: the iPad saves pictures as you scan."

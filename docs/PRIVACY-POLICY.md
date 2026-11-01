@@ -64,7 +64,7 @@ The vent search, the look for people in pictures, and the vent type suggestions 
 
 A picture goes to the lab only after you've looked at it. Each room with waiting pictures shows a card on its screen, and that card opens Check pictures.
 
-- First the iPad looks for people in each picture (faces, bodies, hands, and parts of a person), and marks the ones it thinks show someone, or can't read, as "Stays on this iPad".
+- First the iPad looks for people in each picture (faces, bodies, hands, and parts of a person) and for readable text, and marks the ones it thinks show someone or text, or can't read, as "Stays on this iPad".
 - Then you look. A tap changes a mark, and Done records your marks. Only then can the pictures you left as "can go" be sent.
 - A picture nobody has looked at waits on the iPad, and a picture that changes waits for another look.
 
