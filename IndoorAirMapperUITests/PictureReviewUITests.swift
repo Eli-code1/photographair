@@ -27,9 +27,9 @@ final class PictureReviewUITests: XCTestCase {
         }
     }
 
-    private func openRoom() -> XCUIApplication {
+    private func openRoom(extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-seedPictureReview"] + extra
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
         XCTAssertTrue(card.waitForExistence(timeout: 10))
@@ -69,6 +69,35 @@ final class PictureReviewUITests: XCTestCase {
         wait(for: [XCTNSPredicateExpectation(predicate: moved, object: tally)], timeout: 5)
         save("picture-review-3-after-a-tap")
 
+        element("pictureReview.done", in: app).tap()
+        XCTAssertTrue(element("room.picturesWaiting", in: app).waitForNonExistence(timeout: 10), "after Done nothing waits")
+    }
+
+    /// Build 75: a vent's crop, a photo and a scan picture sit under their own titles, every tile the
+    /// same size, and a tap in any group moves the one tally.
+    func testPicturesGoInLabeledGroupsWithSameSizeTilesAndOneTally() {
+        let app = openRoom(extra: ["-seedPictureReviewGroups"])
+        let check = element("room.checkPictures", in: app)
+        XCTAssertTrue(check.waitForExistence(timeout: 10))
+        check.tap()
+        let tally = element("pictureReview.tally", in: app)
+        XCTAssertTrue(tally.waitForExistence(timeout: 60))
+        XCTAssertEqual(element("pictureReview.group.vent", in: app).label, "Vent pictures")
+        XCTAssertEqual(element("pictureReview.group.photo", in: app).label, "Your photos")
+        XCTAssertEqual(element("pictureReview.group.scan", in: app).label, "Scan pictures")
+        let tiles = app.buttons.matching(identifier: "pictureReview.tile")
+        XCTAssertEqual(tiles.count, 5)
+        let sizes = tiles.allElementsBoundByIndex.map(\.frame.size)
+        for size in sizes {
+            XCTAssertEqual(size.width, sizes[0].width, accuracy: 1)
+            XCTAssertEqual(size.height, sizes[0].height, accuracy: 1)
+        }
+        save("picture-review-4-groups")
+
+        let before = tally.label
+        tiles.element(boundBy: 0).tap()
+        let moved = NSPredicate(format: "label != %@", before)
+        wait(for: [XCTNSPredicateExpectation(predicate: moved, object: tally)], timeout: 5)
         element("pictureReview.done", in: app).tap()
         XCTAssertTrue(element("room.picturesWaiting", in: app).waitForNonExistence(timeout: 10), "after Done nothing waits")
     }
