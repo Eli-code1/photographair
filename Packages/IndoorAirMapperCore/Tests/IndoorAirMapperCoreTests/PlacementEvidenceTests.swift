@@ -114,6 +114,43 @@ final class PlacementEvidenceTests: XCTestCase {
     func testADeskIsNoRealFailure() throws {
         let wall = try XCTUnwrap(walls.first)
         let result = positionCheck(samples(on: wall, moved: wall.worldNormal * 1.2, viewpoint: standing()) + level(atHeight: 0.72, viewpoint: standing()))
-        XCTAssertNotEqual(outcome(result), .failed, "reason \(result.reason?.rawValue ?? "none")")
+        XCTAssertEqual(outcome(result), .sawTooLittleButItDisagrees, "reason \(result.reason?.rawValue ?? "none")")
+    }
+
+    func testAMonitorAloneSeenUpCloseDisagreesWithoutBeingARealFailure() throws {
+        let wall = try XCTUnwrap(walls.first)
+        let result = positionCheck(samples(on: wall, moved: wall.worldNormal * 1.2, viewpoint: standing()))
+        XCTAssertEqual(outcome(result), .sawTooLittleButItDisagrees)
+    }
+
+    func testTooFewSamplesAreJustTooLittle() throws {
+        let wall = try XCTUnwrap(walls.first)
+        let result = positionCheck(Array(samples(on: wall, viewpoint: standing()).prefix(3)))
+        XCTAssertEqual(result.reason, .tooFewWallSamples)
+        XCTAssertEqual(outcome(result), .sawTooLittle)
+    }
+
+    func testWallsThatAgreeOnOneSideAreJustTooLittle() throws {
+        let wall = try XCTUnwrap(walls.first)
+        let result = positionCheck(samples(on: wall, viewpoint: standing()) + level(atHeight: 0, viewpoint: standing()))
+        XCTAssertEqual(result.reason, .tooFewWallDirections)
+        XCTAssertEqual(outcome(result), .sawTooLittle)
+    }
+
+    func testANoDepthAttemptStaysCouldNotRun() {
+        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 0, result: positionCheck([])), .couldNotRun)
+    }
+
+    /// The numbers the rule reads, also in the file of a check (docs/EXPORT-FORMAT.md).
+    func testTheCheckCountsUprightFacingsAndTheFloorUnderTheCamera() throws {
+        let wall = try XCTUnwrap(walls.first)
+        let opposite = try XCTUnwrap(walls.first { simd_dot($0.worldNormal, wall.worldNormal) < -0.9 })
+        let result = positionCheck(samples(on: wall, viewpoint: standing()) + samples(on: opposite, viewpoint: standing()) + level(atHeight: 0.72, viewpoint: standing()))
+        XCTAssertEqual(result.uprightFacingsSeen, 2)
+        XCTAssertEqual(result.floorMovedSinceTheScan, true)
+        XCTAssertEqual(try XCTUnwrap(result.floorLevelBelowCameraMeters), 0.58, accuracy: 0.01)
+        let coded = try JSONDecoder().decode(ScanAlignmentResult.self, from: JSONEncoder().encode(result))
+        XCTAssertEqual(coded.uprightFacingsSeen, 2)
+        XCTAssertEqual(coded.floorMovedSinceTheScan, true)
     }
 }

@@ -253,7 +253,7 @@ final class CO2PageUITests: XCTestCase {
         element("co2.start", in: app).tap()
         let reason = element("co2.start.placeNeedsScan", in: app)
         XCTAssertTrue(reason.waitForExistence(timeout: 5))
-        XCTAssertEqual(reason.label, "Scan this room first to mark the sensor with the camera (or choose Not placed).")
+        XCTAssertEqual(reason.label, "Mark the sensor with the camera after a new scan of this room (or choose Not placed).")
         XCTAssertFalse(element("co2.start.placeFooter", in: app).exists)
         save("18-place-needs-scan", of: app)
     }

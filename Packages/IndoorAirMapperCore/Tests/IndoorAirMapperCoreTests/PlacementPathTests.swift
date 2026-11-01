@@ -3,65 +3,31 @@ import XCTest
 
 /// Build 78: the ways a person's placement can fail (docs/AR-SESSION-RULES.md).
 final class PlacementPathTests: XCTestCase {
-    private func result(reason: ScanAlignmentReason?, directions: Int) -> ScanAlignmentResult {
-        var result = ScanAlignmentCheck.evaluate(samples: [], geometry: RoomGeometry(source: .fixture, capturedAt: Date()))
-        result.verdict = reason == nil ? .aligned : .suspect
-        result.reason = reason
-        result.wallDirectionCount = directions
-        result.findingKind = nil
-        return result
-    }
-
-    // MARK: A check that saw too little
-
-    func testACheckThatSawOneDirectionOfWallsSaysNothingAboutTheFrame() {
-        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: result(reason: .wallsDoNotMatch, directions: 1)), .sawTooLittle)
-        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: result(reason: .wallsDoNotMatch, directions: 0)), .sawTooLittle)
-        for reason in [ScanAlignmentReason.tooFewWallSamples, .tooFewWallDirections, .tooFewFloorSamples] {
-            XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: result(reason: reason, directions: 3)), .sawTooLittle, reason.rawValue)
-        }
-    }
-
-    func testWallsOfTwoDirectionsThatDisagreeAreARealFailure() {
-        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: result(reason: .wallsDoNotMatch, directions: 2)), .failed)
-    }
-
-    func testAFloorThatMovedIsARealFailureWhateverWallsWereSeen() {
-        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: result(reason: .floorHeightChanged, directions: 1)), .failed)
-        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: result(reason: .floorHeightDoesNotMatch, directions: 0)), .failed)
-    }
-
-    func testAFloorThatSeemsHigherMayBeADesk() {
-        var higher = result(reason: .floorHeightChanged, directions: 1)
-        higher.floorChangeSinceScanMeters = 0.7
-        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: higher), .sawTooLittle, "the lowest level in view is a desk top")
-        higher.wallDirectionCount = 2
-        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: higher), .failed, "two directions of walls were in view")
-        var lower = result(reason: .floorHeightChanged, directions: 1)
-        lower.floorChangeSinceScanMeters = -0.46
-        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 10, result: lower), .failed, "nothing real lies under the floor")
-    }
-
-    func testNoDepthStaysCouldNotRun() {
-        XCTAssertEqual(FrameVerificationRules.outcome(ofAttemptThatEndedWith: .failed, framesWithDepth: 0, result: result(reason: .tooFewWallSamples, directions: 0)), .couldNotRun)
-    }
-
     func testSeeingTooLittleUsesUpNoAttempt() {
         XCTAssertFalse(FrameVerificationOutcome.sawTooLittle.countsAsAttempt)
+        XCTAssertFalse(FrameVerificationOutcome.sawTooLittleButItDisagrees.countsAsAttempt)
     }
 
     func testTheSequenceStopsAfterSeeingTooLittle() {
         XCTAssertEqual(PositionCheckSequence.step(found: true, settled: true, checksRun: 0, lastOutcome: .sawTooLittle), .offerTryAgain)
+        XCTAssertEqual(PositionCheckSequence.step(found: true, settled: true, checksRun: 0, lastOutcome: .sawTooLittleButItDisagrees), .offerTryAgain)
     }
 
     func testSeeingTooLittleSaysNothingAboutTheSavedMap() {
         XCTAssertFalse(SavedMapAdvice.sequenceFailed(lastOutcome: .sawTooLittle, isFrameVerified: false))
+        XCTAssertFalse(SavedMapAdvice.sequenceFailed(lastOutcome: .sawTooLittleButItDisagrees, isFrameVerified: false))
     }
 
     // MARK: The check runs again by itself
 
-    private func starts(waits: Bool = true, busy: Bool = false, normal: Bool = true, last: FrameVerificationOutcome? = nil, since: TimeInterval? = nil) -> Bool {
-        PositionCheckAuto.shouldStart(waitsForCheck: waits, isBusy: busy, trackingIsNormal: normal, lastOutcome: last, secondsSinceLastCheckEnded: since)
+    private func starts(
+        waits: Bool = true, busy: Bool = false, normal: Bool = true, last: FrameVerificationOutcome? = nil,
+        since: TimeInterval? = nil, inARow: Int = 0, failed: Int = 0
+    ) -> Bool {
+        PositionCheckAuto.shouldStart(
+            waitsForCheck: waits, isBusy: busy, trackingIsNormal: normal, lastOutcome: last,
+            secondsSinceLastCheckEnded: since, automaticChecksInARow: inARow, failedAttempts: failed
+        )
     }
 
     func testAFrameThatBecameUnverifiedIsCheckedWithoutATap() {
@@ -85,6 +51,105 @@ final class PlacementPathTests: XCTestCase {
         XCTAssertFalse(starts(last: .failed, since: 1000), "a check that really failed uses up attempts")
         XCTAssertFalse(starts(last: .correctionTakenBack, since: 1000))
         XCTAssertFalse(starts(last: .couldNotRun, since: 1000), "without depth another check can't help")
+    }
+
+    /// Finding 1: each try starts with no samples, so a frame that's off gets a fresh chance to
+    /// pass on a lucky glance. So the tries in a row are few, then a tap decides.
+    func testAutomaticTriesInARowAreCapped() {
+        let cap = PositionCheckAuto.mostChecksInARowWithoutATap
+        XCTAssertLessThanOrEqual(cap, 3)
+        XCTAssertTrue(starts(last: .sawTooLittle, since: 100, inARow: cap - 1))
+        XCTAssertFalse(starts(last: .sawTooLittle, since: 100, inARow: cap))
+        XCTAssertFalse(starts(last: .sawTooLittle, since: 10_000, inARow: cap + 1), "time doesn't bring it back")
+    }
+
+    /// Finding 1: a surface that disagrees is a reason to wait for the person.
+    func testNoAutomaticTryOnceACheckSawASurfaceThatDisagrees() {
+        XCTAssertFalse(starts(last: .sawTooLittleButItDisagrees, since: 1000))
+    }
+
+    /// Finding 3: once an attempt is gone the rest are the person's.
+    func testAfterAFailedAttemptTheCheckWaitsForATapWhateverCameLast() {
+        XCTAssertFalse(starts(last: .sawTooLittle, since: 1000, failed: 1))
+        XCTAssertFalse(starts(last: .brokenOff, since: 1000, failed: 1))
+        XCTAssertFalse(starts(last: .passed, since: 1000, failed: 2))
+    }
+
+    /// Finding 6: Try Again shows only when nothing is about to start by itself.
+    func testTryAgainDoesNotBlinkDuringThePause() {
+        func due(last: FrameVerificationOutcome?, normal: Bool = true, inARow: Int = 0, failed: Int = 0) -> Bool {
+            PositionCheckAuto.startsByItselfSoon(
+                waitsForCheck: true, trackingIsNormal: normal, lastOutcome: last, automaticChecksInARow: inARow, failedAttempts: failed
+            )
+        }
+        XCTAssertTrue(due(last: .sawTooLittle), "the pause: a check comes by itself")
+        XCTAssertFalse(due(last: .sawTooLittle, inARow: PositionCheckAuto.mostChecksInARowWithoutATap), "the cap: the button stays")
+        XCTAssertFalse(due(last: .sawTooLittleButItDisagrees))
+        XCTAssertFalse(due(last: .failed))
+        XCTAssertFalse(due(last: .sawTooLittle, failed: 1))
+        XCTAssertFalse(due(last: .sawTooLittle, normal: false), "nothing comes while the iPad is unsure")
+    }
+
+    // MARK: The person's one Try Again (finding 3)
+
+    /// How a sequence counts what went before, as `RoomSessionController.confirmPosition` does.
+    private func run(_ outcomes: inout [FrameVerificationOutcome], on machine: inout WorldFrameStateMachine, time: inout TimeInterval) -> PositionCheckSequence.Step {
+        var checksRun = PositionCheckSequence.checksCounted(failedAttempts: machine.failedVerifications)
+        var last: FrameVerificationOutcome?
+        while true {
+            let step = PositionCheckSequence.step(found: true, settled: true, checksRun: checksRun, lastOutcome: last)
+            guard step == .check, !machine.hasGivenUp, !outcomes.isEmpty else { return step }
+            let outcome = outcomes.removeFirst()
+            time += 1
+            last = outcome
+            if outcome.countsAsAttempt {
+                checksRun += 1
+                machine.handle(.physicalVerification(passed: outcome == .passed, disturbance: nil), at: time)
+            }
+        }
+    }
+
+    private func unverifiedMachine() -> (WorldFrameStateMachine, TimeInterval) {
+        var machine = WorldFrameStateMachine()
+        let time: TimeInterval = 0
+        machine.handle(.roomBegan, at: time)
+        machine.handle(.positionCheckRequired, at: time)
+        XCTAssertEqual(machine.state, .unverified)
+        return (machine, time)
+    }
+
+    func testFailThenTooLittleLeavesThePersonTheirTryAgain() {
+        var (machine, time) = unverifiedMachine()
+        var outcomes: [FrameVerificationOutcome] = [.failed, .sawTooLittle, .failed, .failed]
+        XCTAssertEqual(run(&outcomes, on: &machine, time: &time), .offerTryAgain)
+        XCTAssertEqual(machine.failedVerifications, 1)
+        XCTAssertFalse(machine.hasGivenUp)
+        // The check doesn't start by itself after that, however long the person waits.
+        XCTAssertFalse(starts(last: .sawTooLittle, since: 1000, failed: machine.failedVerifications))
+        // Their tap: one check, and after it they still have the last one.
+        XCTAssertEqual(run(&outcomes, on: &machine, time: &time), .offerTryAgain)
+        XCTAssertEqual(machine.failedVerifications, 2)
+        XCTAssertFalse(machine.hasGivenUp, "the tap used one attempt")
+        // Their last tap.
+        _ = run(&outcomes, on: &machine, time: &time)
+        XCTAssertTrue(machine.hasGivenUp)
+    }
+
+    func testAQuietSequenceNeverUsesUpTheLastAttempt() {
+        var (machine, time) = unverifiedMachine()
+        var outcomes: [FrameVerificationOutcome] = [.failed, .failed, .failed]
+        XCTAssertEqual(run(&outcomes, on: &machine, time: &time), .offerTryAgain)
+        XCTAssertFalse(machine.hasGivenUp)
+        XCTAssertEqual(outcomes.count, 1, "the last one waits for the tap")
+    }
+
+    func testATapAlwaysRunsACheck() {
+        for failed in 0...(WorldFrameConstants.maximumVerificationAttempts - 1) {
+            XCTAssertEqual(
+                PositionCheckSequence.step(found: true, settled: true, checksRun: PositionCheckSequence.checksCounted(failedAttempts: failed), lastOutcome: nil),
+                .check, "\(failed) failed before"
+            )
+        }
     }
 
     // MARK: The aim
@@ -153,7 +218,8 @@ final class PlacementPathTests: XCTestCase {
     func testTheOffButtonSaysWhyInTheFooter() {
         XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: true), CO2SessionText.placeFooter)
         XCTAssertEqual(CO2SessionText.placeFooter(canPlaceWithCamera: false), CO2SessionText.placeNeedsScan)
-        XCTAssertTrue(CO2SessionText.placeNeedsScan.contains("Scan"))
+        XCTAssertTrue(CO2SessionText.placeNeedsScan.contains("new scan"), "true for a room with annotations too, whose scan is a new room")
+        XCTAssertFalse(CO2SessionText.placeNeedsScan.hasPrefix("Scan this room first"))
     }
 
     func testTheToolsStayAwayWhilePlacingTheSensor() {
@@ -162,6 +228,18 @@ final class PlacementPathTests: XCTestCase {
     }
 
     // MARK: A rescan and the sensor's place
+
+    /// Finding 9: the offer on the camera screen asks the same rule as the scan flow.
+    func testAPlacedSensorChangesTheOfferToANewRoom() {
+        let offer = { (sessions: [CO2Session]) in
+            SavedMapAdvice.offer(
+                origin: .notKnown, failedSequences: 1, isFrameVerified: false, isConfirming: false, canScanFromHere: true,
+                canRescanInPlace: ScanRules.canRescanInPlace(annotations: RoomAnnotations(roomID: UUID()), co2Sessions: sessions)
+            )
+        }
+        XCTAssertEqual(offer([])?.buttonTitle, RoomFirstButtonRule.scanAgainTitle)
+        XCTAssertNotEqual(offer([session(position: CodableVector3(x: 1, y: 0, z: 2))])?.buttonTitle, RoomFirstButtonRule.scanAgainTitle)
+    }
 
     private func session(position: CodableVector3?) -> CO2Session {
         CO2Session(roomID: UUID(), sensorID: "Aranet4 1", purpose: .spotReading, startedAt: Date(), placement: CO2SensorPlacement(position: position, heightMeters: nil), notes: "")
