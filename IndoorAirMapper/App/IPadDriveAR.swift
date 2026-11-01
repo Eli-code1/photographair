@@ -47,8 +47,14 @@ extension IPadDrive {
         check(normal, "ARKit position normal", "after \(String(format: "%.1f", seconds)) s, tracking=\(manager.trackingCondition.rawValue) \(manager.sessionDescription)")
         guard normal else { return nil }
         let held = await wait(upTo: 30) { manager.worldFrameState == .held }
-        check(held, "the frame of the room held", "state=\(manager.worldFrameState.rawValue)")
-        guard held else { return nil }
+        // Someone carrying the iPad may already be moving: then the position check decides later, as
+        // it does for anyone. Only an iPad that stands still has to hold from the start.
+        if walks {
+            note("the frame of the room before the walk", "state=\(manager.worldFrameState.rawValue)")
+        } else {
+            check(held, "the frame of the room held", "state=\(manager.worldFrameState.rawValue)")
+            guard held else { return nil }
+        }
         if walks {
             await walkTheRoom()
             guard await saveTheMap(projectID: project.id, roomID: room.id) else { return nil }
