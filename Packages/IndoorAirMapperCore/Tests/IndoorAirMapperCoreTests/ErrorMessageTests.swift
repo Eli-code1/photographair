@@ -27,8 +27,8 @@ final class ErrorMessageTests: XCTestCase {
 
     func testRaycastMissedUsesSpecText() throws {
         let message = try XCTUnwrap(PlacementError.raycastMissed.errorDescription)
-        XCTAssertTrue(message.contains("Couldn't work out that 3D position."))
-        XCTAssertTrue(message.contains("Move closer, or aim at a visible surface near the sampler, and try again."))
+        XCTAssertTrue(message.contains("The iPad couldn't measure that spot, so nothing was placed."))
+        XCTAssertTrue(message.contains("Step back to about arm's length and aim at something solid next to it"))
     }
 
     func testTrackingTooPoorSaysWhatToDoInPlainWords() throws {
