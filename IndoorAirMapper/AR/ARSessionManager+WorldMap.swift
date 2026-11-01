@@ -35,7 +35,7 @@ extension ARSessionManager {
             return nil
         }
         let status = currentMappingStatus
-        let session = worldMapSession
+        let sessionKind = worldMapSession
         let decision = worldMapDecision(at: moment)
         guard decision.saves else {
             recordWorldMapNotSaved(at: moment)
@@ -71,7 +71,7 @@ extension ARSessionManager {
         let record = WorldMapRecord(
             roomID: roomID, savedAt: Date(), mappingStatus: status, bytes: data.count,
             anchorCount: archived.anchorCount, includesTheMarker: archived.includesTheMarker, secondsToGetTheMap: seconds,
-            savedOn: moment, session: session
+            savedOn: moment, session: sessionKind
         )
         AppLog.record("ar", record.recordLine + " goodForComingBack=\(decision.isGoodForComingBack)")
         return TakenWorldMap(data: data, record: record)
