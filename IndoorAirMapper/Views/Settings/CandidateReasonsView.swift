@@ -11,22 +11,25 @@ struct CandidateReasonsView: View {
 
     var body: some View {
         List {
-            if !hasLooked {
-                ProgressView()
-            } else if rows.isEmpty {
-                Text(HVACCandidateReasonsText.none).foregroundStyle(.secondary)
-            } else {
-                ForEach(rows) { row in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(HVACCandidateReasonsText.heading(row)).font(.headline)
-                        Text(HVACCandidateReasonsText.reasons(row))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+            Group {
+                if !hasLooked {
+                    ProgressView()
+                } else if rows.isEmpty {
+                    Text(HVACCandidateReasonsText.none).foregroundStyle(.secondary)
+                } else {
+                    ForEach(rows) { row in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(HVACCandidateReasonsText.heading(row)).font(.headline)
+                            Text(HVACCandidateReasonsText.reasons(row))
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("diagnostics.candidateReasons.\(row.number)")
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("diagnostics.candidateReasons.\(row.number)")
                 }
             }
+            .plainLine()
         }
         .navigationTitle(HVACCandidateReasonsText.title)
         .task {

@@ -59,19 +59,25 @@ struct RoomDetailView: View {
             // Nothing to check for someone who chose not to send.
             if picturesWaiting > 0, roomDirectory != nil, !environment.syncEngine.consentDeclined {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(PictureReviewText.cardTitle).font(.headline)
-                        Text(PictureReviewText.cardDetail(waiting: picturesWaiting))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("room.picturesWaiting")
                     Button(PictureReviewText.cardButton, systemImage: "person.crop.rectangle.badge.xmark") {
                         flushPendingSave()
                         showsPictureReview = true
                     }
                     .accessibilityIdentifier("room.checkPictures")
+                } header: {
+                    // The message over its button, on the screen's background.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(PictureReviewText.cardTitle)
+                            .font(.headline)
+                        Text(PictureReviewText.cardDetail(waiting: picturesWaiting))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    // Color.primary: a header dims the style `.primary`, and this one is to be read.
+                    .foregroundStyle(Color.primary)
+                    .textCase(nil)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("room.picturesWaiting")
                 }
             }
             // Task 82, task 89: the room's CO2 row, under the actions; it opens the CO2 page.
@@ -222,23 +228,6 @@ struct RoomDetailView: View {
             ForEach(RoomScreenRules.rows(of: layout), id: \.self) { row in
                 actionRow(row)
             }
-            if isModelFileMissing {
-                Text(ScanRules.modelFileMissingNote)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("room.modelFileMissingNote")
-            }
-            // Task 10: whether samplers and vents can be placed with the camera. Task 73: nothing
-            // about the iPad's place; the camera runs only while a camera screen shows.
-            RoomSessionRows(
-                roomID: roomID,
-                scanStatus: scanState.status,
-                geometrySource: scanState.source,
-                sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
-                olderScanNote: environment.arSessionManager.hasPassedPositionCheck
-                    && environment.arSessionManager.activeRoomID == roomID ? nil : olderScanNote,
-                canComeBack: canComeBack
-            )
             ForEach(duplicateSamplerLines, id: \.self) { line in
                 NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
                     Text(line)
@@ -247,6 +236,28 @@ struct RoomDetailView: View {
                 }
                 .accessibilityIdentifier("room.duplicateSamplerID")
             }
+        } footer: {
+            // The notes about the room, under the white rows: they say something, they do nothing.
+            VStack(alignment: .leading, spacing: 4) {
+                if isModelFileMissing {
+                    Text(ScanRules.modelFileMissingNote)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("room.modelFileMissingNote")
+                }
+                // Task 10: whether samplers and vents can be placed with the camera. Task 73: nothing
+                // about the iPad's place; the camera runs only while a camera screen shows.
+                RoomSessionRows(
+                    roomID: roomID,
+                    scanStatus: scanState.status,
+                    geometrySource: scanState.source,
+                    sessionHoldsThisRoom: environment.arSessionManager.activeRoomID == roomID,
+                    olderScanNote: environment.arSessionManager.hasPassedPositionCheck
+                        && environment.arSessionManager.activeRoomID == roomID ? nil : olderScanNote,
+                    canComeBack: canComeBack
+                )
+            }
+            .foregroundStyle(Color.primary)
         }
     }
 

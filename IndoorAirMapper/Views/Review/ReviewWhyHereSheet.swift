@@ -24,27 +24,33 @@ struct ReviewWhyHereSheet: View {
                         ForEach(Array(lead.enumerated()), id: \.offset) { index, sentence in
                             Label(sentence, systemImage: ReviewSuggestionSymbols.keepInMind)
                                 .accessibilityIdentifier("review.why.lead.\(index)")
+                                .plainLine()
                         }
                     }
                 }
                 Section {
-                    Text(item.suggestion.sentence)
-                        .accessibilityIdentifier("review.why.sentence")
-                    // Design batch C: these were in the panel row's Details fold, which went.
-                    if let standLine = item.suggestion.standLine {
-                        Text(standLine)
-                            .font(.callout.weight(.medium))
+                    // Everything on this sheet only says something: on the screen's background.
+                    Group {
+                        Text(item.suggestion.sentence)
+                            .accessibilityIdentifier("review.why.sentence")
+                        // Design batch C: these were in the panel row's Details fold, which went.
+                        if let standLine = item.suggestion.standLine {
+                            Text(standLine)
+                                .font(.callout.weight(.medium))
+                        }
+                        if let note = item.suggestion.note {
+                            Text(note)
+                                .font(.callout.weight(.medium))
+                        }
                     }
-                    if let note = item.suggestion.note {
-                        Text(note)
-                            .font(.callout.weight(.medium))
-                    }
+                    .plainLine()
                 } header: {
                     Text(item.suggestion.label)
                 }
                 Section("The principles") {
                     ForEach(item.suggestion.whyHere, id: \.principle) { check in
                         ReviewPrincipleCheckRow(check: check)
+                            .plainLine()
                     }
                 }
                 if let facing = item.suggestion.facing {
@@ -59,6 +65,7 @@ struct ReviewWhyHereSheet: View {
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("review.why.facing")
+                        .plainLine()
                     }
                 }
                 Section {
@@ -66,6 +73,7 @@ struct ReviewWhyHereSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("review.why.note")
+                        .plainLine()
                 }
             }
             .accessibilityIdentifier("review.why")

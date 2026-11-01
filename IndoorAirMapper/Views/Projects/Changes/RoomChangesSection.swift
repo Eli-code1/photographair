@@ -104,13 +104,16 @@ struct RoomHistoryView: View {
 
     var body: some View {
         List {
-            Section {
-                let rows = model.rows(now: Date())
-                if rows.isEmpty {
+            let rows = model.rows(now: Date())
+            if rows.isEmpty {
+                Section {
                     Text(RoomScreenText.historyValue(count: 0))
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("room.changes.empty")
+                        .plainLine()
                 }
+            }
+            Section {
                 ForEach(rows) { row in
                     Button {
                         openEntryID = row.id

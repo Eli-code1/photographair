@@ -25,9 +25,13 @@ struct VentTypeHelpSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                // Help to read, nothing to tap: on the screen's background.
                 Section {
-                    Text(VentTypeHelp.intro)
-                    Text(VentTypeHelp.tissueTest)
+                    Group {
+                        Text(VentTypeHelp.intro)
+                        Text(VentTypeHelp.tissueTest)
+                    }
+                    .plainLine()
                 }
                 ForEach(VentTypeHelp.entries) { entry in
                     Section(entry.title) {
@@ -43,12 +47,16 @@ struct VentTypeHelpSheet: View {
                         .padding(.vertical, 4)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("ventHelp.entry.\(entry.type.rawValue)")
+                        .plainLine()
                     }
                 }
                 Section {
-                    Label(VentTypeHelp.returnOrExhaust, systemImage: "building.2")
-                    Label(VentTypeHelp.systemOff, systemImage: "power")
-                    Label(VentTypeHelp.notSure, systemImage: "checkmark.circle")
+                    Group {
+                        Label(VentTypeHelp.returnOrExhaust, systemImage: "building.2")
+                        Label(VentTypeHelp.systemOff, systemImage: "power")
+                        Label(VentTypeHelp.notSure, systemImage: "checkmark.circle")
+                    }
+                    .plainLine()
                 }
             }
             .accessibilityIdentifier("ventHelp.sheet")

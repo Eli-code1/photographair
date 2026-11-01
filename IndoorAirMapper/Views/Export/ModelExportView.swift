@@ -109,15 +109,18 @@ private struct ModelExportResultView: View {
     var body: some View {
         List {
             Section {
-                Text(explanation)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("modelExport.explanation")
                 ShareLink(items: result.files.map(\.url)) {
                     Label(result.files.count == 1 ? "Share 3D Model" : "Share All 3D Models", systemImage: "square.and.arrow.up")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("modelExport.shareAllButton")
+            } header: {
+                // The note over the button, on the screen's background.
+                Text(explanation)
+                    .font(.subheadline.weight(.regular))
+                    .textCase(nil)
+                    .accessibilityIdentifier("modelExport.explanation")
             }
 
             Section("Files") {
@@ -146,6 +149,7 @@ private struct ModelExportResultView: View {
                 Section("No 3D model yet") {
                     ForEach(Array(result.roomsWithoutModel.enumerated()), id: \.offset) { _, name in
                         Text(name)
+                            .plainLine()
                     }
                 }
                 .accessibilityIdentifier("modelExport.roomsWithoutModel")

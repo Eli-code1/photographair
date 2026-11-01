@@ -60,43 +60,50 @@ struct CO2StartSheet: View {
                         .foregroundStyle(.primary)
                         .accessibilityIdentifier("co2.start.sensor.\(candidate.name)")
                     }
-                    if model.preparing != nil {
-                        Text(CO2SessionText.gettingSensorReady)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("co2.start.gettingReady")
-                    } else if let sensor, model.setupFailed == sensor.id {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(CO2SessionText.setupNotDone)
-                                .font(.callout)
-                                .accessibilityIdentifier("co2.start.setupNotDone")
-                            Button(CO2SessionText.tryAgain) {
-                                Task { await model.prepare(sensor) }
-                            }
-                            .accessibilityIdentifier("co2.start.tryAgain")
-                        }
-                    }
-                    if let sensor, !elsewhere.isEmpty {
-                        readingElsewhereOffer(sensor: sensor)
-                    } else if model.isStoppingElsewhere {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text(CO2SessionText.readingTheLog)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("co2.start.stoppingElsewhere")
-                    }
                 } header: {
                     Text(CO2SessionText.sensorHeader)
                 } footer: {
-                    if model.sensorsInRange.isEmpty, model.access.line == nil {
-                        Text(CO2SensorText.noneInRange)
-                            .accessibilityIdentifier("co2.start.noSensor")
+                    // What the app is doing with the sensor, under the white rows.
+                    VStack(alignment: .leading, spacing: 8) {
+                        if model.preparing != nil {
+                            Text(CO2SessionText.gettingSensorReady)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("co2.start.gettingReady")
+                        } else if let sensor, model.setupFailed == sensor.id {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(CO2SessionText.setupNotDone)
+                                    .font(.callout)
+                                    .foregroundStyle(Color.primary)
+                                    .accessibilityIdentifier("co2.start.setupNotDone")
+                                Button(CO2SessionText.tryAgain) {
+                                    Task { await model.prepare(sensor) }
+                                }
+                                .font(.callout)
+                                .accessibilityIdentifier("co2.start.tryAgain")
+                            }
+                        }
+                        if let sensor, !elsewhere.isEmpty {
+                            readingElsewhereOffer(sensor: sensor)
+                        } else if model.isStoppingElsewhere {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text(CO2SessionText.readingTheLog)
+                                    .foregroundStyle(Color.primary)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("co2.start.stoppingElsewhere")
+                        }
+                        if model.sensorsInRange.isEmpty, model.access.line == nil {
+                            Text(CO2SensorText.noneInRange)
+                                .accessibilityIdentifier("co2.start.noSensor")
+                        }
                     }
                 }
                 if model.access.line != nil {
                     Section {
                         CO2SensorAccessLine(access: model.access)
+                            .plainLine()
                     }
                 }
                 Section {
@@ -236,6 +243,7 @@ struct CO2StartSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(CO2SessionText.sensorStillReading(inRooms: rooms))
                 .font(.callout)
+                .foregroundStyle(Color.primary)
                 .accessibilityIdentifier("co2.start.readingElsewhere")
             if place == .undecided {
                 Text(CO2SessionText.chooseWhereItSitsFirst)

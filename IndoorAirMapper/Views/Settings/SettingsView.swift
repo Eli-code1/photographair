@@ -15,9 +15,15 @@ struct SettingsView: View {
         @Bindable var environment = environment
         @Bindable var sync = environment.syncEngine
         Form {
+            // A fact, not an option: on the screen's background, above the white rows.
             Section {
                 LabeledContent(SettingsText.versionLabel, value: Self.versionLine)
                     .accessibilityIdentifier("settings.version")
+                    .plainLine()
+            } header: {
+                Text(SettingsText.title(of: .about))
+            }
+            Section {
                 // Task 78: the notes of every build, visible without scrolling.
                 NavigationLink {
                     ReleaseNotesView()
@@ -38,8 +44,6 @@ struct SettingsView: View {
                     Label(ConsentText.policyRow, systemImage: "hand.raised")
                 }
                 .accessibilityIdentifier("settings.privacyPolicyLink")
-            } header: {
-                Text(SettingsText.title(of: .about))
             } footer: {
                 Text(sync.consentAllowsSending && sync.isSetUp ? SettingsText.privacyFooter : SettingsText.privacyFooterNotSending)
                     .accessibilityIdentifier("settings.privacyText")

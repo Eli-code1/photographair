@@ -23,12 +23,14 @@ struct ReleaseNotesView: View {
                             Text(highlight.text).font(.subheadline).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
+                        .plainLine()
                     }
                     ForEach(Array(entry.lines.enumerated()), id: \.offset) { _, line in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text("\u{2022}").foregroundStyle(.secondary)
                             Text(line)
                         }
+                        .plainLine()
                     }
                 } header: {
                     Text(SettingsText.releaseNotesEntryTitle(build: entry.build, title: entry.title))

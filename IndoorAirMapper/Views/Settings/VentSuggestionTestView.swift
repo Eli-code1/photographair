@@ -23,6 +23,9 @@ struct VentSuggestionTestView: View {
             Section("Status") {
                 LabeledContent("Apple Intelligence", value: service.availabilityDescription)
                     .accessibilityIdentifier("ventTest.availability")
+                    .plainLine()
+            }
+            Section {
                 Button("Run samples again") {
                     sampleAttempts = [:]
                     Task { await runSamples() }
@@ -38,6 +41,7 @@ struct VentSuggestionTestView: View {
                         attempt: sampleAttempts[index],
                         id: "sample\(index)"
                     )
+                    .plainLine()
                 }
             }
             Section {
@@ -48,8 +52,10 @@ struct VentSuggestionTestView: View {
                         features: sample.features,
                         isLoading: false
                     )
+                    .plainLine()
                 }
                 VentTypeSuggestionRow(suggestion: nil, features: nil, isLoading: false)
+                    .plainLine()
             } header: {
                 Text("Confirm sheet preview")
             }
@@ -61,19 +67,24 @@ struct VentSuggestionTestView: View {
                 Button("Run on test image") { Task { await runImage() } }
                     .disabled(isRunningImage)
                     .accessibilityIdentifier("ventTest.runImageButton")
-                if let imageMessage {
-                    Text(imageMessage).foregroundStyle(.secondary)
-                }
-                if let imageFeatures {
-                    Text(imageFeatures.promptDescription).font(.caption.monospaced())
-                }
-                if let imageAttempt {
-                    resultRows(rules: imageAttempt.rulesResult, attempt: imageAttempt, id: "image")
-                }
             } header: {
                 Text("Test image")
             } footer: {
                 Text("Test images are drawn by the app and treated as a 0.60 by 0.60 m rectangle on the ceiling. Vision reads them on this iPad.")
+            }
+            Section {
+                Group {
+                    if let imageMessage {
+                        Text(imageMessage).foregroundStyle(.secondary)
+                    }
+                    if let imageFeatures {
+                        Text(imageFeatures.promptDescription).font(.caption.monospaced())
+                    }
+                    if let imageAttempt {
+                        resultRows(rules: imageAttempt.rulesResult, attempt: imageAttempt, id: "image")
+                    }
+                }
+                .plainLine()
             }
         }
         .accessibilityIdentifier("ventTest.list")
