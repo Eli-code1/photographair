@@ -17,6 +17,8 @@ struct HVACPlacementFieldsSection<SizeExtras: View>: View {
     let identifierPrefix: String
     /// Shown under the fields, for example when the surface direction could not be measured.
     var footerNote: String?
+    /// "The edges couldn't be found", in the footer while the sliders are open: it says something, it does nothing.
+    var outlineNote: String?
     /// More ways to set the size, shown with the sliders (the camera screen's Measure by corners).
     @ViewBuilder var sizeExtras: () -> SizeExtras
     @State private var showsDirection = false
@@ -43,6 +45,11 @@ struct HVACPlacementFieldsSection<SizeExtras: View>: View {
         } header: {
             Text(AppWords.ventSection)
         } footer: {
+            if let outlineNote, size.isOpen {
+                Text(outlineNote)
+                    .foregroundStyle(Color.primary)
+                    .accessibilityIdentifier("\(identifierPrefix).outlineNotFound")
+            }
             if let footerNote {
                 Text(footerNote)
             }
