@@ -1,5 +1,26 @@
 [
   {
+    "build": 77,
+    "date": "2026-11-01",
+    "title": "Plain lines for what's only information",
+    "lines": [
+      "On Share pictures and in Settings, lines that only tell you something no longer sit in white rows that look tappable.",
+      "With sending off, VoiceOver no longer says a picture can go to the lab."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Start a reading and go",
+        "text": "Come back any time within 3 days and the app fills in the minutes it missed from the sensor."
+      },
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Tidier picture checks",
+        "text": "Pictures come in groups, each one once, at the right size."
+      }
+    ]
+  },
+  {
     "build": 76,
     "date": "2026-11-01",
     "title": "Share pictures after checking them, and a sensor keeps its place",

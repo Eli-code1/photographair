@@ -81,12 +81,15 @@ struct SharePicturesView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!PicturesForResearch.canShare(chosenProjects) || packing)
                     .accessibilityIdentifier("sharePictures.shareButton")
-                    if failed {
-                        Text("The file couldn't be made. Try again.").font(.footnote).foregroundStyle(.secondary)
-                    }
                 } footer: {
-                    Text(PicturesForResearch.noteLine)
-                        .accessibilityIdentifier("sharePictures.noteLine")
+                    VStack(alignment: .leading, spacing: 4) {
+                        if failed {
+                            Text(PicturesForResearch.couldNotMakeFileLine)
+                                .accessibilityIdentifier("sharePictures.failedLine")
+                        }
+                        Text(PicturesForResearch.noteLine)
+                            .accessibilityIdentifier("sharePictures.noteLine")
+                    }
                 }
             }
             .accessibilityIdentifier("sharePictures.list")
