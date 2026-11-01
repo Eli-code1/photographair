@@ -36,6 +36,26 @@ final class CO2AirRulesTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(estimate.infectionRiskPercent), 0)
     }
 
+    /// The owner's iPad test of build 77: one person at the start, gone within the first minutes, which
+    /// settle and aren't used. "Add at least one person" was wrong: someone was there, and the fall
+    /// of the CO2 after they left is the plainest measure of fresh air there is.
+    func testSomeoneWhoLeftBeforeTheKeptMinutesStillGivesTheFreshAir() throws {
+        var readings = try minutes(count: 90, first: 1400, volume: 60, people: [(0, 0)], exhalation: 0.5, air: 1.5)
+        for index in 0..<5 { readings[index].flags = [.settling] }
+        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 1), .init(at: start.addingTimeInterval(120), people: 0)])
+        let estimate = try CO2AirRules.estimate(session: session(), minutes: readings, air: air, volumeCubicMeters: 60)
+        XCTAssertEqual(estimate.airChangesPerHour[0], 1.5, accuracy: 0.1)
+        XCTAssertNil(estimate.infectionRiskPercent, "nobody shared the air in the minutes it used")
+    }
+
+    func testNobodyAtAllIsStillRefused() throws {
+        let readings = try minutes(count: 90, first: 1400, volume: 60, people: [(0, 0)], exhalation: 0.5, air: 1.5)
+        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 0)])
+        XCTAssertThrowsError(try CO2AirRules.estimate(session: session(), minutes: readings, air: air, volumeCubicMeters: 60)) {
+            XCTAssertEqual($0 as? CO2AirRules.Refusal, .noPeople)
+        }
+    }
+
     func testFlaggedMinutesAreLeftOut() throws {
         // People leave halfway: a rise with the same people all along is refused now, and this test is about the flags.
         var readings = try minutes(count: 120, first: 500, volume: 60, people: [(0, 6), (1, 0)], exhalation: 0.5, air: 2)

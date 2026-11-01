@@ -98,7 +98,10 @@ public enum CO2AirRules {
             people.append(change.people)
         }
         occupancyTimes.append(end)
-        guard people.contains(where: { $0 > 0 }) else { throw Refusal.noPeople }
+        // Someone who left before the first kept minute still counts: the fall of the CO2 after they
+        // left gives the fresh air, and no breath is in those minutes to work out.
+        let nobodyInTheseMinutes = !people.contains { $0 > 0 }
+        guard !nobodyInTheseMinutes || changes.contains(where: { hours($0.at) <= 0 && $0.people > 0 }) else { throw Refusal.noPeople }
 
         let measured = kept.map(\.ppm)
         let model = try Caimira.CO2DataModel(
@@ -112,7 +115,7 @@ public enum CO2AirRules {
         guard rise >= minimumSwingPPM else { throw Refusal.tooLittleChange }
         let fit = model.fit()
         let rootMeanSquare = fit.misfit / Double(measured.count).squareRoot()
-        let fits = plausibleExhalation.contains(fit.exhalationRate)
+        let fits = (nobodyInTheseMinutes || plausibleExhalation.contains(fit.exhalationRate))
             && rootMeanSquare <= max(misfitAllowancePPM, rise * misfitShareOfTheRise)
         // A fit that doesn't match has no number to doubt, and its own words for the person.
         if fits, !airChangesArePinnedDown(model: model, fit: fit) { throw Refusal.tooLittleChange }
@@ -126,7 +129,7 @@ public enum CO2AirRules {
             readingsUsed: measured.count,
             fitsTheReadings: fits,
             // Not a number can't be saved in JSON, and would cost the whole sessions file.
-            infectionRiskPercent: (fits && air.airCleanerRunning != true ? try? infectionRisk(volume: volumeCubicMeters, ventilationTimes: ventilationTimes,
+            infectionRiskPercent: (fits && !nobodyInTheseMinutes && air.airCleanerRunning != true ? try? infectionRisk(volume: volumeCubicMeters, ventilationTimes: ventilationTimes,
                                                             airChanges: fit.airChanges, hours: end, exposed: exposed) : nil).flatMap { $0.isFinite ? $0 : nil },
             exposedPeople: exposed,
             modelVersion: modelVersion)

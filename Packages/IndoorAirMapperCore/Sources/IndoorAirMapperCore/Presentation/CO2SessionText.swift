@@ -26,6 +26,11 @@ public enum CO2SessionText {
     public static let height = "Height (m)"
     public static let heightFooter = "Measure from the floor to the sensor."
     public static let notes = "Notes"
+    // The start sheet's headers: Start needs a sensor and a place, the rest can stay empty.
+    public static let sensorHeader = "Sensor (required)"
+    public static let placeHeader = "Where it sits (required)"
+    public static let heightHeader = "Height (optional)"
+    public static let notesHeader = "Notes (optional)"
     public static let readingNow = "Reading now"
     public static let pastReadings = "Past readings"
     public static let noPastReadings = "None yet"
@@ -56,8 +61,8 @@ public enum CO2SessionText {
     public static let peopleChange = "People changed at"
     public static let peopleSection = "People from then on"
     public static let addPeopleChange = "Add a change in people"
-    public static let addAirChange = "Add a time the air changed"
-    public static let airChangedAt = "Window, door, or fan changed"
+    public static let addAirChange = "Add a window, door, or fan change"
+    public static let airChangedAt = "Window, door, or fan changed at"
     public static let remove = "Remove"
     public static let workOutAir = "Work out the fresh air"
     public static let workingOutAir = "Working out the fresh air"
@@ -195,7 +200,7 @@ public enum CO2SessionText {
     /// Every fixed text and an example of each built one, for the word checks.
     public static var allTexts: [String] {
         [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, noSensorInRange, placeSection, placeWithCamera,
-         placeAgain, placedWithCamera, notPlaced, placeFooter, placeNeedsScan, height, heightFooter, notes, readingNow, pastReadings, noPastReadings,
+         placeAgain, placedWithCamera, notPlaced, placeFooter, placeNeedsScan, height, heightFooter, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          readingTheLog, readTheLog, logNotRead, logWaits, gettingSensorReady, setupNotDone, tryAgain, youCanGo, runningAirHint, freshAirTapToWorkOut, couldNotPlace, couldNotPlaceAgain,
          logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, peopleSection, addPeopleChange, addAirChange, airChangedAt, remove,

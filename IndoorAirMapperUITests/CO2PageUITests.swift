@@ -71,6 +71,10 @@ final class CO2PageUITests: XCTestCase {
         let slow = element("co2.start.sensor.Aranet4 2A7F1", in: app)
         XCTAssertTrue(slow.waitForExistence(timeout: 5))
         XCTAssertTrue(element("co2.start.sensor.Aranet4 12345", in: app).exists)
+        // What Start needs and what can stay empty, on the fields themselves.
+        XCTAssertTrue(app.staticTexts["Sensor (required)"].exists)
+        XCTAssertTrue(app.staticTexts["Where it sits (required)"].exists)
+        XCTAssertTrue(app.staticTexts["Height (optional)"].exists)
         let go = element("co2.start.go", in: app)
         // Xcode 27.1: a disabled toolbar button reads as enabled to the test, though it's greyed
         // and takes no tap. So the test taps it and checks that nothing starts.
