@@ -277,6 +277,9 @@ final class AnnotateModel {
     @ObservationIgnored var placesCO2Sensor: ((CodableVector3) -> Void)?
     /// Task 89: the sensor was placed or the person cancelled: the screen closes.
     private(set) var co2SensorPlacementEnded = false
+    /// Build 75: placing the sensor can't happen on this visit: the CO2 sheet hears it, then the
+    /// screen closes. The position check isn't changed by this and no position comes back.
+    @ObservationIgnored var cannotPlaceCO2Sensor: (() -> Void)?
 
     init(projectID: UUID, roomID: UUID, environment: AppEnvironment, frameSource: (any AnnotateFrameSource)? = nil, raycaster: (any Raycasting)? = nil, outlineFinder: (any VentOutlineFinding)? = nil, comesBack: Bool = false) {
         self.projectID = projectID
@@ -479,6 +482,7 @@ final class AnnotateModel {
     /// rebuilt without any action by the user.
     private func refreshPlacementAllowed() {
         watchRoomFinding()
+        endCO2PlacementIfItCannotHappen()
         let verified = isFrameVerified
         if frameVerifiedNow != verified {
             frameVerifiedNow = verified
@@ -496,6 +500,18 @@ final class AnnotateModel {
             lastFramePresentation = presentation
             logFrame("frame verified=\(verified) markers=\(presentation.showsMarkers) progress=\(presentation.showsProgress) tryAgain=\(presentation.showsTryAgain) review=\(presentation.showsOpenReview)")
         }
+    }
+
+    /// Only while the sensor still waits for its place.
+    private func endCO2PlacementIfItCannotHappen() {
+        guard placesCO2Sensor != nil, !co2SensorPlacementEnded,
+              CO2PlacementRules.cannotPlace(isPreparing: isPreparing, isRoomActive: isRoomActive, finding: roomFinding?.phase, hasGivenUp: frameSource.hasGivenUpOnFrame) else { return }
+        AppLog.record("sensor", "co2 sensor can't be placed room=\(roomID.uuidString) finding=\(roomFinding?.phase.rawValue ?? "none") givenUp=\(frameSource.hasGivenUpOnFrame) roomActive=\(isRoomActive)")
+        placesCO2Sensor = nil
+        cannotPlaceCO2Sensor?()
+        cannotPlaceCO2Sensor = nil
+        mode = .idle
+        co2SensorPlacementEnded = true
     }
 
     // MARK: - Tools

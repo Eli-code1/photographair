@@ -103,7 +103,7 @@ struct RoomDetailView: View {
         // Task 89: the page shares this screen's model, so the readings of a running session go on.
         .navigationDestination(isPresented: $showsCO2Page) {
             if let sensors {
-                CO2PageView(projectID: projectID, roomID: roomID, model: sensors, canPlaceWithCamera: environment.isLiDARSupported && hasRoomModel)
+                CO2PageView(projectID: projectID, roomID: roomID, model: sensors, canPlaceWithCamera: canPlaceCO2SensorWithCamera)
             }
         }
         .fullScreenCover(item: $fullScreenFlow, onDismiss: {
@@ -134,7 +134,11 @@ struct RoomDetailView: View {
         // A debounced edit must not be lost if the app is backgrounded (or killed) before the delay
         // elapses (spec §94), so leaving .active flushes it immediately instead of waiting it out.
         .onChange(of: scenePhase) { _, newPhase in
-            guard newPhase != .active else { return }
+            // Build 75: a running reading went on while the app was away, so its chart catches up.
+            guard newPhase != .active else {
+                sensors?.catchUpRunningSession()
+                return
+            }
             flushPendingSave()
         }
         // Task 82: the iPad listens for the sensor on the room screen, and on a camera screen of a
@@ -304,6 +308,13 @@ struct RoomDetailView: View {
     }
 
     static let uiTestRoomCanComeBackArgument = "-uiTestingRoomCanComeBack"
+
+    private var canPlaceCO2SensorWithCamera: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains(Self.uiTestRoomCanComeBackArgument) { return true }
+        #endif
+        return environment.isLiDARSupported && hasRoomModel
+    }
 
     private func open(_ flow: FullScreenFlow) {
         flushPendingSave()

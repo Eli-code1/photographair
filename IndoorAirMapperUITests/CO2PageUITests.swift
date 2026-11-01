@@ -159,6 +159,113 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(row.label.contains("1 reading"), row.label)
     }
 
+    private func openCO2Page(_ extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub", "-uiTestingCO2FastClock"] + extra
+        app.launch()
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        room.tap()
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        scrollTo(row, in: app)
+        row.tap()
+        XCTAssertTrue(element("co2.start", in: app).waitForExistence(timeout: 5))
+        return app
+    }
+
+    /// Build 75: when placing can't happen the sheet comes back with its one line and Not placed, so
+    /// Start works. In the simulator there's neither a session nor a map to come back with.
+    func testPlacingThatCannotHappenComesBackNotPlacedAndStartWorks() {
+        let app = openCO2Page(["-uiTestingRoomCanComeBack"])
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 5))
+        sensor.tap()
+        element("co2.start.placeWithCamera", in: app).tap()
+        let line = element("co2.start.couldNotPlace", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertEqual(line.label, "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading.")
+        save("17-could-not-place", of: app)
+        element("co2.start.go", in: app).tap()
+        let youCanGo = element("co2.youCanGo", in: app)
+        XCTAssertTrue(youCanGo.waitForExistence(timeout: 5))
+    }
+
+    /// Build 75: the running line about fresh air, the past row's offer, and the air line once answered.
+    func testFreshAirIsEasyToFind() {
+        let app = openCO2Page(["-uiTestingCO2Moves"])
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 5))
+        sensor.tap()
+        element("co2.start.notPlaced", in: app).tap()
+        element("co2.start.go", in: app).tap()
+        let hint = element("co2.runningAirHint", in: app)
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        XCTAssertEqual(hint.label, "After 30 minutes or more with people coming or going, this can work out the room's fresh air.")
+        // A second is a minute here: 50 minutes of reading.
+        Thread.sleep(forTimeInterval: 50)
+        element("co2.stop", in: app).tap()
+        let past = element("co2.pastSession.0", in: app)
+        XCTAssertTrue(past.waitForExistence(timeout: 15))
+        let offered = NSPredicate(format: "label CONTAINS %@", "Fresh air: tap to work it out")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: offered, evaluatedWith: past)], timeout: 15), .completed, past.label)
+        save("18-fresh-air-offered", of: app)
+
+        past.tap()
+        let workOut = element("co2.air.workOut", in: app)
+        XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+        // A rise alone gives no number, so the people in the stub's curve are entered.
+        let peopleAtStart = element("co2.air.peopleAtStart", in: app)
+        scrollTo(peopleAtStart, in: app)
+        let more = peopleAtStart.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Increment")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        for _ in 1..<CO2MovesPeople.inTheRoom { more.tap() }
+        let addPeople = element("co2.air.addPeople", in: app)
+        scrollTo(addPeople, in: app)
+        addPeople.tap()
+        XCTAssertTrue(element("co2.air.people", in: app).waitForExistence(timeout: 5))
+        movePeopleChangeBack(minutes: CO2MovesPeople.minutesAfterLeaving, in: app)
+        scrollTo(workOut, in: app)
+        workOut.tap()
+        XCTAssertTrue(element("co2.air.result.0", in: app).waitForExistence(timeout: 30), "the stub's curve should fit")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let answered = NSPredicate(format: "label CONTAINS %@", "air changes an hour")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: answered, evaluatedWith: past)], timeout: 5), .completed, past.label)
+        XCTAssertFalse(past.label.contains("tap to work it out"), past.label)
+        save("19-fresh-air-answered", of: app)
+    }
+
+    /// Build 75: the page opening again during a reading reads the log quietly. Its failure says
+    /// nothing, and Stop still reads the log.
+    func testAQuietReadThatFailsSaysNothingAndStopStillReadsTheLog() {
+        let app = openCO2Page(["-uiTestingAranetLogFails", "1"])
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitForExistence(timeout: 5))
+        sensor.tap()
+        element("co2.start.notPlaced", in: app).tap()
+        element("co2.start.go", in: app).tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let row = element("room.co2", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 8)
+        XCTAssertFalse(element("co2.logNotRead", in: app).exists, "a quiet read stays quiet")
+        element("co2.stop", in: app).tap()
+        let past = element("co2.pastSession.0", in: app)
+        XCTAssertTrue(past.waitForExistence(timeout: 10))
+        let kept = NSPredicate(format: "label CONTAINS %@", "minutes kept")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: kept, evaluatedWith: past)], timeout: 10), .completed, past.label)
+        XCTAssertFalse(element("co2.logNotRead", in: app).exists)
+    }
+
     /// A reading long enough for the fit, but flat: the page refuses rather than give a guess as a number.
     func testALongFlatReadingGivesNoFreshAirNumber() {
         let app = XCUIApplication()
