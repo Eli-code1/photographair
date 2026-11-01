@@ -40,7 +40,102 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         try write("{}", "room.usdz", in: room)
         try writeJPEG("photos/001.jpg", in: room)
         try writeJPEG("training/sample.jpg", in: room)
+        try letEveryPictureGo(in: room)
         return room
+    }
+
+    /// The person looked at every picture of the room and left them as "can go".
+    private func letEveryPictureGo(in room: URL) throws {
+        var decisions: [String: PictureDecision] = [:]
+        for picture in PictureReview.pictures(inRoomDirectory: room) { decisions[picture.sha256] = .send }
+        try PictureReview.record(decisions, directory: room)
+    }
+
+    /// Two scan pictures and two answered pictures with different bytes, each with its sidecar, and
+    /// the room files. Nobody has looked at them.
+    private func makeUncheckedRoom(_ name: String) throws -> (room: URL, hashes: [String: String]) {
+        let room = root.appendingPathComponent(name, isDirectory: true)
+        var hashes: [String: String] = [:]
+        for path in ["dataset-frames/empty", "dataset-frames/person", "answered-pictures/vent", "answered-pictures/person"] {
+            try write("the picture " + path, path + ".jpg", in: room)
+            try write("{}", path + ".json", in: room)
+            hashes[path] = try SyncManifest.sha256(ofFileAt: room.appendingPathComponent(path + ".jpg"))
+        }
+        try write("{}", "annotations.json", in: room)
+        return (room, hashes)
+    }
+
+    private func zipPaths(of room: URL) throws -> [String] {
+        let shared = PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "R", directory: room)])
+        let output = root.appendingPathComponent("out-" + UUID().uuidString, isDirectory: true)
+        let url = try PicturesForResearch.makeArchive(projects: [shared], appVersion: "1", build: "1", date: Date(), in: output)
+        return try ZipArchiveReader(url: url).entries.map(\.path)
+    }
+
+    // MARK: The marks of Check pictures
+
+    func testAPictureMarkedToStayIsNotInTheZip() throws {
+        let (room, hashes) = try makeUncheckedRoom("marked")
+        try PictureReview.record([
+            hashes["dataset-frames/empty"]!: .send, hashes["dataset-frames/person"]!: .stays,
+            hashes["answered-pictures/vent"]!: .send, hashes["answered-pictures/person"]!: .stays,
+        ], directory: room)
+
+        XCTAssertEqual(PicturesForResearch.files(inRoomDirectory: room), [
+            "annotations.json", "answered-pictures/vent.jpg", "answered-pictures/vent.json",
+            "dataset-frames/empty.jpg", "dataset-frames/empty.json",
+        ], "neither the picture that stays nor its sidecar")
+        XCTAssertEqual(PicturesForResearch.pictureCount(inRoomDirectory: room), 1)
+        XCTAssertEqual(PicturesForResearch.answeredPictureCount(inRoomDirectory: room), 1)
+        let paths = try zipPaths(of: room)
+        XCTAssertFalse(paths.contains { $0.contains("person") }, "\(paths)")
+        XCTAssertTrue(paths.contains { $0.hasSuffix("dataset-frames/empty.jpg") })
+    }
+
+    func testAPictureTheCheckHeldAndNobodyClearedIsNotInTheZip() throws {
+        let (room, hashes) = try makeUncheckedRoom("held")
+        var book = SyncPeopleBook()
+        book.verdicts[hashes["dataset-frames/person"]!] = .showsPeople
+        try book.save(toDirectory: room)
+        XCTAssertFalse(PicturesForResearch.files(inRoomDirectory: room).contains("dataset-frames/person.jpg"))
+    }
+
+    /// The send decision of the sync: only a picture a person let go. The check's "no people" alone
+    /// doesn't let it go, and a room with no marks at all gives only its room files.
+    func testAPictureNobodyLookedAtIsNotInTheZip() throws {
+        let (room, hashes) = try makeUncheckedRoom("waiting")
+        XCTAssertEqual(PicturesForResearch.files(inRoomDirectory: room), ["annotations.json"])
+        var book = SyncPeopleBook()
+        book.verdicts[hashes["dataset-frames/empty"]!] = .noPeople
+        try book.save(toDirectory: room)
+        XCTAssertEqual(PicturesForResearch.files(inRoomDirectory: room), ["annotations.json"])
+    }
+
+    func testAChangedPictureWaitsForAnotherLook() throws {
+        let (room, hashes) = try makeUncheckedRoom("changed")
+        try PictureReview.record([hashes["dataset-frames/empty"]!: .send], directory: room)
+        XCTAssertTrue(PicturesForResearch.files(inRoomDirectory: room).contains("dataset-frames/empty.jpg"))
+        try write("different bytes", "dataset-frames/empty.jpg", in: room)
+        XCTAssertFalse(PicturesForResearch.files(inRoomDirectory: room).contains("dataset-frames/empty.jpg"))
+    }
+
+    /// The zip and the sync give the same pictures.
+    func testTheZipLetsGoTheSamePicturesAsTheSync() throws {
+        let (room, hashes) = try makeUncheckedRoom("same")
+        try PictureReview.record([hashes["dataset-frames/empty"]!: .send, hashes["answered-pictures/person"]!: .stays], directory: room)
+        let manifest = SyncManifest.files(forRoomDirectory: room, deviceID: "D", projectID: UUID(), roomID: UUID())
+        let synced = SyncPeopleFilter.apply(manifest, directory: room).manifest.filter { $0.kind.pictureKind != nil }.map(\.relativePath)
+        XCTAssertEqual(PicturesForResearch.files(inRoomDirectory: room).filter { $0.hasSuffix(".jpg") }, synced.sorted())
+    }
+
+    /// The sheet reads its numbers often, so a room holds them from when it was listed.
+    func testTheSheetCountsOnlyWhatWouldGo() throws {
+        let (room, hashes) = try makeUncheckedRoom("sheet")
+        try PictureReview.record([hashes["dataset-frames/empty"]!: .send, hashes["dataset-frames/person"]!: .stays], directory: room)
+        let project = PictureShareProject(id: UUID(), name: "P", rooms: [PictureShareRoom(id: UUID(), name: "R", directory: room)])
+        XCTAssertEqual(project.pictureCount, 1)
+        XCTAssertEqual(project.answeredPictureCount, 0)
+        XCTAssertEqual(project.byteCount, PicturesForResearch.byteCount(inRoomDirectory: room))
     }
 
     func testTheFileNameHasTheDate() {
@@ -95,7 +190,8 @@ final class PicturesForResearchTests: ExportServiceTestCase {
     func testTheTextsAreCalm() {
         XCTAssertEqual(PicturesForResearch.rowTitle, "Share pictures for research")
         XCTAssertEqual(PicturesForResearch.shareButtonTitle, "Share")
-        XCTAssertEqual(PicturesForResearch.noteLine, "Pictures and room files only, with no notes or names of people.")
+        XCTAssertEqual(PicturesForResearch.noteLine, "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it.")
+        XCTAssertFalse(PicturesForResearch.noteLine.lowercased().contains("no notes"), "annotations.json holds notes")
         for text in [PicturesForResearch.rowTitle, PicturesForResearch.noteLine, PicturesForResearch.sizeLine(bytes: 5_000_000),
                      PicturesForResearch.countsLine(pictures: 1, answered: 0), PicturesForResearch.countsLine(pictures: 12, answered: 3)] {
             XCTAssertFalse(text.contains("\u{2014}"), text)
@@ -167,6 +263,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         let directory = try XCTUnwrap(found)
         try writeJPEG("dataset-frames/frame-0001.jpg", in: directory)
         try write("{}", "dataset-frames/frame-0001.json", in: directory)
+        try letEveryPictureGo(in: directory)
         let projects = await PicturesForResearch.projects(in: store)
         XCTAssertEqual(projects.count, 1)
         XCTAssertEqual(projects[0].name, "Engineering 214")

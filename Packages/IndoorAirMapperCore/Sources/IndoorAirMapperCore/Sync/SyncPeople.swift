@@ -40,6 +40,12 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         decisions = try container.decodeIfPresent([String: PictureDecision].self, forKey: .decisions) ?? [:]
     }
 
+    /// The one send decision: a person looked at this picture and left it as "can go". The sync and
+    /// the zip of Share pictures for research both ask this.
+    public func lets(sha256: String) -> Bool {
+        decisions[sha256] == .send
+    }
+
     public static func load(fromDirectory directory: URL) -> SyncPeopleBook {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent(fileName)),
               let book = try? JSONCoding.decoder().decode(SyncPeopleBook.self, from: data) else { return SyncPeopleBook() }
@@ -60,7 +66,7 @@ public enum SyncPeopleFilter {
     public static func apply(_ manifest: [SyncFile], directory: URL) -> (manifest: [SyncFile], keptBack: Int) {
         let book = SyncPeopleBook.load(fromDirectory: directory)
         var stays: Set<String> = []
-        for file in manifest where file.kind.pictureKind != nil && book.decisions[file.sha256] != .send {
+        for file in manifest where file.kind.pictureKind != nil && !book.lets(sha256: file.sha256) {
             stays.insert(file.relativePath)
             if withSidecar.contains(file.kind) { stays.insert(sidecarPath(of: file.relativePath)) }
         }
