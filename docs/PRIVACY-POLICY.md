@@ -110,7 +110,7 @@ The iPad's ID isn't shown on any screen today, so a person can't look it up them
 
 ## When you share something yourself
 
-Exports and Share pictures for research (Settings, Research pictures) go wherever you send them, whichever answer you gave above. These aren't sent to the lab by the app. Share pictures for research holds only the pictures you've checked and left as "can go", plus room files with your notes on what you placed and the project and room names. Exports don't use the marks from Check pictures, and they carry your own photos and your notes, so look through an export before you share it.
+Exports and Share pictures for research (Settings, Research pictures) go wherever you send them, whichever answer you gave above. These aren't sent to the lab by the app. Share pictures for research holds only the pictures you've checked and left as "can go", plus room files with your notes on what you placed and the project and room names. Exports leave out pictures marked "Stays on this iPad" on Check pictures. Pictures still waiting to be checked do go in an export, along with your own photos, your notes and any training pictures you turned on, so look through an export before you share it.
 
 ## On the iPad itself
 

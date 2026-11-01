@@ -59,6 +59,12 @@ public enum CO2AirRules {
     /// A smaller swing is within reach of the sensor's error (about 30 ppm plus 3 percent), and a flat line only
     /// gives breathing over air, not the two apart: the fit would stay near its starting guess.
     public static let minimumSwingPPM = 100.0
+    /// The swing is read through a running median of this many kept readings: one odd reading isn't the room's air.
+    public static let swingMedianReadings = 5
+    /// The sensor's stated error, about 30 ppm plus 3 percent of the reading. Two curves closer than it are
+    /// curves the sensor doesn't promise to tell apart. Set from the sensor's statement: docs/CAIMIRA.md.
+    public static let sensorErrorFixedPPM = 30.0
+    public static let sensorErrorShare = 0.03
     public static let riskSamples = 5_000
     public static let riskSeed: UInt64 = 20261031
     /// The port follows this version of CAiMIRA.
@@ -102,12 +108,14 @@ public enum CO2AirRules {
             times: kept.map { hours($0.time) },
             concentrations: measured,
             startConcentration: first.ppm)
-        guard (measured.max() ?? 0) - (measured.min() ?? 0) >= minimumSwingPPM else { throw Refusal.tooLittleChange }
+        let rise = swingPPM(measured)
+        guard rise >= minimumSwingPPM else { throw Refusal.tooLittleChange }
         let fit = model.fit()
         let rootMeanSquare = fit.misfit / Double(measured.count).squareRoot()
-        let rise = (measured.max() ?? 0) - (measured.min() ?? 0)
         let fits = plausibleExhalation.contains(fit.exhalationRate)
             && rootMeanSquare <= max(misfitAllowancePPM, rise * misfitShareOfTheRise)
+        // A fit that doesn't match has no number to doubt, and its own words for the person.
+        if fits, !airChangesArePinnedDown(model: model, fit: fit) { throw Refusal.tooLittleChange }
         let exposed = max((people.max() ?? 1) - 1, 1)
         return CO2SessionAir.Estimate(
             volumeCubicMeters: volumeCubicMeters,
@@ -122,6 +130,58 @@ public enum CO2AirRules {
                                                             airChanges: fit.airChanges, hours: end, exposed: exposed) : nil).flatMap { $0.isFinite ? $0 : nil },
             exposedPeople: exposed,
             modelVersion: modelVersion)
+    }
+
+    /// The sensor's stated error at this average reading.
+    public static func sensorErrorPPM(atAverage ppm: Double) -> Double {
+        sensorErrorFixedPPM + sensorErrorShare * ppm
+    }
+
+    /// How far apart two curves sit, from the two root mean square misfits. Noise adds to a misfit in squares,
+    /// so this stays about the same with or without noise, and one odd reading doesn't hide it.
+    public static func gapPPM(held: Double, best: Double) -> Double {
+        max(held * held - best * best, 0).squareRoot()
+    }
+
+    /// Highest less lowest of the running median. A window at either end is shorter.
+    public static func swingPPM(_ readings: [Double]) -> Double {
+        let reach = swingMedianReadings / 2
+        let medians = readings.indices.map { index -> Double in
+            let window = readings[max(index - reach, 0)...min(index + reach, readings.count - 1)].sorted()
+            let middle = window.count / 2
+            return window.count % 2 == 1 ? window[middle] : (window[middle - 1] + window[middle]) / 2
+        }
+        return (medians.max() ?? 0) - (medians.min() ?? 0)
+    }
+
+    /// Holds each fitted air change at half and at double, and searches the other fitted values again. Both
+    /// ends have to sit further from the best curve than the sensor's stated error, or that air change could
+    /// be anything in between and past it.
+    static func airChangesArePinnedDown(model: Caimira.CO2DataModel, fit: Caimira.CO2DataModel.Fit) -> Bool {
+        let count = Double(model.concentrations.count)
+        let best = fit.misfit / count.squareRoot()
+        let margin = sensorErrorPPM(atAverage: model.concentrations.reduce(0, +) / count)
+        return fit.airChanges.indices.allSatisfy { index in
+            [0.5, 2].allSatisfy { factor in
+                let held = heldMisfit(model: model, fit: fit, index: index, airChange: fit.airChanges[index] * factor) / count.squareRoot()
+                return gapPPM(held: held, best: best) > margin
+            }
+        }
+    }
+
+    /// The best misfit with one air change held: the exhalation and the other air changes stay free.
+    private static func heldMisfit(model: Caimira.CO2DataModel, fit: Caimira.CO2DataModel.Fit, index: Int, airChange: Double) -> Double {
+        var others = fit.airChanges
+        others.remove(at: index)
+        func misfit(_ x: [Double]) -> Double {
+            // As in the fit: the search must reject a step onto no breath at all.
+            if x[0] == 0 { return .nan }
+            var airChanges = Array(x[1...])
+            airChanges.insert(airChange, at: index)
+            let curve = model.predicted(exhalationRate: x[0], airChanges: airChanges)
+            return zip(model.concentrations, curve).reduce(0) { $0 + ($1.0 - $1.1) * ($1.0 - $1.1) }.squareRoot()
+        }
+        return Caimira.PowellMinimizer.minimize(misfit, start: [fit.exhalationRate] + others, xtol: 1e-3).value
     }
 
     /// CAiMIRA's Monte Carlo: one infected person and the others in the room for the whole time, seated,

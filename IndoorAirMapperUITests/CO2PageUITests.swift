@@ -238,6 +238,20 @@ final class CO2PageUITests: XCTestCase {
         past.tap()
         let workOut = element("co2.air.workOut", in: app)
         XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+
+        // Who was in the room: a rise alone can't give a number, so the test enters people leaving. The
+        // new row starts at nobody, at the stop; its time moves back to when the stub's curve has them leave.
+        let peopleAtStart = element("co2.air.peopleAtStart", in: app)
+        scrollTo(peopleAtStart, in: app)
+        let more = peopleAtStart.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Increment")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        for _ in 1..<CO2MovesPeople.inTheRoom { more.tap() }
+        let addPeople = element("co2.air.addPeople", in: app)
+        scrollTo(addPeople, in: app)
+        addPeople.tap()
+        XCTAssertTrue(element("co2.air.people", in: app).waitForExistence(timeout: 5))
+        movePeopleChangeBack(minutes: CO2MovesPeople.minutesAfterLeaving, in: app)
+
         scrollTo(workOut, in: app)
         workOut.tap()
 
@@ -286,6 +300,30 @@ final class CO2PageUITests: XCTestCase {
         for _ in 0..<8 where !(cleaner.exists && cleaner.isHittable) { app.swipeUp() }
         XCTAssertEqual(cleaner.value as? String, "1")
         save("15-fresh-air-air-cleaner-reopened", of: app)
+    }
+
+    /// Opens the new row's time and turns its wheels back, as a person would. The wheels say things like
+    /// "5 o'clock" and "07 minutes", so only the number in each is swapped.
+    private func movePeopleChangeBack(minutes: Int, in app: XCUIApplication) {
+        let picker = app.datePickers.firstMatch
+        scrollTo(picker, in: app)
+        picker.buttons.element(boundBy: picker.buttons.count - 1).tap()
+        let hourWheel = app.pickerWheels.element(boundBy: 0)
+        let minuteWheel = app.pickerWheels.element(boundBy: 1)
+        XCTAssertTrue(minuteWheel.waitForExistence(timeout: 5))
+        func number(_ wheel: XCUIElement) -> Int { Int((wheel.value as? String ?? "").prefix { $0.isNumber }) ?? 0 }
+        func text(_ wheel: XCUIElement, _ value: Int, width: Int) -> String {
+            let old = wheel.value as? String ?? ""
+            let digits = old.prefix { $0.isNumber }
+            return String(format: "%0\(width)d", value) + old.dropFirst(digits.count)
+        }
+        let minute = number(minuteWheel)
+        if minute < minutes {
+            let hour = number(hourWheel)
+            hourWheel.adjust(toPickerWheelValue: text(hourWheel, hour == 1 ? 12 : hour - 1, width: 1))
+        }
+        minuteWheel.adjust(toPickerWheelValue: text(minuteWheel, (minute - minutes + 60) % 60, width: 2))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.02)).tap()
     }
 
     /// The log has to come off a sensor before its interval changes. While it won't, setup stays not
@@ -353,4 +391,10 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertFalse(readLog.exists)
         save("18-waiting-reading-kept", of: app)
     }
+}
+
+/// `CO2MovingTestCurve` in the package, which the UI tests can't import.
+private enum CO2MovesPeople {
+    static let inTheRoom = 20
+    static let minutesAfterLeaving = 25
 }
