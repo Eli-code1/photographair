@@ -58,6 +58,8 @@ struct AddOpeningChangeSheet: View {
             .onAppear { choose(model.targets.first) }
             .onChange(of: targetID) { _, _ in choose(option) }
         }
+        // Cancel is the only way out without saving: a tap beside the form must not throw away what was typed.
+        .interactiveDismissDisabled()
     }
 
     /// A new target starts on its first choice, so the value always fits the target.

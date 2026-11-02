@@ -112,6 +112,8 @@ final class VentControlsUITests: XCTestCase {
         let notKnown = reveal("review.edit.sizeNotKnown", in: app)
         XCTAssertEqual(notKnown.value as? String, "0")
         XCTAssertEqual(reveal("review.edit.width.value", in: app).label, "61 cm")
+        // Reveal the row under the slider first: a slider cut off at the bottom of the sheet takes its drag beside the form.
+        _ = reveal("review.edit.height.slider", in: app)
         let slider = reveal("review.edit.width.slider", in: app)
         sleep(1) // let the form settle after scrolling, or the drag on the slider can be lost
         slider.adjust(toNormalizedSliderPosition: 0.3)
@@ -124,6 +126,11 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertEqual(reveal("review.edit.width.value", in: app).label, widthText)
         XCTAssertEqual(slider.value as? String, "\(slidCentimeters + 1) centimeters")
         capture("t29-03-size-sliders")
+
+        // A tap beside the form leaves it open, with what was changed still there.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
+        XCTAssertTrue(element("review.edit.save", in: app).waitForExistence(timeout: 3), "A tap beside the form must not close it.")
+        XCTAssertEqual(reveal("review.edit.width.value", in: app).label, widthText)
 
         element("review.edit.save", in: app).tap()
         XCTAssertFalse(element("review.edit.save", in: app).waitForExistence(timeout: 3), "The sheet closes after saving.")
