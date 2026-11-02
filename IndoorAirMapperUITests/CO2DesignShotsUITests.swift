@@ -181,6 +181,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(0, in: app)
         XCTAssertTrue(element("co2.air.workOut", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("co2.air.airRow", in: app).waitForExistence(timeout: 5), "prefilled from the room's log")
+        XCTAssertTrue(element("co2.air.fromLog", in: app).exists, "and it says so")
         XCTAssertTrue(element("co2.chart", in: app).exists)
         both("12-past-no-answer-window-prefilled-top")
         scrollTo(element("co2.air.workOut", in: app), in: app)
@@ -195,6 +196,10 @@ final class CO2DesignShotsUITests: XCTestCase {
         let note = element("co2.air.note", in: app)
         XCTAssertTrue(note.waitForExistence(timeout: 30))
         both("14-past-refused-by-the-fit")
+        back(app)
+        // The reason is still there after reopening.
+        open(0, in: app)
+        XCTAssertTrue(element("co2.air.note", in: app).waitForExistence(timeout: 5), "a refusal's reason is saved")
         back(app)
         open(1, in: app)
         XCTAssertFalse(element("co2.air.note", in: app).exists, "one reading's refusal isn't the next one's")
@@ -253,7 +258,8 @@ final class CO2DesignShotsUITests: XCTestCase {
         for _ in 0..<8 { app.swipeDown() }
         let stale = element("co2.air.stale", in: app)
         XCTAssertTrue(stale.waitForExistence(timeout: 5))
-        XCTAssertEqual(stale.label, "You've changed the people or times since this was worked out: tap Work out the fresh air to update it.")
+        XCTAssertEqual(stale.label, "You've changed the people, times, or air cleaner since this was worked out: tap Work out the fresh air to update it.")
+        XCTAssertFalse(element("co2.air.beta", in: app).exists, "the estimate goes with a stale answer")
         both("23-past-stale-answer")
         back(app)
 
@@ -275,6 +281,41 @@ final class CO2DesignShotsUITests: XCTestCase {
     }
 
     /// Run with the simulator set to dark (`simctl ui <id> appearance dark`): the page has no switch of its own.
+    func test9LogStates() {
+        let app = launch(["-uiTestingCO2Seed", "logs", "-uiTestingAranetSilent"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
+        both("30-log-states-list")
+        open(0, in: app)
+        XCTAssertTrue(element("co2.detail.agedOff", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.detail.agedOff", in: app).label.hasPrefix("The sensor had already lost this reading's earliest minutes, up to "))
+        both("31-log-partly-aged-off")
+        back(app)
+        open(1, in: app)
+        let line = element("co2.detail.quality", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.label.hasPrefix("Open this room near the sensor by "), line.label)
+        both("32-log-waiting-with-its-date")
+        back(app)
+        open(2, in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.label.hasPrefix("Open this room near the sensor soon"), line.label)
+        both("33-log-waiting-past-its-date")
+        back(app)
+        open(3, in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertEqual(line.label, "The sensor no longer holds this reading's minutes.")
+        both("34-log-gone")
+    }
+
+    func test10RunningWithNoScanSaysToScanFirst() {
+        let app = launch(["-uiTestingCO2Seed", "ten", "-uiTestingCO2NoRoomSize"])
+        let coach = element("co2.coach", in: app)
+        XCTAssertTrue(coach.waitForExistence(timeout: 5))
+        XCTAssertEqual(coach.label, "Scan the room first to get its fresh air: without its size, this reading can't give that number.")
+        XCTAssertFalse(element("co2.runningAirHint", in: app).exists)
+        both("35-running-no-scan")
+    }
+
     func test7DarkCheck() {
         let app = launch(["-uiTestingCO2Seed", "past"])
         XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))

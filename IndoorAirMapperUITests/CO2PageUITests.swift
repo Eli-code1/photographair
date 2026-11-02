@@ -165,7 +165,7 @@ final class CO2PageUITests: XCTestCase {
 
     /// The log is in: the row says the reading's length, not that it waits for its minutes.
     private func waitForMinutesIn(_ row: XCUIElement, timeout: TimeInterval) -> Bool {
-        let predicate = NSPredicate(format: "label MATCHES %@ AND NOT (label CONTAINS %@)", ".*[0-9] (min|h).*", "The minutes come in")
+        let predicate = NSPredicate(format: "label MATCHES %@ AND NOT (label CONTAINS %@)", ".*[0-9] (min|h).*", "to bring in this reading's minutes")
         return XCTWaiter.wait(for: [expectation(for: predicate, evaluatedWith: row)], timeout: timeout) == .completed
     }
 
