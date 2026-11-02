@@ -5,18 +5,10 @@ import SwiftUI
 /// with `.plainLine()`. A button that belongs to it goes on its own row beneath.
 struct CO2StatusLine: View {
     enum Mark {
-        case none, wind, info, working
-    }
-
-    enum Size {
-        /// A plain status.
-        case line
-        /// The fresh air's answer.
-        case answer
+        case none, info, working
     }
 
     var mark: Mark = .none
-    var size: Size = .line
     let headline: String
     var detail: String?
     /// The answer no longer matches the form.
@@ -32,7 +24,7 @@ struct CO2StatusLine: View {
                 headlineText
                 if let detail {
                     Text(detail)
-                        .font(.callout)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(detailIdentifier ?? "")
@@ -44,7 +36,9 @@ struct CO2StatusLine: View {
 
     @ViewBuilder private var headlineText: some View {
         let text = Text(headline)
-            .font(size == .answer ? .title3.weight(.semibold) : .body)
+            // Body, like every other line on the screen: the owner found the larger, heavier answer and its
+            // wind mark odd beside them (build 79).
+            .font(.body)
             .foregroundStyle(isMuted ? Color.secondary : Color.primary)
             .fixedSize(horizontal: false, vertical: true)
         if let identifier {
@@ -57,8 +51,6 @@ struct CO2StatusLine: View {
     @ViewBuilder private var markView: some View {
         switch mark {
         case .none: EmptyView()
-        // Grey, not the tint: only what can be tapped is in the tint (the design audit of build 79).
-        case .wind: Image(systemName: "wind").font(.title3).foregroundStyle(.secondary)
         case .info: Image(systemName: "info.circle").foregroundStyle(.secondary)
         case .working: ProgressView()
         }

@@ -230,7 +230,7 @@ private struct ReviewAirflowCO2Answer: View {
             let sizeIsStale = CO2AirRules.roomSizeChanged(since: air.estimate, volumeCubicMeters: sensors.roomVolume)
             Section {
                 ForEach(Array(CO2SessionText.airAnswerLines(air: air, minutes: sensors.minutes(of: session)).enumerated()), id: \.offset) { index, line in
-                    CO2StatusLine(mark: .wind, size: .answer, headline: line.headline, detail: line.detail, isMuted: sizeIsStale,
+                    CO2StatusLine(headline: line.headline, detail: line.detail, isMuted: sizeIsStale,
                                   identifier: index == 0 ? "review.airflowCO2Answer" : "review.airflowCO2Answer.\(index)")
                         .plainLine()
                 }
@@ -245,7 +245,10 @@ private struct ReviewAirflowCO2Answer: View {
                         .font(.callout)
                         .plainLine()
                 }
-                // The only thing here that can be tapped, so the only thing in the tint.
+            }
+            // The only thing here that can be tapped, so the only thing in the tint, in a white row of its own:
+            // in the section of plain lines above it only its lower corners were rounded.
+            Section {
                 NavigationLink {
                     CO2SessionDetailView(model: sensors, sessionID: session.id)
                 } label: {

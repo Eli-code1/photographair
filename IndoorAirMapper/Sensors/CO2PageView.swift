@@ -71,6 +71,8 @@ struct CO2PageView: View {
             }
         }
         .navigationTitle(CO2SessionText.pageTitle)
+        // Small, as on a reading's own page: the large title stood further left than every plain line under it.
+        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $openedSession) { id in
             CO2SessionDetailView(model: model, sessionID: id)
         }
@@ -152,41 +154,39 @@ struct CO2RunningSection: View {
                     .accessibilityIdentifier("co2.current")
             }
             Text(CO2SensorText.currentLine(ageSeconds: age, sensorID: session.sensorID))
-                .font(.callout)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder private func minuteByMinute(now: Date) -> some View {
         let minutes = model.minutes(of: session, now: now)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(CO2SessionText.placement(session.placement))
-                .font(.callout)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
             Text(CO2SessionText.runningLine(session: session, now: now))
-                .font(.callout)
                 .accessibilityIdentifier("co2.youCanGo")
             // What the reading still needs takes the place of the hint, once there's something to say.
             if let coach = CO2SessionText.coachLine(CO2ReadingCoach.look(minutes: minutes, volumeCubicMeters: model.roomVolume)) {
                 Text(coach)
-                    .font(.callout)
                     .accessibilityIdentifier("co2.coach")
             } else {
                 Text(CO2SessionText.runningAirHint)
-                    .font(.callout)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("co2.runningAirHint")
             }
             if CO2ChartRules.isAway(minutes: minutes, start: session.startedAt, now: now) {
                 Text(CO2SessionText.runningAway)
-                    .font(.callout)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("co2.away")
             }
             CO2SessionChart(minutes: minutes, redraw: .running(start: session.startedAt, now: now, readingsHeld: model.readings.count))
                 .equatable()
                 .frame(height: 240)
-                .padding(.top, 4)
+                .padding(.top, 10)
         }
     }
 }
@@ -391,7 +391,7 @@ struct CO2AirSection: View {
             Section {
                 if estimate.fitsTheReadings {
                     ForEach(Array(CO2SessionText.airAnswerLines(air: air, minutes: minutes).enumerated()), id: \.offset) { index, line in
-                        CO2StatusLine(mark: .wind, size: .answer, headline: line.headline, detail: line.detail, isMuted: isStale, identifier: "co2.air.result.\(index)")
+                        CO2StatusLine(headline: line.headline, detail: line.detail, isMuted: isStale, identifier: "co2.air.result.\(index)")
                             .plainLine()
                             .id(index == 0 ? answerAnchor : "\(answerAnchor).\(index)")
                     }
