@@ -12,9 +12,11 @@ struct HVACAnswersView: View {
 
     var body: some View {
         Form {
-            // Everything here only says something, on the screen's background. Forget is the one row.
+            // The sentences on the screen's background, in one block (build 79: neighbouring lines
+            // don't each take a row's height). The counts are white label and value rows, as in
+            // Settings' About; Forget is the one thing to tap.
             Section {
-                Group {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(HVACAnswerText.settingsIntro)
                     if let takenOver = summary?.takenOverCount, takenOver > 0 {
                         Text(HVACAnswerText.takenOver(takenOver))
@@ -28,6 +30,7 @@ struct HVACAnswersView: View {
                         Text(HVACAnswerText.recordFailed).foregroundStyle(.secondary)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .plainLine()
             }
             Section(HVACAnswerText.answersSection) {
@@ -37,7 +40,6 @@ struct HVACAnswersView: View {
                         .accessibilityLabel(count.title)
                         .accessibilityValue("\(count.count)")
                         .accessibilityIdentifier("hvacAnswers.count.\(count.title)")
-                        .plainLine()
                 }
             }
             Section(HVACAnswerText.factorsSection) {
@@ -57,20 +59,31 @@ struct HVACAnswersView: View {
                 }
                 .plainLine()
             }
-            Section(HVACAnswerText.missedSection) {
-                Group {
-                    if let missed = summary?.missed, !missed.isEmpty {
-                        ForEach(missed, id: \.title) { count in
-                            LabeledContent(count.title, value: "\(count.count)")
-                        }
-                    } else {
-                        Text(HVACAnswerText.noMissed).foregroundStyle(.secondary)
+            // The counts in white rows; with none, the sentence on the background (a section never
+            // mixes the two). With only the never-seen count, the sentence is the group's footer.
+            let missed = summary?.missed ?? []
+            let neverSeen = summary?.neverSeenCount ?? 0
+            if missed.isEmpty && neverSeen == 0 {
+                Section(HVACAnswerText.missedSection) {
+                    Text(HVACAnswerText.noMissed)
+                        .foregroundStyle(.secondary)
+                        .plainLine()
+                }
+            } else {
+                Section {
+                    ForEach(missed, id: \.title) { count in
+                        LabeledContent(count.title, value: "\(count.count)")
                     }
-                    if let neverSeen = summary?.neverSeenCount, neverSeen > 0 {
+                    if neverSeen > 0 {
                         LabeledContent(HVACAnswerText.hiddenReason(.neverSeen), value: "\(neverSeen)")
                     }
+                } header: {
+                    Text(HVACAnswerText.missedSection)
+                } footer: {
+                    if missed.isEmpty {
+                        Text(HVACAnswerText.noMissed)
+                    }
                 }
-                .plainLine()
             }
             Section {
                 Button(HVACAnswerText.forgetButton, role: .destructive) { isAskingToForget = true }

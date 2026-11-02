@@ -10,19 +10,19 @@ struct ReviewRoomPanel: View {
     var body: some View {
         List {
             Section {
-                // Facts, not options: the doors and windows below are the rows that open something.
-                Group {
-                    if let dimensions = model.geometry?.dimensions {
-                        ForEach(ReviewListText.roomRows(dimensions)) { row in
-                            LabeledContent(row.label, value: row.value)
-                                .accessibilityIdentifier(row.label == "Size" ? "review.room.sizeLine" : "review.room.\(row.label)")
-                        }
-                    } else {
-                        Text("No room scan yet. Samplers and vents are shown at their saved positions.")
-                            .foregroundStyle(.secondary)
+                // Build 79 (the owner, 2026-11-02: "For autocalculated values OK"): the size, floor area
+                // and volume are worked out from the scan, so they're white label and value rows, as in
+                // the sampler and vent inspector. The line when there's no scan stays on the background.
+                if let dimensions = model.geometry?.dimensions {
+                    ForEach(ReviewListText.roomRows(dimensions)) { row in
+                        LabeledContent(row.label, value: row.value)
+                            .accessibilityIdentifier(row.label == "Size" ? "review.room.sizeLine" : "review.room.\(row.label)")
                     }
+                } else {
+                    Text("No room scan yet. Samplers and vents are shown at their saved positions.")
+                        .foregroundStyle(.secondary)
+                        .plainLine()
                 }
-                .plainLine()
             } header: {
                 Text("Room")
             }
@@ -123,13 +123,13 @@ struct ReviewHVACListPanel: View {
                 }
                 .accessibilityIdentifier("review.hvacRow")
             }
-            // Design D (J7): moved here from the Room tab.
+            // Design D (J7): moved here from the Room tab. Build 79: worked-out distances, so white
+            // label and value rows.
             let pairs = DerivedMetrics.supplyToReturnDistances(annotations: model.annotations)
             if !pairs.isEmpty {
                 Section {
                     ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
                         LabeledContent("\(ReviewInspectorFormatter.ventName(pair.supplyID, in: model.annotations.hvac)) to \(ReviewInspectorFormatter.ventName(pair.returnID, in: model.annotations.hvac))", value: ReviewInspectorFormatter.distance(pair.meters))
-                            .plainLine()
                     }
                 } header: {
                     Text("Supply to return")
