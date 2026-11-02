@@ -150,7 +150,7 @@ final class CO2AirDesignTests: XCTestCase {
         let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 20)], estimate: estimate([2.7], [113.4]))
         let lines = CO2SessionText.airAnswerLines(air: air, minutes: minutes(run: 60, ppm: moving), timeZone: utc)
         XCTAssertEqual(lines, [CO2AirAnswerLine(headline: "About 2.7 air changes an hour",
-                                                detail: "A room's worth of fresh air about every 22 minutes, about 110 L/s (about 5.7 L/s for each of the 20 people).")])
+                                                detail: "A room's worth of fresh air about every 22 minutes.")])
     }
 
     func testEachStretchIsLabeledWithItsTimes() {
@@ -158,15 +158,17 @@ final class CO2AirDesignTests: XCTestCase {
         let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2), .init(at: at(10), people: 0)], airChangedAt: [change], estimate: estimate([1.1, 3], [50, 96]))
         let lines = CO2SessionText.airAnswerLines(air: air, minutes: minutes(run: 60, ppm: moving), timeZone: utc)
         XCTAssertEqual(lines.map(\.headline), ["8:05 to 8:29 AM: about 1.1 air changes an hour", "8:29 to 8:59 AM: about 3.0 air changes an hour"])
-        XCTAssertEqual(lines[0].detail, "A room's worth of fresh air about every 55 minutes, about 50 L/s (about 25 L/s for each of the 2 people).")
-        // Nobody in the second stretch: its clause is left out.
-        XCTAssertEqual(lines[1].detail, "A room's worth of fresh air about every 20 minutes, about 96 L/s.")
+        XCTAssertEqual(lines[0].detail, "A room's worth of fresh air about every 55 minutes.")
+        XCTAssertEqual(lines[1].detail, "A room's worth of fresh air about every 20 minutes.")
     }
 
     func testTheArithmeticOfTheDetailAtItsEdges() {
-        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 0.2, litersPerSecond: 4.26, mostPeople: 1), "A room's worth of fresh air about every 5 hours, about 4.3 L/s (about 4.3 L/s for the one person).")
-        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 60, litersPerSecond: 1234, mostPeople: 0), "A room's worth of fresh air about every minute, about 1,200 L/s.")
-        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 0, litersPerSecond: 0, mostPeople: 3), "About 0 L/s.")
+        // The owner (build 79): the liters a second aren't relevant on a screen; they stay in the file.
+        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 0.2), "A room's worth of fresh air about every 5 hours.")
+        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 60), "A room's worth of fresh air about every minute.")
+        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 2.7), "A room's worth of fresh air about every 22 minutes.")
+        // No fresh air: the headline alone.
+        XCTAssertNil(CO2SessionText.airDetail(airChangesPerHour: 0))
     }
 
     func testTimesAcrossNoonAndAcrossMidnight() {

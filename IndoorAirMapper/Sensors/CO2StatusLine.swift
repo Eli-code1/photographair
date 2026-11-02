@@ -57,7 +57,8 @@ struct CO2StatusLine: View {
     @ViewBuilder private var markView: some View {
         switch mark {
         case .none: EmptyView()
-        case .wind: Image(systemName: "wind").font(.title3).foregroundStyle(.tint)
+        // Grey, not the tint: only what can be tapped is in the tint (the design audit of build 79).
+        case .wind: Image(systemName: "wind").font(.title3).foregroundStyle(.secondary)
         case .info: Image(systemName: "info.circle").foregroundStyle(.secondary)
         case .working: ProgressView()
         }

@@ -105,6 +105,8 @@ public enum CO2SessionText {
     public static let fromRoomLog = "From this room's log"
     public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them. Check the people and times."
     public static let airModelFooter = "Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."
+    /// Build 79: under the room's fresh air on the Airflow tab of Review in 3D, it opens the reading it came from.
+    public static let viewReading = "View CO2 reading"
 
     // The infection estimate, behind a closed group. CERN says the number is for comparing, not an absolute risk:
     // docs/CAIMIRA.md.
@@ -145,10 +147,11 @@ public enum CO2SessionText {
         "About \(oneDecimal(airChangesPerHour)) air changes an hour"
     }
 
-    /// Arithmetic on the fit's numbers, in everyday terms, with no verdict: "A room's worth of fresh air
-    /// about every 22 minutes, about 110 L/s (about 5.5 L/s for each of the 20 people)."
-    public static func airDetail(airChangesPerHour: Double, litersPerSecond: Double, mostPeople: Int) -> String {
-        guard airChangesPerHour > 0 else { return "About \(twoFigures(litersPerSecond)) L/s." }
+    /// How often the room gets a room's worth of fresh air, in everyday terms, with no verdict: "A room's worth of
+    /// fresh air about every 22 minutes." The owner (build 79): the liters a second aren't relevant on a screen, so
+    /// they stay in the file. No fresh air at all gives no line: the headline says it.
+    public static func airDetail(airChangesPerHour: Double) -> String? {
+        guard airChangesPerHour > 0 else { return nil }
         let minutes = 60 / airChangesPerHour
         let every: String
         if minutes >= 120 {
@@ -157,13 +160,7 @@ public enum CO2SessionText {
             let whole = max(Int(minutes.rounded()), 1)
             every = whole == 1 ? "about every minute" : "about every \(whole) minutes"
         }
-        var line = "A room's worth of fresh air \(every), about \(twoFigures(litersPerSecond)) L/s"
-        if mostPeople == 1 {
-            line += " (about \(twoFigures(litersPerSecond)) L/s for the one person)"
-        } else if mostPeople > 1 {
-            line += " (about \(twoFigures(litersPerSecond / Double(mostPeople))) L/s for each of the \(mostPeople) people)"
-        }
-        return line + "."
+        return "A room's worth of fresh air \(every)."
     }
 
     /// One line for each number of the fit. With more than one, each says the times it's for.
@@ -171,12 +168,10 @@ public enum CO2SessionText {
         guard let estimate = air.estimate else { return [] }
         let stretches = CO2AirRules.stretches(minutes: minutes, airChangedAt: air.airChangedAt)
         let labeled = stretches.count == estimate.airChangesPerHour.count && stretches.count > 1
-        return zip(estimate.airChangesPerHour, estimate.litersPerSecond).enumerated().map { index, values in
-            let stretch = stretches.count == estimate.airChangesPerHour.count ? stretches[index] : nil
-            let most = stretch.map { CO2AirRules.mostPeople(in: $0, changes: air.peopleChanges) } ?? air.peopleChanges.map(\.people).max() ?? 0
-            let plain = airHeadline(airChangesPerHour: values.0)
-            let headline = labeled ? "\(clockRange(from: stretches[index].start, to: stretches[index].end, timeZone: timeZone)): about \(oneDecimal(values.0)) air changes an hour" : plain
-            return CO2AirAnswerLine(headline: headline, detail: airDetail(airChangesPerHour: values.0, litersPerSecond: values.1, mostPeople: most))
+        return estimate.airChangesPerHour.enumerated().map { index, airChanges in
+            let plain = airHeadline(airChangesPerHour: airChanges)
+            let headline = labeled ? "\(clockRange(from: stretches[index].start, to: stretches[index].end, timeZone: timeZone)): about \(oneDecimal(airChanges)) air changes an hour" : plain
+            return CO2AirAnswerLine(headline: headline, detail: airDetail(airChangesPerHour: airChanges))
         }
     }
 
@@ -426,7 +421,7 @@ public enum CO2SessionText {
     /// Every fixed text and an example of each built one, for the word checks.
     public static var allTexts: [String] {
         let running = CO2Session(roomID: UUID(), sensorID: "Aranet4 12345", purpose: .spotReading, startedAt: Date(timeIntervalSince1970: 0), placement: .notPlaced(heightMeters: nil), notes: "")
-        let answer = CO2AirAnswerLine(headline: airHeadline(airChangesPerHour: 2.7), detail: airDetail(airChangesPerHour: 2.7, litersPerSecond: 110, mostPeople: 20))
+        let answer = CO2AirAnswerLine(headline: airHeadline(airChangesPerHour: 2.7), detail: airDetail(airChangesPerHour: 2.7))
         let quality = CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0)
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
@@ -435,11 +430,11 @@ public enum CO2SessionText {
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople, fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved, whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
-         airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink, answer.headline, answer.detail, "1.1, then 3.0 air changes an hour",
+         airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink, answer.headline, answer.detail ?? "", "1.1, then 3.0 air changes an hour",
          shadedNote, airChangedMark, outdoorAir, peopleLabel(20), riskLine(percent: 3), legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false), projectRowReadingNow,
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
-         duration(minutes: 130), leftOutLine(quality) ?? ""]
+         duration(minutes: 130), leftOutLine(quality) ?? "", viewReading]
             + betaLines
     }
 }

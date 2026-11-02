@@ -167,9 +167,10 @@ public enum CO2AirPrefill {
 /// One stretch of the answer, as the screen says it.
 public struct CO2AirAnswerLine: Equatable, Sendable {
     public var headline: String
-    public var detail: String
+    /// Nil when there's nothing to add to the headline (no fresh air at all).
+    public var detail: String?
 
-    public init(headline: String, detail: String) {
+    public init(headline: String, detail: String?) {
         self.headline = headline
         self.detail = detail
     }

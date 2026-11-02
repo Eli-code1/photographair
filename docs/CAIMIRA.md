@@ -87,7 +87,7 @@ original virus, shared room air only.
 
 ## How the output is shown, and why
 CERN says the model is for comparing situations, and that its absolute risk is uncertain. So fresh air (air changes an
-hour, L/s) stays visible, with a footer naming the model, and the infection estimate waits behind a group that starts
+hour) stays visible, with a footer naming the model, and the infection estimate waits behind a group that starts
 closed, "Infection estimate (beta)". Closed shows no number. Open, it gives a band (fewer than 1 in 100, 1 to 5, 5 to 20,
 more than 20), never a precise percent, no color, no "safe" or "low risk", followed by what it assumes, what it leaves
 out, CERN's own disclaimers, how the app differs, the citation and two links. The exact percent stays in `co2-sessions.json`
@@ -101,10 +101,16 @@ overstate the risk by an unknown amount. The footer also asks for a closed-off r
 size as all the air.
 
 The answer sits directly under the chart (build 78): "About 2.7 air changes an hour", then "A room's worth of fresh air
-about every 22 minutes, about 110 L/s (about 5.5 L/s for each of the 20 people)". That line is arithmetic on the fit's
-numbers and nothing more: 60 over the air changes, liters a second to two significant figures, over the most people in that
-stretch. No verdict, no colour, no check mark. With a change of air each number names its times. The CERN footer stays
-directly under it, and the infection estimate stays last, below the form, and starts closed. Exact values stay in the file.
+about every 22 minutes." That line is arithmetic on the fit's numbers and nothing more: 60 over the air changes. Since
+build 79 it leaves out the liters a second and the share for each person (the owner: "The liters per second isn't
+relevant"); with no fresh air at all the headline stands alone. No verdict, no colour, no check mark (the wind mark is
+grey, since only what can be tapped is in the tint). With a change of air each number names its times. The CERN footer
+stays directly under it, and the infection estimate stays last, below the form, and starts closed. Exact values,
+`litersPerSecond` among them, stay in the file.
+
+The Airflow tab of Review in 3D (build 79) shows the same lines for the room's newest stopped reading whose numbers fit
+(`CO2AirRules.newestAnswer`), with the same CERN footer and a "View CO2 reading" link that opens it. A room without one
+shows nothing about CO2 there. The number stays out of the 3D legend.
 
 The fit's guards live in one place, `CO2AirRules.whyNot`, which the fit, the form, the past reading's row and the running
 page's coach all use: no scan, too short, too few readings, CO2 barely moved. With no scan the coach says to scan the room first, at any time, because no arranging of people can give a number without the room's size. When it refuses whoever was in the room, one
