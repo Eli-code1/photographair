@@ -396,7 +396,7 @@ final class CO2FallFinderTests: XCTestCase {
 
     func testAMissingMinutesReasonAloneAndOtherPairsStayAsTheyWere() {
         XCTAssertEqual(CO2SessionText.leftOutLine(CO2SessionQuality(minutesRun: 60, settling: 5, kept: 45, flagged: 10, stuck: 0, moved: 0, breath: 0, gap: 10)),
-                       "10 minutes left out: the sensor has no reading for some.")
+                       "10 minutes left out: the sensor has no reading for them.")
         XCTAssertEqual(CO2SessionText.leftOutLine(CO2SessionQuality(minutesRun: 60, settling: 5, kept: 45, flagged: 10, stuck: 0, moved: 5, breath: 5, gap: 0)),
                        "10 minutes left out: the sensor was moved and someone breathed on the sensor.")
     }

@@ -260,7 +260,7 @@ public enum CO2SessionText {
         let said: String
         switch (reasons.count, quality.gap > 0) {
         case (0, false): said = "something went wrong with the reading"
-        case (0, true): said = "the sensor has no reading for some"
+        case (0, true): said = "the sensor has no reading for them"
         case (_, true): said = reasons.joined(separator: ", ") + ", and some have no reading"
         case (1, false), (2, false): said = reasons.joined(separator: " and ")
         default: said = reasons.dropLast().joined(separator: ", ") + ", and " + (reasons.last ?? "")

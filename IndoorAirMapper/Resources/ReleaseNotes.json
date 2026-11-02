@@ -1,5 +1,30 @@
 [
   {
+    "build": 78,
+    "date": "2026-11-01",
+    "title": "Placing that keeps working, and CO2 readings that read plainly",
+    "lines": [
+      "Placing with the camera now keeps working when you're holding the iPad near a plain wall or a desk, and you can keep looking for the room for as long as you want.",
+      "A placed CO2 sensor now shows in Review in 3D, so you can see where it landed.",
+      "A finished reading leads with its fresh air, in plain terms, and the chart marks when people left.",
+      "When CO2 clearly falls, the app asks what happened, so you don't have to remember the time.",
+      "Coming back to the app fills in the minutes it missed, and the sensor's log reads by itself.",
+      "Lines that only tell you something no longer sit in white boxes that look tappable, and the start sheet says which fields are required."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-guided",
+        "title": "Fresh air, in plain terms",
+        "text": "A finished reading leads with its answer, and when CO2 clearly falls the app asks what happened."
+      },
+      {
+        "image": "whatsnew-check-pictures",
+        "title": "Placing that keeps working",
+        "text": "Keep looking for the room as long as you need, and see a placed CO2 sensor in Review in 3D."
+      }
+    ]
+  },
+  {
     "build": 77,
     "date": "2026-11-01",
     "title": "Plain lines for what's only information",
