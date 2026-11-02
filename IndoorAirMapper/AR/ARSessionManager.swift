@@ -1344,8 +1344,13 @@ final class ARSessionManager {
         let tracking = session.currentFrame.map { String(describing: ARSessionStatus.condition(of: $0.camera.trackingState)) } ?? "noFrame"
         let delegate = session.delegate.map { String(describing: type(of: $0)) } ?? "none"
         let configuration = session.configuration.map { String(describing: type(of: $0)) } ?? "none"
+        // How bright the room was (about 1000 in a lit room) and how many points the camera found, so a
+        // dark room or a blank wall can be told apart from a fault.
+        let light = session.currentFrame?.lightEstimate.map { String(format: "%.0f", $0.ambientIntensity) } ?? "none"
+        let points = session.currentFrame?.rawFeaturePoints.map { String($0.points.count) } ?? "none"
         return "[isRunning=\(isRunning) frameAge=\(age)s tracking=\(tracking) frame=\(worldFrameState.rawValue) "
-            + "block=\(placementBlockMessage != nil) delegate=\(delegate) configuration=\(configuration)]"
+            + "block=\(placementBlockMessage != nil) delegate=\(delegate) configuration=\(configuration) "
+            + "light=\(light) points=\(points)]"
     }
 
     @discardableResult
