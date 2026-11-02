@@ -22,7 +22,7 @@ public enum CO2SessionText {
     public static let notPlaced = "Not placed"
     public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not placed)."
     /// Build 78: under a Place with the camera that's off, so the off button says why.
-    public static let placeNeedsScan = "Scan the room first if you want the sensor's place marked and the fresh air."
+    public static let placeNeedsScan = "Scan the room first to mark the sensor's place and get the fresh air."
     /// The room has a scan with its size, but no map to place in. A new scan of a room with marks in it
     /// is a new room, so these words don't say "scan the room again".
     public static let placeNeedsNewScan = "Mark the sensor's place after a new scan of this room."
@@ -55,7 +55,8 @@ public enum CO2SessionText {
     public static let freshAirTapToWorkOut = "Fresh air: tap to work it out"
     /// What a running reading still needs. A quick look, so it never says the fresh air will come out.
     public static let coachBarelyMoved = "Have someone come in or leave for 15 minutes: CO2 has barely moved, so the app can't work out the fresh air yet."
-    public static let coachNeedsScan = "Scan the room first to get its fresh air: without its size, this reading can't give that number."
+    /// The same sentence as `airNeedsScan`: one sentence for one thing (the voice pass of build 79).
+    public static let coachNeedsScan = airNeedsScan
     public static let coachCanTry = "When you stop, you can try working out the fresh air (it works best with people coming in or leaving)."
     /// On the sheet, when placing with the camera can't happen.
     public static let couldNotPlace = "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading."
@@ -65,7 +66,7 @@ public enum CO2SessionText {
     public static let placeHere = "Place the sensor here"
     public static let chartTitle = "CO2 over time"
     public static let airSection = "Fresh air"
-    public static let airFooter = "Say who was there and when that changed. (Use this for a closed-off room: in an open area, the scan's size isn't all the air.)"
+    public static let airFooter = "Say who was there and when that changed. It's for a closed-off room: in an open area, the scan's size isn't all the air."
     public static let airCleanerToggle = "An air cleaner was running"
     public static let airCleanerLine = "An air cleaner removes particles but not CO2, so this number leaves out what it cleans."
     // Asked about a fall of the CO2 once the reading is over. It doesn't lean on an answer: an open window and an emptied room make the same fall.
@@ -85,14 +86,15 @@ public enum CO2SessionText {
     public static let airNeedsPeople = "Add at least one person: the fresh air estimate needs someone breathing in the room."
     public static let airNeedsChange = "This reading can't tell the fresh air apart from the breathing: read again with people coming in or leaving."
     /// A marked change leaves too few minutes beside it for its own number.
-    public static let airNeedsLongerStretch = "A window, door, or fan change leaves too few minutes beside it: remove it, or read for longer."
+    public static let airNeedsLongerStretch = "A window, door, or fan change leaves too few minutes on one side: remove it, or read longer."
     /// When the form no longer says what the answer was worked out from.
     public static let airStale = "You've changed the people, times, or air cleaner since this was worked out: tap \(workOutAir) to update it."
     /// The room was scanned again after the number was worked out.
     public static let airStaleRoomSize = "This room has been scanned again since this was worked out: tap \(workOutAir) to update it."
     // In place of the form, when it can't work.
     public static let whyNotBarelyMoved = "Read again while people come in or leave: CO2 barely moved in this one."
-    public static let whyNotScan = "Scan the room to get its fresh air: it depends on the room's size."
+    /// The same sentence as `airNeedsScan`.
+    public static let whyNotScan = airNeedsScan
     // The chart.
     public static let shadedNote = "Shaded minutes aren't used for the fresh air."
     public static let airChangedMark = "Air changed"

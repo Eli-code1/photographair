@@ -18,7 +18,7 @@ public struct AnnotateFrameState: Equatable, Sendable {
 /// What the annotation screen shows for a frame state. While the frame is not verified no marker
 /// is drawn: an empty camera view is honest, markers in the wrong place are not.
 public struct AnnotateFramePresentation: Equatable, Sendable {
-    public static let openReviewTitle = "Open 3D Review"
+    public static let openReviewTitle = "Open Review in 3D"
     public static let useReviewNote = "Use Review in 3D to add or move things."
 
     public var showsMarkers: Bool

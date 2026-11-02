@@ -199,7 +199,7 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     /// Not drawn. Optional in airflow.json: older files have none.
     public var lessSurePoints: [CodableVector3]?
     /// Task 68: true when fewer than a third of the grid's places could be estimated. The picture then says one
-    /// line, "Air in this room could not be estimated from the vents placed.", and `notEstimatedMarks` is empty.
+    /// line, "This room's air couldn't be estimated from the vents placed.", and `notEstimatedMarks` is empty.
     /// Absent otherwise, and in older files.
     public var roomNotEstimated: Bool?
     /// Task 50: one ring per return or exhaust. Optional in airflow.json: older files have none.

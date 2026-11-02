@@ -48,7 +48,7 @@ extension RoomReviewModel {
             try await editor.record(entry)
         } catch {
             AppLog.persistence.error("Door or window state not saved: \(error.localizedDescription, privacy: .public)")
-            errorMessage = "The change could not be saved: \(error.localizedDescription) The room is still saved as it was. Try again."
+            errorMessage = "The change couldn't be saved: \(error.localizedDescription) Try again (the room is still saved as it was)."
         }
         openingsState.log = await editor.current
         await openingStatesChanged()

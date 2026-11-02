@@ -326,7 +326,7 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 | `ventNotes` | Present when the picture treats a vent in a special way: `hvacID` and `kind`. |
 | `notEstimatedMarks` | Present when the room has a room model: a list of `{x, y, z}`, points on the floor where the estimate has nothing to say. The list can be empty. |
 | `lessSurePoints` | Present when the room has a room model (version 3): points on the floor, on the same grid, where furniture lies on every straight line from a supply's air. They are estimated, one step less sure, and are not drawn. The list can be empty. |
-| `roomNotEstimated` | `true` when fewer than a third of the grid's places could be estimated (version 3). The picture then says one line, "Air in this room could not be estimated from the vents placed.", and `notEstimatedMarks` is empty. Absent otherwise. |
+| `roomNotEstimated` | `true` when fewer than a third of the grid's places could be estimated (version 3). The picture then says one line, "This room's air couldn't be estimated from the vents placed.", and `notEstimatedMarks` is empty. Absent otherwise. |
 | `generatedAt` | When the estimate was made. |
 
 | Key | Values |

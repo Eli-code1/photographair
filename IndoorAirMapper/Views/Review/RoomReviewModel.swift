@@ -470,7 +470,7 @@ enum ReviewAirflowStatus: Equatable {
             try await edit()
         } catch {
             AppLog.persistence.error("Review edit failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = "The change could not be saved: \(error.localizedDescription) The room is still saved as it was. Try again."
+            errorMessage = "The change couldn't be saved: \(error.localizedDescription) Try again (the room is still saved as it was)."
             succeeded = false
         }
         annotations = await editor.current
