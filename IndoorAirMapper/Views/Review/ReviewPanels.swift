@@ -145,6 +145,8 @@ struct ReviewHVACListPanel: View {
 /// the room says in one line that it is an estimate; it never shows a number (spec §57, §67).
 struct ReviewAirflowPanel: View {
     let model: RoomReviewModel
+    /// The room's CO2 readings: the room screen's own, so a reading opened from here edits the same file.
+    let sensors: RoomSensorModel?
 
     var body: some View {
         List {
@@ -171,6 +173,9 @@ struct ReviewAirflowPanel: View {
                 // The owner's note (2026-10-15): what the picture is and is not.
                 Text(ReviewAirflowText.estimateNotice)
                     .accessibilityIdentifier("review.airflowEstimateNotice")
+            }
+            if let sensors, let session = CO2AirRules.newestAnswer(in: sensors.sessions) {
+                ReviewAirflowCO2Answer(sensors: sensors, session: session)
             }
             // MARK: Task 27 vent notes
             // A vent the picture treats specially always says why, under the vent's name.
@@ -207,6 +212,49 @@ struct ReviewAirflowPanel: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("review.airflowPartlyOpenNote")
                     .plainLine()
+            }
+        }
+    }
+}
+
+/// Build 79: the room's fresh air from its newest CO2 reading with an answer, worded as on the CO2 page
+/// (`CO2SessionText.airAnswerLines`), with that page's CERN line under it and a link to the reading. Only a
+/// reading with an answer shows anything here. The number is in the panel, never in the 3D legend (spec 57, 67).
+private struct ReviewAirflowCO2Answer: View {
+    let sensors: RoomSensorModel
+    let session: CO2Session
+
+    var body: some View {
+        if let air = session.air {
+            // As on the CO2 page: a room scanned again since has another size under the number.
+            let sizeIsStale = CO2AirRules.roomSizeChanged(since: air.estimate, volumeCubicMeters: sensors.roomVolume)
+            Section {
+                ForEach(Array(CO2SessionText.airAnswerLines(air: air, minutes: sensors.minutes(of: session)).enumerated()), id: \.offset) { index, line in
+                    CO2StatusLine(mark: .wind, size: .answer, headline: line.headline, detail: line.detail, isMuted: sizeIsStale,
+                                  identifier: index == 0 ? "review.airflowCO2Answer" : "review.airflowCO2Answer.\(index)")
+                        .plainLine()
+                }
+                if air.airCleanerRunning == true {
+                    Text(CO2SessionText.airCleanerLine)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .plainLine()
+                }
+                if sizeIsStale {
+                    Text(CO2SessionText.airStaleRoomSize)
+                        .font(.callout)
+                        .plainLine()
+                }
+                // The only thing here that can be tapped, so the only thing in the tint.
+                NavigationLink {
+                    CO2SessionDetailView(model: sensors, sessionID: session.id)
+                } label: {
+                    Text(CO2SessionText.viewReading)
+                        .foregroundStyle(.tint)
+                }
+                .accessibilityIdentifier("review.airflowCO2Link")
+            } footer: {
+                Text(CO2SessionText.airModelFooter)
             }
         }
     }

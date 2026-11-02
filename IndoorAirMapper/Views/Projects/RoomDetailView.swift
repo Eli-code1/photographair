@@ -179,6 +179,7 @@ struct RoomDetailView: View {
                 model.roomScreenAppeared()
                 if environment.arSessionManager.activeRoomID == roomID { model.cameraRuns(true) }
                 sensors = model
+                OpenRoomSensors.hold(model, roomID: roomID)
             }
         }
     }

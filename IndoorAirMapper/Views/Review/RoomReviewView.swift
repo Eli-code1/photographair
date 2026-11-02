@@ -11,6 +11,8 @@ struct RoomReviewView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var model: RoomReviewModel?
     @State private var segment: ReviewSegment = .room
+    /// Build 79: the room's CO2 readings, for the fresh air on the Airflow tab.
+    @State private var sensors: RoomSensorModel?
 
     init(projectID: UUID, roomID: UUID) {
         self.projectID = projectID
@@ -20,7 +22,7 @@ struct RoomReviewView: View {
     var body: some View {
         Group {
             if let model {
-                ReviewContent(model: model, segment: $segment)
+                ReviewContent(model: model, sensors: sensors, segment: $segment)
             } else {
                 ProgressView()
             }
@@ -54,12 +56,26 @@ struct RoomReviewView: View {
             reviewModel.answerRecorder = recorder
             model = reviewModel
             await reviewModel.load()
+            sensors = await roomSensors()
         }
+    }
+
+    /// The room screen's CO2 model when it's open under this screen (it always is, but a drive of the screens
+    /// may open this one alone); otherwise one that only reads, and writes only from a reading opened here.
+    private func roomSensors() async -> RoomSensorModel {
+        if let open = OpenRoomSensors.model(roomID: roomID) { return open }
+        let syncEngine = environment.syncEngine
+        let model = RoomSensorModel(projectID: projectID, roomID: roomID, store: environment.projectStore, scanner: environment.co2Sensors, listens: false) {
+            syncEngine.roomChanged()
+        }
+        await model.load()
+        return model
     }
 }
 
 private struct ReviewContent: View {
     @Bindable var model: RoomReviewModel
+    let sensors: RoomSensorModel?
     @Binding var segment: ReviewSegment
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -149,7 +165,7 @@ private struct ReviewContent: View {
             case .room: ReviewRoomPanel(model: model)
             case .samplers: ReviewSamplerListPanel(model: model)
             case .hvac: ReviewHVACListPanel(model: model)
-            case .airflow: ReviewAirflowPanel(model: model)
+            case .airflow: ReviewAirflowPanel(model: model, sensors: sensors)
             }
         }
     }
