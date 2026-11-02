@@ -32,4 +32,15 @@ final class VoiceB79Tests: XCTestCase {
     func testTheCurrentLineStartsWithTheSensorsName() {
         XCTAssertEqual(CO2SensorText.currentLine(ageSeconds: 5, sensorID: "Aranet4 12345"), "Aranet4 12345, just now")
     }
+
+    /// The owner's one name for the screen, also in the edit sheet's footer.
+    func testTheEditSheetFooterNamesReviewIn3D() {
+        XCTAssertEqual(TypedPositionRepair.movesOnTheModel, "To change where it is, tap Move in Review in 3D.")
+    }
+
+    /// "Never seen" sat under a header that said the app had seen them; the header now fits every row.
+    func testTheMissedVentsHeaderFitsTheNeverSeenRow() {
+        XCTAssertEqual(HVACAnswerText.missedSection, "Vents you added by hand")
+        XCTAssertFalse(HVACAnswerText.missedSection.contains("had seen"))
+    }
 }

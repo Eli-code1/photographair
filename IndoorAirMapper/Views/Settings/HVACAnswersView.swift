@@ -79,10 +79,6 @@ struct HVACAnswersView: View {
                     }
                 } header: {
                     Text(HVACAnswerText.missedSection)
-                } footer: {
-                    if missed.isEmpty {
-                        Text(HVACAnswerText.noMissed)
-                    }
                 }
             }
             Section {

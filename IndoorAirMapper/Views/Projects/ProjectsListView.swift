@@ -16,13 +16,18 @@ struct ProjectsListView: View {
     var body: some View {
         List {
             // Build 79: a calm line at the top, on the screen's background (`AppMessage.projectsStorageNotOpened`,
-            // should know), in the body color, with no red bar and no sign.
+            // should know), in the body color with a grey storage mark, like the other status lines, and no red bar.
             if let storageWarning = environment.storageWarning {
                 Section {
-                    Text(storageWarning)
-                        .font(.callout)
-                        .accessibilityIdentifier("projects.storageWarning")
-                        .plainLine()
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "externaldrive")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(storageWarning)
+                            .accessibilityIdentifier("projects.storageWarning")
+                    }
+                    .font(.callout)
+                    .plainLine()
                 }
             }
             // Design E (review D, A2): no "Projects" header under the "Projects" title.

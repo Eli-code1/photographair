@@ -56,6 +56,6 @@ final class ProjectScreenTextTests: XCTestCase {
         XCTAssertEqual(AppMessage.projectsStorageNotOpened.place, .firstScreen)
         XCTAssertEqual(AppMessage.projectsStorageNotOpened.texts, [ProjectScreenText.storageNotOpened])
         XCTAssertEqual(ProjectScreenText.storageNotOpened,
-                       "Project storage could not be opened. Anything you create now will be lost when the app closes. Free up storage space, then restart the app.")
+                       "Free up storage space on the iPad, then restart the app: the app couldn't open its storage, so what you make now won't be kept.")
     }
 }

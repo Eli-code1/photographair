@@ -30,7 +30,7 @@ public enum ProjectScreenText {
     /// Build 79: when the project storage can't be opened, a calm line at the top of the projects
     /// screen (`AppMessage.projectsStorageNotOpened`, should know), not white words on a red bar. Also
     /// the detail of System Status's storage row. Not in `allTexts`: that list is information.
-    public static let storageNotOpened = "Project storage could not be opened. Anything you create now will be lost when the app closes. Free up storage space, then restart the app."
+    public static let storageNotOpened = "Free up storage space on the iPad, then restart the app: the app couldn't open its storage, so what you make now won't be kept."
 
     public static var allTexts: [String] {
         [roomsHeader, addRoom, export, newRoomPlaceholder, noRoomsYet, noProjectsTitle, noProjectsLine]
