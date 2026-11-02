@@ -42,6 +42,9 @@ final class CO2ReviewFindingsTests: XCTestCase {
     }
 
     /// "Everyone left" tapped when only some left: a rise with people, then a fall that levels off high.
+    /// Build 79: the fit always answers here, so the test asserts every time. Ten people, so the breathing it
+    /// finds is plausible (0.45) and only the level gives the doubt: before the fix this said the fit matched.
+    /// With twenty the breathing came out too low (0.22), which doubted it before the fix as well.
     func testAFinalStretchOfNobodyThatLevelsOffHighIsDoubted() throws {
         let leftAt = 50
         let built = minutes(run: 140) { minute in
@@ -49,10 +52,12 @@ final class CO2ReviewFindingsTests: XCTestCase {
             let top = 500 + 1000 * (1 - exp(-Double(leftAt) / 30))
             return 800 + (top - 800) * exp(-Double(minute - leftAt) / 30) + self.wobble(minute)
         }
-        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 20), .init(at: at(Double(leftAt)), people: 0)])
-        if let estimate = try? CO2AirRules.estimate(session: session(), minutes: built, air: air, volumeCubicMeters: 144) {
-            XCTAssertFalse(estimate.fitsTheReadings)
-        }
+        let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 10), .init(at: at(Double(leftAt)), people: 0)])
+        let estimate = try CO2AirRules.estimate(session: session(), minutes: built, air: air, volumeCubicMeters: 144)
+        XCTAssertTrue(CO2AirRules.plausibleExhalation.contains(estimate.exhalationRate), "breathing \(estimate.exhalationRate)")
+        XCTAssertFalse(estimate.fitsTheReadings)
+        XCTAssertEqual(try XCTUnwrap(estimate.levelsOffAtPPM), 800, accuracy: 10)
+        XCTAssertNil(estimate.infectionRiskPercent)
     }
 
     // MARK: Finding 4: a stretch with too few readings
@@ -302,6 +307,32 @@ final class CO2ReviewFindingsTests: XCTestCase {
     func testARefusalOfTheRowsSaysToTryRemovingOne() {
         XCTAssertEqual(CO2SessionText.refusalLine(.airChangesNotPinned), "This reading can't tell the fresh air apart on each side of a window, door, or fan change: try removing one.")
         XCTAssertEqual(CO2SessionText.whyNotLine(.airChangesNotPinned, minutes: []), CO2SessionText.refusalLine(.airChangesNotPinned))
+    }
+
+    /// Build 79: the fit itself refuses this way, not only the words. Four people for an hour and a half, then
+    /// nobody, 1.5 air changes an hour throughout, made by the fit's own model. The fall pins the air down on
+    /// its own; a window row an hour after everyone left leaves a last stretch that has nearly levelled, so
+    /// its own air change could be half or double and the curve would barely move.
+    func testAWindowRowWhoseStretchCanNotPinItsAirIsRefusedByTheFit() throws {
+        let count = 180
+        let end = Double(count - 1) / 60
+        let times = (0..<count).map { Double($0) / 60 }
+        let row = 2.5
+        let occupancy = try Caimira.IntPiecewiseConstant(transitionTimes: [0, 1.5, end], values: [4, 0])
+        let model = try Caimira.CO2DataModel(volume: 75, occupancy: occupancy, ventilationTransitionTimes: [0, row, end],
+                                             times: times, concentrations: times.map { _ in 0 }, startConcentration: 600)
+        let curve = model.predicted(exhalationRate: 0.6, airChanges: [1.5, 1.5])
+        let built = minutes(run: count) { curve[$0] }
+        let people: [CO2SessionAir.PeopleChange] = [.init(at: start, people: 4), .init(at: at(90), people: 0)]
+        XCTAssertNil(CO2AirRules.whyNot(minutes: built, volumeCubicMeters: 75), "the reading itself is fine")
+        XCTAssertFalse(CO2AirRules.hasShortStretch(minutes: built, airChangedAt: [at(row * 60)]), "not a stretch too short")
+        let without = try CO2AirRules.estimate(session: session(), minutes: built, air: CO2SessionAir(peopleChanges: people), volumeCubicMeters: 75)
+        XCTAssertTrue(without.fitsTheReadings)
+        XCTAssertEqual(without.airChangesPerHour[0], 1.5, accuracy: 0.05)
+        let with = CO2SessionAir(peopleChanges: people, airChangedAt: [at(row * 60)])
+        XCTAssertThrowsError(try CO2AirRules.estimate(session: session(), minutes: built, air: with, volumeCubicMeters: 75)) {
+            XCTAssertEqual($0 as? CO2AirRules.Refusal, .airChangesNotPinned)
+        }
     }
 
     func testAnErrorThatIsNotARefusalNeverSaysTooShort() throws {

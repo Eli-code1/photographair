@@ -93,12 +93,12 @@ struct CO2PageView: View {
 
     /// The finished reading, opened or in the list, is what's on screen.
     private func isShowing(_ id: UUID) -> Bool {
-        openedSession == id || pageIsOnScreen
+        CO2AfterStopScreen.asksAboutReminder(readingID: id, openedReading: openedSession, pageIsOnScreen: pageIsOnScreen)
     }
 
     private func openIfItCanGiveTheFreshAir(_ id: UUID) {
         // Someone who went elsewhere while the log came off the sensor isn't pulled back.
-        guard pageIsOnScreen, let session = model.sessions.first(where: { $0.id == id }), session.logReadAt != nil, model.whyNoAir(of: session) == nil else { return }
+        guard CO2AfterStopScreen.opensReading(model.sessions.first(where: { $0.id == id }), pageIsOnScreen: pageIsOnScreen, whyNot: { model.whyNoAir(of: $0) }) else { return }
         openedSession = id
     }
 }
@@ -183,7 +183,7 @@ struct CO2RunningSection: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("co2.away")
             }
-            CO2SessionChart(minutes: minutes, running: true, domain: CO2ChartRules.runningDomain(start: session.startedAt, now: now), version: model.readings.count)
+            CO2SessionChart(minutes: minutes, redraw: .running(start: session.startedAt, now: now, readingsHeld: model.readings.count))
                 .equatable()
                 .frame(height: 240)
                 .padding(.top, 4)
@@ -237,9 +237,10 @@ struct CO2SessionDetailView: View {
                     // Before its log is in, a reading has nothing to draw: its fact lines say when the minutes come.
                     if CO2ChartRules.hasReadings(minutes) {
                         Section(CO2SessionText.chartTitle) {
-                            CO2SessionChart(minutes: minutes, running: false, domain: domain,
-                                            marks: hasForm ? CO2ChartRules.marks(peopleChanges: form.peopleChanges(startedAt: session.startedAt), airChangedAt: form.airRows.map(\.at), domain: domain) : [],
-                                            version: model.readings.count)
+                            CO2SessionChart(minutes: minutes,
+                                            redraw: .finished(start: session.startedAt, stop: session.stoppedAt ?? session.startedAt,
+                                                              marks: hasForm ? CO2ChartRules.marks(peopleChanges: form.peopleChanges(startedAt: session.startedAt), airChangedAt: form.airRows.map(\.at), domain: domain) : [],
+                                                              readingsHeld: model.readings.count))
                                 // Only when its marks or readings change, not on each tap of the form.
                                 .equatable()
                                 .frame(height: 300)
