@@ -532,8 +532,13 @@ Two things were changed after the scans of two rooms were called suspect that we
   than 5 cm is not judged in the check of a scan either: it can be a bed or a table. A
   position check asks for the floor (`ScanAlignmentRule.needsTheFloor`, verdict
   `insufficientData`, reason `tooFewFloorSamples`) and takes the lowest level for the floor
-  wherever it lies. It can still pass without it: walls that pass with the floor not seen are a
-  small finding (`floorNotJudged`), and `ScanAlignmentResult.passes` goes by the kind.
+  wherever it lies. Since build 79 it doesn't pass without it: walls stand upright, so a room
+  shifted in height leaves every wall sample on its wall, and the marker that brings the room
+  back moves with ARKit's map. The finding is still `floorNotJudged`, but in a check that needs
+  the floor its kind is serious (`ScanAlignmentCheck.evaluate`), so the check keeps looking,
+  asks for the floor (`.forTheFloor`), and ends as `sawTooLittle`. The drive of 2026-11-02 passed
+  a come back on 205 of 245 wall samples in two directions and 19 floor samples
+  (`FloorlessPositionCheckTests`).
 
 Task 43 (the owner's room "Huddle", four scans in seven minutes, three called serious and the
 fourth small). One wall read 0.23, 0.23, 0.17, and 0.28 of its samples on its walls while the
@@ -570,7 +575,7 @@ With small findings only, the scan is used as it is: nothing is asked, placing i
 completion screen looks like the one of a scan that is fine, and the findings are plain lines
 under "More". The verdict and the reason in the file stay what the check found, and the file
 gets `findingKind`. A position check that ends with small findings only passes
-(`ScanAlignmentResult.passes`). Everything else is serious. A file of an earlier version is
+(`ScanAlignmentResult.passes`); a floor it saw too little of isn't small there (build 79). Everything else is serious. A file of an earlier version is
 judged from its numbers (`ScanFindings.today`), so an older "suspect" for one wall or for the
 floor, with walls that pass today, is small today.
 
@@ -596,7 +601,6 @@ It cannot see:
 |---|---|
 | A frame that is shifted in height only, in the check of a scan | The floor is a small finding there, and walls do not show a shift in height. The room model and the positions of a scan come from one session, so a shift in height between them is not what was seen in the field |
 | A frame that is shifted in height only, in a position check, when the scan has no floor that was judged (fewer than 20 samples, or a file of an earlier version with a floor that did not agree) | There is nothing to compare the floor with, so it says nothing |
-| The same, when the user does not point the iPad at the floor during the position check | The floor is not judged, and the check passes by its walls |
 | The same, by less than the limit: 5 cm after a scan whose floor agreed with the room model, 20 cm after one whose floor did not | The limits |
 | In the check of a scan: a room model whose floor lies too low, or a floor that was not seen | A level above the floor of the room model can be furniture, so it is not judged. The position check does judge it |
 | A shift along one axis in a room where things in front of one wall land on that wall after the shift, and a quarter of the samples of the wall opposite still lie on a wall | The wall opposite is excused as cluttered. It takes furniture at the depth of the shift in front of one wall and an alcove or a second wall at the depth of the shift behind the other |

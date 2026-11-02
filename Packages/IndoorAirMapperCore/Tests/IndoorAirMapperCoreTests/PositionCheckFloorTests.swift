@@ -164,10 +164,13 @@ final class PositionCheckFloorTests: XCTestCase {
         XCTAssertFalse(check(floorAt: -0.357 - 0.21, after: scan).passes)
     }
 
-    func testAPositionCheckThatDoesNotSeeTheFloorPassesByItsWalls() throws {
+    /// Changed with build 79: walls can't show a shift in height, so a position check that didn't
+    /// see the floor doesn't pass by its walls (`FloorlessPositionCheckTests`). What it found is
+    /// still the floor not judged; it weighs more here than in the check of a scan.
+    func testAPositionCheckThatDoesNotSeeTheFloorDoesNotPassByItsWalls() throws {
         let result = check(floorAt: nil, after: try example())
-        XCTAssertTrue(result.passes)
-        XCTAssertEqual(result.findingKind, .small)
+        XCTAssertFalse(result.passes)
+        XCTAssertEqual(result.findingKind, .serious)
         XCTAssertNil(result.floorChangeSinceScanMeters)
         XCTAssertEqual(ScanFindings.today(of: result, wallsPass: true), [.floorNotJudged])
     }
