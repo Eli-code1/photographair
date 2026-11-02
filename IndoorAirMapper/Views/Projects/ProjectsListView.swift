@@ -15,6 +15,16 @@ struct ProjectsListView: View {
 
     var body: some View {
         List {
+            // Build 79: a calm line at the top, on the screen's background (`AppMessage.projectsStorageNotOpened`,
+            // should know), in the body color, with no red bar and no sign.
+            if let storageWarning = environment.storageWarning {
+                Section {
+                    Text(storageWarning)
+                        .font(.callout)
+                        .accessibilityIdentifier("projects.storageWarning")
+                        .plainLine()
+                }
+            }
             // Design E (review D, A2): no "Projects" header under the "Projects" title.
             Section {
                 ForEach(summaries) { summary in
@@ -36,20 +46,6 @@ struct ProjectsListView: View {
             }
         }
         .accessibilityIdentifier("projects.list")
-        .safeAreaInset(edge: .top) {
-            // Build 79: a calm line on the screen's background (`AppMessage.projectsStorageNotOpened`,
-            // should know), in the body color, with no red bar and no sign.
-            if let storageWarning = environment.storageWarning {
-                Text(storageWarning)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(Color(uiColor: .systemGroupedBackground))
-                    .accessibilityIdentifier("projects.storageWarning")
-            }
-        }
         .overlay {
             if hasLoaded && summaries.isEmpty {
                 ContentUnavailableView {
