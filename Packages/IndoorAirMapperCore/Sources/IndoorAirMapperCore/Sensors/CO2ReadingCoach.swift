@@ -12,14 +12,18 @@ public enum CO2ReadingCoach {
         case barelyMoved
         /// Long enough, and CO2 has moved as much as the fit needs.
         case canTry
+        /// The room has no size, so no arranging of people can give a number.
+        case needsScan
     }
 
-    /// A running reading knows of no change of air yet, as the rule says.
-    public static func look(minutes: [CO2SessionMinute]) -> Look {
-        switch CO2AirRules.readingRefusal(CO2AirRules.keptReadings(minutes)) {
+    /// A running reading knows of no change of air yet, as the rule says. No size comes first, at any
+    /// time: nobody should arrange people for a number they can't get.
+    public static func look(minutes: [CO2SessionMinute], volumeCubicMeters: Double?) -> Look {
+        switch CO2AirRules.whyNot(minutes: minutes, volumeCubicMeters: volumeCubicMeters) {
         case nil: return .canTry
+        case .noRoomSize: return .needsScan
         case .tooLittleChange: return .barelyMoved
-        case .tooFewReadings, .noRoomSize, .noPeople: return .tooSoon
+        case .tooFewReadings, .noPeople, .airChangesTooClose, .airChangesNotPinned: return .tooSoon
         }
     }
 }

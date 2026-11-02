@@ -71,7 +71,7 @@ public enum CO2CatchUp {
     /// The finished reading on this sensor that still waits for its log, oldest first. The iPad reads it
     /// by itself the next time it hears the sensor.
     public static func waitingForLog(_ sessions: [CO2Session], sensorID: String) -> CO2Session? {
-        sessions.first { !$0.isRunning && $0.logReadAt == nil && $0.sensorID == sensorID }
+        sessions.first { $0.isWaitingForLog && $0.sensorID == sensorID }
     }
 }
 
@@ -92,6 +92,23 @@ public enum CO2LogLimit {
     public static func reminderDate(for session: CO2Session) -> Date {
         session.startedAt.addingTimeInterval(reminderDelaySeconds(intervalSeconds: session.sensorIntervalSeconds))
     }
+
+    /// From here on the sensor has started writing over this reading's first minutes. An unknown interval
+    /// counts as the shortest the app sets, so the date comes early rather than late.
+    public static func lastSafeDate(for session: CO2Session) -> Date {
+        let known = session.sensorIntervalSeconds.flatMap { $0 > 0 ? $0 : nil }
+        return session.startedAt.addingTimeInterval(TimeInterval(capacityReadings * (known ?? CO2SessionRules.expectedIntervalSeconds)))
+    }
+
+    /// When to remind someone whose finished reading is still on the sensor: the usual date, or an hour from
+    /// now if that's gone by. Nil once the minutes have started to go, when a reminder can't save them all.
+    public static func waitingReminderDate(for session: CO2Session, now: Date) -> Date? {
+        let lastSafe = lastSafeDate(for: session)
+        guard now < lastSafe else { return nil }
+        return min(max(reminderDate(for: session), now.addingTimeInterval(waitingReminderSoonestSeconds)), lastSafe)
+    }
+
+    private static let waitingReminderSoonestSeconds: TimeInterval = 3600
 
     public static func reminderIdentifier(for session: CO2Session) -> String {
         "co2-reading-" + session.id.uuidString
@@ -125,6 +142,47 @@ public enum CO2ReminderPermission {
     /// Stop opens the finished reading by itself. A push takes about a third of a second, so the question
     /// comes after it instead of on top of it.
     public static let secondsAfterStop: TimeInterval = 1
+}
+
+/// What a download of the sensor's log means for a finished reading.
+public enum CO2LogRead {
+    public struct Outcome: Equatable, Sendable {
+        /// The reading's log is in, as much as it will ever be.
+        public var marksRead: Bool
+        /// The sensor's oldest reading, when that came after the reading's first minutes had gone.
+        public var agedOffBefore: Date?
+    }
+
+    /// The first reading can come up to an interval after the start, so a margin of two before calling
+    /// the earliest minutes gone.
+    private static let intervalsOfMargin = 2.0
+
+    /// A reading isn't read by an empty download or one with none of its minutes: those would stamp it read
+    /// with nothing in it, and it would never be tried again. Only a reading too short to have logged
+    /// anything counts as read with nothing. Minutes that have all gone are said so, and not tried again.
+    public static func outcome(session: CO2Session, log: [CO2Reading]) -> Outcome {
+        let interval = TimeInterval(session.sensorIntervalSeconds.flatMap { $0 > 0 ? $0 : nil } ?? CO2SessionRules.expectedIntervalSeconds)
+        let inside = session.readings(fromLog: log)
+        let oldest = log.map(\.time).min()
+        guard !inside.isEmpty else {
+            if let stop = session.stoppedAt, stop.timeIntervalSince(session.startedAt) < interval { return Outcome(marksRead: true, agedOffBefore: nil) }
+            guard let oldest, let stop = session.stoppedAt, oldest >= stop else { return Outcome(marksRead: false, agedOffBefore: nil) }
+            return Outcome(marksRead: false, agedOffBefore: oldest)
+        }
+        guard let oldest, oldest > session.startedAt.addingTimeInterval(intervalsOfMargin * interval) else { return Outcome(marksRead: true, agedOffBefore: nil) }
+        return Outcome(marksRead: true, agedOffBefore: oldest)
+    }
+}
+
+extension CO2Session {
+    /// Every minute of this reading had gone from the sensor when its log was last read.
+    public var logIsGone: Bool {
+        guard logReadAt == nil, let agedOffBefore = logAgedOffBefore, let stoppedAt else { return false }
+        return agedOffBefore >= stoppedAt
+    }
+
+    /// Finished, and its minutes may still come off the sensor.
+    public var isWaitingForLog: Bool { !isRunning && logReadAt == nil && !logIsGone }
 }
 
 /// Where the sensor sits, as chosen on the Start a reading sheet.
@@ -196,13 +254,16 @@ extension CO2SessionText {
     /// `whyNot` is `CO2AirRules.whyNot` of its minutes: nothing is offered that can't work.
     public static func pastRowAirLine(_ session: CO2Session, whyNot: CO2AirRules.Refusal?) -> String? {
         if let estimate = session.air?.estimate {
-            guard estimate.fitsTheReadings else { return airLooksOff }
+            guard estimate.fitsTheReadings else { return estimate.levelsOffAtPPM == nil ? airLooksOff : airMayStillHavePeople }
             guard estimate.airChangesPerHour.count > 1 else { return estimate.airChangesPerHour.first.map(airHeadline) }
             return estimate.airChangesPerHour.map(oneDecimal).joined(separator: ", then ") + " air changes an hour"
         }
         guard !session.isRunning, session.logReadAt != nil, whyNot == nil else { return nil }
         return freshAirTapToWorkOut
     }
+
+    /// A finished reading whose log hasn't come off the sensor.
+    public static let logWaitingReminder = "Your CO2 reading has stopped, but its minutes are still on the sensor: open this room near the sensor so nothing's lost."
 
     /// "Your CO2 reading has run for 3 days: open the app and tap Stop so nothing's lost."
     public static func logReminder(afterSeconds seconds: TimeInterval) -> String {

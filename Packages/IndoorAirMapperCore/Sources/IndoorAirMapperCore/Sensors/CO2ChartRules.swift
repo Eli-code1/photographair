@@ -68,8 +68,15 @@ public enum CO2ChartRules {
         var first: Date
         switch ticks(hours: hours(of: domain)) {
         case .days:
-            step = 24 * 3600
-            first = day
+            // By the calendar: a day with a clock change isn't 24 hours, and a label mustn't come twice.
+            var days: [Date] = []
+            var next = day
+            while next <= domain.upperBound {
+                if next >= domain.lowerBound { days.append(next) }
+                guard let after = calendar.date(byAdding: .day, value: 1, to: next) else { break }
+                next = after
+            }
+            return days
         case .minutes(let count):
             step = Double(count) * 60
             let since = domain.lowerBound.timeIntervalSince(day)

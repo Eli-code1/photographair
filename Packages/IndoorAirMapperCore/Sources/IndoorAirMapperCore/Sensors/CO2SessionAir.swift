@@ -2,14 +2,35 @@ import Foundation
 
 /// What the person says about a finished reading, and what the CO2 fit and the risk model make of it.
 public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
+    /// Where a time on the form came from, saved so a suggested time can be told from one a person chose.
+    public enum TimeSource: String, Codable, Sendable {
+        /// From one door's or window's own change in the room's log, untouched.
+        case roomLog
+        /// From the answer to the question about a fall, untouched.
+        case fallAnswer
+        /// The time a new row started with, which the person left as it was.
+        case untouchedDefault
+        /// The person set this time.
+        case typed
+        /// A file from a later build said something this build doesn't know.
+        case unknown
+
+        public init(from decoder: any Decoder) throws {
+            self = TimeSource(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
+
     /// From this time on, this many people were in the room. The first is the session's start.
     public struct PeopleChange: Codable, Equatable, Hashable, Sendable {
         public var at: Date
         public var people: Int
+        /// How this time came about. Nil for the start, and in a file from before it was saved.
+        public var timeSource: TimeSource?
 
-        public init(at: Date, people: Int) {
+        public init(at: Date, people: Int, timeSource: TimeSource? = nil) {
             self.at = at
             self.people = people
+            self.timeSource = timeSource
         }
     }
 
@@ -18,7 +39,8 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
         /// One per stretch between the times the air changed.
         public var airChangesPerHour: [Double]
         public var litersPerSecond: [Double]
-        /// m3 per hour per person.
+        /// m3 per hour per person. 0 when nobody was in the kept minutes: the fit then has no breath to find,
+        /// and what it would hand back means nothing.
         public var exhalationRate: Double
         /// How far the fitted curve sits from the readings, in ppm.
         public var rootMeanSquarePPM: Double
@@ -28,6 +50,9 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
         public var infectionRiskPercent: Double?
         public var exposedPeople: Int
         public var modelVersion: String
+        /// Where the fall after everyone left was levelling off, when that's well above outdoor air: someone
+        /// may still have been there, so `fitsTheReadings` is false. Nil otherwise, and in older files.
+        public var levelsOffAtPPM: Double?
     }
 
     /// What the app asked afterwards about a fall of the CO2, and what the person said. The time the app
@@ -35,6 +60,12 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
     public struct FallQuestion: Codable, Equatable, Hashable, Sendable {
         public enum Answer: String, Codable, Sendable {
             case everyoneLeft, airChanged, neither
+            /// A file from a later build said something this build doesn't know: not worth losing the file for.
+            case unknown
+
+            public init(from decoder: any Decoder) throws {
+                self = Answer(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+            }
         }
 
         /// The fall's first minute, as the app suggested it. Never changes.
@@ -62,16 +93,23 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
     public var peopleChanges: [PeopleChange]
     /// When a window, door or fan changed during the reading.
     public var airChangedAt: [Date]
+    /// Where each of `airChangedAt` came from, in the same order. Nil in a file from before it was saved.
+    public var airChangedSources: [TimeSource]?
     /// An air cleaner ran during the reading. CO2 can't see what it removes, so the fresh air leaves
     /// that out and no infection estimate is made. Nil in a file from before the question.
     public var airCleanerRunning: Bool?
     public var estimate: Estimate?
     /// Nil until the person answered, and in a file from before the question.
     public var fallQuestion: FallQuestion?
+    /// Why Work out gave no number the last time, so the reason is still there after reopening: a
+    /// `CO2AirRules.Refusal`'s raw value, or `CO2AirRules.notWorkedOut`. Nil with a number, and in older files.
+    public var refusal: String?
 
-    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airCleanerRunning: Bool? = nil, estimate: Estimate? = nil, fallQuestion: FallQuestion? = nil) {
+    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airChangedSources: [TimeSource]? = nil, airCleanerRunning: Bool? = nil, estimate: Estimate? = nil, fallQuestion: FallQuestion? = nil, refusal: String? = nil) {
         self.peopleChanges = peopleChanges
         self.airChangedAt = airChangedAt
+        self.airChangedSources = airChangedSources
+        self.refusal = refusal
         self.airCleanerRunning = airCleanerRunning
         self.estimate = estimate
         self.fallQuestion = fallQuestion
@@ -116,9 +154,28 @@ public enum CO2AirRules {
     /// The port follows this version of CAiMIRA.
     public static let modelVersion = "CAiMIRA 4.19.0"
 
-    public enum Refusal: Error, Equatable {
+    public enum Refusal: String, Error, Equatable, Sendable {
         case noRoomSize, tooFewReadings, noPeople, tooLittleChange
+        /// The reading is fine, but a marked change of air leaves too few readings for the numbers it asks for.
+        case airChangesTooClose
+        /// The reading is fine, but with the marked changes the numbers can't be told apart.
+        case airChangesNotPinned
     }
+
+    /// Saved in `CO2SessionAir.refusal` when the work failed for any other reason than a refusal.
+    public static let notWorkedOut = "notWorkedOut"
+
+    // The check on a fall after everyone left. All four are judgment calls, not measurements, and none was
+    // set from a room. The worked example and the reasons are in docs/CAIMIRA.md.
+    /// A level this many of the sensor's stated errors above outdoor air is too far to be the sensor's own
+    /// offset: at about 500 ppm that's about 90 ppm, so a sensor reading 50 to 70 ppm high passes.
+    static let levelMarginInSensorErrors = 2.0
+    /// A free level must fit the fall better than this, in ppm of curve between the two...
+    static let levelGapFloorPPM = 5.0
+    /// ...and by this many times what's left over after it, which is the noise.
+    static let levelGapOverNoise = 2.0
+    /// A level, a size and a rate: one number's worth of readings for each.
+    static let levelFittedValues = 3
 
     /// The CO2 fit over the kept minutes, starting from the first kept reading.
     public static func estimate(session: CO2Session, minutes: [CO2SessionMinute], air: CO2SessionAir,
@@ -131,9 +188,12 @@ public enum CO2AirRules {
         func hours(_ date: Date) -> Double { date.timeIntervalSince(origin) / 3600 }
         let end = hours(last.time)
         let ventilationTimes = ventilationHours(airChangedAt: air.airChangedAt, origin: origin, end: end)
-        if let refusal = lengthRefusal(kept, ventilationTimes: ventilationTimes.count) { throw refusal }
+        // The reading alone first, then what the marked changes ask of it, each with its own true reason.
+        if let refusal = lengthRefusal(kept, ventilationTimes: 2) { throw refusal }
+        if lengthRefusal(kept, ventilationTimes: ventilationTimes.count) != nil
+            || hasShortStretch(kept: kept, stretches: stretches(kept: kept, airChangedAt: air.airChangedAt)) { throw Refusal.airChangesTooClose }
 
-        let changes = air.peopleChanges.sorted { $0.at < $1.at }
+        let changes = mergedAtOneTime(air.peopleChanges)
         var occupancyTimes = [0.0]
         var people = [changes.last { hours($0.at) <= 0 }?.people ?? changes.first?.people ?? 0]
         for change in changes where hours(change.at) > 0 && hours(change.at) < end {
@@ -158,16 +218,19 @@ public enum CO2AirRules {
         if let refusal = swingRefusal(measured) { throw refusal }
         let fit = model.fit()
         let rootMeanSquare = fit.misfit / Double(measured.count).squareRoot()
-        let fits = (nobodyInTheseMinutes || plausibleExhalation.contains(fit.exhalationRate))
+        let levelsOffAt = levelOfTheLastFall(kept: kept, origin: origin, occupancyTimes: occupancyTimes, people: people, ventilationTimes: ventilationTimes)
+        let fits = levelsOffAt == nil && (nobodyInTheseMinutes || plausibleExhalation.contains(fit.exhalationRate))
             && rootMeanSquare <= max(misfitAllowancePPM, rise * misfitShareOfTheRise)
         // A fit that doesn't match has no number to doubt, and its own words for the person.
-        if fits, !airChangesArePinnedDown(model: model, fit: fit) { throw Refusal.tooLittleChange }
+        if fits, !airChangesArePinnedDown(model: model, fit: fit) {
+            throw ventilationTimes.count > 2 ? Refusal.airChangesNotPinned : Refusal.tooLittleChange
+        }
         let exposed = max((people.max() ?? 1) - 1, 1)
         return CO2SessionAir.Estimate(
             volumeCubicMeters: volumeCubicMeters,
             airChangesPerHour: fit.airChanges,
             litersPerSecond: fit.litersPerSecond,
-            exhalationRate: fit.exhalationRate,
+            exhalationRate: nobodyInTheseMinutes ? 0 : fit.exhalationRate,
             rootMeanSquarePPM: rootMeanSquare,
             readingsUsed: measured.count,
             fitsTheReadings: fits,
@@ -175,7 +238,36 @@ public enum CO2AirRules {
             infectionRiskPercent: (fits && !nobodyInTheseMinutes && air.airCleanerRunning != true ? try? infectionRisk(volume: volumeCubicMeters, ventilationTimes: ventilationTimes,
                                                             airChanges: fit.airChanges, hours: end, exposed: exposed) : nil).flatMap { $0.isFinite ? $0 : nil },
             exposedPeople: exposed,
-            modelVersion: modelVersion)
+            modelVersion: modelVersion,
+            levelsOffAtPPM: levelsOffAt)
+    }
+
+    /// Two rows at one instant say one thing: the last one stands. The model can't take two at one time.
+    private static func mergedAtOneTime(_ changes: [CO2SessionAir.PeopleChange]) -> [CO2SessionAir.PeopleChange] {
+        let sorted = changes.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+        return sorted.reduce(into: []) { merged, change in
+            if merged.last?.at == change.at { merged[merged.count - 1] = change } else { merged.append(change) }
+        }
+    }
+
+    /// Where the fall after the last person left is levelling off, when that's well above outdoor air and
+    /// the readings really do say so. Nil when there's no such fall to read, or it could reach outdoor air.
+    private static func levelOfTheLastFall(kept: [(time: Date, ppm: Double)], origin: Date, occupancyTimes: [Double], people: [Int], ventilationTimes: [Double]) -> Double? {
+        guard people.last == 0 else { return nil }
+        let lastWithSomeone = people.lastIndex { $0 > 0 }
+        let emptyFrom = lastWithSomeone.map { occupancyTimes[$0 + 1] } ?? 0
+        // After the last change of air, so one rate holds across the whole of it.
+        let lastAirChange = ventilationTimes.dropLast().last ?? 0
+        let from = max(emptyFrom, lastAirChange)
+        let fall = kept.map { (hours: $0.time.timeIntervalSince(origin) / 3600, ppm: $0.ppm) }.filter { $0.hours >= from }
+        guard fall.count >= levelFittedValues * readingsPerFittedValue, swingPPM(fall.map(\.ppm)) >= minimumSwingPPM,
+              let firstPPM = fall.first?.ppm, let lastPPM = fall.last?.ppm, firstPPM > lastPPM,
+              let free = CO2FallLevel.fitFree(hours: fall.map { $0.hours - from }, ppm: fall.map(\.ppm)) else { return nil }
+        let outdoor = Caimira.CO2DataModel.atmosphereConcentration
+        guard free.level - outdoor > levelMarginInSensorErrors * sensorErrorPPM(atAverage: free.level) else { return nil }
+        let heldAtOutdoor = CO2FallLevel.misfit(hours: fall.map { $0.hours - from }, ppm: fall.map(\.ppm), level: outdoor)
+        let gap = gapPPM(held: heldAtOutdoor, best: free.misfit)
+        return gap >= max(levelGapFloorPPM, levelGapOverNoise * free.misfit) ? free.level : nil
     }
 
     /// The minutes the fit uses, each with its time and CO2.
@@ -227,7 +319,10 @@ public enum CO2AirRules {
 
     /// The stretches the fit gives one number each, by the same times. `Estimate` doesn't save them.
     public static func stretches(minutes: [CO2SessionMinute], airChangedAt: [Date]) -> [DateInterval] {
-        let kept = keptReadings(minutes)
+        stretches(kept: keptReadings(minutes), airChangedAt: airChangedAt)
+    }
+
+    private static func stretches(kept: [(time: Date, ppm: Double)], airChangedAt: [Date]) -> [DateInterval] {
         guard let origin = kept.first?.time, let last = kept.last?.time, last > origin else { return [] }
         let times = ventilationHours(airChangedAt: airChangedAt, origin: origin, end: last.timeIntervalSince(origin) / 3600)
         return zip(times, times.dropFirst()).map { start, end in
@@ -238,10 +333,25 @@ public enum CO2AirRules {
     /// A change of air leaves fewer readings on one side than one number needs.
     public static func hasShortStretch(minutes: [CO2SessionMinute], airChangedAt: [Date]) -> Bool {
         let kept = keptReadings(minutes)
-        return stretches(minutes: minutes, airChangedAt: airChangedAt).contains { stretch in
-            kept.filter { $0.time >= stretch.start && $0.time < stretch.end }.count < readingsPerFittedValue
+        return hasShortStretch(kept: kept, stretches: stretches(kept: kept, airChangedAt: airChangedAt))
+    }
+
+    private static func hasShortStretch(kept: [(time: Date, ppm: Double)], stretches: [DateInterval]) -> Bool {
+        stretches.enumerated().contains { index, stretch in
+            // The last stretch holds the last reading.
+            kept.filter { $0.time >= stretch.start && (index == stretches.count - 1 ? $0.time <= stretch.end : $0.time < stretch.end) }.count < readingsPerFittedValue
         }
     }
+
+    /// Whether the room's size has moved since this number was worked out: a room with nothing placed in it
+    /// can be scanned again in place (`ScanRules.canRescanInPlace`). No size now says nothing either way.
+    public static func roomSizeChanged(since estimate: CO2SessionAir.Estimate?, volumeCubicMeters: Double?) -> Bool {
+        guard let estimate, let volumeCubicMeters else { return false }
+        return abs(volumeCubicMeters - estimate.volumeCubicMeters) > roomSizeTolerance * estimate.volumeCubicMeters
+    }
+
+    /// Half a percent: a saved number and its scan read back the same, and a new scan never lands this close.
+    private static let roomSizeTolerance = 0.005
 
     /// The most people in the room during a stretch, by the fit's reading of the changes.
     public static func mostPeople(in stretch: DateInterval, changes: [CO2SessionAir.PeopleChange]) -> Int {
@@ -351,5 +461,76 @@ public enum CO2AirRules {
         var generator = Caimira.SeededGenerator(seed: seed)
         let model = try MC.ExposureModel(concentrationModel: concentration, exposed: people).build(samples, using: &generator)
         return model.individualInfectionProbability().mean
+    }
+}
+
+/// A fall read on its own terms: level + size x e^(-rate x hours). For one rate the level and the size are a
+/// straight line through the readings, so only the rate has to be searched for.
+enum CO2FallLevel {
+    private static let slowestRate = 0.02
+    private static let fastestRate = 120.0
+    private static let searchSteps = 240
+    private static let refineSteps = 40
+
+    /// The best level and rate, nil when the readings don't vary.
+    static func fitFree(hours: [Double], ppm: [Double]) -> (level: Double, misfit: Double)? {
+        guard hours.count >= 3 else { return nil }
+        func fit(_ rate: Double) -> (level: Double, misfit: Double)? {
+            let x = hours.map { exp(-rate * $0) }
+            let count = Double(x.count)
+            let meanX = x.reduce(0, +) / count
+            let meanY = ppm.reduce(0, +) / count
+            let spread = x.reduce(0) { $0 + ($1 - meanX) * ($1 - meanX) }
+            guard spread > 1e-12 else { return nil }
+            let size = zip(x, ppm).reduce(0) { $0 + ($1.0 - meanX) * ($1.1 - meanY) } / spread
+            let level = meanY - size * meanX
+            let squares = zip(x, ppm).reduce(0) { $0 + pow($1.1 - level - size * $1.0, 2) }
+            return (level, (squares / count).squareRoot())
+        }
+        let logLow = log(slowestRate)
+        let logHigh = log(fastestRate)
+        func rate(_ step: Int) -> Double { exp(logLow + (logHigh - logLow) * Double(step) / Double(searchSteps)) }
+        var bestStep: Int?
+        var best: (level: Double, misfit: Double)?
+        for step in 0...searchSteps {
+            guard let tried = fit(rate(step)) else { continue }
+            if best == nil || tried.misfit < (best?.misfit ?? .infinity) {
+                best = tried
+                bestStep = step
+            }
+        }
+        guard let bestStep else { return nil }
+        // Closer, between the neighbours of the best step.
+        let low = rate(max(bestStep - 1, 0))
+        let high = rate(min(bestStep + 1, searchSteps))
+        for step in 0...refineSteps {
+            guard let tried = fit(low + (high - low) * Double(step) / Double(refineSteps)) else { continue }
+            if tried.misfit < (best?.misfit ?? .infinity) { best = tried }
+        }
+        return best
+    }
+
+    /// How well the fall fits with its level held, the size and rate free.
+    static func misfit(hours: [Double], ppm: [Double], level: Double) -> Double {
+        let count = Double(hours.count)
+        func misfit(_ rate: Double) -> Double {
+            let x = hours.map { exp(-rate * $0) }
+            let across = x.reduce(0) { $0 + $1 * $1 }
+            let size = zip(x, ppm).reduce(0) { $0 + $1.0 * ($1.1 - level) } / across
+            return (zip(x, ppm).reduce(0) { $0 + pow($1.1 - level - size * $1.0, 2) } / count).squareRoot()
+        }
+        let logLow = log(slowestRate)
+        let logHigh = log(fastestRate)
+        var best = Double.infinity
+        var bestRate = slowestRate
+        for step in 0...searchSteps {
+            let rate = exp(logLow + (logHigh - logLow) * Double(step) / Double(searchSteps))
+            let tried = misfit(rate)
+            if tried < best { best = tried; bestRate = rate }
+        }
+        let low = bestRate / exp((logHigh - logLow) / Double(searchSteps))
+        let high = bestRate * exp((logHigh - logLow) / Double(searchSteps))
+        for step in 0...refineSteps { best = min(best, misfit(low + (high - low) * Double(step) / Double(refineSteps))) }
+        return best
     }
 }

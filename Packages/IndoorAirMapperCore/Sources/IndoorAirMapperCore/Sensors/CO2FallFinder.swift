@@ -114,22 +114,28 @@ extension CO2AirForm {
         return rows.contains { $0 >= from && $0 <= to } ? nil : fall
     }
 
+    /// "A window, door, or fan changed" is only offered where a row at the fall's start could get a number.
+    public func offersAirChangedAnswer(about fall: CO2Fall, minutes: [CO2SessionMinute]) -> Bool {
+        let tried = airRows.map(\.at) + [fall.startedAt]
+        return CO2AirPrefill.leavingEnoughBeside(tried, minutes: minutes).count == tried.count
+    }
+
     /// What the person tapped. The row it adds is an ordinary row, to edit or remove like any other. It works
     /// nothing out: Work out the fresh air stays the person's own tap.
     public mutating func answer(_ answer: CO2SessionAir.FallQuestion.Answer, about fall: CO2Fall, at now: Date) {
         var rowAt: Date?
         switch answer {
         case .everyoneLeft:
-            let row = PeopleRow(at: fall.startedAt, people: 0)
+            let row = PeopleRow(at: fall.startedAt, people: 0, origin: .fallAnswer)
             peopleRows.append(row)
             fallRowID = row.id
             rowAt = row.at
         case .airChanged:
-            let row = TimeRow(at: fall.startedAt)
+            let row = TimeRow(at: fall.startedAt, origin: .fallAnswer)
             airRows.append(row)
             fallRowID = row.id
             rowAt = row.at
-        case .neither:
+        case .neither, .unknown:
             break
         }
         fallQuestion = CO2SessionAir.FallQuestion(suggestedAt: fall.startedAt, fromPPM: fall.fromPPM, toPPM: fall.toPPM, answer: answer,
@@ -142,7 +148,7 @@ extension CO2AirForm {
         switch question.answer {
         case .everyoneLeft: question.rowAt = peopleRows.first { $0.id == fallRowID }?.at
         case .airChanged: question.rowAt = airRows.first { $0.id == fallRowID }?.at
-        case .neither: question.rowAt = nil
+        case .neither, .unknown: question.rowAt = nil
         }
         return question
     }
@@ -157,7 +163,7 @@ extension CO2AirForm {
             if let row = peopleRows.first(where: { isThatTime($0.at) }) {
                 fallRowID = row.id
             } else {
-                let row = PeopleRow(at: at, people: 0)
+                let row = PeopleRow(at: at, people: 0, origin: .fallAnswer)
                 peopleRows.append(row)
                 fallRowID = row.id
             }
@@ -165,11 +171,11 @@ extension CO2AirForm {
             if let row = airRows.first(where: { isThatTime($0.at) }) {
                 fallRowID = row.id
             } else {
-                let row = TimeRow(at: at)
+                let row = TimeRow(at: at, origin: .fallAnswer)
                 airRows.append(row)
                 fallRowID = row.id
             }
-        case .neither:
+        case .neither, .unknown:
             break
         }
     }
