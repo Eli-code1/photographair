@@ -110,6 +110,7 @@ struct CO2RunningSection: View {
                 Task {
                     await model.stop()
                     stopped(id)
+                    await model.askReminderPermissionAfterStop()
                 }
             }
             .accessibilityIdentifier("co2.stop")
@@ -229,7 +230,7 @@ struct CO2SessionDetailView: View {
         .co2HardTopEdge()
         .task {
             guard !formIsLoaded, let session else { return }
-            let prefilled = session.air == nil ? await model.prefilledAirChanges(of: session) : []
+            let prefilled = CO2AirForm.needsPrefill(saved: session.air) ? await model.prefilledAirChanges(of: session) : []
             form = CO2AirForm(saved: session.air, prefilledAirChanges: prefilled)
             formIsLoaded = true
         }
@@ -381,6 +382,9 @@ struct CO2AirSection: View {
     // MARK: The form
 
     @ViewBuilder private var formSections: some View {
+        if formIsLoaded, !isWorking, let fall = form.fallToAsk(model.firstFall(of: session)) {
+            fallQuestion(fall)
+        }
         Section {
             Stepper(value: $form.peopleAtStart, in: 0...200) {
                 LabeledContent(CO2SessionText.peopleAtStart) {
@@ -422,6 +426,36 @@ struct CO2AirSection: View {
                 .plainLine()
             }
         }
+    }
+
+    /// Status on the screen's background, and three real buttons of one weight: none is the expected answer.
+    private func fallQuestion(_ fall: CO2Fall) -> some View {
+        Section {
+            CO2StatusLine(headline: CO2SessionText.fallQuestion(at: fall.startedAt, readingFrom: range.lowerBound, to: range.upperBound),
+                          identifier: "co2.fall.question")
+                .plainLine()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { fallButtons(fall) }
+                VStack(alignment: .leading, spacing: 10) { fallButtons(fall) }
+            }
+            .plainLine()
+        }
+    }
+
+    @ViewBuilder private func fallButtons(_ fall: CO2Fall) -> some View {
+        fallButton(CO2SessionText.fallEveryoneLeft, .everyoneLeft, identifier: "co2.fall.everyoneLeft", fall)
+        fallButton(CO2SessionText.fallAirChanged, .airChanged, identifier: "co2.fall.airChanged", fall)
+        fallButton(CO2SessionText.fallNeither, .neither, identifier: "co2.fall.neither", fall)
+    }
+
+    private func fallButton(_ title: String, _ answer: CO2SessionAir.FallQuestion.Answer, identifier: String, _ fall: CO2Fall) -> some View {
+        Button(title) {
+            form.answer(answer, about: fall, at: CO2Clock.now())
+            model.saveFallAnswer(of: session.id, question: form.fallQuestion)
+        }
+        .buttonStyle(.bordered)
+        .fixedSize()
+        .accessibilityIdentifier(identifier)
     }
 
     /// When CO2 moved most, so a row left as it is still counts. Not on a row that's already there.

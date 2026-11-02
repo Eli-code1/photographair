@@ -64,6 +64,10 @@ public enum CO2SessionText {
     public static let airFooter = "Say who was there and when that changed. (Use this for a closed-off room: in an open area, the scan's size isn't all the air.)"
     public static let airCleanerToggle = "An air cleaner was running"
     public static let airCleanerLine = "An air cleaner removes particles but not CO2, so this number leaves out what it cleans."
+    // Asked about a fall of the CO2 once the reading is over. It doesn't lean on an answer: an open window and an emptied room make the same fall.
+    public static let fallEveryoneLeft = "Everyone left"
+    public static let fallAirChanged = "A window, door, or fan changed"
+    public static let fallNeither = "Neither"
     public static let peopleAtStart = "People at the start"
     public static let peopleChange = "People changed at"
     public static let addPeopleChange = "Add a change in people"
@@ -185,6 +189,21 @@ public enum CO2SessionText {
         return "\((sameHalf ? clockFormatter("h:mm", timeZone) : time).string(from: from)) to \(time.string(from: to))"
     }
 
+    /// "CO2 started falling around 2:10. What happened?", with as much of the clock as the reading needs.
+    public static func fallQuestion(at time: Date, readingFrom start: Date, to stop: Date, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let format: String
+        if !calendar.isDate(start, inSameDayAs: stop) {
+            format = "EEE h:mm a"
+        } else if clockFormatter("a", timeZone).string(from: start) != clockFormatter("a", timeZone).string(from: stop) {
+            format = "h:mm a"
+        } else {
+            format = "h:mm"
+        }
+        return "CO2 started falling around \(clockFormatter(format, timeZone).string(from: time)). What happened?"
+    }
+
     /// The form's line when the fit would refuse this reading whoever was there.
     public static func whyNotLine(_ refusal: CO2AirRules.Refusal, minutes: [CO2SessionMinute]) -> String {
         let promise = "Read for at least \(CO2AirRules.promisedMinutes) minutes to get the fresh air"
@@ -235,13 +254,15 @@ public enum CO2SessionText {
     public static func leftOutLine(_ quality: CO2SessionQuality) -> String? {
         guard quality.flagged > 0 else { return nil }
         let reasons = [(quality.stuck, "the sensor kept repeating one reading"), (quality.moved, "the sensor was moved"),
-                       (quality.breath, "someone breathed on the sensor"), (quality.gap, "the sensor has no reading for some")]
+                       (quality.breath, "someone breathed on the sensor")]
             .filter { $0.0 > 0 }
             .map(\.1)
         let said: String
-        switch reasons.count {
-        case 0: said = "something went wrong with the reading"
-        case 1, 2: said = reasons.joined(separator: " and ")
+        switch (reasons.count, quality.gap > 0) {
+        case (0, false): said = "something went wrong with the reading"
+        case (0, true): said = "the sensor has no reading for some"
+        case (_, true): said = reasons.joined(separator: ", ") + ", and some have no reading"
+        case (1, false), (2, false): said = reasons.joined(separator: " and ")
         default: said = reasons.dropLast().joined(separator: ", ") + ", and " + (reasons.last ?? "")
         }
         return "\(quality.flagged == 1 ? "1 minute" : "\(quality.flagged) minutes") left out: \(said)."
@@ -375,7 +396,8 @@ public enum CO2SessionText {
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          readingTheLog, logWaits, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
          runningLine(session: running, now: Date(timeIntervalSince1970: 300)), runningLine(session: running, now: Date(timeIntervalSince1970: 7800)), logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
-         ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
+         ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
+         fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airStale, whyNotBarelyMoved, whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
          airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink, answer.headline, answer.detail, "1.1, then 3.0 air changes an hour",
          shadedNote, airChangedMark, outdoorAir, peopleLabel(20), riskLine(percent: 3), legendStuck, legendMoved, legendBreath, legendMissing,

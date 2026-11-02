@@ -30,6 +30,35 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
         public var modelVersion: String
     }
 
+    /// What the app asked afterwards about a fall of the CO2, and what the person said. The time the app
+    /// suggested stays here whatever happens to the row it made, so a suggested time can be told from a typed one.
+    public struct FallQuestion: Codable, Equatable, Hashable, Sendable {
+        public enum Answer: String, Codable, Sendable {
+            case everyoneLeft, airChanged, neither
+        }
+
+        /// The fall's first minute, as the app suggested it. Never changes.
+        public var suggestedAt: Date
+        /// The running median at the top and the bottom of the fall.
+        public var fromPPM: Double
+        public var toPPM: Double
+        public var answer: Answer
+        public var answeredAt: Date
+        /// Where the row the answer made stands: moved when it differs from `suggestedAt`. Nil for Neither,
+        /// and after the row was removed.
+        public var rowAt: Date?
+
+        public init(suggestedAt: Date, fromPPM: Double, toPPM: Double, answer: Answer, answeredAt: Date, rowAt: Date?) {
+            self.suggestedAt = suggestedAt
+            self.fromPPM = fromPPM
+            self.toPPM = toPPM
+            self.answer = answer
+            self.answeredAt = answeredAt
+            self.rowAt = rowAt
+        }
+    }
+
+    /// What Work out the fresh air last used, and so empty when only a question has been answered yet.
     public var peopleChanges: [PeopleChange]
     /// When a window, door or fan changed during the reading.
     public var airChangedAt: [Date]
@@ -37,12 +66,24 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
     /// that out and no infection estimate is made. Nil in a file from before the question.
     public var airCleanerRunning: Bool?
     public var estimate: Estimate?
+    /// Nil until the person answered, and in a file from before the question.
+    public var fallQuestion: FallQuestion?
 
-    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airCleanerRunning: Bool? = nil, estimate: Estimate? = nil) {
+    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airCleanerRunning: Bool? = nil, estimate: Estimate? = nil, fallQuestion: FallQuestion? = nil) {
         self.peopleChanges = peopleChanges
         self.airChangedAt = airChangedAt
         self.airCleanerRunning = airCleanerRunning
         self.estimate = estimate
+        self.fallQuestion = fallQuestion
+    }
+
+    /// What's saved the moment the question is answered: the answer alone. The people and times stay what
+    /// Work out last used, so a number never sits beside inputs it didn't come from, and nothing looks
+    /// worked out that wasn't.
+    public static func answered(_ question: FallQuestion?, to saved: CO2SessionAir?) -> CO2SessionAir {
+        var air = saved ?? CO2SessionAir(peopleChanges: [])
+        air.fallQuestion = question
+        return air
     }
 }
 
@@ -233,8 +274,8 @@ public enum CO2AirRules {
         return most.map { kept[$0].time } ?? middle
     }
 
-    private static let defaultRowSpacingSeconds: TimeInterval = 300
-    private static let defaultRowNeighbourSeconds: TimeInterval = 150
+    static let defaultRowSpacingSeconds: TimeInterval = 300
+    static let defaultRowNeighbourSeconds: TimeInterval = 150
 
     /// The sensor's stated error at this average reading.
     public static func sensorErrorPPM(atAverage ppm: Double) -> Double {
@@ -253,7 +294,7 @@ public enum CO2AirRules {
         return (medians.max() ?? 0) - (medians.min() ?? 0)
     }
 
-    private static func runningMedians(_ readings: [Double]) -> [Double] {
+    static func runningMedians(_ readings: [Double]) -> [Double] {
         let reach = swingMedianReadings / 2
         return readings.indices.map { index -> Double in
             let window = readings[max(index - reach, 0)...min(index + reach, readings.count - 1)].sorted()

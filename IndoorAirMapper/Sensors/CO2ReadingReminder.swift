@@ -3,12 +3,14 @@ import IndoorAirMapperCore
 import UserNotifications
 
 /// Build 75: the reminder before the sensor's log runs out. Scheduled at Start, removed at Stop.
+/// Build 78: starting a reading never asks for permission (`CO2ReminderPermission`).
 @MainActor
 protocol CO2ReadingReminding: AnyObject {
-    /// Asks for permission if it hasn't been asked, then schedules. A refusal is logged and the
-    /// reading carries on.
+    /// Schedules if permission was already given. Otherwise logs that, and the reading carries on.
     func schedule(for session: CO2Session) async
     func remove(for session: CO2Session)
+    /// After a Stop: the system's question, if it's not been asked yet and no new reading has begun.
+    func askPermissionAfterStop(aReadingIsRunning: Bool) async
 }
 
 enum CO2ReadingReminders {
@@ -35,13 +37,12 @@ final class CO2LocalReminders: CO2ReadingReminding {
 
     func schedule(for session: CO2Session) async {
         let id = session.id.uuidString
-        do {
-            let granted = try await center.requestAuthorization(options: [.alert, .sound])
-            AppLog.record("sensor", "co2 reminder permission granted=\(granted) id=\(id)")
-        } catch {
-            AppLog.record("sensor", "co2 reminder permission not asked id=\(id): \(String(describing: error))")
+        let status = await permission()
+        guard CO2ReminderPermission.schedulesAtStart(status) else {
+            AppLog.record("sensor", "co2 reminder not scheduled, no permission (\(status)) id=\(id)")
+            return
         }
-        // Stopped while the question was up: nothing to remind about.
+        // Stopped already: nothing to remind about.
         guard !Task.isCancelled else {
             AppLog.record("sensor", "co2 reminder not scheduled, the reading stopped id=\(id)")
             return
@@ -65,6 +66,26 @@ final class CO2LocalReminders: CO2ReadingReminding {
         }
     }
 
+    func askPermissionAfterStop(aReadingIsRunning: Bool) async {
+        guard CO2ReminderPermission.asksAfterStop(await permission(), aReadingIsRunning: aReadingIsRunning) else { return }
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .sound])
+            AppLog.record("sensor", "co2 reminder permission granted=\(granted)")
+        } catch {
+            AppLog.record("sensor", "co2 reminder permission not asked: \(String(describing: error))")
+        }
+    }
+
+    private func permission() async -> CO2ReminderPermission.Status {
+        switch await center.notificationSettings().authorizationStatus {
+        case .notDetermined: return .notAsked
+        case .authorized, .provisional, .ephemeral: return .given
+        case .denied: return .refused
+        // A kind iOS may add later: never a question, never a reminder it hasn't said yes to.
+        @unknown default: return .refused
+        }
+    }
+
     func remove(for session: CO2Session) {
         center.removePendingNotificationRequests(withIdentifiers: [CO2LogLimit.reminderIdentifier(for: session)])
         center.removeDeliveredNotifications(withIdentifiers: [CO2LogLimit.reminderIdentifier(for: session)])
@@ -81,5 +102,9 @@ final class CO2NoReminders: CO2ReadingReminding {
     }
 
     func remove(for session: CO2Session) {}
+
+    func askPermissionAfterStop(aReadingIsRunning: Bool) async {
+        AppLog.record("sensor", "co2 reminder permission stands aside in a UI test running=\(aReadingIsRunning)")
+    }
 }
 #endif

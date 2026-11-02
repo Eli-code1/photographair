@@ -350,7 +350,7 @@ final class CO2AirDesignTests: XCTestCase {
         XCTAssertNil(CO2SessionText.leftOutLine(CO2SessionQuality(minutesRun: 18, settling: 5, kept: 13, flagged: 0, stuck: 0, moved: 0, breath: 0, gap: 0)))
         XCTAssertEqual(CO2SessionText.leftOutLine(CO2SessionQuality(minutesRun: 18, settling: 5, kept: 9, flagged: 4, stuck: 0, moved: 0, breath: 4, gap: 0)), "4 minutes left out: someone breathed on the sensor.")
         XCTAssertEqual(CO2SessionText.leftOutLine(CO2SessionQuality(minutesRun: 18, settling: 5, kept: 12, flagged: 1, stuck: 0, moved: 1, breath: 0, gap: 0)), "1 minute left out: the sensor was moved.")
-        XCTAssertEqual(CO2SessionText.leftOutLine(CO2SessionQuality(minutesRun: 60, settling: 5, kept: 40, flagged: 15, stuck: 5, moved: 0, breath: 6, gap: 4)), "15 minutes left out: the sensor kept repeating one reading, someone breathed on the sensor, and the sensor has no reading for some.")
+        XCTAssertEqual(CO2SessionText.leftOutLine(CO2SessionQuality(minutesRun: 60, settling: 5, kept: 40, flagged: 15, stuck: 5, moved: 0, breath: 6, gap: 4)), "15 minutes left out: the sensor kept repeating one reading, someone breathed on the sensor, and some have no reading.")
     }
 
     func testNoScreenTextSpeaksOfSettling() {

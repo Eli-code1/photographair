@@ -297,4 +297,94 @@ final class CO2DesignShotsUITests: XCTestCase {
             save("29-past-row-with-date-portrait")
         }
     }
+
+    /// The question after a fall: asked once, on the screen's background, each answer does its one thing, and
+    /// nothing is worked out until the person taps.
+    func test9AFallAsksWhatHappened() {
+        let app = launch(["-uiTestingCO2Seed", "falls"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
+        let question = element("co2.fall.question", in: app)
+        let everyoneLeft = element("co2.fall.everyoneLeft", in: app)
+        let airChanged = element("co2.fall.airChanged", in: app)
+        let neither = element("co2.fall.neither", in: app)
+        let peopleRow = element("co2.air.people", in: app)
+        let airRow = element("co2.air.airRow", in: app)
+        let workOut = element("co2.air.workOut", in: app)
+        func scrollUp() { for _ in 0..<4 { app.swipeDown() } }
+
+        // Everyone left: a normal row, and nothing worked out.
+        open(0, in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(question.label.hasPrefix("CO2 started falling around "), question.label)
+        XCTAssertTrue(question.label.hasSuffix(". What happened?"), question.label)
+        XCTAssertEqual(everyoneLeft.label, "Everyone left")
+        XCTAssertEqual(airChanged.label, "A window, door, or fan changed")
+        XCTAssertEqual(neither.label, "Neither")
+        XCTAssertFalse(peopleRow.exists)
+        both("40-fall-question")
+        everyoneLeft.tap()
+        XCTAssertTrue(peopleRow.waitForExistence(timeout: 5))
+        XCTAssertFalse(question.exists)
+        XCTAssertFalse(element("co2.air.result.0", in: app).exists, "it works out nothing by itself")
+        both("41-fall-everyone-left")
+        // Comes back with its row, and never asks again.
+        back(app)
+        open(0, in: app)
+        XCTAssertTrue(peopleRow.waitForExistence(timeout: 5), "the row is kept")
+        XCTAssertFalse(question.exists, "never twice")
+        // An ordinary row: it goes away, and the question stays away.
+        element("co2.air.remove", in: app).tap()
+        XCTAssertFalse(peopleRow.exists)
+        XCTAssertFalse(question.exists, "removing the row doesn't ask again")
+        back(app)
+
+        // A window, door, or fan: a normal row.
+        open(1, in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        airChanged.tap()
+        XCTAssertTrue(airRow.waitForExistence(timeout: 5))
+        XCTAssertFalse(question.exists)
+        both("42-fall-air-changed")
+        back(app)
+        open(1, in: app)
+        XCTAssertTrue(airRow.waitForExistence(timeout: 5))
+        XCTAssertFalse(question.exists)
+        back(app)
+
+        // Neither: nothing added, and it stays away.
+        open(2, in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        neither.tap()
+        XCTAssertFalse(question.waitForExistence(timeout: 1))
+        XCTAssertFalse(peopleRow.exists)
+        XCTAssertFalse(airRow.exists)
+        both("43-fall-neither")
+        back(app)
+        open(2, in: app)
+        XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+        XCTAssertFalse(question.exists, "stays away")
+        back(app)
+
+        // A rise with one odd reading in it: the form, and no question.
+        open(3, in: app)
+        XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+        XCTAssertFalse(question.exists)
+        both("44-no-fall-no-question")
+    }
+
+    /// A row already near the time: asks nothing.
+    func test10ARowNearTheFallAsksNothing() {
+        let app = launch(["-uiTestingCO2Seed", "falls"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
+        open(0, in: app)
+        let question = element("co2.fall.question", in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        // When CO2 moved most: on this curve, within the fall.
+        let add = element("co2.air.addAirChange", in: app)
+        scrollTo(add, in: app)
+        add.tap()
+        XCTAssertTrue(element("co2.air.airRow", in: app).waitForExistence(timeout: 5))
+        for _ in 0..<4 { app.swipeDown() }
+        XCTAssertFalse(question.exists, "a row already speaks of it")
+    }
 }

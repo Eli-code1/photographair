@@ -47,7 +47,7 @@ import Observation
     @ObservationIgnored private var quietTask: Task<Void, Never>?
     @ObservationIgnored private var pageWasOpened = false
     @ObservationIgnored private let reminders: any CO2ReadingReminding
-    /// The reminder being scheduled, which may be waiting for the person's answer about notifications.
+    /// The reminder being scheduled.
     @ObservationIgnored private var reminderTask: Task<Void, Never>?
     /// The quiet read of the log during a running session. One connection at a time: anything else
     /// that reads the log waits for this first.
@@ -58,6 +58,8 @@ import Observation
     @ObservationIgnored private var lastLogTry: Date?
     /// The read of a finished reading's log that started when the sensor was heard.
     @ObservationIgnored private var waitingLogTask: Task<Void, Never>?
+    /// A finished reading's first fall, worked out once, by the same reasoning as `finishedMinutes`.
+    @ObservationIgnored private var finishedFalls: [UUID: (readings: Int, fall: CO2Fall?)] = [:]
     /// A finished reading's minutes and its answer to `CO2AirRules.whyNot`, worked out once: a list of past
     /// readings and a form that redraws on every tap shouldn't go through 4,000 minutes each time.
     @ObservationIgnored private var finishedMinutes: [UUID: (readings: Int, minutes: [CO2SessionMinute])] = [:]
@@ -184,6 +186,13 @@ import Observation
         catchUpWanted = false
         removeReminder(for: session)
         await readLog(of: session.id)
+    }
+
+    /// After the person's own Stop on this page, once the finished reading has opened: the question about the
+    /// reminder, if it's not been asked. Not from `stopElsewhereAndStart`, where someone is starting a reading.
+    func askReminderPermissionAfterStop() async {
+        try? await Task.sleep(for: .seconds(CO2ReminderPermission.secondsAfterStop))
+        await reminders.askPermissionAfterStop(aReadingIsRunning: running != nil)
     }
 
     /// Downloads the sensor's log and keeps the readings between the session's start and stop. A log that
@@ -316,8 +325,8 @@ import Observation
         AppLog.record("sensor", "co2 session caught up id=\(sessionID.uuidString) log=\(log.count) inside=\(inside.count) added=\(added)")
     }
 
-    /// A Stop can come while the question about notifications is still up: the schedule that's
-    /// under way ends first, so nothing scheduled outlives the reading.
+    /// A Stop can come while the schedule is under way: it ends first, so nothing scheduled outlives the
+    /// reading.
     private func removeReminder(for session: CO2Session) {
         let scheduling = reminderTask
         scheduling?.cancel()
@@ -356,6 +365,24 @@ import Observation
         }
         sessions[index].air = saved
         saveSessions()
+    }
+
+    /// The first clear fall of a finished reading's kept minutes.
+    func firstFall(of session: CO2Session) -> CO2Fall? {
+        let held = readings.count
+        if let kept = finishedFalls[session.id], kept.readings == held { return kept.fall }
+        let fall = CO2FallFinder.firstFall(minutes: minutes(of: session))
+        finishedFalls[session.id] = (held, fall)
+        return fall
+    }
+
+    /// Saves the answer to the question about a fall, right away: it's never asked twice. The people and
+    /// times stay what Work out last used, and the row comes back with the form.
+    func saveFallAnswer(of sessionID: UUID, question: CO2SessionAir.FallQuestion?) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }), let question else { return }
+        sessions[index].air = CO2SessionAir.answered(question, to: sessions[index].air)
+        saveSessions()
+        AppLog.record("sensor", "co2 fall question id=\(sessionID.uuidString) suggested=\(question.suggestedAt) from=\(question.fromPPM) to=\(question.toPPM) answer=\(question.answer.rawValue)")
     }
 
     /// What the fit said when it last refused this reading.

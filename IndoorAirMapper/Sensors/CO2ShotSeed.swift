@@ -31,6 +31,7 @@ import IndoorAirMapperCore
         var builder = Builder(roomID: roomID)
         switch name {
         case "past": builder.addPast()
+        case "falls": builder.addFalls()
         case "started": builder.addRunning(minutesAgo: 1, lastReadingMinutesAgo: 0)
         case "ten": builder.addRunning(minutesAgo: 12, lastReadingMinutesAgo: 0)
         case "away": builder.addRunning(minutesAgo: 130, lastReadingMinutesAgo: 40)
@@ -128,6 +129,15 @@ import IndoorAirMapperCore
             if let session = sessions.last {
                 log.entries = [.change(target: .allWindows, targetName: "All windows", surfaceKind: nil, from: "closed", to: "open",
                                        occurredAt: session.startedAt.addingTimeInterval(30 * 60), recordedAt: session.startedAt.addingTimeInterval(30 * 60), source: .user)]
+            }
+        }
+
+        /// Oldest first, so on screen the reverse: three readings with a clear fall, one for each answer, and a
+        /// rise with one odd reading that gives no question.
+        mutating func addFalls() {
+            addFinished(hoursAgo: 9, minutes: 70, ppm: { $0 == 40 ? 500 : 600 + $0 * 8 + $0 % 3 })
+            for hoursAgo in [7.0, 5.0, 3.0] {
+                addFinished(hoursAgo: hoursAgo, minutes: 70, ppm: { Self.riseAndFall($0) })
             }
         }
 
