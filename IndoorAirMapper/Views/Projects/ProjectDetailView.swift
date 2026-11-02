@@ -29,13 +29,28 @@ struct ProjectDetailView: View {
         List {
             if let project {
                 Section {
-                    // Facts, not options: on the screen's background, above the rooms.
-                    Group {
-                        if let site = project.site { LabeledContent("Building or site", value: site) }
-                        if let investigator = project.investigator { LabeledContent("Investigator", value: investigator) }
-                        LabeledContent("Date") { Text(project.date, format: .dateTime.year().month(.wide).day()) }
-                        if let notes = project.notes { Text(notes).foregroundStyle(.secondary) }
+                    // Build 79 (status audit row 12): what was typed, as stacked lines at the top like a
+                    // Calendar event's header: no labels, no values pushed to the right, no row.
+                    let lines = ProjectScreenText.summaryLines(
+                        site: project.site,
+                        investigator: project.investigator,
+                        date: project.date.formatted(.dateTime.year().month(.wide).day())
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                            Text(line)
+                                .font(index == 0 && lines.count > 1 ? .title3.weight(.semibold) : .body)
+                                .foregroundStyle(index == 0 && lines.count > 1 ? Color.primary : Color.secondary)
+                        }
+                        if let notes = project.notes, !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text(notes)
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 4)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("project.summary")
                     .plainLine()
                 }
             }

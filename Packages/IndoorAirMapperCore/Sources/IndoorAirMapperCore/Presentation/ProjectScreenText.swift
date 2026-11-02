@@ -15,6 +15,23 @@ public enum ProjectScreenText {
     public static let noProjectsTitle = "No Projects Yet"
     public static let noProjectsLine = "Create a project for each site you document, then scan its rooms."
 
+    /// Build 79 (status audit row 12): the project's typed details at the top of its screen, like a
+    /// Calendar event's header: the site on its own line, then the investigator and the date on one
+    /// line. No labels, no values pushed to the right. A blank typed value is left out.
+    public static func summaryLines(site: String?, investigator: String?, date: String) -> [String] {
+        func typed(_ value: String?) -> String? {
+            guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+            return value
+        }
+        let byline = [typed(investigator), date].compactMap { $0 }.joined(separator: ", ")
+        return [typed(site), byline].compactMap { $0 }
+    }
+
+    /// Build 79: when the project storage can't be opened, a calm line at the top of the projects
+    /// screen (`AppMessage.projectsStorageNotOpened`, should know), not white words on a red bar. Also
+    /// the detail of System Status's storage row. Not in `allTexts`: that list is information.
+    public static let storageNotOpened = "Project storage could not be opened. Anything you create now will be lost when the app closes. Free up storage space, then restart the app."
+
     public static var allTexts: [String] {
         [roomsHeader, addRoom, export, newRoomPlaceholder, noRoomsYet, noProjectsTitle, noProjectsLine]
     }

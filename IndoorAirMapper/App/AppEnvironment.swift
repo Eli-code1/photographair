@@ -17,7 +17,7 @@ enum LaunchArgument {
 @MainActor @Observable final class AppEnvironment {
     /// Shown by the System Status screen and, when storage fails at launch, by the ProjectsListView
     /// banner. Kept in one place so the two never drift apart.
-    static let diskUnavailableMessage = "Project storage could not be opened. Anything you create now will be lost when the app closes. Free up storage space, then restart the app."
+    static let diskUnavailableMessage = ProjectScreenText.storageNotOpened
 
     let projectStore: any ProjectStoring
     var featureFlags: FeatureFlags {

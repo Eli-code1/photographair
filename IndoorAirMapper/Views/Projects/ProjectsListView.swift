@@ -37,16 +37,17 @@ struct ProjectsListView: View {
         }
         .accessibilityIdentifier("projects.list")
         .safeAreaInset(edge: .top) {
-            VStack(spacing: 0) {
-                if let storageWarning = environment.storageWarning {
-                    Text(storageWarning)
-                        .font(.footnote)
-                        .foregroundStyle(.white)
-                        .padding(10)
-                        .frame(maxWidth: .infinity)
-                        .background(Color.red)
-                        .accessibilityIdentifier("projects.storageWarning")
-                }
+            // Build 79: a calm line on the screen's background (`AppMessage.projectsStorageNotOpened`,
+            // should know), in the body color, with no red bar and no sign.
+            if let storageWarning = environment.storageWarning {
+                Text(storageWarning)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .background(Color(uiColor: .systemGroupedBackground))
+                    .accessibilityIdentifier("projects.storageWarning")
             }
         }
         .overlay {

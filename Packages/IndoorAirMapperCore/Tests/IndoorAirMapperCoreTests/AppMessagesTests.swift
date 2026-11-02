@@ -156,6 +156,8 @@ final class AppMessagesTests: XCTestCase {
         // Build 78.
         .scanMapNeedsALook: .shouldKnow,
         .annotateNothingToMeasureInAim: .shouldKnow,
+        // Build 79: the projects screen's storage line, calm.
+        .projectsStorageNotOpened: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {
