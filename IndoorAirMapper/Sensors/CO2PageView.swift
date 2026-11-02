@@ -12,6 +12,7 @@ struct CO2PageView: View {
     @State private var isStarting = false
     /// A reading that just stopped and can give the fresh air opens by itself.
     @State private var openedSession: UUID?
+    @State private var pageIsOnScreen = false
 
     var body: some View {
         List {
@@ -24,7 +25,7 @@ struct CO2PageView: View {
                 }
             }
             if let running = model.running {
-                CO2RunningSection(model: model, session: running, stopped: openIfItCanGiveTheFreshAir)
+                CO2RunningSection(model: model, session: running, stopped: openIfItCanGiveTheFreshAir, isShowing: isShowing)
             } else {
                 Section {
                     Button(CO2SessionText.startReading, systemImage: "play.circle") { isStarting = true }
@@ -69,16 +70,28 @@ struct CO2PageView: View {
         .sheet(isPresented: $isStarting) {
             CO2StartSheet(projectID: projectID, roomID: roomID, model: model, canPlaceWithCamera: canPlaceWithCamera)
         }
-        .onAppear { model.pageAppeared() }
-        .onDisappear { model.pageDisappeared() }
+        .onAppear {
+            pageIsOnScreen = true
+            model.pageAppeared()
+        }
+        .onDisappear {
+            pageIsOnScreen = false
+            model.pageDisappeared()
+        }
         // The app's own notice: on the iPad the scene's phase didn't reach this page (build 76).
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             model.catchUpRunningSession()
         }
     }
 
+    /// The finished reading, opened or in the list, is what's on screen.
+    private func isShowing(_ id: UUID) -> Bool {
+        openedSession == id || pageIsOnScreen
+    }
+
     private func openIfItCanGiveTheFreshAir(_ id: UUID) {
-        guard let session = model.sessions.first(where: { $0.id == id }), session.logReadAt != nil, model.whyNoAir(of: session) == nil else { return }
+        // Someone who went elsewhere while the log came off the sensor isn't pulled back.
+        guard pageIsOnScreen, let session = model.sessions.first(where: { $0.id == id }), session.logReadAt != nil, model.whyNoAir(of: session) == nil else { return }
         openedSession = id
     }
 }
@@ -89,6 +102,7 @@ struct CO2RunningSection: View {
     let model: RoomSensorModel
     let session: CO2Session
     let stopped: (UUID) -> Void
+    let isShowing: (UUID) -> Bool
 
     var body: some View {
         Section(CO2SessionText.readingNow) {
@@ -110,7 +124,7 @@ struct CO2RunningSection: View {
                 Task {
                     await model.stop()
                     stopped(id)
-                    await model.askReminderPermissionAfterStop()
+                    await model.askReminderPermissionAfterStop(stillShowing: { isShowing(id) })
                 }
             }
             .accessibilityIdentifier("co2.stop")
@@ -146,7 +160,7 @@ struct CO2RunningSection: View {
                 .font(.callout)
                 .accessibilityIdentifier("co2.youCanGo")
             // What the reading still needs takes the place of the hint, once there's something to say.
-            if let coach = CO2SessionText.coachLine(CO2ReadingCoach.look(minutes: minutes)) {
+            if let coach = CO2SessionText.coachLine(CO2ReadingCoach.look(minutes: minutes, volumeCubicMeters: model.roomVolume)) {
                 Text(coach)
                     .font(.callout)
                     .accessibilityIdentifier("co2.coach")
@@ -162,7 +176,8 @@ struct CO2RunningSection: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("co2.away")
             }
-            CO2SessionChart(minutes: minutes, running: true, domain: CO2ChartRules.runningDomain(start: session.startedAt, now: now))
+            CO2SessionChart(minutes: minutes, running: true, domain: CO2ChartRules.runningDomain(start: session.startedAt, now: now), version: model.readings.count)
+                .equatable()
                 .frame(height: 240)
                 .padding(.top, 4)
         }
@@ -176,7 +191,7 @@ struct CO2PastSessionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
-            Text(session.logReadAt == nil ? CO2SessionText.logWaits : (session.quality.map { CO2SessionText.duration(minutes: $0.minutesRun) } ?? ""))
+            Text(session.logReadAt == nil ? session.logWaitingLine : (session.quality.map { CO2SessionText.duration(minutes: $0.minutesRun) } ?? ""))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("co2.quality")
@@ -210,9 +225,14 @@ struct CO2SessionDetailView: View {
                     factLines(session)
                     let minutes = model.minutes(of: session)
                     let domain = CO2ChartRules.pastDomain(start: session.startedAt, stop: session.stoppedAt ?? session.startedAt)
+                    // With the form hidden there's no row to take a mark away.
+                    let hasForm = session.logReadAt != nil && (session.air?.estimate != nil || model.whyNoAir(of: session) == nil)
                     Section(CO2SessionText.chartTitle) {
                         CO2SessionChart(minutes: minutes, running: false, domain: domain,
-                                        marks: CO2ChartRules.marks(peopleChanges: form.peopleChanges(startedAt: session.startedAt), airChangedAt: form.airRows.map(\.at), domain: domain))
+                                        marks: hasForm ? CO2ChartRules.marks(peopleChanges: form.peopleChanges(startedAt: session.startedAt), airChangedAt: form.airRows.map(\.at), domain: domain) : [],
+                                        version: model.readings.count)
+                            // Only when its marks or readings change, not on each tap of the form.
+                            .equatable()
                             .frame(height: 300)
                             .padding(.top, 4)
                             .plainLine()
@@ -228,11 +248,17 @@ struct CO2SessionDetailView: View {
         .navigationTitle(session?.startedAt.formatted(date: .abbreviated, time: .shortened) ?? CO2SessionText.pageTitle)
         .navigationBarTitleDisplayMode(.inline)
         .co2HardTopEdge()
-        .task {
-            guard !formIsLoaded, let session else { return }
+        // Again when the log comes in with the page open: a change couldn't be checked against readings
+        // that weren't there yet.
+        .task(id: session?.logReadAt) {
+            guard let session else { return }
             let prefilled = CO2AirForm.needsPrefill(saved: session.air) ? await model.prefilledAirChanges(of: session) : []
-            form = CO2AirForm(saved: session.air, prefilledAirChanges: prefilled)
-            formIsLoaded = true
+            if formIsLoaded {
+                form.addPrefilled(prefilled)
+            } else {
+                form = CO2AirForm(saved: session.air, prefilledAirChanges: prefilled)
+                formIsLoaded = true
+            }
         }
     }
 
@@ -243,11 +269,17 @@ struct CO2SessionDetailView: View {
                 Text(CO2SessionText.sensorLine(session.sensorID))
                 Text(CO2SessionText.placement(session.placement))
                 if session.logReadAt == nil {
-                    Text(CO2SessionText.logWaits)
+                    Text(session.logWaitingLine)
                         .accessibilityIdentifier("co2.detail.quality")
-                } else if let line = session.quality.flatMap(CO2SessionText.leftOutLine) {
-                    Text(line)
-                        .accessibilityIdentifier("co2.detail.quality")
+                } else {
+                    if let agedOff = session.logAgedOffBefore {
+                        Text(CO2SessionText.agedOffLine(before: agedOff))
+                            .accessibilityIdentifier("co2.detail.agedOff")
+                    }
+                    if let line = session.quality.flatMap(CO2SessionText.leftOutLine) {
+                        Text(line)
+                            .accessibilityIdentifier("co2.detail.quality")
+                    }
                 }
                 if !session.notes.isEmpty {
                     Text(session.notes)
@@ -258,6 +290,13 @@ struct CO2SessionDetailView: View {
             .font(.callout)
             .plainLine()
         }
+    }
+}
+
+private extension CO2Session {
+    /// What a reading still waiting for its log says, on its row and on its page.
+    var logWaitingLine: String {
+        logIsGone ? CO2SessionText.logGone : CO2SessionText.logWaits(session: self, now: CO2Clock.now())
     }
 }
 
@@ -290,7 +329,10 @@ struct CO2AirSection: View {
     private var range: ClosedRange<Date> { session.startedAt...(session.stoppedAt ?? session.startedAt) }
     private var isWorking: Bool { model.workingOutAirOf == session.id }
     private var estimate: CO2SessionAir.Estimate? { session.air?.estimate }
-    private var isStale: Bool { formIsLoaded && form.differs(from: session.air, startedAt: session.startedAt) }
+    private var formIsStale: Bool { formIsLoaded && form.differs(from: session.air, startedAt: session.startedAt) }
+    /// A room with nothing placed in it can be scanned again, and its size changes under the number.
+    private var sizeIsStale: Bool { CO2AirRules.roomSizeChanged(since: estimate, volumeCubicMeters: model.roomVolume) }
+    private var isStale: Bool { formIsStale || sizeIsStale }
 
     /// The reason to show instead of the form. An answer saved earlier keeps its form.
     private var whyNot: CO2AirRules.Refusal? {
@@ -351,7 +393,7 @@ struct CO2AirSection: View {
                             .plainLine()
                     }
                 } else {
-                    CO2StatusLine(mark: .info, headline: CO2SessionText.airLooksOff, isMuted: isStale, identifier: "co2.air.looksOff")
+                    CO2StatusLine(mark: .info, headline: estimate.levelsOffAtPPM == nil ? CO2SessionText.airLooksOff : CO2SessionText.airMayStillHavePeople, isMuted: isStale, identifier: "co2.air.looksOff")
                         .plainLine()
                         .id(answerAnchor)
                 }
@@ -371,7 +413,7 @@ struct CO2AirSection: View {
 
     @ViewBuilder private var staleLine: some View {
         if isStale {
-            Text(CO2SessionText.airStale)
+            Text(formIsStale ? CO2SessionText.airStale : CO2SessionText.airStaleRoomSize)
                 .font(.callout)
                 .foregroundStyle(.primary)
                 .accessibilityIdentifier("co2.air.stale")
@@ -444,7 +486,10 @@ struct CO2AirSection: View {
 
     @ViewBuilder private func fallButtons(_ fall: CO2Fall) -> some View {
         fallButton(CO2SessionText.fallEveryoneLeft, .everyoneLeft, identifier: "co2.fall.everyoneLeft", fall)
-        fallButton(CO2SessionText.fallAirChanged, .airChanged, identifier: "co2.fall.airChanged", fall)
+        // Not where a row at that time couldn't get a number.
+        if form.offersAirChangedAnswer(about: fall, minutes: minutes) {
+            fallButton(CO2SessionText.fallAirChanged, .airChanged, identifier: "co2.fall.airChanged", fall)
+        }
         fallButton(CO2SessionText.fallNeither, .neither, identifier: "co2.fall.neither", fall)
     }
 
@@ -506,7 +551,17 @@ struct CO2AirSection: View {
     private func airRow(_ row: Binding<CO2AirForm.TimeRow>) -> some View {
         let id = row.wrappedValue.id
         return HStack(spacing: 16) {
-            DatePicker(CO2SessionText.airChangedAt, selection: row.at, in: range, displayedComponents: pickerParts)
+            DatePicker(selection: row.at, in: range, displayedComponents: pickerParts) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(CO2SessionText.airChangedAt)
+                    if row.wrappedValue.isFromRoomLog {
+                        Text(CO2SessionText.fromRoomLog)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("co2.air.fromLog")
+                    }
+                }
+            }
             removeButton { form.airRows.removeAll { $0.id == id } }
         }
         .accessibilityIdentifier("co2.air.airRow")
@@ -524,8 +579,9 @@ struct CO2AirSection: View {
 
     // MARK: The estimate, last
 
+    /// It goes with a stale answer, until the number is worked out again.
     @ViewBuilder private var betaSection: some View {
-        if let estimate, !isWorking, let risk = estimate.infectionRiskPercent, risk.isFinite {
+        if let estimate, !isWorking, !isStale, let risk = estimate.infectionRiskPercent, risk.isFinite {
             Section {
                 DisclosureGroup(isExpanded: $betaIsOpen) {
                     VStack(alignment: .leading, spacing: 10) {
