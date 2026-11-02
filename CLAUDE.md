@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-01 (build 78: placing for someone holding the iPad, the CO2 screens redone, the falls question, the sensor in Review in 3D, status lines out of white rows; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-02 (build 78 on TestFlight, uploaded from the Organizer after the Xcode account lapsed: placing for someone holding the iPad, the CO2 screens redone, the falls question, the sensor in Review in 3D, status lines out of white rows; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
