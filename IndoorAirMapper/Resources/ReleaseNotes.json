@@ -1,5 +1,25 @@
 [
   {
+    "build": 79,
+    "date": "2026-11-02",
+    "title": "Fresh air on the Airflow tab, and texts that read plainly",
+    "lines": [
+      "The Airflow tab now shows the room's fresh air from its latest CO2 reading, with a link to that reading.",
+      "The fresh air reads short: a room's worth about every so many minutes.",
+      "Sizes, distances and counts the app works out are back in rows, and the project's details sit at the top like a calendar event.",
+      "The date on a new project shows plainly, and the calendar opens when you tap it.",
+      "Many texts were rewritten to say what to do first, in plain words.",
+      "Placing with the camera checks more carefully on a floor the iPad can't read well."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-airflow-fresh-air",
+        "title": "Fresh air on the Airflow tab",
+        "text": "See how often the room gets a room's worth of fresh air, and open the CO2 reading it came from."
+      }
+    ]
+  },
+  {
     "build": 78,
     "date": "2026-11-01",
     "title": "Placing that keeps working, and CO2 readings that read plainly",
@@ -10,7 +30,7 @@
       "When CO2 clearly falls, the app asks what happened, so you don't have to remember the time.",
       "Coming back to the app fills in the minutes it missed, and the sensor's log reads by itself.",
       "Lines that only tell you something no longer sit in white boxes that look tappable, and the start sheet says which fields are required.",
-        "A tap beside a form you're filling in no longer closes it and loses what you typed."
+      "A tap beside a form you're filling in no longer closes it and loses what you typed."
     ],
     "highlights": [
       {
