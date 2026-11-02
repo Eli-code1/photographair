@@ -51,6 +51,8 @@ struct SamplerEditSheet: View {
                 }
             }
         }
+        // Cancel is the only way out without saving: a tap beside the form must not throw away what was typed.
+        .interactiveDismissDisabled()
     }
 
     private func save() {
@@ -191,6 +193,8 @@ struct HVACEditSheet: View {
                 }
             }
         }
+        // Cancel is the only way out without saving: a tap beside the form must not throw away what was typed.
+        .interactiveDismissDisabled()
     }
 
     private func save() {
