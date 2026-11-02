@@ -257,7 +257,7 @@ struct RoomDetailView: View {
                     canComeBack: canComeBack
                 )
             }
-            .foregroundStyle(Color.primary)
+            // Build 79: the system grey of a footer, as Apple's footers are.
         }
     }
 

@@ -39,9 +39,9 @@ struct CO2SensorAccessLine: View {
     var body: some View {
         if let line = access.line {
             VStack(alignment: .leading, spacing: 4) {
+                // The system grey of a footer (build 79); on the background elsewhere it's the body color.
                 Text(line)
                     .font(.callout)
-                    .foregroundStyle(Color.primary)
                     .accessibilityIdentifier("room.co2AccessLine")
                 if access.offersSettings {
                     Button(CO2SensorText.openSettings) {

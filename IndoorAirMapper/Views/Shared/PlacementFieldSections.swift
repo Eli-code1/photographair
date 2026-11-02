@@ -47,7 +47,6 @@ struct HVACPlacementFieldsSection<SizeExtras: View>: View {
         } footer: {
             if let outlineNote, size.isOpen {
                 Text(outlineNote)
-                    .foregroundStyle(Color.primary)
                     .accessibilityIdentifier("\(identifierPrefix).outlineNotFound")
             }
             if let footerNote {

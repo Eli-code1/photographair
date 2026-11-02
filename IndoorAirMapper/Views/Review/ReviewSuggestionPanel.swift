@@ -58,7 +58,6 @@ struct ReviewSuggestionPanel: View {
                 }
                 if let result = state.result {
                     Text(result.summary)
-                        .foregroundStyle(Color.primary)
                         .accessibilityIdentifier("review.suggestion.summary")
                 }
             }
