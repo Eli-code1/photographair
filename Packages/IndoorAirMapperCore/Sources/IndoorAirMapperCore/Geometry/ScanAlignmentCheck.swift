@@ -1056,6 +1056,13 @@ public enum ScanAlignmentCheck {
         // The walls were judged by `rule` just now, so that is what counts here, not what
         // the numbers would be worth by the rule for a scan.
         result.findingKind = ScanFindings.kind(of: ScanFindings.today(of: result, wallsPass: walls.verdict == .aligned))
+        // Build 79: a check that needs the floor and didn't see enough of it can't pass, however
+        // well the walls agree. Walls stand upright, so a room shifted in height leaves every wall
+        // sample on its wall; only the floor shows it. The floor not judged stays a small finding
+        // in the check of a scan, which doesn't need the floor.
+        if rule.needsTheFloor, reason == .tooFewFloorSamples {
+            result.findingKind = .serious
+        }
         return result
     }
 

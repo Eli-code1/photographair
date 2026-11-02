@@ -42,7 +42,8 @@ public enum FrameVerificationRules {
     }
 
     /// A check that ends with small findings only passes (`ScanFindings`): the walls hold the
-    /// positions in place, and they agree.
+    /// positions in place, and they agree. Build 79: a floor seen too little is not small here,
+    /// since the walls can't show height (`ScanAlignmentRule.needsTheFloor`).
     public static func step(result: ScanAlignmentResult, elapsedSeconds: TimeInterval) -> Step {
         if result.passes, elapsedSeconds >= minimumSeconds {
             return .passed

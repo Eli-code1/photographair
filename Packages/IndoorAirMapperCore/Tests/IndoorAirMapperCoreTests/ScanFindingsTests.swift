@@ -300,10 +300,13 @@ final class ScanFindingsTests: XCTestCase {
         let offFloor = ScanAlignmentCheck.evaluate(samples: walls(model) + level(40, at: -0.3, model), geometry: model, rule: rule)
         XCTAssertEqual(offFloor.findingKind, .small)
         XCTAssertEqual(FrameVerificationRules.step(result: offFloor, elapsedSeconds: 2), .passed)
+        XCTAssertEqual(FrameVerificationRules.step(result: offFloor, elapsedSeconds: 1), .keepSampling, "not before the least time")
+        // Changed with build 79: a floor not seen is small in the check of a scan only. Walls can't
+        // show a shift in height, so the position check keeps looking (`FloorlessPositionCheckTests`).
         let noFloor = ScanAlignmentCheck.evaluate(samples: walls(model), geometry: model, rule: rule)
-        XCTAssertEqual(noFloor.findingKind, .small)
-        XCTAssertEqual(FrameVerificationRules.step(result: noFloor, elapsedSeconds: 2), .passed)
-        XCTAssertEqual(FrameVerificationRules.step(result: noFloor, elapsedSeconds: 1), .keepSampling, "not before the least time")
+        XCTAssertEqual(ScanFindings.today(of: noFloor, wallsPass: true), [.floorNotJudged])
+        XCTAssertEqual(noFloor.findingKind, .serious)
+        XCTAssertEqual(FrameVerificationRules.step(result: noFloor, elapsedSeconds: 2), .keepSampling)
     }
 
     func testAPositionCheckWithAFrameThatIsOffSidewaysFails() {
