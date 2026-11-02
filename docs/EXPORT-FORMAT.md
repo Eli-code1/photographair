@@ -419,6 +419,8 @@ It reaches the lab with the room's files, under `sensor/` (docs/SYNC.md), and is
 
 ### `co2-sessions.json`
 
+A file that can't be read is moved aside on the iPad as `co2-sessions-unreadable-<UTC time>.json` before anything can be written over it, so its readings can still be recovered by hand. It stays in the room's folder on the iPad and isn't part of this export's format.
+
 Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "sessions": [...]}`, an empty list for a room without one. A session:
 
 | Key | Meaning |
@@ -431,7 +433,8 @@ Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "se
 | `notes` | What the person wrote. |
 | `logReadAt` | When the sensor's log was downloaded after the stop; absent until it was. |
 | `sensorIntervalSeconds` | The sensor's logging interval at the start, when the iPad knew it. |
-| `air` | What the person said on the fresh air form and what came of it; absent until then. `peopleChanges`, `airChangedAt`, `estimate`, and `airCleanerRunning` (true when an air cleaner ran; `estimate.infectionRiskPercent` is then absent; absent in files from before the question). `peopleChanges` and `airChangedAt` are what Work out the fresh air last used, so `peopleChanges` is an empty list when only `fallQuestion` has been answered so far. `fallQuestion` is below. |
+| `logAgedOffBefore` | The sensor's oldest reading when the log was read, only when this reading's earliest minutes had already gone by then. With `logReadAt`, the read covered part of the reading. Without it, every minute had gone. A download that is empty, or that holds none of the reading's minutes while the sensor may still have them, sets neither. |
+| `air` | What the person said on the fresh air form and what came of it; absent until then. `peopleChanges`, `airChangedAt`, `airChangedSources`, `refusal` (why Work out gave no number the last time: `noRoomSize`, `tooFewReadings`, `noPeople`, `tooLittleChange`, `airChangesTooClose`, `airChangesNotPinned`, or `notWorkedOut` for any other failure; absent with a number and in older files), `estimate` (its `exhalationRate` is 0 when nobody was in the kept minutes, where the fit has no breath to find, and `levelsOffAtPPM` is present when the fall after everyone left was levelling off well above outdoor air, with `fitsTheReadings` false), and `airCleanerRunning` (true when an air cleaner ran; `estimate.infectionRiskPercent` is then absent; absent in files from before the question). `peopleChanges` and `airChangedAt` are what Work out the fresh air last used, so `peopleChanges` is an empty list when only `fallQuestion` has been answered so far. `fallQuestion` is below. |
 | `quality` | `minutesRun`, `settling`, `kept`, `flagged`, and the flagged minutes per reason: `stuck`, `moved`, `breath`, `gap`. A minute flagged for two reasons counts once in `flagged` and once under each reason. The flight recorder's line: "2 h 10 min, 118 minutes kept, 7 flagged: moved 5, breath 2". The screens say the length, and what was left out only when something real was. |
 
 `air.fallQuestion` is what the app asked about a fall of the CO2 in the finished reading, and what the person answered (build 78). It says when CO2 fell and nothing about why: an open window and an emptied room make the same fall. Absent when no question was answered, which covers a reading with no clear fall, a fall a row of the form already spoke of, a question shown and left alone, and files from before the question. A rule of the app and not a measurement: it is unmeasured on held-out buildings. The rule is `CO2FallFinder`.
@@ -444,7 +447,7 @@ Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "se
 | `answeredAt` | When the person tapped it. |
 | `rowAt` | Where the row made by the answer stands, as of the last save. Equal to `suggestedAt` when untouched, different when the person moved it, absent for `neither` and after the row was removed. |
 
-To tell a suggested time from a typed one: a time in `peopleChanges` (for `everyoneLeft`) or `airChangedAt` (for `airChanged`) equal to `rowAt` came from the answer, and every other time was typed. When `rowAt` differs from `suggestedAt`, the person moved it. The row only appears in those lists once Work out the fresh air has been tapped after the answer, so a `rowAt` that isn't in them hasn't been used by the `estimate` beside it.
+To tell a suggested time from a typed one, read its source: `airChangedSources` (one per `airChangedAt`, same order) and `timeSource` on each of `peopleChanges` except the first. Values: `roomLog` (from one door's or window's own change in the room's log, untouched), `fallAnswer` (from the answer, untouched), `untouchedDefault` (the time a new row started with, which the person left: nobody chose it), `typed` (the person set it), `unknown` (from a later build, or a file before these fields). Both are absent in older files, whose times can't be told apart: a time equal to `rowAt` came from the answer, and any other may have been typed or left at its default. When `rowAt` differs from `suggestedAt`, the person moved it. The row only appears in those lists once Work out the fresh air has been tapped after the answer, so a `rowAt` that isn't in them hasn't been used by the `estimate` beside it.
 
 The checks, per whole minute from the start (the first reading of the minute; starting values from the field protocol, to be revised after the validation rooms, `CO2SessionRules`):
 

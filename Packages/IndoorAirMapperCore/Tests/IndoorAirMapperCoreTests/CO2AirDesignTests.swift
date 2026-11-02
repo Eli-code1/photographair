@@ -3,6 +3,7 @@ import XCTest
 
 /// Build 78's design review: what the fresh air screens can say, by the fit's own rules.
 final class CO2AirDesignTests: XCTestCase {
+    static let door = UUID()
     private let start = Date(timeIntervalSince1970: 1_800_000_000)  // 2027-01-15 08:00 UTC, a Friday
     private let utc = TimeZone(identifier: "UTC")!
     private let sensor = "Aranet4 12345"
@@ -53,7 +54,7 @@ final class CO2AirDesignTests: XCTestCase {
     func testTheCoachAndWhyNotReadTheSameEdge() {
         for run in [10, 35, 36, 90] {
             let built = minutes(run: run, ppm: steady)
-            let coach = CO2ReadingCoach.look(minutes: built)
+            let coach = CO2ReadingCoach.look(minutes: built, volumeCubicMeters: 75)
             switch CO2AirRules.whyNot(minutes: built, volumeCubicMeters: 75) {
             case .tooFewReadings: XCTAssertEqual(coach, .tooSoon)
             case .tooLittleChange: XCTAssertEqual(coach, .barelyMoved)
@@ -230,7 +231,7 @@ final class CO2AirDesignTests: XCTestCase {
 
     // MARK: Prefilled changes
 
-    private func change(_ minute: Double, target: OpeningLogTarget = .allWindows, from old: String? = "closed", to new: String = "open", source: OpeningChangeSource = .user) -> OpeningStateLogEntry {
+    private func change(_ minute: Double, target: OpeningLogTarget = .surface(CO2AirDesignTests.door), from old: String? = "closed", to new: String = "open", source: OpeningChangeSource = .user) -> OpeningStateLogEntry {
         .change(target: target, targetName: "All windows", surfaceKind: nil, from: old, to: new, occurredAt: at(minute), recordedAt: at(minute), source: source)
     }
 
@@ -248,8 +249,8 @@ final class CO2AirDesignTests: XCTestCase {
     }
 
     func testChangesWithinSixMinutesAreOne() {
-        let door = OpeningLogTarget.allDoors
-        let result = CO2AirPrefill.airChanges(log: log([change(20), change(26, target: door), change(33, target: .hvacRunning, from: "off", to: "on")]), start: start, stop: at(60))
+        let door = OpeningLogTarget.surface(UUID())
+        let result = CO2AirPrefill.airChanges(log: log([change(20), change(26, target: door), change(33, target: .surface(UUID()), from: "open", to: "closed")]), start: start, stop: at(60))
         XCTAssertEqual(result, [at(20), at(33)])
     }
 
@@ -277,11 +278,11 @@ final class CO2AirDesignTests: XCTestCase {
         XCTAssertFalse(CO2AirRules.hasShortStretch(minutes: built, airChangedAt: fitting))
         XCTAssertTrue(CO2AirRules.hasShortStretch(minutes: built, airChangedAt: [at(8)]))
         XCTAssertEqual(CO2AirPrefill.leavingEnoughBeside([at(8)], minutes: []), [], "no readings, nothing worth marking")
-        XCTAssertEqual(CO2SessionText.refusalLine(.tooLittleChange, shortStretch: true), "A window, door, or fan change leaves too few minutes beside it: remove it, or read for longer.")
-        XCTAssertEqual(CO2SessionText.refusalLine(.tooLittleChange, shortStretch: false), CO2SessionText.airNeedsChange)
-        XCTAssertEqual(CO2SessionText.refusalLine(.noRoomSize, shortStretch: true), CO2SessionText.airNeedsScan)
-        XCTAssertEqual(CO2SessionText.refusalLine(.noPeople, shortStretch: false), CO2SessionText.airNeedsPeople)
-        XCTAssertEqual(CO2SessionText.refusalLine(.tooFewReadings, shortStretch: false), CO2SessionText.airNeedsReadings)
+        XCTAssertEqual(CO2SessionText.refusalLine(.airChangesTooClose), "A window, door, or fan change leaves too few minutes beside it: remove it, or read for longer.")
+        XCTAssertEqual(CO2SessionText.refusalLine(.tooLittleChange), CO2SessionText.airNeedsChange)
+        XCTAssertEqual(CO2SessionText.refusalLine(.noRoomSize), CO2SessionText.airNeedsScan)
+        XCTAssertEqual(CO2SessionText.refusalLine(.noPeople), CO2SessionText.airNeedsPeople)
+        XCTAssertEqual(CO2SessionText.refusalLine(.tooFewReadings), CO2SessionText.airNeedsReadings)
     }
 
     /// Each change kept leaves the fit enough readings for all its numbers, so the prefill alone never
@@ -398,7 +399,7 @@ final class CO2AirDesignTests: XCTestCase {
     }
 
     func testTheWaitingLogLineSaysItComesInByItself() {
-        XCTAssertEqual(CO2SessionText.logWaits, "The minutes come in when the iPad's next near the sensor.")
+        XCTAssertEqual(CO2SessionText.logWaits(session: session(), now: at(10), timeZone: utc), "Open this room near the sensor by Mon, Jan 18 at 8:00 PM to bring in this reading's minutes.")
     }
 
     // MARK: The other words

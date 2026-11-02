@@ -47,6 +47,9 @@ public struct CO2Session: Codable, Equatable, Hashable, Identifiable, Sendable {
     public var notes: String
     /// When the sensor's log was downloaded after the stop; nil until it was.
     public var logReadAt: Date?
+    /// The sensor's oldest reading when the log was read, only when this reading's earliest minutes had
+    /// already gone by then. With no `logReadAt`, every minute had gone.
+    public var logAgedOffBefore: Date?
     /// Worked out at the stop (and again when the log comes in).
     public var quality: CO2SessionQuality?
     /// The sensor's logging interval at the start, in seconds, when the iPad knew it.
@@ -319,6 +322,24 @@ public enum CO2SessionsFile {
         let url = directory.appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
         return try JSONCoding.decoder().decode(CO2SessionsDocument.self, from: Data(contentsOf: url)).sessions.sorted { $0.startedAt < $1.startedAt }
+    }
+
+    /// The file that couldn't be read moves aside under a dated name before anything can be written over it,
+    /// so its readings can still be recovered. Returns the new name.
+    public static func setAside(in directory: URL, at now: Date) throws -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        let stem = "co2-sessions-unreadable-\(formatter.string(from: now))"
+        var name = "\(stem).json"
+        var attempt = 1
+        while FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path) {
+            attempt += 1
+            name = "\(stem)-\(attempt).json"
+        }
+        try FileManager.default.moveItem(at: directory.appendingPathComponent(fileName), to: directory.appendingPathComponent(name))
+        return name
     }
 
     public static func data(_ sessions: [CO2Session]) throws -> Data {

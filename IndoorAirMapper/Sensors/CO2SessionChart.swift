@@ -4,11 +4,17 @@ import SwiftUI
 
 /// CO2 over the minutes of a reading. What it draws comes from `CO2ChartRules`: no colour and no line
 /// says whether a number is good or bad. A shaded stretch is a stretch the fresh air doesn't use.
-struct CO2SessionChart: View {
+struct CO2SessionChart: View, Equatable {
     let minutes: [CO2SessionMinute]
     let running: Bool
     let domain: ClosedRange<Date>
     var marks: [CO2ChartRules.Mark] = []
+    /// Changes when the readings do: comparing about 4,300 minutes on each tap would defeat the point.
+    var version = 0
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.version == rhs.version && lhs.running == rhs.running && lhs.domain == rhs.domain && lhs.marks == rhs.marks
+    }
 
     private struct Series: Identifiable {
         let id: Int

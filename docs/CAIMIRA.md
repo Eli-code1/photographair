@@ -107,12 +107,43 @@ stretch. No verdict, no colour, no check mark. With a change of air each number 
 directly under it, and the infection estimate stays last, below the form, and starts closed. Exact values stay in the file.
 
 The fit's guards live in one place, `CO2AirRules.whyNot`, which the fit, the form, the past reading's row and the running
-page's coach all use: no scan, too short, too few readings, CO2 barely moved. When it refuses whoever was in the room, one
+page's coach all use: no scan, too short, too few readings, CO2 barely moved. With no scan the coach says to scan the room first, at any time, because no arranging of people can give a number without the room's size. When it refuses whoever was in the room, one
 plain line takes the place of the form. The screens promise `CO2AirRules.promisedMinutes`, 40: the fit's half hour of kept
 minutes takes at least 36 from the start (the settle, then 31 whole minutes), and the rest is room for a reading's seconds
-and a lost minute or so, so someone who stops at the promised time isn't turned away for being too short. Window, door or
-fan changes the person logged inside the reading start in the form (`CO2AirPrefill`), except one that would leave fewer
-readings beside it than one number needs; the person can still add that by hand. People at the start isn't prefilled.
+and a lost minute or so, so someone who stops at the promised time isn't turned away for being too short. A real physical
+change the person logged on one door or window inside the reading starts in the form, marked "From this room's log"
+(`CO2AirPrefill`), except one that would leave fewer readings beside it than one number needs. The room form's All doors,
+All windows and heating answers are never prefilled, because they're stamped when the form is saved, and neither is a
+change to or from "does not open". People at the start isn't prefilled.
+
+The infection estimate goes with a stale answer: when the form no longer matches, the air cleaner was turned on, or the room
+was scanned again to a new size, the group disappears until the number is worked out again.
+
+## Two rules added to the fit (build 78, the review of the CO2 screens)
+
+These are the app's own, not CAiMIRA's.
+
+**Every marked stretch needs its readings.** `estimate` refuses (`airChangesTooClose`) when a change of air leaves a stretch
+with fewer than `readingsPerFittedValue` (6) kept readings, or too few in all for the numbers it asks for. Before, the fit
+could print a number from three readings. The fall question's window answer isn't offered where it would do this.
+
+**A fall that levels off high is doubted.** After everyone has left, the model's curve falls to outdoor air (about 440 ppm),
+so if someone actually stayed the fit still draws a fall and reports too little air: on CO2 following 800 + 600e^-t, about
+half the true air change, passing the misfit and pinned-down checks. So the last stretch of 0 people, after the last change
+of air, is fitted again on its own terms, level + size x e^(-rate x t), with the level free. If the level sits well above
+outdoor air and the readings really say so, `fitsTheReadings` is false, `levelsOffAtPPM` is saved, no number or estimate
+shows, and the screen says someone may still have been there.
+
+| Judgment call | Value | Why |
+|---|---|---|
+| Margin above outdoor air | 2 x the sensor's stated error at that level (about 90 ppm at 500) | A sensor reading 50 to 70 ppm high must pass |
+| How much better the free level must fit | At least 5 ppm of curve, and 2 x what's left over after it | A level no better supported than outdoor air says nothing, as on a fall too short to show it |
+| Readings needed | 18: 6 for each of level, size and rate | The fit's own count per number |
+| CO2 must fall by | 100 ppm, the fit's own swing | A flat stretch has no fall to read |
+
+None was set from a room, and none has been measured on held-out buildings. A room next to a space with high CO2 could level
+off high with nobody in it, which is why the words say "may". On this path `exhalationRate` is saved as 0, since there's no
+breath in those minutes to find; the risk model never reads it.
 
 CERN's fitting report, doi 10.17181/CERN.US5U.4OJ4, has not been read, because its site blocks automated readers. So the
 fit's limits (`CO2AirRules`) aren't checked against it.

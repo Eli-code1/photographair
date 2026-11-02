@@ -41,7 +41,8 @@ public enum CO2SessionText {
     public static let pastReadings = "Past readings"
     public static let noPastReadings = "None yet"
     public static let readingTheLog = "Reading the sensor's log"
-    public static let logWaits = "The minutes come in when the iPad's next near the sensor."
+    /// Every minute had gone before the iPad got there.
+    public static let logGone = "The sensor no longer holds this reading's minutes."
     public static let gettingSensorReady = "Getting the sensor ready"
     public static let setupNotDone = "The sensor didn't get set up this time: stay within a few meters of it and tap Try again."
     public static let tryAgain = "Try again"
@@ -52,6 +53,7 @@ public enum CO2SessionText {
     public static let freshAirTapToWorkOut = "Fresh air: tap to work it out"
     /// What a running reading still needs. A quick look, so it never says the fresh air will come out.
     public static let coachBarelyMoved = "Have someone come in or leave for 15 minutes: CO2 has barely moved, so the app can't work out the fresh air yet."
+    public static let coachNeedsScan = "Scan the room first to get its fresh air: without its size, this reading can't give that number."
     public static let coachCanTry = "When you stop, you can try working out the fresh air (it works best with people coming in or leaving)."
     /// On the sheet, when placing with the camera can't happen.
     public static let couldNotPlace = "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading."
@@ -83,7 +85,9 @@ public enum CO2SessionText {
     /// A marked change leaves too few minutes beside it for its own number.
     public static let airNeedsLongerStretch = "A window, door, or fan change leaves too few minutes beside it: remove it, or read for longer."
     /// When the form no longer says what the answer was worked out from.
-    public static let airStale = "You've changed the people or times since this was worked out: tap \(workOutAir) to update it."
+    public static let airStale = "You've changed the people, times, or air cleaner since this was worked out: tap \(workOutAir) to update it."
+    /// The room was scanned again after the number was worked out.
+    public static let airStaleRoomSize = "This room has been scanned again since this was worked out: tap \(workOutAir) to update it."
     // In place of the form, when it can't work.
     public static let whyNotBarelyMoved = "Read again while people come in or leave: CO2 barely moved in this one."
     public static let whyNotScan = "Scan the room to get its fresh air: it depends on the room's size."
@@ -91,6 +95,12 @@ public enum CO2SessionText {
     public static let shadedNote = "Shaded minutes aren't used for the fresh air."
     public static let airChangedMark = "Air changed"
     public static let outdoorAir = "Outdoor air (about \(Int(CO2ChartRules.outdoorPPM.rounded())))"
+    /// The fall was levelling off well above outdoor air, so no number.
+    public static let airMayStillHavePeople = "CO2 stopped falling well above outdoor air, so someone may still have been there. Check the people and times."
+    public static let airNeedsFewerChanges = "This reading can't tell the fresh air apart on each side of a window, door, or fan change: try removing one."
+    public static let airNotWorkedOut = "The fresh air couldn't be worked out this time: check the people and times, then try again."
+    /// On a row the room's log filled in.
+    public static let fromRoomLog = "From this room's log"
     public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them. Check the people and times."
     public static let airModelFooter = "Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."
 
@@ -211,20 +221,42 @@ public enum CO2SessionText {
         case .noRoomSize: return whyNotScan
         case .tooLittleChange: return whyNotBarelyMoved
         case .noPeople: return airNeedsPeople
+        case .airChangesTooClose: return airNeedsLongerStretch
+        case .airChangesNotPinned: return airNeedsFewerChanges
         case .tooFewReadings:
             guard minutes.count >= CO2AirRules.promisedMinutes else { return "\(promise): this one ran \(minutes.count)." }
             return "\(promise): only \(CO2AirRules.keptReadings(minutes).count) of this one's minutes could be used."
         }
     }
 
-    /// What the page says when the fit refused. `shortStretch` when a marked change is the likely reason.
-    public static func refusalLine(_ refusal: CO2AirRules.Refusal, shortStretch: Bool) -> String {
+    /// What the page says when the fit refused.
+    public static func refusalLine(_ refusal: CO2AirRules.Refusal) -> String {
         switch refusal {
         case .noRoomSize: return airNeedsScan
         case .noPeople: return airNeedsPeople
-        case .tooLittleChange: return shortStretch ? airNeedsLongerStretch : airNeedsChange
+        case .tooLittleChange: return airNeedsChange
         case .tooFewReadings: return airNeedsReadings
+        case .airChangesTooClose: return airNeedsLongerStretch
+        case .airChangesNotPinned: return airNeedsFewerChanges
         }
+    }
+
+    /// The saved reason, in words. Anything but a known refusal never says "too short".
+    public static func savedRefusalLine(_ saved: String?) -> String? {
+        guard let saved else { return nil }
+        return CO2AirRules.Refusal(rawValue: saved).map(refusalLine) ?? airNotWorkedOut
+    }
+
+    /// Where a reading's log stands while it waits: what to do, and by when, from the sensor's own limit.
+    public static func logWaits(session: CO2Session, now: Date, timeZone: TimeZone = .current) -> String {
+        let lastSafe = CO2LogLimit.lastSafeDate(for: session)
+        guard now < lastSafe else { return "Open this room near the sensor soon to bring in this reading's minutes: the earliest may have gone from the sensor already." }
+        return "Open this room near the sensor by \(clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: lastSafe)) to bring in this reading's minutes."
+    }
+
+    /// The log came in late: "The sensor had already lost this reading's earliest minutes, up to 8:12 AM."
+    public static func agedOffLine(before date: Date, timeZone: TimeZone = .current) -> String {
+        "The sensor had already lost this reading's earliest minutes, up to \(clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: date))."
     }
 
     /// "20 people", "1 person".
@@ -243,6 +275,7 @@ public enum CO2SessionText {
     public static func runningLine(session: CO2Session, now: Date, timeZone: TimeZone = .current) -> String {
         let run = max(Int(now.timeIntervalSince(session.startedAt) / 60), 0)
         let cameBack = CO2LogLimit.reminderDate(for: session)
+        guard now < CO2LogLimit.lastSafeDate(for: session) else { return "Running for \(duration(minutes: run)). The sensor has already lost some of the earliest minutes: tap Stop soon to keep the rest." }
         guard now < cameBack else { return "Running for \(duration(minutes: run)). Tap Stop soon so nothing's lost." }
         let date = clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: cameBack)
         let leave = "eave the sensor where it is and come back by \(date) to tap Stop."
@@ -258,9 +291,9 @@ public enum CO2SessionText {
             .filter { $0.0 > 0 }
             .map(\.1)
         let said: String
+        // Past the settle, a minute that's not kept was flagged for one of these, or has no reading.
         switch (reasons.count, quality.gap > 0) {
-        case (0, false): said = "something went wrong with the reading"
-        case (0, true): said = "the sensor has no reading for them"
+        case (0, _): said = "the sensor has no reading for them"
         case (_, true): said = reasons.joined(separator: ", ") + ", and some have no reading"
         case (1, false), (2, false): said = reasons.joined(separator: " and ")
         default: said = reasons.dropLast().joined(separator: ", ") + ", and " + (reasons.last ?? "")
@@ -383,6 +416,7 @@ public enum CO2SessionText {
         switch look {
         case .tooSoon: return nil
         case .barelyMoved: return coachBarelyMoved
+        case .needsScan: return coachNeedsScan
         case .canTry: return coachCanTry
         }
     }
@@ -394,11 +428,11 @@ public enum CO2SessionText {
         let quality = CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0)
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
-         readingTheLog, logWaits, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
+         readingTheLog, logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
          runningLine(session: running, now: Date(timeIntervalSince1970: 300)), runningLine(session: running, now: Date(timeIntervalSince1970: 7800)), logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
-         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airStale, whyNotBarelyMoved, whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
+         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople, fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved, whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
          airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink, answer.headline, answer.detail, "1.1, then 3.0 air changes an hour",
          shadedNote, airChangedMark, outdoorAir, peopleLabel(20), riskLine(percent: 3), legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false), projectRowReadingNow,

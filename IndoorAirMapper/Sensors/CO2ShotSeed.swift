@@ -32,6 +32,7 @@ import IndoorAirMapperCore
         switch name {
         case "past": builder.addPast()
         case "falls": builder.addFalls()
+        case "logs": builder.addLogCases()
         case "started": builder.addRunning(minutesAgo: 1, lastReadingMinutesAgo: 0)
         case "ten": builder.addRunning(minutesAgo: 12, lastReadingMinutesAgo: 0)
         case "away": builder.addRunning(minutesAgo: 130, lastReadingMinutesAgo: 40)
@@ -127,9 +128,30 @@ import IndoorAirMapperCore
             // 0: long enough, nothing worked out, a window change in the room's log inside it.
             addFinished(hoursAgo: 2, minutes: 70, ppm: { Self.riseAndFall($0) })
             if let session = sessions.last {
-                log.entries = [.change(target: .allWindows, targetName: "All windows", surfaceKind: nil, from: "closed", to: "open",
+                log.entries = [.change(target: .surface(UUID()), targetName: "Door 1", surfaceKind: .door, from: "closed", to: "open",
                                        occurredAt: session.startedAt.addingTimeInterval(30 * 60), recordedAt: session.startedAt.addingTimeInterval(30 * 60), source: .user)]
             }
+        }
+
+        /// Every state of a finished reading's log, oldest first, so on screen the reverse.
+        mutating func addLogCases() {
+            func waiting(hoursAgo: Double, minutes run: Int) -> CO2Session {
+                let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - hoursAgo * 3600).rounded(.down))
+                var session = CO2Session(roomID: roomID, sensorID: sensorID, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: 1.1), notes: "", sensorIntervalSeconds: 60)
+                session.stoppedAt = start.addingTimeInterval(Double(run) * 60)
+                return session
+            }
+            // 2: every minute had gone.
+            var gone = waiting(hoursAgo: 150, minutes: 60)
+            gone.logAgedOffBefore = gone.stoppedAt?.addingTimeInterval(3600)
+            sessions.append(gone)
+            // 1: past the sensor's limit, still waiting.
+            sessions.append(waiting(hoursAgo: 90, minutes: 60))
+            // 0: within the limit.
+            sessions.append(waiting(hoursAgo: 20, minutes: 60))
+            // The late read that covered part of it comes newest, at the top.
+            addFinished(hoursAgo: 2, minutes: 70, skip: 0..<20, ppm: { Self.riseAndFall($0) })
+            if let last = sessions.indices.last { sessions[last].logAgedOffBefore = sessions[last].startedAt.addingTimeInterval(20 * 60) }
         }
 
         /// Oldest first, so on screen the reverse: three readings with a clear fall, one for each answer, and a

@@ -19,8 +19,6 @@ import Observation
     private(set) var readingLogOf: UUID?
     /// The session whose fresh air is being worked out.
     private(set) var workingOutAirOf: UUID?
-    /// What the fit said when it refused, by reading: one reading's refusal isn't the next one's.
-    private var airNotes: [UUID: String] = [:]
     /// The room's size from its scan, nil without one.
     private(set) var roomVolume: Double?
     /// The sensor being set up right now.
@@ -129,6 +127,13 @@ import Observation
                 sessions = try CO2SessionsFile.load(from: directory)
             } catch {
                 AppLog.record("sensor", "co2-sessions.json not readable room=\(roomID.uuidString): \(error.localizedDescription)")
+                // The next Start would write over it, so it moves aside first: its readings can still be recovered.
+                do {
+                    let name = try CO2SessionsFile.setAside(in: directory, at: Date())
+                    AppLog.record("sensor", "co2-sessions.json set aside as \(name) room=\(roomID.uuidString)")
+                } catch {
+                    AppLog.record("sensor", "co2-sessions.json not set aside room=\(roomID.uuidString): \(error.localizedDescription)")
+                }
             }
         } else {
             let kept = Self.memory[roomID] ?? Memory()
@@ -184,15 +189,35 @@ import Observation
         AppLog.record("sensor", "co2 session stops id=\(session.id.uuidString) room=\(roomID.uuidString)")
         updateScanning()
         catchUpWanted = false
-        removeReminder(for: session)
+        let scheduling = reminderTask
+        scheduling?.cancel()
+        reminderTask = nil
+        // A read that started by itself holds the connection: this one waits, or it would be turned away.
+        await waitingLogTask?.value
         await readLog(of: session.id)
+        // The reminder goes only when the log is in. Until then it says what still needs doing.
+        await scheduling?.value
+        if let stopped = sessions.first(where: { $0.id == session.id }), stopped.isWaitingForLog {
+            await reminders.scheduleWaitingLog(for: stopped)
+        } else {
+            reminders.remove(for: session)
+        }
     }
 
     /// After the person's own Stop on this page, once the finished reading has opened: the question about the
     /// reminder, if it's not been asked. Not from `stopElsewhereAndStart`, where someone is starting a reading.
-    func askReminderPermissionAfterStop() async {
+    /// Only over the finished reading: someone who has moved on gets the question next time.
+    func askReminderPermissionAfterStop(stillShowing: () -> Bool) async {
         try? await Task.sleep(for: .seconds(CO2ReminderPermission.secondsAfterStop))
+        guard stillShowing() else {
+            AppLog.record("sensor", "co2 reminder permission waits for next time, the reading is no longer on screen")
+            return
+        }
         await reminders.askPermissionAfterStop(aReadingIsRunning: running != nil)
+        // A yes just now covers a reading already waiting for its log.
+        for session in sessions where session.isWaitingForLog {
+            await reminders.scheduleWaitingLog(for: session)
+        }
     }
 
     /// Downloads the sensor's log and keeps the readings between the session's start and stop. A log that
@@ -211,16 +236,19 @@ import Observation
         }
     }
 
-    /// Keeps the session's minutes of a download and marks its log as read.
+    /// Keeps the session's minutes of a download, and marks its log as read when the download held any of them.
     private func keep(_ log: [CO2Reading], for session: CO2Session) {
         let inside = session.readings(fromLog: log)
+        let outcome = CO2LogRead.outcome(session: session, log: log)
         let added = append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == session.id }))
         guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
-        sessions[index].logReadAt = Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down))
+        if let agedOff = outcome.agedOffBefore { sessions[index].logAgedOffBefore = agedOff }
+        if outcome.marksRead { sessions[index].logReadAt = Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down)) }
         sessions[index].quality = quality(of: sessions[index])
         saveSessions()
+        if !sessions[index].isWaitingForLog { removeReminder(for: session) }
         let line = sessions[index].quality.map(CO2SessionText.qualityLine) ?? ""
-        AppLog.record("sensor", "co2 session log read id=\(session.id.uuidString) log=\(log.count) inside=\(inside.count) added=\(added) quality=\(line)")
+        AppLog.record("sensor", "co2 session log download id=\(session.id.uuidString) log=\(log.count) inside=\(inside.count) added=\(added) read=\(outcome.marksRead) agedOffBefore=\(outcome.agedOffBefore.map { ISO8601DateFormatter().string(from: $0) } ?? "none") quality=\(line)")
     }
 
     // MARK: One sensor, one running reading
@@ -344,7 +372,6 @@ import Observation
     func workOutAir(of sessionID: UUID, air: CO2SessionAir) async {
         guard workingOutAirOf == nil, let session = sessions.first(where: { $0.id == sessionID }) else { return }
         workingOutAirOf = sessionID
-        airNotes[sessionID] = nil
         defer { workingOutAirOf = nil }
         await refreshRoomVolume()
         let volume = roomVolume
@@ -359,8 +386,7 @@ import Observation
             saved.estimate = estimate
             AppLog.record("sensor", "co2 air id=\(sessionID.uuidString) volume=\(estimate.volumeCubicMeters) ach=\(estimate.airChangesPerHour) exhalation=\(estimate.exhalationRate) rms=\(estimate.rootMeanSquarePPM) readings=\(estimate.readingsUsed) fits=\(estimate.fitsTheReadings) airCleaner=\(air.airCleanerRunning ?? false) risk=\(estimate.infectionRiskPercent ?? -1) model=\(estimate.modelVersion)")
         case .failure(let error):
-            airNotes[sessionID] = CO2SessionText.refusalLine(error as? CO2AirRules.Refusal ?? .tooFewReadings,
-                                                             shortStretch: CO2AirRules.hasShortStretch(minutes: minutes, airChangedAt: air.airChangedAt))
+            saved.refusal = (error as? CO2AirRules.Refusal)?.rawValue ?? CO2AirRules.notWorkedOut
             AppLog.record("sensor", "co2 air refused id=\(sessionID.uuidString): \(error)")
         }
         sessions[index].air = saved
@@ -387,7 +413,10 @@ import Observation
 
     /// What the fit said when it last refused this reading.
     func airNote(of sessionID: UUID) -> String? {
-        airNotes[sessionID]
+        let saved = sessions.first { $0.id == sessionID }?.air?.refusal
+        // Asked to scan, and scanned since.
+        if saved == CO2AirRules.Refusal.noRoomSize.rawValue, roomVolume != nil { return nil }
+        return CO2SessionText.savedRefusalLine(saved)
     }
 
     /// Why this reading can't give the fresh air, whoever was in the room. The fit's own guards.
