@@ -31,6 +31,10 @@ import Observation
     private(set) var hasLookedForRunningReadings = false
     /// A reading in another room is stopping so that one can start here.
     private(set) var isStoppingElsewhere = false
+    /// Says why the room's earlier readings aren't showing; nil when they are.
+    private(set) var sessionsLine: String?
+    /// The file couldn't be opened just now, so nothing may be written over it until it can.
+    private(set) var sessionsFileIsHeld = false
 
     @ObservationIgnored private let store: any ProjectStoring
     @ObservationIgnored private let scanner: any CO2SensorScanning
@@ -123,16 +127,27 @@ import Observation
             }
             chosen = ChosenCO2Sensor.load(from: directory)
             readings = (try? CO2ReadingsFile.load(from: directory)) ?? []
+            sessionsLine = nil
+            sessionsFileIsHeld = false
             do {
                 sessions = try CO2SessionsFile.load(from: directory)
             } catch {
                 AppLog.record("sensor", "co2-sessions.json not readable room=\(roomID.uuidString): \(error.localizedDescription)")
-                // The next Start would write over it, so it moves aside first: its readings can still be recovered.
-                do {
-                    let name = try CO2SessionsFile.setAside(in: directory, at: Date())
-                    AppLog.record("sensor", "co2-sessions.json set aside as \(name) room=\(roomID.uuidString)")
-                } catch {
-                    AppLog.record("sensor", "co2-sessions.json not set aside room=\(roomID.uuidString): \(error.localizedDescription)")
+                switch CO2SessionsFile.failure(of: error) {
+                case .damaged:
+                    // The next Start would write over it, so it moves aside first: its readings can still be recovered.
+                    do {
+                        let name = try CO2SessionsFile.setAside(in: directory, at: Date())
+                        AppLog.record("sensor", "co2-sessions.json set aside as \(name) room=\(roomID.uuidString)")
+                        sessionsLine = CO2SessionText.sessionsSetAside
+                    } catch {
+                        AppLog.record("sensor", "co2-sessions.json not set aside room=\(roomID.uuidString): \(error.localizedDescription)")
+                        sessionsLine = CO2SessionText.sessionsNotOpened
+                        sessionsFileIsHeld = true
+                    }
+                case .notOpenedJustNow:
+                    sessionsLine = CO2SessionText.sessionsNotOpened
+                    sessionsFileIsHeld = true
                 }
             }
         } else {
@@ -522,7 +537,9 @@ import Observation
     }
 
     private func saveSessions() {
-        if let directory {
+        if sessionsFileIsHeld {
+            AppLog.record("sensor", "co2-sessions.json not saved, it couldn't be opened room=\(roomID.uuidString)")
+        } else if let directory {
             do {
                 try CO2SessionsFile.save(sessions, to: directory)
             } catch {

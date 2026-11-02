@@ -324,6 +324,17 @@ public enum CO2SessionsFile {
         return try JSONCoding.decoder().decode(CO2SessionsDocument.self, from: Data(contentsOf: url)).sessions.sorted { $0.startedAt < $1.startedAt }
     }
 
+    public enum LoadFailure: Equatable, Sendable {
+        /// The file's contents can't be understood: it won't get better, so it moves aside.
+        case damaged
+        /// The iPad couldn't open it just now: it stays where it is, and nothing is written over it.
+        case notOpenedJustNow
+    }
+
+    public static func failure(of error: Error) -> LoadFailure {
+        error is DecodingError ? .damaged : .notOpenedJustNow
+    }
+
     /// The file that couldn't be read moves aside under a dated name before anything can be written over it,
     /// so its readings can still be recovered. Returns the new name.
     public static func setAside(in directory: URL, at now: Date) throws -> String {

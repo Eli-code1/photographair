@@ -389,4 +389,27 @@ final class CO2ReviewFindingsTests: XCTestCase {
         let line = CO2SessionText.leftOutLine(CO2SessionQuality(minutesRun: 10, settling: 5, kept: 3, flagged: 2, stuck: 0, moved: 0, breath: 0, gap: 2))
         XCTAssertEqual(line, "2 minutes left out: the sensor has no reading for them.")
     }
+
+    // Finding 8, the controller's ruling: only a damaged file moves aside. A file the iPad couldn't open just now stays.
+    func testOnlyADamagedSessionsFileMovesAside() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data("not json".utf8).write(to: directory.appendingPathComponent(CO2SessionsFile.fileName))
+        XCTAssertThrowsError(try CO2SessionsFile.load(from: directory)) { error in
+            XCTAssertEqual(CO2SessionsFile.failure(of: error), .damaged)
+        }
+        XCTAssertEqual(CO2SessionsFile.failure(of: CocoaError(.fileReadNoPermission)), .notOpenedJustNow)
+    }
+
+    func testTheLinesForAnUnopenedFileSayWhatToDoAndNameNoFile() {
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.sessionsSetAside))
+        XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.sessionsNotOpened))
+        XCTAssertFalse(CO2SessionText.sessionsSetAside.contains(".json"))
+    }
+
+    func testAReadingWithNoReadingsHasNoChart() {
+        XCTAssertFalse(CO2ChartRules.hasReadings([]))
+        XCTAssertTrue(CO2ChartRules.hasReadings(minutes(run: 3) { _ in 600 }))
+    }
 }

@@ -24,11 +24,18 @@ struct CO2PageView: View {
                         .plainLine()
                 }
             }
+            if let line = model.sessionsLine {
+                Section {
+                    CO2StatusLine(mark: .info, headline: line, identifier: "co2.sessionsLine")
+                        .plainLine()
+                }
+            }
             if let running = model.running {
                 CO2RunningSection(model: model, session: running, stopped: openIfItCanGiveTheFreshAir, isShowing: isShowing)
             } else {
                 Section {
                     Button(CO2SessionText.startReading, systemImage: "play.circle") { isStarting = true }
+                        .disabled(model.sessionsFileIsHeld)
                         .accessibilityIdentifier("co2.start")
                 }
             }
@@ -227,15 +234,18 @@ struct CO2SessionDetailView: View {
                     let domain = CO2ChartRules.pastDomain(start: session.startedAt, stop: session.stoppedAt ?? session.startedAt)
                     // With the form hidden there's no row to take a mark away.
                     let hasForm = session.logReadAt != nil && (session.air?.estimate != nil || model.whyNoAir(of: session) == nil)
-                    Section(CO2SessionText.chartTitle) {
-                        CO2SessionChart(minutes: minutes, running: false, domain: domain,
-                                        marks: hasForm ? CO2ChartRules.marks(peopleChanges: form.peopleChanges(startedAt: session.startedAt), airChangedAt: form.airRows.map(\.at), domain: domain) : [],
-                                        version: model.readings.count)
-                            // Only when its marks or readings change, not on each tap of the form.
-                            .equatable()
-                            .frame(height: 300)
-                            .padding(.top, 4)
-                            .plainLine()
+                    // Before its log is in, a reading has nothing to draw: its fact lines say when the minutes come.
+                    if CO2ChartRules.hasReadings(minutes) {
+                        Section(CO2SessionText.chartTitle) {
+                            CO2SessionChart(minutes: minutes, running: false, domain: domain,
+                                            marks: hasForm ? CO2ChartRules.marks(peopleChanges: form.peopleChanges(startedAt: session.startedAt), airChangedAt: form.airRows.map(\.at), domain: domain) : [],
+                                            version: model.readings.count)
+                                // Only when its marks or readings change, not on each tap of the form.
+                                .equatable()
+                                .frame(height: 300)
+                                .padding(.top, 4)
+                                .plainLine()
+                        }
                     }
                     CO2AirSection(model: model, session: session, minutes: minutes, form: $form, formIsLoaded: formIsLoaded, answerAnchor: Self.answerAnchor)
                 }

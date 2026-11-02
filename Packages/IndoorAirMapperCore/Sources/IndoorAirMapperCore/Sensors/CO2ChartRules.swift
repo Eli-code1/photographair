@@ -3,6 +3,11 @@ import Foundation
 /// What the CO2 chart draws: its line, its scale, its axis, its shading and its marks. The chart only
 /// draws them. No colour and no line says whether a number is good or bad.
 public enum CO2ChartRules {
+    /// A chart with nothing but shading says nothing, so a reading with no readings shows none.
+    public static func hasReadings(_ minutes: [CO2SessionMinute]) -> Bool {
+        minutes.contains { $0.reading != nil }
+    }
+
     public struct Point: Equatable, Sendable {
         public var time: Date
         public var ppm: Int
