@@ -10,6 +10,7 @@ struct NewProjectView: View {
     @State private var investigator = ""
     @State private var date = Date()
     @State private var notes = ""
+    @State private var showsCalendar = false
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -31,7 +32,26 @@ struct NewProjectView: View {
                 Section("Details") {
                     TextField("Building or site", text: $site)
                     TextField("Investigator", text: $investigator)
-                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                }
+                // The owner, 2026-11-02: the date in Apple's grey pill at the far right looked out of place
+                // beside the typed fields. It sits on the left in their font, under its own heading, in the tint because a
+                // tap opens the calendar.
+                Section("Date") {
+                    Button {
+                        withAnimation { showsCalendar.toggle() }
+                    } label: {
+                        Text(date.formatted(date: .long, time: .omitted))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityHint("Shows the calendar")
+                    .accessibilityIdentifier("newProject.dateRow")
+                    if showsCalendar {
+                        DatePicker("Date", selection: $date, displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                            .labelsHidden()
+                            .accessibilityIdentifier("newProject.calendar")
+                    }
                 }
                 Section("Notes") {
                     TextField("Notes", text: $notes, axis: .vertical)

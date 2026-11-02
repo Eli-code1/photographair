@@ -45,6 +45,20 @@ final class DesignEProjectsUITests: XCTestCase {
         shot("projects-which-ipads", of: app)
     }
 
+    /// The owner, 2026-11-02: the date on New Project looked a different font and out of place.
+    func testTheNewProjectFormShowsItsDate() {
+        let app = launch()
+        element("projects.newProjectButton", in: app).tap()
+        XCTAssertTrue(element("newProject.nameField", in: app).waitForExistence(timeout: 5))
+        let row = element("newProject.dateRow", in: app)
+        XCTAssertTrue(row.exists)
+        XCTAssertFalse(element("newProject.calendar", in: app).exists, "the calendar waits for a tap")
+        shot("new-project", of: app)
+        row.tap()
+        XCTAssertTrue(element("newProject.calendar", in: app).waitForExistence(timeout: 5))
+        shot("new-project-calendar", of: app)
+    }
+
     /// D2 to D8: two-line rows, no View Room, a bordered Scan Room, Add Room and Export in the toolbar,
     /// the New Room name with its example as the placeholder.
     func testTheProjectScreenHasTwoLineRowsAndItsActionsInTheToolbar() {
