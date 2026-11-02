@@ -14,7 +14,7 @@ public enum HVACAnswerText {
     public static let noAnswers = "No answers yet."
     public static let answersSection = "Your answers"
     public static let factorsSection = "What the answers do"
-    public static let missedSection = "Vents you added that the app had seen"
+    public static let missedSection = "Vents you added by hand"
     public static let noMissed = "None so far."
     public static let recordFailed = "An answer about a vent couldn't be kept for learning; your project is still saved."
 

@@ -449,7 +449,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(sheet.exists, "The position shows as a value")
         XCTAssertFalse(element("review.edit.x", in: app).exists, "No typed X")
         XCTAssertFalse(app.staticTexts["Position in meters"].exists)
-        XCTAssertTrue(app.staticTexts["To change where it is, use Move in the 3D review."].exists)
+        XCTAssertTrue(app.staticTexts["To change where it is, tap Move in Review in 3D."].exists)
         capture("c-edit-sampler-no-typed-position", of: app)
     }
 

@@ -231,7 +231,7 @@ final class WorldFrameVerificationTests: XCTestCase {
     func testTexts() {
         XCTAssertEqual(
             WorldFrameTexts.message(for: .unverified, hasGivenUp: false),
-            "The iPad's position in the room could not be confirmed. Look around slowly at the walls and the floor."
+            "Look around slowly at the walls and the floor so the iPad can confirm its place in the room."
         )
         XCTAssertEqual(
             WorldFrameTexts.message(for: .lost, hasGivenUp: true),

@@ -43,7 +43,7 @@ public enum SessionLifetimeRules {
 
     /// The one note of the room screen about placing with the camera: a scanned room without
     /// the map of its scan (scanned before task 53) cannot come back, so the button is not there.
-    public static let sessionEndedNote = "To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."
+    public static let sessionEndedNote = "Use Review in 3D to add or move things. To place with the camera again, scan it as a new room."
 
     /// Not shown since task 73: the camera screen itself says to look around when it finds the
     /// room, so the room screen does not repeat it. Kept while `AppMessage.roomComeBack` reads

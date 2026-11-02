@@ -179,9 +179,9 @@ final class AirflowLongJetTests: XCTestCase {
     }
 
     func testTheLegendDescribesAFadingJetTheRingAndTheMixedRoom() {
-        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air from a supply: strong near the vent, fading as it goes. The app does not know how far it carries.")
+        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air from a supply: strong near the vent, fading as it goes. The app doesn't know how far it carries.")
         XCTAssertEqual(ReviewAirflowText.returnDrawLegend, "Dotted ring: a return or exhaust draws air only from about this close.")
-        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app does not know which way the air goes.")
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app doesn't know which way the air goes.")
         for text in [ReviewAirflowText.airStreamLegend, ReviewAirflowText.returnDrawLegend, ReviewAirflowText.roomAirMixedLegend] {
             XCTAssertNil(text.rangeOfCharacter(from: .decimalDigits), text)
             XCTAssertFalse(text.contains("\u{2014}"), text)

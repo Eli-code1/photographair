@@ -13,18 +13,21 @@ struct DiagnosticsView: View {
         let diagnostics = environment.diagnostics
         @Bindable var environment = environment
         List {
-            // Facts, not options: on the screen's background. Only the links and switches are rows.
+            // Build 79 (the owner, 2026-11-02: "For autocalculated values OK. For plaintext I don't
+            // like."): a status in words sits on the screen's background, the statuses of a group in
+            // one block; a count or a time is a white label and value row, as in Settings' About.
             Section("Scanning") {
-                Group {
+                DiagnosticsLines {
                     LabeledContent("AR position state", value: diagnostics.arTrackingState)
                     LabeledContent("World mapping status", value: diagnostics.worldMappingStatus)
-                    LabeledContent("Mesh anchor count", value: "\(diagnostics.meshAnchorCount)")
                     LabeledContent("RoomPlan state", value: diagnostics.roomPlanState)
-                    LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
                     LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
-                    LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
                 }
-                .plainLine()
+            }
+            Section {
+                LabeledContent("Mesh anchor count", value: "\(diagnostics.meshAnchorCount)")
+                LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
+                LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
             }
             Section {
                 // Task 66: the reasons left the user's screens; the researchers read them here.
@@ -32,11 +35,10 @@ struct DiagnosticsView: View {
                     .accessibilityIdentifier("diagnostics.candidateReasons")
             }
             Section("Current context") {
-                Group {
+                DiagnosticsLines {
                     LabeledContent("Project ID", value: diagnostics.currentProjectID?.uuidString ?? "None")
                     LabeledContent("Room ID", value: diagnostics.currentRoomID?.uuidString ?? "None")
                 }
-                .plainLine()
             }
             // Design batch E: moved here from Settings (review D, L2 and L7).
             Section("Status") {
@@ -55,17 +57,20 @@ struct DiagnosticsView: View {
                 .accessibilityIdentifier("settings.hvacAnswersLink")
             }
             Section("Save and export") {
-                Group {
+                DiagnosticsLines {
                     LabeledContent("Last save status", value: diagnostics.lastSaveStatus)
+                    LabeledContent("Last export status", value: diagnostics.lastExportStatus)
+                }
+            }
+            if diagnostics.lastSaveAt != nil || diagnostics.lastExportAt != nil {
+                Section {
                     if let lastSaveAt = diagnostics.lastSaveAt {
                         LabeledContent("Last save at") { Text(lastSaveAt, format: .dateTime) }
                     }
-                    LabeledContent("Last export status", value: diagnostics.lastExportStatus)
                     if let lastExportAt = diagnostics.lastExportAt {
                         LabeledContent("Last export at") { Text(lastExportAt, format: .dateTime) }
                     }
                 }
-                .plainLine()
             }
             #if DEBUG
             Section("Development") {
@@ -75,13 +80,12 @@ struct DiagnosticsView: View {
                     .accessibilityIdentifier("diagnostics.furniturePreviewLink")
             }
             Section {
-                Group {
+                DiagnosticsLines {
                     LabeledContent("Object symbols", value: RenderingSelfChecks.symbolCheck)
                         .accessibilityIdentifier("diagnostics.symbolCheck")
                     LabeledContent("Sampler markers", value: RenderingSelfChecks.samplerMarkerCheck)
                         .accessibilityIdentifier("diagnostics.samplerMarkerCheck")
                 }
-                .plainLine()
             }
             #endif
             // MARK: - Task 22 additions
@@ -125,5 +129,19 @@ struct DiagnosticsView: View {
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")
+    }
+}
+
+/// Build 79: the statuses of one Diagnostics group as one block on the screen's background, so
+/// neighbouring lines don't each take a white row's height.
+private struct DiagnosticsLines<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .plainLine()
     }
 }

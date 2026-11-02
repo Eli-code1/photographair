@@ -229,7 +229,7 @@ struct AnnotateSelectionPanel: View {
 /// Everything that stops or limits placing, with the session manager's own texts.
 struct AnnotateStatusBanner: View {
     let model: AnnotateModel
-    /// "Open 3D Review" once the session has given up on the frame: placing on the room model in
+    /// "Open Review in 3D" once the session has given up on the frame: placing on the room model in
     /// the review is the way to continue.
     let onOpenReview: () -> Void
     /// Build 75: into the scan flow, when the room's saved map may be off.

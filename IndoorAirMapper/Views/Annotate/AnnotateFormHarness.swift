@@ -495,7 +495,7 @@ private struct HarnessFlowRows: Layout {
     }
 }
 
-/// What Done and Open 3D Review did, for the readout.
+/// What Done and Open Review in 3D did, for the readout.
 @MainActor
 @Observable
 final class HarnessEvents {

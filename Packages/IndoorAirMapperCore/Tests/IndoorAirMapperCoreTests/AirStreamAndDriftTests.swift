@@ -26,8 +26,8 @@ final class AirStreamAndDriftTests: XCTestCase {
 
     func testLegendNamesTheJetTheRingAndTheMixedRoom() {
         // Task 50 and 74: no general drift any more; the jet fades with distance.
-        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air from a supply: strong near the vent, fading as it goes. The app does not know how far it carries.")
+        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air from a supply: strong near the vent, fading as it goes. The app doesn't know how far it carries.")
         XCTAssertEqual(ReviewAirflowText.returnDrawLegend, "Dotted ring: a return or exhaust draws air only from about this close.")
-        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app does not know which way the air goes.")
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app doesn't know which way the air goes.")
     }
 }

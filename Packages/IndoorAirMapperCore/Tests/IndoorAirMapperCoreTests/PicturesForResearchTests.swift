@@ -165,7 +165,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         let nothing = project(bare), waits = project(waitingRoom), some = project(letGoRoom)
         let waiting = PicturesForResearch.waitingRooms(in: [nothing, waits, some])
         let check = "Check your pictures first: only the ones you've looked at go in the file."
-        let none = "There are no pictures to share."
+        let none = "No pictures to share."
         let notChosen = "Nothing chosen to share."
 
         XCTAssertEqual(PicturesForResearch.footerLine(projects: [], chosen: [], waiting: []), none)

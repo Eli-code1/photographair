@@ -39,7 +39,7 @@ final class AnnotateUITests: XCTestCase {
         // The demo room was never scanned with the camera, so neither the Annotate action nor a
         // note about it is shown: what is not available is not offered.
         XCTAssertFalse(element("room.sessionEndedNote", in: app).exists)
-        XCTAssertFalse(app.staticTexts["To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."].exists)
+        XCTAssertFalse(app.staticTexts["Use Review in 3D to add or move things. To place with the camera again, scan it as a new room."].exists)
         saveScreenshot("room-screen")
     }
 

@@ -35,5 +35,5 @@ public enum TypedPositionRepair {
     public static let switchTitle = "Type positions in the edit sheets"
     public static let switchFooter = "For repairs. A typed position is saved as typed by hand."
     /// Under the position the edit sheet shows without the typed fields.
-    public static let movesOnTheModel = "To change where it is, use Move in the 3D review."
+    public static let movesOnTheModel = "To change where it is, tap Move in Review in 3D."
 }

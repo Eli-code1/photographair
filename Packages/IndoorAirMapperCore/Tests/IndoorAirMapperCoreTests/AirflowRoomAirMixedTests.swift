@@ -10,7 +10,7 @@ final class AirflowRoomAirMixedTests: XCTestCase {
     }
 
     func testTheLineReadsPlainlyAndIsInformation() {
-        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app does not know which way the air goes.")
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app doesn't know which way the air goes.")
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.kind, .information)
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.place, .review)
         // Task 50, point 7: the full sentence in the legend, the short words on the picture. Both are information.

@@ -42,7 +42,7 @@ final class AirflowRoomNotEstimatedTests: XCTestCase {
     }
 
     func testTheLineIsCalmAndPlain() {
-        XCTAssertEqual(ReviewAirflowText.roomNotEstimatedLine, "Air in this room could not be estimated from the vents placed.")
+        XCTAssertEqual(ReviewAirflowText.roomNotEstimatedLine, "This room's air couldn't be estimated from the vents placed.")
         XCTAssertEqual(AppMessage.reviewAirNotEstimated.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.reviewAirNotEstimated.kind.look, .calmLine)
         XCTAssertEqual(AppMessage.reviewAirNotEstimated.place, .review)

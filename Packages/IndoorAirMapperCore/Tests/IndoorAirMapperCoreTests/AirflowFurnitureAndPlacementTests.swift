@@ -124,7 +124,7 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
     // MARK: The owner's room "Frog", second report
 
     func testCoveredNoteReadsPlainly() {
-        XCTAssertEqual(ReviewAirflowText.noteText(.coveredByFurniture), "The air from this supply is drawn only a short way, because furniture covers the vent.")
+        XCTAssertEqual(ReviewAirflowText.noteText(.coveredByFurniture), "Furniture covers this vent, so its air is drawn only a short way.")
     }
 
     // MARK: Floor register chain

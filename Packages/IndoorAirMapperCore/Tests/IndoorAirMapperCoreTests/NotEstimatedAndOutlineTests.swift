@@ -123,6 +123,6 @@ final class NotEstimatedAndOutlineTests: XCTestCase {
 
     func testLegendSaysWhatNoLineMeans() {
         XCTAssertEqual(ReviewAirflowText.notEstimatedLegend, "Not estimated here. Air may be still or mixed.")
-        XCTAssertEqual(ReviewAirflowText.noLineLegend, "No line does not mean no air movement.")
+        XCTAssertEqual(ReviewAirflowText.noLineLegend, "No line doesn't mean still air.")
     }
 }

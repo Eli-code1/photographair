@@ -36,4 +36,26 @@ final class ProjectScreenTextTests: XCTestCase {
         }
         XCTAssertTrue(AppMessage.projectsWords.texts.contains(RoomCardFormatter.rowLine(scanStatus: .complete, samplerCount: 2, ventCount: 3)))
     }
+    /// Build 79 (status audit row 12): the project's typed details as a summary at the top, like a
+    /// Calendar event: the site on its own line, then the investigator and the date on one line. No labels.
+    func testTheSummaryIsTheSiteThenTheInvestigatorAndTheDate() {
+        XCTAssertEqual(ProjectScreenText.summaryLines(site: "Demo Building", investigator: "Demo Investigator", date: "November 1, 2026"),
+                       ["Demo Building", "Demo Investigator, November 1, 2026"])
+        XCTAssertEqual(ProjectScreenText.summaryLines(site: nil, investigator: "Demo Investigator", date: "November 1, 2026"),
+                       ["Demo Investigator, November 1, 2026"])
+        XCTAssertEqual(ProjectScreenText.summaryLines(site: "Demo Building", investigator: nil, date: "November 1, 2026"),
+                       ["Demo Building", "November 1, 2026"])
+        XCTAssertEqual(ProjectScreenText.summaryLines(site: "  ", investigator: " ", date: "November 1, 2026"),
+                       ["November 1, 2026"], "a blank typed value is left out")
+    }
+
+    /// Build 79: the storage line on the projects screen is calm, a line and not a red bar.
+    func testTheStorageLineIsCalm() {
+        XCTAssertEqual(AppMessage.projectsStorageNotOpened.kind, .shouldKnow)
+        XCTAssertEqual(AppMessage.projectsStorageNotOpened.kind.look, .calmLine)
+        XCTAssertEqual(AppMessage.projectsStorageNotOpened.place, .firstScreen)
+        XCTAssertEqual(AppMessage.projectsStorageNotOpened.texts, [ProjectScreenText.storageNotOpened])
+        XCTAssertEqual(ProjectScreenText.storageNotOpened,
+                       "Free up storage space on the iPad, then restart the app: the app couldn't open its storage, so what you make now won't be kept.")
+    }
 }

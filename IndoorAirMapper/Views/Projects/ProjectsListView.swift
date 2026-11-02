@@ -15,6 +15,21 @@ struct ProjectsListView: View {
 
     var body: some View {
         List {
+            // Build 79: a calm line at the top, on the screen's background (`AppMessage.projectsStorageNotOpened`,
+            // should know), in the body color with a grey storage mark, like the other status lines, and no red bar.
+            if let storageWarning = environment.storageWarning {
+                Section {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "externaldrive")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(storageWarning)
+                            .accessibilityIdentifier("projects.storageWarning")
+                    }
+                    .font(.callout)
+                    .plainLine()
+                }
+            }
             // Design E (review D, A2): no "Projects" header under the "Projects" title.
             Section {
                 ForEach(summaries) { summary in
@@ -36,19 +51,6 @@ struct ProjectsListView: View {
             }
         }
         .accessibilityIdentifier("projects.list")
-        .safeAreaInset(edge: .top) {
-            VStack(spacing: 0) {
-                if let storageWarning = environment.storageWarning {
-                    Text(storageWarning)
-                        .font(.footnote)
-                        .foregroundStyle(.white)
-                        .padding(10)
-                        .frame(maxWidth: .infinity)
-                        .background(Color.red)
-                        .accessibilityIdentifier("projects.storageWarning")
-                }
-            }
-        }
         .overlay {
             if hasLoaded && summaries.isEmpty {
                 ContentUnavailableView {

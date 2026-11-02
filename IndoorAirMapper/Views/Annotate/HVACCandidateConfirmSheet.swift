@@ -58,36 +58,36 @@ struct HVACCandidateConfirmSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let errorMessage {
-                    Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("hvacConfirm.error")
-                            .plainLine()
-                    }
-                }
+                // Build 79: the error, the picture, the place and size, and the may-not-be line in one
+                // block on the background, so they don't each take a row's height with gaps between.
                 Section {
-                    if let picture, let image = UIImage(data: picture.jpegData) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxHeight: 180)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .frame(maxWidth: .infinity)
-                            .accessibilityLabel("Picture the app took of it")
-                            .accessibilityIdentifier("hvacConfirm.picture")
-                            .plainLine()
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let errorMessage {
+                            Label(errorMessage, systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.red)
+                                .accessibilityIdentifier("hvacConfirm.error")
+                        }
+                        if let picture, let image = UIImage(data: picture.jpegData) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxHeight: 180)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .frame(maxWidth: .infinity)
+                                .accessibilityLabel("Picture the app took of it")
+                                .accessibilityIdentifier("hvacConfirm.picture")
+                        }
+                        // Task 56: the picture and the size; the type choices below.
+                        Text(row.placeAndSizeText)
+                            .accessibilityIdentifier("hvacConfirm.placeAndSize")
+                        if mayNotBeVent {
+                            // What the user should know before he decides: a calm line (task 39).
+                            Text(VentSuggestionText.mayNotBeVent)
+                                .accessibilityIdentifier("ventSuggestion.mayNotBeVent")
+                        }
                     }
-                    // Task 56: the picture and the size; the type choices below.
-                    Text(row.placeAndSizeText)
-                        .accessibilityIdentifier("hvacConfirm.placeAndSize")
-                        .plainLine()
-                    if mayNotBeVent {
-                        // What the user should know before he decides: a calm line (task 39).
-                        Text(VentSuggestionText.mayNotBeVent)
-                            .accessibilityIdentifier("ventSuggestion.mayNotBeVent")
-                            .plainLine()
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .plainLine()
                 }
                 Section {
                     VentAirQuestion(choice: $choice, likely: likely, identifierPrefix: "hvacConfirm", isWorking: suggestionState.isLoading)

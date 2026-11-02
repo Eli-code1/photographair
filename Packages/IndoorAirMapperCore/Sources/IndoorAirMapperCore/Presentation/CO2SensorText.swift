@@ -37,9 +37,10 @@ public enum CO2SensorText {
         return "\(ppm(co2PPM)), \(ago(seconds: ageSeconds))"
     }
 
-    /// Under the running reading's number: "just now, Aranet4 12345".
+    /// Under the running reading's number: "Aranet4 12345, just now". The name first, so the line
+    /// never starts in lower case (the voice pass of build 79).
     public static func currentLine(ageSeconds: Int?, sensorID: String) -> String {
-        "\(ageSeconds.map(ago(seconds:)) ?? notSeenYet), \(sensorID)"
+        "\(sensorID), \(ageSeconds.map(ago(seconds:)) ?? notSeenYet)"
     }
 
     /// A sensor in range: "612 ppm". One that shares no readings yet gets set up when it's chosen.

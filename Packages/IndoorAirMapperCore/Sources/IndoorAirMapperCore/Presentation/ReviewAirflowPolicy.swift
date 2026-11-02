@@ -9,28 +9,28 @@ public enum ReviewAirflowText {
     public static let legend = "Estimated air movement."
     /// J4, J33: the one switch, in the Airflow tab only.
     public static let showSwitch = "Show airflow"
-    public static let failureNote = "Estimated Air Movement could not be shown for this room. Everything else in the review still works."
+    public static let failureNote = "Estimated Air Movement couldn't be shown for this room; the rest of Review in 3D still works."
     public static let noVentsNote = "Add a supply, return, or exhaust vent to see Estimated Air Movement."
 
     /// Task 74: the three things the picture draws. A supply's air as a long jet that follows the surfaces it
     /// meets and fades with distance, a return's or exhaust's short draw in a dotted ring, and the room air
     /// called mixed where no jet passes.
-    public static let airStreamLegend = "Air from a supply: strong near the vent, fading as it goes. The app does not know how far it carries."
+    public static let airStreamLegend = "Air from a supply: strong near the vent, fading as it goes. The app doesn't know how far it carries."
     public static let returnDrawLegend = "Dotted ring: a return or exhaust draws air only from about this close."
-    public static let roomAirMixedLegend = "Room air: mixed. Where no line passes, the app does not know which way the air goes."
+    public static let roomAirMixedLegend = "Room air: mixed. Where no line passes, the app doesn't know which way the air goes."
     /// Task 50, point 7: the short words on the picture, the size of a vent's label. The full line is in the legend.
     public static let roomAirMixedPictureLabel = "Room air: mixed"
 
     /// Beside the light dotted floor marks, and a reminder that the picture is incomplete.
     public static let notEstimatedLegend = "Not estimated here. Air may be still or mixed."
-    public static let noLineLegend = "No line does not mean no air movement."
+    public static let noLineLegend = "No line doesn't mean still air."
     /// The owner's own words (2026-10-15), under the Show airflow switch and at the end of the legend.
     public static let estimateNotice = "Airflow is an estimation. PhotographAir does not capture enough datapoints for true CFD. Take the output under advisement."
     /// Task 68: shown instead of a field of marks when fewer than a third of the room could be estimated.
     /// A calm line (`AppMessage.reviewAirNotEstimated`, should know).
-    public static let roomNotEstimatedLine = "Air in this room could not be estimated from the vents placed."
+    public static let roomNotEstimatedLine = "This room's air couldn't be estimated from the vents placed."
     /// Shown when the room has a supply: whether its air is warm or cool changes where it goes, and the app is not told.
-    public static let temperatureLegend = "Warm air rises, cool air stays low. The app does not know which it is."
+    public static let temperatureLegend = "Warm air rises, cool air stays low. The app doesn't know which it is."
 
     /// The control that sets how many pathways are drawn. It never names a number.
     public static let detailLabel = "Detail"
@@ -41,17 +41,17 @@ public enum ReviewAirflowText {
         case .noPathwayBlocked:
             return "No path could be drawn from this supply: it faces into a surface, or it is inside or behind furniture in the room model."
         case .noPathwayOutsideRoom:
-            return "No path could be drawn from this supply: it is outside the room model. Check its position in the HVAC list."
+            return "No path could be drawn from this supply: it's outside the room model. Check its position in the Vents tab."
         case .noRoomModel:
             return "No path could be drawn from this supply: the room has no scan to trace paths in."
         case .movedOntoRoomSurface:
-            return "This vent is just outside the room model, so the estimate treats it as on the nearest wall or floor. Its saved position is unchanged."
+            return "This vent is just outside the room model, so the estimate puts it on the nearest wall or floor (its saved position isn't changed)."
         case .insideFurniture:
             return "This vent is drawn inside furniture in the room model. Its path starts at the furniture's edge."
         case .coveredByFurniture:
-            return "The air from this supply is drawn only a short way, because furniture covers the vent."
+            return "Furniture covers this vent, so its air is drawn only a short way."
         case .shortWayToOutlet:
-            return "A return or exhaust is close to this supply. Part of its air may go there without passing through the room."
+            return "A return or exhaust is close to this supply, so some of its air may go straight there."
         }
     }
 

@@ -74,7 +74,7 @@ final class SessionLifetimeRulesTests: XCTestCase {
     func testNoteForAScannedRoomWithoutASession() {
         XCTAssertEqual(
             SessionLifetimeRules.roomNote(scanStatus: .complete, geometrySource: .roomPlan, sessionHoldsThisRoom: false),
-            "To add or move things, use Review in 3D. To place with the camera again, scan the room as a new room."
+            "Use Review in 3D to add or move things. To place with the camera again, scan it as a new room."
         )
     }
 
