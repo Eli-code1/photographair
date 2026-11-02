@@ -6,14 +6,15 @@ import SwiftUI
 /// says whether a number is good or bad. A shaded stretch is a stretch the fresh air doesn't use.
 struct CO2SessionChart: View, Equatable {
     let minutes: [CO2SessionMinute]
-    let running: Bool
-    let domain: ClosedRange<Date>
-    var marks: [CO2ChartRules.Mark] = []
-    /// Changes when the readings do: comparing about 4,300 minutes on each tap would defeat the point.
-    var version = 0
+    /// What decides a new drawing (`CO2ChartRules.Redraw`): comparing about 4,300 minutes on each tap would defeat the point.
+    let redraw: CO2ChartRules.Redraw
+
+    private var running: Bool { redraw.running }
+    private var domain: ClosedRange<Date> { redraw.domain }
+    private var marks: [CO2ChartRules.Mark] { redraw.marks }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.version == rhs.version && lhs.running == rhs.running && lhs.domain == rhs.domain && lhs.marks == rhs.marks
+        lhs.redraw == rhs.redraw
     }
 
     private struct Series: Identifiable {

@@ -127,29 +127,20 @@ import Observation
             }
             chosen = ChosenCO2Sensor.load(from: directory)
             readings = (try? CO2ReadingsFile.load(from: directory)) ?? []
-            sessionsLine = nil
-            sessionsFileIsHeld = false
-            do {
-                sessions = try CO2SessionsFile.load(from: directory)
-            } catch {
-                AppLog.record("sensor", "co2-sessions.json not readable room=\(roomID.uuidString): \(error.localizedDescription)")
-                switch CO2SessionsFile.failure(of: error) {
-                case .damaged:
-                    // The next Start would write over it, so it moves aside first: its readings can still be recovered.
-                    do {
-                        let name = try CO2SessionsFile.setAside(in: directory, at: Date())
-                        AppLog.record("sensor", "co2-sessions.json set aside as \(name) room=\(roomID.uuidString)")
-                        sessionsLine = CO2SessionText.sessionsSetAside
-                    } catch {
-                        AppLog.record("sensor", "co2-sessions.json not set aside room=\(roomID.uuidString): \(error.localizedDescription)")
-                        sessionsLine = CO2SessionText.sessionsNotOpened
-                        sessionsFileIsHeld = true
-                    }
-                case .notOpenedJustNow:
-                    sessionsLine = CO2SessionText.sessionsNotOpened
-                    sessionsFileIsHeld = true
-                }
+            // A damaged file moves aside before the next Start can write over it; one not opened just now is held.
+            let opened = CO2SessionsFile.open(in: directory, at: Date())
+            if let error = opened.readError {
+                AppLog.record("sensor", "co2-sessions.json not readable room=\(roomID.uuidString): \(error)")
             }
+            if let name = opened.setAsideAs {
+                AppLog.record("sensor", "co2-sessions.json set aside as \(name) room=\(roomID.uuidString)")
+            }
+            if let error = opened.setAsideError {
+                AppLog.record("sensor", "co2-sessions.json not set aside room=\(roomID.uuidString): \(error)")
+            }
+            if let loaded = opened.sessions { sessions = loaded }
+            sessionsLine = opened.line
+            sessionsFileIsHeld = opened.isHeld
         } else {
             let kept = Self.memory[roomID] ?? Memory()
             chosen = kept.chosen
@@ -208,12 +199,13 @@ import Observation
         scheduling?.cancel()
         reminderTask = nil
         // A read that started by itself holds the connection: this one waits, or it would be turned away.
-        await waitingLogTask?.value
-        await readLog(of: session.id)
+        await CO2StopRead.afterReadUnderWay(waitingLogTask) {
+            await self.readLog(of: session.id)
+        }
         // The reminder goes only when the log is in. Until then it says what still needs doing.
         await scheduling?.value
-        if let stopped = sessions.first(where: { $0.id == session.id }), stopped.isWaitingForLog {
-            await reminders.scheduleWaitingLog(for: stopped)
+        if let stopped = sessions.first(where: { $0.id == session.id }) {
+            await reminders.afterStop(for: stopped)
         } else {
             reminders.remove(for: session)
         }
@@ -231,7 +223,7 @@ import Observation
         await reminders.askPermissionAfterStop(aReadingIsRunning: running != nil)
         // A yes just now covers a reading already waiting for its log.
         for session in sessions where session.isWaitingForLog {
-            await reminders.scheduleWaitingLog(for: session)
+            await reminders.afterStop(for: session)
         }
     }
 
@@ -257,8 +249,7 @@ import Observation
         let outcome = CO2LogRead.outcome(session: session, log: log)
         let added = append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == session.id }))
         guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
-        if let agedOff = outcome.agedOffBefore { sessions[index].logAgedOffBefore = agedOff }
-        if outcome.marksRead { sessions[index].logReadAt = Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down)) }
+        sessions[index] = CO2LogRead.kept(sessions[index], log: log, readAt: Date(timeIntervalSince1970: CO2Clock.now().timeIntervalSince1970.rounded(.down)))
         sessions[index].quality = quality(of: sessions[index])
         saveSessions()
         if !sessions[index].isWaitingForLog { removeReminder(for: session) }

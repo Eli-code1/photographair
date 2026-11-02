@@ -8,8 +8,9 @@ import UserNotifications
 protocol CO2ReadingReminding: AnyObject {
     /// Schedules if permission was already given. Otherwise logs that, and the reading carries on.
     func schedule(for session: CO2Session) async
-    /// A finished reading whose log hasn't come off the sensor: says to open the room, by the same rule.
-    func scheduleWaitingLog(for session: CO2Session) async
+    /// After a Stop, or a yes to the question: what `CO2ReminderPlan.afterStop` says. A finished reading whose
+    /// log hasn't come off the sensor is told to open the room, by the same rule; one whose log is in has none.
+    func afterStop(for session: CO2Session) async
     func remove(for session: CO2Session)
     /// After a Stop: the system's question, if it's not been asked yet and no new reading has begun.
     func askPermissionAfterStop(aReadingIsRunning: Bool) async
@@ -49,27 +50,25 @@ final class CO2LocalReminders: CO2ReadingReminding {
             AppLog.record("sensor", "co2 reminder not scheduled, the reading stopped id=\(id)")
             return
         }
-        let date = CO2LogLimit.reminderDate(for: session)
-        let seconds = date.timeIntervalSinceNow
-        guard seconds > 0 else {
+        guard let planned = CO2ReminderPlan.atStart(session, now: Date()) else {
             AppLog.record("sensor", "co2 reminder not scheduled, its time has passed id=\(id)")
             return
         }
-        let content = UNMutableNotificationContent()
-        content.body = CO2SessionText.logReminder(afterSeconds: CO2LogLimit.reminderDelaySeconds(intervalSeconds: session.sensorIntervalSeconds))
-        content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
-        let request = UNNotificationRequest(identifier: CO2LogLimit.reminderIdentifier(for: session), content: content, trigger: trigger)
         do {
-            try await center.add(request)
-            AppLog.record("sensor", "co2 reminder scheduled id=\(id) at=\(date) interval=\(session.sensorIntervalSeconds.map(String.init) ?? "unknown")")
+            try await center.add(request(planned))
+            AppLog.record("sensor", "co2 reminder scheduled id=\(id) at=\(planned.fireDate) interval=\(session.sensorIntervalSeconds.map(String.init) ?? "unknown")")
         } catch {
             AppLog.record("sensor", "co2 reminder not scheduled id=\(id): \(String(describing: error))")
         }
     }
 
-    func scheduleWaitingLog(for session: CO2Session) async {
+    func afterStop(for session: CO2Session) async {
         let id = session.id.uuidString
+        let step = CO2ReminderPlan.afterStop(session, now: Date())
+        if step == .remove {
+            remove(for: session)
+            return
+        }
         let status = await permission()
         guard CO2ReminderPermission.schedulesAtStart(status) else {
             AppLog.record("sensor", "co2 waiting log reminder not scheduled, no permission (\(status)) id=\(id)")
@@ -77,23 +76,27 @@ final class CO2LocalReminders: CO2ReadingReminding {
         }
         // What the running reading's reminder said, which no longer applies.
         center.removeDeliveredNotifications(withIdentifiers: [CO2LogLimit.reminderIdentifier(for: session)])
-        guard let date = CO2LogLimit.waitingReminderDate(for: session, now: Date()) else {
+        switch step {
+        case .remove, .tooLate:
             center.removePendingNotificationRequests(withIdentifiers: [CO2LogLimit.reminderIdentifier(for: session)])
             AppLog.record("sensor", "co2 waiting log reminder not scheduled, the log has started to go id=\(id)")
-            return
+        case .schedule(let planned):
+            // The same identifier, so it takes the place of the running reading's.
+            do {
+                try await center.add(request(planned))
+                AppLog.record("sensor", "co2 waiting log reminder scheduled id=\(id) at=\(planned.fireDate)")
+            } catch {
+                AppLog.record("sensor", "co2 waiting log reminder not scheduled id=\(id): \(String(describing: error))")
+            }
         }
+    }
+
+    private func request(_ planned: CO2ReminderRequest) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.body = CO2SessionText.logWaitingReminder
+        content.body = planned.body
         content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(date.timeIntervalSinceNow, 1), repeats: false)
-        // The same identifier, so it takes the place of the running reading's.
-        let request = UNNotificationRequest(identifier: CO2LogLimit.reminderIdentifier(for: session), content: content, trigger: trigger)
-        do {
-            try await center.add(request)
-            AppLog.record("sensor", "co2 waiting log reminder scheduled id=\(id) at=\(date)")
-        } catch {
-            AppLog.record("sensor", "co2 waiting log reminder not scheduled id=\(id): \(String(describing: error))")
-        }
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: planned.afterSeconds, repeats: false)
+        return UNNotificationRequest(identifier: planned.identifier, content: content, trigger: trigger)
     }
 
     func askPermissionAfterStop(aReadingIsRunning: Bool) async {
@@ -131,7 +134,8 @@ final class CO2NoReminders: CO2ReadingReminding {
         AppLog.record("sensor", "co2 reminder stands aside in a UI test id=\(session.id.uuidString)")
     }
 
-    func scheduleWaitingLog(for session: CO2Session) async {
+    func afterStop(for session: CO2Session) async {
+        guard CO2ReminderPlan.afterStop(session, now: Date()) != .remove else { return }
         AppLog.record("sensor", "co2 waiting log reminder stands aside in a UI test id=\(session.id.uuidString)")
     }
 
