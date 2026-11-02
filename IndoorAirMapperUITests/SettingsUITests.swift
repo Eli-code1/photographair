@@ -232,7 +232,7 @@ final class SettingsUITests: XCTestCase {
         row.tap()
         let line = element("sharePictures.sizeLine", in: app)
         XCTAssertTrue(line.waitForExistence(timeout: 10))
-        XCTAssertEqual(line.label, "There are no pictures to share.")
+        XCTAssertEqual(line.label, "No pictures to share.")
         // Xcode 27.1 reads a greyed button as enabled, so the test taps it.
         element("sharePictures.shareButton", in: app).tap()
         XCTAssertFalse(app.otherElements["ActivityListView"].waitForExistence(timeout: 3), "no share sheet")

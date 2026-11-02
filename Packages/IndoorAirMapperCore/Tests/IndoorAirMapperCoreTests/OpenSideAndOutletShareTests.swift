@@ -98,7 +98,7 @@ final class OpenSideAndOutletShareTests: XCTestCase {
     // MARK: Words
 
     func testNewNoteAndLegendRead() {
-        XCTAssertEqual(ReviewAirflowText.noteText(.shortWayToOutlet), "A return or exhaust is close to this supply. Part of its air may go there without passing through the room.")
-        XCTAssertEqual(ReviewAirflowText.temperatureLegend, "Warm air rises, cool air stays low. The app does not know which it is.")
+        XCTAssertEqual(ReviewAirflowText.noteText(.shortWayToOutlet), "A return or exhaust is close to this supply, so some of its air may go straight there.")
+        XCTAssertEqual(ReviewAirflowText.temperatureLegend, "Warm air rises, cool air stays low. The app doesn't know which it is.")
     }
 }

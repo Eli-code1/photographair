@@ -278,8 +278,8 @@ extension CameraJumpDetectorTests {
     func testTheTextForALostFrameNamesTheOneButton() {
         XCTAssertEqual(
             WorldFrameTexts.message(for: .lost, hasGivenUp: false),
-            "The iPad lost its position in the room. Your room scan and everything you placed are saved.\n\n"
-                + "Tap Try Again, then look around slowly at the walls and the floor."
+            "The iPad lost its place in the room. Tap Try Again, then look around slowly at the walls and the floor "
+                + "(your scan and everything you placed are saved)."
         )
         XCTAssertTrue(WorldFrameTexts.offersTryAgain(for: .lost, hasGivenUp: false))
     }

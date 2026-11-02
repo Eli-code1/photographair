@@ -340,7 +340,7 @@ final class AnnotateFormsUITests: XCTestCase {
         element("harness.frameGaveUp").tap()
         let review = element("annotate.openReview")
         XCTAssertTrue(review.waitForExistence(timeout: 5))
-        XCTAssertEqual(review.label, "Open 3D Review")
+        XCTAssertEqual(review.label, "Open Review in 3D")
         XCTAssertFalse(element("annotate.retryWorldFrame").exists)
         review.tap()
         assertAppAlive()

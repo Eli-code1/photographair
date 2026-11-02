@@ -93,7 +93,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         element("co2.start", in: noScan).tap()
         let reason = element("co2.start.placeNeedsScan", in: noScan)
         XCTAssertTrue(reason.waitForExistence(timeout: 5))
-        XCTAssertEqual(reason.label, "Scan the room first if you want the sensor's place marked and the fresh air.")
+        XCTAssertEqual(reason.label, "Scan the room first to mark the sensor's place and get the fresh air.")
         both("03-start-sheet-no-scan")
         noScan.terminate()
 
@@ -276,7 +276,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(0, in: app)
         let line = element("co2.air.whyNot", in: app)
         XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertEqual(line.label, "Scan the room to get its fresh air: it depends on the room's size.")
+        XCTAssertEqual(line.label, "Scan the room first: the fresh air depends on its size.")
         both("26-past-refused-no-scan")
     }
 
@@ -311,7 +311,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         let app = launch(["-uiTestingCO2Seed", "ten", "-uiTestingCO2NoRoomSize"])
         let coach = element("co2.coach", in: app)
         XCTAssertTrue(coach.waitForExistence(timeout: 5))
-        XCTAssertEqual(coach.label, "Scan the room first to get its fresh air: without its size, this reading can't give that number.")
+        XCTAssertEqual(coach.label, "Scan the room first: the fresh air depends on its size.")
         XCTAssertFalse(element("co2.runningAirHint", in: app).exists)
         both("35-running-no-scan")
     }

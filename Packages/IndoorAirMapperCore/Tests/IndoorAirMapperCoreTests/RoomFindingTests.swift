@@ -36,7 +36,7 @@ final class RoomFindingTests: XCTestCase {
         XCTAssertEqual(finding.line, "The iPad hasn't found this room yet. Keep looking around, or place in Review in 3D instead.")
         XCTAssertEqual(finding.kind, .shouldKnow)
         XCTAssertEqual(finding.buttons, [.keepLooking, .openReview])
-        XCTAssertEqual(finding.buttons.map(\.title), ["Keep Looking", "Open 3D Review"])
+        XCTAssertEqual(finding.buttons.map(\.title), ["Keep Looking", "Open Review in 3D"])
     }
 
     func testKeepLookingGoesBackToTheCalmLineUntil180Seconds() {
@@ -56,7 +56,7 @@ final class RoomFindingTests: XCTestCase {
         finding.observe(secondsSinceStart: 180, isMatched: false)
         XCTAssertEqual(finding.phase, .notFound)
         XCTAssertEqual(finding.buttons, [.openReview, .scanAgain])
-        XCTAssertEqual(finding.buttons.map(\.title), ["Open 3D Review", "Scan Again"])
+        XCTAssertEqual(finding.buttons.map(\.title), ["Open Review in 3D", "Scan Again"])
         XCTAssertEqual(finding.kind, .shouldKnow)
         XCTAssertFalse(finding.showsProgress)
         finding.keepLooking()

@@ -53,7 +53,7 @@ final class RoomFindingUITests: XCTestCase {
         element("harness.findingPlus60").tap()
         waitForLine("The iPad hasn't found this room yet. Keep looking around, or place in Review in 3D instead.")
         XCTAssertEqual(element("annotate.findingRoom.keepLooking").label, "Keep Looking")
-        XCTAssertEqual(element("annotate.findingRoom.openReview").label, "Open 3D Review")
+        XCTAssertEqual(element("annotate.findingRoom.openReview").label, "Open Review in 3D")
         XCTAssertFalse(element("annotate.findingRoom.scanAgain").exists)
 
         element("annotate.findingRoom.keepLooking").tap()
@@ -62,7 +62,7 @@ final class RoomFindingUITests: XCTestCase {
         element("harness.findingPlus60").tap()
         element("harness.findingPlus60").tap()
         waitForLine("The iPad couldn't find this room. Place in Review in 3D, or scan the room again.")
-        XCTAssertEqual(element("annotate.findingRoom.openReview").label, "Open 3D Review")
+        XCTAssertEqual(element("annotate.findingRoom.openReview").label, "Open Review in 3D")
         XCTAssertEqual(element("annotate.findingRoom.scanAgain").label, "Scan Again")
         XCTAssertFalse(element("annotate.findingRoom.keepLooking").exists)
         XCTAssertEqual(readout()["finding"], "notFound")

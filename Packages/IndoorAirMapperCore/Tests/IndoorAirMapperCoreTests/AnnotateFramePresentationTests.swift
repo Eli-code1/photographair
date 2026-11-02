@@ -35,7 +35,7 @@ final class AnnotateFramePresentationTests: XCTestCase {
         XCTAssertTrue(gaveUp.showsOpenReview)
         XCTAssertFalse(gaveUp.showsTryAgain)
         XCTAssertFalse(gaveUp.showsMarkers)
-        XCTAssertEqual(AnnotateFramePresentation.openReviewTitle, "Open 3D Review")
+        XCTAssertEqual(AnnotateFramePresentation.openReviewTitle, "Open Review in 3D")
         XCTAssertEqual(AnnotateFramePresentation.useReviewNote, "Use Review in 3D to add or move things.")
     }
 
