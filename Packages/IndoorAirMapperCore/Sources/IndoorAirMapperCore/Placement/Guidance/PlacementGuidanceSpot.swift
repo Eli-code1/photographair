@@ -49,9 +49,10 @@ enum PlacementGuidanceMeasure {
             intakeAbove = sampler?.intakeHeightAboveBaseMeters ?? 0
             base = 0
         } else {
-            // Unknown device: the proposed height is where its intake should be, with the base taken at the intake.
-            intakeAbove = sampler?.intakeHeightAboveBaseMeters ?? 0
-            let deviceHeight = sampler?.heightMeters ?? intakeAbove
+            // On a stand the device sits on its tripod mount, when it has one. Unknown device: the proposed
+            // height is where its intake should be, with the base taken at the intake.
+            intakeAbove = sampler?.onTripod?.intakeHeightAboveBaseMeters ?? sampler?.intakeHeightAboveBaseMeters ?? 0
+            let deviceHeight = sampler?.onTripod?.heightMeters ?? sampler?.heightMeters ?? intakeAbove
             var lowest = standHeightRange?.lowestMeters ?? 0
             var highest = standHeightRange?.highestMeters ?? .greatestFiniteMagnitude
             if let ceiling = room.ceilingY.map({ Double($0 - room.floorY) }) {

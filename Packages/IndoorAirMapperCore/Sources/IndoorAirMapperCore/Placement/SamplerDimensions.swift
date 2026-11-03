@@ -14,6 +14,14 @@ public enum SamplerDimensions {
         /// Height of the air intake above the device's base, as given by the controller for the guidance.
         public var intakeHeightAboveBaseMeters: Double?
         public var source: String
+        /// On a tripod, when the type can go on one and looks different there (the Apollo stands on
+        /// its tripod mount instead of its rubber feet).
+        public var onTripod: OnTripod? = nil
+    }
+
+    public struct OnTripod: Equatable, Sendable {
+        public var heightMeters: Double
+        public var intakeHeightAboveBaseMeters: Double
     }
 
     /// The same size as Task 17's sampler catalog (`SamplerCatalog.aerosolSenseOverallSize`), which the controller
@@ -24,9 +32,10 @@ public enum SamplerDimensions {
         source: "Task 17 sampler catalog (overall size of the AerosolSense model)"
     )
     public static let apollo = Entry(
-        samplerType: "Apollo", widthMeters: 0.1105, depthMeters: 0.0635, heightMeters: 0.124,
-        intakeHeightAboveBaseMeters: 0.069,
-        source: "Caliper measurement by the owner, 2026-09-27; tripod mount and intake height from the owner's video, 2026-11-02"
+        samplerType: "Apollo", widthMeters: 0.1105, depthMeters: 0.0635, heightMeters: 0.122,
+        intakeHeightAboveBaseMeters: 0.067,
+        source: "Caliper measurement by the owner, 2026-09-27; intake height from the owner's video, 2026-11-02; rubber feet (3 mm, estimated) or the tripod mount, the owner, 2026-11-03",
+        onTripod: OnTripod(heightMeters: 0.124, intakeHeightAboveBaseMeters: 0.069)
     )
 
     public static let all = [aerosolSense, apollo]
