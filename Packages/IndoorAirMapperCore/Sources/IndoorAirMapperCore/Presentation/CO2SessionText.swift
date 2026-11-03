@@ -48,7 +48,7 @@ public enum CO2SessionText {
     public static let sessionsSetAside = "This room's earlier CO2 readings couldn't be opened: they're kept on the iPad in a separate file."
     public static let sessionsNotOpened = "Leave this page and come back to see this room's CO2 readings: the iPad couldn't open them just now."
     public static let gettingSensorReady = "Getting the sensor ready"
-    public static let setupNotDone = "The sensor didn't get set up this time: stay within a few meters of it and tap Try again."
+    public static let setupNotDone = "The sensor didn't get set up this time. Stay within a few meters of it and tap Try Again."
     public static let tryAgain = "Try Again"
     /// Under the running reading, so the fresh air can be found before the reading ends.
     public static let runningAirHint = "After \(CO2AirRules.promisedMinutes) minutes or more with people coming or going, the app can work out the room's fresh air."
@@ -90,9 +90,9 @@ public enum CO2SessionText {
     /// A marked change leaves too few minutes beside it for its own number.
     public static let airNeedsLongerStretch = "A window, door, or fan change leaves too few minutes on one side: remove it, or read longer."
     /// When the form no longer says what the answer was worked out from.
-    public static let airStale = "You've changed the people, times, or air cleaner since this was worked out: tap \(workOutAir) to update it."
+    public static let airStale = "You've changed the people, times, or air cleaner since this was worked out, so tap \(workOutAir) to update it."
     /// The room was scanned again after the number was worked out.
-    public static let airStaleRoomSize = "This room has been scanned again since this was worked out: tap \(workOutAir) to update it."
+    public static let airStaleRoomSize = "This room has been scanned again since this was worked out, so tap \(workOutAir) to update it."
     // In place of the form, when it can't work.
     public static let whyNotBarelyMoved = "Read again while people come in or leave: CO2 barely moved in this one."
     /// The same sentence as `airNeedsScan`.

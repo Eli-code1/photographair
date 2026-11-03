@@ -258,7 +258,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         for _ in 0..<8 { app.swipeDown() }
         let stale = element("co2.air.stale", in: app)
         XCTAssertTrue(stale.waitForExistence(timeout: 5))
-        XCTAssertEqual(stale.label, "You've changed the people, times, or air cleaner since this was worked out: tap Work out the fresh air to update it.")
+        XCTAssertEqual(stale.label, "You've changed the people, times, or air cleaner since this was worked out, so tap Work Out the Fresh Air to update it.")
         XCTAssertFalse(element("co2.air.beta", in: app).exists, "the estimate goes with a stale answer")
         both("23-past-stale-answer")
         back(app)

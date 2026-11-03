@@ -623,7 +623,7 @@ final class CO2PageUITests: XCTestCase {
         slow.tap()
         let notDone = element("co2.start.setupNotDone", in: app)
         XCTAssertTrue(notDone.waitForExistence(timeout: 10))
-        XCTAssertEqual(notDone.label, "The sensor didn't get set up this time: stay within a few meters of it and tap Try again.")
+        XCTAssertEqual(notDone.label, "The sensor didn't get set up this time. Stay within a few meters of it and tap Try Again.")
         XCTAssertTrue(slow.label.contains("ppm"), slow.label)
         save("16-setup-log-failed", of: app)
 

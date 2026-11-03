@@ -368,7 +368,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
     }
 
     func testTheStaleLineCoversTheAirCleaner() {
-        XCTAssertEqual(CO2SessionText.airStale, "You've changed the people, times, or air cleaner since this was worked out: tap Work out the fresh air to update it.")
+        XCTAssertEqual(CO2SessionText.airStale, "You've changed the people, times, or air cleaner since this was worked out, so tap Work Out the Fresh Air to update it.")
     }
 
     // MARK: Finding 8: an unreadable file
