@@ -177,34 +177,53 @@ private struct RoomRow: View {
 
     private var scanAction: String? { RoomFirstButtonRule.projectRowAction(scanStatus: summary.room.scanStatus) }
 
+    @Environment(AppRouter.self) private var router
+
     var body: some View {
         HStack(spacing: 16) {
-            NavigationLink(value: AppRoute.room(projectID: projectID, roomID: summary.id)) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(summary.room.name)
-                        .font(.headline)
-                    Text(RoomCardFormatter.rowLine(scanStatus: summary.room.scanStatus, samplerCount: summary.samplerCount, ventCount: summary.hvacCount))
-                        .foregroundStyle(.secondary)
-                    if isReading {
-                        Text(CO2SessionText.projectRowReadingNow)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .accessibilityIdentifier("project.viewRoom.\(summary.room.name)")
-            // Task 66: a room not yet scanned offers its scan directly.
             if let scanAction {
+                // Task b80 (item 8): the chevron is the last thing in the row, after Scan Room, as in every
+                // Apple list. A NavigationLink draws its own at its end, before the button, so the row is a
+                // button that opens the room with the chevron drawn after Scan Room.
+                Button {
+                    router.path.append(.room(projectID: projectID, roomID: summary.id))
+                } label: {
+                    roomText
+                        .foregroundStyle(Color.primary)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("project.viewRoom.\(summary.room.name)")
+                // Task 66: a room not yet scanned offers its scan directly.
                 Button(scanAction, systemImage: "camera.viewfinder", action: onScan)
-                    .font(.headline)
                     .buttonStyle(.bordered)
                     .disabled(!canScan)
                     .accessibilityIdentifier("project.scanRoom.\(summary.room.name)")
+                RowChevron()
+            } else {
+                NavigationLink(value: AppRoute.room(projectID: projectID, roomID: summary.id)) {
+                    roomText
+                }
+                .accessibilityIdentifier("project.viewRoom.\(summary.room.name)")
             }
         }
         // The list draws a row's divider from its leading text; with the Scan Room button last in
         // the row it picked the button's label, so the line ran only under the button.
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    }
+
+    /// Task b80 (item 8): a body title, as every other row title, and the grey lines under it.
+    private var roomText: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(summary.room.name)
+            Text(RoomCardFormatter.rowLine(scanStatus: summary.room.scanStatus, samplerCount: summary.samplerCount, ventCount: summary.hvacCount))
+                .detailLine()
+            if isReading {
+                Text(CO2SessionText.projectRowReadingNow)
+                    .detailLine()
+            }
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

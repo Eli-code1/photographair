@@ -25,7 +25,7 @@ struct VentOutlineFindingResult {
 }
 
 /// One-tap size: after the vent's center is placed, its outline is looked for, shown on the
-/// camera picture, and taken with "Looks right". When none is found, one is offered to pull into
+/// camera picture, and taken with "Looks Right". When none is found, one is offered to pull into
 /// shape (task 47). Nothing is stored here: the vent is saved from
 /// the form, with the frame check right before the write (task 12).
 extension AnnotateModel {
@@ -87,7 +87,7 @@ extension AnnotateModel {
         mode = .reviewingOutline
     }
 
-    /// "Looks right": the outline's size and edges go into the vent form, measured by the app
+    /// "Looks Right": the outline's size and edges go into the vent form, measured by the app
     /// for a found outline, set by the user for one the app offered (task 47) or one whose
     /// corners were dragged.
     /// The unchanged outline of a seen candidate takes task 36's way: its size, turn and picture.
@@ -103,7 +103,7 @@ extension AnnotateModel {
         openVentForm(outlineNotFound: false)
     }
 
-    /// "Set size myself": the form opens with the common sizes and the sliders. After an offered
+    /// "Set Size Myself": the form opens with the common sizes and the sliders. After an offered
     /// outline it still says that the edges were not found.
     func declineOutline() {
         let wasOffered = reviewedOutlineOrigin == .offered

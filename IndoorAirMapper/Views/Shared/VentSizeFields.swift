@@ -29,7 +29,7 @@ struct VentSizeFields: View {
                 .accessibilityIdentifier("\(identifierPrefix).sizeMeasured")
         }
         if size.canReturnToMeasured {
-            Button("Back to measured") { size.returnToMeasured() }
+            Button("Back to Measured") { size.returnToMeasured() }
                 .accessibilityIdentifier("\(identifierPrefix).backToMeasured")
         }
     }

@@ -48,7 +48,7 @@ struct PlacementSuggestionTestView: View {
                 Button("Run") { Task { await run(times: 1) } }
                     .disabled(isRunning || roomID == nil)
                     .accessibilityIdentifier("placementTest.runButton")
-                Button("Run 3 times") { Task { await run(times: 3) } }
+                Button("Run 3 Times") { Task { await run(times: 3) } }
                     .disabled(isRunning || roomID == nil)
                     .accessibilityIdentifier("placementTest.runThreeButton")
             } header: {

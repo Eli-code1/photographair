@@ -19,15 +19,9 @@ struct ProjectsListView: View {
             // should know), in the body color with a grey storage mark, like the other status lines, and no red bar.
             if let storageWarning = environment.storageWarning {
                 Section {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: "externaldrive")
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        Text(storageWarning)
-                            .accessibilityIdentifier("projects.storageWarning")
-                    }
-                    .font(.callout)
-                    .plainLine()
+                    // Task b80: the app's one status line, in body like every other line here.
+                    StatusLine(mark: .symbol("externaldrive", .secondary), headline: storageWarning, identifier: "projects.storageWarning")
+                        .plainLine()
                 }
             }
             // Design E (review D, A2): no "Projects" header under the "Projects" title.
@@ -60,7 +54,8 @@ struct ProjectsListView: View {
                     VStack(spacing: 12) {
                         Text(ProjectScreenText.noProjectsLine)
                         if let notice = DeviceSupportNotice.notice(scannerAvailable: environment.isLiDARSupported) {
-                            NoScannerNoticeView(notice: notice)
+                            // Task b80 (item 10): centered, as everything else in the empty state is.
+                            NoScannerNoticeView(notice: notice, alignment: .center)
                         }
                     }
                 } actions: {
@@ -184,13 +179,12 @@ private struct ProjectCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            // Task b80 (item 9): a body title and one grey size under it.
             Text(summary.project.name)
-                .font(.headline)
             Text(summary.project.date, format: .dateTime.year().month(.wide).day())
-                .foregroundStyle(.secondary)
+                .detailLine()
             Text(ProjectCardFormatter.subtitle(for: summary))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .detailLine()
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)

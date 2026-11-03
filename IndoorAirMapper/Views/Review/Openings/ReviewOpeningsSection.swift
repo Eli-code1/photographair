@@ -11,7 +11,16 @@ struct ReviewOpeningsRows: View {
             Button {
                 model.selectOpening(item.id)
             } label: {
-                LabeledContent(item.name, value: OpeningStateText.title(item.resolved.state))
+                // Task b80 (item 4): black name, grey state and a chevron: the row opens the inspector.
+                HStack {
+                    Text(item.name)
+                        .foregroundStyle(Color.primary)
+                    Spacer(minLength: 8)
+                    Text(OpeningStateText.title(item.resolved.state))
+                        .foregroundStyle(Color.secondary)
+                    RowChevron()
+                }
+                .contentShape(Rectangle())
             }
             .accessibilityIdentifier("review.openingRow.\(item.name)")
             #if DEBUG

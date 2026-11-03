@@ -39,16 +39,14 @@ struct ReviewRoomPanel: View {
             let legend = RoomObjectPresentation.legend(for: model.geometry?.objects ?? [], surfaces: model.geometry?.surfaces ?? [])
             if !legend.isEmpty {
                 Section {
+                    // Task b80 (the owner, 2026-11-02): a legend for the drawing, its symbols and names, with no
+                    // counts (the drawing shows how many). A legend isn't a table of facts.
                     ForEach(legend, id: \.presentation.displayName) { entry in
-                        LabeledContent {
-                            Text("\(entry.count)")
-                        } label: {
-                            Label {
-                                Text(entry.presentation.displayName)
-                            } icon: {
-                                Image(systemName: entry.presentation.symbolName)
-                                    .foregroundStyle(Color(uiColor: SamplerModelFactory.color(entry.presentation.colorHex)))
-                            }
+                        Label {
+                            Text(entry.presentation.displayName)
+                        } icon: {
+                            Image(systemName: entry.presentation.symbolName)
+                                .foregroundStyle(Color(uiColor: SamplerModelFactory.color(entry.presentation.colorHex)))
                         }
                         .accessibilityIdentifier("review.objectLegend.\(entry.presentation.displayName)")
                         .plainLine()
@@ -80,17 +78,12 @@ struct ReviewSamplerListPanel: View {
                     Button {
                         model.selection = .sampler(sampler.id)
                     } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(sampler.samplerID).font(.headline)
-                            // Design D (J10): type, what it stands on, and the intake height; no X, Y, Z.
-                            Text(ReviewListText.samplerLine(
-                                type: sampler.samplerType,
-                                plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry),
-                                heightAboveFloorMeters: model.metrics(for: sampler).heightAboveFloorMeters
-                            ))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                        }
+                        // Design D (J10): type, what it stands on, and the intake height; no X, Y, Z.
+                        OpensRowLabel(title: sampler.samplerID, detail: ReviewListText.samplerLine(
+                            type: sampler.samplerType,
+                            plan: SamplerDrawingPlanner.plan(for: sampler, geometry: model.geometry),
+                            heightAboveFloorMeters: model.metrics(for: sampler).heightAboveFloorMeters
+                        ))
                     }
                     .accessibilityIdentifier("review.samplerRow.\(sampler.samplerID)")
                 }
@@ -113,13 +106,9 @@ struct ReviewHVACListPanel: View {
                 Button {
                     model.selection = .hvac(hvac.id)
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ReviewInspectorFormatter.ventName(hvac.id, in: model.annotations.hvac)).font(.headline)
-                        // Design D (J12): where it is and how big; no X, Y, Z.
-                        Text(ReviewListText.ventLine(hvac, floorY: model.geometry?.spatialContext.floorY))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
+                    // Design D (J12): where it is and how big; no X, Y, Z.
+                    OpensRowLabel(title: ReviewInspectorFormatter.ventName(hvac.id, in: model.annotations.hvac),
+                                  detail: ReviewListText.ventLine(hvac, floorY: model.geometry?.spatialContext.floorY))
                 }
                 .accessibilityIdentifier("review.hvacRow")
             }
@@ -157,17 +146,22 @@ struct ReviewAirflowPanel: View {
                 ))
                 .accessibilityIdentifier("review.airflowToggle")
                 // MARK: Task 27 detail control
-                Picker(ReviewAirflowText.detailLabel, selection: Binding(
-                    get: { model.airflowDocument.settings.detail },
-                    set: { model.setAirflowDetail($0) }
-                )) {
-                    ForEach(AirflowDetail.allCases, id: \.self) { detail in
-                        Text(ReviewAirflowText.detailTitle(detail)).tag(detail)
+                // Task b80 (item 20): the amount with its name beside it, so it doesn't read as part of the switch.
+                LabeledContent(ReviewAirflowText.detailLabel) {
+                    Picker(ReviewAirflowText.detailLabel, selection: Binding(
+                        get: { model.airflowDocument.settings.detail },
+                        set: { model.setAirflowDetail($0) }
+                    )) {
+                        ForEach(AirflowDetail.allCases, id: \.self) { detail in
+                            Text(ReviewAirflowText.detailTitle(detail)).tag(detail)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("review.airflowDetail")
                 }
-                .pickerStyle(.segmented)
                 .disabled(!model.isAirflowEnabled)
-                .accessibilityIdentifier("review.airflowDetail")
                 // MARK: End of task 27 detail control
             } footer: {
                 // The owner's note (2026-10-15): what the picture is and is not.
@@ -183,10 +177,9 @@ struct ReviewAirflowPanel: View {
                 Section("Notes") {
                     ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(ReviewInspectorFormatter.ventName(note.hvacID, in: model.annotations.hvac)).font(.headline)
+                            Text(ReviewInspectorFormatter.ventName(note.hvacID, in: model.annotations.hvac))
                             Text(ReviewAirflowText.noteText(note.kind))
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
+                                .detailLine()
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("review.airflowNote")
@@ -214,6 +207,8 @@ struct ReviewAirflowPanel: View {
                     .plainLine()
             }
         }
+        // Task b80 (item 2): mostly plain lines, so the small gap between Sections.
+        .listSectionSpacing(.compact)
     }
 }
 
@@ -230,19 +225,17 @@ private struct ReviewAirflowCO2Answer: View {
             let sizeIsStale = CO2AirRules.roomSizeChanged(since: air.estimate, volumeCubicMeters: sensors.roomVolume)
             Section {
                 ForEach(Array(CO2SessionText.airAnswerLines(air: air, minutes: sensors.minutes(of: session)).enumerated()), id: \.offset) { index, line in
-                    CO2StatusLine(headline: line.headline, detail: line.detail, isMuted: sizeIsStale,
+                    StatusLine(headline: line.headline, detail: line.detail, isMuted: sizeIsStale,
                                   identifier: index == 0 ? "review.airflowCO2Answer" : "review.airflowCO2Answer.\(index)")
                         .plainLine()
                 }
                 if air.airCleanerRunning == true {
                     Text(CO2SessionText.airCleanerLine)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                         .plainLine()
                 }
                 if sizeIsStale {
                     Text(CO2SessionText.airStaleRoomSize)
-                        .font(.callout)
                         .plainLine()
                 }
             }

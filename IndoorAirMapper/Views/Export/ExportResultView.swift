@@ -7,28 +7,31 @@ struct ExportResultView: View {
     let result: ExportResult
     let archiveSizeBytes: Int
 
+    /// Task b80 (item 23): a grouped list like every other screen, so its margins and grey background
+    /// match: the file's name and size, the checks as plain lines, and Share as a white row.
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+        List {
+            Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(result.archiveFileName)
-                        .font(.headline)
                         .accessibilityIdentifier("export.archiveName")
                     Text(ExportSummaryFormatter.fileSize(archiveSizeBytes))
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                 }
-
+                .plainLine()
+            }
+            Section {
                 // Design batch E (review D, K3): "Checked" and the checks one tap away; no heading.
                 ExportChecklistView(checks: result.report.checks)
-
+                    .plainLine()
+            }
+            Section {
                 ShareLink(item: result.archiveURL) {
                     Label("Share", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("export.shareButton")
             }
-            .padding()
         }
+        .listSectionSpacing(.compact)
     }
 }

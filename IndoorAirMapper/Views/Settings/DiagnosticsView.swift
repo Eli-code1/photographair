@@ -24,12 +24,13 @@ struct DiagnosticsView: View {
                     LabeledContent("Vent answers", value: diagnostics.lastAnswerStatus)
                 }
             }
-            Section {
+            // Task b80 (item 26): every group has a header, so none floats between two that have one.
+            Section("Scanning counts") {
                 LabeledContent("Mesh anchor count", value: "\(diagnostics.meshAnchorCount)")
                 LabeledContent("HVAC candidate count", value: "\(diagnostics.hvacCandidateCount)")
                 LabeledContent("Vent answers not kept", value: "\(diagnostics.failedAnswerCount)")
             }
-            Section {
+            Section("Vents found") {
                 // Task 66: the reasons left the user's screens; the researchers read them here.
                 NavigationLink(HVACCandidateReasonsText.title) { CandidateReasonsView() }
                     .accessibilityIdentifier("diagnostics.candidateReasons")
@@ -63,7 +64,7 @@ struct DiagnosticsView: View {
                 }
             }
             if diagnostics.lastSaveAt != nil || diagnostics.lastExportAt != nil {
-                Section {
+                Section("Save and export times") {
                     if let lastSaveAt = diagnostics.lastSaveAt {
                         LabeledContent("Last save at") { Text(lastSaveAt, format: .dateTime) }
                     }
@@ -79,7 +80,7 @@ struct DiagnosticsView: View {
                 NavigationLink("Furniture preview") { FurniturePreviewView() }
                     .accessibilityIdentifier("diagnostics.furniturePreviewLink")
             }
-            Section {
+            Section("Self-checks") {
                 DiagnosticsLines {
                     LabeledContent("Object symbols", value: RenderingSelfChecks.symbolCheck)
                         .accessibilityIdentifier("diagnostics.symbolCheck")

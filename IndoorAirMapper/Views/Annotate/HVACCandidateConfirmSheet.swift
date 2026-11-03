@@ -73,7 +73,8 @@ struct HVACCandidateConfirmSheet: View {
                                 .scaledToFit()
                                 .frame(maxHeight: 180)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .frame(maxWidth: .infinity)
+                                // Task b80 (item 11): on the same left edge as the lines under it.
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityLabel("Picture the app took of it")
                                 .accessibilityIdentifier("hvacConfirm.picture")
                         }

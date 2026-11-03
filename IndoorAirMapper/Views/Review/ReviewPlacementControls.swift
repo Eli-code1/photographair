@@ -101,10 +101,14 @@ private struct ReviewPlacementBanner: View {
                     .buttonStyle(.bordered)
                     .disabled(session.isSaving)
                     .accessibilityIdentifier("review.place.cancel")
-                Button("Place Here") { Task { await model.confirmPlacement() } }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(session.placement == nil || session.isSaving)
-                    .accessibilityIdentifier("review.place.confirm")
+                // Task b80 (item 17): one Place Here on screen. While Suggested Spots shows its own under
+                // the panel, that one is it (it places the ghost where it stands, as this one does).
+                if !ReviewUseSpotBar.isShown(for: model) {
+                    Button("Place Here") { Task { await model.confirmPlacement() } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(session.placement == nil || session.isSaving)
+                        .accessibilityIdentifier("review.place.confirm")
+                }
             }
             // At least 44 points high, like every control while placing.
             .controlSize(.large)

@@ -113,7 +113,9 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
             dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 .press(forDuration: 0.05, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
         }
-        element("review.place.confirm", in: app).tap()
+        // Task b80 (item 17): with the panel open, its Place Here is the one on screen.
+        XCTAssertFalse(element("review.place.confirm", in: app).exists, "one Place Here while the panel shows")
+        element("review.suggestion.use", in: app).tap()
         XCTAssertTrue(facing.waitForExistence(timeout: 5))
         XCTAssertEqual(facing.label, "Facing: turned from the suggested way")
         let samplerID = element("review.place.sampler.samplerID", in: app)

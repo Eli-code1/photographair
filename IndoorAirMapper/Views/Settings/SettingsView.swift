@@ -15,20 +15,17 @@ struct SettingsView: View {
         @Bindable var environment = environment
         @Bindable var sync = environment.syncEngine
         Form {
-            // A fact, not an option: on the screen's background, above the white rows.
             Section {
-                LabeledContent(SettingsText.versionLabel, value: Self.versionLine)
-                    .accessibilityIdentifier("settings.version")
-                    .plainLine()
-            } header: {
-                Text(SettingsText.title(of: .about))
-            }
-            Section {
-                // Task 78: the notes of every build, visible without scrolling.
+                // Task 78: the notes of every build, visible without scrolling. Task b80 (item 18): an icon, as
+                // its two neighbours have.
                 NavigationLink {
                     ReleaseNotesView()
                 } label: {
-                    LabeledContent(SettingsText.releaseNotesRow, value: SettingsText.releaseNotesValue(newestBuild: ReleaseNotesFile.load()?.newest?.build))
+                    LabeledContent {
+                        Text(SettingsText.releaseNotesValue(newestBuild: ReleaseNotesFile.load()?.newest?.build))
+                    } label: {
+                        Label(SettingsText.releaseNotesRow, systemImage: "sparkles")
+                    }
                 }
                 .accessibilityIdentifier("settings.releaseNotesRow")
                 // Task 52: the duties of Apple's model license.
@@ -44,18 +41,26 @@ struct SettingsView: View {
                     Label(ConsentText.policyRow, systemImage: "hand.raised")
                 }
                 .accessibilityIdentifier("settings.privacyPolicyLink")
+            } header: {
+                Text(SettingsText.title(of: .about))
             } footer: {
-                Text(sync.consentAllowsSending && sync.isSetUp ? SettingsText.privacyFooter : SettingsText.privacyFooterNotSending)
-                    .accessibilityIdentifier("settings.privacyText")
+                // Task b80 (the owner, 2026-11-02): the version is a fact, so one grey line in the footer,
+                // not a label and value that looked like a row without its box.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(sync.consentAllowsSending && sync.isSetUp ? SettingsText.privacyFooter : SettingsText.privacyFooterNotSending)
+                        .accessibilityIdentifier("settings.privacyText")
+                    Text(Self.versionLine)
+                        .accessibilityIdentifier("settings.version")
+                }
             }
 
             // Task 81: what the iPad sends to the lab, under About. The owner, 2026-10-27: the status
             // isn't an option, so it sits on the screen's background with its mark, outside the white
             // rows; only the two switches are rows. It sends by itself, so there's no Sync now.
             Section {
+                // Task b80 (item 5): the one status line, on the same left edge as every other line.
                 SyncStatusLine(status: sync.status, lastSentAt: sync.isSetUp ? sync.lastSentAt : nil, showsLastSent: sync.isSetUp)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4))
+                    .plainLine()
             } header: {
                 Text(SettingsText.title(of: .sync))
             } footer: {
@@ -178,42 +183,28 @@ private struct PictureCountRow: Identifiable, Sendable {
     let counts: String
 }
 
-/// The Sync status as a line with its mark, not a row: a green check when everything is sent.
+/// The Sync status as a line with its mark, not a row: a green check when everything is sent. Task b80
+/// (item 5): the app's one `StatusLine`, so it has the CO2 lines' look.
 private struct SyncStatusLine: View {
     let status: SyncStatus
     let lastSentAt: Date?
     let showsLastSent: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            mark
-                .font(.title3)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(SyncText.statusLine(status))
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .accessibilityIdentifier("settings.syncStatus")
-                if showsLastSent {
-                    Text(SyncText.lastSentLine(lastSentAt))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("settings.syncLastSent")
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 2)
+        StatusLine(mark: mark, headline: SyncText.statusLine(status),
+                   detail: showsLastSent ? SyncText.lastSentLine(lastSentAt) : nil,
+                   identifier: "settings.syncStatus", detailIdentifier: "settings.syncLastSent")
     }
 
-    @ViewBuilder private var mark: some View {
+    private var mark: StatusLine.Mark {
         switch SyncText.look(of: status) {
-        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-        case .sending: Image(systemName: "arrow.up.circle.fill").foregroundStyle(.blue)
-        case .waiting: Image(systemName: "clock").foregroundStyle(.secondary)
-        case .paused: Image(systemName: "pause.circle").foregroundStyle(.secondary)
-        case .refused: Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
-        case .off: Image(systemName: "minus.circle").foregroundStyle(.secondary)
+        case .done: return .symbol("checkmark.circle.fill", .green)
+        // Task b80 (item 19): grey like waiting and paused; blue meant a link, in a teal app.
+        case .sending: return .symbol("arrow.up.circle.fill", .secondary)
+        case .waiting: return .symbol("clock", .secondary)
+        case .paused: return .symbol("pause.circle", .secondary)
+        case .refused: return .symbol("exclamationmark.circle", .orange)
+        case .off: return .symbol("minus.circle", .secondary)
         }
     }
 }

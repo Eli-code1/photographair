@@ -1,7 +1,7 @@
 import XCTest
 
 /// Vent type suggestions: the Settings toggle and status row, the DEBUG test screen, and the
-/// "How to tell" help sheet.
+/// "How to Tell" help sheet.
 @MainActor
 final class VentSuggestionUITests: XCTestCase {
     /// Screenshots also land here so they can be looked at without opening the result bundle.

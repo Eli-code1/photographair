@@ -108,7 +108,7 @@ final class CO2PageUITests: XCTestCase {
         save("04-start-filled", of: app)
         // iOS 27 shows the number pad as a small popover; a tap outside it only closes it, so close
         // it first (on the sheet's title) and then tap Start.
-        app.staticTexts["Start a reading"].firstMatch.tap()
+        app.staticTexts["Start a Reading"].firstMatch.tap()
         go.tap()
 
         // Running: one line says you can go, no countdown; the current reading shows, the chart grows.
@@ -229,7 +229,7 @@ final class CO2PageUITests: XCTestCase {
         }
         startDoesNothing("nothing placed")
         let offer = element("co2.start.stopElsewhere", in: app)
-        XCTAssertEqual(offer.label, "Stop that one and start here")
+        XCTAssertEqual(offer.label, "Stop That One and Start Here")
         XCTAssertFalse(offer.isEnabled, "where it sits comes first")
         chooseNotPlaced(in: app)
         XCTAssertTrue(offer.isEnabled)
@@ -312,7 +312,7 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(sensor.waitForExistence(timeout: 5))
         sensor.tap()
         let place = element("co2.start.placeWithCamera", in: app)
-        XCTAssertTrue(place.label.contains("Place again"), place.label)
+        XCTAssertTrue(place.label.contains("Place Again"), place.label)
         XCTAssertTrue(place.label.contains("Placed with the camera"), place.label)
         place.tap()
         let line = element("co2.start.couldNotPlace", in: app)

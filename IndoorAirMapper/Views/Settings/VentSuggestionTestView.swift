@@ -26,7 +26,7 @@ struct VentSuggestionTestView: View {
                     .plainLine()
             }
             Section {
-                Button("Run samples again") {
+                Button("Run Samples Again") {
                     sampleAttempts = [:]
                     Task { await runSamples() }
                 }
@@ -64,7 +64,7 @@ struct VentSuggestionTestView: View {
                     ForEach(VentTestImage.allCases) { image in Text(image.title).tag(image) }
                 }
                 .accessibilityIdentifier("ventTest.imagePicker")
-                Button("Run on test image") { Task { await runImage() } }
+                Button("Run on Test Image") { Task { await runImage() } }
                     .disabled(isRunningImage)
                     .accessibilityIdentifier("ventTest.runImageButton")
             } header: {

@@ -200,7 +200,6 @@ private struct ReviewSceneOverlay: View {
             if model.airflowStatus == .failed {
                 // For information: everything else in the review works. No sign (task 39).
                 Text(ReviewAirflowText.failureNote)
-                    .font(.callout)
                     .padding(10)
                     .frame(maxWidth: 340, alignment: .leading)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
@@ -268,7 +267,7 @@ struct ReviewAirflowLegend: View {
     private var text: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text(ReviewAirflowText.legend).font(.callout)
+                Text(ReviewAirflowText.legend)
             } icon: {
                 Image(systemName: "arrow.right")
                     .foregroundStyle(Color(RenderStyle.airflow))
@@ -276,7 +275,6 @@ struct ReviewAirflowLegend: View {
             if saysRoomNotEstimated {
                 // Should know (task 39): one line in the normal text color, no box and no sign. Shown folded too.
                 Text(ReviewAirflowText.roomNotEstimatedLine)
-                    .font(.callout)
                     .accessibilityIdentifier("review.airflowRoomNotEstimated")
             }
             if !isFolded {
@@ -289,12 +287,10 @@ struct ReviewAirflowLegend: View {
                         .frame(width: 14, height: 14)
                         .frame(width: 24)
                     Text(ReviewAirflowText.returnDrawLegend)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                 }
                 Text(ReviewAirflowText.roomAirMixedLegend)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .detailLine()
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     HStack(spacing: 3) {
                         ForEach(0..<3, id: \.self) { _ in
@@ -303,20 +299,16 @@ struct ReviewAirflowLegend: View {
                     }
                     .frame(width: 24)
                     Text(ReviewAirflowText.notEstimatedLegend)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                 }
                 Text(ReviewAirflowText.noLineLegend)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .detailLine()
                 Text(ReviewAirflowText.estimateNotice)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .detailLine()
                     .accessibilityIdentifier("review.airflowEstimateNoticeLegend")
                 if showsTemperatureLine {
                     Text(ReviewAirflowText.temperatureLegend)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                 }
             }
         }
@@ -339,8 +331,7 @@ private struct ReviewAirflowLegendRow: View {
             )
             .frame(width: 24, height: 6)
             Text(text)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .detailLine()
         }
     }
 }

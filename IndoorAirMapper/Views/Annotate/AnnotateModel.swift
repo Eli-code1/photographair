@@ -24,7 +24,7 @@ final class AnnotateModel {
         case moving(UUID)
         /// One-tap size (task 37): looking for the vent's outline around the tap.
         case findingOutline
-        /// The outline is shown on the camera picture, with its size and "Looks right".
+        /// The outline is shown on the camera picture, with its size and "Looks Right".
         case reviewingOutline
         /// Task 89: the CO2 page asked for the place of its sensor; one hit, handed back.
         case placingCO2Sensor
@@ -57,7 +57,7 @@ final class AnnotateModel {
         var trackingQuality: TrackingQuality
         /// Set only by the three-corner step. Its pose then replaces `placement.transform`.
         private(set) var rectangle: VentRectangle?
-        /// The outline taken with "Looks right": measured by the app when it was found, set by
+        /// The outline taken with "Looks Right": measured by the app when it was found, set by
         /// the user when the app offered it (task 47) or when its corners were dragged.
         private(set) var outline: VentOutline?
         private(set) var outlineOrigin: VentOutlineOrigin = .found

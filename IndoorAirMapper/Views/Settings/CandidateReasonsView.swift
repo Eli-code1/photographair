@@ -21,8 +21,7 @@ struct CandidateReasonsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(HVACCandidateReasonsText.heading(row)).font(.headline)
                             Text(HVACCandidateReasonsText.reasons(row))
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
+                                .detailLine()
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("diagnostics.candidateReasons.\(row.number)")

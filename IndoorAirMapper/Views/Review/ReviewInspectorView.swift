@@ -22,13 +22,7 @@ struct ReviewInspectorView: View {
                 }
                 .buttonStyle(.bordered)
             } header: {
-                HStack {
-                    Text(title).font(.title3.bold()).foregroundStyle(.primary).textCase(nil)
-                    Spacer()
-                    Button("Done") { model.selection = nil }
-                        .textCase(nil)
-                        .accessibilityIdentifier("review.inspector.done")
-                }
+                PanelHeader(title: title, closeTitle: "Done", closeIdentifier: "review.inspector.done") { model.selection = nil }
             }
             // Task 35: what is needed to act first; the rest one tap away under "Details".
             Section {
@@ -141,7 +135,7 @@ private struct ReviewInspectorActionLabel: View {
             Image(systemName: systemImage)
                 .font(.body)
             Text(title)
-                .font(.callout)
+                .font(.subheadline)
                 .lineLimit(1)
                 .fixedSize()
         }
