@@ -169,13 +169,13 @@ final class RoomModelPlacementTests: XCTestCase {
 
     func testSamplerBannerShowsTheIntakeHeight() {
         var placement = RoomModelPlacement(hit: floorHit(), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
-        placement.nudge(.up, stepMeters: 1.1805, cameraRight: right, geometry: demoGeometry)
+        placement.nudge(.up, stepMeters: 1.171, cameraRight: right, geometry: demoGeometry)
         XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: english), "Intake 1.24 m above the floor")
     }
 
     func testSamplerBannerAlsoShowsTheHeightAboveATable() {
         var placement = RoomModelPlacement(hit: hit(.object(category: "table", id: tableID, face: .top), at: SIMD3<Float>(0.2, 0.75, 0.1)), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
-        placement.nudge(.up, stepMeters: 0.43, cameraRight: right, geometry: demoGeometry)
+        placement.nudge(.up, stepMeters: 0.4205, cameraRight: right, geometry: demoGeometry)
         XCTAssertEqual(RoomModelPlacementText.description(of: placement, geometry: demoGeometry, locale: english), "Intake 1.24 m above the floor, 0.49 m above the Table")
     }
 
@@ -185,7 +185,7 @@ final class RoomModelPlacementTests: XCTestCase {
         let placement = try XCTUnwrap(RoomModelPlacement(ghostAt: SIMD3<Float>(2, 1.2, 1), kind: .sampler(type: "Apollo"), geometry: demoGeometry))
         assertEqual(placement.position, SIMD3<Float>(2, 1.2, 1))
         guard case .surface(.floor, _) = placement.hit.target else { return XCTFail("dropped on \(placement.hit.target)") }
-        XCTAssertEqual(placement.offset.y, 1.1405, accuracy: 1e-4)
+        XCTAssertEqual(placement.offset.y, 1.131, accuracy: 1e-4)
     }
 
     func testGhostAtAPointAboveTheTableStandsOnTheTable() throws {
@@ -196,9 +196,9 @@ final class RoomModelPlacementTests: XCTestCase {
 
     func testGhostAtAppliesTheSameLimits() throws {
         let tooLow = try XCTUnwrap(RoomModelPlacement(ghostAt: SIMD3<Float>(0, 0.76, 0), kind: .sampler(type: "Apollo"), geometry: demoGeometry))
-        XCTAssertEqual(tooLow.position.y, 0.8095, accuracy: 1e-4, "Not below the surface it stands on")
+        XCTAssertEqual(tooLow.position.y, 0.819, accuracy: 1e-4, "Not below the surface it stands on")
         let tooHigh = try XCTUnwrap(RoomModelPlacement(ghostAt: SIMD3<Float>(2, 2.99, 1), kind: .sampler(type: "Apollo"), geometry: demoGeometry))
-        XCTAssertEqual(tooHigh.position.y, 2.9405, accuracy: 1e-4, "The top stays under the ceiling")
+        XCTAssertEqual(tooHigh.position.y, 2.945, accuracy: 1e-4, "The top stays under the ceiling")
         XCTAssertNil(RoomModelPlacement(ghostAt: SIMD3<Float>(20, 1, 0), kind: .sampler(type: "Apollo"), geometry: demoGeometry), "Nothing under it")
         XCTAssertNil(RoomModelPlacement(ghostAt: SIMD3<Float>(.nan, 1, 0), kind: .point, geometry: demoGeometry))
     }

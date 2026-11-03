@@ -223,7 +223,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         for suggestion in result.suggestions {
             XCTAssertFalse(suggestion.needsStand)
             XCTAssertEqual(suggestion.supportingObjectID, table.id)
-            XCTAssertEqual(suggestion.intakeHeightAboveFloorMeters, 0.81, accuracy: 0.005)
+            XCTAssertEqual(suggestion.intakeHeightAboveFloorMeters, 0.82, accuracy: 0.005)
             XCTAssertTrue(suggestion.sentence.hasPrefix("On the table, intake 0.8 m above the floor"), suggestion.sentence)
         }
     }
