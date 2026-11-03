@@ -1,5 +1,30 @@
 [
   {
+    "build": 80,
+    "date": "2026-11-03",
+    "title": "The Apollo as it really is, and a cleaner look",
+    "lines": [
+      "The Apollo looks like the lab's own, with its cartridge, its dark grille on both faces and its tripod mount.",
+      "An Apollo on its mount shows its air intake at the right height, and a stand meets its thread.",
+      "Every screen had a design pass, with one size for small grey text, black names in lists and tighter spacing.",
+      "Buttons are in Title Case everywhere.",
+      "Vent sizes read the same way on every screen, in centimeters.",
+      "The objects on the Room tab are a plain legend for the drawing."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-apollo-model",
+        "title": "The Apollo as it really is",
+        "text": "Measured from a video of the lab's Apollo, with its cartridge, grille and tripod mount."
+      },
+      {
+        "image": "whatsnew-design-pass",
+        "title": "A cleaner look on every screen",
+        "text": "One size for small grey text, black names in lists and less empty space."
+      }
+    ]
+  },
+  {
     "build": 79,
     "date": "2026-11-02",
     "title": "Fresh air on the Airflow tab, and texts that read plainly",
