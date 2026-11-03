@@ -9,11 +9,12 @@ final class SamplerStandTests: XCTestCase {
     private let up = SIMD3<Float>(0, 1, 0)
 
     func testASamplerStandingOnTheTableHasNoPole() {
-        XCTAssertNil(SamplerStand.pole(intake: SIMD3<Float>(0, 0.819, 0), samplerType: "Apollo", surfaceNormal: up, geometry: geometry))
+        XCTAssertNil(SamplerStand.pole(intake: SIMD3<Float>(0, 0.817, 0), samplerType: "Apollo", surfaceNormal: up, geometry: geometry))
     }
 
     func testARaisedSamplerGetsAPoleFromTheFloorToItsBase() throws {
         let pole = try XCTUnwrap(SamplerStand.pole(intake: SIMD3<Float>(2, 1.2, 1), samplerType: "Apollo", surfaceNormal: up, geometry: geometry))
+        // On a stand the Apollo has its tripod mount: the intake is 69 mm above the bottom of the mount.
         XCTAssertEqual(pole.top.y, 1.131, accuracy: 1e-4)
         XCTAssertEqual(pole.bottom.y, 0, accuracy: 1e-4)
         XCTAssertEqual(pole.bottom.x, 2, accuracy: 1e-5)

@@ -72,7 +72,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let candidate = try XCTUnwrap(PlacementCandidateGenerator.allCandidates(in: room, footprint: .forKind("Apollo")).first { $0.supportingObject != nil })
         let apollo = try XCTUnwrap(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: SamplerDimensions.apollo, standHeightRange: nil, guidance: g))
         let aerosol = try XCTUnwrap(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: SamplerDimensions.aerosolSense, standHeightRange: nil, guidance: g))
-        XCTAssertEqual(apollo.intakeHeightAboveFloorMeters, 0.75 + 0.069, accuracy: 1e-5)
+        XCTAssertEqual(apollo.intakeHeightAboveFloorMeters, 0.75 + 0.067, accuracy: 1e-5, "on a top it stands on its rubber feet")
         XCTAssertEqual(aerosol.intakeHeightAboveFloorMeters, 0.75 + 0.368, accuracy: 1e-5)
         XCTAssertFalse(apollo.onStand)
         XCTAssertNil(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: nil, standHeightRange: nil, guidance: g), "unknown type on a top")
@@ -297,7 +297,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let first = try XCTUnwrap(result.suggestions.first)
         XCTAssertEqual(first.label, "Best available spot")
         XCTAssertEqual(first.supportingObjectID, table.id)
-        XCTAssertEqual(first.intakeHeightAboveFloorMeters, 0.52 + 0.069, accuracy: 0.006)
+        XCTAssertEqual(first.intakeHeightAboveFloorMeters, 0.52 + 0.067, accuracy: 0.006)
         XCTAssertTrue(first.sentence.hasPrefix("Lower than breathing height. A tripod or a higher table would be better."), first.sentence)
         XCTAssertEqual(try check(first, .breathingHeight).mark, .weak)
         // Only the rule the table actually breaks is named, although 6, 4, 5, 2 were relaxed before it.
@@ -309,7 +309,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
     func testWithoutATripodATableBelowTheLowestIntakeIsNotSuggested() throws {
         let low = try AirflowTestRooms.object("table", center: SIMD3(0.5, 0.15, 0), size: SIMD3(1.0, 0.30, 0.6))
         let geometry = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 5, length: 4, height: 2.5), objects: [low], capturedAt: date)
-        // Apollo intake 0.30 + 0.069 = 0.37 m, below 0.40 m.
+        // Apollo intake 0.30 + 0.067 = 0.37 m, below 0.40 m.
         let result = adviseWithoutStand(geometry, kind: "Apollo")
         XCTAssertTrue(result.suggestions.isEmpty)
     }
