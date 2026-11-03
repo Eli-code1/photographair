@@ -108,7 +108,23 @@ final class SamplerCatalogTests: XCTestCase {
         XCTAssertEqual(outer * 2, 0.0845, accuracy: 0.002, "84.5 mm across")
         XCTAssertEqual(grille.position.y - SamplerCatalog.apolloTripodMountThickness, 0.064, accuracy: 0.001, "64 mm above the bottom of the shell")
         XCTAssertTrue(grille.isIntake)
-        for removed in ["cassette", "grilleRing0", "grilleSpoke0", "statusLight", "accentDot", "collectionStrip", "backSlotLeft", "backSlotRight", "backLabel"] {
+        // Frame 46: the grille and hub are near black with a hint of navy (about #24232A in the
+        // video), and the middle of the hub has a small dark dot, not a light.
+        let tone = try XCTUnwrap(ColorHex.rgb(grille.colorHex))
+        XCTAssertLessThan(tone.max(), 0.2, "near black")
+        XCTAssertGreaterThan(tone.z, tone.x, "a hint of navy")
+        let dot = try XCTUnwrap(apollo.parts.first { $0.name == "hubDot" })
+        XCTAssertLessThan(try XCTUnwrap(ColorHex.rgb(dot.colorHex)).max(), 0.35, "a dark dot")
+        guard case let .cylinder(dotRadius, _) = dot.shape else { return XCTFail("the dot is round") }
+        XCTAssertEqual(dotRadius * 2, 0.0045, accuracy: 0.001)
+        // Seen at an angle through the slats, only the dark inside shows: the dark disc behind the
+        // grille reaches past the opening in the face and sits close behind the slats.
+        let cavity = try XCTUnwrap(apollo.parts.first { $0.name == "cavity" })
+        let body = try XCTUnwrap(apollo.parts.first { $0.name == "body" })
+        guard case let .cylinder(cavityRadius, _) = cavity.shape, case let .roundedPrism(_, _, _, opening, _) = body.shape else { return XCTFail("shapes") }
+        XCTAssertGreaterThan(cavityRadius, opening.z)
+        XCTAssertLessThanOrEqual(grille.position.z - cavity.position.z, 0.0025)
+        for removed in ["cassette", "grilleRing0", "grilleSpoke0", "statusLight", "accentDot", "collectionStrip", "backSlotLeft", "backSlotRight", "backLabel", "hubLight"] {
             XCTAssertFalse(apollo.parts.contains { $0.name == removed }, removed)
         }
     }
@@ -124,7 +140,7 @@ final class SamplerCatalogTests: XCTestCase {
         XCTAssertEqual(back.rotationRadians, .pi, accuracy: 1e-5, "turned to face the back")
         XCTAssertEqual(back.rotationAxis, SIMD3<Float>(0, 1, 0))
         XCTAssertFalse(back.isIntake)
-        for name in ["backBevel", "backCavity", "backHubLight"] {
+        for name in ["backBevel", "backCavity", "backHubDot"] {
             XCTAssertTrue(apollo.parts.contains { $0.name == name }, name)
         }
     }
@@ -159,24 +175,29 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// The owner's video, frames 7, 13, 34, 39 and 55: a blue tripod mount about 68 by 38 by 5 mm
-    /// with a black pad, a little toward the back, and a blue threaded insert under the middle of
-    /// the base, where the stand meets it.
+    /// The owner's video, frames 7, 13, 34, 36 and 39: a tripod mount about 65 by 48 by 5 mm, its
+    /// long side across the width, blue on its sides and a black pad over the whole of its bottom,
+    /// near the middle of the base, with a blue threaded insert there, where the stand meets it.
     func testApolloStandsOnItsTripodMount() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
         XCTAssertEqual(SamplerCatalog.apolloTripodMountThickness, 0.005)
         let mount = try XCTUnwrap(apollo.parts.first { $0.name == "tripodMount" })
         guard case let .box(size, _) = mount.shape else { return XCTFail("the mount is a box") }
-        XCTAssertEqual(size.x, 0.068, accuracy: 0.003)
-        XCTAssertEqual(size.z, 0.038, accuracy: 0.003)
+        XCTAssertEqual(size.x, 0.065, accuracy: 0.003)
+        XCTAssertEqual(size.z, 0.048, accuracy: 0.003)
         XCTAssertEqual(Self.bounds(of: mount).max.y, 0.005, accuracy: 1e-6)
-        XCTAssertLessThan(mount.position.z, -0.003, "a little toward the back")
+        XCTAssertEqual(mount.position.z, 0, accuracy: 0.003, "near the middle")
+        let pad = try XCTUnwrap(apollo.parts.first { $0.name == "tripodPad" })
+        guard case let .box(padSize, _) = pad.shape else { return XCTFail("the pad is a box") }
+        XCTAssertEqual(padSize.x, size.x, accuracy: 1e-6, "no blue frame shows around the pad from below")
+        XCTAssertEqual(padSize.z, size.z, accuracy: 1e-6)
+        XCTAssertEqual(pad.position.z, mount.position.z, accuracy: 1e-6)
+        XCTAssertLessThanOrEqual(Self.bounds(of: pad).max.y, Self.bounds(of: mount).min.y + 1e-6, "under the mount, not through its sides")
         let insert = try XCTUnwrap(apollo.parts.first { $0.name == "tripodInsert" })
         guard case let .cylinder(radius, _) = insert.shape else { return XCTFail("the insert is round") }
         XCTAssertEqual(radius * 2, 0.025, accuracy: 0.002)
         XCTAssertEqual(insert.position.x, 0, accuracy: 1e-6)
         XCTAssertEqual(insert.position.z, 0, accuracy: 1e-6, "under the middle of the base")
-        XCTAssertTrue(apollo.parts.contains { $0.name == "tripodPad" })
         XCTAssertTrue(apollo.parts.contains { $0.name == "tripodThread" })
         let lowest = apollo.parts.map { Self.bounds(of: $0).min.y }.min()
         XCTAssertEqual(lowest ?? -1, 0, accuracy: 1e-6, "the mount is what stands on the surface")
