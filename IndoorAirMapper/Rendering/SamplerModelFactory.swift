@@ -95,8 +95,8 @@ enum SamplerModelFactory {
             return cylinder(radius: radius, height: height, segments: 32)
         case let .sphere(radius):
             return .generateSphere(radius: radius)
-        case let .roundedPrism(size, cornerRadius, edgeRadius, frontHole):
-            return roundedPrism(size: size, cornerRadius: cornerRadius, edgeRadius: edgeRadius, frontHole: frontHole)
+        case let .roundedPrism(size, cornerRadius, edgeRadius, frontHole, backHole):
+            return roundedPrism(size: size, cornerRadius: cornerRadius, edgeRadius: edgeRadius, frontHole: frontHole, backHole: backHole)
         case let .bevelRing(innerRadius, outerRadius, depth):
             return bevelRing(innerRadius: innerRadius, outerRadius: outerRadius, depth: depth, segments: 48)
         case let .swirlGrille(hubRadius, outerRadius, slatCount, sweepRadians, thickness):
@@ -229,8 +229,8 @@ enum SamplerModelFactory {
     }
 
     /// Rings of the outline from back to front: the side wall, then a quarter-round fillet into
-    /// the flat front and back faces, closed with flat caps.
-    private static func roundedPrism(size: SIMD3<Float>, cornerRadius: Float, edgeRadius: Float, frontHole: SIMD3<Float>) -> MeshResource? {
+    /// the flat front and back faces, closed with flat caps (each with its round hole, if any).
+    private static func roundedPrism(size: SIMD3<Float>, cornerRadius: Float, edgeRadius: Float, frontHole: SIMD3<Float>, backHole: SIMD3<Float>) -> MeshResource? {
         let half = size / 2
         let fillet = max(min(edgeRadius, half.z, cornerRadius), 0)
         let base = roundedRectangle(half: SIMD2(half.x, half.y), radius: cornerRadius, segmentsPerCorner: 12)
@@ -273,22 +273,23 @@ enum SamplerModelFactory {
                 positions.append(positions[ringIndex * Int(count) + index])
                 normals.append(SIMD3(0, 0, faceNormal))
             }
-            if faceNormal > 0, frontHole.z > 0 {
+            let hole = faceNormal > 0 ? frontHole : backHole
+            if hole.z > 0 {
                 // A strip from the outline in to a circle, each outline point paired with the circle
                 // point in the same direction from the hole center, so the face gets a round hole.
-                let holeCenter = SIMD2<Float>(frontHole.x, frontHole.y)
+                let holeCenter = SIMD2<Float>(hole.x, hole.y)
                 let inner = UInt32(positions.count)
                 for index in 0..<Int(count) {
                     let outline = positions[ringIndex * Int(count) + index]
                     let direction = simd_normalize(SIMD2(outline.x, outline.y) - holeCenter)
-                    let point = holeCenter + direction * frontHole.z
+                    let point = holeCenter + direction * hole.z
                     positions.append(SIMD3(point, z))
-                    normals.append(SIMD3(0, 0, 1))
+                    normals.append(SIMD3(0, 0, faceNormal))
                 }
                 for index in 0..<count {
                     let a = start + index, b = start + (index + 1) % count
                     let c = inner + (index + 1) % count, d = inner + index
-                    indices += [a, b, c, a, c, d]
+                    indices += faceNormal > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]
                 }
                 continue
             }
