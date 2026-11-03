@@ -119,8 +119,8 @@ final class OpeningRoomAnswerQuestionTests: XCTestCase {
         let question = OpeningStateText.roomAnswerQuestion(kind: .door, names: ["Door 1", "Door 3"])
         XCTAssertEqual(question.title, "Some doors have their own answer")
         XCTAssertEqual(question.message, "Door 1 and Door 3 were set one by one. Change them too, or only the other doors?")
-        XCTAssertEqual(question.allButton, "All doors")
-        XCTAssertEqual(question.othersButton, "Only the others")
+        XCTAssertEqual(question.allButton, "All Doors")
+        XCTAssertEqual(question.othersButton, "Only the Others")
         XCTAssertEqual(OpeningStateText.roomAnswerQuestion(kind: .window, names: ["Window 2"]).message,
                        "Window 2 was set on its own. Change it too, or only the other windows?")
         XCTAssertEqual(OpeningStateText.roomAnswerQuestion(kind: .window, names: ["A", "B", "C"]).message,

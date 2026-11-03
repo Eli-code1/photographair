@@ -1,7 +1,7 @@
 import Foundation
 
 /// Task 71: a tester sends the saved pictures to the owner without a cable. Settings, Diagnostics
-/// has a row "Share pictures for research"; its sheet lists the projects with their picture counts,
+/// has a row "Share Pictures for Research"; its sheet lists the projects with their picture counts,
 /// and one button packs the chosen projects into ONE zip for the system share sheet.
 ///
 /// What goes in, per room (the rule is `files(inRoomDirectory:)`):
@@ -17,7 +17,7 @@ import Foundation
 /// project.json, not the user's own photos/, not world maps, not the model. A manifest names the app build, the date, the projects and rooms with
 /// their ids, and the counts. The research export (docs/EXPORT-FORMAT.md) is unchanged.
 public enum PicturesForResearch {
-    public static let rowTitle = "Share pictures for research"
+    public static let rowTitle = "Share Pictures for Research"
     public static let sheetTitle = "Pictures for research"
     public static let shareButtonTitle = "Share"
     public static let noteLine = "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it."
@@ -25,7 +25,7 @@ public enum PicturesForResearch {
     public static let couldNotMakeFileLine = "The file couldn't be made. Try again."
     public static let nothingToShareLine = "No pictures to share."
     public static let checkFirstLine = "Check your pictures first: only the ones you've looked at go in the file."
-    public static let checkSectionTitle = PictureReviewText.cardButton
+    public static let checkSectionTitle = PictureReviewText.screenTitle
 
     static let archivePrefix = "PhotographAir-pictures-"
     static let manifestFileName = "manifest.json"

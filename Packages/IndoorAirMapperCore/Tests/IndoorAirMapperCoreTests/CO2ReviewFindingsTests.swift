@@ -41,7 +41,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
         XCTAssertFalse(estimate.fitsTheReadings)
     }
 
-    /// "Everyone left" tapped when only some left: a rise with people, then a fall that levels off high.
+    /// "Everyone Left" tapped when only some left: a rise with people, then a fall that levels off high.
     /// Build 79: the fit always answers here, so the test asserts every time. Ten people, so the breathing it
     /// finds is plausible (0.45) and only the level gives the doubt: before the fix this said the fit matched.
     /// With twenty the breathing came out too low (0.22), which doubted it before the fix as well.

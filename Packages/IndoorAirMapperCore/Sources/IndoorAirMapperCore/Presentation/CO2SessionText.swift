@@ -6,21 +6,23 @@ public enum CO2SessionText {
     public static let rowTitle = "CO2"
     public static let pageTitle = "CO2"
     public static let pageLine = "CO2 shows how breath and fresh air move in the room. It doesn't show where viruses are."
-    public static let startReading = "Start a reading"
+    public static let startReading = "Start a Reading"
     public static let start = "Start"
     public static let cancel = "Cancel"
     public static let stop = "Stop"
     public static let sensorSection = "Sensor"
     public static let noSensorInRange = "No sensor seen yet: keep the iPad within a few meters of the Aranet4 and give it a minute."
     public static let placeSection = "Where it sits"
-    public static let placeWithCamera = "Place with the camera"
-    public static let placeAgain = "Place again"
+    public static let placeWithCamera = "Place with the Camera"
+    public static let placeAgain = "Place Again"
     public static let placedWithCamera = "Placed with the camera"
     /// The label of a placed sensor's marker in the 3D review, and its switch in the Show menu.
     public static let sensorMarker = "CO2 sensor"
     public static let sensorMarkersLayer = "CO2 sensors"
     public static let notPlaced = "Not placed"
-    public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not placed)."
+    /// Task b80: the button for the same answer, in Title Case as every button is.
+    public static let notPlacedButton = "Not Placed"
+    public static let placeFooter = "Put the sensor where it will stay, away from faces and vents, then mark it with the camera (or choose Not Placed)."
     /// Build 78: under a Place with the camera that's off, so the off button says why.
     public static let placeNeedsScan = "Scan the room first to mark the sensor's place and get the fresh air."
     /// The room has a scan with its size, but no map to place in. A new scan of a room with marks in it
@@ -47,7 +49,7 @@ public enum CO2SessionText {
     public static let sessionsNotOpened = "Leave this page and come back to see this room's CO2 readings: the iPad couldn't open them just now."
     public static let gettingSensorReady = "Getting the sensor ready"
     public static let setupNotDone = "The sensor didn't get set up this time: stay within a few meters of it and tap Try again."
-    public static let tryAgain = "Try again"
+    public static let tryAgain = "Try Again"
     /// Under the running reading, so the fresh air can be found before the reading ends.
     public static let runningAirHint = "After \(CO2AirRules.promisedMinutes) minutes or more with people coming or going, the app can work out the room's fresh air."
     /// While the chart waits for minutes the sensor is keeping.
@@ -70,16 +72,16 @@ public enum CO2SessionText {
     public static let airCleanerToggle = "An air cleaner was running"
     public static let airCleanerLine = "An air cleaner removes particles but not CO2, so this number leaves out what it cleans."
     // Asked about a fall of the CO2 once the reading is over. It doesn't lean on an answer: an open window and an emptied room make the same fall.
-    public static let fallEveryoneLeft = "Everyone left"
-    public static let fallAirChanged = "A window, door, or fan changed"
+    public static let fallEveryoneLeft = "Everyone Left"
+    public static let fallAirChanged = "A Window, Door, or Fan Changed"
     public static let fallNeither = "Neither"
     public static let peopleAtStart = "People at the start"
     public static let peopleChange = "People changed at"
-    public static let addPeopleChange = "Add a change in people"
-    public static let addAirChange = "Add a window, door, or fan change"
+    public static let addPeopleChange = "Add a Change in People"
+    public static let addAirChange = "Add a Window, Door, or Fan Change"
     public static let airChangedAt = "Window, door, or fan changed at"
     public static let remove = "Remove"
-    public static let workOutAir = "Work out the fresh air"
+    public static let workOutAir = "Work Out the Fresh Air"
     public static let workingOutAir = "Working out the fresh air"
     public static let airNeedsScan = "Scan the room first: the fresh air depends on its size."
     public static let airNeedsReadings = "This reading is too short: read for at least \(CO2AirRules.promisedMinutes) minutes, then try again."
@@ -108,7 +110,7 @@ public enum CO2SessionText {
     public static let airLooksOff = "These numbers don't fit the readings well, so don't lean on them. Check the people and times."
     public static let airModelFooter = "Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."
     /// Build 79: under the room's fresh air on the Airflow tab of Review in 3D, it opens the reading it came from.
-    public static let viewReading = "View CO2 reading"
+    public static let viewReading = "View CO2 Reading"
 
     // The infection estimate, behind a closed group. CERN says the number is for comparing, not an absolute risk:
     // docs/CAIMIRA.md.
@@ -122,7 +124,7 @@ public enum CO2SessionText {
     public static let betaLines = [betaNotSafety, betaAssumes, betaCERNSays, betaOurVersion, betaCitation]
     public static let aboutCaimiraLink = "About CAiMIRA"
     public static let aboutCaimiraURL = URL(string: "https://caimira.docs.cern.ch/root/about/")!
-    public static let paperLink = "The paper"
+    public static let paperLink = "The Paper"
     public static let paperURL = URL(string: "https://doi.org/10.1098/rsfs.2021.0076")!
 
     static func oneDecimal(_ value: Double) -> String {
@@ -351,7 +353,7 @@ public enum CO2SessionText {
     }
 
     public static func stopElsewhereAndStartHere(rooms: Int) -> String {
-        rooms > 1 ? "Stop those and start here" : "Stop that one and start here"
+        rooms > 1 ? "Stop Those and Start Here" : "Stop That One and Start Here"
     }
 
     public static func rowValue(sessions: Int, running: Bool) -> String {
@@ -426,7 +428,7 @@ public enum CO2SessionText {
         let answer = CO2AirAnswerLine(headline: airHeadline(airChangesPerHour: 2.7), detail: airDetail(airChangesPerHour: 2.7))
         let quality = CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0)
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
-         placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
+         placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          sessionsSetAside, sessionsNotOpened, readingTheLog, logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
          runningLine(session: running, now: Date(timeIntervalSince1970: 300)), runningLine(session: running, now: Date(timeIntervalSince1970: 7800)), logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,

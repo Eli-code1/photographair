@@ -26,8 +26,8 @@ public enum RoomResemblance {
     /// The kinds of furniture that both rooms have are less than this share of all their kinds.
     public static let minimumSharedFurnitureKinds = 0.5
 
-    public static let sameRoomTitle = "Same room"
-    public static let anotherRoomTitle = "Another room: give it a name"
+    public static let sameRoomTitle = "Same Room"
+    public static let anotherRoomTitle = "Another Room, Give It a Name"
     public static let nameNotUsableMessage = "Pick a name that no other room in this project has."
 
     /// `originalName` is the room the scan was started from. A "(rescan)" at its end is left out.

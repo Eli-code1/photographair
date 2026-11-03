@@ -423,7 +423,7 @@ final class UserTextWordsTests: XCTestCase {
             all.formUnion(Self.userTexts(in: try String(contentsOf: file.url, encoding: .utf8)))
         }
         for fragment in [
-            "Check Position", "This scan was checked by an older version of the app, ", "Same room", "Another room: give it a name",
+            "Check Position", "This scan was checked by an older version of the app, ", "Same Room", "Another Room, Give It a Name",
             "Scan Again makes a new scan in place of this one.", "Room name", "Scan Room", "Scan alignment fails today's check",
             "The iPad hasn't found its place again. You can still finish (the scan gets checked afterwards).",
         ] {
