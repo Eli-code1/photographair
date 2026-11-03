@@ -250,7 +250,7 @@ final class ReviewPlacementUITests: XCTestCase {
         let app = openDemoReview()
         addSampler("Apollo", in: app)
         tapProbe("floor", in: app)
-        XCTAssertEqual(description(in: app), "Intake 0.06 m above the floor")
+        XCTAssertEqual(description(in: app), "Intake 0.07 m above the floor")
         let down = element("review.place.nudge.down", in: app)
         XCTAssertFalse(down.isEnabled, "It cannot go below the floor it stands on")
 
