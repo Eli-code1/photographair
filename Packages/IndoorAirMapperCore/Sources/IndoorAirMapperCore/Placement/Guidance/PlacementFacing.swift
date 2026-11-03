@@ -21,7 +21,7 @@ public struct PlacementFacingAdvice: Codable, Equatable, Sendable {
 /// Guidance version 4, "Which way the sampler faces" (docs/PLACEMENT-GUIDANCE.md). Every number
 /// comes from the guidance table.
 ///
-/// - Apollo (air in through the front grille): the front faces the seats' middle, or the middle of
+/// - Apollo (air in through the grille on its logo face, its front): the front faces the seats' middle, or the middle of
 ///   the floor inside the walls without seats. It is turned in steps, the smaller turn first, until
 ///   nothing is closer than the clearance in front, no supply within reach is within the half angle
 ///   of the front, and no wall is closer than the back clearance behind it. "Toward the people"

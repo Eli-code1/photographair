@@ -2,28 +2,34 @@ import Foundation
 import simd
 
 // InBio Apollo, as the owner's 43 second video of the lab's unit shows it (2026-11-02), sized from
-// the caliper width of 110.5 mm. Frame numbers are of that video pulled at two a second.
+// the caliper width of 110.5 mm, with the owner's answers of 2026-11-03: the air goes in through the
+// face with the logo, and an Apollo stands on little rubber feet unless it is on a tripod, when it
+// has a tripod mount instead. Frame numbers are of that video pulled at two a second.
 // - a matte white rounded-square shell, corners rounding over about 19 mm (frame 46), its edges
-//   about 10 mm (frames 13, 55), a seam around it 19 mm in from the back (frames 13, 16, 55);
-// - on the front, a round opening 64 mm up the shell with the face dishing in toward it and a near
-//   black grille with a hint of navy, 84.5 mm across: a hub 28 mm across with a small dark dot in
-//   its middle and 25 slats that curve a little clockwise going outward (frames 46, 47); a silver
-//   power jack 14.5 mm up, centered below it;
-// - on the back, the same opening and grille, its slats curving the same way seen from behind,
-//   with a grey filter behind it (frame 61);
-// - on top, a slot across the width 15 mm in from the back with an opaque white cartridge standing
-//   27 mm out of it, about 70 mm wide and 4 mm thick, five pockets on its face toward the front
-//   (frames 46, 61, 66, 73), and three short marks in front of the slot (frames 16, 73);
-// - under the shell, a 5 mm tripod mount about 65 by 48 mm, its long side across the width, blue on
-//   its sides with a black pad over the whole of its bottom, and a blue threaded insert 25 mm across
-//   under the middle of the base (frames 7, 13, 34, 36, 39);
-// - a plain label on the right side, where the lab sticks its own (frames 4, 64).
+//   about 10 mm (frames 13, 55), a seam around it 19 mm in from the front (frames 13, 16, 55);
+// - the front (the logo face, the intake): a round opening 64 mm up the shell with the face dishing
+//   in toward it and a near black grille with a hint of navy, 84.5 mm across: a hub 28 mm across with
+//   a small dark dot in its middle and 25 slats that curve a little clockwise going outward, a grey
+//   filter behind it (frames 46, 47, 61). No logo is drawn;
+// - the back: the same opening and grille, slats curving the same way seen from outside, and a
+//   silver power jack 14.5 mm up, centered below it (frames 46, 47);
+// - on top, a slot across the width 15 mm in from the front with an opaque white cartridge standing
+//   27 mm out of it, about 70 mm wide and 4 mm thick, five pockets on its face toward the back
+//   (frames 46, 61, 66, 73), and three short marks behind the slot (frames 16, 73);
+// - under the shell, on a surface: four round rubber feet near the corners. The video shows none,
+//   so their size (10 mm across, 3 mm high) and places are estimates;
+// - under the shell, on a tripod: a 5 mm tripod mount about 65 by 48 mm, its long side across the
+//   width, blue on its sides with a black pad over the whole of its bottom, and a blue threaded
+//   insert 25 mm across under the middle of the base (frames 7, 13, 34, 36, 39);
+// - a plain label on the left side seen from the front, where the lab sticks its own (frames 4, 64).
 // No lettering, no maker's logo, no QR code: the label is drawn blank.
 extension SamplerCatalog {
     /// Owner's caliper measurements of the shell, width, height, depth. Change the size here only.
     static let apolloBodySize = SIMD3<Float>(0.1105, 0.119, 0.0635)
-    /// The tripod mount under the shell, so the shell stands this much above the surface.
+    /// The tripod mount under the shell of an Apollo on a tripod.
     static let apolloTripodMountThickness: Float = 0.005
+    /// The rubber feet under the shell of an Apollo on a surface. An estimate: the video shows none.
+    static let apolloFootHeight: Float = 0.003
     static let apolloSlatCount = 25
 
     private enum ApolloColor {
@@ -42,27 +48,30 @@ extension SamplerCatalog {
         static let insertBlue = "#3445B8"
         static let pad = "#222224"
         static let thread = "#141416"
+        static let rubber = "#2A2A2C"
     }
 
-    static var apollo: SamplerModelDescription {
+    static var apollo: SamplerModelDescription { apollo(onTripod: false) }
+
+    static func apollo(onTripod: Bool) -> SamplerModelDescription {
         let size = apolloBodySize
-        let mount = apolloTripodMountThickness
-        let shellTop = mount + size.y
-        let bodyCenterY = mount + size.y / 2
+        let lift = onTripod ? apolloTripodMountThickness : apolloFootHeight
+        let shellTop = lift + size.y
+        let bodyCenterY = lift + size.y / 2
         let front = size.z / 2
         let matte: Float = 0.6
-        let openingY = mount + 0.064
+        let openingY = lift + 0.064
         let bevelOuter: Float = 0.047
         let grilleRadius: Float = 0.04225
         let bevelDepth: Float = 0.004
         let grilleZ = front - bevelDepth - 0.00075
         let hole = SIMD3<Float>(0, openingY - bodyCenterY, bevelOuter)
         let grille = SamplerPartShape.swirlGrille(hubRadius: 0.014, outerRadius: grilleRadius, slatCount: apolloSlatCount, sweepRadians: -0.35, thickness: 0.0015)
-        let slotZ = -front + 0.015
+        let slotZ = front - 0.015
         let cartridgeRise: Float = 0.027
         let cartridgeThickness: Float = 0.004
         let pocketPitch: Float = 0.0133
-        let marksZ = -front + 0.028
+        let marksZ = front - 0.028
 
         var parts: [SamplerPart] = [
             // Open front and back inside the bevels; hole offsets are from the body center.
@@ -70,7 +79,7 @@ extension SamplerCatalog {
                  at: SIMD3(0, bodyCenterY, 0), color: ApolloColor.shell, roughness: matte, estimated: false),
             // A hair larger than the shell, so only its outline shows: the seam between the halves.
             part("seam", .roundedPrism(size: SIMD3(size.x + 0.0006, size.y + 0.0006, 0.0008), cornerRadius: 0.0193, edgeRadius: 0, frontHole: .zero),
-                 at: SIMD3(0, bodyCenterY, -front + 0.019), color: ApolloColor.seam, roughness: matte),
+                 at: SIMD3(0, bodyCenterY, front - 0.019), color: ApolloColor.seam, roughness: matte),
         ]
         // The front (the intake) and the back carry the same opening; the back one is turned around.
         for (side, prefix) in [(Float(1), ""), (-1, "back")] {
@@ -90,10 +99,11 @@ extension SamplerCatalog {
             ]
         }
         parts += [
+            // On the back, below its grille.
             part("powerJack", .cylinder(radius: 0.0036, height: 0.0012),
-                 at: SIMD3(0, mount + 0.0145, front + 0.0003), rotation: facingFront, color: ApolloColor.silver, roughness: 0.3, metallic: 0.3),
+                 at: SIMD3(0, lift + 0.0145, -(front + 0.0003)), rotation: facingFront, color: ApolloColor.silver, roughness: 0.3, metallic: 0.3),
             part("powerJackHole", .cylinder(radius: 0.0014, height: 0.0006),
-                 at: SIMD3(0, mount + 0.0145, front + 0.0008), rotation: facingFront, color: ApolloColor.jackHole, roughness: 0.9),
+                 at: SIMD3(0, lift + 0.0145, -(front + 0.0008)), rotation: facingFront, color: ApolloColor.jackHole, roughness: 0.9),
             // Across the flat of the top; the real slot runs on over the rounded corners.
             part("topSlot", .box(size: SIMD3(0.074, 0.0006, 0.006), cornerRadius: 0),
                  at: SIMD3(0, shellTop + 0.0001, slotZ), color: ApolloColor.slot, roughness: 0.9),
@@ -103,28 +113,36 @@ extension SamplerCatalog {
         ]
         for index in 0..<5 {
             parts.append(part("cartridgePocket\(index)", .box(size: SIMD3(0.011, 0.019, 0.0004), cornerRadius: 0),
-                              at: SIMD3(Float(index - 2) * pocketPitch, shellTop + 0.011, slotZ + cartridgeThickness / 2 + 0.0001),
+                              at: SIMD3(Float(index - 2) * pocketPitch, shellTop + 0.011, slotZ - cartridgeThickness / 2 - 0.0001),
                               color: ApolloColor.pocket, roughness: 0.6))
         }
         for index in 0..<3 {
             parts.append(part("topMark\(index)", .box(size: SIMD3(0.0105, 0.0004, 0.001), cornerRadius: 0),
                               at: SIMD3(0, shellTop + 0.0002, marksZ + Float(index - 1) * 0.0027), color: ApolloColor.slot, roughness: 0.9))
         }
-        parts += [
-            part("sideLabel", .box(size: SIMD3(0.0006, 0.058, 0.038), cornerRadius: 0),
-                 at: SIMD3(size.x / 2 + 0.0002, bodyCenterY, 0), color: ApolloColor.label, roughness: 0.7),
-            // From the top of the pad to the shell; the pad under it covers its whole bottom, and the
-            // insert and its thread stand a hair proud of the pad.
-            part("tripodMount", .box(size: SIMD3(0.065, mount - 0.001, 0.048), cornerRadius: 0),
-                 at: SIMD3(0, (mount + 0.001) / 2, 0), color: ApolloColor.mountBlue, roughness: 0.6),
-            part("tripodPad", .box(size: SIMD3(0.065, 0.0006, 0.048), cornerRadius: 0),
-                 at: SIMD3(0, 0.0007, 0), color: ApolloColor.pad, roughness: 0.95),
-            // The stand screws in here, under the middle of the base.
-            part("tripodInsert", .cylinder(radius: 0.0125, height: 0.0008),
-                 at: SIMD3(0, 0.0006, 0), color: ApolloColor.insertBlue, roughness: 0.5),
-            part("tripodThread", .cylinder(radius: 0.003, height: 0.0003),
-                 at: SIMD3(0, 0.00015, 0), color: ApolloColor.thread, roughness: 0.9),
-        ]
+        parts.append(part("sideLabel", .box(size: SIMD3(0.0006, 0.058, 0.038), cornerRadius: 0),
+                          at: SIMD3(-(size.x / 2 + 0.0002), bodyCenterY, 0), color: ApolloColor.label, roughness: 0.7))
+        if onTripod {
+            parts += [
+                // From the top of the pad to the shell; the pad under it covers its whole bottom, and the
+                // insert and its thread stand a hair proud of the pad.
+                part("tripodMount", .box(size: SIMD3(0.065, lift - 0.001, 0.048), cornerRadius: 0),
+                     at: SIMD3(0, (lift + 0.001) / 2, 0), color: ApolloColor.mountBlue, roughness: 0.6),
+                part("tripodPad", .box(size: SIMD3(0.065, 0.0006, 0.048), cornerRadius: 0),
+                     at: SIMD3(0, 0.0007, 0), color: ApolloColor.pad, roughness: 0.95),
+                // The stand screws in here, under the middle of the base.
+                part("tripodInsert", .cylinder(radius: 0.0125, height: 0.0008),
+                     at: SIMD3(0, 0.0006, 0), color: ApolloColor.insertBlue, roughness: 0.5),
+                part("tripodThread", .cylinder(radius: 0.003, height: 0.0003),
+                     at: SIMD3(0, 0.00015, 0), color: ApolloColor.thread, roughness: 0.9),
+            ]
+        } else {
+            // On the flat of the bottom, inside the rounded corners and edges.
+            for (index, corner) in [SIMD2<Float>(-1, -1), SIMD2(1, -1), SIMD2(-1, 1), SIMD2(1, 1)].enumerated() {
+                parts.append(part("rubberFoot\(index)", .cylinder(radius: 0.005, height: lift),
+                                  at: SIMD3(corner.x * 0.030, lift / 2, corner.y * 0.016), color: ApolloColor.rubber, roughness: 0.95))
+            }
+        }
 
         let bounds = boundingBox(of: parts)
         return SamplerModelDescription(
@@ -133,7 +151,8 @@ extension SamplerCatalog {
             parts: parts,
             intakePoint: SIMD3(0, openingY, grilleZ),
             boundingSize: bounds.max - bounds.min,
-            aimHint: "Aim at the round grille on the front. That is the air intake."
+            aimHint: "Aim at the grille on the side with the logo, not the one above the power jack. That's the air intake.",
+            isOnTripod: onTripod
         )
     }
 }

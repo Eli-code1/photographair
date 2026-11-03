@@ -62,7 +62,9 @@ final class AnnotatedRoomSamplerDrawingTests: XCTestCase {
             let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: annotation, geometry: geometry))
             XCTAssertEqual(plan.stance, stance, "\(type) at \(position)")
             let drawn = try node(for: annotation, geometry: geometry)
-            let model = try description(type)
+            // On a stand the file draws the device on its tripod, as the review does.
+            let model = try XCTUnwrap(SamplerCatalog.description(for: plan, samplerType: type))
+            XCTAssertEqual(model.isOnTripod, stance == .onStand && type == "Apollo")
 
             let base = try inRoom(.zero, of: drawn)
             XCTAssertEqual(base.y, plan.drawnBaseY, accuracy: 1e-5, "\(type) at \(position): base")
