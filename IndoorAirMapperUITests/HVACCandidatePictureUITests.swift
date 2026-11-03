@@ -50,10 +50,10 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertTrue(element("hvacReview.picture.2", in: app).exists)
         XCTAssertFalse(element("hvacReview.picture.3", in: app).exists)
         XCTAssertTrue(element("hvacReview.noPicture", in: app).exists, "a grey picture symbol only")
-        // Design A: one line, where and how big.
+        // Design A: one line, where and how big. Task b80 (item 14): the size in whole centimeters.
         let place = element("hvacReview.place.1", in: app)
         XCTAssertTrue(place.exists)
-        XCTAssertNotNil(place.label.range(of: #"^[A-Z][a-z ]+, \d+[.,]\d+ by \d+[.,]\d+ m$"#, options: .regularExpression), place.label)
+        XCTAssertNotNil(place.label.range(of: #"^[A-Z][a-z ]+, \d+ × \d+ cm$"#, options: .regularExpression), place.label)
         // Design A: no word of confidence on the list.
         for word in ["Likely", "Possible", "Unlikely"] { XCTAssertFalse(app.staticTexts[word].exists, word) }
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "m above the floor")).firstMatch.exists, "no third line")

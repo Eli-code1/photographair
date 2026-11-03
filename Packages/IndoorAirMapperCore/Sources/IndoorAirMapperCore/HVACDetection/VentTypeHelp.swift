@@ -1,6 +1,6 @@
 import Foundation
 
-/// "How to tell": help for choosing a vent type by hand, always available, no software judgment
+/// "How to Tell": help for choosing a vent type by hand, always available, no software judgment
 /// involved. Only physical facts a person can check in the room. No airflow numbers (spec §67)
 /// and no advice on where to put anything.
 public enum VentTypeHelp {
@@ -18,7 +18,7 @@ public enum VentTypeHelp {
         public var id: HVACType { type }
     }
 
-    public static let buttonTitle = "How to tell"
+    public static let buttonTitle = "How to Tell"
     public static let sheetTitle = "How to tell the vent type"
     public static let intro = "You decide the type. These are things you can check in the room."
     public static let tissueTest = "Easiest check: hold a strip of tissue or a thin ribbon a hand's width from the grille and watch which way it moves."

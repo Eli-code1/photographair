@@ -23,13 +23,8 @@ struct OpeningInspectorView: View {
                 }
                 .padding(.vertical, 4)
             } header: {
-                HStack {
-                    Text(item.name).font(.title3.bold()).foregroundStyle(.primary).textCase(nil)
-                        .accessibilityIdentifier("opening.title")
-                    Spacer()
-                    Button("Done") { model.clearOpeningSelection() }
-                        .textCase(nil)
-                        .accessibilityIdentifier("opening.done")
+                PanelHeader(title: item.name, closeTitle: "Done", titleIdentifier: "opening.title", closeIdentifier: "opening.done") {
+                    model.clearOpeningSelection()
                 }
             } footer: {
                 Text(OpeningStateText.basisNote(item.resolved.basis, kind: item.kind))
@@ -43,9 +38,9 @@ struct OpeningInspectorView: View {
                 .accessibilityIdentifier("opening.rename")
                 if item.kind == .door {
                     HStack(spacing: 12) {
-                        Button("Other hinge side", systemImage: "arrow.left.and.right") { Task { await model.flipSelectedOpening(hinge: true) } }
+                        Button("Other Hinge Side", systemImage: "arrow.left.and.right") { Task { await model.flipSelectedOpening(hinge: true) } }
                             .accessibilityIdentifier("opening.flipHinge")
-                        Button("Swing other way", systemImage: "arrow.up.and.down") { Task { await model.flipSelectedOpening(hinge: false) } }
+                        Button("Swing Other Way", systemImage: "arrow.up.and.down") { Task { await model.flipSelectedOpening(hinge: false) } }
                             .accessibilityIdentifier("opening.flipSwing")
                     }
                     .buttonStyle(.bordered)

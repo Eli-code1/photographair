@@ -147,7 +147,8 @@ public enum ReviewInspectorFormatter {
         guard let width = hvac.widthMeters, let height = hvac.heightMeters else {
             return "Not recorded, shown at a placeholder size."
         }
-        return "\(LocalizedNumberParser.formatMeters(width, locale: locale)) × \(LocalizedNumberParser.formatMeters(height, locale: locale))"
+        // Task b80 (item 14): the one spelling of a vent's size on screens, whole centimeters in any locale.
+        return VentSizeText.onScreen(widthMeters: width, heightMeters: height)
     }
 
     /// Design A (review D, J14): how the vent came, never how sure the app was (CLAUDE.md: no

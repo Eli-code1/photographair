@@ -8,7 +8,7 @@ public enum HVACCandidateReasonsText {
     public static let title = "Vent reasons"
     public static let none = "No vents found in this room."
 
-    /// "Vent 2, Ceiling, 0.6 by 0.6 m, Likely".
+    /// "Vent 2, Ceiling, 60 × 60 cm, Likely".
     public static func heading(_ row: HVACCandidateRow) -> String {
         "\(HVACCandidateText.candidateTitle(row.number)), \(row.placeAndSizeText), \(row.confidenceText)"
     }

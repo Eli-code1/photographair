@@ -37,9 +37,15 @@ struct ReviewUseSpotBar: View {
     let model: RoomReviewModel
     private static let minimumHeight: CGFloat = 50
 
+    /// Task b80 (item 17): while the bar shows, it holds the one Place Here on screen; the placing
+    /// banner leaves its own out.
+    static func isShown(for model: RoomReviewModel) -> Bool {
+        guard let state = model.suggestionState, model.placementSession != nil else { return false }
+        return state.isComputing || !(state.result?.suggestions.isEmpty ?? true)
+    }
+
     var body: some View {
-        if let state = model.suggestionState, model.placementSession != nil,
-           state.isComputing || !(state.result?.suggestions.isEmpty ?? true) {
+        if let state = model.suggestionState, Self.isShown(for: model) {
             VStack(spacing: 6) {
                 Button {
                     Task { await model.placeAtSelectedSuggestion() }
@@ -60,7 +66,7 @@ struct ReviewUseSpotBar: View {
                 .disabled(state.isComputing || !model.canUseSelectedSuggestion)
                 .accessibilityIdentifier("review.suggestion.use")
                 hint(state)
-                    .font(.callout)
+                    .font(.subheadline)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 #if DEBUG
@@ -88,8 +94,9 @@ struct ReviewUseSpotBar: View {
     @ViewBuilder
     private func hint(_ state: ReviewSuggestionState) -> some View {
         if state.useFailed {
-            Text("Nothing on the room model is below this spot, so it cannot be placed there. Tap a surface instead.")
-                .foregroundStyle(.red)
+            // Task b80 (item 17): a "tap elsewhere" hint, so calm, with a mark, not red.
+            Label("Nothing on the room model is below this spot, so it cannot be placed there. Tap a surface instead.", systemImage: "info.circle")
+                .foregroundStyle(Color.primary)
                 .accessibilityIdentifier("review.suggestion.useFailed")
         } else if state.selectedID == nil, !state.isComputing {
             Text("Pick a spot on the model or in the list first.")

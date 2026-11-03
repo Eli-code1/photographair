@@ -110,7 +110,6 @@ struct HVACCandidateReviewView: View {
                     Section {
                         // What the user should know before he confirms: a calm line (task 39).
                         Text(HVACCandidateText.alignmentWarning)
-                            .font(.callout)
                             .accessibilityIdentifier("hvacReview.alignmentWarning")
                             .plainLine()
                     }
@@ -344,8 +343,7 @@ private struct HVACCandidateRowView: View {
                     .accessibilityIdentifier("hvacReview.place.\(row.number)")
                 if let note = row.secondLineText {
                     Text(note)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                         .accessibilityIdentifier("hvacReview.note.\(row.number)")
                 }
                 if row.rejectedBefore != nil {
@@ -367,7 +365,8 @@ private struct HVACCandidateRowView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(model.confirmIsBlocked || model.savingCandidateID != nil)
                         .accessibilityIdentifier("hvacReview.confirm.\(row.id.uuidString)")
-                    Button(HVACCandidateText.notAVentButton, role: .destructive) {
+                    // Task b80 (item 24): a normal answer that can be brought back, so not red.
+                    Button(HVACCandidateText.notAVentButton) {
                         Task { await model.reject(row) }
                     }
                     .buttonStyle(.bordered)

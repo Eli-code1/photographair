@@ -32,7 +32,7 @@ final class HVACDismissedDuringScanTests: XCTestCase {
         XCTAssertFalse((with.likely + with.lessLikely).contains { $0.id == dismissed.id }, "a dismissed one is not offered")
         XCTAssertEqual(with.count, 1, "nor counted")
         let row = with.dismissed[0]
-        XCTAssertEqual(row.placeAndSizeText, "Ceiling, 0.6 by 0.6 m", "the same two lines")
+        XCTAssertEqual(row.placeAndSizeText, "Ceiling, 60 × 60 cm", "the same two lines")
         XCTAssertNil(row.secondLineText, "design A: no word of confidence")
         XCTAssertGreaterThan(row.number, 0)
     }

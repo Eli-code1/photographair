@@ -41,7 +41,8 @@ public enum OpeningStateText {
         let message = names.count == 1
             ? "\(list) was set on its own. Change it too, or only the other \(plural)?"
             : "\(list) were set one by one. Change them too, or only the other \(plural)?"
-        return RoomAnswerQuestion(title: "Some \(plural) have their own answer", message: message, allButton: "All \(plural)", othersButton: "Only the others")
+        return RoomAnswerQuestion(title: "Some \(plural) have their own answer", message: message, allButton: "All \(plural.capitalized)", othersButton
+: "Only the Others")
     }
 
     public static func title(_ state: SurfaceOpeningState) -> String {

@@ -25,7 +25,6 @@ struct RoomSessionRows: View {
     var body: some View {
         if let olderScanNote {
             Text(olderScanNote)
-                .font(.callout)
                 .accessibilityIdentifier("room.olderCheckNote")
         }
         if let note = SessionLifetimeRules.roomNote(
@@ -35,7 +34,6 @@ struct RoomSessionRows: View {
             canComeBack: canComeBack
         ) {
             Text(note)
-                .font(.callout)
                 .accessibilityIdentifier("room.sessionEndedNote")
         }
     }

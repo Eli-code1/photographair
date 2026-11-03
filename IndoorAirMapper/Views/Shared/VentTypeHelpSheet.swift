@@ -1,7 +1,7 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// A small "How to tell" button for every place where a vent type is chosen. It owns its own
+/// A small "How to Tell" button for every place where a vent type is chosen. It owns its own
 /// sheet state, so embedding it never touches the presenting screen's state.
 struct VentTypeHelpButton: View {
     @State private var isShowingHelp = false

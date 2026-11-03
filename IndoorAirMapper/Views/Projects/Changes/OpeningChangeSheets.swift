@@ -93,7 +93,7 @@ struct OpeningChangeEntrySheet: View {
                         Text(OpeningStateText.time(entry.occurredAt, now: Date()))
                             .foregroundStyle(.secondary)
                         ForEach(Array(([entry.note] + model.log.notes(for: entry.id).map(\.note)).compactMap { $0 }.enumerated()), id: \.offset) { _, text in
-                            Text(text).font(.callout)
+                            Text(text)
                         }
                     }
                     .plainLine()

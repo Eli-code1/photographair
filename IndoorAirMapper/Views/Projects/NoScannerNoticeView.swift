@@ -6,17 +6,22 @@ import IndoorAirMapperCore
 /// is one tap away.
 struct NoScannerNoticeView: View {
     let notice: DeviceSupportNotice.Notice
+    /// Task b80 (item 10): leading under the list, centered in the empty state.
+    var alignment: HorizontalAlignment = .leading
     @State private var showsDetails = false
 
+    private var textAlignment: TextAlignment { alignment == .center ? .center : .leading }
+    private var frameAlignment: Alignment { alignment == .center ? .center : .leading }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: alignment, spacing: 6) {
             Text(notice.quietLine)
                 .accessibilityIdentifier("projects.noScanner.line")
             Button(notice.detailsTitle) { showsDetails.toggle() }
                 .foregroundStyle(.tint)
                 .accessibilityIdentifier("projects.noScanner.detailsButton")
             if showsDetails {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: alignment, spacing: 4) {
                     ForEach(notice.models, id: \.self) { model in
                         Text(model)
                     }
@@ -26,7 +31,8 @@ struct NoScannerNoticeView: View {
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(textAlignment)
+        .frame(maxWidth: .infinity, alignment: frameAlignment)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("projects.noScanner")
     }

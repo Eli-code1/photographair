@@ -76,7 +76,7 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists, "the CERN line goes with it")
         let link = element("review.airflowCO2Link", in: app)
         XCTAssertTrue(link.exists)
-        XCTAssertEqual(link.label, "View CO2 reading")
+        XCTAssertEqual(link.label, "View CO2 Reading")
         // No number in the legend over the room.
         let legend = element("review.airflowLegend", in: app)
         if legend.exists { XCTAssertNil(legend.label.rangeOfCharacter(from: .decimalDigits), legend.label) }

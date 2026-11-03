@@ -128,7 +128,7 @@ extension DeviceSelfTest {
         )
         let score = HVACCandidateScore(total: 50, level: .medium, surfaceContext: .upperWall)
         return HVACCandidateRow(
-            candidate: candidate, score: score, contextText: "Upper wall", placeAndSizeText: "Upper wall, 0.32 by 0.13 m",
+            candidate: candidate, score: score, contextText: "Upper wall", placeAndSizeText: "Upper wall, 32 × 13 cm",
             confidenceText: "Possible"
         )
     }

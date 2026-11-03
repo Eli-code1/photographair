@@ -21,7 +21,7 @@ public enum ConsentText {
 
     public static let agreeButton = "Agree and send"
     public static let declineButton = "Continue without sending"
-    public static let policyLink = "Read the full privacy policy"
+    public static let policyLink = "Read the Full Privacy Policy"
     public static let policyDone = "Done"
     public static let policyUnreadable = "The policy couldn't be opened in this build."
 

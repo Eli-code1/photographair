@@ -4,7 +4,7 @@ import Foundation
 /// after someone looked at it here (`PictureReview`).
 public enum PictureReviewText {
     public static let cardTitle = "Check the pictures before they're sent"
-    public static let cardButton = "Check pictures"
+    public static let cardButton = "Check Pictures"
     public static let screenTitle = "Check pictures"
     public static let screenHint = "Tap any picture that shows a person, papers, a screen, a whiteboard, a badge, or anything else with someone's information, so it stays on this iPad. The iPad has already marked some, but it can miss things, so look at each one."
     public static let looking = "Looking through the pictures"
@@ -12,7 +12,7 @@ public enum PictureReviewText {
     static let goesToLabLabel = "Can go to the lab"
     static let goesLabel = "Can go"
     public static let doneButton = "Done"
-    public static let laterButton = "Not now"
+    public static let laterButton = "Not Now"
 
     /// What VoiceOver says for a picture on the grid. It names the lab only when this iPad really
     /// sends there. With sending off a picture left as it is can still go in a shared file, so the

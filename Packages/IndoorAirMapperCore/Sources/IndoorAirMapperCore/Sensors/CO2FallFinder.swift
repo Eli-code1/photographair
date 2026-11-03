@@ -114,7 +114,7 @@ extension CO2AirForm {
         return rows.contains { $0 >= from && $0 <= to } ? nil : fall
     }
 
-    /// "A window, door, or fan changed" is only offered where a row at the fall's start could get a number.
+    /// "A Window, Door, or Fan Changed" is only offered where a row at the fall's start could get a number.
     public func offersAirChangedAnswer(about fall: CO2Fall, minutes: [CO2SessionMinute]) -> Bool {
         let tried = airRows.map(\.at) + [fall.startedAt]
         return CO2AirPrefill.leavingEnoughBeside(tried, minutes: minutes).count == tried.count

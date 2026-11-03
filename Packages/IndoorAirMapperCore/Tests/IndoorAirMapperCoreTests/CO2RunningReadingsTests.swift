@@ -116,10 +116,10 @@ final class CO2RunningReadingsTests: ProjectStoreTestCase {
     func testTheLineNamesTheRoomAndIsCalm() {
         let one = CO2SessionText.sensorStillReading(inRooms: ["D893"])
         XCTAssertEqual(one, "This sensor is still reading in D893. Stopping it keeps its readings.")
-        XCTAssertEqual(CO2SessionText.stopElsewhereAndStartHere(rooms: 1), "Stop that one and start here")
+        XCTAssertEqual(CO2SessionText.stopElsewhereAndStartHere(rooms: 1), "Stop That One and Start Here")
         let two = CO2SessionText.sensorStillReading(inRooms: ["D893", "A882"])
         XCTAssertEqual(two, "This sensor is still reading in D893 and A882. Stopping them keeps their readings.")
-        XCTAssertEqual(CO2SessionText.stopElsewhereAndStartHere(rooms: 2), "Stop those and start here")
+        XCTAssertEqual(CO2SessionText.stopElsewhereAndStartHere(rooms: 2), "Stop Those and Start Here")
         XCTAssertEqual(CO2SessionText.chooseWhereItSitsFirst, "Choose where it sits first.")
         let texts = AppMessage.roomCO2ReadingElsewhere.texts
         XCTAssertFalse(texts.isEmpty)

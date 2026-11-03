@@ -353,8 +353,8 @@ final class CO2FallFinderTests: XCTestCase {
         for word in ["empt", "left", "window", "open"] {
             XCTAssertFalse(question.contains(word), "the question can't lean on an answer: \(word)")
         }
-        XCTAssertEqual(CO2SessionText.fallEveryoneLeft, "Everyone left")
-        XCTAssertEqual(CO2SessionText.fallAirChanged, "A window, door, or fan changed")
+        XCTAssertEqual(CO2SessionText.fallEveryoneLeft, "Everyone Left")
+        XCTAssertEqual(CO2SessionText.fallAirChanged, "A Window, Door, or Fan Changed")
         XCTAssertEqual(CO2SessionText.fallNeither, "Neither")
     }
 

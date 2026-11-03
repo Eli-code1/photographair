@@ -38,13 +38,7 @@ struct ReviewSuggestionPanel: View {
                     .plainLine()
             }
         } header: {
-            HStack {
-                Text("Suggested Spots").font(.title3.bold()).foregroundStyle(.primary).textCase(nil)
-                Spacer()
-                Button("Close") { model.closeSuggestions() }
-                    .textCase(nil)
-                    .accessibilityIdentifier("review.suggestion.close")
-            }
+            PanelHeader(title: "Suggested Spots", closeTitle: "Close", closeIdentifier: "review.suggestion.close") { model.closeSuggestions() }
         } footer: {
             // What the search is doing and what it found, under the white row.
             VStack(alignment: .leading, spacing: 6) {
@@ -137,8 +131,7 @@ private struct ReviewSuggestionRow: View {
                     Label(suggestion.label, systemImage: isSelected ? ReviewSuggestionSymbols.selectedRow : ReviewSuggestionSymbols.row)
                         .font(.headline)
                     Text(suggestion.shortLine)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -148,9 +141,9 @@ private struct ReviewSuggestionRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityIdentifier("review.suggestion.row.\(index)")
-            Button("Why here?", action: showWhyHere)
+            Button("Why Here?", action: showWhyHere)
                 .buttonStyle(.borderless)
-                .font(.callout)
+                .font(.subheadline)
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("review.suggestion.why.\(index)")
         }
