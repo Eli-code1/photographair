@@ -83,7 +83,9 @@ enum ReviewSuggestionGhosts {
         entity.addChild(ModelEntity(mesh: .generateSphere(radius: intakeRadiusMeters), materials: [RenderStyle.unlit(color, opacity: 0.9)]))
         // A spot on the floor needs a stand: its pole and foot, drawn as for a saved sampler.
         var groundPoint = intake
-        if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry), pole.lengthMeters > 0 {
+        // The model is turned to the suggested facing (or not at all), so the pole meets its tripod thread.
+        let yaw = suggestion.facingYawRadians.flatMap { $0.isFinite ? $0 : nil } ?? 0
+        if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry, facingYawRadians: yaw), pole.lengthMeters > 0 {
             let poleEntity = ReviewStandPole.make()
             ReviewStandPole.update(poleEntity, pole: pole, relativeTo: intake)
             poleEntity.components.set(OpacityComponent(opacity: max(opacity, 0.7)))

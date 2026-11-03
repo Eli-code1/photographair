@@ -15,8 +15,9 @@ public enum SamplerPartShape: Equatable, Sendable {
     /// A slab along Z whose outline seen from the front is a rounded rectangle (`cornerRadius`),
     /// with its front and back edges rounded by the smaller `edgeRadius`. Centered on the part.
     /// `frontHole` (x, y center and radius on the front face; radius 0 for none) leaves a round
-    /// hole in the front face, so parts behind it show through.
-    case roundedPrism(size: SIMD3<Float>, cornerRadius: Float, edgeRadius: Float, frontHole: SIMD3<Float>)
+    /// hole in the front face, so parts behind it show through. `backHole` does the same in the
+    /// back face, its x and y in the same axes as the front's.
+    case roundedPrism(size: SIMD3<Float>, cornerRadius: Float, edgeRadius: Float, frontHole: SIMD3<Float>, backHole: SIMD3<Float> = .zero)
     /// A shallow cone band facing +Z, centered on the part position: the outer edge sits at
     /// z = +depth/2 and the inner edge at z = -depth/2, so a face dishes inward toward a hole.
     case bevelRing(innerRadius: Float, outerRadius: Float, depth: Float)
@@ -164,7 +165,7 @@ public enum SamplerCatalog {
         case let .box(size, _): return size / 2
         case let .cylinder(radius, height): return SIMD3(radius, height / 2, radius)
         case let .sphere(radius): return SIMD3(repeating: radius)
-        case let .roundedPrism(size, _, _, _): return size / 2
+        case let .roundedPrism(size, _, _, _, _): return size / 2
         case let .bevelRing(_, outerRadius, depth): return SIMD3(outerRadius, outerRadius, depth / 2)
         case let .swirlGrille(_, outerRadius, _, _, thickness): return SIMD3(outerRadius, outerRadius, thickness / 2)
         }

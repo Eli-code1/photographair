@@ -24,9 +24,9 @@ public enum SamplerDimensions {
         source: "Task 17 sampler catalog (overall size of the AerosolSense model)"
     )
     public static let apollo = Entry(
-        samplerType: "Apollo", widthMeters: 0.1105, depthMeters: 0.0635, heightMeters: 0.119,
-        intakeHeightAboveBaseMeters: 0.0595,
-        source: "Caliper measurement by the owner, 2026-09-27"
+        samplerType: "Apollo", widthMeters: 0.1105, depthMeters: 0.0635, heightMeters: 0.124,
+        intakeHeightAboveBaseMeters: 0.069,
+        source: "Caliper measurement by the owner, 2026-09-27; tripod mount and intake height from the owner's video, 2026-11-02"
     )
 
     public static let all = [aerosolSense, apollo]

@@ -57,7 +57,7 @@ extension AnnotatedRoomSceneBuilder {
         switch part.shape {
         case .box(let size, _):
             shape = .box(size: size, center: .zero)
-        case .roundedPrism(let size, _, _, _):
+        case .roundedPrism(let size, _, _, _, _):
             shape = .box(size: size, center: .zero)
         case .cylinder(let radius, let height):
             shape = .cylinder(radius: radius, height: height)

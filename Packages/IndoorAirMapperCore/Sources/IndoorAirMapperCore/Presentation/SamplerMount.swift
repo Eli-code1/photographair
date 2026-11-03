@@ -26,24 +26,31 @@ public enum SamplerMount {
             return max(size.y - intakeAboveBaseMeters, 0)
         }
 
-        /// Center of the device's box relative to its intake, in a frame with Y up and Z pointing
-        /// out of the surface it hangs on (for a standing device Z is only a convention).
+        /// How far the intake is in front of the middle of the device (the middle of its base,
+        /// where a tripod screws in). Zero when the size is not known.
+        public var intakeInFrontOfCenterMeters: Float {
+            guard let size else { return 0 }
+            return intakeInFrontOfBackMeters - size.z / 2
+        }
+
+        /// Center of the device's box relative to its intake, in a frame with Y up and Z the way its
+        /// front faces (out of the surface it hangs on, or forward when it stands).
         public func centerOffset(for mounting: Mounting) -> SIMD3<Float> {
             guard let size else { return .zero }
             let vertical = size.y / 2 - intakeAboveBaseMeters
             switch mounting {
-            case .standing: return SIMD3<Float>(0, vertical, 0)
-            case .onBack: return SIMD3<Float>(0, vertical, -(intakeInFrontOfBackMeters - size.z / 2))
+            case .standing, .onBack: return SIMD3<Float>(0, vertical, -intakeInFrontOfCenterMeters)
             }
         }
     }
 
-    /// MERGE: replace with Task 17's sampler model descriptions (branch task-17-sampler-models).
-    /// These interim values are the ones the controller gave for Task 24.
+    /// The Apollo's numbers match its drawn model (`SamplerCatalog.apollo`, tested): the 119 mm shell on
+    /// its 5 mm tripod mount, the grille 64 mm up the shell and 4.75 mm behind the front face, from the
+    /// owner's video of 2026-11-02. The AerosolSense values are the ones the controller gave for Task 24.
     public static func body(forSamplerType samplerType: String?) -> Body {
         switch samplerType {
         case "Apollo":
-            return Body(intakeAboveBaseMeters: 0.0595, intakeInFrontOfBackMeters: 0.0318, size: SIMD3<Float>(0.1105, 0.119, 0.0635))
+            return Body(intakeAboveBaseMeters: 0.069, intakeInFrontOfBackMeters: 0.05875, size: SIMD3<Float>(0.1105, 0.124, 0.0635))
         case "AerosolSense":
             // The intake is the top of the sampling head.
             return Body(intakeAboveBaseMeters: 0.368, intakeInFrontOfBackMeters: 0.165, size: SIMD3<Float>(0.356, 0.368, 0.330))
@@ -84,12 +91,18 @@ public enum SamplerStand {
     private static let probeLiftMeters: Float = 0.001
 
     /// Nil when the sampler hangs on a wall, rests on a surface, or has nothing under it.
-    public static func pole(intake: SIMD3<Float>, samplerType: String?, surfaceNormal: SIMD3<Float>?, geometry: RoomGeometry?) -> SamplerStandPole? {
+    /// `facingYawRadians` is the turn about world up of the drawn model's front (+Z): with it the
+    /// pole meets the tripod thread under the middle of the base; without it, the base under the intake.
+    public static func pole(intake: SIMD3<Float>, samplerType: String?, surfaceNormal: SIMD3<Float>?, geometry: RoomGeometry?, facingYawRadians: Float? = nil) -> SamplerStandPole? {
         // A type with no mount for a tripod never gets a pole, wherever it is stored.
         guard PlacementGuidance.generalGuidance.canStandOnAStand(samplerType) else { return nil }
         guard let geometry, SpatialMath.isFinite(intake) else { return nil }
         if let surfaceNormal, SamplerMount.mounting(forSurfaceNormal: surfaceNormal) == .onBack { return nil }
-        let base = intake - SIMD3<Float>(0, SamplerMount.body(forSamplerType: samplerType).intakeAboveBaseMeters, 0)
+        let body = SamplerMount.body(forSamplerType: samplerType)
+        var base = intake - SIMD3<Float>(0, body.intakeAboveBaseMeters, 0)
+        if let yaw = facingYawRadians, yaw.isFinite {
+            base -= SIMD3<Float>(sin(yaw), 0, cos(yaw)) * body.intakeInFrontOfCenterMeters
+        }
         guard let below = surfaceBelow(base, geometry: geometry), below.distance > minimumGapMeters else { return nil }
         return SamplerStandPole(top: base, bottom: below.point)
     }

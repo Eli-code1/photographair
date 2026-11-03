@@ -7,7 +7,7 @@ import IndoorAirMapperCore
 /// by eye. Drag to turn it, or jump to one of the fixed views used for review screenshots.
 struct SamplerModelPreviewView: View {
     enum ViewAngle: String, CaseIterable, Identifiable {
-        case front, threeQuarter, side, back
+        case front, threeQuarter, side, back, top, bottom
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -15,6 +15,8 @@ struct SamplerModelPreviewView: View {
             case .threeQuarter: return "Three-quarter"
             case .side: return "Side"
             case .back: return "Back"
+            case .top: return "Top"
+            case .bottom: return "Bottom"
             }
         }
         /// Turn of the model about world up, so the camera sees the named face.
@@ -24,12 +26,22 @@ struct SamplerModelPreviewView: View {
             case .threeQuarter: return -.pi / 5
             case .side: return -.pi / 2
             case .back: return .pi
+            case .top, .bottom: return 0
+            }
+        }
+        /// Tip of the model about the screen's horizontal axis: the top or the bottom toward the camera.
+        var pitch: Float {
+            switch self {
+            case .front, .threeQuarter, .side, .back: return 0
+            case .top: return .pi / 2
+            case .bottom: return -.pi / 2
             }
         }
     }
 
     @State private var kind: SamplerKind = .apollo
     @State private var yaw: Float = 0
+    @State private var pitch: Float = 0
     @State private var dragStartYaw: Float?
 
     private static let kinds: [SamplerKind] = [.apollo, .aerosolSense]
@@ -46,14 +58,14 @@ struct SamplerModelPreviewView: View {
 
             HStack {
                 ForEach(ViewAngle.allCases) { angle in
-                    Button(angle.title) { yaw = angle.yaw }
+                    Button(angle.title) { yaw = angle.yaw; pitch = angle.pitch }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("samplerPreview.view.\(angle.rawValue)")
                 }
             }
 
             if let description = SamplerCatalog.description(for: kind) {
-                SamplerPreviewStage(description: description, yaw: yaw)
+                SamplerPreviewStage(description: description, yaw: yaw, pitch: pitch)
                     .id(kind)
                     .background(Color(white: 0.94))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -84,6 +96,11 @@ struct SamplerModelPreviewView: View {
 private struct SamplerPreviewStage: View {
     let description: SamplerModelDescription
     let yaw: Float
+    let pitch: Float
+
+    private var orientation: simd_quatf {
+        simd_quatf(angle: pitch, axis: SIMD3<Float>(1, 0, 0)) * simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+    }
 
     private static let turntableName = "turntable"
     /// The model's largest side in scene meters; true proportions are kept.
@@ -111,10 +128,10 @@ private struct SamplerPreviewStage: View {
             let bounds = SamplerCatalog.boundingBox(of: description.parts)
             model.position = -(bounds.min + bounds.max) / 2 * scale
             turntable.addChild(model)
-            turntable.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+            turntable.orientation = orientation
             content.add(turntable)
         } update: { content in
-            content.entities.first { $0.name == Self.turntableName }?.orientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+            content.entities.first { $0.name == Self.turntableName }?.orientation = orientation
         }
     }
 }
