@@ -54,6 +54,17 @@ public enum IPadDriveWalk {
     public static func mapIsReady(status: WorldMappingStatus, elapsedSeconds: TimeInterval) -> Bool {
         status == .mapped || elapsedSeconds >= longestWalkSeconds
     }
+
+    /// Under the walk line, from the best status reached so far, so it doesn't flicker as ARKit
+    /// goes back and forth between limited and extending (build 80, the owner saw only the line).
+    public static func progressLine(best: WorldMappingStatus, secondsLeft: TimeInterval) -> String {
+        let left = "Up to \(Int(max(secondsLeft, 0).rounded(.up))) more seconds."
+        switch best {
+        case .notAvailable, .limited: return "The map is just starting. " + left
+        case .extending: return "The map is filling in. " + left
+        case .mapped: return "The map is done."
+        }
+    }
 }
 
 /// The lines of the one plain results file.

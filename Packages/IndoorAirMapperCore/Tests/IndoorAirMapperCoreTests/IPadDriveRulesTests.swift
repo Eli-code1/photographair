@@ -170,5 +170,15 @@ final class IPadDriveRulesTests: XCTestCase {
         // No samples: nothing can be said, and the model itself is not what stops it.
         XCTAssertEqual(result.verdict, .insufficientData)
     }
+
+    // Build 80: the walk shows the camera and says how far the map has come, from the best status
+    // reached so far, so the line doesn't flicker as ARKit goes back and forth.
+    func testTheWalkSaysHowFarTheMapHasCome() {
+        XCTAssertEqual(IPadDriveWalk.progressLine(best: .notAvailable, secondsLeft: 118.4), "The map is just starting. Up to 119 more seconds.")
+        XCTAssertEqual(IPadDriveWalk.progressLine(best: .limited, secondsLeft: 60), "The map is just starting. Up to 60 more seconds.")
+        XCTAssertEqual(IPadDriveWalk.progressLine(best: .extending, secondsLeft: 30.2), "The map is filling in. Up to 31 more seconds.")
+        XCTAssertEqual(IPadDriveWalk.progressLine(best: .mapped, secondsLeft: 12), "The map is done.")
+        XCTAssertEqual(IPadDriveWalk.progressLine(best: .extending, secondsLeft: -3), "The map is filling in. Up to 0 more seconds.")
+    }
 }
 #endif

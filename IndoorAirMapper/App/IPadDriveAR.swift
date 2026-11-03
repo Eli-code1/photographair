@@ -69,9 +69,11 @@ extension IPadDrive {
     /// Asks the person to carry the iPad, until the map is mapped or the time is up, and logs every
     /// change of the status and what it reached.
     private func walkTheRoom() async {
-        instruction = IPadDriveWalk.walkLine
+        // The camera behind the line, so the person sees what the iPad sees (build 80).
+        show(SelfTestCameraView())
         let started = ProcessInfo.processInfo.systemUptime
         var last: WorldMappingStatus?
+        var best = WorldMappingStatus.notAvailable
         var elapsed = 0.0
         repeat {
             let status = manager.currentMappingStatus
@@ -79,9 +81,12 @@ extension IPadDrive {
                 note("the map during the walk", "status=\(status.rawValue) afterSeconds=\(String(format: "%.1f", elapsed)) frame=\(manager.worldFrameState.rawValue) tracking=\(manager.trackingCondition.rawValue)")
                 last = status
             }
+            best = max(best, status)
+            instruction = IPadDriveWalk.walkLine + "\n\n" + IPadDriveWalk.progressLine(best: best, secondsLeft: IPadDriveWalk.longestWalkSeconds - elapsed)
             await pause(0.5)
             elapsed = ProcessInfo.processInfo.systemUptime - started
         } while !IPadDriveWalk.mapIsReady(status: manager.currentMappingStatus, elapsedSeconds: elapsed)
+        show(nil)
         let reached = manager.currentMappingStatus
         check(reached.isGoodForComingBack, "the map reached by the walk", "status=\(reached.rawValue) seconds=\(String(format: "%.1f", elapsed)) bound=\(Int(IPadDriveWalk.longestWalkSeconds))")
     }
