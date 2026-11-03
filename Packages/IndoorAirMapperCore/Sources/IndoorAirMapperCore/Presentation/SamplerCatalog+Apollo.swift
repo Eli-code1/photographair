@@ -8,8 +8,8 @@ import simd
 // - on the front, a round opening 64 mm up the shell with the face dishing in toward it and a navy
 //   grille 84.5 mm across: a hub 28 mm across with a small light and 25 slats that curve a little
 //   clockwise going outward (frames 46, 47); a silver power jack 14.5 mm up, centered below it;
-// - on the back, the same opening and grille, its slats curving the other way seen from behind,
-//   with the collection filter behind it (frame 61);
+// - on the back, the same opening and grille, its slats curving the same way seen from behind,
+//   with a grey filter behind it (frame 61);
 // - on top, a slot across the width 15 mm in from the back with an opaque white cartridge standing
 //   27 mm out of it, about 70 mm wide and 4 mm thick, five pockets on its face toward the front
 //   (frames 46, 61, 66, 73), and three short marks in front of the slot (frames 16, 73);

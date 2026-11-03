@@ -113,8 +113,8 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// The owner's video, frames 33 to 39 and 61: the back has a round grille like the front (its
-    /// slats curve the other way seen from behind), with no slots or label.
+    /// The owner's video, frames 33 to 39 and 61: the back has a round grille like the front (seen
+    /// from behind, its slats curve the same way), with no slots or label.
     func testApolloBackHasARoundGrilleToo() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
         let front = try XCTUnwrap(apollo.parts.first { $0.name == "grille" })
