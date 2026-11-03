@@ -799,7 +799,7 @@ final class ScanFlowModel {
         phase = .complete(completion)
     }
 
-    /// "Another Room, Give It a Name". Returns true when the room has the new name.
+    /// "Another Room". Returns true when the room has the new name.
     @discardableResult
     func answerAnotherRoom(named typed: String) async -> Bool {
         guard case .complete(var completion) = phase else { return false }

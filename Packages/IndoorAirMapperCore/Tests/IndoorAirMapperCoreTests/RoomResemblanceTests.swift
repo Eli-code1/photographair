@@ -84,7 +84,7 @@ final class RoomResemblanceTests: XCTestCase {
     func testTheTexts() {
         XCTAssertEqual(RoomResemblance.question(originalName: "Porch"), "This scan looks different from Porch. Is it the same room?")
         XCTAssertEqual(RoomResemblance.sameRoomTitle, "Same Room")
-        XCTAssertEqual(RoomResemblance.anotherRoomTitle, "Another Room, Give It a Name")
+        XCTAssertEqual(RoomResemblance.anotherRoomTitle, "Another Room")
         // The name of the room the scan was started from, not the name with "(rescan)".
         XCTAssertEqual(RoomResemblance.question(originalName: "Porch (rescan)"), "This scan looks different from Porch. Is it the same room?")
     }
