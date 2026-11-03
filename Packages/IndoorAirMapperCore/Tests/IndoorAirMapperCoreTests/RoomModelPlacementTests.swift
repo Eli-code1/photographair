@@ -125,25 +125,25 @@ final class RoomModelPlacementTests: XCTestCase {
 
     func testASamplerDroppedOnTheFloorStandsOnItAndCannotGoLower() {
         var placement = RoomModelPlacement(hit: floorHit(), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
-        assertEqual(placement.position, SIMD3<Float>(2, 0.0595, 1))
+        assertEqual(placement.position, SIMD3<Float>(2, 0.069, 1))
         XCTAssertFalse(placement.canNudge(.down, geometry: demoGeometry))
         placement.nudge(.down, cameraRight: right, geometry: demoGeometry)
-        assertEqual(placement.position, SIMD3<Float>(2, 0.0595, 1))
+        assertEqual(placement.position, SIMD3<Float>(2, 0.069, 1))
         XCTAssertTrue(placement.canNudge(.up, geometry: demoGeometry))
     }
 
     func testTheLargeStepRaisesTenCentimeters() {
         var placement = RoomModelPlacement(hit: floorHit(), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
         placement.nudge(.up, stepMeters: RoomModelPlacement.largeNudgeStepMeters, cameraRight: right, geometry: demoGeometry)
-        XCTAssertEqual(placement.position.y, 0.1595, accuracy: 1e-5)
+        XCTAssertEqual(placement.position.y, 0.169, accuracy: 1e-5)
         XCTAssertEqual(RoomModelPlacement.largeNudgeStepMeters, 0.10)
     }
 
-    /// The demo ceiling is at 3 m. The Apollo's top is 0.0595 m above its intake.
+    /// The demo ceiling is at 3 m. The Apollo's top is 0.055 m above its intake.
     func testTheTopOfTheSamplerStaysUnderTheCeiling() {
         var placement = RoomModelPlacement(hit: floorHit(), kind: .sampler(type: "Apollo"), geometry: demoGeometry)
         for _ in 0..<40 { placement.nudge(.up, stepMeters: 0.10, cameraRight: right, geometry: demoGeometry) }
-        XCTAssertEqual(placement.position.y, 2.9405, accuracy: 1e-4)
+        XCTAssertEqual(placement.position.y, 2.945, accuracy: 1e-4)
         XCTAssertFalse(placement.canNudge(.up, geometry: demoGeometry))
         XCTAssertTrue(placement.canNudge(.down, geometry: demoGeometry))
     }

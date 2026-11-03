@@ -7,7 +7,9 @@ final class SamplerDimensionsTests: XCTestCase {
         XCTAssertEqual(apollo.samplerType, "Apollo")
         XCTAssertEqual(apollo.widthMeters, 0.1105)
         XCTAssertEqual(apollo.depthMeters, 0.0635)
-        XCTAssertEqual(apollo.heightMeters, 0.119)
+        // The caliper's 119 mm shell on the 5 mm tripod mount seen in the owner's video.
+        XCTAssertEqual(apollo.heightMeters, 0.124)
+        XCTAssertEqual(apollo.intakeHeightAboveBaseMeters, 0.069)
     }
 
     func testAerosolSenseMatchesTheSamplerCatalog() {

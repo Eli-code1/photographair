@@ -54,16 +54,16 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let first = try XCTUnwrap(result.suggestions.first)
         XCTAssertTrue(first.needsStand)
         XCTAssertEqual(first.intakeHeightAboveFloorMeters, g.bestIntakeHeightMeters, accuracy: 1e-6)
-        XCTAssertEqual(first.baseHeightAboveFloorMeters, PlacementFactsBuilder.rounded(g.bestIntakeHeightMeters - 0.0595), accuracy: 1e-6)
+        XCTAssertEqual(first.baseHeightAboveFloorMeters, PlacementFactsBuilder.rounded(g.bestIntakeHeightMeters - 0.069), accuracy: 1e-6)
         XCTAssertEqual(first.basePosition.y, Float(first.baseHeightAboveFloorMeters), accuracy: 1e-3)
     }
 
     func testALowCeilingLowersTheStand() throws {
         let low = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 6, length: 6, height: 1.1), capturedAt: date)
         let first = try XCTUnwrap(advise(low, kind: "Apollo").suggestions.first)
-        // The Apollo is 0.119 m tall with its intake 0.0595 m above its base: its top must stay under the 1.1 m
-        // ceiling. (An AerosolSense cannot go on a stand, guidance version 5.)
-        XCTAssertEqual(first.intakeHeightAboveFloorMeters, 1.1 - 0.119 + 0.0595, accuracy: 0.011)
+        // The Apollo on its tripod mount is 0.124 m tall with its intake 0.069 m above its base: its top must stay
+        // under the 1.1 m ceiling. (An AerosolSense cannot go on a stand, guidance version 5.)
+        XCTAssertEqual(first.intakeHeightAboveFloorMeters, 1.1 - 0.124 + 0.069, accuracy: 0.011)
     }
 
     func testTableSpotHeightDependsOnTheSampler() throws {
@@ -72,7 +72,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let candidate = try XCTUnwrap(PlacementCandidateGenerator.allCandidates(in: room, footprint: .forKind("Apollo")).first { $0.supportingObject != nil })
         let apollo = try XCTUnwrap(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: SamplerDimensions.apollo, standHeightRange: nil, guidance: g))
         let aerosol = try XCTUnwrap(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: SamplerDimensions.aerosolSense, standHeightRange: nil, guidance: g))
-        XCTAssertEqual(apollo.intakeHeightAboveFloorMeters, 0.75 + 0.0595, accuracy: 1e-5)
+        XCTAssertEqual(apollo.intakeHeightAboveFloorMeters, 0.75 + 0.069, accuracy: 1e-5)
         XCTAssertEqual(aerosol.intakeHeightAboveFloorMeters, 0.75 + 0.368, accuracy: 1e-5)
         XCTAssertFalse(apollo.onStand)
         XCTAssertNil(PlacementGuidanceMeasure.spot(for: candidate, in: room, sampler: nil, standHeightRange: nil, guidance: g), "unknown type on a top")
@@ -297,7 +297,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         let first = try XCTUnwrap(result.suggestions.first)
         XCTAssertEqual(first.label, "Best available spot")
         XCTAssertEqual(first.supportingObjectID, table.id)
-        XCTAssertEqual(first.intakeHeightAboveFloorMeters, 0.52 + 0.0595, accuracy: 0.006)
+        XCTAssertEqual(first.intakeHeightAboveFloorMeters, 0.52 + 0.069, accuracy: 0.006)
         XCTAssertTrue(first.sentence.hasPrefix("Lower than breathing height. A tripod or a higher table would be better."), first.sentence)
         XCTAssertEqual(try check(first, .breathingHeight).mark, .weak)
         // Only the rule the table actually breaks is named, although 6, 4, 5, 2 were relaxed before it.
@@ -309,7 +309,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
     func testWithoutATripodATableBelowTheLowestIntakeIsNotSuggested() throws {
         let low = try AirflowTestRooms.object("table", center: SIMD3(0.5, 0.15, 0), size: SIMD3(1.0, 0.30, 0.6))
         let geometry = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 5, length: 4, height: 2.5), objects: [low], capturedAt: date)
-        // Apollo intake 0.30 + 0.0595 = 0.36 m, below 0.40 m.
+        // Apollo intake 0.30 + 0.069 = 0.37 m, below 0.40 m.
         let result = adviseWithoutStand(geometry, kind: "Apollo")
         XCTAssertTrue(result.suggestions.isEmpty)
     }
