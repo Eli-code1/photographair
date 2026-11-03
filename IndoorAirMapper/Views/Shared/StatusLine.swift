@@ -3,9 +3,13 @@ import SwiftUI
 /// A status or an answer on the screen's background, never in a white row (the owner's rule, `plainLine`).
 /// Modeled on Settings' sync line: its mark, what it is, the detail under it. Goes in a row of its own
 /// with `.plainLine()`. A button that belongs to it goes on its own row beneath.
-struct CO2StatusLine: View {
+/// Task b80 (design pass, item 5): one look for "the app tells you something" everywhere, the CO2 lines and
+/// the Sync line alike: a body headline, a grey `.subheadline` detail, a mark at the text's own size.
+struct StatusLine: View {
     enum Mark {
         case none, info, working
+        /// Any SF Symbol in a color that means something (green for done, orange for refused).
+        case symbol(String, Color)
     }
 
     var mark: Mark = .none
@@ -19,13 +23,13 @@ struct CO2StatusLine: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             markView
+                .imageScale(.medium)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 headlineText
                 if let detail {
                     Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(detailIdentifier ?? "")
                 }
@@ -53,6 +57,7 @@ struct CO2StatusLine: View {
         case .none: EmptyView()
         case .info: Image(systemName: "info.circle").foregroundStyle(.secondary)
         case .working: ProgressView()
+        case .symbol(let name, let color): Image(systemName: name).foregroundStyle(color)
         }
     }
 }
