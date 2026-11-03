@@ -68,7 +68,8 @@ enum ReviewSuggestionGhosts {
         // The sampler's own true-scale model, see-through: clearly the device, clearly not saved.
         let model: Entity
         var halfFootprint: Float = 0.1
-        if let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerType)) {
+        // A spot that needs a stand shows the device on its tripod.
+        if let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerType), onTripod: suggestion.needsStand) {
             model = SamplerModelFactory.makeEntity(for: description)
             model.position = -description.intakePoint
             halfFootprint = max(description.boundingSize.x, description.boundingSize.z) / 2

@@ -42,6 +42,7 @@ struct SamplerModelPreviewView: View {
     @State private var kind: SamplerKind = .apollo
     @State private var yaw: Float = 0
     @State private var pitch: Float = 0
+    @State private var onTripod = false
     @State private var dragStartYaw: Float?
 
     private static let kinds: [SamplerKind] = [.apollo, .aerosolSense]
@@ -56,6 +57,9 @@ struct SamplerModelPreviewView: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("samplerPreview.kind")
 
+            Toggle("On a Tripod", isOn: $onTripod)
+                .accessibilityIdentifier("samplerPreview.onTripod")
+
             HStack {
                 ForEach(ViewAngle.allCases) { angle in
                     Button(angle.title) { yaw = angle.yaw; pitch = angle.pitch }
@@ -64,9 +68,9 @@ struct SamplerModelPreviewView: View {
                 }
             }
 
-            if let description = SamplerCatalog.description(for: kind) {
+            if let description = SamplerCatalog.description(for: kind, onTripod: onTripod) {
                 SamplerPreviewStage(description: description, yaw: yaw, pitch: pitch)
-                    .id(kind)
+                    .id("\(kind.rawValue).\(description.isOnTripod)")
                     .background(Color(white: 0.94))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .gesture(

@@ -14,7 +14,8 @@ enum SamplerModelFactory {
     static let intakeName = "intake"
     static let partsName = "parts"
 
-    private static var prototypes: [SamplerKind: Entity] = [:]
+    /// One per drawing: a kind on its own feet, and on its tripod where that looks different.
+    private static var prototypes: [String: Entity] = [:]
 
     static func makeEntity(for description: SamplerModelDescription, scale: Float = 1) -> Entity {
         let root = Entity()
@@ -55,7 +56,8 @@ enum SamplerModelFactory {
     }
 
     private static func prototype(for description: SamplerModelDescription) -> Entity {
-        if let cached = prototypes[description.kind] { return cached }
+        let key = description.kind.rawValue + (description.isOnTripod ? ".tripod" : "")
+        if let cached = prototypes[key] { return cached }
         let parts = Entity()
         parts.name = partsName
         for part in description.parts {
@@ -68,7 +70,7 @@ enum SamplerModelFactory {
             }
             parts.addChild(entity)
         }
-        prototypes[description.kind] = parts
+        prototypes[key] = parts
         return parts
     }
 

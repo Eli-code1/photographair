@@ -48,8 +48,9 @@ enum AnnotationMarkerFactory {
     /// setting the real device down can turn it the same way; the review shows it when selected.
     static func samplerMarker(for sampler: SamplerAnnotation, geometry: RoomGeometry? = nil, showsFacingArrow: Bool = false) -> Entity {
         let root = placedRoot(name: sampler.id.uuidString, matrix: sampler.transform.simdMatrix)
-        guard let description = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: sampler.samplerType)),
-              let plan = SamplerDrawingPlanner.plan(for: sampler, geometry: geometry) else {
+        // On a stand the model is the device on its tripod (an Apollo on its tripod mount, not its feet).
+        guard let plan = SamplerDrawingPlanner.plan(for: sampler, geometry: geometry),
+              let description = SamplerCatalog.description(for: plan, samplerType: sampler.samplerType) else {
             addGenericSamplerMarker(for: sampler, to: root)
             return root
         }
