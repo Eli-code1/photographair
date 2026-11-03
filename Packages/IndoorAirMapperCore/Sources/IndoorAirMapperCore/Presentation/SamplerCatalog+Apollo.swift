@@ -5,16 +5,18 @@ import simd
 // the caliper width of 110.5 mm. Frame numbers are of that video pulled at two a second.
 // - a matte white rounded-square shell, corners rounding over about 19 mm (frame 46), its edges
 //   about 10 mm (frames 13, 55), a seam around it 19 mm in from the back (frames 13, 16, 55);
-// - on the front, a round opening 64 mm up the shell with the face dishing in toward it and a navy
-//   grille 84.5 mm across: a hub 28 mm across with a small light and 25 slats that curve a little
-//   clockwise going outward (frames 46, 47); a silver power jack 14.5 mm up, centered below it;
+// - on the front, a round opening 64 mm up the shell with the face dishing in toward it and a near
+//   black grille with a hint of navy, 84.5 mm across: a hub 28 mm across with a small dark dot in
+//   its middle and 25 slats that curve a little clockwise going outward (frames 46, 47); a silver
+//   power jack 14.5 mm up, centered below it;
 // - on the back, the same opening and grille, its slats curving the same way seen from behind,
 //   with a grey filter behind it (frame 61);
 // - on top, a slot across the width 15 mm in from the back with an opaque white cartridge standing
 //   27 mm out of it, about 70 mm wide and 4 mm thick, five pockets on its face toward the front
 //   (frames 46, 61, 66, 73), and three short marks in front of the slot (frames 16, 73);
-// - under the shell, a 5 mm blue tripod mount about 68 by 38 mm with a black pad, a little toward the
-//   back, and a blue threaded insert 25 mm across under the middle of the base (frames 13, 34, 39, 55);
+// - under the shell, a 5 mm tripod mount about 65 by 48 mm, its long side across the width, blue on
+//   its sides with a black pad over the whole of its bottom, and a blue threaded insert 25 mm across
+//   under the middle of the base (frames 7, 13, 34, 36, 39);
 // - a plain label on the right side, where the lab sticks its own (frames 4, 64).
 // No lettering, no maker's logo, no QR code: the label is drawn blank.
 extension SamplerCatalog {
@@ -27,9 +29,9 @@ extension SamplerCatalog {
     private enum ApolloColor {
         static let shell = "#EEECE7"
         static let seam = "#C9C5BD"
-        static let navy = "#232C42"
+        static let grille = "#1E2029"
         static let cavity = "#0E1119"
-        static let hubLight = "#3B82F6"
+        static let hubDot = "#3A3D46"
         static let silver = "#D2D4D6"
         static let jackHole = "#1C1C1E"
         static let cartridge = "#F3F2EE"
@@ -61,7 +63,6 @@ extension SamplerCatalog {
         let cartridgeThickness: Float = 0.004
         let pocketPitch: Float = 0.0133
         let marksZ = -front + 0.028
-        let mountZ: Float = -0.006
 
         var parts: [SamplerPart] = [
             // Open front and back inside the bevels; hole offsets are from the body center.
@@ -78,12 +79,14 @@ extension SamplerCatalog {
             parts += [
                 part(name(side > 0 ? "faceBevel" : "bevel"), .bevelRing(innerRadius: grilleRadius, outerRadius: bevelOuter, depth: bevelDepth),
                      at: SIMD3(0, openingY, side * (front - bevelDepth / 2 + 0.0002)), rotation: turn, color: ApolloColor.shell, roughness: matte),
-                part(name("cavity"), .cylinder(radius: grilleRadius, height: 0.002),
-                     at: SIMD3(0, openingY, side * (grilleZ - 0.004)), rotation: facingFront, color: ApolloColor.cavity, roughness: 0.9),
+                // Wider than the opening and close behind the slats, so at an angle the gaps show only
+                // this dark disc, never the inside of the shell.
+                part(name("cavity"), .cylinder(radius: bevelOuter + 0.001, height: 0.002),
+                     at: SIMD3(0, openingY, side * (grilleZ - 0.002)), rotation: facingFront, color: ApolloColor.cavity, roughness: 0.9),
                 part(name("grille"), grille,
-                     at: SIMD3(0, openingY, side * grilleZ), rotation: turn, color: ApolloColor.navy, roughness: 0.5, isIntake: side > 0),
-                part(name("hubLight"), .cylinder(radius: 0.002, height: 0.0006),
-                     at: SIMD3(0, openingY, side * (grilleZ + 0.001)), rotation: facingFront, color: ApolloColor.hubLight, roughness: 0.2),
+                     at: SIMD3(0, openingY, side * grilleZ), rotation: turn, color: ApolloColor.grille, roughness: 0.6, isIntake: side > 0),
+                part(name("hubDot"), .cylinder(radius: 0.00225, height: 0.0006),
+                     at: SIMD3(0, openingY, side * (grilleZ + 0.001)), rotation: facingFront, color: ApolloColor.hubDot, roughness: 0.6),
             ]
         }
         parts += [
@@ -110,11 +113,12 @@ extension SamplerCatalog {
         parts += [
             part("sideLabel", .box(size: SIMD3(0.0006, 0.058, 0.038), cornerRadius: 0),
                  at: SIMD3(size.x / 2 + 0.0002, bodyCenterY, 0), color: ApolloColor.label, roughness: 0.7),
-            // From the top of the pad to the shell; the pad, the insert and its thread stand a hair proud below.
-            part("tripodMount", .box(size: SIMD3(0.068, mount - 0.0008, 0.038), cornerRadius: 0),
-                 at: SIMD3(0, (mount + 0.0008) / 2, mountZ), color: ApolloColor.mountBlue, roughness: 0.6),
-            part("tripodPad", .box(size: SIMD3(0.066, 0.0006, 0.036), cornerRadius: 0),
-                 at: SIMD3(0, 0.0007, mountZ), color: ApolloColor.pad, roughness: 0.95),
+            // From the top of the pad to the shell; the pad under it covers its whole bottom, and the
+            // insert and its thread stand a hair proud of the pad.
+            part("tripodMount", .box(size: SIMD3(0.065, mount - 0.001, 0.048), cornerRadius: 0),
+                 at: SIMD3(0, (mount + 0.001) / 2, 0), color: ApolloColor.mountBlue, roughness: 0.6),
+            part("tripodPad", .box(size: SIMD3(0.065, 0.0006, 0.048), cornerRadius: 0),
+                 at: SIMD3(0, 0.0007, 0), color: ApolloColor.pad, roughness: 0.95),
             // The stand screws in here, under the middle of the base.
             part("tripodInsert", .cylinder(radius: 0.0125, height: 0.0008),
                  at: SIMD3(0, 0.0006, 0), color: ApolloColor.insertBlue, roughness: 0.5),
