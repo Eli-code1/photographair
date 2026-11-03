@@ -159,10 +159,12 @@ extension RoomReviewModel {
         return SamplerStand.pole(intake: placement.position, samplerType: type, surfaceNormal: placement.normal, geometry: geometry)
     }
 
-    /// Stands drawn under saved samplers that have a gap below them. Drawn only, never stored.
+    /// Stands drawn under saved samplers that have a gap below them, meeting the tripod thread of the
+    /// model as it is drawn (turned the same way). Drawn only, never stored.
     var savedStandPoles: [(samplerID: String, pole: SamplerStandPole)] {
         annotations.samplers.compactMap { sampler in
-            SamplerStand.pole(intake: sampler.transform.position, samplerType: sampler.samplerType, surfaceNormal: sampler.surfaceNormal?.simd, geometry: geometry)
+            let yaw = SamplerDrawingPlanner.facing(of: sampler, geometry: geometry).yaw
+            return SamplerStand.pole(intake: sampler.transform.position, samplerType: sampler.samplerType, surfaceNormal: sampler.surfaceNormal?.simd, geometry: geometry, facingYawRadians: yaw)
                 .map { (sampler.samplerID, $0) }
         }
     }
