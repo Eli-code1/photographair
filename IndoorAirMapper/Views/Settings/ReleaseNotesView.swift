@@ -19,8 +19,9 @@ struct ReleaseNotesView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
                                 .accessibilityHidden(true)
-                            Text(highlight.title).font(.subheadline.bold())
-                            Text(highlight.text).font(.subheadline).foregroundStyle(.secondary)
+                            // Task b80 (item 25): titles at least as large as the lines they head.
+                            Text(highlight.title).font(.headline)
+                            Text(highlight.text).detailLine()
                         }
                         .padding(.vertical, 4)
                         .plainLine()
@@ -34,8 +35,9 @@ struct ReleaseNotesView: View {
                     }
                 } header: {
                     Text(SettingsText.releaseNotesEntryTitle(build: entry.build, title: entry.title))
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.primary)
+                        .font(.headline)
+                        // Color.primary: a header dims the style `.primary` to grey.
+                        .foregroundStyle(Color.primary)
                         .textCase(nil)
                 } footer: {
                     Text(entry.longDate)

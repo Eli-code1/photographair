@@ -110,7 +110,7 @@ struct ScanCompleteView: View {
     private func notesFold(_ title: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             DetailsToggle(title: title, isOpen: $showsMore, identifier: "scan.moreNotices")
-                .font(.callout.weight(.medium))
+                .fontWeight(.medium)
                 .fixedSize()
             if showsMore {
                 ForEach(Array(notices.more.enumerated()), id: \.offset) { _, notice in
@@ -132,11 +132,11 @@ struct ScanCompleteView: View {
     private func otherRoomBox(_ question: String) -> some View {
         VStack(spacing: 12) {
             Text(question)
-                .font(.callout.weight(.medium))
+                .fontWeight(.medium)
                 .accessibilityIdentifier("scan.otherRoomQuestion")
             if let renameError {
                 Text(renameError)
-                    .font(.callout)
+                    .font(.subheadline)
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("scan.renameError")
             }
@@ -184,11 +184,9 @@ struct ScanCompleteView: View {
             warningBox(notice.text)
         case .calmLine:
             Text(notice.text)
-                .font(.callout)
         case .plainDetail:
             Text(notice.text)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .detailLine()
         }
     }
 
@@ -201,7 +199,7 @@ struct ScanCompleteView: View {
                 ProgressView()
                 Text(ScanRules.completionMessageWhileCheckingPosition)
             }
-            .font(.callout.weight(.medium))
+            .fontWeight(.medium)
             .accessibilityIdentifier("scan.checkingPosition")
         } else if offersTryAgain {
             warningBox(ScanRules.completionMessageWhilePositionIsNotConfirmed)
@@ -260,7 +258,6 @@ struct ScanCompleteView: View {
 
     private func warningBox(_ text: String) -> some View {
         Text(text)
-            .font(.callout)
             .padding()
             .background(.yellow.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
     }

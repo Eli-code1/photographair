@@ -181,7 +181,7 @@ public enum HVACCandidateListBuilder {
                 score: score,
                 contextText: HVACCandidateText.context(score.surfaceContext),
                 placeAndSizeText: HVACCandidateText.placeAndSize(
-                    score.surfaceContext, widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters), locale: locale
+                    score.surfaceContext, widthMeters: Double(candidate.widthMeters), heightMeters: Double(candidate.heightMeters)
                 ),
                 confidenceText: HVACCandidateText.confidence(score.level),
                 note: note,
@@ -319,19 +319,10 @@ public enum HVACCandidateText {
         }
     }
 
-    /// Task 56, the first line of a row: where and how big. Display only, so the device's decimal
-    /// separator is used; files always use "." (spec §80). At most two decimals and at least one, so
-    /// a 0.6 m diffuser reads "0.6" and a 0.07 m register keeps its centimeters.
-    public static func placeAndSize(_ place: HVACSurfaceContext, widthMeters: Double, heightMeters: Double, locale: Locale = .current) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = false
-        formatter.minimumFractionDigits = 1
-        formatter.maximumFractionDigits = 2
-        let width = formatter.string(from: NSNumber(value: widthMeters)) ?? String(format: "%.2f", widthMeters)
-        let height = formatter.string(from: NSNumber(value: heightMeters)) ?? String(format: "%.2f", heightMeters)
-        return "\(context(place)), \(width) by \(height) m"
+    /// Task 56, the first line of a row: where and how big. Display only; files keep meters (spec §80).
+    /// Task b80 (item 14): the size in the one spelling of screens, "Ceiling, 61 × 61 cm".
+    public static func placeAndSize(_ place: HVACSurfaceContext, widthMeters: Double, heightMeters: Double) -> String {
+        "\(context(place)), \(VentSizeText.onScreen(widthMeters: widthMeters, heightMeters: heightMeters))"
     }
 
     /// Spec §31: a level, never a number. Task 56: one word.

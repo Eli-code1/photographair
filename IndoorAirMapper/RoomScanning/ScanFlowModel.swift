@@ -791,7 +791,7 @@ final class ScanFlowModel {
         return RoomResemblance.question(originalName: origin.name)
     }
 
-    /// "Same room".
+    /// "Same Room".
     func answerSameRoom() {
         guard case .complete(var completion) = phase else { return }
         completion.otherRoomQuestion = nil
@@ -799,7 +799,7 @@ final class ScanFlowModel {
         phase = .complete(completion)
     }
 
-    /// "Another room: give it a name". Returns true when the room has the new name.
+    /// "Another Room, Give It a Name". Returns true when the room has the new name.
     @discardableResult
     func answerAnotherRoom(named typed: String) async -> Bool {
         guard case .complete(var completion) = phase else { return false }

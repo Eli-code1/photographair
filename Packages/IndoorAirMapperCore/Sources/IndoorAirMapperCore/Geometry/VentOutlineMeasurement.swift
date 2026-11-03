@@ -165,18 +165,18 @@ public enum VentOutlineTexts {
     public static let notFoundMessage = "The edges couldn't be found. Pick a size, or set it with the sliders."
     /// Task 47: over an outline the app offers when it found none.
     public static let offeredMessage = "The edges couldn't be found. Pull the corners out to the vent's edges."
-    /// In the form, for the size of an offered outline taken with "Looks right".
+    /// In the form, for the size of an offered outline taken with "Looks Right".
     public static let setByYouNote = "Set by you from the outline."
-    public static let looksRightTitle = "Looks right"
-    public static let setSizeMyselfTitle = "Set size myself"
-    public static let measureByCornersTitle = "Measure by corners"
+    public static let looksRightTitle = "Looks Right"
+    public static let setSizeMyselfTitle = "Set Size Myself"
+    public static let measureByCornersTitle = "Measure by Corners"
     public static let measuredNote = "Measured from the vent's edges."
     public static let dragHint = "Drag a corner if the outline is off."
     /// The Diagnostics switch for the outlines drawn over the scan.
     public static let scanOverlayToggle = "Show vent outlines during the scan"
 
-    /// "31 × 7 cm", to the centimeter.
+    /// "31 × 7 cm", to the centimeter: the one spelling of a vent's size on screens (`VentSizeText`).
     public static func size(widthMeters: Double, heightMeters: Double) -> String {
-        "\(Int((widthMeters * 100).rounded())) × \(Int((heightMeters * 100).rounded())) cm"
+        VentSizeText.onScreen(widthMeters: widthMeters, heightMeters: heightMeters)
     }
 }

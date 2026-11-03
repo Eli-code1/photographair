@@ -32,7 +32,6 @@ public enum SettingsText {
     public static let saveScanPicturesSwitch = "Save scan pictures"
     public static let saveVentPicturesSwitch = "Save vent pictures"
     public static let loadDemoButton = "Load Demo Project"
-    public static let versionLabel = "Version"
     /// Task 78: the row in About that opens the page of every build's notes.
     public static let releaseNotesRow = "Release notes"
     public static let releaseNotesTitle = "Release notes"
@@ -49,15 +48,15 @@ public enum SettingsText {
     /// L4: the switches that left Settings, in Diagnostics.
     public static let tryingOutSection = "Trying out"
 
-    /// L9: "PhotographAir 0.2.0 (63)".
+    /// L9, task b80 (the owner, 2026-11-02): one grey line in the About footer, "PhotographAir 0.2.0, build 79".
     public static func versionLine(version: String, build: String) -> String {
-        "\(AppIdentity.screenName) \(version) (\(build))"
+        "\(AppIdentity.screenName) \(version), build \(build)"
     }
 
     /// Every text of the Settings screen, for the table of `AppMessage`.
     public static var allTexts: [String] {
         sections.map(title(of:)) + [
-            diagnosticsRow, privacyFooter, privacyFooterNotSending, saveScanPicturesSwitch, saveVentPicturesSwitch, loadDemoButton, versionLabel, releaseNotesRow, releaseNotesValue(newestBuild: 66),
+            diagnosticsRow, privacyFooter, privacyFooterNotSending, saveScanPicturesSwitch, saveVentPicturesSwitch, loadDemoButton, releaseNotesRow, releaseNotesValue(newestBuild: 66),
             tryingOutSection, versionLine(version: "0.2.0", build: "63"),
             PicturesForResearch.countsLine(pictures: 12, answered: 3), PicturesForResearch.rowTitle,
         ]

@@ -41,14 +41,12 @@ struct CO2SensorAccessLine: View {
             VStack(alignment: .leading, spacing: 4) {
                 // The system grey of a footer (build 79); on the background elsewhere it's the body color.
                 Text(line)
-                    .font(.callout)
                     .accessibilityIdentifier("room.co2AccessLine")
                 if access.offersSettings {
                     Button(CO2SensorText.openSettings) {
                         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                         UIApplication.shared.open(url)
                     }
-                    .font(.callout)
                 }
             }
         }

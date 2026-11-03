@@ -8,8 +8,9 @@ final class SettingsTextTests: XCTestCase {
         XCTAssertEqual(SettingsText.sections.map(SettingsText.title(of:)), ["About", "Sync", "Vent types", "Research pictures", "Demo"])
     }
 
+    /// Task b80 (the owner, 2026-11-02): one grey line in the About footer, "PhotographAir 0.2.0, build 79".
     func testTheVersionNamesTheApp() {
-        XCTAssertEqual(SettingsText.versionLine(version: "0.2.0", build: "63"), "PhotographAir 0.2.0 (63)")
+        XCTAssertEqual(SettingsText.versionLine(version: "0.2.0", build: "63"), "PhotographAir 0.2.0, build 63")
     }
 
     func testThePrivacySentenceIsTheFooterUnderAbout() {

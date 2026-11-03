@@ -14,9 +14,12 @@ struct ExportFailureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            // Task b80 (item 16): warnings never frighten, so a grey mark, as the scan's notes have, not a
+            // large red triangle. The project is still saved and the export can be tried again.
+            Image(systemName: "exclamationmark.circle")
                 .font(.largeTitle)
-                .foregroundStyle(.red)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text(message)
                 .accessibilityIdentifier("export.errorMessage")
             Button("Try Export Again", action: retry)

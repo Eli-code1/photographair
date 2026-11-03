@@ -213,14 +213,13 @@ struct RoomDetailView: View {
         // Task 66: the step the room needs next, one big filled button at the top, alone.
         // Design batch B: the line that this iPad cannot scan, once, under it.
         Section {
+            // Task b80 (item 7): inside the margins, on the white rows' text edge.
             firstButton(layout.first)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             if RoomScreenRules.showsCannotScanLine(isLiDARSupported: environment.isLiDARSupported, layout: layout) {
                 Text(ScanError.unsupportedDevice.localizedDescription)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .detailLine()
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("room.unsupportedDeviceMessage")
             }
@@ -232,8 +231,7 @@ struct RoomDetailView: View {
             ForEach(duplicateSamplerLines, id: \.self) { line in
                 NavigationLink(value: AppRoute.review(projectID: projectID, roomID: roomID)) {
                     Text(line)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                 }
                 .accessibilityIdentifier("room.duplicateSamplerID")
             }
@@ -242,7 +240,6 @@ struct RoomDetailView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if isModelFileMissing {
                     Text(ScanRules.modelFileMissingNote)
-                        .font(.callout)
                         .accessibilityIdentifier("room.modelFileMissingNote")
                 }
                 // Task 10: whether samplers and vents can be placed with the camera. Task 73: nothing
@@ -297,9 +294,9 @@ struct RoomDetailView: View {
             case .reviewIn3D: router.path.append(.review(projectID: projectID, roomID: roomID))
             }
         } label: {
+            // Task b80 (item 7): the control's own font; `.controlSize(.large)` gives the height.
             Label(title, systemImage: systemImage)
-                .font(.title3.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)

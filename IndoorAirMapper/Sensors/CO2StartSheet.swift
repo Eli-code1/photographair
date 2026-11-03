@@ -1,7 +1,7 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// Task 89: "Start a reading": the sensor in range, where it sits (placed with the camera, or
+/// Task 89: "Start a Reading": the sensor in range, where it sits (placed with the camera, or
 /// Not placed), its height, notes. The chosen sensor gets set up by itself.
 struct CO2StartSheet: View {
     let projectID: UUID
@@ -61,7 +61,7 @@ struct CO2StartSheet: View {
                         .accessibilityIdentifier("co2.start.sensor.\(candidate.name)")
                     }
                     if model.sensorsInRange.isEmpty, model.access.line == nil {
-                        CO2StatusLine(headline: CO2SensorText.noneInRange, identifier: "co2.start.noSensor")
+                        StatusLine(headline: CO2SensorText.noneInRange, identifier: "co2.start.noSensor")
                             .plainLine()
                     }
                 } header: {
@@ -167,12 +167,12 @@ struct CO2StartSheet: View {
     @ViewBuilder private var sensorStatus: some View {
         if model.preparing != nil {
             Section {
-                CO2StatusLine(mark: .working, headline: CO2SessionText.gettingSensorReady, identifier: "co2.start.gettingReady")
+                StatusLine(mark: .working, headline: CO2SessionText.gettingSensorReady, identifier: "co2.start.gettingReady")
                     .plainLine()
             }
         } else if let sensor, model.setupFailed == sensor.id {
             Section {
-                CO2StatusLine(mark: .info, headline: CO2SessionText.setupNotDone, identifier: "co2.start.setupNotDone")
+                StatusLine(mark: .info, headline: CO2SessionText.setupNotDone, identifier: "co2.start.setupNotDone")
                     .plainLine()
             }
             .listSectionSpacing(.compact)
@@ -187,7 +187,7 @@ struct CO2StartSheet: View {
             readingElsewhereOffer(sensor: sensor)
         } else if model.isStoppingElsewhere {
             Section {
-                CO2StatusLine(mark: .working, headline: CO2SessionText.readingTheLog)
+                StatusLine(mark: .working, headline: CO2SessionText.readingTheLog)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("co2.start.stoppingElsewhere")
                     .plainLine()
@@ -218,7 +218,7 @@ struct CO2StartSheet: View {
                 place = .notPlaced
             } label: {
                 HStack {
-                    Label(CO2SessionText.notPlaced, systemImage: "mappin.slash")
+                    Label(CO2SessionText.notPlacedButton, systemImage: "mappin.slash")
                     Spacer()
                     if place == .notPlaced {
                         Image(systemName: "checkmark")
@@ -227,7 +227,8 @@ struct CO2StartSheet: View {
                     }
                 }
             }
-            .foregroundStyle(.primary)
+            // Task b80 (item 21): the two answers to "Where it sits" are the same kind of row, both in the tint
+            // with their mark and a checkmark on the chosen one.
             .accessibilityIdentifier("co2.start.notPlaced")
         } header: {
             Text(CO2SessionText.placeHeader)
@@ -237,7 +238,7 @@ struct CO2StartSheet: View {
         }
         if couldNotPlace {
             Section {
-                CO2StatusLine(mark: .info, headline: place.couldNotPlaceLine, identifier: "co2.start.couldNotPlace")
+                StatusLine(mark: .info, headline: place.couldNotPlaceLine, identifier: "co2.start.couldNotPlace")
                     .plainLine()
             }
         }
@@ -249,7 +250,7 @@ struct CO2StartSheet: View {
     private func readingElsewhereOffer(sensor: CO2SensorInRange) -> some View {
         let rooms = elsewhere.map(\.roomName)
         Section {
-            CO2StatusLine(mark: .info, headline: CO2SessionText.sensorStillReading(inRooms: rooms), detail: place == .undecided ? CO2SessionText.chooseWhereItSitsFirst : nil, identifier: "co2.start.readingElsewhere", detailIdentifier: "co2.start.chooseWhereFirst")
+            StatusLine(mark: .info, headline: CO2SessionText.sensorStillReading(inRooms: rooms), detail: place == .undecided ? CO2SessionText.chooseWhereItSitsFirst : nil, identifier: "co2.start.readingElsewhere", detailIdentifier: "co2.start.chooseWhereFirst")
                 .plainLine()
         }
         .listSectionSpacing(.compact)

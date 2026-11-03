@@ -36,11 +36,11 @@ struct ReviewWhyHereSheet: View {
                         // Design batch C: these were in the panel row's Details fold, which went.
                         if let standLine = item.suggestion.standLine {
                             Text(standLine)
-                                .font(.callout.weight(.medium))
+                                .fontWeight(.medium)
                         }
                         if let note = item.suggestion.note {
                             Text(note)
-                                .font(.callout.weight(.medium))
+                                .fontWeight(.medium)
                         }
                     }
                     .plainLine()
@@ -59,8 +59,7 @@ struct ReviewWhyHereSheet: View {
                             Text(facing.sentence).font(.headline)
                             ForEach(Array(facing.measured.enumerated()), id: \.offset) { _, line in
                                 Text(line)
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
+                                    .detailLine()
                             }
                         }
                         .accessibilityElement(children: .combine)
@@ -70,8 +69,7 @@ struct ReviewWhyHereSheet: View {
                 }
                 Section {
                     Text(item.note)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                         .accessibilityIdentifier("review.why.note")
                         .plainLine()
                 }
@@ -98,12 +96,11 @@ private struct ReviewPrincipleCheckRow: View {
                 Text(check.principle.title).font(.headline)
                 Spacer()
                 Label(check.mark.word, systemImage: check.mark.symbolName)
-                    .font(.callout.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(tint)
             }
             Text(check.sentence)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .detailLine()
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

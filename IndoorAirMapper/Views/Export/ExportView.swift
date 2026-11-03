@@ -155,11 +155,11 @@ private struct ExportChoiceRow: View {
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
+                // Task b80 (item 4): the colors themselves, as a Button's label turns the styles into the tint.
                 Text(ExportChoiceText.title(of: choice))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                 Text(ExportChoiceText.subtitle(of: choice))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .detailLine()
             }
         } icon: {
             Image(systemName: symbol)

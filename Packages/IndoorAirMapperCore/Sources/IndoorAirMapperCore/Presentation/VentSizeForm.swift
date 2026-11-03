@@ -8,7 +8,7 @@ public enum VentSizeSide: Sendable, CaseIterable {
 ///
 /// The stored meters are kept exactly for every side the person did not change, so opening and
 /// saving never rounds a measured size. A size the app measured (three corner taps in AR, or the
-/// automatic detection) is remembered, so "Back to measured" restores the measurement itself.
+/// automatic detection) is remembered, so "Back to Measured" restores the measurement itself.
 public struct VentSizeForm: Equatable, Sendable {
     /// Where the sliders start when a size is switched on for a vent without one.
     public static let defaultCentimeters = 30
@@ -83,7 +83,7 @@ public struct VentSizeForm: Equatable, Sendable {
     /// "Measured by the app" is shown while the form holds the app's measurement.
     public var showsMeasuredNote: Bool { isMeasuredByApp && isAtOriginal }
 
-    /// "Back to measured" is offered once the person changed a measured size.
+    /// "Back to Measured" is offered once the person changed a measured size.
     public var canReturnToMeasured: Bool { isMeasuredByApp && !isAtOriginal }
 
     public mutating func returnToMeasured() {

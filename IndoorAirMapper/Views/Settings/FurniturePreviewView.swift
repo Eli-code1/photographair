@@ -30,7 +30,7 @@ struct FurniturePreviewView: View {
                 }
                 .accessibilityIdentifier("furniturePreview.category")
                 Spacer()
-                Button("Measure 60 objects") { timing = Self.measure() }
+                Button("Measure 60 Objects") { timing = Self.measure() }
                     .accessibilityIdentifier("furniturePreview.measure")
             }
             Text(timing).font(.footnote.monospacedDigit()).accessibilityIdentifier("furniturePreview.timing")

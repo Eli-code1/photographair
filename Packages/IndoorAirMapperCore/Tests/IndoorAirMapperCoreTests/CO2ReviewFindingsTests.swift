@@ -41,7 +41,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
         XCTAssertFalse(estimate.fitsTheReadings)
     }
 
-    /// "Everyone left" tapped when only some left: a rise with people, then a fall that levels off high.
+    /// "Everyone Left" tapped when only some left: a rise with people, then a fall that levels off high.
     /// Build 79: the fit always answers here, so the test asserts every time. Ten people, so the breathing it
     /// finds is plausible (0.45) and only the level gives the doubt: before the fix this said the fit matched.
     /// With twenty the breathing came out too low (0.22), which doubted it before the fix as well.
@@ -368,7 +368,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
     }
 
     func testTheStaleLineCoversTheAirCleaner() {
-        XCTAssertEqual(CO2SessionText.airStale, "You've changed the people, times, or air cleaner since this was worked out: tap Work out the fresh air to update it.")
+        XCTAssertEqual(CO2SessionText.airStale, "You've changed the people, times, or air cleaner since this was worked out, so tap Work Out the Fresh Air to update it.")
     }
 
     // MARK: Finding 8: an unreadable file

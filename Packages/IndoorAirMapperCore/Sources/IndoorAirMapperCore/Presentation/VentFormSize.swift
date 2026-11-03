@@ -67,7 +67,7 @@ public struct VentFormSize: Equatable, Sendable {
     /// "Change" and "Done".
     public mutating func toggle() { isOpen.toggle() }
 
-    /// Opens the sliders, for "Set size myself".
+    /// Opens the sliders, for "Set Size Myself".
     public mutating func open() { isOpen = true }
 
     public var linkTitle: String { isOpen ? VentFormText.done : VentFormText.change }

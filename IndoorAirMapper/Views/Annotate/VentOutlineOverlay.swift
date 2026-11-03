@@ -56,7 +56,7 @@ struct VentOutlineOverlay: View {
     static let space = "ventOutline"
 }
 
-/// "Looks right" and "Set size myself" under the outline.
+/// "Looks Right" and "Set Size Myself" under the outline.
 struct VentOutlineButtons: View {
     let model: AnnotateModel
 

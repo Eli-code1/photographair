@@ -45,7 +45,7 @@ final class VentListWordsTests: XCTestCase {
         )
         let row = try XCTUnwrap(list.likely.first)
         XCTAssertNil(row.secondLineText, "only a row rejected before has a second line")
-        XCTAssertEqual(row.placeAndSizeText, "Ceiling, 0.61 by 0.61 m")
+        XCTAssertEqual(row.placeAndSizeText, "Ceiling, 61 × 61 cm")
     }
 
     func testNoScreenTextIsAConfidenceWord() {

@@ -66,7 +66,7 @@ final class CO2AirflowAnswerTests: XCTestCase {
     }
 
     func testTheLinkSaysWhereItGoes() {
-        XCTAssertEqual(CO2SessionText.viewReading, "View CO2 reading")
+        XCTAssertEqual(CO2SessionText.viewReading, "View CO2 Reading")
         XCTAssertTrue(CO2SessionText.allTexts.contains(CO2SessionText.viewReading))
     }
 

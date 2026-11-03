@@ -1,7 +1,7 @@
 import IndoorAirMapperCore
 import SwiftUI
 
-/// Task 89: the room's CO2 page. "Start a reading", then the running session (the current reading, the
+/// Task 89: the room's CO2 page. "Start a Reading", then the running session (the current reading, the
 /// chart so far, Stop), and the past sessions, each opening its chart. Every reading of the room comes from here.
 struct CO2PageView: View {
     let projectID: UUID
@@ -26,7 +26,7 @@ struct CO2PageView: View {
             }
             if let line = model.sessionsLine {
                 Section {
-                    CO2StatusLine(mark: .info, headline: line, identifier: "co2.sessionsLine")
+                    StatusLine(mark: .info, headline: line, identifier: "co2.sessionsLine")
                         .plainLine()
                 }
             }
@@ -41,7 +41,7 @@ struct CO2PageView: View {
             }
             if model.readingLogOf != nil {
                 Section {
-                    CO2StatusLine(mark: .working, headline: CO2SessionText.readingTheLog)
+                    StatusLine(mark: .working, headline: CO2SessionText.readingTheLog)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("co2.readingLog")
                         .plainLine()
@@ -70,6 +70,9 @@ struct CO2PageView: View {
                 }
             }
         }
+        // Task b80 (item 2): a page mostly of plain lines, so the small gap between Sections, not the one
+        // made for groups of white rows.
+        .listSectionSpacing(.compact)
         .navigationTitle(CO2SessionText.pageTitle)
         // Small, as on a reading's own page: the large title stood further left than every plain line under it.
         .navigationBarTitleDisplayMode(.inline)
@@ -154,8 +157,7 @@ struct CO2RunningSection: View {
                     .accessibilityIdentifier("co2.current")
             }
             Text(CO2SensorText.currentLine(ageSeconds: age, sensorID: session.sensorID))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .detailLine()
         }
     }
 
@@ -163,8 +165,7 @@ struct CO2RunningSection: View {
         let minutes = model.minutes(of: session, now: now)
         VStack(alignment: .leading, spacing: 6) {
             Text(CO2SessionText.placement(session.placement))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .detailLine()
             Text(CO2SessionText.runningLine(session: session, now: now))
                 .accessibilityIdentifier("co2.youCanGo")
             // What the reading still needs takes the place of the hint, once there's something to say.
@@ -173,14 +174,12 @@ struct CO2RunningSection: View {
                     .accessibilityIdentifier("co2.coach")
             } else {
                 Text(CO2SessionText.runningAirHint)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .detailLine()
                     .accessibilityIdentifier("co2.runningAirHint")
             }
             if CO2ChartRules.isAway(minutes: minutes, start: session.startedAt, now: now) {
                 Text(CO2SessionText.runningAway)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .detailLine()
                     .accessibilityIdentifier("co2.away")
             }
             CO2SessionChart(minutes: minutes, redraw: .running(start: session.startedAt, now: now, readingsHeld: model.readings.count))
@@ -199,13 +198,11 @@ struct CO2PastSessionRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
             Text(session.logReadAt == nil ? session.logWaitingLine : (session.quality.map { CO2SessionText.duration(minutes: $0.minutesRun) } ?? ""))
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .detailLine()
                 .accessibilityIdentifier("co2.quality")
             if let air = CO2SessionText.pastRowAirLine(session, whyNot: whyNot) {
                 Text(air)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .detailLine()
                     .accessibilityIdentifier("co2.pastRowAir")
             }
         }
@@ -251,6 +248,8 @@ struct CO2SessionDetailView: View {
                     CO2AirSection(model: model, session: session, minutes: minutes, form: $form, formIsLoaded: formIsLoaded, answerAnchor: Self.answerAnchor)
                 }
             }
+            // Task b80 (item 2): plain lines, the chart and the answer without a white row's gaps between them.
+            .listSectionSpacing(.compact)
             .onChange(of: model.workingOutAirOf) { old, new in
                 guard old == sessionID, new == nil else { return }
                 withAnimation { proxy.scrollTo(Self.answerAnchor, anchor: .top) }
@@ -294,11 +293,10 @@ struct CO2SessionDetailView: View {
                 }
                 if !session.notes.isEmpty {
                     Text(session.notes)
-                        .foregroundStyle(.secondary)
+                        .detailLine()
                         .accessibilityIdentifier("co2.detail.notes")
                 }
             }
-            .font(.callout)
             .plainLine()
         }
     }
@@ -377,44 +375,45 @@ struct CO2AirSection: View {
     @ViewBuilder private var answerSection: some View {
         if isWorking {
             Section {
-                CO2StatusLine(mark: .working, headline: CO2SessionText.workingOutAir)
+                StatusLine(mark: .working, headline: CO2SessionText.workingOutAir)
                     .accessibilityElement(children: .combine)
                     .plainLine()
                     .id(answerAnchor)
             }
         } else if let whyNot {
             Section {
-                CO2StatusLine(mark: .info, headline: CO2SessionText.whyNotLine(whyNot, minutes: minutes), identifier: "co2.air.whyNot")
+                StatusLine(mark: .info, headline: CO2SessionText.whyNotLine(whyNot, minutes: minutes), identifier: "co2.air.whyNot")
                     .plainLine()
             }
         } else if let air = session.air, let estimate = air.estimate {
             Section {
                 if estimate.fitsTheReadings {
                     ForEach(Array(CO2SessionText.airAnswerLines(air: air, minutes: minutes).enumerated()), id: \.offset) { index, line in
-                        CO2StatusLine(headline: line.headline, detail: line.detail, isMuted: isStale, identifier: "co2.air.result.\(index)")
+                        StatusLine(headline: line.headline, detail: line.detail, isMuted: isStale, identifier: "co2.air.result.\(index)")
                             .plainLine()
                             .id(index == 0 ? answerAnchor : "\(answerAnchor).\(index)")
                     }
                     // What was saved with this number, not the toggle as it stands now.
                     if air.airCleanerRunning == true {
                         Text(CO2SessionText.airCleanerLine)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .detailLine()
                             .accessibilityIdentifier("co2.air.cleanerLine")
                             .plainLine()
                     }
                 } else {
-                    CO2StatusLine(mark: .info, headline: estimate.levelsOffAtPPM == nil ? CO2SessionText.airLooksOff : CO2SessionText.airMayStillHavePeople, isMuted: isStale, identifier: "co2.air.looksOff")
+                    StatusLine(mark: .info, headline: estimate.levelsOffAtPPM == nil ? CO2SessionText.airLooksOff : CO2SessionText.airMayStillHavePeople, isMuted: isStale, identifier: "co2.air.looksOff")
                         .plainLine()
                         .id(answerAnchor)
                 }
                 staleLine
             } footer: {
-                Text(CO2SessionText.airModelFooter)
+                if modelFooterPlace == .answer {
+                    modelFooter
+                }
             }
         } else if let note = model.airNote(of: session.id) {
             Section {
-                CO2StatusLine(mark: .info, headline: note, isMuted: isStale, identifier: "co2.air.note")
+                StatusLine(mark: .info, headline: note, isMuted: isStale, identifier: "co2.air.note")
                     .plainLine()
                     .id(answerAnchor)
                 staleLine
@@ -425,7 +424,6 @@ struct CO2AirSection: View {
     @ViewBuilder private var staleLine: some View {
         if isStale {
             Text(formIsStale ? CO2SessionText.airStale : CO2SessionText.airStaleRoomSize)
-                .font(.callout)
                 .foregroundStyle(.primary)
                 .accessibilityIdentifier("co2.air.stale")
                 .plainLine()
@@ -477,14 +475,43 @@ struct CO2AirSection: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("co2.air.workOut")
                 .plainLine()
+            } footer: {
+                if modelFooterPlace == .workOut {
+                    modelFooter
+                }
             }
         }
+    }
+
+    // MARK: The model's credit, at the end of the page
+
+    /// Task b80 (item 6): the CERN line names where the number came from, so it goes under the last Section
+    /// of the page, as Calendar and Health put a source at the end, not between the answer and the form.
+    private enum ModelFooterPlace { case none, answer, workOut, beta }
+
+    private var showsBeta: Bool {
+        guard let estimate, !isWorking, !isStale, let risk = estimate.infectionRiskPercent else { return false }
+        return risk.isFinite
+    }
+
+    private var showsWorkOut: Bool { session.logReadAt != nil && whyNot == nil && !isWorking }
+
+    private var modelFooterPlace: ModelFooterPlace {
+        // The line goes with an answer worked out with the model, as before.
+        guard !isWorking, whyNot == nil, estimate != nil else { return .none }
+        if showsBeta { return .beta }
+        if showsWorkOut { return .workOut }
+        return .answer
+    }
+
+    private var modelFooter: some View {
+        Text(CO2SessionText.airModelFooter)
     }
 
     /// Status on the screen's background, and three real buttons of one weight: none is the expected answer.
     private func fallQuestion(_ fall: CO2Fall) -> some View {
         Section {
-            CO2StatusLine(headline: CO2SessionText.fallQuestion(at: fall.startedAt, readingFrom: range.lowerBound, to: range.upperBound),
+            StatusLine(headline: CO2SessionText.fallQuestion(at: fall.startedAt, readingFrom: range.lowerBound, to: range.upperBound),
                           identifier: "co2.fall.question")
                 .plainLine()
             ViewThatFits(in: .horizontal) {
@@ -597,7 +624,6 @@ struct CO2AirSection: View {
                 DisclosureGroup(isExpanded: $betaIsOpen) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(CO2SessionText.riskLine(percent: risk))
-                            .font(.callout)
                             .frame(maxWidth: 720, alignment: .leading)
                             .accessibilityIdentifier("co2.air.risk")
                         ForEach(CO2SessionText.betaLines, id: \.self) { line in
@@ -612,6 +638,10 @@ struct CO2AirSection: View {
                     // On the label: on the whole group it would replace the identifiers inside it.
                     Text(CO2SessionText.betaLabel)
                         .accessibilityIdentifier("co2.air.beta")
+                }
+            } footer: {
+                if modelFooterPlace == .beta {
+                    modelFooter
                 }
             }
         }

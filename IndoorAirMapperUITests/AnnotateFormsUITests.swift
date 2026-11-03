@@ -380,7 +380,7 @@ final class AnnotateFormsUITests: XCTestCase {
         assertRefusedInForm(field: "annotate.hvac.notes", save: "annotate.hvac.save", countKey: "hvac", before: before, typed: "n")
     }
 
-    /// Design D: "Measure by corners" is with the sliders, under the size row's Change.
+    /// Design D: "Measure by Corners" is with the sliders, under the size row's Change.
     private func openMeasureByCorners() {
         if !element("annotate.hvac.measureByCorners").exists {
             scrollTo("annotate.hvac.size.change")
@@ -620,7 +620,7 @@ final class AnnotateFormsUITests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
     }
 
-    /// The outline is shown with its size, and "Looks right" without a drag stores the size as
+    /// The outline is shown with its size, and "Looks Right" without a drag stores the size as
     /// measured by the app.
     func testOneTapOutlineLooksRightStoresAMeasuredSize() {
         element("harness.outlineFound").tap()
@@ -644,7 +644,7 @@ final class AnnotateFormsUITests: XCTestCase {
     }
 
     /// Review A, I3: a corner of a found outline is dragged and the size follows. The size is
-    /// then the user's: "Looks right" stores it as set by the user, not as measured by the app.
+    /// then the user's: "Looks Right" stores it as set by the user, not as measured by the app.
     func testOneTapOutlineDraggedStoresTheSizeAsSetByTheUser() {
         element("harness.outlineFound").tap()
         element("harness.hvacForm").tap()
@@ -674,7 +674,7 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":userEntered") ?? false, readout()["lastHVACSize"] ?? "")
     }
 
-    /// "Set size myself" opens the form with the sizes; a common size is stored as set by the user.
+    /// "Set Size Myself" opens the form with the sizes; a common size is stored as set by the user.
     func testSetSizeMyselfStoresAUserSize() {
         element("harness.outlineFound").tap()
         element("harness.hvacForm").tap()
@@ -707,7 +707,7 @@ final class AnnotateFormsUITests: XCTestCase {
     }
 
     /// Task 47: nothing found, so the app offers an outline on the ceiling to pull into shape. A
-    /// corner is dragged, and "Looks right" stores the size as set by the user, not as measured.
+    /// corner is dragged, and "Looks Right" stores the size as set by the user, not as measured.
     func testNothingFoundOffersAnOutlineAndLooksRightStoresAUserSize() {
         element("harness.outlineOffered").tap()
         element("harness.hvacForm").tap()
@@ -742,7 +742,7 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(readout()["lastHVACSize"]?.hasSuffix(":userEntered") ?? false, readout()["lastHVACSize"] ?? "")
     }
 
-    /// Task 47: "Set size myself" on an offered outline opens the form, which still says the edges were not found.
+    /// Task 47: "Set Size Myself" on an offered outline opens the form, which still says the edges were not found.
     func testSetSizeMyselfOnAnOfferedOutlineSaysTheEdgesWereNotFound() {
         element("harness.outlineOffered").tap()
         element("harness.hvacForm").tap()

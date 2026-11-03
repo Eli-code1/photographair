@@ -29,8 +29,8 @@ final class AranetSetupTests: XCTestCase {
 
     func testTheWords() {
         XCTAssertEqual(CO2SessionText.gettingSensorReady, "Getting the sensor ready")
-        XCTAssertEqual(CO2SessionText.setupNotDone, "The sensor didn't get set up this time: stay within a few meters of it and tap Try again.")
-        XCTAssertEqual(CO2SessionText.tryAgain, "Try again")
+        XCTAssertEqual(CO2SessionText.setupNotDone, "The sensor didn't get set up this time. Stay within a few meters of it and tap Try Again.")
+        XCTAssertEqual(CO2SessionText.tryAgain, "Try Again")
         XCTAssertEqual(CO2SensorText.inRangeValue(co2PPM: nil, sharesReadings: false), "no reading yet")
     }
 }

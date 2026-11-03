@@ -300,7 +300,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
     }
 
     func testTheTextsAreCalm() {
-        XCTAssertEqual(PicturesForResearch.rowTitle, "Share pictures for research")
+        XCTAssertEqual(PicturesForResearch.rowTitle, "Share Pictures for Research")
         XCTAssertEqual(PicturesForResearch.shareButtonTitle, "Share")
         XCTAssertEqual(PicturesForResearch.noteLine, "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it.")
         XCTAssertFalse(PicturesForResearch.noteLine.lowercased().contains("no notes"), "annotations.json holds notes")
