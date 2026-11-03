@@ -34,7 +34,7 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         let row = try XCTUnwrap(list.likely.first)
         // Task 56: two lines, where and how big, and one word.
         XCTAssertEqual(row.contextText, "Ceiling")
-        XCTAssertEqual(row.placeAndSizeText, "Ceiling, 0.61 by 0.61 m")
+        XCTAssertEqual(row.placeAndSizeText, "Ceiling, 61 × 61 cm")
         XCTAssertEqual(row.confidenceText, "Likely")
         XCTAssertNil(row.secondLineText, "design A: no word of confidence on the list")
         XCTAssertEqual(row.score.level, .high)
@@ -46,7 +46,7 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         XCTAssertEqual(list.likely.map(\.id), [ceilingVent.id, upperWallGrille.id], "higher score first")
         XCTAssertEqual(list.likely.last?.contextText, "Upper wall")
         XCTAssertEqual(list.likely.last?.confidenceText, "Possible")
-        XCTAssertEqual(list.likely.last?.placeAndSizeText, "Upper wall, 0.84 by 0.25 m")
+        XCTAssertEqual(list.likely.last?.placeAndSizeText, "Upper wall, 84 × 25 cm")
         XCTAssertEqual(list.lessLikely.map(\.id), [tableTop.id])
         XCTAssertEqual(list.lessLikely.map(\.contextText), ["Furniture height surface"])
         XCTAssertEqual(list.lessLikely.first?.confidenceText, "Unlikely")
@@ -73,19 +73,15 @@ final class HVACCandidateListBuilderTests: XCTestCase {
         let list = HVACCandidateListBuilder.build(candidates: [ceilingVent], context: RoomSpatialContext(), annotations: noAnnotations, locale: english)
         let row = try XCTUnwrap((list.likely + list.lessLikely).first)
         XCTAssertEqual(row.contextText, "Location unknown")
-        XCTAssertEqual(row.placeAndSizeText, "Location unknown, 0.61 by 0.61 m")
+        XCTAssertEqual(row.placeAndSizeText, "Location unknown, 61 × 61 cm")
     }
 
-    func testSizeUsesTheLocaleForDisplay() {
-        XCTAssertEqual(HVACCandidateText.placeAndSize(.ceiling, widthMeters: 0.61, heightMeters: 0.254, locale: Locale(identifier: "de_DE")), "Ceiling, 0,61 by 0,25 m")
-    }
-
-    /// Task 56: at most two decimals, at least one, so a 0.6 m diffuser reads "0.6" and a 0.07 m
-    /// register keeps its centimeters.
+    /// Task b80 (item 14): whole centimeters, "61 × 61 cm", the one spelling on every screen
+    /// (`VentSizeText`), so no decimal separator and the same in every language.
     func testTheSizeIsShort() {
-        XCTAssertEqual(HVACCandidateText.placeAndSize(.ceiling, widthMeters: 0.6, heightMeters: 0.6, locale: english), "Ceiling, 0.6 by 0.6 m")
-        XCTAssertEqual(HVACCandidateText.placeAndSize(.floor, widthMeters: 0.31, heightMeters: 0.07, locale: english), "Floor, 0.31 by 0.07 m")
-        XCTAssertEqual(HVACCandidateText.placeAndSize(.upperWall, widthMeters: 1.0, heightMeters: 0.254, locale: english), "Upper wall, 1.0 by 0.25 m")
+        XCTAssertEqual(HVACCandidateText.placeAndSize(.ceiling, widthMeters: 0.6, heightMeters: 0.6), "Ceiling, 60 × 60 cm")
+        XCTAssertEqual(HVACCandidateText.placeAndSize(.floor, widthMeters: 0.31, heightMeters: 0.07), "Floor, 31 × 7 cm")
+        XCTAssertEqual(HVACCandidateText.placeAndSize(.upperWall, widthMeters: 1.0, heightMeters: 0.254), "Upper wall, 100 × 25 cm")
     }
 
     func testTheConfidenceIsOneWord() {

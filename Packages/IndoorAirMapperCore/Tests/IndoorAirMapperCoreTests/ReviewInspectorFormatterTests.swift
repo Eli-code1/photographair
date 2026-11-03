@@ -56,7 +56,7 @@ final class ReviewInspectorFormatterTests: XCTestCase {
         let rows = ReviewInspectorFormatter.hvacRows(try makeHVAC(width: 0.61, height: 0.25, score: nil), locale: enUS)
         let byLabel = Dictionary(uniqueKeysWithValues: rows.map { ($0.label, $0.value) })
         XCTAssertEqual(byLabel["Type"], "Supply")
-        XCTAssertEqual(byLabel["Size"], "0.61 m × 0.25 m")
+        XCTAssertEqual(byLabel["Size"], "61 × 25 cm")
         XCTAssertEqual(byLabel["Discharge pattern"], "Four-way")
         XCTAssertEqual(byLabel["Added"], "By hand")
     }
