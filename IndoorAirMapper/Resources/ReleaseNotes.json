@@ -4,8 +4,8 @@
     "date": "2026-11-03",
     "title": "The Apollo as it really is, and a cleaner look",
     "lines": [
-      "The Apollo looks like the lab's own, with its cartridge, its dark grille on both faces and its tripod mount.",
-      "An Apollo on its mount shows its air intake at the right height, and a stand meets its thread.",
+      "The Apollo looks like the lab's own, with its cartridge and its dark grille. The face with the logo is its air intake.",
+      "An Apollo on a stand shows its tripod mount and one on a table stands on rubber feet, so its intake sits at the right height.",
       "Every screen had a design pass, with one size for small grey text, black names in lists and tighter spacing.",
       "Buttons are in Title Case everywhere.",
       "Vent sizes read the same way on every screen, in centimeters.",
@@ -15,7 +15,7 @@
       {
         "image": "whatsnew-apollo-model",
         "title": "The Apollo as it really is",
-        "text": "Measured from a video of the lab's Apollo, with its cartridge, grille and tripod mount."
+        "text": "Measured from a video of the lab's Apollo. The face with the logo is the air intake."
       },
       {
         "image": "whatsnew-design-pass",
