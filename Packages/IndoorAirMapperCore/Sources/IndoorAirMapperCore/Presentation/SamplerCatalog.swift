@@ -85,6 +85,9 @@ public struct SamplerModelDescription: Equatable, Sendable {
     /// Overall width, height, and depth of all parts together.
     public var boundingSize: SIMD3<Float>
     public var aimHint: String
+    /// True for the drawing of a device on a tripod (an Apollo then has its tripod mount instead of
+    /// its rubber feet). Each kind has at most one drawing of each.
+    public var isOnTripod: Bool
 
     public init(
         kind: SamplerKind,
@@ -92,7 +95,8 @@ public struct SamplerModelDescription: Equatable, Sendable {
         parts: [SamplerPart],
         intakePoint: SIMD3<Float>,
         boundingSize: SIMD3<Float>,
-        aimHint: String
+        aimHint: String,
+        isOnTripod: Bool = false
     ) {
         self.kind = kind
         self.displayName = displayName
@@ -100,6 +104,7 @@ public struct SamplerModelDescription: Equatable, Sendable {
         self.intakePoint = intakePoint
         self.boundingSize = boundingSize
         self.aimHint = aimHint
+        self.isOnTripod = isOnTripod
     }
 }
 
@@ -116,12 +121,24 @@ public enum SamplerCatalog {
         }
     }
 
+    /// The drawing of a device resting on a surface.
     public static func description(for kind: SamplerKind) -> SamplerModelDescription? {
+        description(for: kind, onTripod: false)
+    }
+
+    /// `onTripod`: the drawing of the device on a stand. Only the Apollo looks different there (on
+    /// its tripod mount instead of its rubber feet); a type that can't go on a stand has one drawing.
+    public static func description(for kind: SamplerKind, onTripod: Bool) -> SamplerModelDescription? {
         switch kind {
-        case .apollo: return apollo
+        case .apollo: return apollo(onTripod: onTripod)
         case .aerosolSense: return aerosolSense
         case .other: return nil
         }
+    }
+
+    /// The drawing that goes with a plan: on its tripod when the plan draws a stand.
+    public static func description(for plan: SamplerDrawingPlan, samplerType: String?) -> SamplerModelDescription? {
+        description(for: kind(forSamplerType: samplerType), onTripod: plan.drawsStand)
     }
 
     public static func aimHint(forSamplerType type: String?) -> String {

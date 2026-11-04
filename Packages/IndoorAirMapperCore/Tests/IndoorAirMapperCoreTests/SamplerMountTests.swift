@@ -15,11 +15,12 @@ final class SamplerMountTests: XCTestCase {
 
     func testTheInterimBodyNumbers() {
         let apollo = SamplerMount.body(forSamplerType: "Apollo")
-        // The owner's video: a 5 mm tripod mount under the shell, the grille 64 mm up the shell and
-        // 4.75 mm behind the front face of the 63.5 mm deep shell.
-        XCTAssertEqual(apollo.intakeAboveBaseMeters, 0.069)
+        // On a surface the Apollo stands on 3 mm rubber feet (an estimate), on a tripod on its 5 mm
+        // mount; the grille is 64 mm up the shell and 4.75 mm behind the front of the 63.5 mm shell.
+        XCTAssertEqual(apollo.intakeAboveBaseMeters, 0.067)
+        XCTAssertEqual(apollo.intakeAboveTripodBaseMeters, 0.069)
         XCTAssertEqual(apollo.intakeInFrontOfBackMeters, 0.05875)
-        XCTAssertEqual(apollo.size, SIMD3<Float>(0.1105, 0.124, 0.0635))
+        XCTAssertEqual(apollo.size, SIMD3<Float>(0.1105, 0.122, 0.0635))
         let aerosolSense = SamplerMount.body(forSamplerType: "AerosolSense")
         XCTAssertEqual(aerosolSense.intakeAboveBaseMeters, 0.368)
         XCTAssertEqual(aerosolSense.intakeInFrontOfBackMeters, 0.165)
@@ -34,7 +35,7 @@ final class SamplerMountTests: XCTestCase {
 
     func testOnTheFloorTheApolloStandsOnItsBase() {
         XCTAssertEqual(SamplerMount.mounting(forSurfaceNormal: up), .standing)
-        assertEqual(SamplerMount.intakePosition(surfacePoint: SIMD3<Float>(1, 0, 1), surfaceNormal: up, samplerType: "Apollo"), SIMD3<Float>(1, 0.069, 1))
+        assertEqual(SamplerMount.intakePosition(surfacePoint: SIMD3<Float>(1, 0, 1), surfaceNormal: up, samplerType: "Apollo"), SIMD3<Float>(1, 0.067, 1))
     }
 
     func testOnATableTopTheAerosolSenseStandsWithItsIntakeOnTop() {
@@ -79,19 +80,28 @@ final class SamplerMountTests: XCTestCase {
         XCTAssertEqual(SamplerMount.body(forSamplerType: "Apollo").centerOffset(for: .onBack).z, -(0.05875 - 0.03175), accuracy: 1e-5)
         // Standing, the box sits behind the intake too, as the device does: its front is local +Z.
         let apolloStanding = SamplerMount.body(forSamplerType: "Apollo").centerOffset(for: .standing)
-        XCTAssertEqual(apolloStanding.y, 0.124 / 2 - 0.069, accuracy: 1e-5)
+        XCTAssertEqual(apolloStanding.y, 0.122 / 2 - 0.067, accuracy: 1e-5)
         XCTAssertEqual(apolloStanding.z, -(0.05875 - 0.03175), accuracy: 1e-5)
     }
 
-    /// The box the review draws and the model it draws agree on where the intake is.
-    func testTheApolloMountMatchesTheDrawnModel() throws {
-        let model = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
+    /// The box the review draws and the models it draws agree on where the intake is.
+    func testTheApolloMountMatchesTheDrawnModels() throws {
+        let onFeet = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
+        let onTripod = try XCTUnwrap(SamplerCatalog.description(for: .apollo, onTripod: true))
         let body = SamplerMount.body(forSamplerType: "Apollo")
         let size = try XCTUnwrap(body.size)
-        XCTAssertEqual(body.intakeAboveBaseMeters, model.intakePoint.y, accuracy: 1e-6)
-        XCTAssertEqual(body.intakeInFrontOfBackMeters, model.intakePoint.z + size.z / 2, accuracy: 1e-6)
-        XCTAssertEqual(size.y, SamplerCatalog.apolloTripodMountThickness + SamplerCatalog.apolloBodySize.y, accuracy: 1e-6)
-        XCTAssertEqual(Double(body.intakeAboveBaseMeters), try XCTUnwrap(SamplerDimensions.apollo.intakeHeightAboveBaseMeters), accuracy: 1e-6)
-        XCTAssertEqual(Double(size.y), try XCTUnwrap(SamplerDimensions.apollo.heightMeters), accuracy: 1e-6)
+        XCTAssertEqual(body.intakeAboveBaseMeters, onFeet.intakePoint.y, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(body.intakeAboveTripodBaseMeters), onTripod.intakePoint.y, accuracy: 1e-6)
+        XCTAssertEqual(body.intakeInFrontOfBackMeters, onFeet.intakePoint.z + size.z / 2, accuracy: 1e-6)
+        XCTAssertEqual(body.intakeInFrontOfBackMeters, onTripod.intakePoint.z + size.z / 2, accuracy: 1e-6)
+        XCTAssertEqual(size.y, SamplerCatalog.apolloFootHeight + SamplerCatalog.apolloBodySize.y, accuracy: 1e-6)
+        let entry = SamplerDimensions.apollo
+        XCTAssertEqual(Double(body.intakeAboveBaseMeters), try XCTUnwrap(entry.intakeHeightAboveBaseMeters), accuracy: 1e-6)
+        XCTAssertEqual(Double(size.y), try XCTUnwrap(entry.heightMeters), accuracy: 1e-6)
+        let tripod = try XCTUnwrap(entry.onTripod)
+        XCTAssertEqual(tripod.intakeHeightAboveBaseMeters, Double(onTripod.intakePoint.y), accuracy: 1e-6)
+        XCTAssertEqual(tripod.heightMeters, Double(SamplerCatalog.apolloTripodMountThickness + SamplerCatalog.apolloBodySize.y), accuracy: 1e-6)
+        XCTAssertNil(SamplerMount.body(forSamplerType: "AerosolSense").intakeAboveTripodBaseMeters, "no tripod")
+        XCTAssertNil(SamplerDimensions.aerosolSense.onTripod)
     }
 }

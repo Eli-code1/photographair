@@ -54,7 +54,18 @@ final class SamplerDrawingPlannerTests: XCTestCase {
         XCTAssertTrue(plan.drawsStand)
         XCTAssertEqual(plan.support?.name, "floor")
         XCTAssertEqual(plan.drawnIntake.y, 1.2, accuracy: 1e-6)
-        XCTAssertEqual(plan.drawnBaseY, 1.2 - apolloIntake, accuracy: 1e-5)
+        // On a stand it is drawn on its tripod mount, so its base is the bottom of the mount.
+        let onTripod = try XCTUnwrap(SamplerCatalog.description(for: .apollo, onTripod: true))
+        XCTAssertEqual(plan.drawnBaseY, 1.2 - onTripod.intakePoint.y, accuracy: 1e-5)
+        XCTAssertEqual(SamplerCatalog.description(for: plan, samplerType: "Apollo"), onTripod)
+    }
+
+    /// On a table the Apollo is drawn on its rubber feet.
+    func testOnASurfaceTheApolloIsDrawnOnItsFeet() throws {
+        let plan = try XCTUnwrap(SamplerDrawingPlanner.plan(for: try sampler("Apollo", at: SIMD3(-0.3, tableTop + apolloIntake, 0.1)), geometry: geometry))
+        XCTAssertEqual(SamplerCatalog.description(for: plan, samplerType: "Apollo"), SamplerCatalog.description(for: .apollo))
+        XCTAssertEqual(apolloIntake, 0.067, accuracy: 1e-5)
+        XCTAssertNil(SamplerCatalog.description(for: plan, samplerType: "SKC"))
     }
 
     func testMarkedJustUnderATableTopStillStandsOnTheTable() throws {

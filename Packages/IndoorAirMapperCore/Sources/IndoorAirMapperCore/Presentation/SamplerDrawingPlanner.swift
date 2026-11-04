@@ -70,15 +70,22 @@ public enum SamplerDrawingPlanner {
                 stance = PlacementGuidance.generalGuidance.canStandOnAStand(sampler.samplerType) ? .onStand : .aboveSurface
             }
         }
+        // On a stand the intake stays where it was marked and the device is drawn on its tripod
+        // mount, so its base is the bottom of the mount.
+        var intakeY = baseY + intakeAboveBase
+        if stance == .onStand, let tripod = SamplerCatalog.description(for: description.kind, onTripod: true) {
+            intakeY = stored.y
+            baseY = stored.y - tripod.intakePoint.y
+        }
         let facing = self.facing(of: sampler, geometry: geometry)
         return SamplerDrawingPlan(
             stance: stance,
             support: support,
             storedPosition: stored,
-            drawnIntake: SIMD3(stored.x, baseY + intakeAboveBase, stored.z),
+            drawnIntake: SIMD3(stored.x, intakeY, stored.z),
             drawnBaseY: baseY,
             markedHeightMeters: geometry?.floorY.map { stored.y - $0 },
-            drawnIntakeHeightMeters: geometry?.floorY.map { baseY + intakeAboveBase - $0 },
+            drawnIntakeHeightMeters: geometry?.floorY.map { intakeY - $0 },
             yawRadians: facing.yaw,
             facingIsSet: facing.isSet
         )

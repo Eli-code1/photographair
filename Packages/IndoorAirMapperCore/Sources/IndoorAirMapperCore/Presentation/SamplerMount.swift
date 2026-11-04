@@ -20,6 +20,9 @@ public enum SamplerMount {
         public var intakeInFrontOfBackMeters: Float
         /// Width (X), height (Y, base to top), depth (Z, back to front). Nil when not known.
         public var size: SIMD3<Float>?
+        /// On a tripod: the intake above the bottom of the tripod mount, where the stand meets it.
+        /// Nil for a type that can't go on a stand.
+        public var intakeAboveTripodBaseMeters: Float? = nil
 
         public var topAboveIntakeMeters: Float {
             guard let size else { return 0 }
@@ -44,13 +47,15 @@ public enum SamplerMount {
         }
     }
 
-    /// The Apollo's numbers match its drawn model (`SamplerCatalog.apollo`, tested): the 119 mm shell on
-    /// its 5 mm tripod mount, the grille 64 mm up the shell and 4.75 mm behind the front face, from the
-    /// owner's video of 2026-11-02. The AerosolSense values are the ones the controller gave for Task 24.
+    /// The Apollo's numbers match its drawn models (`SamplerCatalog.apollo(onTripod:)`, tested): the 119
+    /// mm shell on 3 mm rubber feet (estimated) or, on a tripod, on its 5 mm tripod mount; the grille
+    /// 64 mm up the shell and 4.75 mm behind the front (logo) face, from the owner's video of
+    /// 2026-11-02 and answers of 2026-11-03. The AerosolSense values are the ones the controller gave
+    /// for Task 24.
     public static func body(forSamplerType samplerType: String?) -> Body {
         switch samplerType {
         case "Apollo":
-            return Body(intakeAboveBaseMeters: 0.069, intakeInFrontOfBackMeters: 0.05875, size: SIMD3<Float>(0.1105, 0.124, 0.0635))
+            return Body(intakeAboveBaseMeters: 0.067, intakeInFrontOfBackMeters: 0.05875, size: SIMD3<Float>(0.1105, 0.122, 0.0635), intakeAboveTripodBaseMeters: 0.069)
         case "AerosolSense":
             // The intake is the top of the sampling head.
             return Body(intakeAboveBaseMeters: 0.368, intakeInFrontOfBackMeters: 0.165, size: SIMD3<Float>(0.356, 0.368, 0.330))
@@ -99,7 +104,11 @@ public enum SamplerStand {
         guard let geometry, SpatialMath.isFinite(intake) else { return nil }
         if let surfaceNormal, SamplerMount.mounting(forSurfaceNormal: surfaceNormal) == .onBack { return nil }
         let body = SamplerMount.body(forSamplerType: samplerType)
-        var base = intake - SIMD3<Float>(0, body.intakeAboveBaseMeters, 0)
+        // Resting on its own feet, is there a gap under it at all?
+        let resting = intake - SIMD3<Float>(0, body.intakeAboveBaseMeters, 0)
+        guard let gap = surfaceBelow(resting, geometry: geometry), gap.distance > minimumGapMeters else { return nil }
+        // On a stand the device sits on its tripod mount, when it has one.
+        var base = intake - SIMD3<Float>(0, body.intakeAboveTripodBaseMeters ?? body.intakeAboveBaseMeters, 0)
         if let yaw = facingYawRadians, yaw.isFinite {
             base -= SIMD3<Float>(sin(yaw), 0, cos(yaw)) * body.intakeInFrontOfCenterMeters
         }
