@@ -34,7 +34,7 @@ public enum SamplerDimensions {
     public static let apollo = Entry(
         samplerType: "Apollo", widthMeters: 0.1105, depthMeters: 0.0635, heightMeters: 0.122,
         intakeHeightAboveBaseMeters: 0.067,
-        source: "Caliper measurement by the owner, 2026-09-27; intake height from the owner's video, 2026-11-02; rubber feet (3 mm, estimated) or the tripod mount, the owner, 2026-11-03",
+        source: "Caliper measurement by the owner, 2026-09-27; intake height from the owner's video, 2026-11-02; two rubber strips (3 mm, estimated; the owner, 2026-11-05) or the tripod mount, the owner, 2026-11-03",
         onTripod: OnTripod(heightMeters: 0.124, intakeHeightAboveBaseMeters: 0.069)
     )
 

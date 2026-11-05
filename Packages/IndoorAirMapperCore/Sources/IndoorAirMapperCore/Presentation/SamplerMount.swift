@@ -48,7 +48,7 @@ public enum SamplerMount {
     }
 
     /// The Apollo's numbers match its drawn models (`SamplerCatalog.apollo(onTripod:)`, tested): the 119
-    /// mm shell on 3 mm rubber feet (estimated) or, on a tripod, on its 5 mm tripod mount; the grille
+    /// mm shell on two 3 mm rubber strips (estimated) or, on a tripod, on its 5 mm tripod mount; the grille
     /// 64 mm up the shell and 4.75 mm behind the front (logo) face, from the owner's video of
     /// 2026-11-02 and answers of 2026-11-03. The AerosolSense values are the ones the controller gave
     /// for Task 24.

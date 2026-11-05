@@ -16,8 +16,10 @@ import simd
 // - on top, a slot across the width 15 mm in from the front with an opaque white cartridge standing
 //   27 mm out of it, about 70 mm wide and 4 mm thick, five pockets on its face toward the back
 //   (frames 46, 61, 66, 73), and three short marks behind the slot (frames 16, 73);
-// - under the shell, on a surface: four round rubber feet near the corners. The video shows none,
-//   so their size (10 mm across, 3 mm high) and places are estimates;
+// - under the shell, on a surface: two rubber strips in the two grooves on the bottom (the owner,
+//   2026-11-05). The video shows the grooves empty, either side of the maker's label, running front
+//   to back about 30 mm apart and 6 to 7 mm wide, mostly hidden by the tripod mount (frame 34 and the
+//   frames at 16.3 to 19.9 s). The strips (6 mm wide, 40 mm long, 3 mm high) are estimates;
 // - under the shell, on a tripod: a 5 mm tripod mount about 65 by 48 mm, its long side across the
 //   width, blue on its sides with a black pad over the whole of its bottom, and a blue threaded
 //   insert 25 mm across under the middle of the base (frames 7, 13, 34, 36, 39);
@@ -28,7 +30,8 @@ extension SamplerCatalog {
     static let apolloBodySize = SIMD3<Float>(0.1105, 0.119, 0.0635)
     /// The tripod mount under the shell of an Apollo on a tripod.
     static let apolloTripodMountThickness: Float = 0.005
-    /// The rubber feet under the shell of an Apollo on a surface. An estimate: the video shows none.
+    /// The two rubber strips under the shell of an Apollo on a surface. An estimate: the video shows
+    /// only the empty grooves they go in.
     static let apolloFootHeight: Float = 0.003
     static let apolloSlatCount = 25
 
@@ -137,10 +140,12 @@ extension SamplerCatalog {
                      at: SIMD3(0, 0.00015, 0), color: ApolloColor.thread, roughness: 0.9),
             ]
         } else {
-            // On the flat of the bottom, inside the rounded corners and edges.
-            for (index, corner) in [SIMD2<Float>(-1, -1), SIMD2(1, -1), SIMD2(-1, 1), SIMD2(1, 1)].enumerated() {
-                parts.append(part("rubberFoot\(index)", .cylinder(radius: 0.005, height: lift),
-                                  at: SIMD3(corner.x * 0.030, lift / 2, corner.y * 0.016), color: ApolloColor.rubber, roughness: 0.95))
+            // In the grooves, 15 mm either side of the middle, front to back on the flat of the bottom
+            // (it ends 21.75 mm from the middle, where the front and back edges round over). Plain
+            // boxes: a rounded one costs about 600 triangles, these 12 each.
+            for (index, side) in [Float(-1), 1].enumerated() {
+                parts.append(part("rubberStrip\(index)", .box(size: SIMD3(0.006, lift, 0.040), cornerRadius: 0),
+                                  at: SIMD3(side * 0.015, lift / 2, 0), color: ApolloColor.rubber, roughness: 0.95))
             }
         }
 
