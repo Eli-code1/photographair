@@ -12,17 +12,20 @@ import simd
 //   a small dark dot in its middle and 25 slats that curve a little clockwise going outward, a grey
 //   filter behind it (frames 46, 47, 61). No logo is drawn;
 // - the back: the same opening and grille, slats curving the same way seen from outside, and a
-//   silver power jack 14.5 mm up, centered below it (frames 46, 47);
-// - on top, a slot across the width 15 mm in from the front with an opaque white cartridge standing
-//   27 mm out of it, about 70 mm wide and 4 mm thick, five pockets on its face toward the back
-//   (frames 46, 61, 66, 73), and three short marks behind the slot (frames 16, 73);
+//   silver power jack 10 mm up the shell, centered below it, its ring 8.4 mm across with a dark
+//   middle 5.6 mm across (frames 45, 46, 11, 66);
+// - on top, a slot across the width 19 mm in from the front, at the seam, with an opaque white
+//   cartridge standing 27 mm out of it, about 68 mm wide and 4 mm thick, five pockets on its face
+//   toward the back (frames 30, 45, 46, 47, 59, 61, 73), and three short marks behind the slot
+//   (frames 16, 73);
 // - under the shell, on a surface: two rubber strips in the two grooves on the bottom (the owner,
 //   2026-11-05). The video shows the grooves empty, either side of the maker's label, running front
 //   to back about 30 mm apart and 6 to 7 mm wide, mostly hidden by the tripod mount (frame 34 and the
 //   frames at 16.3 to 19.9 s). The strips (6 mm wide, 40 mm long, 3 mm high) are estimates;
-// - under the shell, on a tripod: a 5 mm tripod mount about 65 by 48 mm, its long side across the
-//   width, blue on its sides with a black pad over the whole of its bottom, and a blue threaded
-//   insert 25 mm across under the middle of the base (frames 7, 13, 34, 36, 39);
+// - under the shell, on a tripod: a 5 mm tripod mount about 58 by 40 mm, its long side across the
+//   width and its middle 4.5 mm toward the front, blue on its sides with a black pad over the whole
+//   of its bottom, and a blue threaded insert 22 mm across under the middle of the base (frames 7,
+//   13, 34, 36, 39 and the frames at 16.3 to 19.9 s, measured with the camera's nearness allowed for);
 // - a plain label on the left side seen from the front, where the lab sticks its own (frames 4, 64).
 // No lettering, no maker's logo, no QR code: the label is drawn blank.
 extension SamplerCatalog {
@@ -70,7 +73,7 @@ extension SamplerCatalog {
         let grilleZ = front - bevelDepth - 0.00075
         let hole = SIMD3<Float>(0, openingY - bodyCenterY, bevelOuter)
         let grille = SamplerPartShape.swirlGrille(hubRadius: 0.014, outerRadius: grilleRadius, slatCount: apolloSlatCount, sweepRadians: -0.35, thickness: 0.0015)
-        let slotZ = front - 0.015
+        let slotZ = front - 0.019
         let cartridgeRise: Float = 0.027
         let cartridgeThickness: Float = 0.004
         let pocketPitch: Float = 0.0133
@@ -103,15 +106,15 @@ extension SamplerCatalog {
         }
         parts += [
             // On the back, below its grille.
-            part("powerJack", .cylinder(radius: 0.0036, height: 0.0012),
-                 at: SIMD3(0, lift + 0.0145, -(front + 0.0003)), rotation: facingFront, color: ApolloColor.silver, roughness: 0.3, metallic: 0.3),
-            part("powerJackHole", .cylinder(radius: 0.0014, height: 0.0006),
-                 at: SIMD3(0, lift + 0.0145, -(front + 0.0008)), rotation: facingFront, color: ApolloColor.jackHole, roughness: 0.9),
+            part("powerJack", .cylinder(radius: 0.0042, height: 0.0012),
+                 at: SIMD3(0, lift + 0.010, -(front + 0.0003)), rotation: facingFront, color: ApolloColor.silver, roughness: 0.3, metallic: 0.3),
+            part("powerJackHole", .cylinder(radius: 0.0028, height: 0.0006),
+                 at: SIMD3(0, lift + 0.010, -(front + 0.0008)), rotation: facingFront, color: ApolloColor.jackHole, roughness: 0.9),
             // Across the flat of the top; the real slot runs on over the rounded corners.
             part("topSlot", .box(size: SIMD3(0.074, 0.0006, 0.006), cornerRadius: 0),
                  at: SIMD3(0, shellTop + 0.0001, slotZ), color: ApolloColor.slot, roughness: 0.9),
             // Reaches 5 mm into the slot, so it reads as seated rather than floating.
-            part("cartridge", .box(size: SIMD3(0.070, cartridgeRise + 0.005, cartridgeThickness), cornerRadius: 0.0015),
+            part("cartridge", .box(size: SIMD3(0.068, cartridgeRise + 0.005, cartridgeThickness), cornerRadius: 0.0015),
                  at: SIMD3(0, shellTop + (cartridgeRise - 0.005) / 2, slotZ), color: ApolloColor.cartridge, roughness: 0.5),
         ]
         for index in 0..<5 {
@@ -126,15 +129,18 @@ extension SamplerCatalog {
         parts.append(part("sideLabel", .box(size: SIMD3(0.0006, 0.058, 0.038), cornerRadius: 0),
                           at: SIMD3(-(size.x / 2 + 0.0002), bodyCenterY, 0), color: ApolloColor.label, roughness: 0.7))
         if onTripod {
+            let mountSize = SIMD2<Float>(0.058, 0.040)
+            let mountZ: Float = 0.0045
             parts += [
                 // From the top of the pad to the shell; the pad under it covers its whole bottom, and the
-                // insert and its thread stand a hair proud of the pad.
-                part("tripodMount", .box(size: SIMD3(0.065, lift - 0.001, 0.048), cornerRadius: 0),
-                     at: SIMD3(0, (lift + 0.001) / 2, 0), color: ApolloColor.mountBlue, roughness: 0.6),
-                part("tripodPad", .box(size: SIMD3(0.065, 0.0006, 0.048), cornerRadius: 0),
-                     at: SIMD3(0, 0.0007, 0), color: ApolloColor.pad, roughness: 0.95),
+                // insert and its thread stand a hair proud of the pad. The mount sits toward the front,
+                // its insert under the middle of the base.
+                part("tripodMount", .box(size: SIMD3(mountSize.x, lift - 0.001, mountSize.y), cornerRadius: 0),
+                     at: SIMD3(0, (lift + 0.001) / 2, mountZ), color: ApolloColor.mountBlue, roughness: 0.6),
+                part("tripodPad", .box(size: SIMD3(mountSize.x, 0.0006, mountSize.y), cornerRadius: 0),
+                     at: SIMD3(0, 0.0007, mountZ), color: ApolloColor.pad, roughness: 0.95),
                 // The stand screws in here, under the middle of the base.
-                part("tripodInsert", .cylinder(radius: 0.0125, height: 0.0008),
+                part("tripodInsert", .cylinder(radius: 0.011, height: 0.0008),
                      at: SIMD3(0, 0.0006, 0), color: ApolloColor.insertBlue, roughness: 0.5),
                 part("tripodThread", .cylinder(radius: 0.003, height: 0.0003),
                      at: SIMD3(0, 0.00015, 0), color: ApolloColor.thread, roughness: 0.9),

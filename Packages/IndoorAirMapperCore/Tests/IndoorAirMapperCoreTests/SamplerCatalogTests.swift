@@ -144,20 +144,22 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// The owner's video, frames 46, 61, 13 and 73: an opaque white cartridge, about 70 mm wide,
-    /// standing 27 mm out of a slot across the top near the intake (logo) face, five pockets on its
-    /// face toward the jack, and three short marks behind the slot.
+    /// The owner's video, frames 46, 61, 13 and 73: an opaque white cartridge standing 27 mm out of a
+    /// slot across the top near the intake (logo) face, five pockets on its face toward the jack, and
+    /// three short marks behind the slot. Measured again with the camera's nearness allowed for (task
+    /// b82, frames 30, 45, 46, 47, 59, 61 and 73): about 68 mm wide, the slot about 19 mm in from the
+    /// logo face, at the seam.
     func testApolloCartridgeStandsInTheSlotNearTheIntake() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
         let top = SamplerCatalog.apolloFootHeight + SamplerCatalog.apolloBodySize.y
         let cartridge = try XCTUnwrap(apollo.parts.first { $0.name == "cartridge" })
         guard case let .box(size, _) = cartridge.shape else { return XCTFail("the cartridge is a box") }
         XCTAssertEqual(cartridge.opacity, 1, "opaque")
-        XCTAssertEqual(size.x, 0.070, accuracy: 0.002)
+        XCTAssertEqual(size.x, 0.068, accuracy: 0.001)
         XCTAssertEqual(size.z, 0.004, accuracy: 0.001)
         XCTAssertEqual(Self.bounds(of: cartridge).max.y - top, 0.027, accuracy: 0.001)
         XCTAssertLessThan(Self.bounds(of: cartridge).min.y, top, "seated in the slot")
-        XCTAssertEqual(cartridge.position.z, SamplerCatalog.apolloBodySize.z / 2 - 0.015, accuracy: 0.002, "15 mm in from the front")
+        XCTAssertEqual(cartridge.position.z, SamplerCatalog.apolloBodySize.z / 2 - 0.019, accuracy: 0.001, "19 mm in from the front, at the seam")
         XCTAssertEqual(cartridge.position.x, 0, accuracy: 0.001)
         let slot = try XCTUnwrap(apollo.parts.first { $0.name == "topSlot" })
         XCTAssertEqual(slot.position.z, cartridge.position.z, accuracy: 1e-6)
@@ -175,9 +177,11 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// The owner's video, frames 7, 13, 34, 36 and 39: a tripod mount about 65 by 48 by 5 mm, its
-    /// long side across the width, blue on its sides and a black pad over the whole of its bottom,
-    /// near the middle of the base, with a blue threaded insert there, where the stand meets it.
+    /// The owner's video, frames 7, 13, 34, 36 and 39: a 5 mm tripod mount, its long side across the
+    /// width, blue on its sides and a black pad over the whole of its bottom, with a blue threaded
+    /// insert under the middle of the base, where the stand meets it. Measured again with the camera's
+    /// nearness allowed for (task b82, s_013, s_014, t_009, r4_009, r4_010): about 58 by 40 mm, its
+    /// middle about 4.5 mm toward the front, the insert about 22 mm across.
     func testApolloOnATripodStandsOnItsMount() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo, onTripod: true))
         XCTAssertTrue(apollo.isOnTripod)
@@ -188,10 +192,11 @@ final class SamplerCatalogTests: XCTestCase {
         XCTAssertEqual(Self.bounds(of: body).min.y, 0.005, accuracy: 1e-6)
         let mount = try XCTUnwrap(apollo.parts.first { $0.name == "tripodMount" })
         guard case let .box(size, _) = mount.shape else { return XCTFail("the mount is a box") }
-        XCTAssertEqual(size.x, 0.065, accuracy: 0.003)
-        XCTAssertEqual(size.z, 0.048, accuracy: 0.003)
+        XCTAssertEqual(size.x, 0.058, accuracy: 0.001)
+        XCTAssertEqual(size.z, 0.040, accuracy: 0.001)
         XCTAssertEqual(Self.bounds(of: mount).max.y, 0.005, accuracy: 1e-6)
-        XCTAssertEqual(mount.position.z, 0, accuracy: 0.003, "near the middle")
+        XCTAssertEqual(mount.position.x, 0, accuracy: 1e-6, "centered across the width")
+        XCTAssertEqual(mount.position.z, 0.0045, accuracy: 0.001, "toward the front (logo) face")
         let pad = try XCTUnwrap(apollo.parts.first { $0.name == "tripodPad" })
         guard case let .box(padSize, _) = pad.shape else { return XCTFail("the pad is a box") }
         XCTAssertEqual(padSize.x, size.x, accuracy: 1e-6, "no blue frame shows around the pad from below")
@@ -200,9 +205,10 @@ final class SamplerCatalogTests: XCTestCase {
         XCTAssertLessThanOrEqual(Self.bounds(of: pad).max.y, Self.bounds(of: mount).min.y + 1e-6, "under the mount, not through its sides")
         let insert = try XCTUnwrap(apollo.parts.first { $0.name == "tripodInsert" })
         guard case let .cylinder(radius, _) = insert.shape else { return XCTFail("the insert is round") }
-        XCTAssertEqual(radius * 2, 0.025, accuracy: 0.002)
+        XCTAssertEqual(radius * 2, 0.022, accuracy: 0.001)
         XCTAssertEqual(insert.position.x, 0, accuracy: 1e-6)
         XCTAssertEqual(insert.position.z, 0, accuracy: 1e-6, "under the middle of the base")
+        XCTAssertLessThanOrEqual(abs(insert.position.z - mount.position.z) + radius, size.z / 2, "within the mount")
         XCTAssertTrue(apollo.parts.contains { $0.name == "tripodThread" })
         let lowest = apollo.parts.map { Self.bounds(of: $0).min.y }.min()
         XCTAssertEqual(lowest ?? -1, 0, accuracy: 1e-6, "the mount is what stands on the surface")
@@ -259,6 +265,25 @@ final class SamplerCatalogTests: XCTestCase {
             XCTAssertLessThan(label.position.x, 0, "the label's side is on the left seen from the front")
             let seam = try XCTUnwrap(apollo.parts.first { $0.name == "seam" })
             XCTAssertEqual(seam.position.z, front - 0.019, accuracy: 1e-6, "19 mm in from the logo face")
+        }
+    }
+
+    /// Task b82, frames 45, 46, 11 and 66: the power jack's center is about 10 mm above the bottom of
+    /// the shell (one jack's width above the edge), not 14.5 mm (that was measured from the bottom of
+    /// the tripod mount). Its silver ring is about 8.4 mm across, its dark middle about 5.6 mm.
+    func testApolloPowerJackSitsLowOnTheBack() throws {
+        for onTripod in [false, true] {
+            let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo, onTripod: onTripod))
+            let body = try XCTUnwrap(apollo.parts.first { $0.name == "body" })
+            let shellBottom = Self.bounds(of: body).min.y
+            let jack = try XCTUnwrap(apollo.parts.first { $0.name == "powerJack" })
+            let hole = try XCTUnwrap(apollo.parts.first { $0.name == "powerJackHole" })
+            XCTAssertEqual(jack.position.y - shellBottom, 0.010, accuracy: 0.001)
+            XCTAssertEqual(jack.position.x, 0, accuracy: 1e-6)
+            guard case let .cylinder(jackRadius, _) = jack.shape, case let .cylinder(holeRadius, _) = hole.shape else { return XCTFail("round") }
+            XCTAssertEqual(jackRadius * 2, 0.0084, accuracy: 0.0005)
+            XCTAssertEqual(holeRadius * 2, 0.0056, accuracy: 0.0005)
+            XCTAssertEqual(hole.position.y, jack.position.y, accuracy: 1e-6)
         }
     }
 
