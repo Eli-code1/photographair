@@ -7,7 +7,7 @@ final class SamplerDimensionsTests: XCTestCase {
         XCTAssertEqual(apollo.samplerType, "Apollo")
         XCTAssertEqual(apollo.widthMeters, 0.1105)
         XCTAssertEqual(apollo.depthMeters, 0.0635)
-        // The caliper's 119 mm shell on its 3 mm rubber feet (an estimate); on a tripod, on the 5 mm
+        // The caliper's 119 mm shell on its two 3 mm rubber strips (an estimate); on a tripod, on the 5 mm
         // tripod mount seen in the owner's video.
         XCTAssertEqual(apollo.heightMeters, 0.122)
         XCTAssertEqual(apollo.intakeHeightAboveBaseMeters, 0.067)
