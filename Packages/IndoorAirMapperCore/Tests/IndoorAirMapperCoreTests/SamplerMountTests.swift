@@ -15,7 +15,7 @@ final class SamplerMountTests: XCTestCase {
 
     func testTheInterimBodyNumbers() {
         let apollo = SamplerMount.body(forSamplerType: "Apollo")
-        // On a surface the Apollo stands on 3 mm rubber feet (an estimate), on a tripod on its 5 mm
+        // On a surface the Apollo stands on two 3 mm rubber strips (an estimate), on a tripod on its 5 mm
         // mount; the grille is 64 mm up the shell and 4.75 mm behind the front of the 63.5 mm shell.
         XCTAssertEqual(apollo.intakeAboveBaseMeters, 0.067)
         XCTAssertEqual(apollo.intakeAboveTripodBaseMeters, 0.069)

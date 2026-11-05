@@ -88,10 +88,10 @@ final class SamplerCatalogTests: XCTestCase {
         XCTAssertEqual(cornerRadius, 0.019, accuracy: 0.0015)
         XCTAssertGreaterThan(frontHole.z, 0, "the front face is open where the grille is")
         XCTAssertEqual(backHole, frontHole, "the back has the same round opening")
-        XCTAssertEqual(Self.bounds(of: body).min.y, SamplerCatalog.apolloFootHeight, accuracy: 1e-6, "the shell sits on its rubber feet")
+        XCTAssertEqual(Self.bounds(of: body).min.y, SamplerCatalog.apolloFootHeight, accuracy: 1e-6, "the shell sits on its rubber strips")
         XCTAssertEqual(apollo.boundingSize.x, 0.1105, accuracy: 0.001)
         XCTAssertEqual(apollo.boundingSize.z, 0.0635, accuracy: 0.002, "only the jack and the label stand proud")
-        // The feet under the shell, the shell, and the cartridge standing about 27 mm above it.
+        // The strips under the shell, the shell, and the cartridge standing about 27 mm above it.
         XCTAssertEqual(apollo.boundingSize.y, 0.003 + 0.119 + 0.027, accuracy: 0.002)
     }
 
@@ -182,7 +182,7 @@ final class SamplerCatalogTests: XCTestCase {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo, onTripod: true))
         XCTAssertTrue(apollo.isOnTripod)
         XCTAssertEqual(SamplerCatalog.apolloTripodMountThickness, 0.005)
-        XCTAssertFalse(apollo.parts.contains { $0.name.hasPrefix("rubberFoot") }, "no feet on the tripod mount")
+        XCTAssertFalse(apollo.parts.contains { $0.name.hasPrefix("rubberStrip") || $0.name.hasPrefix("rubberFoot") }, "no rubber strips on the tripod mount")
         XCTAssertEqual(apollo.intakePoint.y, 0.069, accuracy: 1e-5, "5 mm mount and 64 mm up the shell")
         let body = try XCTUnwrap(apollo.parts.first { $0.name == "body" })
         XCTAssertEqual(Self.bounds(of: body).min.y, 0.005, accuracy: 1e-6)
@@ -208,28 +208,38 @@ final class SamplerCatalogTests: XCTestCase {
         XCTAssertEqual(lowest ?? -1, 0, accuracy: 1e-6, "the mount is what stands on the surface")
     }
 
-    /// The owner (2026-11-03): an Apollo without a tripod stands on little rubber feet. The video
-    /// shows none, so their size is a guess and flagged as one: four round feet near the corners.
-    func testApolloOnASurfaceStandsOnRubberFeet() throws {
+    /// The owner (2026-11-03, 2026-11-05): an Apollo without a tripod stands on two strips of rubber in
+    /// the two little grooves on its bottom. The video (frames 34, 36 and 39, and the frames at 16.3 to
+    /// 19.9 s) shows the grooves empty beside the maker's label, running front to back, about 30 mm
+    /// apart and 6 to 7 mm wide, mostly under the tripod mount. The strips themselves aren't in the
+    /// video, so their size is flagged as estimated; 3 mm high as before.
+    func testApolloOnASurfaceStandsOnTwoRubberStrips() throws {
         let apollo = try XCTUnwrap(SamplerCatalog.description(for: .apollo))
         XCTAssertFalse(apollo.isOnTripod)
         XCTAssertEqual(SamplerCatalog.apolloFootHeight, 0.003)
-        XCTAssertEqual(apollo.intakePoint.y, 0.067, accuracy: 1e-5, "3 mm feet and 64 mm up the shell")
+        XCTAssertEqual(apollo.intakePoint.y, 0.067, accuracy: 1e-5, "3 mm strips and 64 mm up the shell")
         for name in ["tripodMount", "tripodPad", "tripodInsert", "tripodThread"] {
             XCTAssertFalse(apollo.parts.contains { $0.name == name }, name)
         }
-        let feet = apollo.parts.filter { $0.name.hasPrefix("rubberFoot") }
-        XCTAssertEqual(feet.count, 4)
-        for foot in feet {
-            guard case let .cylinder(_, height) = foot.shape else { return XCTFail("round feet") }
-            XCTAssertEqual(height, 0.003, accuracy: 1e-6)
-            XCTAssertTrue(foot.dimensionsAreEstimated, "not seen in the video")
-            XCTAssertEqual(Self.bounds(of: foot).min.y, 0, accuracy: 1e-6)
-            XCTAssertGreaterThan(abs(foot.position.x), 0.02, "near a corner")
-            XCTAssertGreaterThan(abs(foot.position.z), 0.01, "near a corner")
+        XCTAssertFalse(apollo.parts.contains { $0.name.hasPrefix("rubberFoot") }, "no round feet any more")
+        let strips = apollo.parts.filter { $0.name.hasPrefix("rubberStrip") }
+        XCTAssertEqual(strips.count, 2)
+        // Where the flat of the bottom ends: the shell's front and back edges round over 10 mm.
+        let flatHalfDepth = SamplerCatalog.apolloBodySize.z / 2 - 0.010
+        for strip in strips {
+            guard case let .box(size, cornerRadius) = strip.shape else { return XCTFail("a strip is a box") }
+            XCTAssertEqual(cornerRadius, 0, "plain boxes: a rounded box costs about 600 triangles")
+            XCTAssertEqual(size.y, 0.003, accuracy: 1e-6)
+            XCTAssertEqual(size.x, 0.006, accuracy: 0.001, "the grooves are 6 to 7 mm wide")
+            XCTAssertEqual(size.z, 0.040, accuracy: 0.004, "front to back along the grooves")
+            XCTAssertTrue(strip.dimensionsAreEstimated, "the strips are not in the video")
+            XCTAssertEqual(Self.bounds(of: strip).min.y, 0, accuracy: 1e-6, "on the surface")
+            XCTAssertEqual(Self.bounds(of: strip).max.y, SamplerCatalog.apolloFootHeight, accuracy: 1e-6, "up to the shell")
+            XCTAssertEqual(abs(strip.position.x), 0.015, accuracy: 0.002, "about 30 mm apart, either side of the label")
+            XCTAssertEqual(strip.position.z, 0, accuracy: 1e-6, "centered front to back")
+            XCTAssertLessThanOrEqual(abs(strip.position.z) + size.z / 2, flatHalfDepth + 1e-6, "on the flat of the bottom")
         }
-        XCTAssertEqual(Set(feet.map { $0.position.x > 0 }).count, 2)
-        XCTAssertEqual(Set(feet.map { $0.position.z > 0 }).count, 2)
+        XCTAssertEqual(Set(strips.map { $0.position.x > 0 }).count, 2, "one on each side of the middle")
         XCTAssertEqual(SamplerCatalog.description(for: .aerosolSense, onTripod: true), SamplerCatalog.description(for: .aerosolSense), "no tripod for an AerosolSense")
     }
 
