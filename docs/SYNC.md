@@ -29,7 +29,54 @@ sending" gives the whole app with sending off. Settings, Sync has the switch "Se
 The one exception is the DEBUG check against the lab (`-syncTestAgainstLab`, below): it has its own store and a gate
 that is always open, and it never ships.
 
-After agreeing, the iPad sends everything it holds that the records don't, also what was made while sending was off.
+After agreeing, the iPad sends everything it holds that the records don't, except what was recorded while sending was
+off: that stays on the iPad for good (below).
+
+## Recorded while sending was off (task b85a, `SyncOffMarks`)
+
+The owner, 2026-11-06: "Make sure if someone decides to send to the lab later that any data they recorded while they are
+not sending to the lab is not sent."
+
+"Off" is the person's no: Send to the lab is off (`ConsentChoice.declined`) in a build with a key. Pause sync isn't off
+(what's recorded while paused goes later), and a build without a key never asked, so nothing it records is marked.
+
+The unit is the room, and the mark sticks. A room that is made, or has anything saved into it, while sending is off gets
+a small hidden file in its own folder, `.stays-on-this-ipad.json`. From then on nothing of it goes: no files, no rows, no
+pictures, no CO2 readings, also what is added to it after sending is on again. A project made while off stays on the iPad
+with all its rooms. A project whose own details (project.json) are saved while off (that includes making or deleting one
+of its rooms, which rewrites project.json) keeps them: project.json and its ProjectVersions rows never go again, the lab
+keeps what it already has, and the project's rooms go or stay one by one. A room that goes in such a project carries the
+project's id in its folder and its RoomVersions row, as every room does; the lab needs no new project row for it.
+
+| What marks | When | Where |
+|---|---|---|
+| The store's writes while off (rooms, annotations, geometry, airflow, scans and models, photos, training pictures, vent thumbnails, project.json) | before and after the write, so a write that began while off is marked even if sending is turned on before it ends | `ForwardingProjectStore` with the engine's `SyncOffSwitch` |
+| Everything written while off past the store (the CO2 readings and sessions, the scan pictures, the answered vent pictures) | when sending is turned on again: every room with a file dated in the off time is marked, and every project whose project.json is (made in it: all of it) | `SyncOffSweep.markRecordedWhileOff`, before the gate opens |
+| An existing install | on the first launch of this build, only when the answer is no right then: every project and room | `SyncOffSweep.markForExistingInstall` |
+
+The iPad's own bookkeeping (`sync-record.json`, `people-check.json`, the mark) doesn't count as recording.
+
+| Where a mark is checked | What happens |
+|---|---|
+| `SyncPlan.make` (the work list) | a marked room isn't read at all; a project made while off is left out with its rooms; a project with held details has no project.json in its list |
+| `SyncEngine.perform` (the walk) | the room or project is looked at again before its files and skipped when it has a mark now |
+| `SyncEngine.send` (each file) and the rows | `SyncOffMarks.keepsBack` looks at the folders above the file right before it goes; the room's and the project's rows look at the marks again |
+| The big file handoff | `keepsBack` before a file is handed to the system |
+
+Turning sending on again after a no: the walk is written down (`sync.offSweepSince`) before the answer, and the gate
+stays shut until the walk has marked the rooms and cut the logs, also across a closed app. A walk that can't read the
+store leaves the gate shut and tries again when the app comes to the front.
+
+Logs: on the same walk, every log file written to in the off time counts as sent up to its size then
+(`LogSendRecord.cutOff`), so its lines of the off time never go (nor unsent lines before them in the same file, which
+only sends less). Such a file never goes whole again, only what is written after the cut, as a piece.
+
+The flight recorder notes each mark ("room <id> recorded while sending was off: it stays on this iPad", the walks'
+counts) and each run's count of what it kept back ("kept on the iPad, recorded while sending was off: rooms=2 ...").
+
+A marked room's screen says "Recorded while Send to the lab was off, so it stays on this iPad." (an `AppMessage` of kind
+information) while sending is on, as a status line where the Check pictures card would be, and shows no Check pictures
+card, since its pictures never go. The policy's version didn't change: the rule only sends less.
 
 ## What the person sees
 
@@ -356,5 +403,6 @@ Scanning, detection, the room screens and the export change nothing. The researc
 tester with a build without a key. It holds only pictures a person let go on Check pictures (`SyncPeopleBook.lets`),
 whatever the answer about sending. Someone who said no or turned sending off gets no card on the room screen, so the
 sheet lists the rooms where looking could put a picture in the file, and each row opens Check pictures. Those marks
-are kept, so a picture left as "can go" goes to the lab if they later turn sending on. With no picture to share, no
+are kept, so a picture left as "can go" goes to the lab if they later turn sending on, unless its room was recorded into
+while sending was off: then it never goes. With no picture to share, no
 file is made and the sheet says so. Pictures are never deleted from the iPad by the sync.
