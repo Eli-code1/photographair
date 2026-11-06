@@ -78,6 +78,7 @@ IndoorAirMapper-<ProjectName>/
         ├── airflow.json
         ├── opening-states.csv
         ├── opening-states.json
+        ├── vent-moves.json
         ├── co2-readings.csv
         ├── co2-sessions.json
         ├── co2-sensor-log-before-setup-<sensor>-<time>.csv   (only when the app changed a sensor's interval)
@@ -333,7 +334,7 @@ Always present: `schemaVersion`, `coordinateUnits`, `roomID`, `settings`, `estim
 |---|---|
 | `kind` of an arrow or a pathway | `"supplyDischarge"`, `"returnIntake"`, `"exhaustIntake"`. A pathway of a file written before this key existed has none and leaves a supply. |
 | `termination` | How a pathway ended: `"throwSpent"` (its upper throw is used up), `"hitWall"` (a wall met head on, or furniture), `"metAnotherJet"` (version 4: another supply's jet is the stronger one there), `"leftRoom"`, `"maximumLength"`, `"stagnated"`. Older files may also have `"reachedSink"`. |
-| `kind` of a vent note | `"noPathwayBlocked"`, `"noPathwayOutsideRoom"`, `"noRoomModel"`, `"movedOntoRoomSurface"`, `"insideFurniture"`, `"coveredByFurniture"` (a supply with furniture over it, every pathway from it ends under that furniture), `"shortWayToOutlet"` (a return or exhaust within 1.5 m of the supply, the straight distance with the height in it; part of its air may go there without passing through the room). |
+| `kind` of a vent note | `"noPathwayBlocked"`, `"noRoomModel"`, `"insideFurniture"`, `"coveredByFurniture"` (a supply with furniture over it, every pathway from it ends under that furniture), `"shortWayToOutlet"` (a return or exhaust within 1.5 m of the supply, the straight distance with the height in it; part of its air may go there without passing through the room). Since task b85 there is no `"noPathwayOutsideRoom"` or `"movedOntoRoomSurface"`: a vent outside the room model is moved into it when saved (`vent-moves.json`). The app leaves those two out when it reads an older file, so no export has them. |
 
 **What the picture claims, and what not (task 74).** Air leaves each supply as a jet, drawn as a bundle of long lines. The bundle opens by about 22 degrees in all (the spread of a jet, CIBSE; the spread is physics, the length is not). A four-way or slot diffuser in a ceiling sends its jet pressed to the ceiling (the Coanda effect): its lines run level along the ceiling to the wall and turn down the wall there. A downward diffuser in a ceiling leaves at a 30 degree dip, a floor register's air rises, and a wall register's goes out level. A floor register at the foot of a wall (its center within 0.20 m of a wall and 0.25 m of the floor) sends its air up and, over the first 0.5 m, bends it into the room until it leans 45 degrees off the vertical, toward the middle of the floor and away from the wall (task 68, a choice for the picture). A line that meets a wall, the floor, or the top of the room at an angle runs on along it; one pressed to the ceiling or the floor that meets a wall head on turns down or up the wall; a free jet that meets a wall head on ends there, since nothing says which way along the wall it spreads. Large furniture (0.8 m or more on its longest side) ends a line, and so does the place where another supply's jet is the stronger one. A line is drawn to the plausible upper throw of its vent, fifteen times the longer side, 3 to 12 m (`throwLengthMeters`), and fades over that length: strong and full width at the vent, lighter and thinner further on. Along a ceiling it runs on to the wall whatever that length. The length is a choice for the picture: how far a real supply's air goes depends on its flow rate, which a scan cannot see, so the line fades instead of ending in an arrow. A return or exhaust draws air only from about one grille width, drawn as short arrows inside a dotted ring; no line is ever led to a return. Where no jet passes the room air is called mixed: the picture does not say which way the air goes there. Direction arrows (`gridArrows`) are kept only where a jet line passes within 0.375 m, seen from above.
 
@@ -381,6 +382,30 @@ An entry has `id`, `kind`, `target` (`{kind, surfaceID}`, where `surfaceID` is p
 `currentStates` has one entry per door and window of the room model, doors first: `surfaceID`, `name`, `surfaceKind`, `state`, and `basis`. `basis` says where the state comes from: `"own"` (set for this door or window), `"roomWide"` (the answer for the whole room), `"scan"` (from the room scan), or `"none"` (not known).
 
 The name a user gave a door or window, and whether the user flipped the hinge or the swing of the drawing, are in the list `openings` of `annotations.json`.
+
+### `vent-moves.json`
+
+Task b85. A vent (supply, return, or exhaust) whose saved place is outside the room model is moved into the room: onto the nearest point of the surface it belongs on (the ceiling, a wall, or the floor, judged by the way it faces), 5 mm in front of it, facing into the room. Any distance: a vent 2 cm behind a wall and one 2 m outside are both moved, and a move of more than 0.5 m is marked `far`. The saved vent changes, so `annotations.json`, `hvac.csv`, the 3D view and the estimate all show it where it is now. It happens whenever a vent is saved and once each time a room is opened (rooms saved before task b85, or a room whose model changed with a new scan). A room without a scan has no room model, and its vents are never moved. No screen says a vent was moved; Settings > Diagnostics counts the moves on the iPad.
+
+The file has `schemaVersion` (1), `roomID`, and `records`, oldest first; an empty list for a room where nothing was moved. Each record:
+
+| Key | Meaning |
+|---|---|
+| `id`, `recordedAt` | The record and when it was made. |
+| `hvacID`, `ventType` | The vent (its `id` in `annotations.json`) and its type: `"supply"`, `"returnAir"`, `"exhaust"`, `"unknown"`. |
+| `source` | Where it was being saved when it was found outside: `"cameraPlacement"`, `"cameraMove"`, `"turned"` (Rotate on the camera screen), `"edited"`, `"scanOutlineKept"` (an outline tapped during the scan), `"scanCandidateKept"` (found by the app and kept), `"reviewPlacement"`, `"reviewMove"` (Review in 3D), `"roomOpened"` (saved outside before, found when the room was opened), `"estimateFallback"` (the Estimated Air Movement still had to put it on a surface for the estimate; its saved place was not changed). |
+| `placementMethod`, `detectionMethod` | From the vent, as in `annotations.json`. |
+| `from`, `to` | Its place before and after, `{x, y, z}` in meters. |
+| `distanceMeters` | How far it moved. |
+| `surface` | `"ceiling"`, `"wall"`, or `"floor"`. |
+| `outside` | Which way it was outside: `"outsideWalls"` (seen from above), `"aboveCeiling"`, `"belowFloor"`. Empty for an `estimateFallback` of a vent inside the room that faces into a surface close in front of it. |
+| `surfaceDistanceMeters` | From its saved place to the nearest part of that surface in the room model. |
+| `surfaceNearby` | `true` when that was 0.5 m or less. |
+| `turnedToFaceRoom` | `true` when it faced away from the room and was turned to face into it (its plate, `surfaceNormal` and `direction` turn together). |
+| `far` | `true` for a move of more than 0.5 m. |
+| `appBuild` | The app's build number. |
+
+A vent counts as outside when it is more than 1 cm outside the walls seen from above, above the ceiling (the top of the walls), or below the floor. With fewer than three walls the app can't tell inside from outside seen from above, so only the height is judged; the estimate's own snap still puts such a vent on its wall, and that is recorded as `estimateFallback`, once per vent and place.
 
 ### `co2-readings.csv`
 
