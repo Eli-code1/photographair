@@ -29,7 +29,12 @@ struct ScanCompletionVentsSection: View {
     @State private var showsOthers = false
 
     var body: some View {
-        content
+        // A view that is always there, even with nothing to show: a modifier on an empty view
+        // never runs, and the list would never load.
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 0)
+            content
+        }
             .task(id: "\(reloadKey) \(isCheckingPosition) \(isActive)") {
                 guard isActive, !isCheckingPosition else { return }
                 if let model {
