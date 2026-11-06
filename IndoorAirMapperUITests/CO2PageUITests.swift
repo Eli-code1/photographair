@@ -280,19 +280,15 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not placed"].waitUntilExists(timeout: 5))
     }
 
-    /// Build 78: a room the camera can place in keeps the ordinary footer.
-    func testAPlaceButtonThatIsOnKeepsTheOrdinaryFooter() {
+    /// Build 78: a room the camera can place in keeps the ordinary footer. Build 75: when placing
+    /// can't happen the sheet comes back with its one line and Not placed, so Start works. In the
+    /// simulator there's neither a session nor a map to come back with. (Two tests until build 83,
+    /// on the same sheet of the same launch.)
+    func testAPlaceButtonThatIsOnKeepsTheFooterAndPlacingThatCannotHappenStillStarts() {
         let app = openCO2Page(["-uiTestingRoomCanComeBack"])
         element("co2.start", in: app).tap()
-        XCTAssertTrue(element("co2.start.placeFooter", in: app).waitUntilExists(timeout: 5))
-        XCTAssertFalse(element("co2.start.placeNeedsScan", in: app).exists)
-    }
-
-    /// Build 75: when placing can't happen the sheet comes back with its one line and Not placed, so
-    /// Start works. In the simulator there's neither a session nor a map to come back with.
-    func testPlacingThatCannotHappenComesBackNotPlacedAndStartWorks() {
-        let app = openCO2Page(["-uiTestingRoomCanComeBack"])
-        element("co2.start", in: app).tap()
+        XCTAssertTrue(element("co2.start.placeFooter", in: app).waitUntilExists(timeout: 5), "footer: the ordinary footer shows")
+        XCTAssertFalse(element("co2.start.placeNeedsScan", in: app).exists, "footer: no line about a scan")
         let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
         XCTAssertTrue(sensor.waitUntilExists(timeout: 5))
         sensor.tap()
@@ -330,7 +326,10 @@ final class CO2PageUITests: XCTestCase {
     }
 
     /// Build 75: the running line about fresh air, the past row's offer, and the air line once answered.
-    func testFreshAirIsEasyToFind() {
+    /// Then, on the same reading (merged in build 83, so the 50 minutes of reading run once): a
+    /// reading whose CO2 moves gives a number, fresh air shows, and the infection estimate waits behind
+    /// its closed group, a band and never a percent.
+    func testFreshAirIsEasyToFindAndAMovingReadingKeepsTheEstimateClosed() {
         let app = openCO2Page(["-uiTestingCO2Moves", "-uiTestingPeopleLeftMinutesAgo", String(CO2MovesPeople.minutesAfterLeaving)])
         element("co2.start", in: app).tap()
         let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
@@ -341,6 +340,7 @@ final class CO2PageUITests: XCTestCase {
         let hint = element("co2.runningAirHint", in: app)
         XCTAssertTrue(hint.waitUntilExists(timeout: 5))
         XCTAssertEqual(hint.label, "After 40 minutes or more with people coming or going, the app can work out the room's fresh air.")
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitUntilExists(timeout: 5), "moving reading: it runs")
         // A second is a minute here: 50 minutes of reading.
         Thread.sleep(forTimeInterval: 50)
         element("co2.stop", in: app).tap()
@@ -374,6 +374,63 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(QuickWait.until(answered, on: past, timeout: 5), past.label)
         XCTAssertFalse(past.label.contains("tap to work it out"), past.label)
         save("19-fresh-air-answered", of: app)
+
+        // The moving reading's estimate, on the answered reading opened again.
+        past.tap()
+        XCTAssertTrue(workOut.waitUntilExists(timeout: 5), "moving reading: the form opens again")
+        let result = element("co2.air.result.0", in: app)
+        XCTAssertTrue(result.waitUntilExists(timeout: 30), "moving reading: the answer is there when the reading opens again")
+        XCTAssertFalse(element("co2.air.looksOff", in: app).exists)
+        let beta = element("co2.air.beta", in: app)
+        scrollTo(beta, in: app)
+        XCTAssertTrue(beta.exists)
+
+        // Closed: no band and no estimate anywhere on the screen.
+        XCTAssertFalse(element("co2.air.risk", in: app).exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "in 100")).firstMatch.exists)
+        save("12-fresh-air-beta-closed", of: app)
+
+        beta.tap()
+        // The group opens below the screen's edge, and a list only builds rows it can show.
+        app.swipeUp()
+        let risk = element("co2.air.risk", in: app)
+        XCTAssertTrue(risk.waitUntilExists(timeout: 5))
+        XCTAssertTrue(risk.label.contains("in 100"), risk.label)
+        XCTAssertFalse(risk.label.contains("%"), risk.label)
+        app.swipeUp()
+        save("13-fresh-air-beta-open", of: app)
+
+        // An air cleaner ran: the fresh air stays with a line under it, and no estimate is made.
+        let cleaner = element("co2.air.cleaner", in: app)
+        for _ in 0..<8 {
+            guard !(cleaner.exists && cleaner.isHittable) else { break }
+            app.swipeDown()
+        }
+        XCTAssertEqual(cleaner.value as? String, "0")
+        cleaner.switches.firstMatch.tap()
+        XCTAssertEqual(cleaner.value as? String, "1")
+        scrollTo(workOut, in: app)
+        workOut.tap()
+        let cleanerLine = element("co2.air.cleanerLine", in: app)
+        scrollTo(cleanerLine, in: app)
+        XCTAssertTrue(cleanerLine.waitUntilExists(timeout: 30))
+        XCTAssertEqual(cleanerLine.label, "An air cleaner removes particles but not CO2, so this number leaves out what it cleans.")
+        XCTAssertTrue(result.exists)
+        XCTAssertFalse(beta.exists)
+        XCTAssertFalse(element("co2.air.risk", in: app).exists)
+        save("14-fresh-air-air-cleaner", of: app)
+
+        // Reopened, the toggle shows what was saved.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(past.waitUntilExists(timeout: 5))
+        past.tap()
+        XCTAssertTrue(workOut.waitUntilExists(timeout: 5))
+        for _ in 0..<8 {
+            guard !(cleaner.exists && cleaner.isHittable) else { break }
+            app.swipeUp()
+        }
+        XCTAssertEqual(cleaner.value as? String, "1")
+        save("15-fresh-air-air-cleaner-reopened", of: app)
     }
 
     /// The running page says what the reading still needs: nothing new at first, then what to do about a flat
@@ -499,109 +556,6 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertFalse(element("co2.air.workOut", in: app).exists)
         XCTAssertFalse(element("co2.air.result.0", in: app).exists)
         save("11-fresh-air-flat-reading", of: app)
-    }
-
-    /// A reading whose CO2 moves gives a number: fresh air shows, and the infection estimate waits behind
-    /// its closed group, a band and never a percent.
-    func testAMovingReadingShowsFreshAirAndKeepsTheEstimateClosed() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub", "-uiTestingCO2FastClock", "-uiTestingCO2Moves", "-uiTestingPeopleLeftMinutesAgo", String(CO2MovesPeople.minutesAfterLeaving)]
-        app.launch()
-        let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitUntilExists(timeout: 10))
-        card.tap()
-        let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
-        XCTAssertTrue(room.waitUntilExists(timeout: 10))
-        room.tap()
-        let row = element("room.co2", in: app)
-        XCTAssertTrue(row.waitUntilExists(timeout: 10))
-        scrollTo(row, in: app)
-        row.tap()
-        let start = element("co2.start", in: app)
-        XCTAssertTrue(start.waitUntilExists(timeout: 5))
-        start.tap()
-        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
-        XCTAssertTrue(sensor.waitUntilExists(timeout: 5))
-        sensor.tap()
-        chooseNotPlaced(in: app)
-        element("co2.start.go", in: app).tap()
-        XCTAssertTrue(element("co2.youCanGo", in: app).waitUntilExists(timeout: 5))
-        // A second is a minute here: 50 minutes of reading.
-        Thread.sleep(forTimeInterval: 50)
-        element("co2.stop", in: app).tap()
-        // It can give the fresh air, so it opens by itself.
-        let workOut = element("co2.air.workOut", in: app)
-        XCTAssertTrue(workOut.waitUntilExists(timeout: 15))
-        let past = element("co2.pastSession.0", in: app)
-
-        // Who was in the room: a rise alone can't give a number, so the test enters people leaving. The
-        // new row starts at nobody; its time moves back to when the stub's curve has them leave.
-        let peopleAtStart = element("co2.air.peopleAtStart", in: app)
-        scrollTo(peopleAtStart, in: app)
-        let more = peopleAtStart.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Increment")).firstMatch
-        XCTAssertTrue(more.waitUntilExists(timeout: 5))
-        for _ in 1..<CO2MovesPeople.inTheRoom { more.tap() }
-        let addPeople = element("co2.air.addPeople", in: app)
-        scrollTo(addPeople, in: app)
-        addPeople.tap()
-        XCTAssertTrue(element("co2.air.people", in: app).waitUntilExists(timeout: 5))
-
-        scrollTo(workOut, in: app)
-        workOut.tap()
-
-        let result = element("co2.air.result.0", in: app)
-        XCTAssertTrue(result.waitUntilExists(timeout: 30), "the stub's curve should fit")
-        XCTAssertFalse(element("co2.air.looksOff", in: app).exists)
-        let beta = element("co2.air.beta", in: app)
-        scrollTo(beta, in: app)
-        XCTAssertTrue(beta.exists)
-
-        // Closed: no band and no estimate anywhere on the screen.
-        XCTAssertFalse(element("co2.air.risk", in: app).exists)
-        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "in 100")).firstMatch.exists)
-        save("12-fresh-air-beta-closed", of: app)
-
-        beta.tap()
-        // The group opens below the screen's edge, and a list only builds rows it can show.
-        app.swipeUp()
-        let risk = element("co2.air.risk", in: app)
-        XCTAssertTrue(risk.waitUntilExists(timeout: 5))
-        XCTAssertTrue(risk.label.contains("in 100"), risk.label)
-        XCTAssertFalse(risk.label.contains("%"), risk.label)
-        app.swipeUp()
-        save("13-fresh-air-beta-open", of: app)
-
-        // An air cleaner ran: the fresh air stays with a line under it, and no estimate is made.
-        let cleaner = element("co2.air.cleaner", in: app)
-        for _ in 0..<8 {
-            guard !(cleaner.exists && cleaner.isHittable) else { break }
-            app.swipeDown()
-        }
-        XCTAssertEqual(cleaner.value as? String, "0")
-        cleaner.switches.firstMatch.tap()
-        XCTAssertEqual(cleaner.value as? String, "1")
-        scrollTo(workOut, in: app)
-        workOut.tap()
-        let cleanerLine = element("co2.air.cleanerLine", in: app)
-        scrollTo(cleanerLine, in: app)
-        XCTAssertTrue(cleanerLine.waitUntilExists(timeout: 30))
-        XCTAssertEqual(cleanerLine.label, "An air cleaner removes particles but not CO2, so this number leaves out what it cleans.")
-        XCTAssertTrue(result.exists)
-        XCTAssertFalse(beta.exists)
-        XCTAssertFalse(element("co2.air.risk", in: app).exists)
-        save("14-fresh-air-air-cleaner", of: app)
-
-        // Reopened, the toggle shows what was saved.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(past.waitUntilExists(timeout: 5))
-        past.tap()
-        XCTAssertTrue(workOut.waitUntilExists(timeout: 5))
-        for _ in 0..<8 {
-            guard !(cleaner.exists && cleaner.isHittable) else { break }
-            app.swipeUp()
-        }
-        XCTAssertEqual(cleaner.value as? String, "1")
-        save("15-fresh-air-air-cleaner-reopened", of: app)
     }
 
     /// The log has to come off a sensor before its interval changes. While it won't, setup stays not

@@ -33,8 +33,17 @@ final class CO2DesignShotsUITests: XCTestCase {
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the layout settles")], timeout: 1.2)
     }
 
-    /// The screen as it is, standing and on its side.
+    /// True when the pictures are wanted (the design review sets SENSOR_SCREENSHOT_DIR).
+    private var picturesWanted: Bool { ProcessInfo.processInfo.environment["SENSOR_SCREENSHOT_DIR"] != nil }
+
+    /// The screen as it is, standing and on its side. Nothing is checked on its side, so a run
+    /// without SENSOR_SCREENSHOT_DIR (the full suite) takes the standing picture at once and skips
+    /// the turn and the pauses that only make the pictures sharp.
     private func both(_ name: String) {
+        guard picturesWanted else {
+            save("\(name)-portrait")
+            return
+        }
         settle()
         save("\(name)-portrait")
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -183,10 +192,14 @@ final class CO2DesignShotsUITests: XCTestCase {
         both("10-running-app-away-with-a-gap")
     }
 
+    /// Every past reading of the "past" seed, one after the other. Until build 83 the dark pictures
+    /// (27, 28: run with the simulator set to dark) and the day long reading's form (29) were two
+    /// more tests on the same seed; they are steps here now.
     func test5PastReadings() {
         let app = launch(["-uiTestingCO2Seed", "past"])
         XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(element("co2.pageLine", in: app).exists, "only before the first reading")
+        save("27-dark-past-list")
         both("11-past-list")
 
         // Long enough, nothing worked out, a window change from the room's log already in the form.
@@ -239,6 +252,8 @@ final class CO2DesignShotsUITests: XCTestCase {
 
         // More than one stretch, an air cleaner, marks, minutes left out.
         open(4, in: app)
+        XCTAssertTrue(element("co2.chart", in: app).waitUntilExists(timeout: 5), "dark check: reading 4 has its chart")
+        save("28-dark-past-reading")
         let first = element("co2.air.result.0", in: app)
         XCTAssertTrue(first.waitUntilExists(timeout: 5))
         XCTAssertTrue(first.label.contains(": about 1.1 air changes an hour"), first.label)
@@ -285,6 +300,15 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(6, in: app)
         XCTAssertTrue(element("co2.chart", in: app).waitUntilExists(timeout: 5))
         both("24-past-three-days")
+
+        // A reading that crosses midnight shows dates in its rows; made up by the three day seed.
+        let add = element("co2.air.addPeople", in: app)
+        scrollTo(add, in: app)
+        if add.exists {
+            add.tap()
+            settle()
+            save("29-past-row-with-date-portrait")
+        }
     }
 
     func test6PastRoomWithNoScan() {
@@ -332,29 +356,6 @@ final class CO2DesignShotsUITests: XCTestCase {
         XCTAssertEqual(coach.label, "Scan the room first: the fresh air depends on its size.")
         XCTAssertFalse(element("co2.runningAirHint", in: app).exists)
         both("35-running-no-scan")
-    }
-
-    func test7DarkCheck() {
-        let app = launch(["-uiTestingCO2Seed", "past"])
-        XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 5))
-        save("27-dark-past-list")
-        open(4, in: app)
-        XCTAssertTrue(element("co2.chart", in: app).waitUntilExists(timeout: 5))
-        settle()
-        save("28-dark-past-reading")
-    }
-
-    func test8ADayLongPastReadingHasAFormOnOneRow() {
-        // A reading that crosses midnight shows dates in its rows; made up by the three day seed.
-        let app = launch(["-uiTestingCO2Seed", "past"])
-        open(6, in: app)
-        let add = element("co2.air.addPeople", in: app)
-        scrollTo(add, in: app)
-        if add.exists {
-            add.tap()
-            settle()
-            save("29-past-row-with-date-portrait")
-        }
     }
 
     /// The question after a fall: asked once, on the screen's background, each answer does its one thing, and
