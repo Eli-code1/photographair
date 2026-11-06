@@ -161,7 +161,7 @@ final class ConsentUITests: XCTestCase {
     /// on. The stub of the lab answers every request and keeps no list, so the test reads what the app
     /// shows: the room's calm line, and no Check pictures card for it.
     func testARoomRecordedWhileOffStaysAfterTurningSendingOn() {
-        let app = launch(forgets: true)
+        let app = launch(forgets: true, extra: ["-uiTestingStubShowsSends"])
         XCTAssertTrue(element("consent.decline", in: app).waitUntilExists(timeout: 10))
         element("consent.decline", in: app).tap()
 
@@ -187,6 +187,10 @@ final class ConsentUITests: XCTestCase {
         app.scrollGently(to: toggle, in: app)
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Everything sent'"), on: element("settings.syncStatus", in: app), timeout: 30))
+        app.navigationBars.buttons.firstMatch.tap()
+        // Settings again, drawn fresh: the lab's stub got the project's file and nothing of the room.
+        openSettings(in: app)
+        XCTAssertEqual(label(of: "settings.syncStubSends", in: app), "rooms=0 projects=1", "nothing of the room reached the lab")
         app.navigationBars.buttons.firstMatch.tap()
 
         XCTAssertTrue(card.waitUntilExists(timeout: 10))
