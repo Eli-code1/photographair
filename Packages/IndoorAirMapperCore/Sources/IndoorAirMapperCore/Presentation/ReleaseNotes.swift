@@ -1,21 +1,10 @@
 import Foundation
 
-/// Task 70: one row of the "What's New" card. Task b85: the card shows `symbol` (an SF Symbol name,
-/// `sparkles` when missing) and no picture; `image` (a name in the asset catalog, folder WhatsNew) stays
-/// in the file but is no longer shown.
+/// Task 70: one picture of the "What's new" dialog. `image` is the name in the asset catalog (folder WhatsNew).
 public struct ReleaseNoteHighlight: Codable, Equatable, Sendable {
-    public let image: String?
-    public let symbol: String?
+    public let image: String
     public let title: String
     public let text: String
-
-    public static let defaultSymbol = "sparkles"
-
-    public var symbolName: String { symbol.flatMap { $0.isEmpty ? nil : $0 } ?? Self.defaultSymbol }
-
-    public init(image: String? = nil, symbol: String? = nil, title: String, text: String) {
-        self.image = image; self.symbol = symbol; self.title = title; self.text = text
-    }
 }
 
 /// Task 69: one entry of the release notes, one per build. Read from
@@ -91,10 +80,9 @@ public struct ReleaseNotes: Sendable {
         entry(forBuild: build)?.highlights ?? []
     }
 
-    /// Task b85: the rows of the What's New card, the highlights of every build newer than `lastSeen`
-    /// up to `current`, newest build first, at most `limit` rows. A first install (nothing seen),
-    /// the same build and an older build give none.
-    public func highlights(after lastSeen: Int?, upTo current: Int, limit: Int = 4) -> [ReleaseNoteHighlight] {
+    /// Task b85: the highlights of every build newer than `lastSeen` up to `current`, newest build
+    /// first, at most `limit`. A first install (nothing seen), the same build and an older build give none.
+    public func highlights(after lastSeen: Int?, upTo current: Int, limit: Int = 3) -> [ReleaseNoteHighlight] {
         guard let lastSeen, current > lastSeen else { return [] }
         let rows = entries
             .filter { $0.build > lastSeen && $0.build <= current }
@@ -103,12 +91,9 @@ public struct ReleaseNotes: Sendable {
     }
 }
 
-/// The What's New card. Design E (review D, B4, L10): the Release Notes page and its link are cut.
+/// The What's new card. Design E (review D, B4, L10): the Release Notes page and its link are cut.
 public enum ReleaseNotesText {
-    /// The title is shown on two lines, the second in the accent color.
-    public static let whatsNewLead = "What's New in"
-    public static let whatsNewName = "PhotographAir"
-    public static let whatsNewTitle = "\(whatsNewLead) \(whatsNewName)"
+    public static let whatsNewTitle = "What's New in PhotographAir"
     public static let continueButton = "Continue"
 }
 
