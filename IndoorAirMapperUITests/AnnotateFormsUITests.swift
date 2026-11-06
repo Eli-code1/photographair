@@ -105,15 +105,10 @@ final class AnnotateFormsUITests: XCTestCase {
         ("harness.photoForm", "annotate.photo.note"),
     ]
 
-    func testEveryPlacementFormCancelsWithoutCrashing() {
-        for form in forms {
-            open(form.button, field: form.field)
-            element("annotate.form.cancel").tap()
-            waitForSheetGone(form.field)
-        }
-    }
-
-    func testEveryPlacementFormCancelsFiveTimesInARow() {
+    /// Every form cancels without crashing, five times in a row, and typing then canceling at once
+    /// doesn't crash either. (Until build 83 also a test of one cancel each, the first round of the
+    /// five, and a test of its own for typing then canceling.)
+    func testEveryPlacementFormCancelsFiveTimesInARowAndAfterTyping() {
         for form in forms {
             for _ in 0..<5 {
                 open(form.button, field: form.field)
@@ -121,9 +116,7 @@ final class AnnotateFormsUITests: XCTestCase {
                 waitForSheetGone(form.field)
             }
         }
-    }
-
-    func testTypingThenCancelingAtOnceDoesNotCrash() {
+        // Typing then canceling at once.
         for form in forms {
             open(form.button, field: form.field)
             type("X", into: form.field)
@@ -132,7 +125,9 @@ final class AnnotateFormsUITests: XCTestCase {
         }
     }
 
-    func testSamplerFormSaves() {
+    /// The sampler, vent and photo forms each save one, and a photo taken while the position is
+    /// checked keeps its pose. (Four tests until build 83, one after the other on one launch.)
+    func testEveryFormSavesAndAPhotoKeepsItsPose() {
         let before = count("samplers")
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type("UI-001", into: "annotate.sampler.samplerID")
@@ -140,19 +135,15 @@ final class AnnotateFormsUITests: XCTestCase {
         waitForSheetGone("annotate.sampler.samplerID")
         XCTAssertEqual(count("samplers"), before + 1)
         XCTAssertTrue(readout()["samplerIDs"]?.contains("UI-001") ?? false)
-    }
 
-    func testHVACFormSaves() {
-        let before = count("hvac")
+        let ventsBefore = count("hvac")
         open("harness.hvacForm", field: "annotate.hvac.notes")
         type("vent note", into: "annotate.hvac.notes")
         element("annotate.hvac.save").tap()
         waitForSheetGone("annotate.hvac.notes")
-        XCTAssertEqual(count("hvac"), before + 1)
-    }
+        XCTAssertEqual(count("hvac"), ventsBefore + 1, "vent form: one more vent")
 
-    func testPhotoFormSaves() {
-        let before = count("photos")
+        let photosBefore = count("photos")
         open("harness.photoForm", field: "annotate.photo.note")
         // Design batch E (review D, H11): the form shows the photo.
         XCTAssertTrue(element("annotate.photo.picture").exists, "the photo is not shown")
@@ -160,12 +151,14 @@ final class AnnotateFormsUITests: XCTestCase {
         type("overview", into: "annotate.photo.note")
         element("annotate.photo.save").tap()
         waitForSheetGone("annotate.photo.note")
-        XCTAssertEqual(count("photos"), before + 1)
+        XCTAssertEqual(count("photos"), photosBefore + 1, "photo form: one more photo")
+        XCTAssertEqual(readout()["storedPhotoPose"], "stored", "photo form: saved with its pose while verified")
     }
 
     // MARK: Edit sheets
 
-    func testEditSheetsCancel() {
+    /// Both edit sheets cancel, and the sampler's edited notes save. (Two tests until build 83.)
+    func testEditSheetsCancelAndSamplerNotesSave() {
         for button in ["harness.editSampler", "harness.editHVAC"] {
             element(button).tap()
             XCTAssertTrue(element("review.edit.save").waitUntilExists(timeout: 10))
@@ -175,9 +168,7 @@ final class AnnotateFormsUITests: XCTestCase {
             cancel.tap()
             waitForSheetGone("review.edit.save")
         }
-    }
 
-    func testEditSamplerNotesSave() {
         element("harness.editSampler").tap()
         XCTAssertTrue(element("review.edit.notes").waitUntilExists(timeout: 10))
         type(" edited", into: "review.edit.notes")
@@ -255,7 +246,9 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(confirmation.waitUntilExists(timeout: 5), "no saved confirmation with \(text)", file: file, line: line)
     }
 
-    func testDoneButtonAutosaveNoteAndCounts() {
+    /// Done, no standing autosave line, and the counts; then saving a sampler names it in a
+    /// confirmation that goes away by itself. (Two tests until build 83.)
+    func testDoneAndCountsThenTheSavedConfirmationNamesTheSamplerAndGoesAway() {
         XCTAssertTrue(element("annotate.done").exists)
         XCTAssertEqual(element("annotate.done").label, "Done")
         XCTAssertFalse(app.buttons["Close"].exists)
@@ -264,9 +257,7 @@ final class AnnotateFormsUITests: XCTestCase {
         let counts = element("annotate.counts").label
         XCTAssertTrue(counts.contains("sampler") && counts.contains("vent") && counts.contains("photo"), counts)
         saveScreenshot("annotate-done-button")
-    }
 
-    func testSavedConfirmationNamesTheSamplerThenGoesAway() {
         let before = element("annotate.counts").label
         element("harness.saveSamplerNow").tap()
         assertSavedConfirmation("Saved: Apollo A-01")
@@ -309,6 +300,8 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertTrue(QuickWait.until(timeout: 5) { self.readout()["markersShown"] == "false" }, "markers still shown")
         XCTAssertEqual(readout()["samplerTool"], "false")
         XCTAssertFalse(element("annotate.tool.sampler").isEnabled)
+        // Design D: Vents Found is on the toolbar itself, and it is off too (a test of its own until build 83).
+        XCTAssertFalse(element("annotate.tool.hvacCandidates").isEnabled, "Vents Found is off while unverified")
         XCTAssertTrue(element("annotate.status").label.contains("Checking the iPad's position"))
         element("harness.photoForm").tap()
         XCTAssertTrue(element("annotate.photo.note").waitUntilExists(timeout: 10))
@@ -516,13 +509,6 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(readout()["storedPhotoPose"], "nil")
     }
 
-    func testPhotoSavedWithPoseWhileVerified() {
-        open("harness.photoForm", field: "annotate.photo.note")
-        element("annotate.photo.save").tap()
-        waitForSheetGone("annotate.photo.note")
-        XCTAssertEqual(readout()["storedPhotoPose"], "stored")
-    }
-
     private func openFirstCandidateConfirm() {
         element("harness.candidates").tap()
         let confirm = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
@@ -558,13 +544,6 @@ final class AnnotateFormsUITests: XCTestCase {
         element("hvacConfirm.saveButton").tap()
         element("hvacReview.closeButton").tap()
         waitFor("hvac", String(before + 1), timeout: 10)
-    }
-
-    func testCandidatesToolIsOffWhileUnverified() {
-        element("harness.frameUnverified").tap()
-        waitFor("markersShown", "false")
-        // Design D: Vents Found is on the toolbar itself.
-        XCTAssertFalse(element("annotate.tool.hvacCandidates").isEnabled)
     }
 
     /// An ID already used in this room blocks Save, with the reason in the form.
