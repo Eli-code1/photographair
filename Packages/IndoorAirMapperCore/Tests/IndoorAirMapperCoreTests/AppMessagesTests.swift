@@ -117,6 +117,7 @@ final class AppMessagesTests: XCTestCase {
         // Task 66: the reasons of a candidate, for the researchers in Settings, Diagnostics only.
         .settingsCandidateReasons: .information,
         .settingsSharePictures: .information,
+        .settingsVentsMovedIn: .information,
         // Design A: the words of the screens that were written in the views (one vocabulary).
         .projectsWords: .information,
         .roomWords: .information,
