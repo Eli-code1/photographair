@@ -23,6 +23,9 @@ struct PrivacyPolicyView: View {
             .padding(24)
             .frame(maxWidth: .infinity)
         }
+        // Build 82 (the owner): the same background as Acknowledgements and the other Settings pages, which are
+        // lists with their text on the grouped background.
+        .background(Color(uiColor: .systemGroupedBackground))
         .accessibilityIdentifier("privacyPolicy.scroll")
         .navigationTitle(ConsentText.policyRow)
         .navigationBarTitleDisplayMode(.inline)
