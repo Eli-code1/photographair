@@ -75,15 +75,18 @@ struct CO2SessionChart: View, Equatable {
                         }
                     }
             }
-            RuleMark(y: .value(CO2SessionText.ppmAxis, CO2ChartRules.outdoorPPM))
-                .foregroundStyle(Color.secondary)
-                .lineStyle(StrokeStyle(lineWidth: 0.75, dash: [4, 3]))
-                // At the far end: the first minutes are shaded, and a reading often starts low.
-                .annotation(position: .top, alignment: .trailing, spacing: 1) {
-                    Text(CO2SessionText.outdoorAir)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+            // Build 82: the scale fits the readings, so the outdoor line shows only when it falls inside it.
+            if CO2ChartRules.showsOutdoorLine(in: yDomain) {
+                RuleMark(y: .value(CO2SessionText.ppmAxis, CO2ChartRules.outdoorPPM))
+                    .foregroundStyle(Color.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 0.75, dash: [4, 3]))
+                    // At the far end: the first minutes are shaded, and a reading often starts low.
+                    .annotation(position: .top, alignment: .trailing, spacing: 1) {
+                        Text(CO2SessionText.outdoorAir)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+            }
             ForEach(marks) { mark in
                 RuleMark(x: .value(CO2SessionText.timeAxis, mark.time))
                     .foregroundStyle(Color.secondary)

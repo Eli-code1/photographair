@@ -29,18 +29,37 @@ final class CO2ChartRulesTests: XCTestCase {
 
     // MARK: The scale
 
+    // Build 82 (the owner): "scale the CO2 graph properly, cause right now it's hard to see much of a change given
+    // the scale used." The scale fits the readings, no longer stretched down to 400 and up to 800.
+
     func testAFlatRoomLooksFlat() {
-        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [600, 612]), 400...800)
+        // At least 200 ppm tall, so a 12 ppm wiggle stays a wiggle.
+        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [600, 612]), 500...700)
+        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [610, 622]), 500...700)
         XCTAssertEqual(CO2ChartRules.yDomain(ppm: []), 400...800)
     }
 
-    func testTheScaleGrowsToTheDataRoundedToAHundred() {
+    func testTheScaleFitsTheReadingsRoundedToFifty() {
+        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [900, 1100]), 850...1150)
         XCTAssertEqual(CO2ChartRules.yDomain(ppm: [500, 1310]), 400...1400)
-        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [380, 700]), 300...800)
-        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [500, 775]), 400...800)
-        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [500, 776]), 400...900)
-        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [425, 700]), 400...800)
-        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [424, 700]), 300...800)
+        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [420, 480]), 350...550)
+    }
+
+    func testTheChangeFillsMostOfTheHeight() {
+        for (low, high) in [(900, 1100), (500, 1310), (650, 1000), (1200, 1500)] {
+            let domain = CO2ChartRules.yDomain(ppm: [low, high])
+            let share = Double(high - low) / Double(domain.upperBound - domain.lowerBound)
+            XCTAssertGreaterThanOrEqual(share, 0.6, "\(low) to \(high) in \(domain)")
+        }
+    }
+
+    func testTheScaleNeverGoesBelowZero() {
+        XCTAssertEqual(CO2ChartRules.yDomain(ppm: [5, 20]), 0...200)
+    }
+
+    func testTheOutdoorLineShowsOnlyInsideTheScale() {
+        XCTAssertTrue(CO2ChartRules.showsOutdoorLine(in: 400...800))
+        XCTAssertFalse(CO2ChartRules.showsOutdoorLine(in: 850...1150))
     }
 
     func testTheOutdoorLineIsTheModelsOwn() {
