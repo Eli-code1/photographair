@@ -20,7 +20,7 @@ public enum PicturesForResearch {
     public static let rowTitle = "Share Pictures for Research"
     public static let sheetTitle = "Pictures for research"
     public static let shareButtonTitle = "Share"
-    public static let noteLine = "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names go too. Pictures waiting or staying on the iPad aren't in it."
+    public static let noteLine = "Pictures you've checked and room files, with your notes on what you placed in the room. Project and room names are attached as well. Pictures waiting or staying on the iPad aren't in it."
     public static let noProjectsLine = "No projects yet."
     public static let couldNotMakeFileLine = "The file couldn't be made. Try again."
     public static let nothingToShareLine = "No pictures to share."
