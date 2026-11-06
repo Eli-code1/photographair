@@ -51,8 +51,9 @@ final class DesignDUITests: XCTestCase {
     // MARK: Point 1, the vent form
 
     /// The camera screen's vent form: three tiles, More folded, the size as a value with Change,
-    /// Direction folded, and Notes on the first view of the sheet.
-    func testTheCameraVentFormIsShortAndFoldsTheSizeAndTheDirection() {
+    /// Direction folded, and Notes on the first view of the sheet. Then the camera toolbar holds
+    /// Sampler, Vent, Photo and Vents Found in that order, with Measure under More.
+    func testTheCameraVentFormIsShortAndTheToolbarHoldsItsFourTools() {
         let app = openHarness()
         element("harness.hvacForm", in: app).tap()
         let notes = element("annotate.hvac.notes", in: app)
@@ -85,6 +86,26 @@ final class DesignDUITests: XCTestCase {
         }
         XCTAssertTrue(choice.waitUntilExists(timeout: 5))
         save("d-camera-vent-form-direction", app)
+
+        // Point 3, the camera toolbar, once the form is closed (a test of its own until build 83).
+        element("annotate.form.cancel", in: app).tap()
+        XCTAssertTrue(notes.waitUntilGone(timeout: 10), "toolbar: the vent form closed")
+        let tools = ["annotate.tool.sampler", "annotate.tool.hvac", "annotate.tool.photo", "annotate.tool.hvacCandidates", "annotate.tool.more"]
+        let frames = tools.map { element($0, in: app).frame }
+        for (tool, frame) in zip(tools, frames) {
+            XCTAssertTrue(element(tool, in: app).exists, tool)
+            XCTAssertFalse(frame.isEmpty, tool)
+        }
+        XCTAssertEqual(frames.map(\.minX), frames.map(\.minX).sorted(), "in this order from left to right")
+        XCTAssertTrue(element("annotate.tool.hvacCandidates", in: app).label.hasPrefix("Vents Found"))
+        XCTAssertFalse(element("annotate.tool.measure", in: app).exists, "Measure is under More")
+        XCTAssertFalse(element("annotate.autosaveNote", in: app).exists, "no standing saved line")
+        XCTAssertFalse(app.buttons["Reference Point"].exists)
+        save("d-camera-toolbar", app)
+        element("annotate.tool.more", in: app).tap()
+        XCTAssertTrue(element("annotate.tool.measure", in: app).waitUntilExists(timeout: 5))
+        XCTAssertFalse(app.buttons["Reference Point"].exists, "the Reference Point tool is gone")
+        save("d-camera-toolbar-more", app)
     }
 
     /// A measured outline is the size row's value, with its note and Change.
@@ -139,48 +160,12 @@ final class DesignDUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 10))
     }
 
-    // MARK: Point 2, airflow
-
-    func testAirflowHasOneSwitchOneLineAndThreeAmounts() {
-        let app = openDemoReview()
-        element("review.segment.Airflow", in: app).tap()
-        let toggle = app.switches["review.airflowToggle"]
-        XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
-        XCTAssertEqual(toggle.label, "Show airflow")
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        let legend = element("review.airflowLegend", in: app)
-        XCTAssertTrue(legend.waitUntilExists(timeout: 15))
-        XCTAssertFalse(app.alerts.firstMatch.exists, "no alert first")
-        XCTAssertTrue(legend.label.hasPrefix("Estimated air movement."), legend.label)
-        XCTAssertFalse(app.switches["Show streamlines"].exists, "one switch in the panel")
-        save("d-airflow-panel", app)
-    }
-
-    // MARK: Point 3, the camera toolbar
-
-    func testTheToolbarHoldsSamplerVentPhotoAndVentsFound() {
-        let app = openHarness()
-        let tools = ["annotate.tool.sampler", "annotate.tool.hvac", "annotate.tool.photo", "annotate.tool.hvacCandidates", "annotate.tool.more"]
-        let frames = tools.map { element($0, in: app).frame }
-        for (tool, frame) in zip(tools, frames) {
-            XCTAssertTrue(element(tool, in: app).exists, tool)
-            XCTAssertFalse(frame.isEmpty, tool)
-        }
-        XCTAssertEqual(frames.map(\.minX), frames.map(\.minX).sorted(), "in this order from left to right")
-        XCTAssertTrue(element("annotate.tool.hvacCandidates", in: app).label.hasPrefix("Vents Found"))
-        XCTAssertFalse(element("annotate.tool.measure", in: app).exists, "Measure is under More")
-        XCTAssertFalse(element("annotate.autosaveNote", in: app).exists, "no standing saved line")
-        XCTAssertFalse(app.buttons["Reference Point"].exists)
-        save("d-camera-toolbar", app)
-        element("annotate.tool.more", in: app).tap()
-        XCTAssertTrue(element("annotate.tool.measure", in: app).waitUntilExists(timeout: 5))
-        XCTAssertFalse(app.buttons["Reference Point"].exists, "the Reference Point tool is gone")
-        save("d-camera-toolbar-more", app)
-    }
-
     // MARK: Point 4, the 3D review's lists
 
-    func testTheReviewListsSayTypeAndPlaceInWords() {
+    /// Point 4: the 3D review's lists say type and place in words, and Back leads to the room. Then,
+    /// in the review opened again, point 2: airflow has one switch, one line and three amounts (a
+    /// test of its own until build 83).
+    func testTheReviewListsSayTypeAndPlaceInWordsAndAirflowHasOneSwitch() {
         let app = openDemoReview()
         XCTAssertTrue(app.navigationBars["Classroom 101"].waitUntilExists(timeout: 5), "the title is the room's name")
         XCTAssertFalse(app.navigationBars.buttons["Close"].exists, "the standard Back, no Close")
@@ -205,5 +190,20 @@ final class DesignDUITests: XCTestCase {
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(element("room.reviewButton", in: app).waitUntilExists(timeout: 5), "Back leads to the room")
+
+        // Point 2, airflow.
+        element("room.reviewButton", in: app).tap()
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10), "airflow: the review again")
+        element("review.segment.Airflow", in: app).tap()
+        let toggle = app.switches["review.airflowToggle"]
+        XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
+        XCTAssertEqual(toggle.label, "Show airflow")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let legend = element("review.airflowLegend", in: app)
+        XCTAssertTrue(legend.waitUntilExists(timeout: 15))
+        XCTAssertFalse(app.alerts.firstMatch.exists, "no alert first")
+        XCTAssertTrue(legend.label.hasPrefix("Estimated air movement."), legend.label)
+        XCTAssertFalse(app.switches["Show streamlines"].exists, "one switch in the panel")
+        save("d-airflow-panel", app)
     }
 }

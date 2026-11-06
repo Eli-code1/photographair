@@ -42,7 +42,10 @@ final class HVACCandidateUITests: XCTestCase {
         add(attachment)
     }
 
-    func testSeededCandidatesAreListedWithContextSizeAndConfidence() {
+    /// The seeded candidates are listed with their place and size and no confidence; one is confirmed
+    /// as a supply and another rejected; Add Missed is still next to the one left. (Three tests until
+    /// build 83, one after the other on one launch.)
+    func testSeededCandidatesAreListedConfirmedRejectedAndAMissedOneCanBeAdded() {
         let app = openReview(seedingCandidates: true)
         XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 5))
         // Task b80 (item 14): "Ceiling, 61 × 61 cm", the one spelling of a size. Design A: no word of confidence. The test room has the demo geometry.
@@ -53,10 +56,8 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "%")).firstMatch.exists)
         XCTAssertTrue(element("hvacReview.addMissedFeatureButton", in: app).exists)
         attachScreenshot("hvac-review-candidates", of: app)
-    }
 
-    func testConfirmAsSupplyThenRejectAnother() {
-        let app = openReview(seedingCandidates: true)
+        // Confirm as a supply, then reject another.
         let confirm = element("hvacReview.confirm.\(ceilingVentA)", in: app)
         XCTAssertTrue(confirm.waitUntilExists(timeout: 5))
         confirm.tap()
@@ -86,6 +87,12 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Vents Found (1)"].waitUntilExists(timeout: 5))
         XCTAssertFalse(element("hvacReview.reject.\(ceilingVentB)", in: app).exists)
         attachScreenshot("hvac-review-after-decisions", of: app)
+
+        // Add Missed, next to the candidates.
+        let addMissed = element("hvacReview.addMissedFeatureButton", in: app)
+        XCTAssertTrue(addMissed.waitUntilExists(timeout: 5), "add missed: the button")
+        addMissed.tap()
+        XCTAssertTrue(app.staticTexts["To place a vent by hand, use Review in 3D."].waitUntilExists(timeout: 5), "add missed: the line")
     }
 
     /// Spec §139 text verbatim, and the manual fallback is always offered (spec §36).
@@ -132,13 +139,5 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "hvacReview.confirm.\(ceilingVentA)").count, 1)
         XCTAssertFalse(app.alerts.firstMatch.exists)
-    }
-
-    func testAddMissedFeatureIsAvailableNextToCandidates() {
-        let app = openReview(seedingCandidates: true)
-        let addMissed = element("hvacReview.addMissedFeatureButton", in: app)
-        XCTAssertTrue(addMissed.waitUntilExists(timeout: 5))
-        addMissed.tap()
-        XCTAssertTrue(app.staticTexts["To place a vent by hand, use Review in 3D."].waitUntilExists(timeout: 5))
     }
 }

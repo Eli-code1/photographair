@@ -44,7 +44,9 @@ final class DesignAVentsUITests: XCTestCase {
         return app
     }
 
-    func testTheVentListSaysOnlyWhatTheUserDecides() {
+    /// The vent list says only what the user decides, and its type question has three tiles with the
+    /// suggested one chosen. (Two tests until build 83, one after the other on one launch.)
+    func testTheVentListSaysOnlyWhatTheUserDecidesAndTheTypeQuestionHasThreeTiles() {
         let app = openVentList([])
         XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10), "the count is in the title")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Possible features'")).firstMatch.exists)
@@ -61,12 +63,9 @@ final class DesignAVentsUITests: XCTestCase {
         let others = element("hvacReview.lessLikely", in: app)
         if others.exists { XCTAssertTrue(others.label.hasPrefix("Others ("), others.label) }
         save("design-a-vent-list", app)
-    }
 
-    func testTheTypeQuestionHasThreeTilesAndTheSuggestedOneIsChosen() {
-        let app = openVentList([])
-        let vent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
-        XCTAssertTrue(vent.waitUntilExists(timeout: 10))
+        // The type question has three tiles and the suggested one is chosen.
+        XCTAssertTrue(vent.waitUntilExists(timeout: 10), "type question: the first vent")
         vent.tap()
         XCTAssertTrue(app.navigationBars["Is This a Vent?"].waitUntilExists(timeout: 5))
         XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].exists)

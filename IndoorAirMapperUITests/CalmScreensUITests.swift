@@ -44,45 +44,44 @@ final class CalmScreensUITests: XCTestCase {
         return app
     }
 
-    /// Design D (review D, J7): the Room tab is one plain list with the values showing.
-    func testTheRoomTabIsOnePlainListWithTheValuesShowing() {
+    /// Design D (review D, J7): the Room tab is one plain list with the values showing. The sampler
+    /// inspector shows four things and the rest under Details. Design batch C: a suggestion is one line
+    /// per spot and "Why here?", no Details fold and no disclaimer. (Three tests until build 83, one
+    /// after the other on one launch. The folded airflow legend, a fourth, is checked step by step in
+    /// ReviewUITests.testTheReviewOpensListsObjectsAndShowsAirflowWithoutNumbers.)
+    func testTheRoomTabTheSamplerInspectorAndASuggestionShowLittleAtFirst() {
         let app = openReview()
-        XCTAssertTrue(element("review.room.sizeLine", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(element("review.room.sizeLine", in: app).waitUntilExists(timeout: 5), "room tab: the size line")
         XCTAssertTrue(element("review.room.sizeLine", in: app).label.contains("8.00 m"), element("review.room.sizeLine", in: app).label)
-        XCTAssertTrue(text("Floor area", in: app).exists)
-        XCTAssertTrue(text("Volume", in: app).exists)
-        XCTAssertFalse(element("review.samplerCount", in: app).exists, "the counts are the other tabs")
-        XCTAssertFalse(element("review.room.countsGroup", in: app).exists)
-        XCTAssertFalse(element("review.room.sizeGroup", in: app).exists, "no closed boxes")
+        XCTAssertTrue(text("Floor area", in: app).exists, "room tab: Floor area")
+        XCTAssertTrue(text("Volume", in: app).exists, "room tab: Volume")
+        XCTAssertFalse(element("review.samplerCount", in: app).exists, "room tab: the counts are the other tabs")
+        XCTAssertFalse(element("review.room.countsGroup", in: app).exists, "room tab: no counts group")
+        XCTAssertFalse(element("review.room.sizeGroup", in: app).exists, "room tab: no closed boxes")
         save("calm-review-room", of: app)
-    }
 
-    func testTheSamplerInspectorShowsFourThingsAndTheRestUnderDetails() {
-        let app = openReview()
         element("review.segment.Samplers", in: app).tap()
         let samplerRow = element("review.samplerRow.AE-104", in: app)
-        XCTAssertTrue(samplerRow.waitUntilExists(timeout: 10), "the Samplers panel lists AE-104")
+        XCTAssertTrue(samplerRow.waitUntilExists(timeout: 10), "inspector: the Samplers panel lists AE-104")
         samplerRow.tap()
         let inspector = element("review.inspector", in: app)
-        XCTAssertTrue(inspector.waitUntilExists(timeout: 5))
-        XCTAssertTrue(text("Height above floor", in: app).exists)
-        XCTAssertTrue(text("Stands", in: app).exists)
-        XCTAssertFalse(text("Nearest supply", in: app).exists, "The distances are details")
+        XCTAssertTrue(inspector.waitUntilExists(timeout: 5), "inspector: opens")
+        XCTAssertTrue(text("Height above floor", in: app).exists, "inspector: Height above floor")
+        XCTAssertTrue(text("Stands", in: app).exists, "inspector: Stands")
+        XCTAssertFalse(text("Nearest supply", in: app).exists, "inspector: the distances are details")
         app.openDetails("review.inspector.details", scrolling: inspector)
         let nearest = text("Nearest supply", in: app)
         app.scrollGently(to: nearest, in: inspector)
-        XCTAssertTrue(nearest.waitUntilExists(timeout: 5))
+        XCTAssertTrue(nearest.waitUntilExists(timeout: 5), "inspector: Nearest supply under Details")
         save("calm-review-inspector-details", of: app)
-    }
+        element("review.inspector.done", in: app).tap()
 
-    /// Design batch C: one line per spot and "Why here?", no Details fold and no disclaimer.
-    func testASuggestionShowsItsLabelOneLineAndWhyHere() {
-        let app = openReview()
-        element("review.segment.Samplers", in: app).tap()
-        element("review.suggest", in: app).tap()
+        let suggest = element("review.suggest", in: app)
+        XCTAssertTrue(suggest.waitUntilExists(timeout: 5), "suggestion: Suggest a spot")
+        suggest.tap()
         app.buttons["Apollo"].tap()
         let row = element("review.suggestion.row.0", in: app)
-        XCTAssertTrue(row.waitUntilExists(timeout: 20))
+        XCTAssertTrue(row.waitUntilExists(timeout: 20), "suggestion: the first spot")
         XCTAssertTrue(element("review.suggestion.why.0", in: app).exists, "Why here? on the first view")
         XCTAssertFalse(element("review.suggestion.details.0", in: app).exists, "No Details fold")
         XCTAssertFalse(element("review.suggestion.notKnownGroup", in: app).exists, "No fold of what the app did not know")
@@ -90,21 +89,6 @@ final class CalmScreensUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["A suggestion, not a measurement. You decide."].exists)
         XCTAssertFalse(element("review.suggestion.about", in: app).exists, "No About sheet (J27)")
         save("calm-review-suggestions", of: app)
-    }
-
-    func testTheAirflowLegendStartsFolded() {
-        let app = openReview()
-        element("review.segment.Airflow", in: app).tap()
-        let toggle = app.switches["review.airflowToggle"]
-        XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        let legend = element("review.airflowLegend", in: app)
-        XCTAssertTrue(legend.waitUntilExists(timeout: 15))
-        XCTAssertTrue(legend.label.contains("Estimated air movement."), legend.label)
-        XCTAssertFalse(legend.label.contains("Air from a supply"), "folded: \(legend.label)")
-        element("review.airflowLegendFold", in: app).tap()
-        XCTAssertTrue(legend.label.contains("Air from a supply"), "open: \(legend.label)")
-        save("calm-review-airflow-legend", of: app)
     }
 
     func testTheScanCompletionShowsOneHeadlineAndTheRestUnderMore() {

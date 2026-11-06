@@ -41,39 +41,6 @@ final class HVACCandidatePictureUITests: XCTestCase {
         return app
     }
 
-    func testRowsShowAPictureAndANumberAndThePlaceholder() {
-        let app = openReview()
-        for number in 1...3 {
-            XCTAssertTrue(element("hvacReview.number.\(number)", in: app).exists, "number \(number)")
-        }
-        XCTAssertTrue(element("hvacReview.picture.1", in: app).waitUntilExists(timeout: 5))
-        XCTAssertTrue(element("hvacReview.picture.2", in: app).exists)
-        XCTAssertFalse(element("hvacReview.picture.3", in: app).exists)
-        XCTAssertTrue(element("hvacReview.noPicture", in: app).exists, "a grey picture symbol only")
-        // Design A: one line, where and how big. Task b80 (item 14): the size in whole centimeters.
-        let place = element("hvacReview.place.1", in: app)
-        XCTAssertTrue(place.exists)
-        XCTAssertNotNil(place.label.range(of: #"^[A-Z][a-z ]+, \d+ × \d+ cm$"#, options: .regularExpression), place.label)
-        // Design A: no word of confidence on the list.
-        for word in ["Likely", "Possible", "Unlikely"] { XCTAssertFalse(app.staticTexts[word].exists, word) }
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "m above the floor")).firstMatch.exists, "no third line")
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "%")).firstMatch.exists, "never a percent")
-        attachScreenshot("task18-review-rows", of: app)
-    }
-
-    func testLargePictureOpensAndCloses() {
-        let app = openReview()
-        let picture = element("hvacReview.picture.1", in: app)
-        XCTAssertTrue(picture.waitUntilExists(timeout: 5))
-        picture.tap()
-        XCTAssertTrue(element("hvacPicture.large", in: app).waitUntilExists(timeout: 5))
-        XCTAssertTrue(app.navigationBars["Vent 1"].exists)
-        attachScreenshot("task18-large-picture", of: app)
-        element("hvacPicture.doneButton", in: app).tap()
-        XCTAssertTrue(element("hvacPicture.large", in: app).waitUntilGone(timeout: 5))
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].exists)
-    }
-
     func testShowInRoomHighlightsTheChosenCandidateAndConfirmsFromThere() {
         let app = openReview()
         element("hvacReview.showInRoom.2", in: app).tap()
@@ -106,10 +73,41 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertFalse(element("hvacReview.number.2", in: app).exists)
     }
 
-    /// Task 56: the list says little. Task 66: the details and the confirm sheet show no reasons at
-    /// all; the type is one picture question.
-    func testTheDetailsAndTheConfirmSheetShowNoReasons() {
+    /// The rows show a picture, a number and the placeholder; the large picture opens and closes;
+    /// task 56 and 66: the details and the confirm sheet show no reasons, the type is one picture
+    /// question; Show in Room opens and closes five times. (Four tests until build 83, one after
+    /// the other on one launch; nothing here confirms or rejects a vent.)
+    func testRowsPicturesDetailsAndShowInRoomFiveTimes() {
         let app = openReview()
+        for number in 1...3 {
+            XCTAssertTrue(element("hvacReview.number.\(number)", in: app).exists, "number \(number)")
+        }
+        XCTAssertTrue(element("hvacReview.picture.1", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(element("hvacReview.picture.2", in: app).exists)
+        XCTAssertFalse(element("hvacReview.picture.3", in: app).exists)
+        XCTAssertTrue(element("hvacReview.noPicture", in: app).exists, "a grey picture symbol only")
+        // Design A: one line, where and how big. Task b80 (item 14): the size in whole centimeters.
+        let place = element("hvacReview.place.1", in: app)
+        XCTAssertTrue(place.exists)
+        XCTAssertNotNil(place.label.range(of: #"^[A-Z][a-z ]+, \d+ × \d+ cm$"#, options: .regularExpression), place.label)
+        // Design A: no word of confidence on the list.
+        for word in ["Likely", "Possible", "Unlikely"] { XCTAssertFalse(app.staticTexts[word].exists, word) }
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "m above the floor")).firstMatch.exists, "no third line")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "%")).firstMatch.exists, "never a percent")
+        attachScreenshot("task18-review-rows", of: app)
+
+        // The large picture.
+        let picture = element("hvacReview.picture.1", in: app)
+        XCTAssertTrue(picture.waitUntilExists(timeout: 5))
+        picture.tap()
+        XCTAssertTrue(element("hvacPicture.large", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vent 1"].exists)
+        attachScreenshot("task18-large-picture", of: app)
+        element("hvacPicture.doneButton", in: app).tap()
+        XCTAssertTrue(element("hvacPicture.large", in: app).waitUntilGone(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].exists)
+
+        // The details and the confirm sheet show no reasons.
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(element("hvacReview.place.1", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence")).firstMatch.exists)
@@ -124,10 +122,11 @@ final class HVACCandidatePictureUITests: XCTestCase {
         XCTAssertFalse(element("ventSuggestion.because", in: app).exists, "no reason line in the confirm sheet")
         XCTAssertTrue(element("hvacConfirm.placeAndSize", in: app).exists)
         element("hvacConfirm.cancelButton", in: app).tap()
-    }
+        XCTAssertTrue(element("hvacConfirm.cancelButton", in: app).waitUntilGone(timeout: 5), "no reasons: the confirm sheet closes")
+        element("hvacRoom.closeButton", in: app).tap()
+        XCTAssertTrue(element("hvacReview.showInRoom.1", in: app).waitUntilExists(timeout: 5), "no reasons: back on the list")
 
-    func testShowInRoomOpensAndClosesFiveTimes() {
-        let app = openReview()
+        // Show in Room, five times.
         for round in 1...5 {
             let number = round % 3 + 1
             element("hvacReview.showInRoom.\(number)", in: app).tap()

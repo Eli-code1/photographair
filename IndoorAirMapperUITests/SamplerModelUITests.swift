@@ -32,6 +32,12 @@ final class SamplerModelUITests: XCTestCase {
         }
     }
 
+    /// A pause that only lets the scene draw before its picture. A run without SAMPLER_SCREENSHOT_DIR
+    /// (the full suite) makes the same taps and gestures and checks the same things without it.
+    private func pauseForThePicture(_ seconds: UInt32) {
+        if ProcessInfo.processInfo.environment["SAMPLER_SCREENSHOT_DIR"] != nil { sleep(seconds) }
+    }
+
     private func openPreview(in app: XCUIApplication) {
         element("projects.settingsButton", in: app).tap()
         let diagnostics = element("settings.diagnosticsLink", in: app)
@@ -47,28 +53,24 @@ final class SamplerModelUITests: XCTestCase {
         XCTAssertTrue(element("samplerPreview.model", in: app).waitUntilExists(timeout: 10))
     }
 
-    func testPreviewOpensAndCloses() {
+    /// The preview opens, shows each sampler from four sides (the pictures), and closes. (Two tests
+    /// until build 83, one after the other on one launch; the last sampler shown is the AerosolSense.)
+    func testPreviewShowsEveryViewAndCloses() {
         let app = launch()
         openPreview(in: app)
-        XCTAssertTrue(app.navigationBars["Sampler Model Preview"].exists)
-        app.segmentedControls.buttons["Thermo Fisher AerosolSense"].tap()
-        XCTAssertTrue(element("samplerPreview.model", in: app).waitUntilExists(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element("diagnostics.list", in: app).waitUntilExists(timeout: 5))
-        XCTAssertFalse(element("samplerPreview.model", in: app).exists)
-    }
-
-    func testCaptureModelViews() {
-        let app = launch()
-        openPreview(in: app)
+        XCTAssertTrue(app.navigationBars["Sampler Model Preview"].exists, "preview: the title")
         for (kind, title) in [("apollo", "InBio Apollo"), ("aerosolsense", "Thermo Fisher AerosolSense")] {
             app.segmentedControls.buttons[title].tap()
             for view in ["front", "threeQuarter", "side", "back"] {
                 element("samplerPreview.view.\(view)", in: app).tap()
-                sleep(1)
+                pauseForThePicture(1)
                 capture("model-\(kind)-\(view)")
             }
         }
+        XCTAssertTrue(element("samplerPreview.model", in: app).waitUntilExists(timeout: 5), "preview: the AerosolSense model")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(element("diagnostics.list", in: app).waitUntilExists(timeout: 5), "preview: back in Diagnostics")
+        XCTAssertFalse(element("samplerPreview.model", in: app).exists, "preview: closed")
     }
 
     /// Two-finger drags bring the sampler to the middle of the scene, then pinches zoom in on it.
@@ -82,15 +84,15 @@ final class SamplerModelUITests: XCTestCase {
         room.tap()
         element("room.reviewButton", in: app).tap()
         XCTAssertTrue(element("review.marker.AE-105", in: app).waitUntilExists(timeout: 10))
-        sleep(2)
+        pauseForThePicture(2)
         capture("review-perspective-both-samplers")
         element("review.view.top", in: app).tap()
-        sleep(2)
+        pauseForThePicture(2)
         capture("review-top-object-icons")
 
         for samplerID in ["AE-104", "AE-105"] {
             element("review.resetButton", in: app).tap()
-            sleep(1)
+            pauseForThePicture(1)
             let scene = element("review.scene", in: app)
             let marker = element("review.marker.\(samplerID)", in: app)
             for _ in 0..<(samplerID == "AE-105" ? 6 : 4) {
@@ -100,53 +102,42 @@ final class SamplerModelUITests: XCTestCase {
                 // The scene moves a little faster than the fingers, so move them part of the way.
                 let offset = CGVector(dx: (center.x - target.x) * 0.55, dy: (center.y - target.y) * 0.55)
                 try MultiTouchSynthesizer.drag(fingersAt: [CGPoint(x: center.x - 60, y: center.y), CGPoint(x: center.x + 60, y: center.y)], by: offset)
-                sleep(1)
+                pauseForThePicture(1)
                 scene.pinch(withScale: 1.8, velocity: 1)
-                sleep(1)
+                pauseForThePicture(1)
             }
             capture("review-zoom-\(samplerID)")
         }
     }
 }
 
-/// Object icons (Task 17 part two): every SF Symbol the review may draw exists on this OS.
+/// Object icons (Task 17 part two): every SF Symbol the review may draw exists on this OS. And the
+/// live AR view shares the marker entity with the review but cannot run in the simulator, so the
+/// DEBUG check of that entity tree is read too: one true-scale model, no stem, no head. (Two tests
+/// in two classes until build 83; both read a check row of Settings > Diagnostics.)
 @MainActor
 final class ObjectIconUITests: XCTestCase {
-    func testEveryObjectSymbolExists() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore"]
-        app.launch()
-        app.descendants(matching: .any).matching(identifier: "projects.settingsButton").firstMatch.tap()
-        app.descendants(matching: .any).matching(identifier: "settings.diagnosticsLink").firstMatch.tap()
-        let check = app.descendants(matching: .any).matching(identifier: "diagnostics.symbolCheck").firstMatch
+    /// The text of a Diagnostics check row, scrolled to.
+    private func checkText(_ identifier: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> String {
+        let check = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
         for _ in 0..<4 {
             guard !check.exists else { break }
             app.descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.swipeUp()
         }
-        XCTAssertTrue(check.waitUntilExists(timeout: 5))
-        let text = ([check.label, (check.value as? String) ?? ""] + check.staticTexts.allElementsBoundByIndex.map(\.label)).joined(separator: " ")
-        XCTAssertTrue(text.contains("present"), text)
-        XCTAssertFalse(text.contains("Missing"), text)
+        XCTAssertTrue(check.waitUntilExists(timeout: 5), "\(identifier) is in Diagnostics", file: file, line: line)
+        return ([check.label, (check.value as? String) ?? ""] + check.staticTexts.allElementsBoundByIndex.map(\.label)).joined(separator: " ")
     }
-}
 
-/// The live AR view shares the marker entity with the review but cannot run in the simulator, so
-/// this reads the DEBUG check of that entity tree: one true-scale model, no stem, no head.
-@MainActor
-final class SamplerMarkerTreeUITests: XCTestCase {
-    func testKnownTypesAreOneTrueScaleModel() {
+    func testEveryObjectSymbolExistsAndKnownSamplersAreOneTrueScaleModel() {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore"]
         app.launch()
         app.descendants(matching: .any).matching(identifier: "projects.settingsButton").firstMatch.tap()
         app.descendants(matching: .any).matching(identifier: "settings.diagnosticsLink").firstMatch.tap()
-        let check = app.descendants(matching: .any).matching(identifier: "diagnostics.samplerMarkerCheck").firstMatch
-        for _ in 0..<4 {
-            guard !check.exists else { break }
-            app.descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.swipeUp()
-        }
-        XCTAssertTrue(check.waitUntilExists(timeout: 5))
-        let text = ([check.label, (check.value as? String) ?? ""] + check.staticTexts.allElementsBoundByIndex.map(\.label)).joined(separator: " ")
-        XCTAssertTrue(text.contains("One true-scale model per known type"), text)
+        let symbols = checkText("diagnostics.symbolCheck", in: app)
+        XCTAssertTrue(symbols.contains("present"), "symbols: \(symbols)")
+        XCTAssertFalse(symbols.contains("Missing"), "symbols: \(symbols)")
+        let markers = checkText("diagnostics.samplerMarkerCheck", in: app)
+        XCTAssertTrue(markers.contains("One true-scale model per known type"), "marker tree: \(markers)")
     }
 }

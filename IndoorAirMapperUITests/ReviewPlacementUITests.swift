@@ -199,7 +199,10 @@ final class ReviewPlacementUITests: XCTestCase {
         revealInInspector("Placed on the room model", in: app)
     }
 
-    func testCancelLeavesTheAnnotationCountUnchanged() {
+    /// Cancel, on the form or while placing, leaves the count unchanged; then a tap outside the model
+    /// says so and changes nothing, and a miss after a hit keeps the ghost where it was. (Two tests
+    /// until build 83, one after the other on one launch.)
+    func testCancelLeavesTheCountUnchangedAndATapOutsideTheModelChangesNothing() {
         let app = openDemoReview()
         let before = samplerCount(in: app)
         XCTAssertTrue(before.contains("2"), before)
@@ -218,10 +221,8 @@ final class ReviewPlacementUITests: XCTestCase {
         element("review.place.cancel", in: app).tap()
         XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2))
         XCTAssertEqual(samplerCount(in: app), before)
-    }
 
-    func testTapOutsideTheModelSaysSoAndChangesNothing() {
-        let app = openDemoReview()
+        // A tap outside the model says so and changes nothing (a test of its own until build 83).
         // Design D: the Reference Point tool is gone; a vent shows the same miss.
         element("review.add", in: app).tap()
         let hvac = element("review.add.hvac", in: app)
@@ -312,10 +313,13 @@ final class ReviewPlacementUITests: XCTestCase {
         XCTAssertFalse(hint.exists, "Not shown again")
         tapProbe("floor", in: app)
         capture("c-placing-column-portrait")
-        XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(2)
-        capture("c-placing-column-landscape")
-        XCUIDevice.shared.orientation = .portrait
+        // A picture only, nothing is checked on its side: taken when REVIEW_SCREENSHOT_DIR is set.
+        if ProcessInfo.processInfo.environment["REVIEW_SCREENSHOT_DIR"] != nil {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(2)
+            capture("c-placing-column-landscape")
+            XCUIDevice.shared.orientation = .portrait
+        }
     }
 
     func testHoldingRaiseSpeedsUp() {
