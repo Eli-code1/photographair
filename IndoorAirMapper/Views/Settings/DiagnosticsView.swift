@@ -8,6 +8,8 @@ import IndoorAirMapperCore
 struct DiagnosticsView: View {
     @Environment(AppEnvironment.self) private var environment
     @AppStorage(TypedPositionRepair.storageKey) private var typesPositions = TypedPositionRepair.isOnByDefault
+    /// Task b85: read from every room's vent-moves.json when the screen opens.
+    @State private var ventMoves = VentMoveCounts.none
 
     var body: some View {
         let diagnostics = environment.diagnostics
@@ -34,6 +36,21 @@ struct DiagnosticsView: View {
                 // Task 66: the reasons left the user's screens; the researchers read them here.
                 NavigationLink(HVACCandidateReasonsText.title) { CandidateReasonsView() }
                     .accessibilityIdentifier("diagnostics.candidateReasons")
+            }
+            // Task b85: vents saved outside the room model and moved in, counted by where they were saved.
+            Section {
+                LabeledContent(VentMoveText.totalLabel, value: "\(ventMoves.total)")
+                    .accessibilityIdentifier("diagnostics.ventsMovedIn")
+                if ventMoves.far > 0 {
+                    LabeledContent(VentMoveText.farLabel, value: "\(ventMoves.far)")
+                }
+                ForEach(ventMoves.bySource, id: \.source) { row in
+                    LabeledContent(VentMoveText.sourceName(row.source), value: "\(row.count)")
+                }
+            } header: {
+                Text(VentMoveText.sectionTitle)
+            } footer: {
+                Text(VentMoveText.footer)
             }
             Section("Current context") {
                 DiagnosticsLines {
@@ -130,6 +147,7 @@ struct DiagnosticsView: View {
         }
         .accessibilityIdentifier("diagnostics.list")
         .navigationTitle("Diagnostics")
+        .task { ventMoves = await VentMoveRecording.counts(store: environment.projectStore) }
     }
 }
 
