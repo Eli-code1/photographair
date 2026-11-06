@@ -137,8 +137,9 @@ struct ProjectsListView: View {
         let defaults = UserDefaults.standard
         guard let build = Self.currentBuild() else { return }
         let lastSeen = ReleaseNotesRule.lastSeenBuild(in: defaults)
+        // Task b85: the rows of every build since the last one seen, not only the current build's.
         if ReleaseNotesRule.showsNewInBuild(lastSeen: lastSeen, current: build),
-           let highlights = ReleaseNotesFile.load()?.highlights(forBuild: build), !highlights.isEmpty {
+           let highlights = ReleaseNotesFile.load()?.highlights(after: lastSeen, upTo: build), !highlights.isEmpty {
             whatsNew = WhatsNewContent(build: build, highlights: highlights)
             return
         }

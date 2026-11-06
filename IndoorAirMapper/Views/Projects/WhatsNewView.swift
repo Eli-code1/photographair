@@ -1,80 +1,81 @@
 import IndoorAirMapperCore
 import SwiftUI
-import UIKit
 
-/// Task 70: the card shown once on the projects screen on the first launch of a new build. The
-/// highlights of the build, one under the other, each with its picture, title and text. Design
-/// batch E (review D, B3, B4): each picture is a crop of the one control that changed, shown at its
-/// own size (at most 440 points wide, and never wider than the screen: task 85, the iPhone) so its
-/// words can be read; the Release Notes page and its link are gone.
+/// Task 70, restyled in task b85: the card shown once on the projects screen on the first launch of a
+/// new build, in the pattern of Apple's own What's New screens. A two line title, then one row per
+/// highlight (an SF Symbol in the accent color, the title and the text, left aligned), and a Continue
+/// button that stays at the bottom while the rows scroll. No pictures.
 struct WhatsNewView: View {
     let highlights: [ReleaseNoteHighlight]
     let onContinue: () -> Void
 
-    /// The pictures are cropped at 2x from the simulator's screenshots, at most 880 pixels wide.
-    static let pictureMaxWidth: CGFloat = 440
-
-    /// A picture at its own size in points, never wider than `pictureMaxWidth`, so it is not blown up.
-    static func pictureWidth(_ name: String) -> CGFloat {
-        min(UIImage(named: name)?.size.width ?? 280, pictureMaxWidth)
-    }
+    /// The column of rows and the button is at most this wide, centered in the sheet.
+    static let columnMaxWidth: CGFloat = 480
+    static let symbolWidth: CGFloat = 46
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: 28) {
-                    Text(ReleaseNotesText.whatsNewTitle)
-                        .font(.largeTitle.bold())
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("whatsNew.title")
-                    ForEach(Array(highlights.enumerated()), id: \.offset) { index, highlight in
-                        VStack(spacing: 10) {
-                            Image(highlight.image)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(maxWidth: Self.pictureWidth(highlight.image))
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
-                                .accessibilityHidden(true)
-                            Text(highlight.title)
-                                .font(.title3.bold())
-                                .multilineTextAlignment(.center)
-                            Text(highlight.text)
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: 440)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("whatsNew.highlight.\(index)")
+                VStack(spacing: 0) {
+                    VStack(spacing: 2) {
+                        Text(ReleaseNotesText.whatsNewLead)
+                        Text(ReleaseNotesText.whatsNewName).foregroundStyle(Color.accentColor)
                     }
+                    .font(.largeTitle.bold())
+                    .multilineTextAlignment(.center)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(ReleaseNotesText.whatsNewTitle)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("whatsNew.title")
+                    .padding(.top, 48)
+                    .padding(.bottom, 40)
+
+                    VStack(alignment: .leading, spacing: 24) {
+                        ForEach(Array(highlights.enumerated()), id: \.offset) { index, highlight in
+                            HStack(alignment: .top, spacing: 16) {
+                                Image(systemName: highlight.symbolName)
+                                    .font(.title)
+                                    .foregroundStyle(Color.accentColor)
+                                    .frame(width: Self.symbolWidth)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(highlight.title).font(.headline)
+                                    Text(highlight.text)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("whatsNew.highlight.\(index)")
+                        }
+                    }
+                    .frame(maxWidth: Self.columnMaxWidth, alignment: .leading)
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, 32)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity)
             }
-            VStack(spacing: 12) {
-                Button(action: onContinue) {
-                    Text(ReleaseNotesText.continueButton)
-                        .font(.headline)
-                        .frame(maxWidth: 440)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .accessibilityIdentifier("whatsNew.continue")
+            Button(action: onContinue) {
+                Text(ReleaseNotesText.continueButton)
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
             }
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity)
-            .background(.bar)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .frame(maxWidth: Self.columnMaxWidth)
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+            .accessibilityIdentifier("whatsNew.continue")
         }
         .interactiveDismissDisabled()
     }
 }
 
 /// Task 69: the release notes, read from Resources/ReleaseNotes.json (the controller adds an
-/// entry per build). Only the What's new card reads them since design batch E.
+/// entry per build). Only the What's New card reads them since design batch E.
 enum ReleaseNotesFile {
     static func load() -> ReleaseNotes? {
         Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json")

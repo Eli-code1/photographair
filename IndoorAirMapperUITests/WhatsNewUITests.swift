@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Task 70: the "What's new" card on the projects screen. Nothing is pinned to a build number: the
@@ -38,7 +39,9 @@ final class WhatsNewUITests: XCTestCase {
     func testTheCardShowsTheHighlightsAndContinueClosesIt() {
         let app = launch(seen: "1")
         XCTAssertTrue(element("whatsNew.title", in: app).waitUntilExists(timeout: 10))
-        XCTAssertTrue(app.staticTexts["What's new in PhotographAir"].exists)
+        XCTAssertEqual(element("whatsNew.title", in: app).label, "What's New in PhotographAir")
+        XCTAssertTrue(app.staticTexts["What's New in"].exists)
+        XCTAssertTrue(app.staticTexts["PhotographAir"].exists)
         XCTAssertTrue(element("whatsNew.highlight.0", in: app).exists, "the newest build's first highlight")
         XCTAssertFalse(element("whatsNew.seeAll", in: app).exists, "the Release Notes page is cut (B4)")
         XCTAssertFalse(app.buttons["See all release notes"].exists)
@@ -48,21 +51,36 @@ final class WhatsNewUITests: XCTestCase {
         XCTAssertFalse(element("whatsNew.title", in: app).exists)
     }
 
-    /// B3: the build with the most highlights (`-uiTestingCurrentBuild mostHighlights`) shows each of
-    /// them with its cropped picture. The highlights are counted on screen, from the first one on.
-    func testEveryHighlightOfABuildIsShown() {
-        let app = launch(build: "mostHighlights", seen: "1")
+    /// Task b85: with an old last seen build the card shows the rows of several builds, at most four,
+    /// each with a symbol, and the Continue button stays on screen. The rows are counted from the first.
+    func testRowsOfSeveralBuildsAreShownAtMostFour() {
+        let app = launch(seen: "1")
         XCTAssertTrue(element("whatsNew.title", in: app).waitUntilExists(timeout: 10))
         XCTAssertTrue(element("whatsNew.highlight.0", in: app).exists)
         var count = 0
         while element("whatsNew.highlight.\(count)", in: app).exists { count += 1 }
-        XCTAssertGreaterThan(count, 1, "the build with the most highlights has more than one")
-        XCTAssertLessThanOrEqual(count, 3, "up to three highlights")
-        save("whats-new-pictures", of: app)
-        let last = element("whatsNew.highlight.\(count - 1)", in: app)
-        var swipes = 0
-        while !last.isHittable && swipes < 6 { app.swipeUp(); swipes += 1 }
-        save("whats-new-pictures-end", of: app)
+        XCTAssertGreaterThan(count, 1, "more than the newest build's rows")
+        XCTAssertLessThanOrEqual(count, 4, "at most four rows")
+        XCTAssertTrue(element("whatsNew.continue", in: app).isHittable, "the button stays in view")
+        save("whats-new-rows", of: app)
+    }
+
+    /// Every symbol named in the notes file exists in SF Symbols.
+    func testEverySymbolInTheNotesExists() throws {
+        let url = try XCTUnwrap(Bundle(for: WhatsNewUITests.self).url(forResource: "ReleaseNotes", withExtension: "json")
+            ?? Bundle.allBundles.compactMap { $0.url(forResource: "ReleaseNotes", withExtension: "json") }.first
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json"))
+        let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        var checked = 0
+        for entry in entries {
+            for highlight in (entry["highlights"] as? [[String: Any]]) ?? [] {
+                let name = (highlight["symbol"] as? String) ?? "sparkles"
+                XCTAssertNotNil(UIImage(systemName: name), "symbol \(name)")
+                checked += 1
+            }
+        }
+        XCTAssertGreaterThan(checked, 0)
     }
 
     /// A first install has no last seen build. The simulator keeps the one an earlier run stored, so
