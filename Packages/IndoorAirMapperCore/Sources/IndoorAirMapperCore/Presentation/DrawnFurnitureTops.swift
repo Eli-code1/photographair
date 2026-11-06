@@ -8,7 +8,12 @@ import simd
 /// scene draws with, placed by the object's transform. A part's top counts when the part stands
 /// upright and nothing drawn lies on that spot (the frame under a mattress, a cushion's base).
 /// Sides are not in the way, as for the box tops before: a top behind a side is still found.
-public enum DrawnFurnitureTops {
+///
+/// Built once per geometry (fix round 1), so a drag frame builds no furniture model: each object's
+/// parts are prepared once, keyed by its ID and checked against its category, size and attributes.
+/// An object that is not prepared, or has changed since, is prepared on the spot, and only when the
+/// ray meets its box. `DrawnFurnitureTops()` prepares nothing and gives the same answers.
+public struct DrawnFurnitureTops: Sendable {
     /// An object leaning more than about 45 degrees has no top (as `PlacementTargeting`).
     private static let objectUpCosine: Float = 0.7
     /// A part counts as upright only when it is drawn upright: turned about the vertical, if at all.
@@ -20,6 +25,23 @@ public enum DrawnFurnitureTops {
     /// How far above a point the straight drop down to a top starts.
     private static let dropLiftMeters: Float = 0.001
 
+    private let prepared: [UUID: Drawing]
+
+    /// Nothing prepared: every object is prepared when a ray meets its box.
+    public init() {
+        prepared = [:]
+    }
+
+    /// `models` are designs already built for these objects (the review builds them once at load);
+    /// an object without one gets its design built here.
+    public init(objects: [RoomObject], models: [UUID: FurnitureModel] = [:]) {
+        var prepared: [UUID: Drawing] = [:]
+        for object in objects {
+            prepared[object.id] = Drawing(object, model: models[object.id])
+        }
+        self.prepared = prepared
+    }
+
     /// True when the object stands upright enough to have tops.
     public static func isUpright(_ object: RoomObject) -> Bool {
         upAxis(object.transform.simdMatrix) != nil
@@ -27,24 +49,24 @@ public enum DrawnFurnitureTops {
 
     /// The first drawn top of `object` that the ray comes down onto, or nil when it meets none.
     /// `direction` should be of unit length, so `distance` is in meters.
-    public static func firstTop(of object: RoomObject, origin: SIMD3<Float>, direction: SIMD3<Float>) -> RoomModelHit? {
+    public func firstTop(of object: RoomObject, origin: SIMD3<Float>, direction: SIMD3<Float>) -> RoomModelHit? {
         let matrix = object.transform.simdMatrix
-        guard SpatialMath.isFinite(origin), SpatialMath.isFinite(direction), let up = upAxis(matrix) else { return nil }
+        guard SpatialMath.isFinite(origin), SpatialMath.isFinite(direction), let up = Self.upAxis(matrix) else { return nil }
         let inverse = matrix.inverse
         let o4 = inverse * SIMD4<Float>(origin, 1)
         let d4 = inverse * SIMD4<Float>(direction, 0)
         let o = SIMD3<Float>(o4.x, o4.y, o4.z)
         let d = SIMD3<Float>(d4.x, d4.y, d4.z)
-        guard d.y < -parallelTolerance else { return nil }
-        let parts = FurnitureDesigner.model(category: object.category, size: object.dimensions.simd, attributes: object.attributes ?? []).parts
+        guard d.y < -Self.parallelTolerance, Self.rayMeetsBox(origin: o, direction: d, half: simd_abs(object.dimensions.simd) / 2) else { return nil }
+        let parts = drawing(of: object).parts
         var best: (along: Float, local: SIMD3<Float>)?
         for part in parts {
-            guard let topY = topHeight(of: part), o.y > topY else { continue }
+            guard let topY = part.topY, o.y > topY else { continue }
             let along = (topY - o.y) / d.y
             guard along.isFinite, along > 0 else { continue }
             if let current = best, current.along <= along { continue }
             let local = o + d * along
-            guard isOverTop(of: part, local), !isCovered(local, by: parts) else { continue }
+            guard part.isOverTop(local), !Self.isCovered(local, by: parts) else { continue }
             best = (along, local)
         }
         guard let best else { return nil }
@@ -56,23 +78,30 @@ public enum DrawnFurnitureTops {
 
     /// The highest drawn top of `object` straight under `point` (along the object's up), not above it.
     /// `distance` is from `point`.
-    public static func topUnder(_ point: SIMD3<Float>, of object: RoomObject) -> RoomModelHit? {
-        guard let up = upAxis(object.transform.simdMatrix) else { return nil }
-        guard var hit = firstTop(of: object, origin: point + up * dropLiftMeters, direction: -up) else { return nil }
+    public func topUnder(_ point: SIMD3<Float>, of object: RoomObject) -> RoomModelHit? {
+        guard let up = Self.upAxis(object.transform.simdMatrix) else { return nil }
+        guard var hit = firstTop(of: object, origin: point + up * Self.dropLiftMeters, direction: -up) else { return nil }
         hit.distance = simd_distance(point, hit.position)
         return hit
     }
 
     /// True when a drawn part of `object` holds `point`.
-    public static func isDrawn(at point: SIMD3<Float>, of object: RoomObject) -> Bool {
+    public func isDrawn(at point: SIMD3<Float>, of object: RoomObject) -> Bool {
         let matrix = object.transform.simdMatrix
         guard SpatialMath.isFinite(point), abs(matrix.determinant) > 1e-9 else { return false }
         let local4 = matrix.inverse * SIMD4<Float>(point, 1)
-        let parts = FurnitureDesigner.model(category: object.category, size: object.dimensions.simd, attributes: object.attributes ?? []).parts
-        return parts.contains { holds($0, SIMD3(local4.x, local4.y, local4.z)) }
+        let local = SIMD3<Float>(local4.x, local4.y, local4.z)
+        guard all(simd_abs(local) .<= simd_abs(object.dimensions.simd) / 2 + Self.edgeTolerance) else { return false }
+        return drawing(of: object).parts.contains { $0.holds(local) }
     }
 
-    // MARK: Parts
+    /// The prepared drawing when it still matches the object, otherwise one prepared now.
+    private func drawing(of object: RoomObject) -> Drawing {
+        if let ready = prepared[object.id], ready.matches(object) { return ready }
+        return Drawing(object, model: nil)
+    }
+
+    // MARK: Geometry
 
     private static func upAxis(_ matrix: simd_float4x4) -> SIMD3<Float>? {
         guard abs(matrix.determinant) > 1e-9 else { return nil }
@@ -82,60 +111,99 @@ public enum DrawnFurnitureTops {
         return up.y >= objectUpCosine ? up : nil
     }
 
-    private static func rotation(of part: FurniturePart) -> simd_quatf {
-        let axisLength = simd_length(part.rotationAxis)
-        guard part.rotationRadians.isFinite, axisLength > 1e-9 else { return simd_quatf(angle: 0, axis: SIMD3(0, 1, 0)) }
-        return simd_quatf(angle: part.rotationRadians, axis: part.rotationAxis / axisLength)
-    }
-
-    /// Half the part's extent along its own axes.
-    private static func halfSize(of part: FurniturePart) -> SIMD3<Float> {
-        switch part.shape {
-        case .box(let size, _): return simd_abs(size) / 2
-        case .cylinder(let radius, let height): return SIMD3(abs(radius), abs(height) / 2, abs(radius))
+    /// True when the ray, in the object's frame, meets its box ahead of the origin (or starts inside it).
+    private static func rayMeetsBox(origin: SIMD3<Float>, direction: SIMD3<Float>, half: SIMD3<Float>) -> Bool {
+        var entry: Float = 0
+        var exit = Float.infinity
+        for axis in 0..<3 {
+            let extent = half[axis] + edgeTolerance
+            if abs(direction[axis]) < 1e-9 {
+                if abs(origin[axis]) > extent { return false }
+                continue
+            }
+            let a = (-extent - origin[axis]) / direction[axis]
+            let b = (extent - origin[axis]) / direction[axis]
+            entry = max(entry, min(a, b))
+            exit = min(exit, max(a, b))
         }
-    }
-
-    /// The height of the part's upper face in the object's frame, or nil for a part not drawn upright.
-    private static func topHeight(of part: FurniturePart) -> Float? {
-        let up = rotation(of: part).act(SIMD3<Float>(0, 1, 0))
-        guard up.y >= partUpCosine else { return nil }
-        let top = part.position.y + halfSize(of: part).y
-        return top.isFinite ? top : nil
-    }
-
-    /// The point in the part's own frame.
-    private static func partLocal(_ point: SIMD3<Float>, _ part: FurniturePart) -> SIMD3<Float> {
-        rotation(of: part).inverse.act(point - part.position)
-    }
-
-    /// True when `point` (on the plane of the part's top) lies over that top.
-    private static func isOverTop(of part: FurniturePart, _ point: SIMD3<Float>) -> Bool {
-        let local = partLocal(point, part)
-        let half = halfSize(of: part)
-        switch part.shape {
-        case .box:
-            return abs(local.x) <= half.x + edgeTolerance && abs(local.z) <= half.z + edgeTolerance
-        case .cylinder:
-            return local.x * local.x + local.z * local.z <= (half.x + edgeTolerance) * (half.x + edgeTolerance)
-        }
+        return entry <= exit
     }
 
     /// True when a drawn part lies on the spot just above `point`, so a top there is hidden.
-    private static func isCovered(_ point: SIMD3<Float>, by parts: [FurniturePart]) -> Bool {
+    private static func isCovered(_ point: SIMD3<Float>, by parts: [Part]) -> Bool {
         let probe = point + SIMD3<Float>(0, coverProbeMeters, 0)
-        return parts.contains { holds($0, probe) }
+        return parts.contains { $0.holds(probe) }
     }
 
-    /// True when `point`, in the object's frame, lies inside the part.
-    private static func holds(_ part: FurniturePart, _ point: SIMD3<Float>) -> Bool {
-        let local = partLocal(point, part)
-        let half = halfSize(of: part)
-        switch part.shape {
-        case .box:
-            return abs(local.x) < half.x && abs(local.y) < half.y && abs(local.z) < half.z
-        case .cylinder:
-            return abs(local.y) < half.y && local.x * local.x + local.z * local.z < half.x * half.x
+    // MARK: Prepared parts
+
+    private struct Drawing: Sendable {
+        let category: String
+        let size: SIMD3<Float>
+        let attributes: [String]
+        let parts: [Part]
+
+        init(_ object: RoomObject, model: FurnitureModel?) {
+            category = object.category
+            size = object.dimensions.simd
+            attributes = object.attributes ?? []
+            let design = model ?? FurnitureDesigner.model(category: category, size: size, attributes: attributes)
+            parts = design.parts.map(Part.init)
+        }
+
+        func matches(_ object: RoomObject) -> Bool {
+            object.category == category && object.dimensions.simd == size && (object.attributes ?? []) == attributes
+        }
+    }
+
+    private struct Part: Sendable {
+        let position: SIMD3<Float>
+        let inverseRotation: simd_quatf
+        let half: SIMD3<Float>
+        let isCylinder: Bool
+        /// The height of the upper face in the object's frame; nil for a part not drawn upright.
+        let topY: Float?
+
+        init(_ part: FurniturePart) {
+            position = part.position
+            let axisLength = simd_length(part.rotationAxis)
+            let rotation = part.rotationRadians.isFinite && axisLength > 1e-9
+                ? simd_quatf(angle: part.rotationRadians, axis: part.rotationAxis / axisLength)
+                : simd_quatf(angle: 0, axis: SIMD3(0, 1, 0))
+            inverseRotation = rotation.inverse
+            switch part.shape {
+            case .box(let size, _):
+                half = simd_abs(size) / 2
+                isCylinder = false
+            case .cylinder(let radius, let height):
+                half = SIMD3(abs(radius), abs(height) / 2, abs(radius))
+                isCylinder = true
+            }
+            let top = part.position.y + half.y
+            topY = rotation.act(SIMD3<Float>(0, 1, 0)).y >= DrawnFurnitureTops.partUpCosine && top.isFinite ? top : nil
+        }
+
+        private func local(_ point: SIMD3<Float>) -> SIMD3<Float> {
+            inverseRotation.act(point - position)
+        }
+
+        /// True when `point` (on the plane of the top) lies over the top.
+        func isOverTop(_ point: SIMD3<Float>) -> Bool {
+            let p = local(point)
+            let tolerance = DrawnFurnitureTops.edgeTolerance
+            if isCylinder {
+                return p.x * p.x + p.z * p.z <= (half.x + tolerance) * (half.x + tolerance)
+            }
+            return abs(p.x) <= half.x + tolerance && abs(p.z) <= half.z + tolerance
+        }
+
+        /// True when `point`, in the object's frame, lies inside the part.
+        func holds(_ point: SIMD3<Float>) -> Bool {
+            let p = local(point)
+            if isCylinder {
+                return abs(p.y) < half.y && p.x * p.x + p.z * p.z < half.x * half.x
+            }
+            return abs(p.x) < half.x && abs(p.y) < half.y && abs(p.z) < half.z
         }
     }
 }

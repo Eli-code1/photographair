@@ -30,8 +30,9 @@ public enum FurnitureLookRule {
     public static func showsIcon(_ drawing: FurnitureDrawing) -> Bool { drawing == .normal }
 
     /// Every object of the room by ID.
-    public static func drawings(geometry: RoomGeometry, samplers: [SamplerAnnotation], visibility: ReviewLayerVisibility, ceilingIsTarget: Bool) -> [UUID: FurnitureDrawing] {
-        let carrying = objectsCarryingSamplers(samplers, geometry: geometry)
+    /// `tops`: the drawn furniture tops built with the geometry (task b85), for what each sampler stands on.
+    public static func drawings(geometry: RoomGeometry, samplers: [SamplerAnnotation], visibility: ReviewLayerVisibility, ceilingIsTarget: Bool, tops: DrawnFurnitureTops = DrawnFurnitureTops()) -> [UUID: FurnitureDrawing] {
+        let carrying = objectsCarryingSamplers(samplers, geometry: geometry, tops: tops)
         let faintChairs = chairsAreFaint(geometry)
         var result: [UUID: FurnitureDrawing] = [:]
         for object in geometry.objects {
@@ -56,9 +57,9 @@ public enum FurnitureLookRule {
     }
 
     /// The objects whose top a saved sampler stands on (straight below its position).
-    private static func objectsCarryingSamplers(_ samplers: [SamplerAnnotation], geometry: RoomGeometry) -> Set<UUID> {
+    private static func objectsCarryingSamplers(_ samplers: [SamplerAnnotation], geometry: RoomGeometry, tops: DrawnFurnitureTops = DrawnFurnitureTops()) -> Set<UUID> {
         Set(samplers.compactMap { sampler -> UUID? in
-            guard let below = SamplerStand.surfaceBelow(sampler.transform.position, geometry: geometry),
+            guard let below = SamplerStand.surfaceBelow(sampler.transform.position, geometry: geometry, tops: tops),
                   case .object(_, let id, .top) = below.target else { return nil }
             return id
         })

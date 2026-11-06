@@ -43,7 +43,7 @@ public enum PlacementDrag {
         chosen ?? PlacementSurfaceChoice.surface(of: target)
     }
 
-    public static func target(ray: (origin: SIMD3<Float>, direction: SIMD3<Float>), surface: PlacementSurface?, geometry: RoomGeometry, isPlanView: Bool, wallHeight: Float?) -> PlacementTargetResult {
-        PlacementTargeting.target(origin: ray.origin, direction: ray.direction, surface: surface, geometry: geometry, isPlanView: isPlanView, wallHeight: wallHeight)
+    public static func target(ray: (origin: SIMD3<Float>, direction: SIMD3<Float>), surface: PlacementSurface?, geometry: RoomGeometry, isPlanView: Bool, wallHeight: Float?, tops: DrawnFurnitureTops = DrawnFurnitureTops()) -> PlacementTargetResult {
+        PlacementTargeting.target(origin: ray.origin, direction: ray.direction, surface: surface, geometry: geometry, isPlanView: isPlanView, wallHeight: wallHeight, tops: tops)
     }
 }

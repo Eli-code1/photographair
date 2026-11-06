@@ -98,7 +98,8 @@ public enum SamplerStand {
     /// Nil when the sampler hangs on a wall, rests on a surface, or has nothing under it.
     /// `facingYawRadians` is the turn about world up of the drawn model's front (+Z): with it the
     /// pole meets the tripod thread under the middle of the base; without it, the base under the intake.
-    public static func pole(intake: SIMD3<Float>, samplerType: String?, surfaceNormal: SIMD3<Float>?, geometry: RoomGeometry?, facingYawRadians: Float? = nil) -> SamplerStandPole? {
+    /// `tops`: the drawn furniture tops built with the geometry, as for `surfaceBelow`.
+    public static func pole(intake: SIMD3<Float>, samplerType: String?, surfaceNormal: SIMD3<Float>?, geometry: RoomGeometry?, facingYawRadians: Float? = nil, tops: DrawnFurnitureTops = DrawnFurnitureTops()) -> SamplerStandPole? {
         // A type with no mount for a tripod never gets a pole, wherever it is stored.
         guard PlacementGuidance.generalGuidance.canStandOnAStand(samplerType) else { return nil }
         guard let geometry, SpatialMath.isFinite(intake) else { return nil }
@@ -106,20 +107,21 @@ public enum SamplerStand {
         let body = SamplerMount.body(forSamplerType: samplerType)
         // Resting on its own feet, is there a gap under it at all?
         let resting = intake - SIMD3<Float>(0, body.intakeAboveBaseMeters, 0)
-        guard let gap = surfaceBelow(resting, geometry: geometry), gap.distance > minimumGapMeters else { return nil }
+        guard let gap = surfaceBelow(resting, geometry: geometry, tops: tops), gap.distance > minimumGapMeters else { return nil }
         // On a stand the device sits on its tripod mount, when it has one.
         var base = intake - SIMD3<Float>(0, body.intakeAboveTripodBaseMeters ?? body.intakeAboveBaseMeters, 0)
         if let yaw = facingYawRadians, yaw.isFinite {
             base -= SIMD3<Float>(sin(yaw), 0, cos(yaw)) * body.intakeInFrontOfCenterMeters
         }
-        guard let below = surfaceBelow(base, geometry: geometry), below.distance > minimumGapMeters else { return nil }
+        guard let below = surfaceBelow(base, geometry: geometry, tops: tops), below.distance > minimumGapMeters else { return nil }
         return SamplerStandPole(top: base, bottom: below.point)
     }
 
     /// The first surface straight down from `point`, and how far below it is. Furniture counts by
     /// what the review draws (task b85): a sampler on a mattress stands on the bed, though it is
-    /// inside the bed's box, under the top of the headboard.
-    public static func surfaceBelow(_ point: SIMD3<Float>, geometry: RoomGeometry) -> (point: SIMD3<Float>, distance: Float, target: RoomModelHitTarget)? {
+    /// inside the bed's box, under the top of the headboard. `tops`: the drawn tops built once with
+    /// the geometry; left out, only the objects whose box is under the point are prepared.
+    public static func surfaceBelow(_ point: SIMD3<Float>, geometry: RoomGeometry, tops: DrawnFurnitureTops = DrawnFurnitureTops()) -> (point: SIMD3<Float>, distance: Float, target: RoomModelHitTarget)? {
         let origin = point + SIMD3<Float>(0, probeLiftMeters, 0)
         let down = SIMD3<Float>(0, -1, 0)
         let leaning = geometry.objects.filter { !DrawnFurnitureTops.isUpright($0) }
@@ -127,7 +129,7 @@ public enum SamplerStand {
         var best = RoomModelRaycaster.raycast(origin: origin, direction: down, in: rest)
         for object in geometry.objects where DrawnFurnitureTops.isUpright(object) {
             // At the same distance furniture wins over the floor under it, as in the raycaster.
-            guard let top = DrawnFurnitureTops.firstTop(of: object, origin: origin, direction: down),
+            guard let top = tops.firstTop(of: object, origin: origin, direction: down),
                   top.distance <= best?.distance ?? .greatestFiniteMagnitude else { continue }
             best = top
         }

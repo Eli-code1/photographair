@@ -96,15 +96,17 @@ public enum PlacementTargeting {
         return hit.position + simd_normalize(hit.normal) * insideProbeMeters
     }
 
-    public static func target(origin: SIMD3<Float>, direction: SIMD3<Float>, surface: PlacementSurface?, geometry: RoomGeometry, isPlanView: Bool, wallHeight: Float? = nil) -> PlacementTargetResult {
+    /// `tops`: the drawn furniture tops, built once with the geometry (the review keeps them), so a
+    /// drag frame builds no furniture model. Left out, each object under the ray is prepared on the spot.
+    public static func target(origin: SIMD3<Float>, direction: SIMD3<Float>, surface: PlacementSurface?, geometry: RoomGeometry, isPlanView: Bool, wallHeight: Float? = nil, tops: DrawnFurnitureTops = DrawnFurnitureTops()) -> PlacementTargetResult {
         guard SpatialMath.isFinite(origin), SpatialMath.isFinite(direction), simd_length(direction) > 1e-9 else { return .miss(.nothingHit) }
         let unit = simd_normalize(direction)
         let outline = AirflowWallOutline(walls: geometry.surfaces.filter { $0.kind == .wall })
         switch surface {
-        case nil: return asTapped(origin: origin, direction: unit, geometry: geometry, outline: outline)
+        case nil: return asTapped(origin: origin, direction: unit, geometry: geometry, outline: outline, tops: tops)
         case .ceiling: return ceiling(origin: origin, direction: unit, geometry: geometry, outline: outline)
         case .floor: return floor(origin: origin, direction: unit, geometry: geometry, outline: outline)
-        case .tableOrShelf: return top(origin: origin, direction: unit, geometry: geometry, outline: outline)
+        case .tableOrShelf: return top(origin: origin, direction: unit, geometry: geometry, outline: outline, tops: tops)
         case .wall: return wall(origin: origin, direction: unit, geometry: geometry, outline: outline, isPlanView: isPlanView, wallHeight: wallHeight)
         }
     }
@@ -113,10 +115,10 @@ public enum PlacementTargeting {
 
     /// The nearest thing, as before task 45, but never a spot behind the walls (the rule of the
     /// suggested spots, e42f434). A wall, door, or window lies on the outline itself and is kept.
-    private static func asTapped(origin: SIMD3<Float>, direction: SIMD3<Float>, geometry: RoomGeometry, outline: AirflowWallOutline) -> PlacementTargetResult {
+    private static func asTapped(origin: SIMD3<Float>, direction: SIMD3<Float>, geometry: RoomGeometry, outline: AirflowWallOutline, tops: DrawnFurnitureTops) -> PlacementTargetResult {
         guard var hit = RoomModelRaycaster.raycast(origin: origin, direction: direction, in: geometry) else { return .miss(.nothingHit) }
         if case .surface(let kind, _) = hit.target, kind != .floor { return .hit(hit) }
-        hit = onDrawnTop(hit, origin: origin, direction: direction, geometry: geometry)
+        hit = onDrawnTop(hit, origin: origin, direction: direction, geometry: geometry, tops: tops)
         return outline.contains(hit.position) ? .hit(hit) : .miss(.outsideTheWalls)
     }
 
@@ -155,10 +157,10 @@ public enum PlacementTargeting {
 
     // MARK: Tops
 
-    private static func top(origin: SIMD3<Float>, direction: SIMD3<Float>, geometry: RoomGeometry, outline: AirflowWallOutline) -> PlacementTargetResult {
+    private static func top(origin: SIMD3<Float>, direction: SIMD3<Float>, geometry: RoomGeometry, outline: AirflowWallOutline, tops: DrawnFurnitureTops) -> PlacementTargetResult {
         var best: RoomModelHit?
         for object in geometry.objects {
-            guard let candidate = drawnTopHit(object, origin: origin, direction: direction) else { continue }
+            guard let candidate = drawnTopHit(object, origin: origin, direction: direction, tops: tops) else { continue }
             if let current = best, current.distance <= candidate.distance { continue }
             best = candidate
         }
@@ -171,12 +173,12 @@ public enum PlacementTargeting {
     /// drawn top (above a mattress, seen from the foot of the bed) lands on that top too; a side where
     /// a part is drawn (the back of a sofa seen from behind), a side with no drawn top behind it, and
     /// a bottom stay as hit.
-    private static func onDrawnTop(_ hit: RoomModelHit, origin: SIMD3<Float>, direction: SIMD3<Float>, geometry: RoomGeometry) -> RoomModelHit {
+    private static func onDrawnTop(_ hit: RoomModelHit, origin: SIMD3<Float>, direction: SIMD3<Float>, geometry: RoomGeometry, tops: DrawnFurnitureTops) -> RoomModelHit {
         guard case .object(_, let id, let face) = hit.target, face != .bottom,
               let object = geometry.objects.first(where: { $0.id == id }) else { return hit }
-        if face == .side, DrawnFurnitureTops.isDrawn(at: hit.position + direction * sideProbeMeters, of: object) { return hit }
-        if let drawn = DrawnFurnitureTops.firstTop(of: object, origin: origin, direction: direction) { return drawn }
-        guard face == .top, var under = DrawnFurnitureTops.topUnder(hit.position, of: object) else { return hit }
+        if face == .side, tops.isDrawn(at: hit.position + direction * sideProbeMeters, of: object) { return hit }
+        if let drawn = tops.firstTop(of: object, origin: origin, direction: direction) { return drawn }
+        guard face == .top, var under = tops.topUnder(hit.position, of: object) else { return hit }
         under.distance = simd_distance(origin, under.position)
         return under
     }
@@ -184,10 +186,10 @@ public enum PlacementTargeting {
     /// Task b85: the drawn top the ray comes down onto; where the drawing has none under the ray (a
     /// gap), the drawn top straight under the point where the ray meets the top of the box; then
     /// that point itself, as before.
-    private static func drawnTopHit(_ object: RoomObject, origin: SIMD3<Float>, direction: SIMD3<Float>) -> RoomModelHit? {
-        if let drawn = DrawnFurnitureTops.firstTop(of: object, origin: origin, direction: direction) { return drawn }
+    private static func drawnTopHit(_ object: RoomObject, origin: SIMD3<Float>, direction: SIMD3<Float>, tops: DrawnFurnitureTops) -> RoomModelHit? {
+        if let drawn = tops.firstTop(of: object, origin: origin, direction: direction) { return drawn }
         guard let box = topHit(object, origin: origin, direction: direction) else { return nil }
-        guard var under = DrawnFurnitureTops.topUnder(box.position, of: object) else { return box }
+        guard var under = tops.topUnder(box.position, of: object) else { return box }
         under.distance = simd_distance(origin, under.position)
         return under
     }

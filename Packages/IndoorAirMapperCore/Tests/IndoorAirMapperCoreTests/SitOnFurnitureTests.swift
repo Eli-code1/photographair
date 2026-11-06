@@ -171,4 +171,102 @@ final class SitOnFurnitureTests: XCTestCase {
         XCTAssertEqual(below.distance, 0, accuracy: 1e-3)
         guard case .object("table", _, .top) = below.target else { return XCTFail("\(below.target)") }
     }
+
+    // MARK: Fix round 1: built once per geometry
+
+    private var everything: RoomGeometry {
+        get throws {
+            room([
+                try bed, try sofa, try chair,
+                try object("table", at: SIMD3(2.5, 0.375, 2.2), size: SIMD3(1.0, 0.75, 1.0), attributes: ["TableShapeType.circularElliptic"]),
+                try object("storage", at: SIMD3(-2, 0.9, 2.7), size: SIMD3(0.9, 1.8, 0.35), turn: .pi, attributes: ["StorageType.shelf"]),
+                try object("bed", at: SIMD3(-2.5, 0.5, 1.0), size: SIMD3(1.4, 1.0, 1.9), turn: .pi / 2),
+            ])
+        }
+    }
+
+    func testTheTopsBuiltOnceGiveTheSameAnswersAsTopsBuiltOnTheSpot() throws {
+        let geometry = try everything
+        let built = DrawnFurnitureTops(objects: geometry.objects, models: FurnitureDesigner.models(for: geometry.objects))
+        let onTheSpot = DrawnFurnitureTops()
+        let cameras: [SIMD3<Float>] = [SIMD3(0, 2.6, 0), SIMD3(3.5, 1.6, 2.8), SIMD3(-3.6, 1.2, -2.6), SIMD3(-1, 2.0, 0.5)]
+        var compared = 0
+        var onFurniture = 0
+        for x in stride(from: Float(-3.9), through: 3.9, by: 0.3) {
+            for z in stride(from: Float(-2.9), through: 2.9, by: 0.3) {
+                let floorPoint = SIMD3<Float>(x, 0.3, z)
+                var rays = [(SIMD3<Float>(x, 12, z), SIMD3<Float>(0, -1, 0))]
+                rays += cameras.map { ($0, floorPoint - $0) }
+                for (origin, direction) in rays {
+                    for surface in [PlacementSurface?.none, .tableOrShelf] {
+                        let cached = PlacementTargeting.target(origin: origin, direction: direction, surface: surface, geometry: geometry, isPlanView: false, tops: built)
+                        let fresh = PlacementTargeting.target(origin: origin, direction: direction, surface: surface, geometry: geometry, isPlanView: false, tops: onTheSpot)
+                        XCTAssertEqual(cached, fresh, "from \(origin) along \(direction), \(String(describing: surface))")
+                        compared += 1
+                        if case .hit(let hit) = cached, case .object = hit.target { onFurniture += 1 }
+                    }
+                }
+                for y: Float in [0.3, 0.55, 0.9, 1.4] {
+                    let point = SIMD3<Float>(x, y, z)
+                    let cached = SamplerStand.surfaceBelow(point, geometry: geometry, tops: built)
+                    let fresh = SamplerStand.surfaceBelow(point, geometry: geometry)
+                    XCTAssertEqual(cached?.point, fresh?.point)
+                    XCTAssertEqual(cached?.target, fresh?.target)
+                }
+            }
+        }
+        XCTAssertGreaterThan(onFurniture, compared / 10, "enough of the rays land on furniture to mean something")
+    }
+
+    func testAnObjectThatChangedSinceTheTopsWereBuiltIsReadAsItIsNow() throws {
+        let old = try bed
+        var taller = old
+        taller.dimensions = CodableVector3(SIMD3(1.6, 1.4, 2.0))
+        taller.transform = try SpatialTransform(translation: SIMD3(2.5, 0.7, 0))
+        let built = DrawnFurnitureTops(objects: [old])
+        let origin = SIMD3<Float>(2.5, 12, 0.3)
+        XCTAssertEqual(built.firstTop(of: taller, origin: origin, direction: down), DrawnFurnitureTops().firstTop(of: taller, origin: origin, direction: down))
+        XCTAssertEqual(try XCTUnwrap(built.firstTop(of: old, origin: origin, direction: down)).position.y, 0.5, accuracy: 1e-3)
+    }
+
+    // MARK: Fix round 1: the review notes, pinned
+
+    func testTheTwoCentimeterStripBesideTheMattressIsTheFrameTopAsDrawn() throws {
+        // The mattress is drawn 2 cm in from each side of the frame (review note 2: kept as drawn).
+        assertOn(try fromAbove(1.71, 0.3, in: try furnished), "bed", at: SIMD3(1.71, 0.25, 0.3))
+    }
+
+    func testALowTapThroughTheOpenFrontOfAShelfLandsOnTheBoardItPointsAt() throws {
+        // Review note 4: a shelf's inner board is a top too. Boards at 0.732 m and 1.088 m.
+        let geometry = room([try object("storage", at: SIMD3(-2, 0.9, 2.7), size: SIMD3(0.9, 1.8, 0.35), turn: .pi, attributes: ["StorageType.shelf"])])
+        let hit = try landed(from: SIMD3(-2, 1.0, 1.5), toward: SIMD3(-2, 0.732, 2.7), .tableOrShelf, in: geometry)
+        assertOn(hit, "storage", at: SIMD3(-2, 0.732, 2.7))
+        assertOn(try fromAbove(-2, 2.7, in: geometry), "storage", at: SIMD3(-2, 1.8, 2.7))
+    }
+
+    func testABedLeaningLessThanFortyFiveDegreesLandsOnItsLeaningMattress() throws {
+        var matrix = simd_float4x4(simd_quatf(angle: .pi / 6, axis: SIMD3(0, 0, 1)))
+        matrix.columns.3 = SIMD4(2.5, 0.5, 0, 1)
+        let leaning = RoomObject(category: "bed", transform: try SpatialTransform(validating: matrix), dimensions: CodableVector3(SIMD3(1.6, 1.0, 2.0)))
+        let hit = try fromAbove(2.5, 0.3, in: room([leaning]))
+        XCTAssertEqual(hit.position.y, 0.5, accuracy: 1e-3)
+        XCTAssertEqual(hit.normal.y, cos(Float.pi / 6), accuracy: 1e-4)
+    }
+
+    func testAnObjectLeaningMoreThanFortyFiveDegreesKeepsTheBoxAsBefore() throws {
+        var matrix = simd_float4x4(simd_quatf(angle: .pi / 3, axis: SIMD3(0, 0, 1)))
+        matrix.columns.3 = SIMD4(2.5, 1.0, 2.0, 1)
+        let leaning = RoomObject(category: "storage", transform: try SpatialTransform(validating: matrix), dimensions: CodableVector3(SIMD3(0.5, 0.5, 0.5)))
+        let geometry = room([leaning])
+        let below = try XCTUnwrap(SamplerStand.surfaceBelow(SIMD3(2.5, 2.0, 2.0), geometry: geometry))
+        guard case .object(_, let id, _) = below.target else { return XCTFail("\(below.target)") }
+        XCTAssertEqual(id, leaning.id, "the old box test, as for any leaning object")
+        XCTAssertEqual(below.point.y, try XCTUnwrap(RoomModelRaycaster.raycast(origin: SIMD3(2.5, 2.001, 2.0), direction: down, in: geometry)).position.y, accuracy: 1e-4)
+        XCTAssertEqual(PlacementTargeting.target(origin: SIMD3(2.5, 12, 2.0), direction: down, surface: .tableOrShelf, geometry: geometry, isPlanView: true), .miss(.noTopThere))
+    }
+
+    func testATapFromUnderATableStillLandsOnItsTopAsBefore() throws {
+        let hit = try landed(from: SIMD3(0.3, 0.2, 0.2), toward: SIMD3(0.3, 1, 0.2), .tableOrShelf, in: try furnished)
+        assertOn(hit, "table", at: SIMD3(0.3, 0.75, 0.2))
+    }
 }
