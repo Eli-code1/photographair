@@ -32,13 +32,13 @@ final class DesignAVentsUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates"] + arguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        XCTAssertTrue(card.waitUntilExists(timeout: 15))
         card.tap()
         let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 5))
+        XCTAssertTrue(room.waitUntilExists(timeout: 5))
         room.tap()
         let candidates = element("room.hvacCandidatesButton", in: app)
-        XCTAssertTrue(candidates.waitForExistence(timeout: 5))
+        XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
         XCTAssertEqual(candidates.label.hasPrefix("Vents Found"), true, candidates.label)
         candidates.tap()
         return app
@@ -46,7 +46,7 @@ final class DesignAVentsUITests: XCTestCase {
 
     func testTheVentListSaysOnlyWhatTheUserDecides() {
         let app = openVentList([])
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitForExistence(timeout: 10), "the count is in the title")
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10), "the count is in the title")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Possible features'")).firstMatch.exists)
         for word in ["Likely", "Possible", "Unlikely", "Less likely"] {
             XCTAssertFalse(app.staticTexts[word].exists, "\(word) on the list")
@@ -66,9 +66,9 @@ final class DesignAVentsUITests: XCTestCase {
     func testTheTypeQuestionHasThreeTilesAndTheSuggestedOneIsChosen() {
         let app = openVentList([])
         let vent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
-        XCTAssertTrue(vent.waitForExistence(timeout: 10))
+        XCTAssertTrue(vent.waitUntilExists(timeout: 10))
         vent.tap()
-        XCTAssertTrue(app.navigationBars["Is This a Vent?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Is This a Vent?"].waitUntilExists(timeout: 5))
         XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].exists)
         for (answer, title) in [("airComesOut", "Air comes out"), ("airGoesIn", "Air goes in"), ("cannotTell", "Not sure")] {
             XCTAssertEqual(element("hvacConfirm.answer.\(answer)", in: app).label, title)
@@ -77,8 +77,7 @@ final class DesignAVentsUITests: XCTestCase {
         // The first row is on the ceiling: once the suggestion is worked out (a small spinner until
         // then), air comes out is chosen for the person until he chooses.
         let suggested = element("hvacConfirm.answer.airComesOut", in: app)
-        let chosen = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: suggested)
-        wait(for: [chosen], timeout: 10)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "isSelected == true"), on: suggested, timeout: 10))
         XCTAssertTrue(suggested.isSelected, "the suggested tile is preselected")
         XCTAssertTrue(element("hvacConfirm.saveButton", in: app).isEnabled)
         sleep(1)
@@ -87,7 +86,7 @@ final class DesignAVentsUITests: XCTestCase {
         XCTAssertTrue(element("hvacConfirm.answer.cannotTell", in: app).isSelected)
         XCTAssertFalse(element("hvacConfirm.answer.airComesOut", in: app).isSelected)
         element("hvacConfirm.more", in: app).tap()
-        XCTAssertTrue(element("hvacConfirm.moreTypes", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("hvacConfirm.moreTypes", in: app).waitUntilExists(timeout: 5))
         XCTAssertTrue(app.buttons["Not sure"].exists || app.segmentedControls.buttons["Not sure"].exists, "More's unknown type reads Not sure")
         save("design-a-type-question-not-sure", app)
         element("hvacConfirm.cancelButton", in: app).tap()
@@ -96,7 +95,7 @@ final class DesignAVentsUITests: XCTestCase {
     func testAMarkAnsweredDuringTheScanShowsItsAnswerSetAndOneTapSavesIt() {
         let app = openVentList(["-seedScanMarkAnswered"])
         let group = element("hvacReview.marked", in: app)
-        XCTAssertTrue(group.waitForExistence(timeout: 10))
+        XCTAssertTrue(group.waitUntilExists(timeout: 10))
         XCTAssertEqual(group.label, "Marked during the scan (1)")
         let goesIn = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier ENDSWITH '.answer.airGoesIn'")).firstMatch
         XCTAssertTrue(goesIn.exists)
@@ -106,19 +105,19 @@ final class DesignAVentsUITests: XCTestCase {
         XCTAssertEqual(save.label, "Vent")
         self.save("design-a-marked-answered", app)
         save.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitForExistence(timeout: 10), "Vent did not save the vent")
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "Vent did not save the vent")
         XCTAssertFalse(group.exists)
     }
 
     func testAMarkWithoutAnAnswerAsksAsBefore() {
         let app = openVentList(["-seedScanMark"])
-        XCTAssertTrue(element("hvacReview.marked", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("hvacReview.marked", in: app).waitUntilExists(timeout: 10))
         let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier CONTAINS '.answer.'"))
         XCTAssertEqual(tiles.count, 3, "three tiles")
         save("design-a-marked-asks", app)
         let comesOut = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier ENDSWITH '.answer.airComesOut'")).firstMatch
         comesOut.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitForExistence(timeout: 10), "one tap saves the vent")
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "one tap saves the vent")
     }
 
     func testATapOnAnOutlineDuringTheScanOpensTheChooserAndATileStoresTheAnswer() {
@@ -126,11 +125,11 @@ final class DesignAVentsUITests: XCTestCase {
         app.launchArguments = ["-scanOverlayHarness"]
         app.launch()
         let sure = element("ventHighlight.\(sureID)", in: app)
-        XCTAssertTrue(sure.waitForExistence(timeout: 15))
+        XCTAssertTrue(sure.waitUntilExists(timeout: 15))
         XCTAssertFalse(element("scanChooser", in: app).exists, "nothing before a tap")
         sure.tap()
         let chooser = element("scanChooser", in: app)
-        XCTAssertTrue(chooser.waitForExistence(timeout: 5), "the tap did not open the chooser")
+        XCTAssertTrue(chooser.waitUntilExists(timeout: 5), "the tap did not open the chooser")
         for answer in ["airComesOut", "airGoesIn", "cannotTell"] {
             let tile = element("scanChooser.answer.\(answer)", in: app)
             XCTAssertTrue(tile.exists, answer)
@@ -143,13 +142,13 @@ final class DesignAVentsUITests: XCTestCase {
         save("design-a-scan-chooser", app)
 
         element("scanChooser.answer.airComesOut", in: app).tap()
-        XCTAssertFalse(chooser.waitForExistence(timeout: 1), "the chooser goes after a tile")
+        XCTAssertFalse(chooser.waitUntilExists(timeout: 1), "the chooser goes after a tile")
         XCTAssertEqual(element("harness.chooserReadout", in: app).label, "chooser=closed answers=airComesOut")
         XCTAssertEqual(element("harness.readout", in: app).label, "marked=1 dismissed=0 shown=2", "the mark stays")
 
         // The other outline: its chooser closes with the X and stores nothing.
         element("ventHighlight.\(likelyID)", in: app).tap()
-        XCTAssertTrue(element("scanChooser", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("scanChooser", in: app).waitUntilExists(timeout: 5))
         element("scanChooser.close", in: app).tap()
         XCTAssertEqual(element("harness.chooserReadout", in: app).label, "chooser=closed answers=airComesOut")
         XCTAssertEqual(element("harness.readout", in: app).label, "marked=2 dismissed=0 shown=2")

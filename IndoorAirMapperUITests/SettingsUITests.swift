@@ -34,7 +34,7 @@ final class SettingsUITests: XCTestCase {
     /// Task 85: Settings is longer than an iPhone's screen, and a row below the fold is not in the
     /// tree until it is scrolled to. Nothing moves on an iPad, where the row is already there.
     private func scrollTo(_ target: XCUIElement, in app: XCUIApplication) {
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitUntilExists(timeout: 5))
         app.scrollGently(to: target, in: app)
     }
 
@@ -47,9 +47,9 @@ final class SettingsUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         let link = element("settings.diagnosticsLink", in: app)
         scrollTo(link, in: app)
-        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        XCTAssertTrue(link.waitUntilExists(timeout: 5))
         link.tap()
-        XCTAssertTrue(element("diagnostics.list", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("diagnostics.list", in: app).waitUntilExists(timeout: 5))
     }
 
     /// Task 78: the Release notes row is in the first section, on screen without scrolling, and opens
@@ -58,15 +58,15 @@ final class SettingsUITests: XCTestCase {
         let app = launch()
         element("projects.settingsButton", in: app).tap()
         let row = element("settings.releaseNotesRow", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitUntilExists(timeout: 5))
         XCTAssertTrue(row.isHittable, "visible without scrolling")
         XCTAssertTrue(row.label.contains("Release notes"))
         XCTAssertTrue(row.label.contains("Build"))
         attachScreenshot("settings-release-notes-row", of: app)
         row.tap()
-        XCTAssertTrue(element("releaseNotes.list", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("releaseNotes.list", in: app).waitUntilExists(timeout: 5))
         let entries = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'releaseNotes.entry.'"))
-        XCTAssertTrue(entries.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(entries.firstMatch.waitUntilExists(timeout: 5))
         let first = entries.element(boundBy: 0).identifier
         let builds = (0..<entries.count).compactMap { Int(entries.element(boundBy: $0).identifier.replacingOccurrences(of: "releaseNotes.entry.", with: "")) }
         XCTAssertEqual(first, "releaseNotes.entry.\(builds.max() ?? -1)", "newest first")
@@ -77,8 +77,8 @@ final class SettingsUITests: XCTestCase {
         let app = launch()
         openDiagnostics(in: app)
         element("settings.systemStatusLink", in: app).tap()
-        XCTAssertTrue(app.navigationBars["System Status"].waitForExistence(timeout: 5))
-        XCTAssertTrue(element("systemStatus.row.lidar", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["System Status"].waitUntilExists(timeout: 5))
+        XCTAssertTrue(element("systemStatus.row.lidar", in: app).waitUntilExists(timeout: 5))
         attachScreenshot("system-status", of: app)
     }
 
@@ -88,7 +88,7 @@ final class SettingsUITests: XCTestCase {
         let app = launch()
         openDiagnostics(in: app)
         element("settings.systemStatusLink", in: app).tap()
-        XCTAssertTrue(element("systemStatus.list", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("systemStatus.list", in: app).waitUntilExists(timeout: 5))
         for id in ["lidar", "camera", "sceneReconstruction", "storageAvailable", "storageWritable", "automaticHVAC", "airflow"] {
             XCTAssertTrue(element("systemStatus.row.\(id)", in: app).exists, "missing row \(id)")
         }
@@ -98,13 +98,13 @@ final class SettingsUITests: XCTestCase {
     /// actually filling the disk, so this banner is testable at all (spec §95 failure path).
     func testStorageFailureShowsTheBannerOnProjects() {
         let app = launch(extraArguments: ["-simulateStorageFailure"])
-        XCTAssertTrue(element("projects.storageWarning", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("projects.storageWarning", in: app).waitUntilExists(timeout: 10))
         attachScreenshot("storage-warning-banner", of: app)
     }
 
     func testNoStorageFailureMeansNoBanner() {
         let app = launch()
-        XCTAssertTrue(app.navigationBars["Projects"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Projects"].waitUntilExists(timeout: 10))
         XCTAssertFalse(element("projects.storageWarning", in: app).exists)
     }
 
@@ -133,7 +133,7 @@ final class SettingsUITests: XCTestCase {
         let app = launch(extraArguments: ["-seedDemoProject"])
         element("projects.settingsButton", in: app).tap()
         // Task 85: from the top down, each row scrolled to where an iPhone needs it.
-        XCTAssertTrue(header("About", in: app).waitForExistence(timeout: 5), "missing section About")
+        XCTAssertTrue(header("About", in: app).waitUntilExists(timeout: 5), "missing section About")
         XCTAssertTrue(app.staticTexts["Nothing goes to the lab from this iPad. Rooms and pictures stay here unless you export or share them."].exists)
         // The version and build come from the build settings (0.1.0 (1) in a debug build), so only the name is pinned.
         let version = app.descendants(matching: .any)
@@ -145,13 +145,13 @@ final class SettingsUITests: XCTestCase {
         }
         let counts = element("settings.pictures.Demo Classroom", in: app)
         scrollTo(counts, in: app)
-        XCTAssertTrue(counts.waitForExistence(timeout: 5), "the picture counts of the project")
+        XCTAssertTrue(counts.waitUntilExists(timeout: 5), "the picture counts of the project")
         scrollTo(element("settings.sharePictures", in: app), in: app)
         XCTAssertTrue(element("settings.sharePictures", in: app).exists)
         scrollTo(header("Demo", in: app), in: app)
         XCTAssertTrue(header("Demo", in: app).exists, "missing section Demo")
         scrollTo(element("settings.diagnosticsLink", in: app), in: app)
-        XCTAssertTrue(element("settings.diagnosticsLink", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("settings.diagnosticsLink", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(element("settings.developerDiagnosticsToggle", in: app).exists)
         XCTAssertFalse(element("settings.systemStatusLink", in: app).exists)
         XCTAssertFalse(element("settings.hvacAnswersLink", in: app).exists)
@@ -164,7 +164,7 @@ final class SettingsUITests: XCTestCase {
         let app = launch()
         element("projects.settingsButton", in: app).tap()
         let status = element("settings.syncStatus", in: app)
-        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertTrue(status.waitUntilExists(timeout: 5))
         XCTAssertEqual(status.label, "Sync is not set up in this build")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Sync")).firstMatch.exists, "the section header")
         XCTAssertFalse(element("settings.syncNow", in: app).exists)
@@ -180,9 +180,8 @@ final class SettingsUITests: XCTestCase {
         let app = launch(extraArguments: ["-uiTestingLabKeyKey", "uitest-not-a-real-key"])
         element("projects.settingsButton", in: app).tap()
         let status = element("settings.syncStatus", in: app)
-        XCTAssertTrue(status.waitForExistence(timeout: 5))
-        expectation(for: NSPredicate(format: "label == %@", "Everything sent"), evaluatedWith: status)
-        waitForExpectations(timeout: 15)
+        XCTAssertTrue(status.waitUntilExists(timeout: 5))
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "Everything sent"), on: status, timeout: 15))
         XCTAssertFalse(element("settings.syncNow", in: app).exists)
         for identifier in ["settings.syncUseCellular", "settings.syncPause"] {
             let toggle = element(identifier, in: app)
@@ -199,9 +198,8 @@ final class SettingsUITests: XCTestCase {
         let app = launch(extraArguments: ["-uiTestingLabKeyKey", "uitest-not-a-real-key", "-uiTestingLabRefusesRows"])
         element("projects.settingsButton", in: app).tap()
         let status = element("settings.syncStatus", in: app)
-        XCTAssertTrue(status.waitForExistence(timeout: 5))
-        expectation(for: NSPredicate(format: "label == %@", "The lab didn't take the last send. It tries again."), evaluatedWith: status)
-        waitForExpectations(timeout: 15)
+        XCTAssertTrue(status.waitUntilExists(timeout: 5))
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", "The lab didn't take the last send. It tries again."), on: status, timeout: 15))
         XCTAssertTrue(element("settings.syncPause", in: app).exists, "Settings still works")
         attachScreenshot("settings-sync-refused", of: app)
     }
@@ -213,12 +211,12 @@ final class SettingsUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         let row = element("settings.sharePictures", in: app)
         scrollTo(row, in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.waitUntilExists(timeout: 10))
         row.tap()
-        XCTAssertTrue(element("sharePictures.shareButton", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("sharePictures.sizeLine", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("sharePictures.shareButton", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(element("sharePictures.sizeLine", in: app).waitUntilExists(timeout: 10))
         let note = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Pictures you've checked and room files")).firstMatch
-        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertTrue(note.waitUntilExists(timeout: 5))
         attachScreenshot("share-pictures", of: app)
     }
 
@@ -228,14 +226,14 @@ final class SettingsUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         let row = element("settings.sharePictures", in: app)
         scrollTo(row, in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.waitUntilExists(timeout: 10))
         row.tap()
         let line = element("sharePictures.sizeLine", in: app)
-        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertTrue(line.waitUntilExists(timeout: 10))
         XCTAssertEqual(line.label, "No pictures to share.")
         // Xcode 27.1 reads a greyed button as enabled, so the test taps it.
         element("sharePictures.shareButton", in: app).tap()
-        XCTAssertFalse(app.otherElements["ActivityListView"].waitForExistence(timeout: 3), "no share sheet")
+        XCTAssertFalse(app.otherElements["ActivityListView"].waitUntilExists(timeout: 3), "no share sheet")
         XCTAssertTrue(element("sharePictures.done", in: app).isHittable, "the sheet is still there")
         attachScreenshot("share-pictures-nothing", of: app)
     }

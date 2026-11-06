@@ -26,10 +26,10 @@ final class ReviewViewModeSwitchUITests: XCTestCase {
         app.launch()
         element("projects.card.Demo Classroom", in: app).tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         element("room.reviewButton", in: app).tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
 
         for _ in 0..<3 {
             element("review.view.top", in: app).tap()

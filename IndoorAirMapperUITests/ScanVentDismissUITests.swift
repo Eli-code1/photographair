@@ -29,7 +29,7 @@ final class ScanVentDismissUITests: XCTestCase {
         app.launch()
         let sureX = element("ventBadge.dismiss.\(sureID)", in: app)
         let likelyX = element("ventBadge.dismiss.\(likelyID)", in: app)
-        XCTAssertTrue(sureX.waitForExistence(timeout: 15), "no X on the sure outline")
+        XCTAssertTrue(sureX.waitUntilExists(timeout: 15), "no X on the sure outline")
         XCTAssertTrue(likelyX.exists, "no X on the likely outline")
         XCTAssertEqual(sureX.label, "Not a vent")
         XCTAssertGreaterThanOrEqual(sureX.frame.width, 43, "the hit area is 44 points")
@@ -39,20 +39,19 @@ final class ScanVentDismissUITests: XCTestCase {
         // A tap inside the outline marks it: the X gives way to a check.
         element("ventHighlight.\(sureID)", in: app).tap()
         let check = element("ventBadge.check.\(sureID)", in: app)
-        XCTAssertTrue(check.waitForExistence(timeout: 5), "no check on the marked outline")
+        XCTAssertTrue(check.waitUntilExists(timeout: 5), "no check on the marked outline")
         XCTAssertFalse(sureX.exists, "one badge each")
         XCTAssertEqual(readout(app), "marked=1 dismissed=0 shown=2")
         save("t58-marked-check")
 
         // The check takes the mark back.
         check.tap()
-        XCTAssertTrue(sureX.waitForExistence(timeout: 5))
+        XCTAssertTrue(sureX.waitUntilExists(timeout: 5))
         XCTAssertEqual(readout(app), "marked=0 dismissed=0 shown=2")
 
         // The X dismisses the outline.
         likelyX.tap()
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element("ventHighlight.\(likelyID)", in: app))
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed, "the dismissed outline is still drawn")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: element("ventHighlight.\(likelyID)", in: app), timeout: 5), "the dismissed outline is still drawn")
         XCTAssertEqual(readout(app), "marked=0 dismissed=1 shown=1")
     }
 
@@ -61,15 +60,15 @@ final class ScanVentDismissUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-seedDismissedCandidate"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        XCTAssertTrue(card.waitUntilExists(timeout: 15))
         card.tap()
         let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 5))
+        XCTAssertTrue(room.waitUntilExists(timeout: 5))
         room.tap()
         let candidatesButton = element("room.hvacCandidatesButton", in: app)
-        XCTAssertTrue(candidatesButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(candidatesButton.waitUntilExists(timeout: 5))
         candidatesButton.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitForExistence(timeout: 10), "a dismissed one is not counted")
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10), "a dismissed one is not counted")
 
         let title = app.staticTexts["Dismissed during the scan (1)"]
         for _ in 0..<6 where !(title.exists && title.isHittable) { app.swipeUp() }
@@ -77,15 +76,14 @@ final class ScanVentDismissUITests: XCTestCase {
         let bringBack = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.bringBackDismissed.'")).firstMatch
         XCTAssertFalse(bringBack.exists, "the group is closed at first")
         app.buttons["Dismissed during the scan (1)"].tap()
-        if !bringBack.waitForExistence(timeout: 5) { save("t58-debug-group") }
+        if !bringBack.waitUntilExists(timeout: 5) { save("t58-debug-group") }
         XCTAssertTrue(bringBack.exists, "the group did not open: \(app.debugDescription)")
         for _ in 0..<4 where !bringBack.isHittable { app.swipeUp() }
         save("t58-list-dismissed-open")
 
         bringBack.tap()
-        let groupGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: title)
-        XCTAssertEqual(XCTWaiter.wait(for: [groupGone], timeout: 10), .completed, "the group did not shrink away")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: title, timeout: 10), "the group did not shrink away")
         for _ in 0..<6 where !app.navigationBars["Vents Found (4)"].exists { app.swipeDown() }
-        XCTAssertTrue(app.navigationBars["Vents Found (4)"].waitForExistence(timeout: 5), "not offered again")
+        XCTAssertTrue(app.navigationBars["Vents Found (4)"].waitUntilExists(timeout: 5), "not offered again")
     }
 }

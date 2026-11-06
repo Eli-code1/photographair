@@ -35,15 +35,15 @@ final class SamplerModelUITests: XCTestCase {
     private func openPreview(in app: XCUIApplication) {
         element("projects.settingsButton", in: app).tap()
         let diagnostics = element("settings.diagnosticsLink", in: app)
-        XCTAssertTrue(diagnostics.waitForExistence(timeout: 5))
+        XCTAssertTrue(diagnostics.waitUntilExists(timeout: 5))
         diagnostics.tap()
         let link = element("diagnostics.samplerPreviewLink", in: app)
         for _ in 0..<4 where !(link.exists && link.isHittable) {
             element("diagnostics.list", in: app).swipeUp()
         }
-        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        XCTAssertTrue(link.waitUntilExists(timeout: 5))
         link.tap()
-        XCTAssertTrue(element("samplerPreview.model", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("samplerPreview.model", in: app).waitUntilExists(timeout: 10))
     }
 
     func testPreviewOpensAndCloses() {
@@ -51,9 +51,9 @@ final class SamplerModelUITests: XCTestCase {
         openPreview(in: app)
         XCTAssertTrue(app.navigationBars["Sampler Model Preview"].exists)
         app.segmentedControls.buttons["Thermo Fisher AerosolSense"].tap()
-        XCTAssertTrue(element("samplerPreview.model", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("samplerPreview.model", in: app).waitUntilExists(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element("diagnostics.list", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("diagnostics.list", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(element("samplerPreview.model", in: app).exists)
     }
 
@@ -74,13 +74,13 @@ final class SamplerModelUITests: XCTestCase {
     func testCaptureReviewWithBothSamplers() throws {
         let app = launch(seedDemo: true)
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         element("room.reviewButton", in: app).tap()
-        XCTAssertTrue(element("review.marker.AE-105", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-105", in: app).waitUntilExists(timeout: 10))
         sleep(2)
         capture("review-perspective-both-samplers")
         element("review.view.top", in: app).tap()
@@ -121,7 +121,7 @@ final class ObjectIconUITests: XCTestCase {
         for _ in 0..<4 where !check.exists {
             app.descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.swipeUp()
         }
-        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        XCTAssertTrue(check.waitUntilExists(timeout: 5))
         let text = ([check.label, (check.value as? String) ?? ""] + check.staticTexts.allElementsBoundByIndex.map(\.label)).joined(separator: " ")
         XCTAssertTrue(text.contains("present"), text)
         XCTAssertFalse(text.contains("Missing"), text)
@@ -142,7 +142,7 @@ final class SamplerMarkerTreeUITests: XCTestCase {
         for _ in 0..<4 where !check.exists {
             app.descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.swipeUp()
         }
-        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        XCTAssertTrue(check.waitUntilExists(timeout: 5))
         let text = ([check.label, (check.value as? String) ?? ""] + check.staticTexts.allElementsBoundByIndex.map(\.label)).joined(separator: " ")
         XCTAssertTrue(text.contains("One true-scale model per known type"), text)
     }

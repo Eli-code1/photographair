@@ -41,9 +41,9 @@ final class FurnitureUITests: XCTestCase {
         for _ in 0..<4 where !(link.exists && link.isHittable) {
             element("diagnostics.list", in: app).swipeUp()
         }
-        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        XCTAssertTrue(link.waitUntilExists(timeout: 5))
         link.tap()
-        XCTAssertTrue(element("furniturePreview.stage", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("furniturePreview.stage", in: app).waitUntilExists(timeout: 10))
         sleep(2)
         capture("furniture-all")
 
@@ -65,7 +65,7 @@ final class FurnitureUITests: XCTestCase {
                 let visible = (["All"] + categories).map { app.buttons[$0].firstMatch }.last { $0.exists && $0.isHittable }
                 visible?.swipeUp(velocity: .slow)
             }
-            XCTAssertTrue(option.waitForExistence(timeout: 5), category)
+            XCTAssertTrue(option.waitUntilExists(timeout: 5), category)
             option.tap()
             // A freshly created RealityView takes a moment to draw its first frame.
             sleep(3)
@@ -76,17 +76,17 @@ final class FurnitureUITests: XCTestCase {
     func testDemoRoomShowsDrawnFurniture() {
         let app = launch(seedDemo: true)
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         element("room.reviewButton", in: app).tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         // Design D: the objects are in the Room tab's plain list.
         let table = element("review.objectLegend.Table", in: app)
         for _ in 0..<4 where !table.exists { element("review.roomPanel", in: app).swipeUp() }
-        XCTAssertTrue(table.waitForExistence(timeout: 5))
+        XCTAssertTrue(table.waitUntilExists(timeout: 5))
         sleep(2)
         capture("demo-room-perspective")
         element("review.view.top", in: app).tap()

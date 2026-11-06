@@ -27,13 +27,13 @@ final class ModelExportUITests: XCTestCase {
 
     private func openModelExport(_ app: XCUIApplication) {
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        XCTAssertTrue(card.waitUntilExists(timeout: 20))
         card.tap()
         let exportButton = element("project.exportButton", in: app)
-        XCTAssertTrue(exportButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(exportButton.waitUntilExists(timeout: 10))
         exportButton.tap()
         let modelsButton = element("export.modelsButton", in: app)
-        XCTAssertTrue(modelsButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(modelsButton.waitUntilExists(timeout: 10))
         attachScreenshot("export-screen-with-models-button", of: app)
         modelsButton.tap()
     }
@@ -42,7 +42,7 @@ final class ModelExportUITests: XCTestCase {
         let app = launch(extraArguments: ["-sampleRoomModels"])
         openModelExport(app)
 
-        XCTAssertTrue(element("modelExport.shareAllButton", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("modelExport.shareAllButton", in: app).waitUntilExists(timeout: 15))
         XCTAssertTrue(element("modelExport.file.Sample-classroom-101.usdz", in: app).exists)
         XCTAssertTrue(element("modelExport.file.Sample-lab-b.usdz", in: app).exists)
         XCTAssertTrue(element("modelExport.share.Sample-lab-b.usdz", in: app).exists)
@@ -58,7 +58,7 @@ final class ModelExportUITests: XCTestCase {
         openModelExport(app)
 
         let message = element("modelExport.errorMessage", in: app)
-        XCTAssertTrue(message.waitForExistence(timeout: 15))
+        XCTAssertTrue(message.waitUntilExists(timeout: 15))
         XCTAssertTrue(message.label.contains("no 3D model yet"), message.label)
         XCTAssertFalse(element("modelExport.shareAllButton", in: app).exists)
         XCTAssertTrue(element("modelExport.retryButton", in: app).exists)
@@ -70,16 +70,16 @@ final class ModelExportUITests: XCTestCase {
     func testModelsWithSamplersAndVentsAreMadeFromTheDemoRoom() {
         let app = launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        XCTAssertTrue(card.waitUntilExists(timeout: 20))
         card.tap()
         let exportButton = element("project.exportButton", in: app)
-        XCTAssertTrue(exportButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(exportButton.waitUntilExists(timeout: 10))
         exportButton.tap()
         let annotatedButton = element("export.annotatedModelsButton", in: app)
-        XCTAssertTrue(annotatedButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(annotatedButton.waitUntilExists(timeout: 10))
         annotatedButton.tap()
 
-        XCTAssertTrue(element("modelExport.shareAllButton", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(element("modelExport.shareAllButton", in: app).waitUntilExists(timeout: 20))
         XCTAssertFalse(element("modelExport.errorMessage", in: app).exists)
         let files = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'modelExport.file.' AND identifier ENDSWITH '-annotated.usdz'"))
         XCTAssertGreaterThanOrEqual(files.count, 1)
@@ -90,15 +90,15 @@ final class ModelExportUITests: XCTestCase {
     func testTheFullExportStillWorksFromTheSameScreen() {
         let app = launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        XCTAssertTrue(card.waitUntilExists(timeout: 20))
         card.tap()
         let exportButton = element("project.exportButton", in: app)
-        XCTAssertTrue(exportButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(exportButton.waitUntilExists(timeout: 10))
         exportButton.tap()
 
         let startButton = element("export.startButton", in: app)
-        XCTAssertTrue(startButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(startButton.waitUntilExists(timeout: 10))
         startButton.tap()
-        XCTAssertTrue(element("export.checklist", in: app).waitForExistence(timeout: 30))
+        XCTAssertTrue(element("export.checklist", in: app).waitUntilExists(timeout: 30))
     }
 }

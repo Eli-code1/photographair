@@ -32,10 +32,10 @@ final class RoomScreenDesignUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + arguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.\(name)", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         return app
     }
@@ -43,7 +43,7 @@ final class RoomScreenDesignUITests: XCTestCase {
     func testTheRoomScreenAfterAScan() {
         let app = openRoom("HVAC Candidate Test Room", arguments: ["-seedHVACCandidates"])
         let review = app.buttons["room.reviewButton"]
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         let scanAgain = app.buttons["room.scanButton"]
         let vents = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(vents.exists)
@@ -64,7 +64,7 @@ final class RoomScreenDesignUITests: XCTestCase {
         // E14 and E17: no explanatory footer, one History row with the count.
         let history = element("room.history", in: app)
         for _ in 0..<8 where !(history.exists && history.isHittable) { app.swipeUp() }
-        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        XCTAssertTrue(history.waitUntilExists(timeout: 5))
         XCTAssertTrue(history.label.contains("History"), history.label)
         XCTAssertTrue(history.label.contains("No changes"), history.label)
         let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
@@ -73,9 +73,9 @@ final class RoomScreenDesignUITests: XCTestCase {
         save("design-b-room-form")
 
         history.tap()
-        XCTAssertTrue(element("room.changes.empty", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("room.changes.empty", in: app).waitUntilExists(timeout: 5))
         // The Add button appears once the room's editor has loaded, a moment after the page.
-        XCTAssertTrue(element("room.changes.add", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("room.changes.add", in: app).waitUntilExists(timeout: 5))
         save("design-b-room-history")
     }
 
@@ -84,15 +84,15 @@ final class RoomScreenDesignUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         element("project.addRoomButton", in: app).tap()
         let nameField = app.alerts.textFields.firstMatch
-        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        XCTAssertTrue(nameField.waitUntilExists(timeout: 5))
         nameField.typeText("Room 102")
         app.alerts.buttons["Create"].tap()
         let scan = app.buttons["room.scanButton"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+        XCTAssertTrue(scan.waitUntilExists(timeout: 5))
         XCTAssertEqual(scan.label, "Scan Room")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "room.unsupportedDeviceMessage").count, 1)
         XCTAssertFalse(element("room.reviewButton", in: app).exists)
@@ -130,7 +130,7 @@ final class ScanScreensDesignUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
         app.launch()
         let title = element("scan.completeTitle", in: app)
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(title.waitUntilExists(timeout: 10))
         XCTAssertEqual(title.label, "Room Scanned")
         XCTAssertTrue(element("scan.lookingForVents", in: app).label.contains("Looking for vents"))
         XCTAssertEqual(element("scan.continueButton", in: app).label, "Place Samplers and Vents")
@@ -142,7 +142,7 @@ final class ScanScreensDesignUITests: XCTestCase {
         XCTAssertFalse(app.buttons["More"].exists, "the More control goes")
         save("design-b-scan-complete")
         app.openDetails("scan.moreNotices")
-        XCTAssertTrue(element("scan.note", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("scan.note", in: app).waitUntilExists(timeout: 5))
         save("design-b-scan-complete-notes")
     }
 
@@ -151,7 +151,7 @@ final class ScanScreensDesignUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanGuidanceHarness"]
         app.launch()
         let guidance = element("scan.guidanceText", in: app)
-        XCTAssertTrue(guidance.waitForExistence(timeout: 10))
+        XCTAssertTrue(guidance.waitUntilExists(timeout: 10))
         XCTAssertTrue(guidance.label.contains("Scan the room"), guidance.label)
         XCTAssertTrue(guidance.label.contains("Look up at the ceiling once"), guidance.label)
         XCTAssertFalse(guidance.label.contains("For best results"), guidance.label)

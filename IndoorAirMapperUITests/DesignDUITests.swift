@@ -27,7 +27,7 @@ final class DesignDUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-annotateFormHarness"]
         app.launch()
-        XCTAssertTrue(element("harness.hvacForm", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("harness.hvacForm", in: app).waitUntilExists(timeout: 15))
         return app
     }
 
@@ -36,15 +36,15 @@ final class DesignDUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        XCTAssertTrue(card.waitUntilExists(timeout: 15))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         let review = element("room.reviewButton", in: app)
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         review.tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         return app
     }
 
@@ -56,7 +56,7 @@ final class DesignDUITests: XCTestCase {
         let app = openHarness()
         element("harness.hvacForm", in: app).tap()
         let notes = element("annotate.hvac.notes", in: app)
-        XCTAssertTrue(notes.waitForExistence(timeout: 10))
+        XCTAssertTrue(notes.waitUntilExists(timeout: 10))
         XCTAssertTrue(notes.isHittable, "Notes is on the first view")
         for answer in ["airComesOut", "airGoesIn", "cannotTell"] {
             XCTAssertTrue(element("annotate.hvac.answer.\(answer)", in: app).exists, answer)
@@ -70,17 +70,17 @@ final class DesignDUITests: XCTestCase {
         save("d-camera-vent-form", app)
 
         element("annotate.hvac.size.change", in: app).tap()
-        XCTAssertTrue(element("annotate.hvac.sizeNotKnown", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.hvac.sizeNotKnown", in: app).waitUntilExists(timeout: 5))
         XCTAssertEqual(element("annotate.hvac.size.change", in: app).label, "Done")
         save("d-camera-vent-form-change", app)
         element("annotate.hvac.size.change", in: app).tap()
         let row = element("annotate.hvac.direction.row", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitUntilExists(timeout: 5))
         row.tap()
         XCTAssertEqual(row.value as? String, "open")
         let choice = element("annotate.hvac.direction.toOneSide", in: app)
         for _ in 0..<4 where !choice.exists { app.swipeUp() }
-        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        XCTAssertTrue(choice.waitUntilExists(timeout: 5))
         save("d-camera-vent-form-direction", app)
     }
 
@@ -90,10 +90,10 @@ final class DesignDUITests: XCTestCase {
         element("harness.outlineFound", in: app).tap()
         element("harness.hvacForm", in: app).tap()
         let looksRight = element("annotate.outline.looksRight", in: app)
-        XCTAssertTrue(looksRight.waitForExistence(timeout: 8))
+        XCTAssertTrue(looksRight.waitUntilExists(timeout: 8))
         looksRight.tap()
         let value = element("annotate.hvac.measuredSize", in: app)
-        XCTAssertTrue(value.waitForExistence(timeout: 5))
+        XCTAssertTrue(value.waitUntilExists(timeout: 5))
         XCTAssertEqual(value.label, "40 × 20 cm")
         XCTAssertTrue(element("annotate.hvac.sizeMeasured", in: app).exists)
         XCTAssertTrue(element("annotate.hvac.notes", in: app).isHittable)
@@ -105,21 +105,21 @@ final class DesignDUITests: XCTestCase {
         let app = openDemoReview()
         element("review.add", in: app).tap()
         let hvac = element("review.add.hvac", in: app)
-        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        XCTAssertTrue(hvac.waitUntilExists(timeout: 5))
         hvac.tap()
         for answer in ["Air comes out", "Air goes in", "Not sure"] {
-            XCTAssertTrue(app.buttons[answer].waitForExistence(timeout: 5), answer)
+            XCTAssertTrue(app.buttons[answer].waitUntilExists(timeout: 5), answer)
         }
         XCTAssertFalse(app.buttons["Exhaust"].exists, "no fourth type in the menu")
         save("d-review-add-a-vent", app)
         app.buttons["Air comes out"].tap()
         element("review.debug.lookUpFromInside", in: app).tap()
         let probe = element("review.probe.ceiling", in: app)
-        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        XCTAssertTrue(probe.waitUntilExists(timeout: 5))
         probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         element("review.place.confirm", in: app).tap()
         let saveButton = element("review.place.hvac.save", in: app)
-        XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(saveButton.waitUntilExists(timeout: 5))
         XCTAssertTrue(element("review.place.hvac.answer.airComesOut", in: app).isSelected, "the menu's answer is chosen")
         XCTAssertTrue(element("review.place.hvac.more", in: app).exists, "More is there")
         XCTAssertEqual(element("review.place.hvac.measuredSize", in: app).label, "Not known")
@@ -128,12 +128,12 @@ final class DesignDUITests: XCTestCase {
         save("d-review-vent-form", app)
         element("review.place.hvac.more", in: app).tap()
         let types = element("review.place.hvac.moreTypes", in: app)
-        XCTAssertTrue(types.waitForExistence(timeout: 5))
+        XCTAssertTrue(types.waitUntilExists(timeout: 5))
         types.buttons["Exhaust"].tap()
         XCTAssertTrue(element("review.place.hvac.answer.airGoesIn", in: app).isSelected, "Exhaust says air goes in")
         save("d-review-vent-form-more", app)
         saveButton.tap()
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 10))
     }
 
     // MARK: Point 2, airflow
@@ -142,11 +142,11 @@ final class DesignDUITests: XCTestCase {
         let app = openDemoReview()
         element("review.segment.Airflow", in: app).tap()
         let toggle = app.switches["review.airflowToggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
         XCTAssertEqual(toggle.label, "Show airflow")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         let legend = element("review.airflowLegend", in: app)
-        XCTAssertTrue(legend.waitForExistence(timeout: 15))
+        XCTAssertTrue(legend.waitUntilExists(timeout: 15))
         XCTAssertFalse(app.alerts.firstMatch.exists, "no alert first")
         XCTAssertTrue(legend.label.hasPrefix("Estimated air movement."), legend.label)
         XCTAssertFalse(app.switches["Show streamlines"].exists, "one switch in the panel")
@@ -170,7 +170,7 @@ final class DesignDUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Reference Point"].exists)
         save("d-camera-toolbar", app)
         element("annotate.tool.more", in: app).tap()
-        XCTAssertTrue(element("annotate.tool.measure", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.tool.measure", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(app.buttons["Reference Point"].exists, "the Reference Point tool is gone")
         save("d-camera-toolbar-more", app)
     }
@@ -179,7 +179,7 @@ final class DesignDUITests: XCTestCase {
 
     func testTheReviewListsSayTypeAndPlaceInWords() {
         let app = openDemoReview()
-        XCTAssertTrue(app.navigationBars["Classroom 101"].waitForExistence(timeout: 5), "the title is the room's name")
+        XCTAssertTrue(app.navigationBars["Classroom 101"].waitUntilExists(timeout: 5), "the title is the room's name")
         XCTAssertFalse(app.navigationBars.buttons["Close"].exists, "the standard Back, no Close")
         XCTAssertTrue(element("review.room.sizeLine", in: app).exists)
         XCTAssertTrue(element("review.objectLegend.Table", in: app).exists, "objects show without a fold")
@@ -188,19 +188,19 @@ final class DesignDUITests: XCTestCase {
 
         element("review.segment.Samplers", in: app).tap()
         let row = element("review.samplerRow.AE-104", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitUntilExists(timeout: 5))
         XCTAssertFalse(row.label.contains("X "), row.label)
         XCTAssertTrue(row.label.contains("AerosolSense"), row.label)
         save("d-review-samplers", app)
 
         element("review.segment.Vents", in: app).tap()
         let vent = element("review.hvacRow", in: app)
-        XCTAssertTrue(vent.waitForExistence(timeout: 5))
+        XCTAssertTrue(vent.waitUntilExists(timeout: 5))
         XCTAssertFalse(vent.label.contains("X "), vent.label)
         XCTAssertTrue(vent.label.contains("On the ceiling") || vent.label.contains("wall") || vent.label.contains("floor"), vent.label)
         save("d-review-vents", app)
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element("room.reviewButton", in: app).waitForExistence(timeout: 5), "Back leads to the room")
+        XCTAssertTrue(element("room.reviewButton", in: app).waitUntilExists(timeout: 5), "Back leads to the room")
     }
 }

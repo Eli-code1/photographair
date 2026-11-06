@@ -29,15 +29,15 @@ final class HVACCandidatePictureUITests: XCTestCase {
         app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 5))
+        XCTAssertTrue(room.waitUntilExists(timeout: 5))
         room.tap()
         let candidates = element("room.hvacCandidatesButton", in: app)
-        XCTAssertTrue(candidates.waitForExistence(timeout: 5))
+        XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
         candidates.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10))
         return app
     }
 
@@ -46,7 +46,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
         for number in 1...3 {
             XCTAssertTrue(element("hvacReview.number.\(number)", in: app).exists, "number \(number)")
         }
-        XCTAssertTrue(element("hvacReview.picture.1", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("hvacReview.picture.1", in: app).waitUntilExists(timeout: 5))
         XCTAssertTrue(element("hvacReview.picture.2", in: app).exists)
         XCTAssertFalse(element("hvacReview.picture.3", in: app).exists)
         XCTAssertTrue(element("hvacReview.noPicture", in: app).exists, "a grey picture symbol only")
@@ -64,13 +64,13 @@ final class HVACCandidatePictureUITests: XCTestCase {
     func testLargePictureOpensAndCloses() {
         let app = openReview()
         let picture = element("hvacReview.picture.1", in: app)
-        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        XCTAssertTrue(picture.waitUntilExists(timeout: 5))
         picture.tap()
-        XCTAssertTrue(element("hvacPicture.large", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("hvacPicture.large", in: app).waitUntilExists(timeout: 5))
         XCTAssertTrue(app.navigationBars["Vent 1"].exists)
         attachScreenshot("task18-large-picture", of: app)
         element("hvacPicture.doneButton", in: app).tap()
-        XCTAssertTrue(element("hvacPicture.large", in: app).waitForNonExistence(timeout: 5))
+        XCTAssertTrue(element("hvacPicture.large", in: app).waitUntilGone(timeout: 5))
         XCTAssertTrue(app.navigationBars["Vents Found (3)"].exists)
     }
 
@@ -78,7 +78,7 @@ final class HVACCandidatePictureUITests: XCTestCase {
         let app = openReview()
         element("hvacReview.showInRoom.2", in: app).tap()
         let highlighted = element("hvacRoom.highlighted", in: app)
-        XCTAssertTrue(highlighted.waitForExistence(timeout: 10))
+        XCTAssertTrue(highlighted.waitUntilExists(timeout: 10))
         XCTAssertEqual(highlighted.label, "Vent 2")
         XCTAssertEqual(element("hvacRoom.marker.2", in: app).value as? String, "highlighted")
         // Design batch E (review D, I12): the view opens on the whole room with candidate 2
@@ -90,18 +90,18 @@ final class HVACCandidatePictureUITests: XCTestCase {
         let picture = element("hvacRoom.picture", in: app)
         XCTAssertTrue(picture.exists, "the picture beside the place")
         picture.tap()
-        XCTAssertTrue(element("hvacPicture.large", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("hvacPicture.large", in: app).waitUntilExists(timeout: 5))
         element("hvacPicture.doneButton", in: app).tap()
-        XCTAssertTrue(element("hvacPicture.large", in: app).waitForNonExistence(timeout: 5))
+        XCTAssertTrue(element("hvacPicture.large", in: app).waitUntilGone(timeout: 5))
 
         element("hvacRoom.confirmButton", in: app).tap()
-        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitUntilExists(timeout: 5))
         attachScreenshot("task18-confirm-sheet", of: app)
         element("hvacConfirm.saveButton", in: app).tap()
-        XCTAssertTrue(element("hvacRoom.noSelection", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("hvacRoom.noSelection", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("hvacRoom.marker.2", in: app).exists)
         element("hvacRoom.closeButton", in: app).tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 5))
         XCTAssertTrue(element("hvacReview.number.3", in: app).exists, "numbers do not shift after a decision")
         XCTAssertFalse(element("hvacReview.number.2", in: app).exists)
     }
@@ -111,16 +111,16 @@ final class HVACCandidatePictureUITests: XCTestCase {
     func testTheDetailsAndTheConfirmSheetShowNoReasons() {
         let app = openReview()
         XCUIDevice.shared.orientation = .portrait
-        XCTAssertTrue(element("hvacReview.place.1", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("hvacReview.place.1", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Candidate confidence")).firstMatch.exists)
         element("hvacReview.showInRoom.1", in: app).tap()
-        XCTAssertTrue(element("hvacRoom.highlighted", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("hvacRoom.highlighted", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("hvacRoom.why", in: app).exists, "no Why in the details")
         for reason in ["On the ceiling", "Looks like an air vent", "Steady over time", "Grille pattern seen", "Seen by the vent detector"] {
             XCTAssertFalse(app.staticTexts[reason].exists, "a reason line in the details: \(reason)")
         }
         element("hvacRoom.confirmButton", in: app).tap()
-        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitUntilExists(timeout: 5))
         XCTAssertFalse(element("ventSuggestion.because", in: app).exists, "no reason line in the confirm sheet")
         XCTAssertTrue(element("hvacConfirm.placeAndSize", in: app).exists)
         element("hvacConfirm.cancelButton", in: app).tap()
@@ -132,14 +132,14 @@ final class HVACCandidatePictureUITests: XCTestCase {
             let number = round % 3 + 1
             element("hvacReview.showInRoom.\(number)", in: app).tap()
             let highlighted = element("hvacRoom.highlighted", in: app)
-            XCTAssertTrue(highlighted.waitForExistence(timeout: 10), "round \(round)")
+            XCTAssertTrue(highlighted.waitUntilExists(timeout: 10), "round \(round)")
             XCTAssertEqual(highlighted.label, "Vent \(number)")
             if round <= 3 {
                 sleep(1)
                 attachScreenshot("task18-show-in-room-candidate-\(number)", of: app)
             }
             element("hvacRoom.closeButton", in: app).tap()
-            XCTAssertTrue(element("hvacReview.showInRoom.\(number)", in: app).waitForExistence(timeout: 5), "round \(round)")
+            XCTAssertTrue(element("hvacReview.showInRoom.\(number)", in: app).waitUntilExists(timeout: 5), "round \(round)")
         }
         XCTAssertTrue(app.navigationBars["Vents Found (3)"].exists)
     }

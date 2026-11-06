@@ -52,22 +52,22 @@ final class CalmScreensTourUITests: XCTestCase {
 
     private func openRoom(_ name: String = "Classroom 101", in app: XCUIApplication) {
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.\(name)", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
     }
 
     private func openReview(in app: XCUIApplication) {
         openRoom(in: app)
         element("room.reviewButton", in: app).tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
     }
 
     private func tapIfPresent(_ identifier: String, in app: XCUIApplication) {
         let button = element(identifier, in: app)
-        if button.waitForExistence(timeout: 2), button.isHittable { button.tap() }
+        if button.waitUntilExists(timeout: 2), button.isHittable { button.tap() }
     }
 
     // MARK: Tour
@@ -75,13 +75,13 @@ final class CalmScreensTourUITests: XCTestCase {
     func testRoomScreen() {
         let app = launch()
         openRoom(in: app)
-        XCTAssertTrue(element("room.reviewButton", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("room.reviewButton", in: app).waitUntilExists(timeout: 10))
         capture("room")
     }
 
     func testScanCompletion() {
         let app = launch(["-uiTestingInMemoryStore", "-scanCompleteHarness"])
-        XCTAssertTrue(element("scan.completeTitle", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
         capture("scan-complete")
     }
 
@@ -93,12 +93,12 @@ final class CalmScreensTourUITests: XCTestCase {
             ("harness.photoForm", "annotate.photo.note", "annotate-photo-form"),
         ] {
             let open = element(button, in: app)
-            XCTAssertTrue(open.waitForExistence(timeout: 15))
+            XCTAssertTrue(open.waitUntilExists(timeout: 15))
             open.tap()
             // Design D (review D, rank 8): every form is short enough that its last field is on
             // the first view, the vent form too (the size and the direction are folded).
             let target = element(field, in: app)
-            XCTAssertTrue(target.waitForExistence(timeout: 5), field)
+            XCTAssertTrue(target.waitUntilExists(timeout: 5), field)
             XCTAssertTrue(target.isHittable, "\(field) is visible without scrolling")
             capture(name)
             element("annotate.form.cancel", in: app).tap()
@@ -111,10 +111,10 @@ final class CalmScreensTourUITests: XCTestCase {
         openRoom("HVAC Candidate Test Room", in: app)
         element("room.hvacCandidatesButton", in: app).tap()
         let confirm = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "hvacReview.confirm.")).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 10))
         capture("vent-candidates")
         confirm.tap()
-        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitUntilExists(timeout: 5))
         capture("vent-confirm-sheet")
     }
 
@@ -130,12 +130,12 @@ final class CalmScreensTourUITests: XCTestCase {
         // Inspectors: a sampler, a vent, a door.
         element("review.segment.Samplers", in: app).tap()
         element("review.samplerRow.AE-104", in: app).tap()
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         capture("inspector-sampler")
         element("review.inspector.done", in: app).tap()
         element("review.segment.Vents", in: app).tap()
         element("review.hvacRow", in: app).tap()
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         capture("inspector-vent")
         element("review.inspector.done", in: app).tap()
         element("review.segment.Room", in: app).tap()
@@ -143,7 +143,7 @@ final class CalmScreensTourUITests: XCTestCase {
         let panel = element("review.roomPanel", in: app)
         for _ in 0..<5 where !(door.exists && door.isHittable) { panel.swipeUp() }
         door.tap()
-        XCTAssertTrue(element("opening.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("opening.inspector", in: app).waitUntilExists(timeout: 5))
         capture("inspector-door")
     }
 
@@ -153,7 +153,7 @@ final class CalmScreensTourUITests: XCTestCase {
         element("review.segment.Samplers", in: app).tap()
         element("review.suggest", in: app).tap()
         app.buttons["Apollo"].tap()
-        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitUntilExists(timeout: 20))
         capture("suggestion-panel")
         if element("review.suggestion.details.0", in: app).exists {
             app.openDetails("review.suggestion.details.0")
@@ -164,8 +164,8 @@ final class CalmScreensTourUITests: XCTestCase {
         // After turning the iPad the list settles first; one more tap if the first came too early.
         sleep(1)
         why.tap()
-        if !element("review.why", in: app).waitForExistence(timeout: 5), why.isHittable { why.tap() }
-        XCTAssertTrue(element("review.why", in: app).waitForExistence(timeout: 5))
+        if !element("review.why", in: app).waitUntilExists(timeout: 5), why.isHittable { why.tap() }
+        XCTAssertTrue(element("review.why", in: app).waitUntilExists(timeout: 5))
         capture("why-here")
     }
 
@@ -174,36 +174,36 @@ final class CalmScreensTourUITests: XCTestCase {
         openReview(in: app)
         element("review.segment.Airflow", in: app).tap()
         let toggle = app.switches["review.airflowToggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("review.airflowLegend", in: app).waitUntilExists(timeout: 15))
         capture("airflow")
     }
 
     func testExportAndChecklist() {
         let app = launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         element("project.exportButton", in: app).tap()
         let start = element("export.startButton", in: app)
-        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        XCTAssertTrue(start.waitUntilExists(timeout: 10))
         capture("export")
         start.tap()
-        XCTAssertTrue(element("export.shareButton", in: app).waitForExistence(timeout: 60))
+        XCTAssertTrue(element("export.shareButton", in: app).waitUntilExists(timeout: 60))
         capture("export-checklist")
     }
 
     func testSettingsAndLearnedAnswers() {
         let app = launch()
         let settings = element("projects.settingsButton", in: app)
-        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        XCTAssertTrue(settings.waitUntilExists(timeout: 10))
         settings.tap()
-        XCTAssertTrue(element("settings.diagnosticsLink", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("settings.diagnosticsLink", in: app).waitUntilExists(timeout: 5))
         capture("settings")
         // Design batch E: the learned answers are in Settings, Diagnostics.
         element("settings.diagnosticsLink", in: app).tap()
-        XCTAssertTrue(element("settings.hvacAnswersLink", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("settings.hvacAnswersLink", in: app).waitUntilExists(timeout: 5))
         element("settings.hvacAnswersLink", in: app).tap()
         sleep(1)
         capture("learned-answers")

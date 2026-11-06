@@ -22,9 +22,9 @@ final class HVACCandidateAnswersUITests: XCTestCase {
 
     private func openCandidates(_ app: XCUIApplication) {
         let candidates = element("room.hvacCandidatesButton", in: app)
-        XCTAssertTrue(candidates.waitForExistence(timeout: 10))
+        XCTAssertTrue(candidates.waitUntilExists(timeout: 10))
         candidates.tap()
-        XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Vents Found")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Vents Found")).firstMatch.waitUntilExists(timeout: 10))
     }
 
     func testARejectedCandidateComesBackAsRejectedBeforeAndCanBeBroughtBack() {
@@ -32,34 +32,34 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         openCandidates(app)
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10))
 
         element("hvacReview.reject.\(ceilingVentA)", in: app).tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10))
 
         // Leave the screen and come back.
         element("hvacReview.closeButton", in: app).tap()
         openCandidates(app)
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitForExistence(timeout: 10), "not offered as new")
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "not offered as new")
         let lessLikely = element("hvacReview.lessLikely", in: app)
-        XCTAssertTrue(lessLikely.waitForExistence(timeout: 5))
+        XCTAssertTrue(lessLikely.waitUntilExists(timeout: 5))
         lessLikely.tap()
         let note = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Rejected before")).firstMatch
-        XCTAssertTrue(note.waitForExistence(timeout: 5), "listed under Less likely as Rejected before")
+        XCTAssertTrue(note.waitUntilExists(timeout: 5), "listed under Less likely as Rejected before")
         // Found by its title: inside the "Less likely" group the row's identifiers are not all exposed.
         let bringBack = app.buttons["Bring Back"]
-        XCTAssertTrue(bringBack.waitForExistence(timeout: 5), "can be brought back")
+        XCTAssertTrue(bringBack.waitUntilExists(timeout: 5), "can be brought back")
         attachScreenshot("t33-rejected-before", of: app)
 
         bringBack.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitForExistence(timeout: 10), "offered again")
-        XCTAssertTrue(element("hvacReview.reject.\(ceilingVentA)", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10), "offered again")
+        XCTAssertTrue(element("hvacReview.reject.\(ceilingVentA)", in: app).waitUntilExists(timeout: 5))
         attachScreenshot("t33-brought-back", of: app)
 
         // The answer was kept: Settings shows it.
@@ -67,16 +67,16 @@ final class HVACCandidateAnswersUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let settings = element("projects.settingsButton", in: app)
-        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        XCTAssertTrue(settings.waitUntilExists(timeout: 10))
         settings.tap()
         // Design batch E: the learned answers are in Settings, Diagnostics.
         element("settings.diagnosticsLink", in: app).tap()
         let answers = element("settings.hvacAnswersLink", in: app)
-        XCTAssertTrue(answers.waitForExistence(timeout: 5))
+        XCTAssertTrue(answers.waitUntilExists(timeout: 5))
         answers.tap()
-        XCTAssertTrue(app.navigationBars["What the app learned from your answers"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["What the app learned from your answers"].waitUntilExists(timeout: 5))
         let rejectedCount = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Rejected")).firstMatch
-        XCTAssertTrue(rejectedCount.waitForExistence(timeout: 5))
+        XCTAssertTrue(rejectedCount.waitUntilExists(timeout: 5))
         attachScreenshot("t33-settings", of: app)
     }
 }

@@ -15,27 +15,29 @@ final class VentControlsUITests: XCTestCase {
 
     private func openReview(in app: XCUIApplication) {
         let review = element("room.reviewButton", in: app)
-        if !review.waitForExistence(timeout: 2) {
-            let card = element("projects.card.Demo Classroom", in: app)
-            XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let card = element("projects.card.Demo Classroom", in: app)
+        // The room screen when coming back from a closed review, else the projects list; whichever
+        // shows first (until build 83 a launch spent 2 s looking for the room screen first).
+        if QuickWait.firstOf([review, card], timeout: 10) != 0 {
+            XCTAssertTrue(card.waitUntilExists(timeout: 10))
             card.tap()
             let room = element("project.viewRoom.Classroom 101", in: app)
-            XCTAssertTrue(room.waitForExistence(timeout: 10))
+            XCTAssertTrue(room.waitUntilExists(timeout: 10))
             room.tap()
         }
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         review.tap()
-        XCTAssertTrue(element("review.marker.Supply 1", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.Supply 1", in: app).waitUntilExists(timeout: 10))
     }
 
     /// Opens the edit sheet of the first supply, through the marker in the scene and the inspector.
     private func editSupply(in app: XCUIApplication) {
         let marker = element("review.marker.Supply 1", in: app)
-        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        XCTAssertTrue(marker.waitUntilExists(timeout: 5))
         marker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         element("review.inspector.edit", in: app).tap()
-        XCTAssertTrue(element("review.edit.save", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.edit.save", in: app).waitUntilExists(timeout: 5))
     }
 
     /// Scrolls the edit form until the element can be tapped.
@@ -129,11 +131,11 @@ final class VentControlsUITests: XCTestCase {
 
         // A tap beside the form leaves it open, with what was changed still there.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
-        XCTAssertTrue(element("review.edit.save", in: app).waitForExistence(timeout: 3), "A tap beside the form must not close it.")
+        XCTAssertTrue(element("review.edit.save", in: app).waitUntilExists(timeout: 3), "A tap beside the form must not close it.")
         XCTAssertEqual(reveal("review.edit.width.value", in: app).label, widthText)
 
         element("review.edit.save", in: app).tap()
-        XCTAssertFalse(element("review.edit.save", in: app).waitForExistence(timeout: 3), "The sheet closes after saving.")
+        XCTAssertFalse(element("review.edit.save", in: app).waitUntilExists(timeout: 3), "The sheet closes after saving.")
 
         // Leave the review and come back, so everything is read back from the store.
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -154,18 +156,18 @@ final class VentControlsUITests: XCTestCase {
         openReview(in: app)
         element("review.add", in: app).tap()
         let hvac = element("review.add.hvac", in: app)
-        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        XCTAssertTrue(hvac.waitUntilExists(timeout: 5))
         hvac.tap()
         let supply = app.buttons["Air comes out"]
-        XCTAssertTrue(supply.waitForExistence(timeout: 5))
+        XCTAssertTrue(supply.waitUntilExists(timeout: 5))
         supply.tap()
         element("review.debug.lookUpFromInside", in: app).tap()
         let probe = element("review.probe.ceiling", in: app)
-        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        XCTAssertTrue(probe.waitUntilExists(timeout: 5))
         probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         element("review.place.confirm", in: app).tap()
         let save = element("review.place.hvac.save", in: app)
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(save.waitUntilExists(timeout: 5))
 
         XCTAssertFalse(app.staticTexts["Approximate discharge pattern"].exists, "the old picker is gone")
         XCTAssertEqual(label("review.place.hvac.direction.value", in: app), "Not sure", "a new vent starts on Not sure")
@@ -179,13 +181,13 @@ final class VentControlsUITests: XCTestCase {
         assertDialLabelsClearOfPositions(prefix: "review.place.hvac", in: app)
         capture("t29b-02-place-here-one-side")
         save.tap()
-        XCTAssertFalse(save.waitForExistence(timeout: 3), "the form closes after saving")
+        XCTAssertFalse(save.waitUntilExists(timeout: 3), "the form closes after saving")
 
         // The new vent is selected: its edit sheet opens on the choice and side made when placing it.
         let edit = element("review.inspector.edit", in: app)
-        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertTrue(edit.waitUntilExists(timeout: 5))
         edit.tap()
-        XCTAssertTrue(element("review.edit.save", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.edit.save", in: app).waitUntilExists(timeout: 5))
         XCTAssertEqual(label("review.edit.direction.current", in: app), "To one side")
         XCTAssertTrue(reveal("review.edit.dial.Left", in: app).isSelected)
         capture("t29b-03-placed-vent-reopened")
@@ -200,14 +202,14 @@ final class VentControlsUITests: XCTestCase {
         openReview(in: app)
         element("review.add", in: app).tap()
         let hvac = element("review.add.hvac", in: app)
-        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        XCTAssertTrue(hvac.waitUntilExists(timeout: 5))
         hvac.tap()
         let supply = app.buttons["Air comes out"]
-        XCTAssertTrue(supply.waitForExistence(timeout: 5))
+        XCTAssertTrue(supply.waitUntilExists(timeout: 5))
         supply.tap()
         element("review.debug.lookUpFromInside", in: app).tap()
         let probe = element("review.probe.ceiling", in: app)
-        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        XCTAssertTrue(probe.waitUntilExists(timeout: 5))
         // At the largest text size the placement banner grows tall and covers the probe. The
         // ceiling seen from inside fills the scene, so a tap left of the banner places the vent too.
         let banner = element("review.place.banner", in: app)
@@ -219,9 +221,9 @@ final class VentControlsUITests: XCTestCase {
             probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
         let confirm = element("review.place.confirm", in: app)
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 5))
         confirm.tap()
-        XCTAssertTrue(element("review.place.hvac.save", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.hvac.save", in: app).waitUntilExists(timeout: 5))
         reveal("review.place.hvac.direction.row", in: app).tap()
         reveal("review.place.hvac.direction.toTwoSides", in: app).tap()
         _ = reveal("review.place.hvac.dial.Top", in: app)

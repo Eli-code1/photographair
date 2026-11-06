@@ -37,20 +37,20 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         element("room.reviewButton", in: app).tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         element("review.add", in: app).tap()
         element("review.add.sampler", in: app).tap()
         let type = app.buttons["Apollo"]
-        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        XCTAssertTrue(type.waitUntilExists(timeout: 5))
         type.tap()
         element("review.place.suggest", in: app).tap()
-        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitUntilExists(timeout: 20))
         sleep(2)
         return app
     }
@@ -77,7 +77,7 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         why.tap()
         let facing = element("review.why.facing", in: app)
         let sheet = element("review.why", in: app)
-        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        XCTAssertTrue(sheet.waitUntilExists(timeout: 5))
         for _ in 0..<6 where !(facing.exists && facing.isHittable) {
             sheet.swipeUp()
         }
@@ -89,11 +89,11 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
     func testUseThisSpotKeepsTheFacingAndATurnIsRecorded() {
         let app = openSuggestions()
         // Design batch C: the best spot is already where the ghost stands; Place Here opens the form.
-        XCTAssertTrue(element("review.place.description", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.description", in: app).waitUntilExists(timeout: 5))
         capture("c-suggestion-ghost-at-best-spot")
         element("review.suggestion.use", in: app).tap()
         let facing = element("review.place.form.facing", in: app)
-        XCTAssertTrue(facing.waitForExistence(timeout: 5))
+        XCTAssertTrue(facing.waitUntilExists(timeout: 5))
         XCTAssertEqual(facing.label, "Facing: as suggested")
         element("review.place.form.cancel", in: app).tap()
 
@@ -102,10 +102,10 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         element("review.add.sampler", in: app).tap()
         app.buttons["Apollo"].tap()
         element("review.place.suggest", in: app).tap()
-        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitUntilExists(timeout: 20))
         // Design batch C: turned with the dial (the turn buttons went).
         let dial = element("review.place.dial", in: app)
-        XCTAssertTrue(dial.waitForExistence(timeout: 5))
+        XCTAssertTrue(dial.waitUntilExists(timeout: 5))
         let before = dial.value as? String
         dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)))
@@ -116,7 +116,7 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         // Task b80 (item 17): with the panel open, its Place Here is the one on screen.
         XCTAssertFalse(element("review.place.confirm", in: app).exists, "one Place Here while the panel shows")
         element("review.suggestion.use", in: app).tap()
-        XCTAssertTrue(facing.waitForExistence(timeout: 5))
+        XCTAssertTrue(facing.waitUntilExists(timeout: 5))
         XCTAssertEqual(facing.label, "Facing: turned from the suggested way")
         let samplerID = element("review.place.sampler.samplerID", in: app)
         samplerID.tap()
@@ -124,7 +124,7 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         element("review.place.sampler.save", in: app).tap()
 
         let inspector = element("review.inspector", in: app)
-        XCTAssertTrue(inspector.waitForExistence(timeout: 5))
+        XCTAssertTrue(inspector.waitUntilExists(timeout: 5))
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Suggested, then turned by the user")).firstMatch
         app.openDetails("review.inspector.details")
         for _ in 0..<5 where !(row.exists && row.isHittable) {

@@ -19,28 +19,28 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes", "-reviewSlowPlacementSaves"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         let review = element("room.reviewButton", in: app)
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         review.tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         return app
     }
 
     private func tapProbe(_ name: String, in app: XCUIApplication) {
         let probe = element("review.probe.\(name)", in: app)
-        XCTAssertTrue(probe.waitForExistence(timeout: 5), "No probe \(name) on screen")
+        XCTAssertTrue(probe.waitUntilExists(timeout: 5), "No probe \(name) on screen")
         probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func revealInInspector(_ text: String, in app: XCUIApplication) {
         let target = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         let inspector = element("review.inspector", in: app)
-        XCTAssertTrue(inspector.waitForExistence(timeout: 5))
+        XCTAssertTrue(inspector.waitUntilExists(timeout: 5))
         // Task 35: most rows are under Details.
         if !target.exists, app.descendants(matching: .any).matching(identifier: "review.inspector.details").firstMatch.exists {
             app.openDetails("review.inspector.details")
@@ -48,7 +48,7 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         for _ in 0..<5 where !(target.exists && target.isHittable) {
             inspector.swipeUp()
         }
-        XCTAssertTrue(target.waitForExistence(timeout: 3), "\(text) is not in the inspector")
+        XCTAssertTrue(target.waitUntilExists(timeout: 3), "\(text) is not in the inspector")
     }
 
     func testAMoveBeingSavedCannotBeCancelledAndEndsAtTheSavedSpot() {
@@ -57,7 +57,7 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         sleep(1)
         element("review.marker.AE-104", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let move = element("review.inspector.move", in: app)
-        XCTAssertTrue(move.waitForExistence(timeout: 5))
+        XCTAssertTrue(move.waitUntilExists(timeout: 5))
         move.tap()
         tapProbe("storageTop", in: app)
         element("review.place.confirm", in: app).tap()
@@ -73,7 +73,7 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         XCTAssertFalse(hvacTab.isSelected, "The tabs are off while the move is saved")
         XCTAssertTrue(element("review.place.banner", in: app).exists, "Nothing stopped the save")
 
-        XCTAssertTrue(element("review.place.banner", in: app).waitForNonExistence(timeout: 12), "The save ended")
+        XCTAssertTrue(element("review.place.banner", in: app).waitUntilGone(timeout: 12), "The save ended")
         revealInInspector("2.17 m", in: app)
     }
 
@@ -81,15 +81,15 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         let app = openDemoReview()
         element("review.add", in: app).tap()
         let sampler = element("review.add.sampler", in: app)
-        XCTAssertTrue(sampler.waitForExistence(timeout: 5))
+        XCTAssertTrue(sampler.waitUntilExists(timeout: 5))
         sampler.tap()
         let type = app.buttons["AerosolSense"]
-        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        XCTAssertTrue(type.waitUntilExists(timeout: 5))
         type.tap()
         tapProbe("tableTop", in: app)
         element("review.place.confirm", in: app).tap()
         let samplerID = element("review.place.sampler.samplerID", in: app)
-        XCTAssertTrue(samplerID.waitForExistence(timeout: 5))
+        XCTAssertTrue(samplerID.waitUntilExists(timeout: 5))
         samplerID.tap()
         samplerID.typeText("AS-777")
         element("review.place.sampler.save", in: app).tap()
@@ -101,7 +101,7 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         cancel.tap()
         XCTAssertTrue(element("review.place.sampler.samplerID", in: app).exists, "Cancel did not close the form while saving")
 
-        XCTAssertTrue(cancel.waitForNonExistence(timeout: 12), "The form closes when the save has ended")
+        XCTAssertTrue(cancel.waitUntilGone(timeout: 12), "The form closes when the save has ended")
         revealInInspector("Sampler AS-777", in: app)
     }
 }
@@ -123,18 +123,18 @@ final class ReviewPlacementControlSizeUITests: XCTestCase {
         }
         element("projects.card.Demo Classroom").tap()
         let room = element("project.viewRoom.Classroom 101")
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         element("room.reviewButton").tap()
-        XCTAssertTrue(element("review.marker.AE-104").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104").waitUntilExists(timeout: 10))
         element("review.add").tap()
         element("review.add.sampler").tap()
         // An Apollo, which has the raise arrows (an AerosolSense has none).
         app.buttons["Apollo"].tap()
         let probe = element("review.probe.tableTop")
-        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        XCTAssertTrue(probe.waitUntilExists(timeout: 5))
         probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(element("review.place.nudge.up").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.nudge.up").waitUntilExists(timeout: 5))
 
         var checked = 0
         for container in ["review.place.banner", "review.place.height"] {

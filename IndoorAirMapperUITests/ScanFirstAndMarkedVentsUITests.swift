@@ -28,7 +28,7 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + arguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        XCTAssertTrue(card.waitUntilExists(timeout: 15))
         card.tap()
         return app
     }
@@ -37,12 +37,12 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         let app = openProject([])
         element("project.addRoomButton", in: app).tap()
         let nameField = app.alerts.textFields.firstMatch
-        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        XCTAssertTrue(nameField.waitUntilExists(timeout: 5))
         nameField.typeText("Room 102")
         app.alerts.buttons["Create"].tap()
-        XCTAssertTrue(app.navigationBars["Room 102"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Room 102"].waitUntilExists(timeout: 5))
         let scan = app.buttons["room.scanButton"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+        XCTAssertTrue(scan.waitUntilExists(timeout: 5))
         XCTAssertEqual(scan.label, "Scan Room")
         XCTAssertFalse(element("room.annotateButton", in: app).exists, "no annotation before a scan")
         XCTAssertFalse(element("room.hvacCandidatesButton", in: app).exists, "no candidates before a scan")
@@ -52,13 +52,13 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let scanFromRow = element("project.scanRoom.Room 102", in: app)
-        XCTAssertTrue(scanFromRow.waitForExistence(timeout: 5), "the new room's row offers Scan Room")
+        XCTAssertTrue(scanFromRow.waitUntilExists(timeout: 5), "the new room's row offers Scan Room")
         XCTAssertFalse(element("project.scanRoom.Classroom 101", in: app).exists, "a scanned room has no Scan Room on its row")
         save("t66-project-rows", app)
 
         element("project.viewRoom.Classroom 101", in: app).tap()
         let review = app.buttons["room.reviewButton"]
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         XCTAssertEqual(review.label, "Review in 3D", "a scanned room that cannot be found again opens Review in 3D first")
         XCTAssertEqual(app.buttons["room.scanButton"].label, "Scan Again")
         XCTAssertGreaterThan(review.frame.minY, 0)
@@ -69,13 +69,13 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
     func testTheListOpensWithTheMarkedGroupAndOneAnswerSavesTheVent() {
         let app = openProject(["-seedHVACCandidates", "-seedScanMark"])
         let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 5))
+        XCTAssertTrue(room.waitUntilExists(timeout: 5))
         room.tap()
         let candidates = element("room.hvacCandidatesButton", in: app)
-        XCTAssertTrue(candidates.waitForExistence(timeout: 5))
+        XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
         candidates.tap()
         let group = element("hvacReview.marked", in: app)
-        XCTAssertTrue(group.waitForExistence(timeout: 10), "no group of the marked ones")
+        XCTAssertTrue(group.waitUntilExists(timeout: 10), "no group of the marked ones")
         XCTAssertEqual(group.label, "Marked during the scan (1)")
         XCTAssertTrue(app.navigationBars["Vents Found (3)"].exists)
         let comesOut = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier ENDSWITH '.answer.airComesOut'")).firstMatch
@@ -84,7 +84,7 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         save("t66-marked-group", app)
 
         comesOut.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitForExistence(timeout: 10), "the answer did not save the vent")
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "the answer did not save the vent")
         XCTAssertFalse(group.exists, "the group goes once its vent is saved")
         save("t66-marked-group-saved", app)
     }
@@ -93,12 +93,12 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         let app = openProject(["-seedHVACCandidates"])
         element("project.viewRoom.HVAC Candidate Test Room", in: app).tap()
         let candidates = element("room.hvacCandidatesButton", in: app)
-        XCTAssertTrue(candidates.waitForExistence(timeout: 5))
+        XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
         candidates.tap()
         let confirm = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 10))
         confirm.tap()
-        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitUntilExists(timeout: 5))
         for (answer, title) in [("airComesOut", "Air comes out"), ("airGoesIn", "Air goes in"), ("cannotTell", "Not sure")] {
             let button = element("hvacConfirm.answer.\(answer)", in: app)
             XCTAssertTrue(button.exists, "missing \(answer)")
@@ -111,9 +111,9 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         save("t66-type-question", app)
 
         element("hvacConfirm.answer.airComesOut", in: app).tap()
-        XCTAssertTrue(element("hvacConfirm.direction.current", in: app).waitForExistence(timeout: 5), "a supply is asked which way it blows")
+        XCTAssertTrue(element("hvacConfirm.direction.current", in: app).waitUntilExists(timeout: 5), "a supply is asked which way it blows")
         element("hvacConfirm.more", in: app).tap()
-        XCTAssertTrue(element("hvacConfirm.moreTypes", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("hvacConfirm.moreTypes", in: app).waitUntilExists(timeout: 5))
         sleep(1)
         save("t66-type-question-chosen-more", app)
         element("hvacConfirm.cancelButton", in: app).tap()

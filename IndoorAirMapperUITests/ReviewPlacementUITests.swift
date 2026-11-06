@@ -21,36 +21,36 @@ final class ReviewPlacementUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"] + extraArguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         let review = element("room.reviewButton", in: app)
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         review.tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         return app
     }
 
     private func add(_ item: String, in app: XCUIApplication) {
         element("review.add", in: app).tap()
         let button = element("review.add.\(item)", in: app)
-        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertTrue(button.waitUntilExists(timeout: 5))
         button.tap()
-        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.banner", in: app).waitUntilExists(timeout: 5))
     }
 
     /// Air Sampler, then its type, as the owner does it.
     private func addSampler(_ type: String, in app: XCUIApplication) {
         element("review.add", in: app).tap()
         let sampler = element("review.add.sampler", in: app)
-        XCTAssertTrue(sampler.waitForExistence(timeout: 5))
+        XCTAssertTrue(sampler.waitUntilExists(timeout: 5))
         sampler.tap()
         let choice = app.buttons[type]
-        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        XCTAssertTrue(choice.waitUntilExists(timeout: 5))
         choice.tap()
-        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.banner", in: app).waitUntilExists(timeout: 5))
     }
 
     /// The intake height the banner shows, in meters.
@@ -67,13 +67,13 @@ final class ReviewPlacementUITests: XCTestCase {
     /// A tap at a probe's projected point, through the real gesture view.
     private func tapProbe(_ name: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let probe = element("review.probe.\(name)", in: app)
-        XCTAssertTrue(probe.waitForExistence(timeout: 5), "No probe \(name) on screen", file: file, line: line)
+        XCTAssertTrue(probe.waitUntilExists(timeout: 5), "No probe \(name) on screen", file: file, line: line)
         probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func description(in app: XCUIApplication) -> String {
         let text = element("review.place.description", in: app)
-        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        XCTAssertTrue(text.waitUntilExists(timeout: 5))
         return text.label
     }
 
@@ -81,7 +81,7 @@ final class ReviewPlacementUITests: XCTestCase {
     private func samplerCount(in app: XCUIApplication) -> String {
         element("review.segment.Samplers", in: app).tap()
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.samplerRow.'"))
-        _ = rows.firstMatch.waitForExistence(timeout: 5)
+        _ = rows.firstMatch.waitUntilExists(timeout: 5)
         let count = rows.count
         element("review.segment.Room", in: app).tap()
         return "\(count)"
@@ -90,7 +90,7 @@ final class ReviewPlacementUITests: XCTestCase {
     private func revealInInspector(_ text: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let target = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         let inspector = element("review.inspector", in: app)
-        XCTAssertTrue(inspector.waitForExistence(timeout: 5), file: file, line: line)
+        XCTAssertTrue(inspector.waitUntilExists(timeout: 5), file: file, line: line)
         // Task 35: most rows are under Details.
         if !target.exists, app.descendants(matching: .any).matching(identifier: "review.inspector.details").firstMatch.exists {
             app.openDetails("review.inspector.details")
@@ -98,7 +98,7 @@ final class ReviewPlacementUITests: XCTestCase {
         for _ in 0..<5 where !(target.exists && target.isHittable) {
             inspector.swipeUp()
         }
-        XCTAssertTrue(target.waitForExistence(timeout: 3), "\(text) is not in the inspector", file: file, line: line)
+        XCTAssertTrue(target.waitUntilExists(timeout: 3), "\(text) is not in the inspector", file: file, line: line)
     }
 
     /// Saved as PNG files when TEST_RUNNER_REVIEW_SCREENSHOT_DIR is set, and always attached.
@@ -137,14 +137,14 @@ final class ReviewPlacementUITests: XCTestCase {
 
         element("review.place.confirm", in: app).tap()
         let samplerID = element("review.place.sampler.samplerID", in: app)
-        XCTAssertTrue(samplerID.waitForExistence(timeout: 5))
+        XCTAssertTrue(samplerID.waitUntilExists(timeout: 5))
         XCTAssertFalse(element("review.place.sampler.intakeHeight", in: app).exists, "Intake height is never typed")
         XCTAssertFalse(element("review.place.sampler.cartridgeID", in: app).exists)
         samplerID.tap()
         samplerID.typeText("AS-201")
         element("review.place.sampler.save", in: app).tap()
 
-        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2), "The ghost is gone after saving")
+        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2), "The ghost is gone after saving")
         revealInInspector("Sampler AS-201", in: app)
         revealInInspector("1.12 m", in: app)
         revealInInspector("Placed on the room model", in: app)
@@ -155,10 +155,10 @@ final class ReviewPlacementUITests: XCTestCase {
         let app = openDemoReview()
         element("review.add", in: app).tap()
         let hvac = element("review.add.hvac", in: app)
-        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        XCTAssertTrue(hvac.waitUntilExists(timeout: 5))
         hvac.tap()
         let supply = app.buttons["Air comes out"]
-        XCTAssertTrue(supply.waitForExistence(timeout: 5))
+        XCTAssertTrue(supply.waitUntilExists(timeout: 5))
         supply.tap()
         XCTAssertEqual(element("review.place.instruction", in: app).label, "Tap the center of the supply vent.")
 
@@ -169,7 +169,7 @@ final class ReviewPlacementUITests: XCTestCase {
 
         element("review.place.confirm", in: app).tap()
         let save = element("review.place.hvac.save", in: app)
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(save.waitUntilExists(timeout: 5))
         XCTAssertTrue(element("review.place.hvac.direction.row", in: app).exists, "Supplies are asked which way the air blows, as in AR")
         save.tap()
 
@@ -184,7 +184,7 @@ final class ReviewPlacementUITests: XCTestCase {
         sleep(1)
         element("review.marker.AE-104", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let move = element("review.inspector.move", in: app)
-        XCTAssertTrue(move.waitForExistence(timeout: 5))
+        XCTAssertTrue(move.waitUntilExists(timeout: 5))
         move.tap()
         XCTAssertEqual(element("review.place.instruction", in: app).label, "Tap the new spot for the sampler.")
 
@@ -192,7 +192,7 @@ final class ReviewPlacementUITests: XCTestCase {
         XCTAssertEqual(description(in: app), "Intake 2.17 m above the floor, 0.37 m above the Storage")
         element("review.place.confirm", in: app).tap()
 
-        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2))
+        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2))
         revealInInspector("Sampler AE-104", in: app)
         revealInInspector("2.17 m", in: app)
         revealInInspector("Placed on the room model", in: app)
@@ -207,15 +207,15 @@ final class ReviewPlacementUITests: XCTestCase {
         tapProbe("tableTop", in: app)
         element("review.place.confirm", in: app).tap()
         let cancel = element("review.place.form.cancel", in: app)
-        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        XCTAssertTrue(cancel.waitUntilExists(timeout: 5))
         cancel.tap()
-        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2), "Cancel removes the ghost")
+        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2), "Cancel removes the ghost")
         XCTAssertEqual(samplerCount(in: app), before)
 
         addSampler("Apollo", in: app)
         tapProbe("tableTop", in: app)
         element("review.place.cancel", in: app).tap()
-        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2))
+        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2))
         XCTAssertEqual(samplerCount(in: app), before)
     }
 
@@ -224,15 +224,15 @@ final class ReviewPlacementUITests: XCTestCase {
         // Design D: the Reference Point tool is gone; a vent shows the same miss.
         element("review.add", in: app).tap()
         let hvac = element("review.add.hvac", in: app)
-        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        XCTAssertTrue(hvac.waitUntilExists(timeout: 5))
         hvac.tap()
         let notSure = app.buttons["Not sure"]
-        XCTAssertTrue(notSure.waitForExistence(timeout: 5))
+        XCTAssertTrue(notSure.waitUntilExists(timeout: 5))
         notSure.tap()
-        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.banner", in: app).waitUntilExists(timeout: 5))
         tapProbe("miss", in: app)
         let message = element("review.place.message", in: app)
-        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(message.waitUntilExists(timeout: 5))
         XCTAssertTrue(message.label.contains("That spot is outside the room model. Tap a surface instead."), message.label)
         XCTAssertFalse(element("review.place.description", in: app).exists, "No ghost")
         XCTAssertFalse(element("review.place.confirm", in: app).isEnabled)
@@ -241,7 +241,7 @@ final class ReviewPlacementUITests: XCTestCase {
         tapProbe("tableTop", in: app)
         let placed = description(in: app)
         tapProbe("miss", in: app)
-        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(message.waitUntilExists(timeout: 5))
         XCTAssertEqual(description(in: app), placed)
     }
 
@@ -286,14 +286,14 @@ final class ReviewPlacementUITests: XCTestCase {
 
         element("review.place.confirm", in: app).tap()
         let samplerID = element("review.place.sampler.samplerID", in: app)
-        XCTAssertTrue(samplerID.waitForExistence(timeout: 5))
+        XCTAssertTrue(samplerID.waitUntilExists(timeout: 5))
         samplerID.tap()
         samplerID.typeText("AP-7")
         element("review.place.sampler.save", in: app).tap()
 
         revealInInspector("Sampler AP-7", in: app)
         revealInInspector("1.20 m", in: app)
-        XCTAssertTrue(element("review.stand.AP-7", in: app).waitForExistence(timeout: 5), "The stand pole is drawn under the saved sampler")
+        XCTAssertTrue(element("review.stand.AP-7", in: app).waitUntilExists(timeout: 5), "The stand pole is drawn under the saved sampler")
         capture("t24-apollo-on-tripod-saved")
     }
 
@@ -302,12 +302,12 @@ final class ReviewPlacementUITests: XCTestCase {
         let app = openDemoReview(extraArguments: ["-resetGestureHint"])
         addSampler("Apollo", in: app)
         let hint = element("review.place.gestureHint", in: app)
-        XCTAssertTrue(hint.waitForExistence(timeout: 5), "Shown the first time")
+        XCTAssertTrue(hint.waitUntilExists(timeout: 5), "Shown the first time")
         XCTAssertEqual(hint.label, "Drag to turn the view, pinch to zoom.")
         capture("c-placing-first-time-hint")
         element("review.place.cancel", in: app).tap()
         addSampler("Apollo", in: app)
-        XCTAssertTrue(element("review.place.instruction", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.place.instruction", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(hint.exists, "Not shown again")
         tapProbe("floor", in: app)
         capture("c-placing-column-portrait")
@@ -329,7 +329,7 @@ final class ReviewPlacementUITests: XCTestCase {
     func testTappingAMarkerWhileNotPlacingStillSelectsIt() {
         let app = openDemoReview()
         element("review.marker.AE-104", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         XCTAssertTrue(element("review.inspector.move", in: app).exists)
     }
 }

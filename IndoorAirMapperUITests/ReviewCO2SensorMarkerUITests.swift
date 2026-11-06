@@ -31,13 +31,13 @@ final class ReviewCO2SensorMarkerUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + (seeded ? ["-seedCO2SensorSpots"] : []) + (dark ? ["-uiTestingDarkMode"] : [])
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         element("room.reviewButton", in: app).tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         sleep(1)
         return app
     }
@@ -68,7 +68,7 @@ final class ReviewCO2SensorMarkerUITests: XCTestCase {
         XCTAssertEqual(markers(in: app).count, 3)
         save("03-review-3d-dark")
         element("review.showMenu", in: app).tap()
-        XCTAssertTrue(showSwitch("CO2 sensors", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(showSwitch("CO2 sensors", in: app).waitUntilExists(timeout: 5))
         save("04-show-menu-dark")
     }
 
@@ -76,7 +76,7 @@ final class ReviewCO2SensorMarkerUITests: XCTestCase {
         let app = openReview(seeded: true)
         element("review.showMenu", in: app).tap()
         let toggle = showSwitch("CO2 sensors", in: app)
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
         save("05-show-menu-light")
         toggle.tap()
         sleep(1)
@@ -99,10 +99,10 @@ final class ReviewCO2SensorMarkerUITests: XCTestCase {
         XCTAssertTrue(element("review.roomPanel", in: app).exists, "the Room panel stays, no inspector opened")
 
         app.buttons["Samplers"].firstMatch.tap()
-        XCTAssertTrue(element("review.samplerRow.AE-104", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.samplerRow.AE-104", in: app).waitUntilExists(timeout: 5))
         XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "review.samplerRow.")).count, 2)
         app.buttons["Vents"].firstMatch.tap()
-        XCTAssertTrue(element("review.hvacRow", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.hvacRow", in: app).waitUntilExists(timeout: 5))
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "review.hvacRow").count, 3)
     }
 
@@ -111,7 +111,7 @@ final class ReviewCO2SensorMarkerUITests: XCTestCase {
         XCTAssertEqual(markers(in: app).count, 0)
         save("07-no-sensor-room")
         element("review.showMenu", in: app).tap()
-        XCTAssertTrue(showSwitch("Vents", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(showSwitch("Vents", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(showSwitch("CO2 sensors", in: app).exists)
         save("08-no-sensor-show-menu")
     }

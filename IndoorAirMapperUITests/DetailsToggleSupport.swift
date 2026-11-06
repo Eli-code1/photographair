@@ -9,7 +9,7 @@ extension XCUIApplication {
         if let container {
             scrollGently(to: toggle, in: container)
         }
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "\(identifier) is on the first view", file: file, line: line)
+        XCTAssertTrue(toggle.waitUntilExists(timeout: 5), "\(identifier) is on the first view", file: file, line: line)
         if (toggle.value as? String) != "open" { toggle.tap() }
     }
 

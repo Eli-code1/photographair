@@ -17,12 +17,12 @@ final class AnnotateUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
-        XCTAssertTrue(element("room.reviewButton", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("room.reviewButton", in: app).waitUntilExists(timeout: 10))
         return app
     }
 
@@ -52,18 +52,18 @@ final class AnnotateUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-uiTestingRoomCanComeBack"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         let annotate = element("room.annotateButton", in: app)
-        XCTAssertTrue(annotate.waitForExistence(timeout: 10))
+        XCTAssertTrue(annotate.waitUntilExists(timeout: 10))
         saveScreenshot("room-screen-come-back")
         annotate.tap()
-        XCTAssertTrue(element("annotate.notAvailable", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("annotate.notAvailable", in: app).waitUntilExists(timeout: 10))
         element("annotate.close", in: app).tap()
-        XCTAssertTrue(element("room.reviewButton", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("room.reviewButton", in: app).waitUntilExists(timeout: 10))
     }
 
     func testRoomFormHasRoomNumberButNoBuildingOrFloor() {
@@ -78,7 +78,7 @@ final class AnnotateUITests: XCTestCase {
         let app = openDemoRoom()
         let hvac = element("room.hvacQuestion", in: app)
         if !hvac.exists { app.swipeUp() }
-        XCTAssertTrue(hvac.waitForExistence(timeout: 5))
+        XCTAssertTrue(hvac.waitUntilExists(timeout: 5))
         XCTAssertEqual(hvac.label, "Is the heating or air conditioning running right now?")
         let choices = element("room.hvacQuestion.choices", in: app)
         for choice in ["Running", "Not running", "Not sure"] {

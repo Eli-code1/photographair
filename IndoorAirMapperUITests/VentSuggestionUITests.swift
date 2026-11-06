@@ -47,7 +47,7 @@ final class VentSuggestionUITests: XCTestCase {
         let testLink = element("diagnostics.ventSuggestionTestLink", in: app)
         scrollTo(testLink, in: app)
         testLink.tap()
-        XCTAssertTrue(element("ventTest.list", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("ventTest.list", in: app).waitUntilExists(timeout: 5))
     }
 
     func testSettingsHasTheToggleFooterAndStatusRow() {
@@ -64,7 +64,7 @@ final class VentSuggestionUITests: XCTestCase {
         element("settings.systemStatusLink", in: app).tap()
         let row = element("systemStatus.row.ventTypeSuggestions", in: app)
         scrollTo(row, in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitUntilExists(timeout: 5))
     }
 
     func testTestScreenShowsThreeRuleResults() {
@@ -87,9 +87,9 @@ final class VentSuggestionUITests: XCTestCase {
             let testLink = element("diagnostics.ventSuggestionTestLink", in: app)
             scrollTo(testLink, in: app)
             testLink.tap()
-            XCTAssertTrue(element("ventTest.rules.sample0", in: app).waitForExistence(timeout: 5))
+            XCTAssertTrue(element("ventTest.rules.sample0", in: app).waitUntilExists(timeout: 5))
             app.navigationBars.buttons.element(boundBy: 0).tap()
-            XCTAssertTrue(element("diagnostics.ventSuggestionTestLink", in: app).waitForExistence(timeout: 5)
+            XCTAssertTrue(element("diagnostics.ventSuggestionTestLink", in: app).waitUntilExists(timeout: 5)
                 || element("diagnostics.ventSuggestionTestLink", in: app).exists)
         }
     }
@@ -108,7 +108,7 @@ final class VentSuggestionUITests: XCTestCase {
         XCTAssertTrue(none.exists)
 
         element("ventHelp.button", in: app).tap()
-        XCTAssertTrue(element("ventHelp.sheet", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("ventHelp.sheet", in: app).waitUntilExists(timeout: 5))
         for type in ["supply", "returnAir", "exhaust", "unknown"] {
             let entry = element("ventHelp.entry.\(type)", in: app)
             scrollTo(entry, in: app)
@@ -117,7 +117,7 @@ final class VentSuggestionUITests: XCTestCase {
         app.swipeDown(velocity: .fast)
         screenshot("vent-help-sheet-end", of: app)
         element("ventHelp.doneButton", in: app).tap()
-        XCTAssertFalse(element("ventHelp.sheet", in: app).waitForExistence(timeout: 2))
+        XCTAssertFalse(element("ventHelp.sheet", in: app).waitUntilExists(timeout: 2))
     }
 
     func testHelpSheetTop() {
@@ -126,7 +126,7 @@ final class VentSuggestionUITests: XCTestCase {
         let button = element("ventHelp.button", in: app)
         scrollTo(button, in: app)
         button.tap()
-        XCTAssertTrue(element("ventHelp.entry.supply", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("ventHelp.entry.supply", in: app).waitUntilExists(timeout: 5))
         screenshot("vent-help-sheet", of: app)
     }
 }

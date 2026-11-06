@@ -49,18 +49,18 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingCO2Seed", seed]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        XCTAssertTrue(card.waitUntilExists(timeout: 20))
         card.tap()
         let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         let review = element("room.reviewButton", in: app)
-        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        XCTAssertTrue(review.waitUntilExists(timeout: 10))
         review.tap()
         let tab = element("review.segment.Airflow", in: app)
-        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        XCTAssertTrue(tab.waitUntilExists(timeout: 10))
         tab.tap()
-        XCTAssertTrue(app.switches["review.airflowToggle"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["review.airflowToggle"].waitUntilExists(timeout: 5))
         return app
     }
 
@@ -68,7 +68,7 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         let app = openAirflowTab(seed: "past")
         // The newest reading whose numbers fit has a change of air: two lines, each with its times.
         let answer = element("review.airflowCO2Answer", in: app)
-        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        XCTAssertTrue(answer.waitUntilExists(timeout: 10))
         XCTAssertTrue(answer.label.contains(": about 1.1 air changes an hour"), answer.label)
         XCTAssertTrue(element("review.airflowCO2Answer.1", in: app).label.contains(": about 3.0 air changes an hour"))
         XCTAssertTrue(app.staticTexts["A room's worth of fresh air about every 55 minutes."].exists, "the detail, without liters a second")
@@ -86,7 +86,7 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         for _ in 0..<4 where !link.isHittable { element("review.airflowEstimateNotice", in: app).swipeUp() }
         link.tap()
         let opened = element("co2.air.result.0", in: app)
-        XCTAssertTrue(opened.waitForExistence(timeout: 10), "the link opens the reading")
+        XCTAssertTrue(opened.waitUntilExists(timeout: 10), "the link opens the reading")
         XCTAssertEqual(opened.label, headline, "the same reading, worded the same")
         both("02-co2-reading-from-airflow")
     }

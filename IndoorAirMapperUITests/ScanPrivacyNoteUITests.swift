@@ -50,7 +50,7 @@ final class ScanPrivacyNoteUITests: XCTestCase {
     /// A plain line of text: on screen, with its words, and not a button.
     private func assertPlainLine(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let shown = element("scan.privacyNote", in: app)
-        XCTAssertTrue(shown.waitForExistence(timeout: 15), file: file, line: line)
+        XCTAssertTrue(shown.waitUntilExists(timeout: 15), file: file, line: line)
         XCTAssertEqual(shown.label, note, file: file, line: line)
         XCTAssertEqual(shown.elementType, .staticText, "a line, not a button", file: file, line: line)
         XCTAssertTrue(shown.isHittable || shown.frame.intersects(app.frame), "on the screen", file: file, line: line)

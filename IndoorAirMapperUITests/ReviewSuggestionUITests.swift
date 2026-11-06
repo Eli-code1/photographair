@@ -21,15 +21,15 @@ final class ReviewSuggestionUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"] + extraArguments
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         let review = element("room.reviewButton", in: app)
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         review.tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         return app
     }
 
@@ -105,16 +105,15 @@ final class ReviewSuggestionUITests: XCTestCase {
             let app = openDemoReview(extraArguments: arguments)
             element("review.add", in: app).tap()
             let sampler = element("review.add.sampler", in: app)
-            XCTAssertTrue(sampler.waitForExistence(timeout: 5))
+            XCTAssertTrue(sampler.waitUntilExists(timeout: 5))
             sampler.tap()
             let type = app.buttons["AerosolSense"]
-            XCTAssertTrue(type.waitForExistence(timeout: 5))
+            XCTAssertTrue(type.waitUntilExists(timeout: 5))
             type.tap()
             element("review.place.suggest", in: app).tap()
-            XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
+            XCTAssertTrue(element("review.suggestion.row.0", in: app).waitUntilExists(timeout: 20))
             let use = element("review.suggestion.use", in: app)
-            expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: use)
-            waitForExpectations(timeout: 10)
+            XCTAssertTrue(QuickWait.until(NSPredicate(format: "isEnabled == true"), on: use, timeout: 10))
             sleep(1)
             assertUseButtonContrast(use, name: name)
             app.terminate()
@@ -127,21 +126,21 @@ final class ReviewSuggestionUITests: XCTestCase {
         capture("t28-G-vent-and-sampler-labels")
         element("review.segment.Samplers", in: app).tap()
         let suggest = element("review.suggest", in: app)
-        XCTAssertTrue(suggest.waitForExistence(timeout: 5))
+        XCTAssertTrue(suggest.waitUntilExists(timeout: 5))
         suggest.tap()
         // One tap opens the menu: the whole row is its tap area.
         let type = app.buttons["AerosolSense"]
-        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        XCTAssertTrue(type.waitUntilExists(timeout: 5))
         type.tap()
 
         let first = element("review.suggestion.row.0", in: app)
-        XCTAssertTrue(first.waitForExistence(timeout: 20), "No suggested spot")
+        XCTAssertTrue(first.waitUntilExists(timeout: 20), "No suggested spot")
         // An AerosolSense cannot go on a tripod: no switch, one line instead (guidance version 5).
         XCTAssertFalse(element("review.suggestion.tripod", in: app).exists)
         XCTAssertEqual(element("review.suggestion.noTripod", in: app).label, "An AerosolSense stands on a surface; it can't go on a tripod.")
         XCTAssertTrue(first.label.hasPrefix("Best spot") || first.label.hasPrefix("Best available spot"), first.label)
         XCTAssertGreaterThan(first.label.count, "Best available spot".count + 10, "The row has the sentence: \(first.label)")
-        XCTAssertTrue(element("review.suggestion.plate.0", in: app).waitForExistence(timeout: 5), "The ghost's plate")
+        XCTAssertTrue(element("review.suggestion.plate.0", in: app).waitUntilExists(timeout: 5), "The ghost's plate")
         // Each plate stands straight above its own spot.
         for index in 0..<3 {
             let plate = element("review.suggestion.plate.\(index)", in: app)
@@ -153,7 +152,7 @@ final class ReviewSuggestionUITests: XCTestCase {
         }
         // A symbol name the OS does not have draws nothing and leaves a button looking broken.
         let symbols = element("review.suggestion.symbolCheck", in: app)
-        XCTAssertTrue(symbols.waitForExistence(timeout: 5))
+        XCTAssertTrue(symbols.waitUntilExists(timeout: 5))
         XCTAssertEqual(symbols.label, "All present")
         // Let the camera finish framing the ghosts.
         sleep(1)
@@ -177,10 +176,10 @@ final class ReviewSuggestionUITests: XCTestCase {
         app.scrollAboveUseBar(whyButton, in: panel)
         whyButton.tap()
         let why = element("review.why", in: app)
-        XCTAssertTrue(why.waitForExistence(timeout: 5))
+        XCTAssertTrue(why.waitUntilExists(timeout: 5))
         // Design batch C: the stand and the note sit above the principles now, so scroll to them.
         let principle = element("review.why.principle.1", in: app)
-        for _ in 0..<4 where !principle.waitForExistence(timeout: 2) { why.swipeUp() }
+        for _ in 0..<4 where !principle.waitUntilExists(timeout: 2) { why.swipeUp() }
         XCTAssertTrue(principle.exists)
         let breathing = element("review.why.principle.1", in: app)
         XCTAssertTrue(breathing.label.contains("Breathing height"), breathing.label)
@@ -188,7 +187,7 @@ final class ReviewSuggestionUITests: XCTestCase {
         capture("t28-why-here")
         assertNoForbiddenWords(in: why)
         element("review.why.done", in: app).tap()
-        XCTAssertFalse(why.waitForExistence(timeout: 2))
+        XCTAssertFalse(why.waitUntilExists(timeout: 2))
 
         // Design batch C (J27): no About This Guidance sheet; Why here? shows the principles per spot.
         for _ in 0..<3 { panel.swipeUp() }
@@ -201,38 +200,38 @@ final class ReviewSuggestionUITests: XCTestCase {
         let app = openDemoReview()
         element("review.add", in: app).tap()
         let sampler = element("review.add.sampler", in: app)
-        XCTAssertTrue(sampler.waitForExistence(timeout: 5))
+        XCTAssertTrue(sampler.waitUntilExists(timeout: 5))
         sampler.tap()
         let type = app.buttons["AerosolSense"]
-        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        XCTAssertTrue(type.waitUntilExists(timeout: 5))
         type.tap()
         let suggest = element("review.place.suggest", in: app)
-        XCTAssertTrue(suggest.waitForExistence(timeout: 5))
+        XCTAssertTrue(suggest.waitUntilExists(timeout: 5))
         suggest.tap()
 
         let first = element("review.suggestion.row.0", in: app)
-        XCTAssertTrue(first.waitForExistence(timeout: 20))
+        XCTAssertTrue(first.waitUntilExists(timeout: 20))
         first.tap()
         let use = element("review.suggestion.use", in: app)
-        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        XCTAssertTrue(use.waitUntilExists(timeout: 5))
         XCTAssertEqual(use.label, "Place Here")
         capture("c-suggestion-place-here")
         // Design batch C: Place Here in the panel puts it at the spot and opens its form at once.
         use.tap()
         let samplerID = element("review.place.sampler.samplerID", in: app)
-        XCTAssertTrue(samplerID.waitForExistence(timeout: 5))
+        XCTAssertTrue(samplerID.waitUntilExists(timeout: 5))
         samplerID.tap()
         samplerID.typeText("AS-301")
         element("review.place.sampler.save", in: app).tap()
 
         let inspector = element("review.inspector", in: app)
-        XCTAssertTrue(inspector.waitForExistence(timeout: 5))
+        XCTAssertTrue(inspector.waitUntilExists(timeout: 5))
         let placement = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Suggested by the app, confirmed by the user")).firstMatch
         app.openDetails("review.inspector.details")
         for _ in 0..<5 where !(placement.exists && placement.isHittable) {
             inspector.swipeUp()
         }
-        XCTAssertTrue(placement.waitForExistence(timeout: 3), "The inspector says the app suggested it")
+        XCTAssertTrue(placement.waitUntilExists(timeout: 3), "The inspector says the app suggested it")
         capture("t28-saved-suggested-sampler")
     }
 }
