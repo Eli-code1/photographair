@@ -34,10 +34,10 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
         guard let directory = await inner.roomDirectoryURL(projectID: projectID, roomID: roomID) else { return }
         do {
             if try SyncOffMarks.markRoom(directory, cause: .savedWhileOff, at: Date()) {
-                AppLog.record("sync", "room \(roomID.uuidString) recorded while sending was off: it stays on this iPad")
+                AppLog.record("sync", "a room recorded while sending was off: it stays on this iPad")
             }
         } catch {
-            AppLog.record("sync", "room \(roomID.uuidString) recorded while sending was off, the mark not written: \(error.localizedDescription)")
+            AppLog.record("sync", "a room recorded while sending was off, the mark not written: \(error.localizedDescription)")
         }
     }
 
@@ -45,10 +45,10 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
         guard let directory = await inner.projectDirectoryURL(projectID: projectID) else { return }
         do {
             if try SyncOffMarks.markProject(directory, madeWhileOff: madeWhileOff, cause: .savedWhileOff, at: Date()) {
-                AppLog.record("sync", "project \(projectID.uuidString) \(madeWhileOff ? "made" : "details saved") while sending was off: \(madeWhileOff ? "it stays" : "its details stay") on this iPad")
+                AppLog.record("sync", "a project \(madeWhileOff ? "made" : "with details saved") while sending was off: \(madeWhileOff ? "it stays" : "its details stay") on this iPad")
             }
         } catch {
-            AppLog.record("sync", "project \(projectID.uuidString) saved while sending was off, the mark not written: \(error.localizedDescription)")
+            AppLog.record("sync", "a project saved while sending was off, the mark not written: \(error.localizedDescription)")
         }
     }
 
@@ -149,6 +149,8 @@ public final class ForwardingProjectStore: ProjectStoring, ProjectStoreWrapping,
         await inner.candidateThumbnailURL(candidateID: candidateID, projectID: projectID, roomID: roomID)
     }
     public func deleteCandidateThumbnails(projectID: UUID, roomID: UUID, keeping: Set<UUID>) async throws {
+        guard isOff else { return try await inner.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: keeping) }
+        await markRoom(projectID, roomID)
         try await inner.deleteCandidateThumbnails(projectID: projectID, roomID: roomID, keeping: keeping)
     }
     public func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL? { await inner.roomDirectoryURL(projectID: projectID, roomID: roomID) }

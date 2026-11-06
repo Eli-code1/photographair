@@ -95,10 +95,13 @@ public enum SyncOffMarks {
 
     /// The last look before a file of a room or a project goes (and before a big file is handed to the
     /// system): any mark in a folder above it holds it, except a project's "details" mark, which holds
-    /// only the files right in the project's folder (project.json).
+    /// only the files right in the project's folder (project.json). It climbs to the store's Projects
+    /// folder (or the top of the disk), whatever the depth.
     public static func keepsBack(_ file: URL) -> Bool {
         var folder = file.deletingLastPathComponent()
-        for depth in 0..<6 {
+        var depth = 0
+        while folder.lastPathComponent != projectsFolderName {
+            defer { depth += 1 }
             if hasMarkFile(folder) {
                 switch mark(in: folder)?.kind {
                 case .projectDetails:
@@ -114,16 +117,39 @@ public enum SyncOffMarks {
         return false
     }
 
+    /// The store's folder of projects (`ProjectSerializer`): the last look stops there.
+    static let projectsFolderName = "Projects"
+
     // MARK: Finding what was written while off
 
     /// Seconds before the "no" that still count as after it: a file saved in the same moment is held,
     /// which only ever sends less.
     public static let slackSeconds: TimeInterval = 1
 
-    /// A file of the room was written at or after `since`. The iPad's own bookkeeping (the send record,
-    /// the picture check's marks, this mark), hidden files and half written files don't count: they are
-    /// not something the person recorded.
-    public static func roomRecorded(since: Date, in directory: URL) -> Bool {
+    /// The room was recorded into in the off time from `since` to `now`: a file of it was written at or
+    /// after `since`, or a CO2 reading ran in that time (`co2RanThrough`). The iPad's own bookkeeping
+    /// (the send record, the picture check's marks, this mark), hidden files and half written files
+    /// don't count: they are not something the person recorded.
+    public static func roomRecorded(since: Date, now: Date, in directory: URL) -> Bool {
+        co2RanThrough(since: since, now: now, in: directory) || fileWritten(since: since, in: directory)
+    }
+
+    /// Fix round 1: a CO2 reading keeps running with the app closed, and its minutes sit in the sensor
+    /// until the stop downloads them into the room, so a reading that ran through the off time may have
+    /// written nothing then. A session that started before `now` and wasn't stopped before `since` ran in
+    /// the off time. A sessions file that can't be read counts as one (it only sends less).
+    public static func co2RanThrough(since: Date, now: Date, in directory: URL) -> Bool {
+        let sessions: [CO2Session]
+        do {
+            sessions = try CO2SessionsFile.load(from: directory)
+        } catch {
+            return true
+        }
+        let start = since.addingTimeInterval(-slackSeconds)
+        return sessions.contains { $0.startedAt <= now && ($0.stoppedAt ?? .distantFuture) >= start }
+    }
+
+    static func fileWritten(since: Date, in directory: URL) -> Bool {
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
         guard let walk = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return false }
         let bookkeeping: Set<String> = [SendRecord.fileName, SyncPeopleBook.fileName, fileName]
@@ -213,7 +239,7 @@ public enum SyncOffSweep {
         var result = Result()
         for (project, directory, rooms) in try await walk(store) {
             for room in rooms {
-                let recorded = await Task.detached { SyncOffMarks.roomRecorded(since: since, in: room) }.value
+                let recorded = await Task.detached { SyncOffMarks.roomRecorded(since: since, now: now, in: room) }.value
                 if recorded, try SyncOffMarks.markRoom(room, cause: .foundWhenTurnedOn, at: now) { result.rooms += 1 }
             }
             guard let directory else { continue }
@@ -244,6 +270,24 @@ public enum SyncOffSweep {
             }
         }
         return result
+    }
+
+    /// Fix round 1: the ids of what stays on the iPad: every room that stays (its own mark, or its project
+    /// was made while off) and every project made while off. They are blanked in the log lines that go
+    /// (`SyncLogs.redact`). A project whose details are held is not here: its id goes with its rooms.
+    public static func heldIDs(store: any ProjectStoring) async throws -> Set<UUID> {
+        var held: Set<UUID> = []
+        for summary in try await store.listProjects() {
+            let projectID = summary.project.id
+            var projectDirectory = await store.projectDirectoryURL(projectID: projectID)
+            for room in try await store.roomSummaries(projectID: projectID) {
+                guard let directory = await store.roomDirectoryURL(projectID: projectID, roomID: room.room.id) else { continue }
+                if projectDirectory == nil { projectDirectory = directory.deletingLastPathComponent().deletingLastPathComponent() }
+                if SyncOffMarks.roomStays(roomDirectory: directory) { held.insert(room.room.id) }
+            }
+            if let projectDirectory, SyncOffMarks.projectHold(projectDirectory: projectDirectory) == .everything { held.insert(projectID) }
+        }
+        return held
     }
 
     /// Dates in project.json keep whole seconds.
