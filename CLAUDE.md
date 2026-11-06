@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-06 (build 81 archived, waiting on the owner's upload from the Organizer: every Apollo part measured again from the video, the UI suite folded from 262 tests to 199 and about 90 minutes on one simulator, each 'it closed' check waiting for the element to go; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-06 (build 81 on TestFlight, uploaded 2026-11-06 from the Organizer and tagged testflight-0.2.0-81; build 80 was never uploaded, since 81 includes it: every Apollo part measured again from the video, the UI suite folded from 262 tests to 199 and about 90 minutes on one simulator, each 'it closed' check waiting for the element to go; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
