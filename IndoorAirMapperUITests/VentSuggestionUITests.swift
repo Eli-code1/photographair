@@ -106,6 +106,6 @@ final class VentSuggestionUITests: XCTestCase {
         app.swipeDown(velocity: .fast)
         screenshot("vent-help-sheet-end", of: app)
         element("ventHelp.doneButton", in: app).tap()
-        XCTAssertFalse(element("ventHelp.sheet", in: app).waitUntilExists(timeout: 2), "help: the sheet closes")
+        element("ventHelp.sheet", in: app).assertCloses("help: the sheet closes", staysGoneFor: 2)
     }
 }

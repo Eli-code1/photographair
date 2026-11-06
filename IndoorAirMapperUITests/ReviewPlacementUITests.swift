@@ -145,7 +145,7 @@ final class ReviewPlacementUITests: XCTestCase {
         samplerID.typeText("AS-201")
         element("review.place.sampler.save", in: app).tap()
 
-        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2), "The ghost is gone after saving")
+        element("review.place.banner", in: app).assertCloses("The ghost is gone after saving", staysGoneFor: 2)
         revealInInspector("Sampler AS-201", in: app)
         revealInInspector("1.12 m", in: app)
         revealInInspector("Placed on the room model", in: app)
@@ -193,7 +193,7 @@ final class ReviewPlacementUITests: XCTestCase {
         XCTAssertEqual(description(in: app), "Intake 2.17 m above the floor, 0.37 m above the Storage")
         element("review.place.confirm", in: app).tap()
 
-        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2))
+        element("review.place.banner", in: app).assertCloses("move onto the storage: the ghost is gone", staysGoneFor: 2)
         revealInInspector("Sampler AE-104", in: app)
         revealInInspector("2.17 m", in: app)
         revealInInspector("Placed on the room model", in: app)
@@ -213,13 +213,13 @@ final class ReviewPlacementUITests: XCTestCase {
         let cancel = element("review.place.form.cancel", in: app)
         XCTAssertTrue(cancel.waitUntilExists(timeout: 5))
         cancel.tap()
-        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2), "Cancel removes the ghost")
+        element("review.place.banner", in: app).assertCloses("Cancel removes the ghost", staysGoneFor: 2)
         XCTAssertEqual(samplerCount(in: app), before)
 
         addSampler("Apollo", in: app)
         tapProbe("tableTop", in: app)
         element("review.place.cancel", in: app).tap()
-        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2))
+        element("review.place.banner", in: app).assertCloses("Cancel while placing removes the ghost", staysGoneFor: 2)
         XCTAssertEqual(samplerCount(in: app), before)
 
         // A tap outside the model says so and changes nothing (a test of its own until build 83).

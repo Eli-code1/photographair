@@ -190,7 +190,7 @@ final class ReviewSuggestionUITests: XCTestCase {
         capture("t28-why-here")
         assertNoForbiddenWords(in: why)
         element("review.why.done", in: app).tap()
-        XCTAssertFalse(why.waitUntilExists(timeout: 2))
+        why.assertCloses("Why here? closes with Done", staysGoneFor: 2)
 
         // Design batch C (J27): no About This Guidance sheet; Why here? shows the principles per spot.
         for _ in 0..<3 { panel.swipeUp() }

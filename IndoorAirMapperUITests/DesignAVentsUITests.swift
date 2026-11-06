@@ -141,7 +141,7 @@ final class DesignAVentsUITests: XCTestCase {
         save("design-a-scan-chooser", app)
 
         element("scanChooser.answer.airComesOut", in: app).tap()
-        XCTAssertFalse(chooser.waitUntilExists(timeout: 1), "the chooser goes after a tile")
+        chooser.assertCloses("the chooser goes after a tile", staysGoneFor: 1)
         XCTAssertEqual(element("harness.chooserReadout", in: app).label, "chooser=closed answers=airComesOut")
         XCTAssertEqual(element("harness.readout", in: app).label, "marked=1 dismissed=0 shown=2", "the mark stays")
 

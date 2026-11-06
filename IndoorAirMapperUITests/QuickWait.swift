@@ -18,6 +18,16 @@ extension XCUIElement {
     func waitUntilGone(timeout: TimeInterval) -> Bool {
         QuickWait.until(timeout: timeout) { !self.exists }
     }
+
+    /// "It closed", after a tap that closes this element (a sheet, an inspector, a banner): first it may take
+    /// up to `within` seconds to go, since it can still be sliding away when the tap returns, then it must stay
+    /// gone for `staysGoneFor` seconds. Apple's old wait made its first look about a second after the tap; a
+    /// quick look at the moment of the tap failed an element that was still closing (build 83's full run,
+    /// ReviewUITests, the inspector after a delete). Each failure names `check`.
+    func assertCloses(_ check: String, within: TimeInterval = 5, staysGoneFor: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(waitUntilGone(timeout: within), "\(check): still there \(Int(within)) s after the tap", file: file, line: line)
+        XCTAssertFalse(waitUntilExists(timeout: staysGoneFor), "\(check): it came back", file: file, line: line)
+    }
 }
 
 enum QuickWait {
