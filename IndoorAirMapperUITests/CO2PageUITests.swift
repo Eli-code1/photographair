@@ -321,8 +321,9 @@ final class CO2PageUITests: XCTestCase {
         save("18-place-again-failed", of: app)
         element("co2.start.go", in: app).tap()
         XCTAssertTrue(element("co2.youCanGo", in: app).waitUntilExists(timeout: 5))
-        let placed = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Placed with the camera")).firstMatch
-        XCTAssertTrue(placed.waitUntilExists(timeout: 5), "the running reading has the earlier place")
+        // The owner (2026-11-06): how it was placed is not said on the reading's lines.
+        let placed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Placed with the camera", "Not placed")).firstMatch
+        XCTAssertFalse(placed.exists, "the running reading doesn't say how the sensor was placed")
     }
 
     /// Build 75: the running line about fresh air, the past row's offer, and the air line once answered.

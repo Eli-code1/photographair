@@ -162,8 +162,10 @@ struct CO2RunningSection: View {
     @ViewBuilder private func minuteByMinute(now: Date) -> some View {
         let minutes = model.minutes(of: session, now: now)
         VStack(alignment: .leading, spacing: 6) {
-            Text(CO2SessionText.placement(session.placement))
-                .detailLine()
+            if let placement = CO2SessionText.placement(session.placement) {
+                Text(placement)
+                    .detailLine()
+            }
             Text(CO2SessionText.runningLine(session: session, now: now))
                 .accessibilityIdentifier("co2.youCanGo")
             // What the reading still needs takes the place of the hint, once there's something to say.
@@ -275,7 +277,9 @@ struct CO2SessionDetailView: View {
         Section {
             VStack(alignment: .leading, spacing: 4) {
                 Text(CO2SessionText.sensorLine(session.sensorID))
-                Text(CO2SessionText.placement(session.placement))
+                if let placement = CO2SessionText.placement(session.placement) {
+                    Text(placement)
+                }
                 if session.logReadAt == nil {
                     Text(session.logWaitingLine)
                         .accessibilityIdentifier("co2.detail.quality")

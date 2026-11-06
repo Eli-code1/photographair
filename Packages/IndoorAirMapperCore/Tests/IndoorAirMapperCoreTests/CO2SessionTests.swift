@@ -293,9 +293,9 @@ final class CO2SessionTests: XCTestCase {
     }
 
     func testThePlacementWords() {
-        XCTAssertEqual(CO2SessionText.placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)), "Placed with the camera, 1.2 m up")
-        XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: 0.75)), "Not placed, 0.75 m up")
-        XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: nil)), "Not placed")
+        XCTAssertEqual(CO2SessionText.placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)), "1.2 m up", "the words about the camera are gone")
+        XCTAssertEqual(CO2SessionText.placement(.notPlaced(heightMeters: 0.75)), "0.75 m up")
+        XCTAssertNil(CO2SessionText.placement(.notPlaced(heightMeters: nil)), "nothing to act on, so nothing said")
     }
 
     func testTheWordsOfThePageAreCalmAndSayWhatCO2Shows() {

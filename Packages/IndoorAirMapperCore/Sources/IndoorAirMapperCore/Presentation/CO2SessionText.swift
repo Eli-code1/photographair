@@ -369,11 +369,10 @@ public enum CO2SessionText {
         }
     }
 
-    /// "Placed with the camera, 1.2 m up", "Not placed, 0.75 m up", "Not placed".
-    public static func placement(_ placement: CO2SensorPlacement) -> String {
-        let place = placement.isPlaced ? placedWithCamera : notPlaced
-        guard let height = placement.heightMeters else { return place }
-        return "\(place), \(meters(height)) m up"
+    /// "1.2 m up", or nothing when no height was given. How it was placed is not said: the owner found
+    /// "placed with the camera" neither relevant nor important on this screen (2026-11-06).
+    public static func placement(_ placement: CO2SensorPlacement) -> String? {
+        placement.heightMeters.map { "\(meters($0)) m up" }
     }
 
     static func meters(_ value: Double) -> String {
@@ -441,7 +440,7 @@ public enum CO2SessionText {
          airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink, answer.headline, answer.detail ?? "", "1.1, then 3.0 air changes an hour",
          shadedNote, airChangedMark, outdoorAir, peopleLabel(20), riskLine(percent: 3), legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false), projectRowReadingNow,
-         placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
+         placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)) ?? "",
          duration(minutes: 130), leftOutLine(quality) ?? "", viewReading]
             + betaLines
     }
