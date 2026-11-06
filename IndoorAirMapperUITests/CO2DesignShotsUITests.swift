@@ -56,7 +56,10 @@ final class CO2DesignShotsUITests: XCTestCase {
         roomRow.tap()
         let row = element("room.co2", in: app)
         XCTAssertTrue(row.waitUntilExists(timeout: 10))
-        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        for _ in 0..<8 {
+            guard !(row.exists && row.isHittable) else { break }
+            app.swipeUp()
+        }
         row.tap()
         return app
     }
@@ -68,14 +71,20 @@ final class CO2DesignShotsUITests: XCTestCase {
 
     private func open(_ index: Int, in app: XCUIApplication) {
         let row = element("co2.pastSession.\(index)", in: app)
-        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        for _ in 0..<6 {
+            guard !(row.exists && row.isHittable) else { break }
+            app.swipeUp()
+        }
         XCTAssertTrue(row.waitUntilExists(timeout: 5), "row \(index)")
         row.tap()
         settle()
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
+        for _ in 0..<8 {
+            guard !(element.exists && element.isHittable) else { break }
+            app.swipeUp()
+        }
     }
 
     func test1EmptyPageAndStartSheets() {
@@ -135,7 +144,10 @@ final class CO2DesignShotsUITests: XCTestCase {
         other.tap()
         let row = element("room.co2", in: app)
         XCTAssertTrue(row.waitUntilExists(timeout: 10))
-        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        for _ in 0..<8 {
+            guard !(row.exists && row.isHittable) else { break }
+            app.swipeUp()
+        }
         row.tap()
         element("co2.start", in: app).tap()
         XCTAssertTrue(sensor.waitUntilExists(timeout: 10))
@@ -189,7 +201,10 @@ final class CO2DesignShotsUITests: XCTestCase {
 
         // A refusal stays with its own reading.
         let start = element("co2.air.peopleAtStart", in: app)
-        for _ in 0..<8 where !(start.exists && start.isHittable) { app.swipeDown() }
+        for _ in 0..<8 {
+            guard !(start.exists && start.isHittable) else { break }
+            app.swipeDown()
+        }
         start.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Decrement")).firstMatch.tap()
         scrollTo(element("co2.air.workOut", in: app), in: app)
         element("co2.air.workOut", in: app).tap()
@@ -253,7 +268,10 @@ final class CO2DesignShotsUITests: XCTestCase {
         both("22-past-estimate-open")
         for _ in 0..<8 { app.swipeDown() }
         let people = element("co2.air.peopleAtStart", in: app)
-        for _ in 0..<8 where !(people.exists && people.isHittable) { app.swipeDown() }
+        for _ in 0..<8 {
+            guard !(people.exists && people.isHittable) else { break }
+            app.swipeDown()
+        }
         people.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Increment")).firstMatch.tap()
         for _ in 0..<8 { app.swipeDown() }
         let stale = element("co2.air.stale", in: app)

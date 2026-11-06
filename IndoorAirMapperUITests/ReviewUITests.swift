@@ -217,7 +217,8 @@ final class ReviewUITests: XCTestCase {
         // Design D (review D, J7): the objects show in the Room tab's one plain list.
         for name in ["Table", "Storage"] {
             let row = element("review.objectLegend.\(name)", in: app)
-            for _ in 0..<3 where !row.exists {
+            for _ in 0..<3 {
+                guard !row.exists else { break }
                 element("review.roomPanel", in: app).swipeUp()
             }
             XCTAssertTrue(row.waitUntilExists(timeout: 5), name)
@@ -447,7 +448,10 @@ final class ReviewUITests: XCTestCase {
         element("review.inspector.edit", in: app).tap()
         XCTAssertTrue(element("review.edit.save", in: app).waitUntilExists(timeout: 5))
         let sheet = app.descendants(matching: .any).matching(identifier: "review.edit.position").firstMatch
-        for _ in 0..<4 where !sheet.exists { app.swipeUp() }
+        for _ in 0..<4 {
+            guard !sheet.exists else { break }
+            app.swipeUp()
+        }
         XCTAssertTrue(sheet.exists, "The position shows as a value")
         XCTAssertFalse(element("review.edit.x", in: app).exists, "No typed X")
         XCTAssertFalse(app.staticTexts["Position in meters"].exists)

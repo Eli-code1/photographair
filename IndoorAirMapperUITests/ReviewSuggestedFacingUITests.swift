@@ -78,7 +78,8 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         let facing = element("review.why.facing", in: app)
         let sheet = element("review.why", in: app)
         XCTAssertTrue(sheet.waitUntilExists(timeout: 5))
-        for _ in 0..<6 where !(facing.exists && facing.isHittable) {
+        for _ in 0..<6 {
+            guard !(facing.exists && facing.isHittable) else { break }
             sheet.swipeUp()
         }
         XCTAssertTrue(facing.exists)
@@ -127,7 +128,8 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         XCTAssertTrue(inspector.waitUntilExists(timeout: 5))
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Suggested, then turned by the user")).firstMatch
         app.openDetails("review.inspector.details")
-        for _ in 0..<5 where !(row.exists && row.isHittable) {
+        for _ in 0..<5 {
+            guard !(row.exists && row.isHittable) else { break }
             inspector.swipeUp()
         }
         XCTAssertTrue(row.exists, "The inspector says the facing was turned by the user")

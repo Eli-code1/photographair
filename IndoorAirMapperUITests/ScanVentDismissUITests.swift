@@ -71,19 +71,28 @@ final class ScanVentDismissUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Vents Found (3)"].waitUntilExists(timeout: 10), "a dismissed one is not counted")
 
         let title = app.staticTexts["Dismissed during the scan (1)"]
-        for _ in 0..<6 where !(title.exists && title.isHittable) { app.swipeUp() }
+        for _ in 0..<6 {
+            guard !(title.exists && title.isHittable) else { break }
+            app.swipeUp()
+        }
         XCTAssertTrue(title.exists, "no folded group")
         let bringBack = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.bringBackDismissed.'")).firstMatch
         XCTAssertFalse(bringBack.exists, "the group is closed at first")
         app.buttons["Dismissed during the scan (1)"].tap()
         if !bringBack.waitUntilExists(timeout: 5) { save("t58-debug-group") }
         XCTAssertTrue(bringBack.exists, "the group did not open: \(app.debugDescription)")
-        for _ in 0..<4 where !bringBack.isHittable { app.swipeUp() }
+        for _ in 0..<4 {
+            guard !bringBack.isHittable else { break }
+            app.swipeUp()
+        }
         save("t58-list-dismissed-open")
 
         bringBack.tap()
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: title, timeout: 10), "the group did not shrink away")
-        for _ in 0..<6 where !app.navigationBars["Vents Found (4)"].exists { app.swipeDown() }
+        for _ in 0..<6 {
+            guard !app.navigationBars["Vents Found (4)"].exists else { break }
+            app.swipeDown()
+        }
         XCTAssertTrue(app.navigationBars["Vents Found (4)"].waitUntilExists(timeout: 5), "not offered again")
     }
 }

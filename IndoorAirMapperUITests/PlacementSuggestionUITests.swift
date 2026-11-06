@@ -22,7 +22,8 @@ final class PlacementSuggestionUITests: XCTestCase {
         element("settings.diagnosticsLink", in: app).tap()
         let link = element("diagnostics.placementTestLink", in: app)
         // The list has grown past the screen; its lower rows exist only once scrolled to.
-        for _ in 0..<3 where !link.waitUntilExists(timeout: 2) {
+        for _ in 0..<3 {
+            guard !link.waitUntilExists(timeout: 2) else { break }
             element("diagnostics.list", in: app).swipeUp()
         }
         XCTAssertTrue(link.waitUntilExists(timeout: 5))
@@ -43,7 +44,8 @@ final class PlacementSuggestionUITests: XCTestCase {
         XCTAssertTrue(guidance.waitUntilExists(timeout: 90), "no result shown")
         // The guidance is longer than the screen; the model's rows under it exist only once scrolled to.
         let status = element("placementTest.status", in: app)
-        for _ in 0..<8 where !status.waitUntilExists(timeout: 2) {
+        for _ in 0..<8 {
+            guard !status.waitUntilExists(timeout: 2) else { break }
             element("placementTest.list", in: app).swipeUp()
         }
         XCTAssertTrue(status.waitUntilExists(timeout: 5), "no status of the model shown")
@@ -54,7 +56,8 @@ final class PlacementSuggestionUITests: XCTestCase {
         )
         // The count sits a few rows under the status and can still be under the edge of the screen.
         let candidateCount = element("placementTest.candidateCount", in: app)
-        for _ in 0..<3 where !candidateCount.waitUntilExists(timeout: 2) {
+        for _ in 0..<3 {
+            guard !candidateCount.waitUntilExists(timeout: 2) else { break }
             element("placementTest.list", in: app).swipeUp()
         }
         XCTAssertTrue(candidateCount.exists, "no count of candidates shown")

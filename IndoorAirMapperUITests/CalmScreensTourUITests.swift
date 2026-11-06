@@ -141,7 +141,10 @@ final class CalmScreensTourUITests: XCTestCase {
         element("review.segment.Room", in: app).tap()
         let door = element("review.openingRow.Door 1", in: app)
         let panel = element("review.roomPanel", in: app)
-        for _ in 0..<5 where !(door.exists && door.isHittable) { panel.swipeUp() }
+        for _ in 0..<5 {
+            guard !(door.exists && door.isHittable) else { break }
+            panel.swipeUp()
+        }
         door.tap()
         XCTAssertTrue(element("opening.inspector", in: app).waitUntilExists(timeout: 5))
         capture("inspector-door")

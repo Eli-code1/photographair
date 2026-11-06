@@ -38,7 +38,8 @@ final class FurnitureUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         element("settings.diagnosticsLink", in: app).tap()
         let link = element("diagnostics.furniturePreviewLink", in: app)
-        for _ in 0..<4 where !(link.exists && link.isHittable) {
+        for _ in 0..<4 {
+            guard !(link.exists && link.isHittable) else { break }
             element("diagnostics.list", in: app).swipeUp()
         }
         XCTAssertTrue(link.waitUntilExists(timeout: 5))
@@ -61,7 +62,8 @@ final class FurnitureUITests: XCTestCase {
             let option = app.buttons[category].firstMatch
             // Design D: the menu holds 18 choices and is taller than the room under the picker, so
             // the lower ones ("oven" and on) are scrolled to inside the menu, from a visible choice.
-            for _ in 0..<4 where !(option.exists && option.isHittable) {
+            for _ in 0..<4 {
+                guard !(option.exists && option.isHittable) else { break }
                 let visible = (["All"] + categories).map { app.buttons[$0].firstMatch }.last { $0.exists && $0.isHittable }
                 visible?.swipeUp(velocity: .slow)
             }
@@ -85,7 +87,10 @@ final class FurnitureUITests: XCTestCase {
         XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         // Design D: the objects are in the Room tab's plain list.
         let table = element("review.objectLegend.Table", in: app)
-        for _ in 0..<4 where !table.exists { element("review.roomPanel", in: app).swipeUp() }
+        for _ in 0..<4 {
+            guard !table.exists else { break }
+            element("review.roomPanel", in: app).swipeUp()
+        }
         XCTAssertTrue(table.waitUntilExists(timeout: 5))
         sleep(2)
         capture("demo-room-perspective")

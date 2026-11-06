@@ -38,7 +38,8 @@ final class SamplerModelUITests: XCTestCase {
         XCTAssertTrue(diagnostics.waitUntilExists(timeout: 5))
         diagnostics.tap()
         let link = element("diagnostics.samplerPreviewLink", in: app)
-        for _ in 0..<4 where !(link.exists && link.isHittable) {
+        for _ in 0..<4 {
+            guard !(link.exists && link.isHittable) else { break }
             element("diagnostics.list", in: app).swipeUp()
         }
         XCTAssertTrue(link.waitUntilExists(timeout: 5))
@@ -118,7 +119,8 @@ final class ObjectIconUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "projects.settingsButton").firstMatch.tap()
         app.descendants(matching: .any).matching(identifier: "settings.diagnosticsLink").firstMatch.tap()
         let check = app.descendants(matching: .any).matching(identifier: "diagnostics.symbolCheck").firstMatch
-        for _ in 0..<4 where !check.exists {
+        for _ in 0..<4 {
+            guard !check.exists else { break }
             app.descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.swipeUp()
         }
         XCTAssertTrue(check.waitUntilExists(timeout: 5))
@@ -139,7 +141,8 @@ final class SamplerMarkerTreeUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "projects.settingsButton").firstMatch.tap()
         app.descendants(matching: .any).matching(identifier: "settings.diagnosticsLink").firstMatch.tap()
         let check = app.descendants(matching: .any).matching(identifier: "diagnostics.samplerMarkerCheck").firstMatch
-        for _ in 0..<4 where !check.exists {
+        for _ in 0..<4 {
+            guard !check.exists else { break }
             app.descendants(matching: .any).matching(identifier: "diagnostics.list").firstMatch.swipeUp()
         }
         XCTAssertTrue(check.waitUntilExists(timeout: 5))

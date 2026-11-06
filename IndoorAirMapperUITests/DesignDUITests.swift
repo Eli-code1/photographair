@@ -79,7 +79,10 @@ final class DesignDUITests: XCTestCase {
         row.tap()
         XCTAssertEqual(row.value as? String, "open")
         let choice = element("annotate.hvac.direction.toOneSide", in: app)
-        for _ in 0..<4 where !choice.exists { app.swipeUp() }
+        for _ in 0..<4 {
+            guard !choice.exists else { break }
+            app.swipeUp()
+        }
         XCTAssertTrue(choice.waitUntilExists(timeout: 5))
         save("d-camera-vent-form-direction", app)
     }

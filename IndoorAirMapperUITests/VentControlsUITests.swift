@@ -43,12 +43,17 @@ final class VentControlsUITests: XCTestCase {
     /// Scrolls the edit form until the element can be tapped.
     private func reveal(_ identifier: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let target = element(identifier, in: app)
-        // Short drags without momentum, started in the sheet's left margin: a drag that starts on
-        // the dial turns the dial, and one on a slider moves it, instead of scrolling the form.
-        // The vent form is a centered sheet narrower than the window, so the margin is found from
-        // the Save button (the sheet is centered, Save sits at its right edge).
-        let save = element("review.edit.save", in: app).exists ? element("review.edit.save", in: app) : element("review.place.hvac.save", in: app)
-        for _ in 0..<12 where !(target.exists && target.isHittable) {
+        // Each look at the form reads the whole screen (most of a second here), so the target is
+        // looked at once per drag, and the Save button only when a drag is needed (build 83).
+        var reached = target.exists && target.isHittable
+        var drags = 0
+        while !reached && drags < 12 {
+            // Short drags without momentum, started in the sheet's left margin: a drag that starts on
+            // the dial turns the dial, and one on a slider moves it, instead of scrolling the form.
+            // The vent form is a centered sheet narrower than the window, so the margin is found from
+            // the Save button (the sheet is centered, Save sits at its right edge).
+            let editSave = element("review.edit.save", in: app)
+            let save = editSave.exists ? editSave : element("review.place.hvac.save", in: app)
             let window = app.windows.firstMatch.frame
             let sheetLeft = save.exists ? 2 * window.midX - save.frame.maxX : window.minX
             let x = (sheetLeft + 20 - window.minX) / window.width
@@ -56,8 +61,10 @@ final class VentControlsUITests: XCTestCase {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: isAbove ? 0.4 : 0.7))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: isAbove ? 0.6 : 0.5))
             start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+            drags += 1
+            reached = target.exists && target.isHittable
         }
-        XCTAssertTrue(target.exists && target.isHittable, "\(identifier) cannot be reached", file: file, line: line)
+        XCTAssertTrue(reached, "\(identifier) cannot be reached", file: file, line: line)
         return target
     }
 
@@ -74,8 +81,10 @@ final class VentControlsUITests: XCTestCase {
             let label = element("\(prefix).dial.label.\(index)", in: app)
             guard label.exists else { continue }
             labels += 1
+            // One look at the label's frame (each look reads the whole screen), checked against every position.
+            let frame = label.frame
             for dot in dots {
-                XCTAssertFalse(label.frame.intersects(dot), "label \(label.label) \(label.frame) covers a position \(dot)", file: file, line: line)
+                XCTAssertFalse(frame.intersects(dot), "label \(label.label) \(frame) covers a position \(dot)", file: file, line: line)
             }
         }
         XCTAssertGreaterThan(labels, 0, "the dial shows the room's walls", file: file, line: line)

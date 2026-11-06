@@ -83,7 +83,10 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         both("01-airflow-with-co2-answer")
 
         let headline = answer.label
-        for _ in 0..<4 where !link.isHittable { element("review.airflowEstimateNotice", in: app).swipeUp() }
+        for _ in 0..<4 {
+            guard !link.isHittable else { break }
+            element("review.airflowEstimateNotice", in: app).swipeUp()
+        }
         link.tap()
         let opened = element("co2.air.result.0", in: app)
         XCTAssertTrue(opened.waitUntilExists(timeout: 10), "the link opens the reading")

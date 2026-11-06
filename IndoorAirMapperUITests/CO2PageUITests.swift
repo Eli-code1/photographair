@@ -22,7 +22,10 @@ final class CO2PageUITests: XCTestCase {
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
+        for _ in 0..<8 {
+            guard !(element.exists && element.isHittable) else { break }
+            app.swipeUp()
+        }
     }
 
     /// Waits until the element's label starts with `prefix`.
@@ -570,7 +573,10 @@ final class CO2PageUITests: XCTestCase {
 
         // An air cleaner ran: the fresh air stays with a line under it, and no estimate is made.
         let cleaner = element("co2.air.cleaner", in: app)
-        for _ in 0..<8 where !(cleaner.exists && cleaner.isHittable) { app.swipeDown() }
+        for _ in 0..<8 {
+            guard !(cleaner.exists && cleaner.isHittable) else { break }
+            app.swipeDown()
+        }
         XCTAssertEqual(cleaner.value as? String, "0")
         cleaner.switches.firstMatch.tap()
         XCTAssertEqual(cleaner.value as? String, "1")
@@ -590,7 +596,10 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(past.waitUntilExists(timeout: 5))
         past.tap()
         XCTAssertTrue(workOut.waitUntilExists(timeout: 5))
-        for _ in 0..<8 where !(cleaner.exists && cleaner.isHittable) { app.swipeUp() }
+        for _ in 0..<8 {
+            guard !(cleaner.exists && cleaner.isHittable) else { break }
+            app.swipeUp()
+        }
         XCTAssertEqual(cleaner.value as? String, "1")
         save("15-fresh-air-air-cleaner-reopened", of: app)
     }

@@ -43,7 +43,8 @@ final class OpeningStateUITests: XCTestCase {
         let panel = element("review.roomPanel", in: app)
         XCTAssertTrue(panel.waitUntilExists(timeout: 10))
         // Design D: the doors and windows are in the Room tab's plain list.
-        for _ in 0..<5 where !(row.exists && row.isHittable) {
+        for _ in 0..<5 {
+            guard !(row.exists && row.isHittable) else { break }
             panel.swipeUp()
         }
         XCTAssertTrue(row.waitUntilExists(timeout: 5), "Door 1 is listed")
@@ -70,7 +71,8 @@ final class OpeningStateUITests: XCTestCase {
     /// with the count, opening the log).
     private func changeRows(in app: XCUIApplication, count: Int) -> XCUIElementQuery {
         let history = element("room.history", in: app)
-        for _ in 0..<8 where !(history.exists && history.isHittable) {
+        for _ in 0..<8 {
+            guard !(history.exists && history.isHittable) else { break }
             app.swipeUp()
         }
         XCTAssertTrue(history.waitUntilExists(timeout: 5), "the History row is on the room screen")
@@ -88,8 +90,14 @@ final class OpeningStateUITests: XCTestCase {
         // screen and not in the tree, so scroll down and then back up to find it.
         let history = element("room.history", in: app)
         _ = history.waitUntilExists(timeout: 5)
-        for _ in 0..<8 where !history.exists { app.swipeUp() }
-        for _ in 0..<8 where !history.exists { app.swipeDown() }
+        for _ in 0..<8 {
+            guard !history.exists else { break }
+            app.swipeUp()
+        }
+        for _ in 0..<8 {
+            guard !history.exists else { break }
+            app.swipeDown()
+        }
         XCTAssertTrue(history.waitUntilExists(timeout: 5), "back on the room page, the History row is found after scrolling")
     }
 

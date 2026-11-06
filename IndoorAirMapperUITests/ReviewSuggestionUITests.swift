@@ -179,7 +179,10 @@ final class ReviewSuggestionUITests: XCTestCase {
         XCTAssertTrue(why.waitUntilExists(timeout: 5))
         // Design batch C: the stand and the note sit above the principles now, so scroll to them.
         let principle = element("review.why.principle.1", in: app)
-        for _ in 0..<4 where !principle.waitUntilExists(timeout: 2) { why.swipeUp() }
+        for _ in 0..<4 {
+            guard !principle.waitUntilExists(timeout: 2) else { break }
+            why.swipeUp()
+        }
         XCTAssertTrue(principle.exists)
         let breathing = element("review.why.principle.1", in: app)
         XCTAssertTrue(breathing.label.contains("Breathing height"), breathing.label)
@@ -228,7 +231,8 @@ final class ReviewSuggestionUITests: XCTestCase {
         XCTAssertTrue(inspector.waitUntilExists(timeout: 5))
         let placement = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Suggested by the app, confirmed by the user")).firstMatch
         app.openDetails("review.inspector.details")
-        for _ in 0..<5 where !(placement.exists && placement.isHittable) {
+        for _ in 0..<5 {
+            guard !(placement.exists && placement.isHittable) else { break }
             inspector.swipeUp()
         }
         XCTAssertTrue(placement.waitUntilExists(timeout: 3), "The inspector says the app suggested it")

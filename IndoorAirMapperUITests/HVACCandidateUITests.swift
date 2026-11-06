@@ -70,7 +70,8 @@ final class HVACCandidateUITests: XCTestCase {
         XCTAssertTrue(element("hvacConfirm.direction.current", in: app).waitUntilExists(timeout: 5))
         // The choices are further down the sheet: short drags without momentum until the row is on screen.
         let allSides = element("hvacConfirm.direction.toAllSides", in: app)
-        for _ in 0..<8 where !(allSides.exists && allSides.isHittable) {
+        for _ in 0..<8 {
+            guard !(allSides.exists && allSides.isHittable) else { break }
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
                 .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }

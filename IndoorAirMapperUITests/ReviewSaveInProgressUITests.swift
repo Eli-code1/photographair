@@ -45,7 +45,8 @@ final class ReviewSaveInProgressUITests: XCTestCase {
         if !target.exists, app.descendants(matching: .any).matching(identifier: "review.inspector.details").firstMatch.exists {
             app.openDetails("review.inspector.details")
         }
-        for _ in 0..<5 where !(target.exists && target.isHittable) {
+        for _ in 0..<5 {
+            guard !(target.exists && target.isHittable) else { break }
             inspector.swipeUp()
         }
         XCTAssertTrue(target.waitUntilExists(timeout: 3), "\(text) is not in the inspector")

@@ -63,7 +63,10 @@ final class RoomScreenDesignUITests: XCTestCase {
 
         // E14 and E17: no explanatory footer, one History row with the count.
         let history = element("room.history", in: app)
-        for _ in 0..<8 where !(history.exists && history.isHittable) { app.swipeUp() }
+        for _ in 0..<8 {
+            guard !(history.exists && history.isHittable) else { break }
+            app.swipeUp()
+        }
         XCTAssertTrue(history.waitUntilExists(timeout: 5))
         XCTAssertTrue(history.label.contains("History"), history.label)
         XCTAssertTrue(history.label.contains("No changes"), history.label)
