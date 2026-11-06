@@ -116,10 +116,22 @@ public enum SamplerStand {
         return SamplerStandPole(top: base, bottom: below.point)
     }
 
-    /// The first surface straight down from `point`, and how far below it is.
+    /// The first surface straight down from `point`, and how far below it is. Furniture counts by
+    /// what the review draws (task b85): a sampler on a mattress stands on the bed, though it is
+    /// inside the bed's box, under the top of the headboard.
     public static func surfaceBelow(_ point: SIMD3<Float>, geometry: RoomGeometry) -> (point: SIMD3<Float>, distance: Float, target: RoomModelHitTarget)? {
         let origin = point + SIMD3<Float>(0, probeLiftMeters, 0)
-        guard let hit = RoomModelRaycaster.raycast(origin: origin, direction: SIMD3<Float>(0, -1, 0), in: geometry) else { return nil }
-        return (hit.position, hit.distance - probeLiftMeters, hit.target)
+        let down = SIMD3<Float>(0, -1, 0)
+        let leaning = geometry.objects.filter { !DrawnFurnitureTops.isUpright($0) }
+        let rest = RoomGeometry(source: geometry.source, surfaces: geometry.surfaces, objects: leaning, capturedAt: geometry.capturedAt)
+        var best = RoomModelRaycaster.raycast(origin: origin, direction: down, in: rest)
+        for object in geometry.objects where DrawnFurnitureTops.isUpright(object) {
+            // At the same distance furniture wins over the floor under it, as in the raycaster.
+            guard let top = DrawnFurnitureTops.firstTop(of: object, origin: origin, direction: down),
+                  top.distance <= best?.distance ?? .greatestFiniteMagnitude else { continue }
+            best = top
+        }
+        guard let best else { return nil }
+        return (best.position, best.distance - probeLiftMeters, best.target)
     }
 }

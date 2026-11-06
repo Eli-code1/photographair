@@ -100,6 +100,15 @@ final class SitOnFurnitureTests: XCTestCase {
         assertOn(try fromAbove(2.5, 0.3, nil, in: try furnished), "bed", at: SIMD3(2.5, 0.5, 0.3))
         let angled = try landed(from: SIMD3(2.5, 2.5, 2.0), toward: SIMD3(2.5, 0.5, 0), nil, in: try furnished)
         assertOn(angled, "bed", at: SIMD3(2.5, 0.5, 0))
+        // In through the front of the box, over the mattress: the mattress, not the air at the front.
+        let low = try landed(from: SIMD3(2.5, 1.6, 2.5), toward: SIMD3(2.5, 0.5, 0.2), nil, in: try furnished)
+        assertOn(low, "bed", at: SIMD3(2.5, 0.5, 0.2))
+    }
+
+    func testWithNoSurfaceChosenTheBackOfASofaSeenFromBehindStaysTheSideItIs() throws {
+        let hit = try landed(from: SIMD3(-2.9, 0.8, -2.8), toward: SIMD3(-2.9, 0.6, -1.95), nil, in: try furnished)
+        guard case .object("sofa", _, .side) = hit.target else { return XCTFail("\(hit.target)") }
+        XCTAssertEqual(hit.position.z, -1.95, accuracy: 1e-3)
     }
 
     // MARK: A sofa, a chair, a table
