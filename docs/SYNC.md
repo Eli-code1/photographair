@@ -52,6 +52,8 @@ project's id in its folder and its RoomVersions row, as every room does; the lab
 |---|---|---|
 | The store's writes while off (rooms, annotations, geometry, airflow, scans and models, photos, training pictures, vent thumbnails, project.json) | before and after the write, so a write that began while off is marked even if sending is turned on before it ends | `ForwardingProjectStore` with the engine's `SyncOffSwitch` |
 | Everything written while off past the store (the CO2 readings and sessions, the scan pictures, the answered vent pictures) | when sending is turned on again: every room with a file dated in the off time is marked, and every project whose project.json is (made in it: all of it) | `SyncOffSweep.markRecordedWhileOff`, before the gate opens |
+| A CO2 reading that ran through the off time (fix round 1) | on the same walk: a room with a session in `co2-sessions.json` that started before the walk and wasn't stopped before the "no" is marked, even though the reading wrote nothing into the room then (its minutes sit in the sensor until the stop). So no minute of such a reading ever goes, not even the ones measured while sending was on: the room is the unit. A sessions file that can't be read marks its room too | `SyncOffMarks.co2RanThrough` |
+| A delete of vent thumbnails while off | like every other store write | `ForwardingProjectStore.deleteCandidateThumbnails` |
 | An existing install | on the first launch of this build, only when the answer is no right then: every project and room | `SyncOffSweep.markForExistingInstall` |
 
 The iPad's own bookkeeping (`sync-record.json`, `people-check.json`, the mark) doesn't count as recording.
@@ -63,20 +65,39 @@ The iPad's own bookkeeping (`sync-record.json`, `people-check.json`, the mark) d
 | `SyncEngine.send` (each file) and the rows | `SyncOffMarks.keepsBack` looks at the folders above the file right before it goes; the room's and the project's rows look at the marks again |
 | The big file handoff | `keepsBack` before a file is handed to the system |
 
-Turning sending on again after a no: the walk is written down (`sync.offSweepSince`) before the answer, and the gate
-stays shut until the walk has marked the rooms and cut the logs, also across a closed app. A walk that can't read the
-store leaves the gate shut and tries again when the app comes to the front.
+The decisions are one pure rule in the package, `SyncOffState`, kept with the answer in the defaults (written before the
+answer):
+
+| Decision | Rule |
+|---|---|
+| The first launch of this build | decided once, from the answer saved at that launch, in a build with a key; "no" then owes the walk that marks everything (`sync.offMigrationOwedSince`) until it has written every mark, even if the person says yes before it succeeds |
+| Turning sending on after a "no" | owes the walk from the earliest "no" not walked yet (`sync.offSweepSince`) |
+| A walk done | only when every mark and the log cut were written; a "no" while it ran keeps it owed |
+| A walk failed (the store can't be read, the log record can't be written) | still owed: the gate stays shut, and it tries again when the app comes to the front or on the next launch |
+| The gate | open only for a "yes" to this policy, with no walk owed and none running |
+
+The walk has no end date: a file written in the second or two after the "yes", before the walk reaches its room, marks
+the room too. That only sends less. A file copied in with an old date (`importArtifact` keeps the source's date) is not
+seen by the walk; the store's own mark covers it, since that copy goes through the store.
 
 Logs: on the same walk, every log file written to in the off time counts as sent up to its size then
 (`LogSendRecord.cutOff`), so its lines of the off time never go (nor unsent lines before them in the same file, which
-only sends less). Such a file never goes whole again, only what is written after the cut, as a piece.
+only sends less). Such a file never goes whole again, only what is written after the cut, as a piece, and its AppLogs
+row counts the warnings of that piece only. The walked off times are also kept in the defaults (`sync.offLogWindows`,
+the newest 20): when the log record is lost or can't be read, a file written to in one of them goes not at all.
 
-The flight recorder notes each mark ("room <id> recorded while sending was off: it stays on this iPad", the walks'
-counts) and each run's count of what it kept back ("kept on the iPad, recorded while sending was off: rooms=2 ...").
+No id of a room that stays (or of a project made while off) goes in a log line: every log file or piece is sent with
+those ids replaced by "held" (`SyncLogs.redact`, the ids from `SyncOffSweep.heldIDs`). When the rooms that stay can't
+be listed, no log goes that run. The app's own lines about the marks carry no ids at all.
+
+The flight recorder notes each mark ("a room recorded while sending was off: it stays on this iPad", the walks'
+counts) and each run's count of what it kept back ("kept on the iPad, recorded while sending was off: rooms=2 ..."),
+without ids.
 
 A marked room's screen says "Recorded while Send to the lab was off, so it stays on this iPad." (an `AppMessage` of kind
 information) while sending is on, as a status line where the Check pictures card would be, and shows no Check pictures
-card, since its pictures never go. The policy's version didn't change: the rule only sends less.
+card, since its pictures never go. A room made later, with sending on, in a project made while off shows the same
+line: it stays with its project. The policy's version didn't change: the rule only sends less.
 
 ## What the person sees
 
