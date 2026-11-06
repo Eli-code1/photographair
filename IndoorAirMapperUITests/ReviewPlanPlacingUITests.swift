@@ -174,9 +174,12 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         middle.press(forDuration: 0.1, thenDragTo: dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
         XCTAssertEqual(dial.value as? String, "Front toward the top of the screen")
 
-        XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(2)
-        capture("t45-dial-top-landscape")
+        // A picture only, nothing is checked on its side: taken when REVIEW_SCREENSHOT_DIR is set.
+        if ProcessInfo.processInfo.environment["REVIEW_SCREENSHOT_DIR"] != nil {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(2)
+            capture("t45-dial-top-landscape")
+        }
     }
 
     /// XCUITest's own two-finger rotate. How a real hand turns only the iPad shows.
@@ -215,9 +218,12 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         XCTAssertEqual(look.value as? String, "chair hidden 8, storage normal 1, table normal 1")
         capture("t45-chairs-off-portrait")
 
-        XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(2)
-        capture("t45-chairs-off-landscape")
+        // A picture only, nothing is checked on its side: taken when REVIEW_SCREENSHOT_DIR is set.
+        if ProcessInfo.processInfo.environment["REVIEW_SCREENSHOT_DIR"] != nil {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(2)
+            capture("t45-chairs-off-landscape")
+        }
     }
 
     func testFurnitureOffKeepsTheTableTheSamplerStandsOn() {

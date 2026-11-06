@@ -33,8 +33,14 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         }
     }
 
-    /// The screen standing, then on its side, then standing again.
+    /// The screen standing, then on its side, then standing again. Nothing is checked on its side,
+    /// so a run without AIRFLOW_CO2_SCREENSHOT_DIR (the full suite) takes the standing picture at
+    /// once and skips the turn and the pauses that only make the pictures sharp.
     private func both(_ name: String) {
+        guard ProcessInfo.processInfo.environment["AIRFLOW_CO2_SCREENSHOT_DIR"] != nil else {
+            save("\(name)-portrait")
+            return
+        }
         settle()
         save("\(name)-portrait")
         XCUIDevice.shared.orientation = .landscapeLeft

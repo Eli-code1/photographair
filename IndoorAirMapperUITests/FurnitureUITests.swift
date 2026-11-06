@@ -15,6 +15,12 @@ final class FurnitureUITests: XCTestCase {
 
     private var directory: String? { ProcessInfo.processInfo.environment["FURNITURE_SCREENSHOT_DIR"] }
 
+    /// A pause that only lets a freshly made RealityView draw before its picture. A run without
+    /// FURNITURE_SCREENSHOT_DIR (the full suite) checks the same things and skips it.
+    private func pauseForThePicture(_ seconds: UInt32) {
+        if directory != nil { sleep(seconds) }
+    }
+
     private func capture(_ name: String) {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
@@ -45,7 +51,7 @@ final class FurnitureUITests: XCTestCase {
         XCTAssertTrue(link.waitUntilExists(timeout: 5))
         link.tap()
         XCTAssertTrue(element("furniturePreview.stage", in: app).waitUntilExists(timeout: 10))
-        sleep(2)
+        pauseForThePicture(2)
         capture("furniture-all")
 
         element("furniturePreview.measure", in: app).tap()
@@ -70,7 +76,7 @@ final class FurnitureUITests: XCTestCase {
             XCTAssertTrue(option.waitUntilExists(timeout: 5), category)
             option.tap()
             // A freshly created RealityView takes a moment to draw its first frame.
-            sleep(3)
+            pauseForThePicture(3)
             capture("furniture-\(category)")
         }
     }
@@ -92,10 +98,10 @@ final class FurnitureUITests: XCTestCase {
             element("review.roomPanel", in: app).swipeUp()
         }
         XCTAssertTrue(table.waitUntilExists(timeout: 5))
-        sleep(2)
+        pauseForThePicture(2)
         capture("demo-room-perspective")
         element("review.view.top", in: app).tap()
-        sleep(2)
+        pauseForThePicture(2)
         capture("demo-room-top")
     }
 }

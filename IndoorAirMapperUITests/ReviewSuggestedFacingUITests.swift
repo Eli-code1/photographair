@@ -66,11 +66,14 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         capture("t32-ghosts-facing-top-b")
         assertArrowsStandOutFromTheFloor(in: app, name: "top")
         element("review.view.3d", in: app).tap()
-        XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(3)
-        capture("t32-ghosts-facing-landscape-b")
-        XCUIDevice.shared.orientation = .portrait
-        sleep(2)
+        // A picture only, nothing is checked on its side: taken when SUGGESTION_SCREENSHOT_DIR is set.
+        if ProcessInfo.processInfo.environment["SUGGESTION_SCREENSHOT_DIR"] != nil {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+            capture("t32-ghosts-facing-landscape-b")
+            XCUIDevice.shared.orientation = .portrait
+            sleep(2)
+        }
 
         let why = element("review.suggestion.why.0", in: app)
         app.scrollAboveUseBar(why, in: element("review.suggestion.panel", in: app))

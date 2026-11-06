@@ -32,8 +32,20 @@ final class CalmScreensTourUITests: XCTestCase {
         }
     }
 
-    /// Portrait, then landscape, then back.
+    /// True when the pictures are wanted (a tour run sets TOUR_SCREENSHOT_DIR or SUGGESTION_SCREENSHOT_DIR).
+    private var picturesWanted: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["TOUR_SCREENSHOT_DIR"] != nil || environment["SUGGESTION_SCREENSHOT_DIR"] != nil
+    }
+
+    /// Portrait, then landscape, then back. The tour checks nothing on its side, so a run without a
+    /// picture folder (the full suite) takes the portrait picture at once and skips the turn and
+    /// the pauses that only make the pictures sharp.
     private func capture(_ name: String) {
+        guard picturesWanted else {
+            save("\(name)-portrait")
+            return
+        }
         sleep(1)
         save("\(name)-portrait")
         XCUIDevice.shared.orientation = .landscapeLeft
