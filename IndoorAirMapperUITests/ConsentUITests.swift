@@ -97,7 +97,7 @@ final class ConsentUITests: XCTestCase {
 
         roomRow.tap()
         let tally = element("pictureReview.tally", in: app)
-        XCTAssertTrue(tally.waitForExistence(timeout: 60))
+        XCTAssertTrue(tally.waitForExistence(timeout: PictureCheckWait.tally))
         save("share-pictures-check-screen", of: app)
         // The plain vent and scan pictures are already marked as able to go (PictureReviewUITests).
         element("pictureReview.done", in: app).tap()

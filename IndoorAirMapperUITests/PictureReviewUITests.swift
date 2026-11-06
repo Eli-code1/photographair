@@ -55,7 +55,7 @@ final class PictureReviewUITests: XCTestCase {
             XCTAssertTrue(hint.label.contains(thing), "\(thing) in: \(hint.label)")
         }
         let tally = element("pictureReview.tally", in: app)
-        XCTAssertTrue(tally.waitForExistence(timeout: 60))
+        XCTAssertTrue(tally.waitForExistence(timeout: PictureCheckWait.tally))
         XCTAssertEqual(app.buttons.matching(identifier: "pictureReview.tile").count, 3)
         // Seen 2026-10-31: the simulator runs Vision's text request, so the drawn sign stays and the
         // plain two can go. If this ever turns into "3 stay", the simulator began refusing it.
@@ -80,7 +80,7 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         XCTAssertTrue(card.label.contains("3 pictures wait"), card.label)
         element("room.checkPictures", in: app).tap()
-        XCTAssertTrue(element("pictureReview.tally", in: app).waitForExistence(timeout: 60))
+        XCTAssertTrue(element("pictureReview.tally", in: app).waitForExistence(timeout: PictureCheckWait.tally))
         XCTAssertEqual(app.buttons.matching(identifier: "pictureReview.tile").count, 3)
         save("picture-review-5-card-counts-the-screen")
     }
@@ -93,7 +93,7 @@ final class PictureReviewUITests: XCTestCase {
         XCTAssertTrue(check.waitForExistence(timeout: 10))
         check.tap()
         let tally = element("pictureReview.tally", in: app)
-        XCTAssertTrue(tally.waitForExistence(timeout: 60))
+        XCTAssertTrue(tally.waitForExistence(timeout: PictureCheckWait.tally))
         XCTAssertEqual(element("pictureReview.group.vent", in: app).label, "Vent pictures")
         XCTAssertEqual(element("pictureReview.group.photo", in: app).label, "Your photos")
         XCTAssertEqual(element("pictureReview.group.scan", in: app).label, "Scan pictures")
