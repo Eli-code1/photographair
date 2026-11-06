@@ -15,6 +15,21 @@ final class RoomOpeningsTests: XCTestCase {
         XCTAssertEqual(items.first?.id, OpeningTestRooms.northDoorID)
     }
 
+    /// Task b85: the drawing names each door and window as the Doors and windows list does,
+    /// a renamed one with its new name.
+    func testTheDrawingNamesEachOpeningAsTheListDoes() throws {
+        let geometry = try OpeningTestRooms.classroom()
+        var annotations = RoomAnnotations(roomID: UUID())
+        annotations.setOpeningDetails(OpeningAnnotation(surfaceID: OpeningTestRooms.eastWindowID, name: "By the Sink"))
+        let openings = RoomOpenings(room: nil, geometry: geometry, annotations: annotations, log: OpeningStateLog(roomID: annotations.roomID))
+        for item in openings.items {
+            XCTAssertEqual(openings.drawingPlan(for: item.surface, depth: 0.05)?.namePlate, item.name)
+        }
+        XCTAssertEqual(openings.item(for: OpeningTestRooms.eastWindowID)?.name, "By the Sink")
+        let surface = try XCTUnwrap(OpeningTestRooms.surface(OpeningTestRooms.eastWindowID, in: geometry))
+        XCTAssertEqual(openings.drawingPlan(for: surface, depth: 0.05)?.namePlate, "By the Sink")
+    }
+
     func testTheCurrentGeometryMakesOpenDoorsAndWindowsPassages() throws {
         let geometry = try OpeningTestRooms.classroom()
         let room = OpeningTestRooms.room(doors: .unknown, windows: .open)
