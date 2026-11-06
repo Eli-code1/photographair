@@ -40,12 +40,8 @@ public enum ReviewAirflowText {
         switch kind {
         case .noPathwayBlocked:
             return "No path could be drawn from this supply: it faces into a surface, or it is inside or behind furniture in the room model."
-        case .noPathwayOutsideRoom:
-            return "No path could be drawn from this supply: it's outside the room model. Check its position in the Vents tab."
         case .noRoomModel:
             return "No path could be drawn from this supply: the room has no scan to trace paths in."
-        case .movedOntoRoomSurface:
-            return "This vent is just outside the room model, so the estimate puts it on the nearest wall or floor (its saved position isn't changed)."
         case .insideFurniture:
             return "This vent is drawn inside furniture in the room model. Its path starts at the furniture's edge."
         case .coveredByFurniture:

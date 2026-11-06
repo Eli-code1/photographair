@@ -98,15 +98,13 @@ public struct AirflowGridArrow: Codable, Hashable, Sendable {
 }
 
 /// Why the picture treats a vent specially. Stored as a code, never as a number (spec §67).
+/// Task b85: `noPathwayOutsideRoom` and `movedOntoRoomSurface` are gone, since a vent outside the room model is
+/// moved into it when it is saved. Older airflow.json files that have them still read: those notes are left out.
 public enum AirflowVentNoteKind: String, Codable, Sendable, CaseIterable {
     /// A supply that got no pathway: it faces into a surface, or is inside or behind furniture.
     case noPathwayBlocked
-    /// A supply that got no pathway because it lies outside the room model.
-    case noPathwayOutsideRoom
     /// A supply that got no pathway because the room has no scan to trace paths in.
     case noRoomModel
-    /// A vent just outside the room model that the estimate treats as on the nearest surface.
-    case movedOntoRoomSurface
     /// A vent inside the closed body of a piece of furniture in the room model. Its pathways start at the
     /// furniture's edge, and the furniture still blocks them once they have left it.
     case insideFurniture
@@ -235,6 +233,35 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
         self.streamlines = streamlines
         self.gridArrows = gridArrows
         self.generatedAt = generatedAt
+    }
+
+    /// Task b85: as the synthesized decoding, except that a vent note of a kind this build no longer has (one
+    /// written before task b85) is left out instead of making the whole file unreadable.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        label = try container.decode(String.self, forKey: .label)
+        provenance = try container.decode(AirflowProvenance.self, forKey: .provenance)
+        arrows = try container.decode([AirflowArrow].self, forKey: .arrows)
+        streamlines = try container.decode([AirflowStreamline].self, forKey: .streamlines)
+        gridArrows = try container.decodeIfPresent([AirflowGridArrow].self, forKey: .gridArrows)
+        let notes = try container.decodeIfPresent([StoredVentNote].self, forKey: .ventNotes)?.compactMap(\.note)
+        ventNotes = notes?.isEmpty == false ? notes : nil
+        notEstimatedMarks = try container.decodeIfPresent([CodableVector3].self, forKey: .notEstimatedMarks)
+        lessSurePoints = try container.decodeIfPresent([CodableVector3].self, forKey: .lessSurePoints)
+        roomNotEstimated = try container.decodeIfPresent(Bool.self, forKey: .roomNotEstimated)
+        drawRings = try container.decodeIfPresent([AirflowDrawRing].self, forKey: .drawRings)
+        roomAirMixedLabelPosition = try container.decodeIfPresent(CodableVector3.self, forKey: .roomAirMixedLabelPosition)
+        generatedAt = try container.decode(Date.self, forKey: .generatedAt)
+    }
+
+    /// A vent note as stored, with its kind as plain text, so a kind of an older build can be left out.
+    private struct StoredVentNote: Decodable {
+        var hvacID: UUID
+        var kind: String
+
+        var note: AirflowVentNote? {
+            AirflowVentNoteKind(rawValue: kind).map { AirflowVentNote(hvacID: hvacID, kind: $0) }
+        }
     }
 }
 

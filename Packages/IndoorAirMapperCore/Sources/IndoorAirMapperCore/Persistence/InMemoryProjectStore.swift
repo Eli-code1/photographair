@@ -24,6 +24,8 @@ public actor InMemoryProjectStore: ProjectStoring {
         var candidateThumbnails: [UUID: Data] = [:]
         /// Task 30: opening-states.json.
         var openingStateLog: OpeningStateLog?
+        /// Task b85: vent-moves.json.
+        var ventMoveLog: VentMoveLog?
     }
 
     private let now: @Sendable () -> Date
@@ -290,6 +292,20 @@ extension InMemoryProjectStore: OpeningStateLogStoring {
             throw OpeningStateLogError.entriesWouldBeLost
         }
         try updateRoom(projectID: projectID, roomID: log.roomID) { $0.openingStateLog = log }
+    }
+}
+
+// MARK: Task b85 vents moved into the room
+
+extension InMemoryProjectStore: VentMoveLogStoring {
+    public func loadVentMoveLog(projectID: UUID, roomID: UUID) async throws -> VentMoveLog {
+        try existingRoom(projectID: projectID, roomID: roomID).ventMoveLog ?? VentMoveLog(roomID: roomID)
+    }
+
+    public func appendVentMoves(_ records: [VentMoveRecord], projectID: UUID, roomID: UUID) async throws {
+        guard !records.isEmpty else { return }
+        let log = (try existingRoom(projectID: projectID, roomID: roomID).ventMoveLog ?? VentMoveLog(roomID: roomID)).appending(records)
+        try updateRoom(projectID: projectID, roomID: roomID) { $0.ventMoveLog = log }
     }
 }
 

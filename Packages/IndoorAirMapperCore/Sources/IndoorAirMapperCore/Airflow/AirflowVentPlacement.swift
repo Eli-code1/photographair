@@ -4,21 +4,36 @@ import simd
 /// Where the estimate takes each vent to be, and what it tells the reader about vents it could not draw.
 enum AirflowVentPlacement {
     /// The input with every vent that sits just behind a surface moved onto it, and the IDs of those moved.
-    /// Only the estimate sees the moved position; the stored annotation is never changed.
+    /// Only the estimate sees the moved position; the stored annotation is never changed. Task b85: vents are
+    /// moved into the room when they are saved (`VentIntoRoom`), so this is a safety net that should find
+    /// nothing to do; what it still moves is recorded as "estimate fallback" (`fallbackMoves`).
     static func placed(_ input: AirflowInput) -> (input: AirflowInput, moved: [UUID]) {
-        guard let space = input.geometry.flatMap(AirflowSpace.init)?.withoutObstacles else { return (input, []) }
-        var moved: [UUID] = []
+        let moves = fallbackMoves(input)
+        guard !moves.isEmpty else { return (input, []) }
         var placed = input
-        placed.hvac = input.hvac.map { vent in
+        placed.hvac = input.hvac.map { vent in moves.first { $0.vent.id == vent.id }?.vent ?? vent }
+        return (placed, moves.map(\.vent.id))
+    }
+
+    /// Task b85: every vent the estimate's own snap would move, with the facts for the record. The surface is
+    /// the vent's own (by the way it faces), the surface distance is the length of the snap, and `outside` says
+    /// which way the saved place is outside the room model (empty when it is inside but faces into a surface
+    /// close in front of it).
+    public static func fallbackMoves(_ input: AirflowInput) -> [VentIntoRoomMove] {
+        guard let space = input.geometry.flatMap(AirflowSpace.init)?.withoutObstacles else { return [] }
+        let model = VentRoomModel(geometry: input.geometry)
+        return input.hvac.compactMap { vent in
             guard let position = snappedPosition(of: vent, in: space),
                   let transform = try? vent.transform.settingPosition(position)
-            else { return vent }
-            moved.append(vent.id)
+            else { return nil }
             var copy = vent
             copy.transform = transform
-            return copy
+            let from = vent.transform.position
+            return VentIntoRoomMove(
+                vent: copy, from: from, to: position, surface: VentDirectionFrame(vent: vent).surface,
+                outside: model?.outsideSides(of: from) ?? [], surfaceDistanceMeters: simd_distance(from, position), turned: false
+            )
         }
-        return (placed, moved)
     }
 
     /// A vent whose into-room direction meets a wall or the floor within `ventSnapDistanceMeters` is behind that
@@ -40,18 +55,16 @@ enum AirflowVentPlacement {
         return snapped
     }
 
-    /// A plain reason for every vent the picture treats specially: moved onto a surface, a supply that got no
-    /// pathway at all, one whose every pathway stays under the furniture over it, or one with an outlet close by. Made from the pathways traced,
+    /// A plain reason for every vent the picture treats specially: a supply that got no pathway at all, one whose every pathway stays under the furniture over it, or one with an outlet close by. Made from the pathways traced,
     /// before any is left out for readability. Nil when there is nothing to say. Nothing is said about missing
     /// pathways when the person turned pathways off.
-    static func notes(input: AirflowInput, moved: [UUID], traced: [AirflowStreamline]) -> [AirflowVentNote]? {
+    /// Task b85: nothing is said about a vent the estimate moved, or one outside the room model: the vent is
+    /// moved into the room when it is saved, and the screens never say how it got there.
+    static func notes(input: AirflowInput, traced: [AirflowStreamline]) -> [AirflowVentNote]? {
         let space = input.geometry.flatMap(AirflowSpace.init)
         let withPathways = Set(traced.map(\.sourceHVACID))
         var notes: [AirflowVentNote] = []
         for vent in input.hvac {
-            if moved.contains(vent.id) {
-                notes.append(AirflowVentNote(hvacID: vent.id, kind: .movedOntoRoomSurface))
-            }
             if let space, isInsideFurniture(vent, space: space) {
                 notes.append(AirflowVentNote(hvacID: vent.id, kind: .insideFurniture))
             }
@@ -65,13 +78,7 @@ enum AirflowVentPlacement {
                 }
                 continue
             }
-            let kind: AirflowVentNoteKind
-            if let space {
-                kind = space.bounds.contains(vent.transform.position, tolerance: AirflowConstants.boundsToleranceMeters) ? .noPathwayBlocked : .noPathwayOutsideRoom
-            } else {
-                kind = .noRoomModel
-            }
-            notes.append(AirflowVentNote(hvacID: vent.id, kind: kind))
+            notes.append(AirflowVentNote(hvacID: vent.id, kind: space == nil ? .noRoomModel : .noPathwayBlocked))
         }
         return notes.isEmpty ? nil : notes
     }

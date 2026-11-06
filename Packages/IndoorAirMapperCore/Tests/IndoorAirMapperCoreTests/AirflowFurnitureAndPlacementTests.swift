@@ -150,8 +150,8 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
         let behind = try AirflowTestRooms.vent(.supply, at: SIMD3(-4.56, 1.2, 0), pattern: .linear, surfaceNormal: SIMD3(1, 0, 0))
         let result = try estimate(try room(), [behind] + (try wallVents()))
         XCTAssertFalse(result.streamlines.filter { $0.sourceHVACID == behind.id }.isEmpty)
-        // The return beside it also gives the short way note; the placement note is what this test is about.
-        XCTAssertEqual(result.ventNotes?.filter { $0.hvacID == behind.id && $0.kind != .shortWayToOutlet }.map(\.kind), [.movedOntoRoomSurface])
+        // Task b85: the estimate's safety net says nothing on the screen (the app records it instead).
+        XCTAssertEqual(result.ventNotes?.filter { $0.hvacID == behind.id && $0.kind != .shortWayToOutlet }.map(\.kind) ?? [], [])
         let arrow = try XCTUnwrap(result.arrows.first { $0.hvacID == behind.id })
         XCTAssertGreaterThan(arrow.origin.x, -4.5)
         XCTAssertLessThan(arrow.origin.x, -4.5 + AirflowConstants.mountingSurfaceToleranceMeters)
@@ -161,14 +161,16 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
         let under = try AirflowTestRooms.vent(.supply, at: SIMD3(1, Self.floorY - 0.06, 1), pattern: .unknown, surfaceNormal: SIMD3(0, 1, 0))
         let result = try estimate(try room(), [under])
         XCTAssertFalse(result.streamlines.filter { $0.sourceHVACID == under.id }.isEmpty)
-        XCTAssertEqual(result.ventNotes?.map(\.kind), [.movedOntoRoomSurface])
+        XCTAssertNil(result.ventNotes)
     }
 
-    func testVentFarBehindAWallIsNotMovedAndSaysWhy() throws {
+    func testVentFarBehindAWallIsNotMovedByTheEstimateAndSaysNothingOfWhere() throws {
         let far = try AirflowTestRooms.vent(.supply, at: SIMD3(-4.8, 1.2, 0), pattern: .linear, surfaceNormal: SIMD3(1, 0, 0))
         let result = try estimate(try room(), [far] + (try wallVents()))
         XCTAssertTrue(result.streamlines.filter { $0.sourceHVACID == far.id }.isEmpty)
-        XCTAssertEqual(result.ventNotes?.filter { $0.hvacID == far.id && $0.kind != .shortWayToOutlet }.map(\.kind), [.noPathwayOutsideRoom])
+        // Task b85: saving moves such a vent into the room; one that still reaches the estimate says only that
+        // no path could be drawn.
+        XCTAssertEqual(result.ventNotes?.filter { $0.hvacID == far.id && $0.kind != .shortWayToOutlet }.map(\.kind), [.noPathwayBlocked])
     }
 
     // MARK: No silent nothing
