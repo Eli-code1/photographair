@@ -10,6 +10,9 @@ struct SyncSettings {
     private let lastSentKey = "sync.lastSentAt"
     private let deviceRowKey = "sync.deviceRowSentAt"
     private let workLeftKey = "sync.workLeft"
+    /// Task b85a: kept with the answer (the same defaults, or the consent test's suite).
+    private let offSweepSinceKey = "sync.offSweepSince"
+    private let offMarksMigratedKey = "sync.offMarksMigrated"
     /// Where the answer to the policy is kept: the same defaults, or a suite of its own in a UI test.
     private let consentDefaults: UserDefaults?
     /// A UI test store with no consent test: this answer, for the launch only.
@@ -23,19 +26,28 @@ struct SyncSettings {
 
     func load() -> Values {
         let consent = consentDefaults.flatMap(ConsentStore.load(from:)) ?? launchConsent
-        guard let defaults else { return Values(consent: consent) }
+        let offSweepSince = consentDefaults?.object(forKey: offSweepSinceKey) as? Date
+        let offMarksMigrated = consentDefaults?.bool(forKey: offMarksMigratedKey) ?? false
+        guard let defaults else { return Values(consent: consent, offSweepSince: offSweepSince, offMarksMigrated: offMarksMigrated) }
         return Values(
             useCellular: defaults.bool(forKey: cellularKey),
             paused: defaults.bool(forKey: pausedKey),
             lastSentAt: defaults.object(forKey: lastSentKey) as? Date,
             deviceRowSentAt: defaults.object(forKey: deviceRowKey) as? Date,
             workLeft: (defaults.data(forKey: workLeftKey)).flatMap { try? JSONDecoder().decode(SyncWorkLeft.self, from: $0) } ?? .nothing,
-            consent: consent
+            consent: consent,
+            offSweepSince: offSweepSince,
+            offMarksMigrated: offMarksMigrated
         )
     }
 
     func save(_ values: Values) {
-        if let consentDefaults, let consent = values.consent { ConsentStore.save(consent, to: consentDefaults) }
+        if let consentDefaults {
+            // The walk that is still owed goes in before the answer that asks for it (task b85a).
+            consentDefaults.set(values.offSweepSince, forKey: offSweepSinceKey)
+            consentDefaults.set(values.offMarksMigrated, forKey: offMarksMigratedKey)
+            if let consent = values.consent { ConsentStore.save(consent, to: consentDefaults) }
+        }
         guard let defaults else { return }
         defaults.set(values.useCellular, forKey: cellularKey)
         defaults.set(values.paused, forKey: pausedKey)
@@ -53,5 +65,10 @@ struct SyncSettings {
         var workLeft: SyncWorkLeft = .nothing
         /// The person's answer to the policy.
         var consent: ConsentRecord?
+        /// Task b85a: sending was turned on again after an off time that began then, and the walk that
+        /// marks what was recorded in it has not finished yet: nothing goes until it has.
+        var offSweepSince: Date?
+        /// Task b85a: the first launch of this build has marked what an existing "no" asks for.
+        var offMarksMigrated = false
     }
 }

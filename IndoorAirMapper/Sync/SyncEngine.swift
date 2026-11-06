@@ -135,9 +135,23 @@ struct SyncDeviceFacts: Sendable {
     @ObservationIgnored private var inFlightPath: String?
     /// How the last run ended, for the line of a background launch.
     @ObservationIgnored private var lastEnding = "not run"
+    /// Task b85a: whether sending is off now, shared with the store, which marks what it saves then.
+    @ObservationIgnored private let offSwitch: SyncOffSwitch
+    /// Task b85a: an off time began then and the walk that marks what was recorded in it is owed. The
+    /// gate stays shut until it has run.
+    @ObservationIgnored private var offSweepSince: Date?
+    @ObservationIgnored private var offMarksMigrated: Bool
+    /// The walks (the first launch of this build, turning sending on again), one after the other.
+    @ObservationIgnored private var offWork: Task<Void, Never>?
+    @ObservationIgnored private var offWorkNumber = 0
+    /// Each answer counts up, so a walk knows when the answer changed under it.
+    @ObservationIgnored private var answers = 0
+    /// Bumped when the walks marked something, so the room screen looks at its mark again.
+    private(set) var offMarksRevision = 0
 
-    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil, gate: SyncSendGate, policyVersion: Int = ConsentRule.currentPolicyVersion) {
+    init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil, gate: SyncSendGate, policyVersion: Int = ConsentRule.currentPolicyVersion, offSwitch: SyncOffSwitch = SyncOffSwitch()) {
         self.client = client
+        self.offSwitch = offSwitch
         self.gate = gate
         self.policyVersion = policyVersion
         self.uploads = uploads
@@ -155,8 +169,13 @@ struct SyncDeviceFacts: Sendable {
         deviceRowSentAt = saved.deviceRowSentAt
         workLeft = saved.workLeft
         consent = saved.consent
+        offSweepSince = saved.offSweepSince
+        offMarksMigrated = saved.offMarksMigrated
+        // Task b85a: from the first save on, what is saved while the person said no is marked.
+        offSwitch.isOff = !checkMode && SyncOffMarks.sendingIsOff(saved.consent, hasKey: client != nil)
         // The check against the lab has a store of its own and is never held; every other run asks.
-        gate.isOpen = checkMode || ConsentRule.allowsSending(saved.consent, policyVersion: policyVersion)
+        // A walk still owed from turning sending on keeps the gate shut until it has run.
+        gate.isOpen = checkMode || (ConsentRule.allowsSending(saved.consent, policyVersion: policyVersion) && saved.offSweepSince == nil)
         backgroundTime = SyncBackgroundTime(system: SystemBackgroundTime()) { [weak self] in
             self?.backgroundTimeRanOut()
         }
@@ -165,7 +184,7 @@ struct SyncDeviceFacts: Sendable {
     /// The key comes from the build (`LabKeyAPIKey` in Info.plist, filled from the Keychain by the build
     /// script). Empty means no client. UI tests pass a fake key with `-uiTestingLabKeyKey` and get a
     /// session that answers everything itself, so nothing reaches the network.
-    static func make(arguments: [String], store: any ProjectStoring, keepsSettings: Bool) -> SyncEngine {
+    static func make(arguments: [String], store: any ProjectStoring, keepsSettings: Bool, offSwitch: SyncOffSwitch = SyncOffSwitch()) -> SyncEngine {
         var key = (Bundle.main.object(forInfoDictionaryKey: "LabKeyAPIKey") as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var configuration: URLSessionConfiguration?
         var handsOffBigFiles = true
@@ -215,7 +234,7 @@ struct SyncDeviceFacts: Sendable {
             client = LabKeyClient(apiKey: key, configuration: configuration ?? LabKeyClient.ordinaryConfiguration(), gate: gate)
         }
         let uploads = client != nil && handsOffBigFiles ? SyncBackgroundUploads.shared : nil
-        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, checkMode: checkMode, uploads: uploads, gate: gate, policyVersion: policyVersion)
+        return SyncEngine(client: client, store: store, settings: settings, device: device, conditions: SyncConditionsSource(), logRecordDirectory: logRecordDirectory, checkMode: checkMode, uploads: uploads, gate: gate, policyVersion: policyVersion, offSwitch: offSwitch)
     }
 
     /// "2026-10-22", in the Mac's time zone.
@@ -251,9 +270,20 @@ struct SyncDeviceFacts: Sendable {
     /// From the consent screen, and from the switch in Settings. Agreeing starts sending what the
     /// iPad holds. Declining shuts the gate first, so no new request leaves from here on, then stops
     /// the run under way and takes back what the system holds for the background.
+    ///
+    /// Task b85a: what was recorded while the answer was "no" never goes. Saying no turns on the marks of
+    /// the store at once. Saying yes after a "no" owes a walk over every room (`SyncOffSweep`) that marks
+    /// what was written in the off time, also past the store, and cuts the log lines of that time; the
+    /// walk is written down before the answer, and the gate stays shut until it has run.
     func answerConsent(_ choice: ConsentChoice) {
+        let previous = consent
         consent = ConsentRecord(policyVersion: policyVersion, choice: choice, answeredAt: Date())
-        gate.isOpen = checkMode || consentAllowsSending
+        answers += 1
+        offSwitch.isOff = !checkMode && SyncOffMarks.sendingIsOff(consent, hasKey: isSetUp)
+        if choice == .agreed, !checkMode, isSetUp, let previous, previous.choice == .declined {
+            offSweepSince = min(offSweepSince ?? previous.answeredAt, previous.answeredAt)
+        }
+        gate.isOpen = checkMode || (consentAllowsSending && offSweepSince == nil && offWork == nil)
         persist()
         AppLog.record("sync", "consent answer=\(choice.rawValue) policy=\(policyVersion)")
         if consentAllowsSending {
@@ -261,7 +291,11 @@ struct SyncDeviceFacts: Sendable {
             stoppedForBackground = false
             askForTheProcessingTask()
             refreshStatus()
-            kick(reason: "the person agreed")
+            if offSweepSince != nil || offWork != nil {
+                startOffWork(then: "the person agreed")
+            } else {
+                kick(reason: "the person agreed")
+            }
         } else {
             stopSendingForConsent()
         }
@@ -284,6 +318,80 @@ struct SyncDeviceFacts: Sendable {
         refreshStatus()
     }
 
+    // MARK: Recorded while sending was off (task b85a)
+
+    /// The walks the marks need, one after the other, before the gate opens: on the first launch of
+    /// this build, an answer of "no" right now marks every project and room; after sending is turned on
+    /// again, every room with a file written in the off time is marked, and the log lines of that time
+    /// are cut. A walk that fails (the store can't be read) leaves the gate shut and tries again when
+    /// the app comes to the front. `reason` names the run that follows.
+    private func startOffWork(then reason: String) {
+        guard !checkMode, client != nil else { return }
+        let migrateWhileOff: Bool? = offMarksMigrated ? nil : SyncOffMarks.sendingIsOff(consent, hasKey: isSetUp)
+        guard migrateWhileOff != nil || offSweepSince != nil || offWork != nil else { return }
+        let previous = offWork
+        offWorkNumber += 1
+        let number = offWorkNumber
+        let migrationConsent = consent
+        gate.isOpen = false
+        offWork = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            let done = await self.doOffWork(migrateWhileOff: migrateWhileOff, migrationConsent: migrationConsent)
+            guard self.offWorkNumber == number else { return }
+            self.offWork = nil
+            self.gate.isOpen = self.consentAllowsSending && self.offSweepSince == nil
+            self.offMarksRevision += 1
+            self.refreshStatus()
+            if done { self.kick(reason: reason) }
+        }
+    }
+
+    /// False when a walk could not finish.
+    private func doOffWork(migrateWhileOff: Bool?, migrationConsent: ConsentRecord?) async -> Bool {
+        if let migrateWhileOff, !offMarksMigrated {
+            if migrateWhileOff {
+                do {
+                    let result = try await SyncOffSweep.markForExistingInstall(store: store, consent: migrationConsent, hasKey: isSetUp, now: Date())
+                    AppLog.record("sync", "first launch of this build with sending off: everything on the iPad stays here, \(result.line)")
+                } catch {
+                    AppLog.record("sync", "first launch of this build with sending off: the marks could not be written yet: \(Self.describe(error))")
+                    return false
+                }
+            }
+            offMarksMigrated = true
+            persist()
+        }
+        guard let since = offSweepSince else { return true }
+        let answersBefore = answers
+        do {
+            let result = try await SyncOffSweep.markRecordedWhileOff(store: store, since: since, now: Date())
+            cutOffLogs(since: since)
+            AppLog.record("sync", "sending is on again: what was recorded while it was off stays on the iPad, \(result.line)")
+        } catch {
+            AppLog.record("sync", "sending is on again: the marks of the off time could not be written yet: \(Self.describe(error))")
+            return false
+        }
+        // A "no" during the walk began a new off time: the walk runs again before anything goes.
+        if answers == answersBefore { offSweepSince = nil }
+        persist()
+        return offSweepSince == nil
+    }
+
+    /// The flight recorder and self-test lines written since `since` never go (`LogSendRecord.cutOff`).
+    private func cutOffLogs(since: Date) {
+        guard let flight = try? FlightRecorder.defaultDirectory(), let logRecordDirectory else { return }
+        let selftest = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("selftest", isDirectory: true)
+        let files = SyncLogs.files(flightDirectory: flight, selftestDirectory: selftest, liveNames: [])
+        var record = LogSendRecord.load(fromDirectory: logRecordDirectory)
+        record.cutOff(files, modifiedAt: SyncLogs.modificationDates(of: files), since: since)
+        do {
+            try record.save(toDirectory: logRecordDirectory)
+        } catch {
+            AppLog.record("sync", "the log lines of the off time could not be cut: \(Self.describe(error))")
+        }
+    }
+
     // MARK: When it runs
 
     /// Once, at launch.
@@ -303,6 +411,7 @@ struct SyncDeviceFacts: Sendable {
         // An install that hasn't answered (or said no): the big files an earlier build handed to the
         // system don't go on behind the screen.
         if !consentAllowsSending { uploads?.cancelAll() }
+        startOffWork(then: "launch")
         run(reason: "launch")
     }
 
@@ -333,7 +442,9 @@ struct SyncDeviceFacts: Sendable {
     private func wentToBackground() {
         guard let client, !checkMode else { return }
         if let uploads {
-            let files = SyncHandoff.files(toHandOff: queuedBigFiles.values.sorted { $0.labKeyPath < $1.labKeyPath }, book: uploads.book, inFlight: inFlightPath, hold: currentHold())
+            // Task b85a: the last look before a big file leaves with the system.
+            let queued = queuedBigFiles.values.filter { !SyncOffMarks.keepsBack($0.localURL) }.sorted { $0.labKeyPath < $1.labKeyPath }
+            let files = SyncHandoff.files(toHandOff: queued, book: uploads.book, inFlight: inFlightPath, hold: currentHold())
             uploads.handOff(files, client: client, cellular: useCellular)
             for file in files { queuedBigFiles[file.labKeyPath] = nil }
         }
@@ -361,7 +472,9 @@ struct SyncDeviceFacts: Sendable {
             refreshStatus()
             watchTheApp()
             if !consentAllowsSending { uploads?.cancelAll() }
+            startOffWork(then: "the processing task of iOS")
         }
+        while let work = offWork { await work.value }
         lastEnding = "held"
         run(reason: "the processing task of iOS")
         while let task = workTask { await task.value }
@@ -377,6 +490,8 @@ struct SyncDeviceFacts: Sendable {
 
     func appBecameActive() {
         guard started, !checkMode else { return }
+        // A walk that could not finish (the store could not be read) tries again.
+        if offWork == nil, offSweepSince != nil || !offMarksMigrated { startOffWork(then: "the app came to the front") }
         refreshStatus()
         kick(reason: "the app came to the front")
     }
@@ -424,7 +539,7 @@ struct SyncDeviceFacts: Sendable {
     }
 
     private func persist() {
-        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt, workLeft: workLeft, consent: consent))
+        settings.save(SyncSettings.Values(useCellular: useCellular, paused: paused, lastSentAt: lastSentAt, deviceRowSentAt: deviceRowSentAt, workLeft: workLeft, consent: consent, offSweepSince: offSweepSince, offMarksMigrated: offMarksMigrated))
     }
 
     func run(reason: String, force: Bool = false) {
@@ -436,6 +551,8 @@ struct SyncDeviceFacts: Sendable {
             runAgain = true
             return
         }
+        // Task b85a: the walk of the off time runs first; it starts a run when it is done.
+        if offWork != nil { return }
         if cameraRuns() {
             // The camera screen has the iPad: look again in a while.
             deferredTask?.cancel()
@@ -493,6 +610,7 @@ struct SyncDeviceFacts: Sendable {
             // The owner, 2026-10-27: a picture goes only once a person let it go on Check pictures,
             // so none with people in it leaves the iPad (`SyncPeopleFilter`).
             let plan = try await SyncPlan.make(store: store, deviceID: device.deviceID, handoff: uploads?.book ?? SyncHandoffBook(), onlyCheckedPictures: true)
+            if !plan.held.isEmpty { AppLog.record("sync", "kept on the iPad, recorded while sending was off: \(plan.held.line)") }
             let keptBack = plan.projects.flatMap(\.rooms).reduce(0) { $0 + $1.picturesKeptBack }
             if keptBack > 0 { AppLog.record("sync", "pictures waiting or staying on the iPad: \(keptBack)") }
             uploads?.forgetFinished(plan.handoffApplied)
@@ -503,6 +621,12 @@ struct SyncDeviceFacts: Sendable {
 
             walk: for project in plan.projects {
                 try Task.checkCancellation()
+                // Task b85a: the last look at the marks before the project's files go.
+                let projectHold = SyncOffMarks.projectHold(projectDirectory: project.directory)
+                if projectHold == .everything {
+                    AppLog.record("sync", "project \(project.project.id.uuidString) kept on the iPad: made while sending was off")
+                    continue walk
+                }
                 var projectRecord = project.record
                 let projectOutcome = try await send(projectRecord.unsent(from: project.manifest), client: client, force: force, record: &projectRecord, directory: project.directory, sentSomething: &sentSomething, heldUp: &heldUp) { client, record in
                     try await self.appendProjectRows(client, work: project, record: &record)
@@ -515,6 +639,11 @@ struct SyncDeviceFacts: Sendable {
                 }
                 for room in project.rooms {
                     try Task.checkCancellation()
+                    if SyncOffMarks.roomStays(roomDirectory: room.directory) {
+                        AppLog.record("sync", "room \(room.room.id.uuidString) kept on the iPad: recorded while sending was off")
+                        filesLeft = max(0, filesLeft - room.unsent.count)
+                        continue
+                    }
                     var roomRecord = room.record
                     let outcome = try await send(roomRecord.unsent(from: room.manifest), client: client, force: force, record: &roomRecord, directory: room.directory, sentSomething: &sentSomething, heldUp: &heldUp) { client, record in
                         try await self.appendRoomRows(client, work: room, record: &record)
@@ -609,6 +738,12 @@ struct SyncDeviceFacts: Sendable {
                         filesLeft = max(0, filesLeft - 1)
                         continue
                     }
+                    // Task b85a: the last look, right before the file goes.
+                    if SyncOffMarks.keepsBack(file.localURL) {
+                        skipped += 1
+                        filesLeft = max(0, filesLeft - 1)
+                        continue
+                    }
                     let answer: LabKeyAnswer
                     inFlightPath = file.labKeyPath
                     do {
@@ -654,6 +789,8 @@ struct SyncDeviceFacts: Sendable {
     }
 
     private func appendRoomRows(_ client: LabKeyClient, work: RoomWork, record: inout SendRecord) async throws {
+        // Task b85a: the last look before the room's rows go.
+        guard !SyncOffMarks.roomStays(roomDirectory: work.directory) else { return }
         let waiting = record.picturesWithoutRows
         for chunk in stride(from: 0, to: waiting.count, by: Self.rowsPerInsert).map({ Array(waiting[$0..<min($0 + Self.rowsPerInsert, waiting.count)]) }) {
             let batchID = UUID()
@@ -705,6 +842,7 @@ struct SyncDeviceFacts: Sendable {
     }
 
     private func appendProjectRows(_ client: LabKeyClient, work: ProjectWork, record: inout SendRecord) async throws {
+        guard SyncOffMarks.projectHold(projectDirectory: work.directory) == .none else { return }
         guard let hash = work.manifest.first(where: { $0.relativePath == "project.json" })?.sha256, record.needsRows(of: .projectVersions, sourceHash: hash) else { return }
         guard try await insert(client, .projectVersions, [SyncRows.projectVersionRow(work.project, sentAt: Date())]) else { return }
         record.recordRows(of: .projectVersions, sourceHash: hash)
