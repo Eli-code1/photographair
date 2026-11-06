@@ -89,7 +89,15 @@ final class SyncOffMarksTests: XCTestCase {
         let watched = ForwardingProjectStore(store, offSwitch: off)
         let project = try await watched.createProject(ProjectDraft(name: "P", date: decline))
         var rooms: [RoomRecord] = []
-        for index in 0..<6 { rooms.append(try await watched.createRoom(projectID: project.id, name: "R\(index)")) }
+        for index in 0..<12 { rooms.append(try await watched.createRoom(projectID: project.id, name: "R\(index)")) }
+        let photo = try await watched.savePhoto(Data("photo".utf8), fileExtension: "heic", projectID: project.id, roomID: rooms[7].id)
+        try await watched.saveGeometry(try PersistenceFixtures.geometry(), projectID: project.id, roomID: rooms[8].id)
+        try age(try await roomDirectory(store, project, rooms[7]), to: decline)
+        let imported = try SyncTestFixtures.temporaryDirectory("import").appendingPathComponent("room.usdz")
+        try Data("usdz".utf8).write(to: imported)
+        // A room before the off time has no mark.
+        let folder101 = try await roomDirectory(store, project, rooms[7])
+        XCTAssertFalse(SyncOffMarks.roomStays(roomDirectory: folder101))
         off.isOff = true
         var renamed = rooms[0]
         renamed.name = "Renamed"
@@ -99,6 +107,12 @@ final class SyncOffMarksTests: XCTestCase {
         _ = try await watched.savePhoto(Data("photo".utf8), fileExtension: "heic", projectID: project.id, roomID: rooms[3].id)
         try await watched.saveCandidateThumbnail(Data("jpg".utf8), candidateID: UUID(), projectID: project.id, roomID: rooms[4].id)
         try await watched.deleteArtifact(.worldMap, projectID: project.id, roomID: rooms[5].id)
+        try await watched.saveGeometry(try PersistenceFixtures.geometry(), projectID: project.id, roomID: rooms[6].id)
+        try await watched.deletePhoto(relativePath: photo, projectID: project.id, roomID: rooms[7].id)
+        try await watched.deleteGeometry(projectID: project.id, roomID: rooms[8].id)
+        try await watched.importArtifact(from: imported, kind: .usdz, projectID: project.id, roomID: rooms[9].id)
+        try await watched.saveTrainingSample(image: Data("jpg".utf8), fileExtension: "jpg", metadata: PersistenceFixtures.trainingSample(), projectID: project.id, roomID: rooms[10].id)
+        try await watched.deleteCandidateThumbnails(projectID: project.id, roomID: rooms[11].id, keeping: [])
         for room in rooms {
             let folder3 = try await roomDirectory(store, project, room)
             XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: folder3), room.name)
@@ -120,6 +134,126 @@ final class SyncOffMarksTests: XCTestCase {
         XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: directory), "what is added later stays with it")
         let plan = try await SyncPlan.make(store: store, deviceID: "D")
         XCTAssertTrue(plan.projects.flatMap(\.rooms).isEmpty, "the room never goes")
+    }
+
+    /// A write that began while off is marked even when sending is on before it ends: the inner store
+    /// turns sending on right after its own write, and the room is still marked.
+    func testAWriteThatBeganWhileOffIsMarkedWhenSendingIsOnBeforeItEnds() async throws {
+        let store = try makeStore("in-flight")
+        let off = SyncOffSwitch(isOff: false)
+        let flipping = ForwardingProjectStore(store) { off.isOff = false }
+        let watched = ForwardingProjectStore(flipping, offSwitch: off)
+        let project = try await watched.createProject(ProjectDraft(name: "P", date: decline))
+        off.isOff = true
+        let room = try await watched.createRoom(projectID: project.id, name: "Made while off")
+        XCTAssertFalse(off.isOff, "sending was turned on during the write")
+        let folder102 = try await roomDirectory(store, project, room)
+        XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: folder102), "marked after the write")
+    }
+
+    /// The mark goes on before the write: a save that fails after it began still leaves the room marked.
+    func testTheMarkIsOnBeforeTheWrite() async throws {
+        let store = try makeStore("before")
+        let off = SyncOffSwitch(isOff: false)
+        let watched = ForwardingProjectStore(store, offSwitch: off)
+        let project = try await watched.createProject(ProjectDraft(name: "P", date: decline))
+        var room = try await watched.createRoom(projectID: project.id, name: "R")
+        off.isOff = true
+        room.name = ""
+        do {
+            try await watched.saveRoom(room)
+            XCTFail("an empty name is refused")
+        } catch {}
+        let folder103 = try await roomDirectory(store, project, room)
+        XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: folder103))
+    }
+
+    // MARK: CO2 readings across the off time
+
+    private func session(started: Date, stopped: Date?, room: UUID) -> CO2Session {
+        var session = CO2Session(roomID: room, sensorID: "Aranet4 1", purpose: .spotReading, startedAt: started, placement: .notPlaced(heightMeters: nil), notes: "")
+        session.stoppedAt = stopped
+        return session
+    }
+
+    /// A reading that runs on through the off time writes nothing into the room until its stop. Its
+    /// minutes of the off time are recorded while off, so the room stays.
+    func testAReadingThatRanThroughTheOffTimeMarksTheRoom() async throws {
+        let store = try makeStore("co2")
+        let project = try await store.createProject(ProjectDraft(name: "P", date: decline))
+        let running = try await store.createRoom(projectID: project.id, name: "Running")
+        let spanned = try await store.createRoom(projectID: project.id, name: "Stopped after the no")
+        let earlier = try await store.createRoom(projectID: project.id, name: "Stopped before the no")
+        let before = decline.addingTimeInterval(-3600)
+        let cases: [(RoomRecord, Date?)] = [(running, nil), (spanned, decline.addingTimeInterval(120)), (earlier, decline.addingTimeInterval(-600))]
+        for (room, stopped) in cases {
+            let folder = try await roomDirectory(store, project, room)
+            try CO2SessionsFile.save([session(started: before, stopped: stopped, room: room.id)], to: folder)
+            try age(folder, to: before)
+        }
+        let result = try await SyncOffSweep.markRecordedWhileOff(store: store, since: decline, now: decline.addingTimeInterval(300))
+        XCTAssertEqual(result.rooms, 2)
+        let folder104 = try await roomDirectory(store, project, running)
+        XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: folder104), "still reading")
+        let folder105 = try await roomDirectory(store, project, spanned)
+        XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: folder105), "stopped in the off time")
+        let folder106 = try await roomDirectory(store, project, earlier)
+        XCTAssertFalse(SyncOffMarks.roomStays(roomDirectory: folder106), "stopped before the no")
+    }
+
+    func testAReadingsFileThatCanNotBeReadMarksTheRoomWhenSendingIsOnAgain() async throws {
+        let store = try makeStore("co2-damaged")
+        let project = try await store.createProject(ProjectDraft(name: "P", date: decline))
+        let room = try await store.createRoom(projectID: project.id, name: "R")
+        let folder = try await roomDirectory(store, project, room)
+        try Data("not json".utf8).write(to: folder.appendingPathComponent(CO2SessionsFile.fileName))
+        try age(folder, to: decline.addingTimeInterval(-3600))
+        _ = try await SyncOffSweep.markRecordedWhileOff(store: store, since: decline, now: decline.addingTimeInterval(60))
+        XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: folder), "unknown sessions could have run through the off time")
+    }
+
+    // MARK: Held ids never reach the lab in a log line
+
+    func testTheIDsOfHeldRoomsAndProjects() async throws {
+        let store = try makeStore("held-ids")
+        let off = SyncOffSwitch(isOff: false)
+        let watched = ForwardingProjectStore(store, offSwitch: off)
+        let onProject = try await watched.createProject(ProjectDraft(name: "On", date: decline))
+        let goes = try await watched.createRoom(projectID: onProject.id, name: "Goes")
+        let stays = try await watched.createRoom(projectID: onProject.id, name: "Stays")
+        off.isOff = true
+        try await watched.saveAnnotations(RoomAnnotations(roomID: stays.id), projectID: onProject.id)
+        let offProject = try await watched.createProject(ProjectDraft(name: "Off", date: decline))
+        off.isOff = false
+        let inOffProject = try await watched.createRoom(projectID: offProject.id, name: "In it")
+        let held = try await SyncOffSweep.heldIDs(store: store)
+        XCTAssertEqual(held, [stays.id, offProject.id, inOffProject.id])
+        XCTAssertFalse(held.contains(goes.id))
+        XCTAssertFalse(held.contains(onProject.id), "a project with held details still files rooms that go")
+    }
+
+    func testALogLineLosesTheIDsOfWhatIsHeld() {
+        let held = UUID(uuidString: "3F2A0000-0000-4000-8000-000000000001")!
+        let other = UUID(uuidString: "1B000000-0000-4000-8000-000000000002")!
+        let text = "co2 session starts room=\(held.uuidString)\nroom \(held.uuidString.lowercased()) opened\nroom=\(other.uuidString)\n"
+        let sent = String(decoding: SyncLogs.redact(Data(text.utf8), ids: [held]), as: UTF8.self)
+        XCTAssertFalse(sent.contains(held.uuidString))
+        XCTAssertFalse(sent.lowercased().contains(held.uuidString.lowercased()))
+        XCTAssertTrue(sent.contains("room=\(SyncLogs.heldIDText)"))
+        XCTAssertTrue(sent.contains(other.uuidString), "other ids stay")
+        XCTAssertEqual(SyncLogs.redact(Data(text.utf8), ids: []), Data(text.utf8))
+    }
+
+    func testTheLastLookClimbsToTheProjectsFolderWhateverTheDepth() async throws {
+        let store = try makeStore("deep")
+        let project = try await store.createProject(ProjectDraft(name: "P", date: decline))
+        let room = try await store.createRoom(projectID: project.id, name: "R")
+        let roomFolder = try await roomDirectory(store, project, room)
+        let found = await store.projectDirectoryURL(projectID: project.id)
+        XCTAssertTrue(try SyncOffMarks.markProject(try XCTUnwrap(found), madeWhileOff: true, cause: .savedWhileOff, at: decline))
+        var deep = roomFolder
+        for part in ["a", "b", "c", "d", "e", "f", "g"] { deep.appendPathComponent(part) }
+        XCTAssertTrue(SyncOffMarks.keepsBack(deep.appendingPathComponent("frame.jpg")))
     }
 
     // MARK: The work list
@@ -359,8 +493,8 @@ final class SyncOffMarksTests: XCTestCase {
         let during = logFile("flight-during.log", bytes: 800)
         let live = logFile("flight-live.log", bytes: 300, live: true)
         var record = LogSendRecord()
-        record.cutOff([before, during, live], modifiedAt: [
-            before.name: decline.addingTimeInterval(-600), during.name: decline.addingTimeInterval(60), live.name: decline.addingTimeInterval(90),
+        record.cutOff([
+            dated(before, decline.addingTimeInterval(-600)), dated(during, decline.addingTimeInterval(60)), dated(live, decline.addingTimeInterval(90)),
         ], since: decline)
 
         var sends = SyncLogs.plan([before, during, live], record: record, deviceID: "D", endOfSession: true)
@@ -374,6 +508,39 @@ final class SyncOffMarksTests: XCTestCase {
         XCTAssertFalse(sends.contains { $0.isWhole }, "a cut file never goes whole")
         for send in sends { record.recordSent(send) }
         XCTAssertTrue(SyncLogs.plan([closedDuring, logFile("flight-live.log", bytes: 450)], record: record, deviceID: "D", endOfSession: true).isEmpty, "nothing twice")
+    }
+
+    private func dated(_ file: SyncLogFile, _ date: Date) -> SyncLogFile {
+        var file = file
+        file.modifiedAt = date
+        return file
+    }
+
+    /// A log record that can't be read (an empty one) still keeps the off time's lines out: a file
+    /// written to in a recorded off time goes not at all.
+    func testWithoutTheRecordTheOffWindowsStillHoldTheFiles() {
+        let window = DateInterval(start: decline, end: decline.addingTimeInterval(300))
+        var closedBefore = logFile("flight-before.log", bytes: 500)
+        closedBefore.startedAt = decline.addingTimeInterval(-900)
+        closedBefore.modifiedAt = decline.addingTimeInterval(-600)
+        var spans = logFile("flight-spans.log", bytes: 800)
+        spans.startedAt = decline.addingTimeInterval(-900)
+        spans.modifiedAt = decline.addingTimeInterval(600)
+        var after = logFile("flight-after.log", bytes: 200)
+        after.startedAt = decline.addingTimeInterval(400)
+        after.modifiedAt = decline.addingTimeInterval(500)
+        let sends = SyncLogs.plan([closedBefore, spans, after], record: LogSendRecord(), deviceID: "D", endOfSession: true, offWindows: [window])
+        XCTAssertEqual(sends.map(\.file.name), ["flight-before.log", "flight-after.log"])
+    }
+
+    /// The AppLogs row of a piece of a cut file counts the warnings of what goes, not of the cut lines.
+    func testTheRowOfACutFileCountsOnlyWhatGoes() {
+        let text = Data("WARNING one\nerror two\nfine\nfailed three\n".utf8)
+        let file = logFile("flight-a.log", bytes: Int64(text.count))
+        let cutAt = Int64("WARNING one\nerror two\n".utf8.count)
+        let piece = SyncLogSend(file: file, start: cutAt, end: Int64(text.count), labKeyPath: "x")
+        XCTAssertEqual(SyncLogs.warningCount(in: SyncLogs.rowText(of: piece, fileData: text, cut: true)), 1)
+        XCTAssertEqual(SyncLogs.warningCount(in: SyncLogs.rowText(of: piece, fileData: text, cut: false)), 3, "as before for a file that was never cut")
     }
 
     func testAnOldRecordWithoutTheCutStillReads() throws {
