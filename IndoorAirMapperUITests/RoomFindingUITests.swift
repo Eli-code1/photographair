@@ -13,7 +13,7 @@ final class RoomFindingUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-annotateFormHarness"]
         app.launch()
-        XCTAssertTrue(element("harness.samplerForm").waitForExistence(timeout: 15))
+        XCTAssertTrue(element("harness.samplerForm").waitUntilExists(timeout: 15))
     }
 
     private func element(_ identifier: String) -> XCUIElement {
@@ -31,8 +31,7 @@ final class RoomFindingUITests: XCTestCase {
 
     private func waitForLine(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let status = element("annotate.findingRoom")
-        let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text), object: status)
-        XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 5), .completed, "the line is \"\(status.label)\"", file: file, line: line)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == %@", text), on: status, timeout: 5), "the line is \"\(status.label)\"", file: file, line: line)
     }
 
     private func waitForReadout(_ key: String, _ value: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -88,7 +87,7 @@ final class RoomFindingUITests: XCTestCase {
     func testAFailedCheckOnAMapNotMarkedSaysWhatFixesIt() {
         element("harness.checkFailsMapNotKnown").tap()
         let line = element("annotate.savedMapLine")
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
         XCTAssertEqual(line.label, "This room's saved map may be off: scan it again to place things here.")
         XCTAssertTrue(element("annotate.retryWorldFrame").exists)
         let button = element("annotate.savedMapScan")
@@ -101,11 +100,11 @@ final class RoomFindingUITests: XCTestCase {
     func testAMapOfTheScanGetsTheOfferOnlyAfterTheFailuresRepeat() {
         element("harness.checkFailsMapOfScan").tap()
         let retry = element("annotate.retryWorldFrame")
-        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertTrue(retry.waitUntilExists(timeout: 5))
         XCTAssertFalse(element("annotate.savedMapLine").exists)
         XCTAssertFalse(element("annotate.savedMapScan").exists)
         retry.tap()
-        XCTAssertTrue(element("annotate.savedMapLine").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.savedMapLine").waitUntilExists(timeout: 5))
         XCTAssertTrue(element("annotate.savedMapScan").exists)
     }
 

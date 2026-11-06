@@ -13,7 +13,7 @@ final class AnnotateFormsUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-annotateFormHarness", "-uiTestingSlowConfirmation"]
         app.launch()
-        XCTAssertTrue(element("harness.samplerForm").waitForExistence(timeout: 15))
+        XCTAssertTrue(element("harness.samplerForm").waitUntilExists(timeout: 15))
     }
 
     // MARK: Helpers
@@ -38,26 +38,25 @@ final class AnnotateFormsUITests: XCTestCase {
 
     private func assertAppAlive(file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(app.state, .runningForeground, "the app is no longer running", file: file, line: line)
-        XCTAssertTrue(element("harness.readout").waitForExistence(timeout: 5), file: file, line: line)
+        XCTAssertTrue(element("harness.readout").waitUntilExists(timeout: 5), file: file, line: line)
     }
 
     private func waitForSheetGone(_ fieldIdentifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = element(fieldIdentifier)
         let gone = NSPredicate(format: "exists == false")
-        let expectation = XCTNSPredicateExpectation(predicate: gone, object: field)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 10), .completed, "\(fieldIdentifier) is still on screen", file: file, line: line)
+        XCTAssertTrue(QuickWait.until(gone, on: field, timeout: 10), "\(fieldIdentifier) is still on screen", file: file, line: line)
         assertAppAlive(file: file, line: line)
         XCTAssertEqual(readout()["sheet"], "none", file: file, line: line)
     }
 
     private func open(_ harnessButton: String, field: String) {
         element(harnessButton).tap()
-        if !element(field).waitForExistence(timeout: 6) {
+        if !element(field).waitUntilExists(timeout: 6) {
             // A sheet asked for while the last one was still sliding away can be dropped by
             // SwiftUI; the harness button is simply tapped again.
             element(harnessButton).tap()
         }
-        XCTAssertTrue(element(field).waitForExistence(timeout: 10), "\(field) did not appear")
+        XCTAssertTrue(element(field).waitUntilExists(timeout: 10), "\(field) did not appear")
     }
 
     /// Form rows below the fold are not in the hierarchy until scrolled to. Task 85: slow drags,
@@ -106,15 +105,10 @@ final class AnnotateFormsUITests: XCTestCase {
         ("harness.photoForm", "annotate.photo.note"),
     ]
 
-    func testEveryPlacementFormCancelsWithoutCrashing() {
-        for form in forms {
-            open(form.button, field: form.field)
-            element("annotate.form.cancel").tap()
-            waitForSheetGone(form.field)
-        }
-    }
-
-    func testEveryPlacementFormCancelsFiveTimesInARow() {
+    /// Every form cancels without crashing, five times in a row, and typing then canceling at once
+    /// doesn't crash either. (Until build 83 also a test of one cancel each, the first round of the
+    /// five, and a test of its own for typing then canceling.)
+    func testEveryPlacementFormCancelsFiveTimesInARowAndAfterTyping() {
         for form in forms {
             for _ in 0..<5 {
                 open(form.button, field: form.field)
@@ -122,9 +116,7 @@ final class AnnotateFormsUITests: XCTestCase {
                 waitForSheetGone(form.field)
             }
         }
-    }
-
-    func testTypingThenCancelingAtOnceDoesNotCrash() {
+        // Typing then canceling at once.
         for form in forms {
             open(form.button, field: form.field)
             type("X", into: form.field)
@@ -133,7 +125,9 @@ final class AnnotateFormsUITests: XCTestCase {
         }
     }
 
-    func testSamplerFormSaves() {
+    /// The sampler, vent and photo forms each save one, and a photo taken while the position is
+    /// checked keeps its pose. (Four tests until build 83, one after the other on one launch.)
+    func testEveryFormSavesAndAPhotoKeepsItsPose() {
         let before = count("samplers")
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type("UI-001", into: "annotate.sampler.samplerID")
@@ -141,19 +135,15 @@ final class AnnotateFormsUITests: XCTestCase {
         waitForSheetGone("annotate.sampler.samplerID")
         XCTAssertEqual(count("samplers"), before + 1)
         XCTAssertTrue(readout()["samplerIDs"]?.contains("UI-001") ?? false)
-    }
 
-    func testHVACFormSaves() {
-        let before = count("hvac")
+        let ventsBefore = count("hvac")
         open("harness.hvacForm", field: "annotate.hvac.notes")
         type("vent note", into: "annotate.hvac.notes")
         element("annotate.hvac.save").tap()
         waitForSheetGone("annotate.hvac.notes")
-        XCTAssertEqual(count("hvac"), before + 1)
-    }
+        XCTAssertEqual(count("hvac"), ventsBefore + 1, "vent form: one more vent")
 
-    func testPhotoFormSaves() {
-        let before = count("photos")
+        let photosBefore = count("photos")
         open("harness.photoForm", field: "annotate.photo.note")
         // Design batch E (review D, H11): the form shows the photo.
         XCTAssertTrue(element("annotate.photo.picture").exists, "the photo is not shown")
@@ -161,27 +151,26 @@ final class AnnotateFormsUITests: XCTestCase {
         type("overview", into: "annotate.photo.note")
         element("annotate.photo.save").tap()
         waitForSheetGone("annotate.photo.note")
-        XCTAssertEqual(count("photos"), before + 1)
+        XCTAssertEqual(count("photos"), photosBefore + 1, "photo form: one more photo")
+        XCTAssertEqual(readout()["storedPhotoPose"], "stored", "photo form: saved with its pose while verified")
     }
 
     // MARK: Edit sheets
 
-    func testEditSheetsCancel() {
+    /// Both edit sheets cancel, and the sampler's edited notes save. (Two tests until build 83.)
+    func testEditSheetsCancelAndSamplerNotesSave() {
         for button in ["harness.editSampler", "harness.editHVAC"] {
             element(button).tap()
-            XCTAssertTrue(element("review.edit.save").waitForExistence(timeout: 10))
+            XCTAssertTrue(element("review.edit.save").waitUntilExists(timeout: 10))
             // Xcode 27.1: a tap while the sheet still slides in is dropped; wait until Cancel takes taps.
             let cancel = element("review.edit.cancel")
-            expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: cancel)
-            waitForExpectations(timeout: 10)
+            XCTAssertTrue(QuickWait.until(NSPredicate(format: "isHittable == true"), on: cancel, timeout: 10))
             cancel.tap()
             waitForSheetGone("review.edit.save")
         }
-    }
 
-    func testEditSamplerNotesSave() {
         element("harness.editSampler").tap()
-        XCTAssertTrue(element("review.edit.notes").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.edit.notes").waitUntilExists(timeout: 10))
         type(" edited", into: "review.edit.notes")
         element("review.edit.save").tap()
         waitForSheetGone("review.edit.save")
@@ -192,29 +181,29 @@ final class AnnotateFormsUITests: XCTestCase {
 
     func testHVACTypeChooserDismissesAndChooses() {
         element("harness.hvacTypes").tap()
-        XCTAssertTrue(app.buttons["Air comes out"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Air comes out"].waitUntilExists(timeout: 5))
         dismissDialog()
         assertAppAlive()
         element("harness.hvacTypes").tap()
-        XCTAssertTrue(app.buttons["Air comes out"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Air comes out"].waitUntilExists(timeout: 5))
         app.buttons["Air comes out"].firstMatch.tap()
         assertAppAlive()
         XCTAssertEqual(readout()["mode"], "busy")
-        XCTAssertTrue(element("annotate.hint").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.hint").waitUntilExists(timeout: 5))
     }
 
     func testDeleteAsksFirstThenDeletes() {
         let before = count("samplers")
         element("harness.selectSampler").tap()
-        XCTAssertTrue(element("annotate.selection.delete").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.selection.delete").waitUntilExists(timeout: 5))
         element("annotate.selection.delete").tap()
-        XCTAssertTrue(element("annotate.selection.confirmDelete").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.selection.confirmDelete").waitUntilExists(timeout: 5))
         dismissDialog()
         assertAppAlive()
         XCTAssertEqual(count("samplers"), before)
 
         element("annotate.selection.delete").tap()
-        XCTAssertTrue(element("annotate.selection.confirmDelete").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.selection.confirmDelete").waitUntilExists(timeout: 5))
         element("annotate.selection.confirmDelete").tap()
         assertAppAlive()
         let deadline = Date().addingTimeInterval(10)
@@ -226,16 +215,16 @@ final class AnnotateFormsUITests: XCTestCase {
 
     func testCandidateReviewClosesAndAddManuallyStartsPlacement() {
         element("harness.candidates").tap()
-        XCTAssertTrue(element("hvacReview.closeButton").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("hvacReview.closeButton").waitUntilExists(timeout: 10))
         element("hvacReview.closeButton").tap()
         waitForSheetGone("hvacReview.closeButton")
 
         element("harness.candidates").tap()
-        let add = element("hvacReview.addFeatureButton").waitForExistence(timeout: 10) ? element("hvacReview.addFeatureButton") : element("hvacReview.addMissedFeatureButton")
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        let add = element("hvacReview.addFeatureButton").waitUntilExists(timeout: 10) ? element("hvacReview.addFeatureButton") : element("hvacReview.addMissedFeatureButton")
+        XCTAssertTrue(add.waitUntilExists(timeout: 5))
         add.tap()
         waitForSheetGone("hvacReview.closeButton")
-        XCTAssertTrue(app.buttons["Air comes out"].waitForExistence(timeout: 5), "the type choice did not appear after Add")
+        XCTAssertTrue(app.buttons["Air comes out"].waitUntilExists(timeout: 5), "the type choice did not appear after Add")
         dismissDialog()
         assertAppAlive()
     }
@@ -254,10 +243,12 @@ final class AnnotateFormsUITests: XCTestCase {
     private func assertSavedConfirmation(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let confirmation = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'annotate.savedConfirmation' AND label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 5), "no saved confirmation with \(text)", file: file, line: line)
+        XCTAssertTrue(confirmation.waitUntilExists(timeout: 5), "no saved confirmation with \(text)", file: file, line: line)
     }
 
-    func testDoneButtonAutosaveNoteAndCounts() {
+    /// Done, no standing autosave line, and the counts; then saving a sampler names it in a
+    /// confirmation that goes away by itself. (Two tests until build 83.)
+    func testDoneAndCountsThenTheSavedConfirmationNamesTheSamplerAndGoesAway() {
         XCTAssertTrue(element("annotate.done").exists)
         XCTAssertEqual(element("annotate.done").label, "Done")
         XCTAssertFalse(app.buttons["Close"].exists)
@@ -266,16 +257,13 @@ final class AnnotateFormsUITests: XCTestCase {
         let counts = element("annotate.counts").label
         XCTAssertTrue(counts.contains("sampler") && counts.contains("vent") && counts.contains("photo"), counts)
         saveScreenshot("annotate-done-button")
-    }
 
-    func testSavedConfirmationNamesTheSamplerThenGoesAway() {
         let before = element("annotate.counts").label
         element("harness.saveSamplerNow").tap()
         assertSavedConfirmation("Saved: Apollo A-01")
         saveScreenshot("annotate-saved-confirmation")
         XCTAssertNotEqual(element("annotate.counts").label, before, "counts did not update")
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element("annotate.savedConfirmation"))
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 8), .completed, "the confirmation did not go away by itself")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: element("annotate.savedConfirmation"), timeout: 8), "the confirmation did not go away by itself")
     }
 
     func testSavedConfirmationAfterEachKindOfSave() {
@@ -309,13 +297,14 @@ final class AnnotateFormsUITests: XCTestCase {
         XCTAssertEqual(readout()["markersShown"], "true")
         XCTAssertEqual(readout()["samplerTool"], "true")
         element("harness.frameUnverified").tap()
-        let hidden = NSPredicate { _, _ in self.readout()["markersShown"] == "false" }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: hidden, object: nil)], timeout: 5), .completed)
+        XCTAssertTrue(QuickWait.until(timeout: 5) { self.readout()["markersShown"] == "false" }, "markers still shown")
         XCTAssertEqual(readout()["samplerTool"], "false")
         XCTAssertFalse(element("annotate.tool.sampler").isEnabled)
+        // Design D: Vents Found is on the toolbar itself, and it is off too (a test of its own until build 83).
+        XCTAssertFalse(element("annotate.tool.hvacCandidates").isEnabled, "Vents Found is off while unverified")
         XCTAssertTrue(element("annotate.status").label.contains("Checking the iPad's position"))
         element("harness.photoForm").tap()
-        XCTAssertTrue(element("annotate.photo.note").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("annotate.photo.note").waitUntilExists(timeout: 10))
         XCTAssertEqual(readout()["photoPose"], "nil")
         element("annotate.form.cancel").tap()
         waitForSheetGone("annotate.photo.note")
@@ -325,21 +314,20 @@ final class AnnotateFormsUITests: XCTestCase {
         let callsBefore = Int(readout()["prepareCalls"] ?? "") ?? -1
         element("harness.frameUnverified").tap()
         let retry = element("annotate.retryWorldFrame")
-        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertTrue(retry.waitUntilExists(timeout: 5))
         retry.tap()
-        let returned = NSPredicate { _, _ in self.readout()["markersShown"] == "true" }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: returned, object: nil)], timeout: 5), .completed, "markers did not come back")
+        XCTAssertTrue(QuickWait.until(timeout: 5) { self.readout()["markersShown"] == "true" }, "markers did not come back")
         XCTAssertEqual(Int(readout()["prepareCalls"] ?? ""), callsBefore + 1)
         XCTAssertEqual(readout()["samplerTool"], "true")
     }
 
     func testVerifyingShowsProgressAndGivingUpOffersTheReview() {
         element("harness.frameVerifying").tap()
-        XCTAssertTrue(element("annotate.frameProgress").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.frameProgress").waitUntilExists(timeout: 5))
         XCTAssertFalse(element("annotate.retryWorldFrame").exists)
         element("harness.frameGaveUp").tap()
         let review = element("annotate.openReview")
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         XCTAssertEqual(review.label, "Open Review in 3D")
         XCTAssertFalse(element("annotate.retryWorldFrame").exists)
         review.tap()
@@ -359,7 +347,7 @@ final class AnnotateFormsUITests: XCTestCase {
     private func assertRefusedInForm(field: String, save: String, countKey: String, before: Int, typed: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         element("harness.frameUnverified").tap()
         element(save).tap()
-        XCTAssertTrue(element("annotate.form.refusal").waitForExistence(timeout: 5), "no reason shown in the form", file: file, line: line)
+        XCTAssertTrue(element("annotate.form.refusal").waitUntilExists(timeout: 5), "no reason shown in the form", file: file, line: line)
         XCTAssertTrue(element(field).exists, "the form closed", file: file, line: line)
         if let typed { XCTAssertTrue(((element(field).value as? String) ?? "").contains(typed), "typed text lost", file: file, line: line) }
         XCTAssertEqual(count(countKey), before, "something was written", file: file, line: line)
@@ -394,10 +382,10 @@ final class AnnotateFormsUITests: XCTestCase {
         open("harness.hvacForm", field: "annotate.hvac.notes")
         openMeasureByCorners()
         for _ in 0..<3 {
-            XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
+            XCTAssertTrue(element("annotate.place").waitUntilExists(timeout: 5))
             element("annotate.place").tap()
         }
-        XCTAssertTrue(element("annotate.hvac.notes").waitForExistence(timeout: 10), "the vent form did not come back after the size step")
+        XCTAssertTrue(element("annotate.hvac.notes").waitUntilExists(timeout: 10), "the vent form did not come back after the size step")
     }
 
     func testMeasuredVentRefusedWhenTheFrameIsLostAfterMeasuring() {
@@ -420,13 +408,13 @@ final class AnnotateFormsUITests: XCTestCase {
         open("harness.hvacForm", field: "annotate.hvac.notes")
         type("keep me", into: "annotate.hvac.notes")
         openMeasureByCorners()
-        XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.place").waitUntilExists(timeout: 5))
         element("annotate.place").tap()
         element("harness.frameUnverified").tap()
         element("harness.frameVerified").tap()
         waitFor("markersShown", "true")
         element("annotate.place").tap()
-        XCTAssertTrue(element("annotate.form.refusal").waitForExistence(timeout: 5), "no refusal after the frame changed")
+        XCTAssertTrue(element("annotate.form.refusal").waitUntilExists(timeout: 5), "no refusal after the frame changed")
         XCTAssertTrue(element("annotate.form.refusal").label.contains("(what you typed is kept)"))
         // The notes row may be scrolled out of the hierarchy; the form's own value is read instead.
         XCTAssertEqual(readout()["pendingNotes"], "keep_me")
@@ -441,9 +429,9 @@ final class AnnotateFormsUITests: XCTestCase {
         element("harness.frameVerified").tap()
         waitFor("markersShown", "true")
         element("annotate.form.aimAgain").tap()
-        XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.place").waitUntilExists(timeout: 5))
         element("annotate.place").tap()
-        XCTAssertTrue(element("annotate.sampler.samplerID").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("annotate.sampler.samplerID").waitUntilExists(timeout: 10))
         XCTAssertTrue(((element("annotate.sampler.samplerID").value as? String) ?? "").contains("AIM-1"), "typed ID lost")
         element("annotate.sampler.save").tap()
         waitForSheetGone("annotate.sampler.samplerID")
@@ -454,25 +442,24 @@ final class AnnotateFormsUITests: XCTestCase {
     private func measureTwoPoints() {
         element("annotate.tool.more").tap()
         let measure = element("annotate.tool.measure")
-        XCTAssertTrue(measure.waitForExistence(timeout: 5))
+        XCTAssertTrue(measure.waitUntilExists(timeout: 5))
         measure.tap()
         for _ in 0..<2 {
-            XCTAssertTrue(element("annotate.place").waitForExistence(timeout: 5))
+            XCTAssertTrue(element("annotate.place").waitUntilExists(timeout: 5))
             element("annotate.place").tap()
         }
-        XCTAssertTrue(element("annotate.measure.save").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.measure.save").waitUntilExists(timeout: 5))
     }
 
     func testMeasurementRefusedAfterTheFrameWasLostInBetween() {
         let before = count("measurements")
         measureTwoPoints()
         element("harness.frameUnverified").tap()
-        let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == false"), object: element("annotate.measure.save"))
-        XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 5), .completed, "Save must be off while unverified")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "isEnabled == false"), on: element("annotate.measure.save"), timeout: 5), "Save must be off while unverified")
         element("harness.frameVerified").tap()
         waitFor("markersShown", "true")
         element("annotate.measure.save").tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "no refusal")
+        XCTAssertTrue(app.alerts.firstMatch.waitUntilExists(timeout: 5), "no refusal")
         app.alerts.buttons["OK"].tap()
         XCTAssertEqual(count("measurements"), before)
     }
@@ -488,11 +475,11 @@ final class AnnotateFormsUITests: XCTestCase {
     func testMoveRefusedWhenTheFrameIsLostWhileAiming() {
         let x = readout()["firstSamplerPosition"]
         element("harness.selectSampler").tap()
-        XCTAssertTrue(element("annotate.selection.move").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.selection.move").waitUntilExists(timeout: 5))
         element("annotate.selection.move").tap()
         element("harness.losesFrameOnNextHit").tap()
         element("annotate.place").tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "no refusal")
+        XCTAssertTrue(app.alerts.firstMatch.waitUntilExists(timeout: 5), "no refusal")
         app.alerts.buttons["OK"].tap()
         XCTAssertEqual(readout()["firstSamplerPosition"], x, "the sampler moved")
     }
@@ -500,7 +487,7 @@ final class AnnotateFormsUITests: XCTestCase {
     func testMoveWritesWhileVerified() {
         let x = readout()["firstSamplerPosition"]
         element("harness.selectSampler").tap()
-        XCTAssertTrue(element("annotate.selection.move").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.selection.move").waitUntilExists(timeout: 5))
         element("annotate.selection.move").tap()
         element("annotate.place").tap()
         assertSavedConfirmation("Saved: changes to")
@@ -515,27 +502,19 @@ final class AnnotateFormsUITests: XCTestCase {
         // Design batch E (review D, H11): no footer while the position is saved.
         XCTAssertFalse(element("annotate.photo.poseNote").exists)
         element("harness.frameUnverified").tap()
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'The camera position is not saved'"), object: element("annotate.photo.poseNote"))
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "the footer did not change")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label BEGINSWITH 'The camera position is not saved'"), on: element("annotate.photo.poseNote"), timeout: 5), "the footer did not change")
         element("annotate.photo.save").tap()
         waitForSheetGone("annotate.photo.note")
         XCTAssertEqual(count("photos"), before + 1, "the picture itself is saved")
         XCTAssertEqual(readout()["storedPhotoPose"], "nil")
     }
 
-    func testPhotoSavedWithPoseWhileVerified() {
-        open("harness.photoForm", field: "annotate.photo.note")
-        element("annotate.photo.save").tap()
-        waitForSheetGone("annotate.photo.note")
-        XCTAssertEqual(readout()["storedPhotoPose"], "stored")
-    }
-
     private func openFirstCandidateConfirm() {
         element("harness.candidates").tap()
         let confirm = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.confirm.'")).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "no candidate to confirm")
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 10), "no candidate to confirm")
         confirm.tap()
-        XCTAssertTrue(element("hvacConfirm.saveButton").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("hvacConfirm.saveButton").waitUntilExists(timeout: 5))
         element("hvacConfirm.answer.airComesOut").tap()
     }
 
@@ -544,7 +523,7 @@ final class AnnotateFormsUITests: XCTestCase {
         openFirstCandidateConfirm()
         element("harness.frameUnverified").tap()
         element("hvacConfirm.saveButton").tap()
-        XCTAssertTrue(element("hvacConfirm.error").waitForExistence(timeout: 5), "no refusal in the confirm sheet")
+        XCTAssertTrue(element("hvacConfirm.error").waitUntilExists(timeout: 5), "no refusal in the confirm sheet")
         XCTAssertEqual(count("hvac"), before)
     }
 
@@ -555,7 +534,7 @@ final class AnnotateFormsUITests: XCTestCase {
         openFirstCandidateConfirm()
         element("harness.losesFrameDuringConfirm").tap()
         element("hvacConfirm.saveButton").tap()
-        XCTAssertTrue(element("hvacConfirm.error").waitForExistence(timeout: 5), "no refusal in the confirm sheet")
+        XCTAssertTrue(element("hvacConfirm.error").waitUntilExists(timeout: 5), "no refusal in the confirm sheet")
         XCTAssertEqual(count("hvac"), before)
     }
 
@@ -565,13 +544,6 @@ final class AnnotateFormsUITests: XCTestCase {
         element("hvacConfirm.saveButton").tap()
         element("hvacReview.closeButton").tap()
         waitFor("hvac", String(before + 1), timeout: 10)
-    }
-
-    func testCandidatesToolIsOffWhileUnverified() {
-        element("harness.frameUnverified").tap()
-        waitFor("markersShown", "false")
-        // Design D: Vents Found is on the toolbar itself.
-        XCTAssertFalse(element("annotate.tool.hvacCandidates").isEnabled)
     }
 
     /// An ID already used in this room blocks Save, with the reason in the form.
@@ -588,7 +560,7 @@ final class AnnotateFormsUITests: XCTestCase {
         }
         saveScreenshot("design-e-sampler-form")
         element("annotate.sampler.save").tap()
-        XCTAssertTrue(app.staticTexts["Enter a sampler ID."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Enter a sampler ID."].waitUntilExists(timeout: 5))
         XCTAssertTrue(element("annotate.sampler.samplerID").exists, "the form closed")
         XCTAssertEqual(count("samplers"), before)
         saveScreenshot("design-e-sampler-form-after-save")
@@ -598,7 +570,7 @@ final class AnnotateFormsUITests: XCTestCase {
         let existing = readout()["samplerIDs"]?.split(separator: "|").first.map(String.init) ?? "AE-104"
         open("harness.samplerForm", field: "annotate.sampler.samplerID")
         type(existing.lowercased(), into: "annotate.sampler.samplerID")
-        XCTAssertTrue(app.staticTexts["\(existing.lowercased()) is already used in this room. Give this sampler another ID."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["\(existing.lowercased()) is already used in this room. Give this sampler another ID."].waitUntilExists(timeout: 5))
         saveScreenshot("duplicate-id-form")
         // Checked on screen (duplicate-id-form.png): Save is drawn greyed out. XCUI reports
         // `isEnabled` true for this toolbar button on iOS 26 anyway, so the test proves the
@@ -606,7 +578,7 @@ final class AnnotateFormsUITests: XCTestCase {
         let save = element("annotate.sampler.save")
         let before = count("samplers")
         save.tap()
-        XCTAssertTrue(element("annotate.sampler.samplerID").waitForExistence(timeout: 3), "the form closed")
+        XCTAssertTrue(element("annotate.sampler.samplerID").waitUntilExists(timeout: 3), "the form closed")
         XCTAssertEqual(count("samplers"), before, "a second sampler with the same ID was saved")
         // A tap on a really disabled button never reaches the editor, so no save error exists.
         XCTAssertEqual(readout()["alert"], "none", "the tap reached the save")
@@ -626,13 +598,13 @@ final class AnnotateFormsUITests: XCTestCase {
         element("harness.outlineFound").tap()
         element("harness.hvacForm").tap()
         let size = element("annotate.outline.size")
-        XCTAssertTrue(size.waitForExistence(timeout: 5), "no outline shown")
+        XCTAssertTrue(size.waitUntilExists(timeout: 5), "no outline shown")
         XCTAssertEqual(size.label, "40 × 20 cm")
         XCTAssertTrue(element("annotate.outline.looksRight").exists)
         saveT37Screenshot("outline-found")
 
         element("annotate.outline.looksRight").tap()
-        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.hvac.save").waitUntilExists(timeout: 5))
         scrollTo("annotate.hvac.measuredSize")
         XCTAssertTrue(element("annotate.hvac.measuredSize").label.contains("40 × 20 cm"))
         XCTAssertTrue(element("annotate.hvac.sizeMeasured").exists)
@@ -649,19 +621,18 @@ final class AnnotateFormsUITests: XCTestCase {
         element("harness.outlineFound").tap()
         element("harness.hvacForm").tap()
         let size = element("annotate.outline.size")
-        XCTAssertTrue(size.waitForExistence(timeout: 5), "no outline shown")
+        XCTAssertTrue(size.waitUntilExists(timeout: 5), "no outline shown")
         XCTAssertEqual(size.label, "40 × 20 cm")
 
         let corner = element("annotate.outline.corner1")
         let start = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 0)))
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != '40 × 20 cm'"), object: size)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "the size did not follow the corner")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label != '40 × 20 cm'"), on: size, timeout: 5), "the size did not follow the corner")
         let dragged = size.label
         saveT37Screenshot("outline-dragged")
 
         element("annotate.outline.looksRight").tap()
-        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.hvac.save").waitUntilExists(timeout: 5))
         scrollTo("annotate.hvac.measuredSize")
         XCTAssertEqual(element("annotate.hvac.measuredSize").label.contains(dragged), true)
         XCTAssertTrue(element("annotate.hvac.sizeSetByYou").exists)
@@ -678,16 +649,16 @@ final class AnnotateFormsUITests: XCTestCase {
     func testSetSizeMyselfStoresAUserSize() {
         element("harness.outlineFound").tap()
         element("harness.hvacForm").tap()
-        XCTAssertTrue(element("annotate.outline.setSizeMyself").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.outline.setSizeMyself").waitUntilExists(timeout: 5))
         element("annotate.outline.setSizeMyself").tap()
-        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.hvac.save").waitUntilExists(timeout: 5))
         XCTAssertFalse(element("annotate.hvac.outlineNotFound").exists)
         scrollTo("annotate.hvac.sizeNotKnown")
         let known = element("annotate.hvac.sizeNotKnown")
         known.switches.firstMatch.exists ? known.switches.firstMatch.tap() : known.tap()
         let common = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'annotate.hvac.commonSize.'")).firstMatch
-        if !common.waitForExistence(timeout: 3) { app.swipeUp() }
-        XCTAssertTrue(common.waitForExistence(timeout: 5))
+        if !common.waitUntilExists(timeout: 3) { app.swipeUp() }
+        XCTAssertTrue(common.waitUntilExists(timeout: 5))
         common.tap()
         element("annotate.hvac.save").tap()
         waitForSheetGone("annotate.hvac.save")
@@ -712,7 +683,7 @@ final class AnnotateFormsUITests: XCTestCase {
         element("harness.outlineOffered").tap()
         element("harness.hvacForm").tap()
         let size = element("annotate.outline.size")
-        XCTAssertTrue(size.waitForExistence(timeout: 8), "no outline offered")
+        XCTAssertTrue(size.waitUntilExists(timeout: 8), "no outline offered")
         XCTAssertEqual(size.label, "30 × 30 cm", "a ceiling outline of the common size")
         XCTAssertEqual(element("annotate.outline.hint").label, "The edges couldn't be found. Pull the corners out to the vent's edges.")
         XCTAssertTrue(element("annotate.outline.looksRight").exists)
@@ -722,14 +693,13 @@ final class AnnotateFormsUITests: XCTestCase {
         let corner = element("annotate.outline.corner1")
         let start = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 60, dy: 0)))
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != '30 × 30 cm'"), object: size)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "the size did not follow the corner")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label != '30 × 30 cm'"), on: size, timeout: 5), "the size did not follow the corner")
         let dragged = size.label
         XCTAssertEqual(element("annotate.outline.hint").label, "The edges couldn't be found. Pull the corners out to the vent's edges.")
         saveT47Screenshot("outline-offered-dragged")
 
         element("annotate.outline.looksRight").tap()
-        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.hvac.save").waitUntilExists(timeout: 5))
         scrollTo("annotate.hvac.measuredSize")
         XCTAssertTrue(element("annotate.hvac.measuredSize").label.contains(dragged))
         XCTAssertTrue(element("annotate.hvac.sizeSetByYou").exists)
@@ -746,9 +716,9 @@ final class AnnotateFormsUITests: XCTestCase {
     func testSetSizeMyselfOnAnOfferedOutlineSaysTheEdgesWereNotFound() {
         element("harness.outlineOffered").tap()
         element("harness.hvacForm").tap()
-        XCTAssertTrue(element("annotate.outline.setSizeMyself").waitForExistence(timeout: 8))
+        XCTAssertTrue(element("annotate.outline.setSizeMyself").waitUntilExists(timeout: 8))
         element("annotate.outline.setSizeMyself").tap()
-        XCTAssertTrue(element("annotate.hvac.save").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.hvac.save").waitUntilExists(timeout: 5))
         scrollTo("annotate.hvac.outlineNotFound")
         XCTAssertTrue(element("annotate.hvac.outlineNotFound").exists)
     }
@@ -763,8 +733,7 @@ final class AnnotateFormsUITests: XCTestCase {
     func testHighlightedOutlinesATapMarksOneAndOpensTheConfirmSheet() {
         element("harness.highlights").tap()
         let outlines = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ventHighlight.' AND identifier != 'ventHighlight.marked'"))
-        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= 2"), object: outlines)
-        XCTAssertEqual(XCTWaiter.wait(for: [two], timeout: 5), .completed, "fewer than two outlines")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "count >= 2"), on: outlines, timeout: 5), "fewer than two outlines")
         saveT37Screenshot("highlights")
         // The one in the open middle of the picture, clear of the harness buttons at the sides.
         // Task 85: on an iPhone, clear of the harness column at the left and the strip at the top.
@@ -773,7 +742,7 @@ final class AnnotateFormsUITests: XCTestCase {
             wide ? ($0.frame.midX > 400 && $0.frame.midX < 1000) : ($0.frame.midX > 170 && $0.frame.midY > 220)
         } ?? outlines.element(boundBy: 0)
         free.tap()
-        XCTAssertTrue(element("hvacConfirm.saveButton").waitForExistence(timeout: 10), "the confirm sheet did not open")
+        XCTAssertTrue(element("hvacConfirm.saveButton").waitUntilExists(timeout: 10), "the confirm sheet did not open")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'cm' OR label CONTAINS ' m'")).firstMatch.exists, "no size in the confirm sheet")
         XCTAssertEqual(readout()["marked"], "1")
         saveT37Screenshot("highlight-confirm")
@@ -790,15 +759,13 @@ final class AnnotateFormsUITests: XCTestCase {
     func testReopeningShowsEachOutlineOnce() {
         let outlines = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ventHighlight.' AND identifier != 'ventHighlight.marked'"))
         element("harness.highlights").tap()
-        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: outlines)
-        XCTAssertEqual(XCTWaiter.wait(for: [two], timeout: 5), .completed, "not two outlines at first")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "count == 2"), on: outlines, timeout: 5), "not two outlines at first")
         element("annotate.done").tap()
-        XCTAssertTrue(element("harness.reopen").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("harness.reopen").waitUntilExists(timeout: 5))
         element("harness.reopen").tap()
-        XCTAssertTrue(element("annotate.done").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("annotate.done").waitUntilExists(timeout: 5))
         element("harness.highlights").tap()
-        let again = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: outlines)
-        XCTAssertEqual(XCTWaiter.wait(for: [again], timeout: 5), .completed, "outlines doubled or missing after opening again")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "count == 2"), on: outlines, timeout: 5), "outlines doubled or missing after opening again")
         XCTAssertEqual(outlines.count, 2)
     }
 
@@ -807,12 +774,10 @@ final class AnnotateFormsUITests: XCTestCase {
     func testAMovingCameraRedrawsTheHighlightsNotTheScreen() {
         let outlines = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ventHighlight.' AND identifier != 'ventHighlight.marked'"))
         element("harness.highlights").tap()
-        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= 2"), object: outlines)
-        XCTAssertEqual(XCTWaiter.wait(for: [two], timeout: 5), .completed, "fewer than two outlines")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "count >= 2"), on: outlines, timeout: 5), "fewer than two outlines")
         element("harness.cameraMoves").tap()
         let redraws = element("harness.redraws")
-        let measured = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'screen='"), object: redraws)
-        XCTAssertEqual(XCTWaiter.wait(for: [measured], timeout: 10), .completed, "no count of redraws")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label BEGINSWITH 'screen='"), on: redraws, timeout: 10), "no count of redraws")
         var counts: [String: Int] = [:]
         for pair in redraws.label.split(separator: " ") {
             let parts = pair.split(separator: "=", maxSplits: 1)
@@ -840,7 +805,7 @@ final class AnnotateFormsUITests: XCTestCase {
     func testMessageAlertDismisses() {
         element("harness.alert").tap()
         let ok = app.alerts.buttons["OK"]
-        XCTAssertTrue(ok.waitForExistence(timeout: 5))
+        XCTAssertTrue(ok.waitUntilExists(timeout: 5))
         ok.tap()
         assertAppAlive()
         XCTAssertFalse(app.alerts.firstMatch.exists)

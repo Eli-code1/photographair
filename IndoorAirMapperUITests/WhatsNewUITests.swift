@@ -37,14 +37,14 @@ final class WhatsNewUITests: XCTestCase {
 
     func testTheCardShowsTheHighlightsAndContinueClosesIt() {
         let app = launch(seen: "1")
-        XCTAssertTrue(element("whatsNew.title", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("whatsNew.title", in: app).waitUntilExists(timeout: 10))
         XCTAssertTrue(app.staticTexts["What's new in PhotographAir"].exists)
         XCTAssertTrue(element("whatsNew.highlight.0", in: app).exists, "the newest build's first highlight")
         XCTAssertFalse(element("whatsNew.seeAll", in: app).exists, "the Release Notes page is cut (B4)")
         XCTAssertFalse(app.buttons["See all release notes"].exists)
         save("whats-new", of: app)
         element("whatsNew.continue", in: app).tap()
-        XCTAssertTrue(element("projects.list", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("projects.list", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(element("whatsNew.title", in: app).exists)
     }
 
@@ -52,7 +52,7 @@ final class WhatsNewUITests: XCTestCase {
     /// them with its cropped picture. The highlights are counted on screen, from the first one on.
     func testEveryHighlightOfABuildIsShown() {
         let app = launch(build: "mostHighlights", seen: "1")
-        XCTAssertTrue(element("whatsNew.title", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("whatsNew.title", in: app).waitUntilExists(timeout: 10))
         XCTAssertTrue(element("whatsNew.highlight.0", in: app).exists)
         var count = 0
         while element("whatsNew.highlight.\(count)", in: app).exists { count += 1 }
@@ -69,7 +69,7 @@ final class WhatsNewUITests: XCTestCase {
     /// the test hands an empty one, which reads as none.
     func testNoCardOnAFirstInstall() {
         let app = launch(seen: "")
-        XCTAssertTrue(element("projects.list", in: app).waitForExistence(timeout: 10))
-        XCTAssertFalse(element("whatsNew.title", in: app).waitForExistence(timeout: 2))
+        XCTAssertTrue(element("projects.list", in: app).waitUntilExists(timeout: 10))
+        XCTAssertFalse(element("whatsNew.title", in: app).waitUntilExists(timeout: 2))
     }
 }

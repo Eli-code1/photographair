@@ -39,10 +39,10 @@ final class CalmMessagesUITests: XCTestCase {
 
     private func openTheTestRoom(_ app: XCUIApplication) {
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 5))
+        XCTAssertTrue(room.waitUntilExists(timeout: 5))
         room.tap()
     }
 
@@ -52,7 +52,7 @@ final class CalmMessagesUITests: XCTestCase {
         app.launch()
         openTheTestRoom(app)
         // The simulator has no scanner, so the room screen says that, as information, once.
-        XCTAssertTrue(element("room.unsupportedDeviceMessage", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("room.unsupportedDeviceMessage", in: app).waitUntilExists(timeout: 5))
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "room.unsupportedDeviceMessage").count, 1)
         // Design batch B: the room screen of a scanned room has "Scan Again" as a plain row
         // (review D, E7, kept). It is an action, not a message, so the words of alarm are looked
@@ -67,10 +67,10 @@ final class CalmMessagesUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-annotateFormHarness"]
         app.launch()
-        XCTAssertTrue(element("harness.frameVerifying", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("harness.frameVerifying", in: app).waitUntilExists(timeout: 15))
         element("harness.frameVerifying", in: app).tap()
         let status = element("annotate.status", in: app)
-        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertTrue(status.waitUntilExists(timeout: 5))
         // The line says what to do while the app looks for its place. No sign, no color.
         XCTAssertTrue(status.label.contains("Look around slowly at the walls and the floor"), status.label)
         for word in ["warning", "suspect", "rescan", "scan again", "lost"] {
@@ -87,18 +87,18 @@ final class CalmMessagesUITests: XCTestCase {
         app.launchArguments = ["-uiTestingTemporaryDiskStore", "-seedDemoProject", "-seedHVACCandidates"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         element("project.exportButton", in: app).tap()
         element("export.startButton", in: app).tap()
         let summary = element("export.checklist.summary", in: app)
-        XCTAssertTrue(summary.waitForExistence(timeout: 60))
+        XCTAssertTrue(summary.waitUntilExists(timeout: 60))
         XCTAssertTrue(summary.label.hasPrefix("Checked"), summary.label)
         XCTAssertTrue(summary.label.contains("note"), summary.label)
         XCTAssertFalse(summary.label.lowercased().contains("warning"), summary.label)
         save("export-check-list-first-view")
         app.openDetails("export.checklist.toggle")
-        XCTAssertTrue(app.staticTexts["Scan alignment checked by an older rule"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Scan alignment checked by an older rule"].waitUntilExists(timeout: 5))
         save("export-check-list-notes")
     }
 }

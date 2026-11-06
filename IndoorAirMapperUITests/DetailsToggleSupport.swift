@@ -9,7 +9,7 @@ extension XCUIApplication {
         if let container {
             scrollGently(to: toggle, in: container)
         }
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "\(identifier) is on the first view", file: file, line: line)
+        XCTAssertTrue(toggle.waitUntilExists(timeout: 5), "\(identifier) is on the first view", file: file, line: line)
         if (toggle.value as? String) != "open" { toggle.tap() }
     }
 
@@ -29,10 +29,14 @@ extension XCUIApplication {
     @MainActor
     func scrollGently(to target: XCUIElement, in container: XCUIElement, steps: Int = 8) {
         for up in [true, false] {
-            for _ in 0..<steps where !target.exists { scrollGently(container, up: up) }
+            for _ in 0..<steps {
+                guard !target.exists else { break }
+                scrollGently(container, up: up)
+            }
             if target.exists { break }
         }
-        for _ in 0..<2 where target.exists {
+        for _ in 0..<2 {
+            guard target.exists else { break }
             let inside = container.frame.insetBy(dx: 0, dy: 8)
             if target.frame.minY < inside.minY {
                 scrollGently(container, up: false)

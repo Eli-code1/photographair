@@ -33,8 +33,17 @@ final class CO2DesignShotsUITests: XCTestCase {
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the layout settles")], timeout: 1.2)
     }
 
-    /// The screen as it is, standing and on its side.
+    /// True when the pictures are wanted (the design review sets SENSOR_SCREENSHOT_DIR).
+    private var picturesWanted: Bool { ProcessInfo.processInfo.environment["SENSOR_SCREENSHOT_DIR"] != nil }
+
+    /// The screen as it is, standing and on its side. Nothing is checked on its side, so a run
+    /// without SENSOR_SCREENSHOT_DIR (the full suite) takes the standing picture at once and skips
+    /// the turn and the pauses that only make the pictures sharp.
     private func both(_ name: String) {
+        guard picturesWanted else {
+            save("\(name)-portrait")
+            return
+        }
         settle()
         save("\(name)-portrait")
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -49,14 +58,17 @@ final class CO2DesignShotsUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-seedHVACCandidates", "-uiTestingAranetStub"] + extra
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        XCTAssertTrue(card.waitUntilExists(timeout: 20))
         card.tap()
         let roomRow = element("project.viewRoom.\(room)", in: app)
-        XCTAssertTrue(roomRow.waitForExistence(timeout: 10))
+        XCTAssertTrue(roomRow.waitUntilExists(timeout: 10))
         roomRow.tap()
         let row = element("room.co2", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        XCTAssertTrue(row.waitUntilExists(timeout: 10))
+        for _ in 0..<8 {
+            guard !(row.exists && row.isHittable) else { break }
+            app.swipeUp()
+        }
         row.tap()
         return app
     }
@@ -68,23 +80,29 @@ final class CO2DesignShotsUITests: XCTestCase {
 
     private func open(_ index: Int, in app: XCUIApplication) {
         let row = element("co2.pastSession.\(index)", in: app)
-        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "row \(index)")
+        for _ in 0..<6 {
+            guard !(row.exists && row.isHittable) else { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(row.waitUntilExists(timeout: 5), "row \(index)")
         row.tap()
         settle()
     }
 
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
+        for _ in 0..<8 {
+            guard !(element.exists && element.isHittable) else { break }
+            app.swipeUp()
+        }
     }
 
     func test1EmptyPageAndStartSheets() {
         let app = launch([])
-        XCTAssertTrue(element("co2.pageLine", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.pageLine", in: app).waitUntilExists(timeout: 5))
         both("01-empty-page")
         element("co2.start", in: app).tap()
         let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
-        XCTAssertTrue(sensor.waitForExistence(timeout: 5))
+        XCTAssertTrue(sensor.waitUntilExists(timeout: 5))
         sensor.tap()
         both("02-start-sheet-map-missing")
         app.terminate()
@@ -92,19 +110,19 @@ final class CO2DesignShotsUITests: XCTestCase {
         let noScan = launch(["-uiTestingCO2NoRoomSize"])
         element("co2.start", in: noScan).tap()
         let reason = element("co2.start.placeNeedsScan", in: noScan)
-        XCTAssertTrue(reason.waitForExistence(timeout: 5))
+        XCTAssertTrue(reason.waitUntilExists(timeout: 5))
         XCTAssertEqual(reason.label, "Scan the room first to mark the sensor's place and get the fresh air.")
         both("03-start-sheet-no-scan")
         noScan.terminate()
 
         let scan = launch(["-uiTestingRoomCanComeBack"])
         element("co2.start", in: scan).tap()
-        XCTAssertTrue(element("co2.start.placeFooter", in: scan).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("co2.start.sensor.Aranet4 2A7F1", in: scan).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.start.placeFooter", in: scan).waitUntilExists(timeout: 5))
+        XCTAssertTrue(element("co2.start.sensor.Aranet4 2A7F1", in: scan).waitUntilExists(timeout: 5))
         element("co2.start.sensor.Aranet4 12345", in: scan).tap()
         both("04-start-sheet-with-scan")
         element("co2.start.placeWithCamera", in: scan).tap()
-        XCTAssertTrue(element("co2.start.couldNotPlace", in: scan).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("co2.start.couldNotPlace", in: scan).waitUntilExists(timeout: 15))
         both("05-start-sheet-could-not-place")
     }
 
@@ -112,9 +130,9 @@ final class CO2DesignShotsUITests: XCTestCase {
         let app = launch(["-uiTestingCO2FastClock", "-uiTestingAranetLogFails", "3"])
         element("co2.start", in: app).tap()
         let slow = element("co2.start.sensor.Aranet4 2A7F1", in: app)
-        XCTAssertTrue(slow.waitForExistence(timeout: 5))
+        XCTAssertTrue(slow.waitUntilExists(timeout: 5))
         slow.tap()
-        XCTAssertTrue(element("co2.start.setupNotDone", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("co2.start.setupNotDone", in: app).waitUntilExists(timeout: 10))
         XCTAssertTrue(element("co2.start.tryAgain", in: app).exists)
         both("06-start-sheet-setup-failed")
     }
@@ -123,24 +141,27 @@ final class CO2DesignShotsUITests: XCTestCase {
         let app = launch(["-uiTestingRoomCanComeBack"])
         element("co2.start", in: app).tap()
         let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
-        XCTAssertTrue(sensor.waitForExistence(timeout: 10))
+        XCTAssertTrue(sensor.waitUntilExists(timeout: 10))
         sensor.tap()
         element("co2.start.notPlaced", in: app).tap()
         element("co2.start.go", in: app).tap()
-        XCTAssertTrue(element("co2.youCanGo", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitUntilExists(timeout: 5))
         back(app)
         back(app)
         let other = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(other.waitForExistence(timeout: 5))
+        XCTAssertTrue(other.waitUntilExists(timeout: 5))
         other.tap()
         let row = element("room.co2", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        XCTAssertTrue(row.waitUntilExists(timeout: 10))
+        for _ in 0..<8 {
+            guard !(row.exists && row.isHittable) else { break }
+            app.swipeUp()
+        }
         row.tap()
         element("co2.start", in: app).tap()
-        XCTAssertTrue(sensor.waitForExistence(timeout: 10))
+        XCTAssertTrue(sensor.waitUntilExists(timeout: 10))
         sensor.tap()
-        XCTAssertTrue(element("co2.start.readingElsewhere", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.start.readingElsewhere", in: app).waitUntilExists(timeout: 5))
         XCTAssertTrue(element("co2.start.chooseWhereFirst", in: app).exists)
         both("07-start-sheet-reading-elsewhere")
     }
@@ -148,7 +169,7 @@ final class CO2DesignShotsUITests: XCTestCase {
     func test4Running() {
         var app = launch(["-uiTestingCO2Seed", "started"])
         let line = element("co2.youCanGo", in: app)
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
         XCTAssertTrue(line.label.hasPrefix("You can go now: leave the sensor"), line.label)
         XCTAssertEqual(element("co2.stop", in: app).label, "Stop")
         XCTAssertFalse(element("co2.away", in: app).exists)
@@ -156,31 +177,35 @@ final class CO2DesignShotsUITests: XCTestCase {
         app.terminate()
 
         app = launch(["-uiTestingCO2Seed", "ten"])
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
         let later = element("co2.youCanGo", in: app)
-        XCTAssertTrue(later.waitForExistence(timeout: 5))
+        XCTAssertTrue(later.waitUntilExists(timeout: 5))
         XCTAssertTrue(later.label.hasPrefix("Running for 12 min. Leave the sensor") || later.label.hasPrefix("Running for 13 min. Leave the sensor"), later.label)
         both("09-running-after-ten-minutes")
         app.terminate()
 
         app = launch(["-uiTestingCO2Seed", "away", "-uiTestingAranetSilent"])
         let away = element("co2.away", in: app)
-        XCTAssertTrue(away.waitForExistence(timeout: 5))
+        XCTAssertTrue(away.waitUntilExists(timeout: 5))
         XCTAssertEqual(away.label, "The sensor keeps reading while you're away: the chart fills in when you're back near it.")
         XCTAssertFalse(app.staticTexts["Missing"].exists, "no Missing on a running chart")
         both("10-running-app-away-with-a-gap")
     }
 
+    /// Every past reading of the "past" seed, one after the other. Until build 83 the dark pictures
+    /// (27, 28: run with the simulator set to dark) and the day long reading's form (29) were two
+    /// more tests on the same seed; they are steps here now.
     func test5PastReadings() {
         let app = launch(["-uiTestingCO2Seed", "past"])
-        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(element("co2.pageLine", in: app).exists, "only before the first reading")
+        save("27-dark-past-list")
         both("11-past-list")
 
         // Long enough, nothing worked out, a window change from the room's log already in the form.
         open(0, in: app)
-        XCTAssertTrue(element("co2.air.workOut", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("co2.air.airRow", in: app).waitForExistence(timeout: 5), "prefilled from the room's log")
+        XCTAssertTrue(element("co2.air.workOut", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(element("co2.air.airRow", in: app).waitUntilExists(timeout: 5), "prefilled from the room's log")
         XCTAssertTrue(element("co2.air.fromLog", in: app).exists, "and it says so")
         XCTAssertTrue(element("co2.chart", in: app).exists)
         both("12-past-no-answer-window-prefilled-top")
@@ -189,34 +214,37 @@ final class CO2DesignShotsUITests: XCTestCase {
 
         // A refusal stays with its own reading.
         let start = element("co2.air.peopleAtStart", in: app)
-        for _ in 0..<8 where !(start.exists && start.isHittable) { app.swipeDown() }
+        for _ in 0..<8 {
+            guard !(start.exists && start.isHittable) else { break }
+            app.swipeDown()
+        }
         start.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Decrement")).firstMatch.tap()
         scrollTo(element("co2.air.workOut", in: app), in: app)
         element("co2.air.workOut", in: app).tap()
         let note = element("co2.air.note", in: app)
-        XCTAssertTrue(note.waitForExistence(timeout: 30))
+        XCTAssertTrue(note.waitUntilExists(timeout: 30))
         both("14-past-refused-by-the-fit")
         back(app)
         // The reason is still there after reopening.
         open(0, in: app)
-        XCTAssertTrue(element("co2.air.note", in: app).waitForExistence(timeout: 5), "a refusal's reason is saved")
+        XCTAssertTrue(element("co2.air.note", in: app).waitUntilExists(timeout: 5), "a refusal's reason is saved")
         back(app)
         open(1, in: app)
         XCTAssertFalse(element("co2.air.note", in: app).exists, "one reading's refusal isn't the next one's")
-        XCTAssertTrue(element("co2.air.looksOff", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.air.looksOff", in: app).waitUntilExists(timeout: 5))
         both("15-past-does-not-fit")
         back(app)
 
         open(2, in: app)
         let flat = element("co2.air.whyNot", in: app)
-        XCTAssertTrue(flat.waitForExistence(timeout: 5))
+        XCTAssertTrue(flat.waitUntilExists(timeout: 5))
         XCTAssertEqual(flat.label, "Read again while people come in or leave: CO2 barely moved in this one.")
         XCTAssertFalse(element("co2.air.workOut", in: app).exists)
         both("16-past-refused-barely-moved")
         back(app)
 
         open(3, in: app)
-        XCTAssertTrue(flat.waitForExistence(timeout: 5))
+        XCTAssertTrue(flat.waitUntilExists(timeout: 5))
         XCTAssertEqual(flat.label, "Read for at least 40 minutes to get the fresh air: this one ran 18.")
         XCTAssertTrue(element("co2.detail.notes", in: app).exists)
         both("17-past-refused-too-short")
@@ -224,8 +252,10 @@ final class CO2DesignShotsUITests: XCTestCase {
 
         // More than one stretch, an air cleaner, marks, minutes left out.
         open(4, in: app)
+        XCTAssertTrue(element("co2.chart", in: app).waitUntilExists(timeout: 5), "dark check: reading 4 has its chart")
+        save("28-dark-past-reading")
         let first = element("co2.air.result.0", in: app)
-        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.waitUntilExists(timeout: 5))
         XCTAssertTrue(first.label.contains(": about 1.1 air changes an hour"), first.label)
         XCTAssertTrue(element("co2.air.result.1", in: app).label.contains(": about 3.0 air changes an hour"))
         XCTAssertTrue(element("co2.air.cleanerLine", in: app).exists)
@@ -238,7 +268,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         // One answer: the headline, then what happens when the form changes.
         open(5, in: app)
         let answer = element("co2.air.result.0", in: app)
-        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        XCTAssertTrue(answer.waitUntilExists(timeout: 5))
         XCTAssertEqual(answer.label, "About 2.7 air changes an hour")
         XCTAssertFalse(element("co2.air.stale", in: app).exists)
         both("20-past-with-an-answer")
@@ -249,15 +279,18 @@ final class CO2DesignShotsUITests: XCTestCase {
         both("21-past-form-and-closed-estimate")
         beta.tap()
         app.swipeUp()
-        XCTAssertTrue(element("co2.air.risk", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.air.risk", in: app).waitUntilExists(timeout: 5))
         both("22-past-estimate-open")
         for _ in 0..<8 { app.swipeDown() }
         let people = element("co2.air.peopleAtStart", in: app)
-        for _ in 0..<8 where !(people.exists && people.isHittable) { app.swipeDown() }
+        for _ in 0..<8 {
+            guard !(people.exists && people.isHittable) else { break }
+            app.swipeDown()
+        }
         people.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Increment")).firstMatch.tap()
         for _ in 0..<8 { app.swipeDown() }
         let stale = element("co2.air.stale", in: app)
-        XCTAssertTrue(stale.waitForExistence(timeout: 5))
+        XCTAssertTrue(stale.waitUntilExists(timeout: 5))
         XCTAssertEqual(stale.label, "You've changed the people, times, or air cleaner since this was worked out, so tap Work Out the Fresh Air to update it.")
         XCTAssertFalse(element("co2.air.beta", in: app).exists, "the estimate goes with a stale answer")
         both("23-past-stale-answer")
@@ -265,71 +298,10 @@ final class CO2DesignShotsUITests: XCTestCase {
 
         // Three days.
         open(6, in: app)
-        XCTAssertTrue(element("co2.chart", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.chart", in: app).waitUntilExists(timeout: 5))
         both("24-past-three-days")
-    }
 
-    func test6PastRoomWithNoScan() {
-        let app = launch(["-uiTestingCO2Seed", "past", "-uiTestingCO2NoRoomSize"])
-        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
-        both("25-past-list-no-scan")
-        open(0, in: app)
-        let line = element("co2.air.whyNot", in: app)
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertEqual(line.label, "Scan the room first: the fresh air depends on its size.")
-        both("26-past-refused-no-scan")
-    }
-
-    /// Run with the simulator set to dark (`simctl ui <id> appearance dark`): the page has no switch of its own.
-    func test9LogStates() {
-        let app = launch(["-uiTestingCO2Seed", "logs", "-uiTestingAranetSilent"])
-        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
-        both("30-log-states-list")
-        open(0, in: app)
-        XCTAssertTrue(element("co2.detail.agedOff", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("co2.detail.agedOff", in: app).label.hasPrefix("The sensor had already lost this reading's earliest minutes, up to "))
-        both("31-log-partly-aged-off")
-        back(app)
-        open(1, in: app)
-        let line = element("co2.detail.quality", in: app)
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertTrue(line.label.hasPrefix("Open this room near the sensor by "), line.label)
-        both("32-log-waiting-with-its-date")
-        back(app)
-        open(2, in: app)
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertTrue(line.label.hasPrefix("Open this room near the sensor soon"), line.label)
-        both("33-log-waiting-past-its-date")
-        back(app)
-        open(3, in: app)
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
-        XCTAssertEqual(line.label, "The sensor no longer holds this reading's minutes.")
-        both("34-log-gone")
-    }
-
-    func test10RunningWithNoScanSaysToScanFirst() {
-        let app = launch(["-uiTestingCO2Seed", "ten", "-uiTestingCO2NoRoomSize"])
-        let coach = element("co2.coach", in: app)
-        XCTAssertTrue(coach.waitForExistence(timeout: 5))
-        XCTAssertEqual(coach.label, "Scan the room first: the fresh air depends on its size.")
-        XCTAssertFalse(element("co2.runningAirHint", in: app).exists)
-        both("35-running-no-scan")
-    }
-
-    func test7DarkCheck() {
-        let app = launch(["-uiTestingCO2Seed", "past"])
-        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
-        save("27-dark-past-list")
-        open(4, in: app)
-        XCTAssertTrue(element("co2.chart", in: app).waitForExistence(timeout: 5))
-        settle()
-        save("28-dark-past-reading")
-    }
-
-    func test8ADayLongPastReadingHasAFormOnOneRow() {
         // A reading that crosses midnight shows dates in its rows; made up by the three day seed.
-        let app = launch(["-uiTestingCO2Seed", "past"])
-        open(6, in: app)
         let add = element("co2.air.addPeople", in: app)
         scrollTo(add, in: app)
         if add.exists {
@@ -339,11 +311,58 @@ final class CO2DesignShotsUITests: XCTestCase {
         }
     }
 
+    func test6PastRoomWithNoScan() {
+        let app = launch(["-uiTestingCO2Seed", "past", "-uiTestingCO2NoRoomSize"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 5))
+        both("25-past-list-no-scan")
+        open(0, in: app)
+        let line = element("co2.air.whyNot", in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
+        XCTAssertEqual(line.label, "Scan the room first: the fresh air depends on its size.")
+        both("26-past-refused-no-scan")
+    }
+
+    /// Run with the simulator set to dark (`simctl ui <id> appearance dark`): the page has no switch of its own.
+    func test9LogStates() {
+        let app = launch(["-uiTestingCO2Seed", "logs", "-uiTestingAranetSilent"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 5))
+        both("30-log-states-list")
+        open(0, in: app)
+        XCTAssertTrue(element("co2.detail.agedOff", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(element("co2.detail.agedOff", in: app).label.hasPrefix("The sensor had already lost this reading's earliest minutes, up to "))
+        both("31-log-partly-aged-off")
+        back(app)
+        open(1, in: app)
+        let line = element("co2.detail.quality", in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
+        XCTAssertTrue(line.label.hasPrefix("Open this room near the sensor by "), line.label)
+        both("32-log-waiting-with-its-date")
+        back(app)
+        open(2, in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
+        XCTAssertTrue(line.label.hasPrefix("Open this room near the sensor soon"), line.label)
+        both("33-log-waiting-past-its-date")
+        back(app)
+        open(3, in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
+        XCTAssertEqual(line.label, "The sensor no longer holds this reading's minutes.")
+        both("34-log-gone")
+    }
+
+    func test10RunningWithNoScanSaysToScanFirst() {
+        let app = launch(["-uiTestingCO2Seed", "ten", "-uiTestingCO2NoRoomSize"])
+        let coach = element("co2.coach", in: app)
+        XCTAssertTrue(coach.waitUntilExists(timeout: 5))
+        XCTAssertEqual(coach.label, "Scan the room first: the fresh air depends on its size.")
+        XCTAssertFalse(element("co2.runningAirHint", in: app).exists)
+        both("35-running-no-scan")
+    }
+
     /// The question after a fall: asked once, on the screen's background, each answer does its one thing, and
     /// nothing is worked out until the person taps.
     func test9AFallAsksWhatHappened() {
         let app = launch(["-uiTestingCO2Seed", "falls"])
-        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 5))
         let question = element("co2.fall.question", in: app)
         let everyoneLeft = element("co2.fall.everyoneLeft", in: app)
         let airChanged = element("co2.fall.airChanged", in: app)
@@ -355,7 +374,7 @@ final class CO2DesignShotsUITests: XCTestCase {
 
         // Everyone left: a normal row, and nothing worked out.
         open(0, in: app)
-        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(question.waitUntilExists(timeout: 5))
         XCTAssertTrue(question.label.hasPrefix("CO2 started falling around "), question.label)
         XCTAssertTrue(question.label.hasSuffix(". What happened?"), question.label)
         XCTAssertEqual(everyoneLeft.label, "Everyone Left")
@@ -364,14 +383,14 @@ final class CO2DesignShotsUITests: XCTestCase {
         XCTAssertFalse(peopleRow.exists)
         both("40-fall-question")
         everyoneLeft.tap()
-        XCTAssertTrue(peopleRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(peopleRow.waitUntilExists(timeout: 5))
         XCTAssertFalse(question.exists)
         XCTAssertFalse(element("co2.air.result.0", in: app).exists, "it works out nothing by itself")
         both("41-fall-everyone-left")
         // Comes back with its row, and never asks again.
         back(app)
         open(0, in: app)
-        XCTAssertTrue(peopleRow.waitForExistence(timeout: 5), "the row is kept")
+        XCTAssertTrue(peopleRow.waitUntilExists(timeout: 5), "the row is kept")
         XCTAssertFalse(question.exists, "never twice")
         // An ordinary row: it goes away, and the question stays away.
         element("co2.air.remove", in: app).tap()
@@ -381,34 +400,34 @@ final class CO2DesignShotsUITests: XCTestCase {
 
         // A window, door, or fan: a normal row.
         open(1, in: app)
-        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(question.waitUntilExists(timeout: 5))
         airChanged.tap()
-        XCTAssertTrue(airRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(airRow.waitUntilExists(timeout: 5))
         XCTAssertFalse(question.exists)
         both("42-fall-air-changed")
         back(app)
         open(1, in: app)
-        XCTAssertTrue(airRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(airRow.waitUntilExists(timeout: 5))
         XCTAssertFalse(question.exists)
         back(app)
 
         // Neither: nothing added, and it stays away.
         open(2, in: app)
-        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(question.waitUntilExists(timeout: 5))
         neither.tap()
-        XCTAssertFalse(question.waitForExistence(timeout: 1))
+        XCTAssertFalse(question.waitUntilExists(timeout: 1))
         XCTAssertFalse(peopleRow.exists)
         XCTAssertFalse(airRow.exists)
         both("43-fall-neither")
         back(app)
         open(2, in: app)
-        XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+        XCTAssertTrue(workOut.waitUntilExists(timeout: 5))
         XCTAssertFalse(question.exists, "stays away")
         back(app)
 
         // A rise with one odd reading in it: the form, and no question.
         open(3, in: app)
-        XCTAssertTrue(workOut.waitForExistence(timeout: 5))
+        XCTAssertTrue(workOut.waitUntilExists(timeout: 5))
         XCTAssertFalse(question.exists)
         both("44-no-fall-no-question")
     }
@@ -416,15 +435,15 @@ final class CO2DesignShotsUITests: XCTestCase {
     /// A row already near the time: asks nothing.
     func test10ARowNearTheFallAsksNothing() {
         let app = launch(["-uiTestingCO2Seed", "falls"])
-        XCTAssertTrue(element("co2.pastSession.0", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 5))
         open(0, in: app)
         let question = element("co2.fall.question", in: app)
-        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(question.waitUntilExists(timeout: 5))
         // When CO2 moved most: on this curve, within the fall.
         let add = element("co2.air.addAirChange", in: app)
         scrollTo(add, in: app)
         add.tap()
-        XCTAssertTrue(element("co2.air.airRow", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("co2.air.airRow", in: app).waitUntilExists(timeout: 5))
         for _ in 0..<4 { app.swipeDown() }
         XCTAssertFalse(question.exists, "a row already speaks of it")
     }

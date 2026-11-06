@@ -18,24 +18,24 @@ final class ReviewHandTurnUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject", "-reviewPlacementProbes"]
         app.launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         let review = element("room.reviewButton", in: app)
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         review.tap()
         let marker = element("review.marker.AE-104", in: app)
-        XCTAssertTrue(marker.waitForExistence(timeout: 10))
+        XCTAssertTrue(marker.waitUntilExists(timeout: 10))
         marker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(element("review.inspector.move", in: app).waitForExistence(timeout: 5), "AE-104 is selected")
+        XCTAssertTrue(element("review.inspector.move", in: app).waitUntilExists(timeout: 5), "AE-104 is selected")
         return app
     }
 
     private func transforms(in app: XCUIApplication) -> String {
         let probe = element("review.debug.samplerTransforms", in: app)
-        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        XCTAssertTrue(probe.waitUntilExists(timeout: 5))
         return (probe.value as? String) ?? ""
     }
 

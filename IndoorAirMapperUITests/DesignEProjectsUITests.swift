@@ -32,16 +32,16 @@ final class DesignEProjectsUITests: XCTestCase {
     /// A1, A2, A3: "Projects" as the title, no second header, one quiet line with its link.
     func testTheProjectsScreenHasOneTitleAndAQuietLine() {
         let app = launch()
-        XCTAssertTrue(element("projects.card.Demo Classroom", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("projects.card.Demo Classroom", in: app).waitUntilExists(timeout: 10))
         XCTAssertTrue(app.navigationBars["Projects"].exists)
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'Projects'")).count <= 1, true, "a second Projects header")
         let line = element("projects.noScanner.line", in: app)
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
         XCTAssertEqual(line.label, "This iPad can't scan rooms, but you can still review rooms in 3D and export.")
         XCTAssertFalse(app.staticTexts["PhotographAir needs an iPad with a LiDAR scanner."].exists, "the old yellow box")
         shot("projects", of: app)
         element("projects.noScanner.detailsButton", in: app).tap()
-        XCTAssertTrue(element("projects.noScanner.details", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("projects.noScanner.details", in: app).waitUntilExists(timeout: 5))
         shot("projects-which-ipads", of: app)
     }
 
@@ -49,53 +49,29 @@ final class DesignEProjectsUITests: XCTestCase {
     func testTheNewProjectFormShowsItsDate() {
         let app = launch()
         element("projects.newProjectButton", in: app).tap()
-        XCTAssertTrue(element("newProject.nameField", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("newProject.nameField", in: app).waitUntilExists(timeout: 5))
         let row = element("newProject.dateRow", in: app)
         XCTAssertTrue(row.exists)
         XCTAssertFalse(element("newProject.calendar", in: app).exists, "the calendar waits for a tap")
         shot("new-project", of: app)
         row.tap()
-        XCTAssertTrue(element("newProject.calendar", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("newProject.calendar", in: app).waitUntilExists(timeout: 5))
         shot("new-project-calendar", of: app)
     }
 
-    /// D2 to D8: two-line rows, no View Room, a bordered Scan Room, Add Room and Export in the toolbar,
-    /// the New Room name with its example as the placeholder.
-    func testTheProjectScreenHasTwoLineRowsAndItsActionsInTheToolbar() {
+    /// K1 to K3: one list of three choices, the standard Back, "Checked" after the export. Then, back
+    /// on the project screen, D2 to D8: two-line rows, no View Room, a bordered Scan Room, Add Room
+    /// and Export in the toolbar, the New Room name with its example as the placeholder. (Two tests
+    /// until build 83; the export goes first so it exports the demo project as it was.)
+    func testExportIsOneListOfThreeChoicesAndTheProjectScreenHasTwoLineRows() {
         let app = launch()
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        card.tap()
-        XCTAssertTrue(element("project.viewRoom.Classroom 101", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Scanned, 2 samplers, 3 vents"].exists || app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Scanned, '")).firstMatch.exists)
-        XCTAssertFalse(app.staticTexts["View Room"].exists)
-        XCTAssertFalse(app.staticTexts["Scan Another Room"].exists)
-        XCTAssertTrue(app.navigationBars.buttons["project.addRoomButton"].exists || element("project.addRoomButton", in: app).exists)
-        XCTAssertTrue(element("project.exportButton", in: app).exists)
-        element("project.addRoomButton", in: app).tap()
-        let field = app.alerts.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertEqual(field.placeholderValue, "Room 214")
-        field.typeText("Room 102")
-        app.alerts.buttons["Create"].tap()
-        XCTAssertTrue(app.navigationBars["Room 102"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        let scan = element("project.scanRoom.Room 102", in: app)
-        XCTAssertTrue(scan.waitForExistence(timeout: 5), "an unscanned room offers Scan Room")
-        XCTAssertTrue(app.staticTexts["Not scanned yet"].exists)
-        shot("project", of: app)
-    }
-
-    /// K1 to K3: one list of three choices, the standard Back, "Checked" after the export.
-    func testExportIsOneListOfThreeChoices() {
-        let app = launch()
-        let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let export = element("project.exportButton", in: app)
-        XCTAssertTrue(export.waitForExistence(timeout: 5))
+        XCTAssertTrue(export.waitUntilExists(timeout: 5))
         export.tap()
-        XCTAssertTrue(app.navigationBars["Export"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Export"].waitUntilExists(timeout: 5))
         for text in ["Project Files", "3D Models Only", "3D Models With Samplers and Vents",
                      "Everything, as one ZIP file for the researchers", "One .usdz file per room, the room only",
                      "One .usdz file per room, with what was placed"] {
@@ -106,9 +82,30 @@ final class DesignEProjectsUITests: XCTestCase {
         shot("export", of: app)
         element("export.startButton", in: app).tap()
         let summary = element("export.checklist.summary", in: app)
-        XCTAssertTrue(summary.waitForExistence(timeout: 20))
+        XCTAssertTrue(summary.waitUntilExists(timeout: 20))
         XCTAssertTrue(summary.label.hasPrefix("Checked"), summary.label)
         XCTAssertFalse(app.staticTexts["Validation"].exists)
         shot("export-done", of: app)
+
+        // Back on the project screen.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(element("project.viewRoom.Classroom 101", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Scanned, 2 samplers, 3 vents"].exists || app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Scanned, '")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["View Room"].exists)
+        XCTAssertFalse(app.staticTexts["Scan Another Room"].exists)
+        XCTAssertTrue(app.navigationBars.buttons["project.addRoomButton"].exists || element("project.addRoomButton", in: app).exists)
+        XCTAssertTrue(element("project.exportButton", in: app).exists)
+        element("project.addRoomButton", in: app).tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitUntilExists(timeout: 5))
+        XCTAssertEqual(field.placeholderValue, "Room 214")
+        field.typeText("Room 102")
+        app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.navigationBars["Room 102"].waitUntilExists(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let scan = element("project.scanRoom.Room 102", in: app)
+        XCTAssertTrue(scan.waitUntilExists(timeout: 5), "an unscanned room offers Scan Room")
+        XCTAssertTrue(app.staticTexts["Not scanned yet"].exists)
+        shot("project", of: app)
     }
 }

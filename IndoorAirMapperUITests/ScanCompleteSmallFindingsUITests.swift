@@ -35,26 +35,21 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteWeakMap"]
         app.launch()
         let line = element("scan.weakMapLine", in: app)
-        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertTrue(line.waitUntilExists(timeout: 10))
         XCTAssertEqual(line.label, "Look around the room for a moment so the iPad can find it again later.")
         XCTAssertEqual(element("scan.completeCloseButton", in: app).label, "Later")
         XCTAssertTrue(element("scan.completeCloseButton", in: app).isEnabled)
         save("scan-complete-weak-map")
     }
 
-    func testAScanWithoutAWeakMapHasNoLine() {
+    /// A scan without a weak map has no line about it (a test of its own until build 83, on the same
+    /// launch), and a scan with small findings looks like a scan that is fine.
+    func testAScanWithSmallFindingsLooksLikeAScanThatIsFineWithNoWeakMapLine() {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
         app.launch()
-        XCTAssertTrue(element("scan.completeTitle", in: app).waitForExistence(timeout: 10))
-        XCTAssertFalse(element("scan.weakMapLine", in: app).exists)
-    }
-
-    func testAScanWithSmallFindingsLooksLikeAScanThatIsFine() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
-        app.launch()
-        XCTAssertTrue(element("scan.completeTitle", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
+        XCTAssertFalse(element("scan.weakMapLine", in: app).exists, "no weak map: no line")
         XCTAssertEqual(element("scan.completeTitle", in: app).label, "Room Scanned")
         // Design batch B: three lines. The search line, the big button, "Later"; no invitation line.
         XCTAssertTrue(element("scan.lookingForVents", in: app).exists)
@@ -86,7 +81,7 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         // its lines (the owner: "The more thing is weirdly aligne").
         element("scan.moreNotices", in: app).tap()
         let notes = app.descendants(matching: .any).matching(identifier: "scan.note")
-        XCTAssertTrue(notes.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(notes.firstMatch.waitUntilExists(timeout: 5))
         let lines = notes.allElementsBoundByIndex.map(\.label)
         XCTAssertEqual(lines.count, 2, "\(lines)")
         XCTAssertTrue(lines.contains("One wall couldn't be read well (glass, slats, or things in front of it, probably). It doesn't change the result."), "\(lines)")
@@ -101,7 +96,7 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         save("small-findings-portrait-more")
 
         XCUIDevice.shared.orientation = .landscapeLeft
-        XCTAssertTrue(element("scan.continueButton", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("scan.continueButton", in: app).waitUntilExists(timeout: 5))
         XCTAssertTrue(element("scan.continueButton", in: app).isHittable)
         save("small-findings-landscape-more")
         element("scan.moreNotices", in: app).tap()
@@ -113,7 +108,7 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness"]
         app.launch()
-        XCTAssertTrue(element("scan.completeTitle", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
         // Task 39, point 8: the screen does not say two things: no green check mark next to
         // the advice to scan again. Design batch B: the title is "Room Scanned" for every scan.
         XCTAssertEqual(element("scan.completeTitle", in: app).label, "Room Scanned")

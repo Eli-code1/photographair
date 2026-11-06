@@ -15,6 +15,12 @@ final class FurnitureUITests: XCTestCase {
 
     private var directory: String? { ProcessInfo.processInfo.environment["FURNITURE_SCREENSHOT_DIR"] }
 
+    /// A pause that only lets a freshly made RealityView draw before its picture. A run without
+    /// FURNITURE_SCREENSHOT_DIR (the full suite) checks the same things and skips it.
+    private func pauseForThePicture(_ seconds: UInt32) {
+        if directory != nil { sleep(seconds) }
+    }
+
     private func capture(_ name: String) {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
@@ -38,13 +44,14 @@ final class FurnitureUITests: XCTestCase {
         element("projects.settingsButton", in: app).tap()
         element("settings.diagnosticsLink", in: app).tap()
         let link = element("diagnostics.furniturePreviewLink", in: app)
-        for _ in 0..<4 where !(link.exists && link.isHittable) {
+        for _ in 0..<4 {
+            guard !(link.exists && link.isHittable) else { break }
             element("diagnostics.list", in: app).swipeUp()
         }
-        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        XCTAssertTrue(link.waitUntilExists(timeout: 5))
         link.tap()
-        XCTAssertTrue(element("furniturePreview.stage", in: app).waitForExistence(timeout: 10))
-        sleep(2)
+        XCTAssertTrue(element("furniturePreview.stage", in: app).waitUntilExists(timeout: 10))
+        pauseForThePicture(2)
         capture("furniture-all")
 
         element("furniturePreview.measure", in: app).tap()
@@ -61,14 +68,15 @@ final class FurnitureUITests: XCTestCase {
             let option = app.buttons[category].firstMatch
             // Design D: the menu holds 18 choices and is taller than the room under the picker, so
             // the lower ones ("oven" and on) are scrolled to inside the menu, from a visible choice.
-            for _ in 0..<4 where !(option.exists && option.isHittable) {
+            for _ in 0..<4 {
+                guard !(option.exists && option.isHittable) else { break }
                 let visible = (["All"] + categories).map { app.buttons[$0].firstMatch }.last { $0.exists && $0.isHittable }
                 visible?.swipeUp(velocity: .slow)
             }
-            XCTAssertTrue(option.waitForExistence(timeout: 5), category)
+            XCTAssertTrue(option.waitUntilExists(timeout: 5), category)
             option.tap()
             // A freshly created RealityView takes a moment to draw its first frame.
-            sleep(3)
+            pauseForThePicture(3)
             capture("furniture-\(category)")
         }
     }
@@ -76,21 +84,24 @@ final class FurnitureUITests: XCTestCase {
     func testDemoRoomShowsDrawnFurniture() {
         let app = launch(seedDemo: true)
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         element("room.reviewButton", in: app).tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         // Design D: the objects are in the Room tab's plain list.
         let table = element("review.objectLegend.Table", in: app)
-        for _ in 0..<4 where !table.exists { element("review.roomPanel", in: app).swipeUp() }
-        XCTAssertTrue(table.waitForExistence(timeout: 5))
-        sleep(2)
+        for _ in 0..<4 {
+            guard !table.exists else { break }
+            element("review.roomPanel", in: app).swipeUp()
+        }
+        XCTAssertTrue(table.waitUntilExists(timeout: 5))
+        pauseForThePicture(2)
         capture("demo-room-perspective")
         element("review.view.top", in: app).tap()
-        sleep(2)
+        pauseForThePicture(2)
         capture("demo-room-top")
     }
 }

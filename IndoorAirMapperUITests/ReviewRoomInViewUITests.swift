@@ -35,13 +35,13 @@ final class ReviewRoomInViewUITests: XCTestCase {
             sleep(2)
         }
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
         card.tap()
         let room = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        XCTAssertTrue(room.waitUntilExists(timeout: 10))
         room.tap()
         element("room.reviewButton", in: app).tap()
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
         sleep(1)
         return app
     }
@@ -56,7 +56,7 @@ final class ReviewRoomInViewUITests: XCTestCase {
         sleep(1)
         let scene = element("review.scene", in: app)
         let box = element("review.debug.roomBox", in: app)
-        XCTAssertTrue(box.waitForExistence(timeout: 5), "\(name): no room box", file: file, line: line)
+        XCTAssertTrue(box.waitUntilExists(timeout: 5), "\(name): no room box", file: file, line: line)
         let view = scene.frame
         let room = box.frame
         XCTAssertTrue(view.contains(CGPoint(x: room.midX, y: room.midY)), "\(name): the room's middle \(room) is outside the view \(view)", file: file, line: line)
@@ -127,7 +127,7 @@ final class ReviewRoomInViewUITests: XCTestCase {
         element("review.add.sampler", in: app).tap()
         app.buttons["AerosolSense"].tap()
         element("review.place.suggest", in: app).tap()
-        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(element("review.suggestion.row.0", in: app).waitUntilExists(timeout: 20))
         sleep(1)
         assertRoomInViewAndDrawn("t28-suggestions-portrait", in: app, checksFill: false)
         assertBestPlateIsFilled(in: app)

@@ -22,43 +22,45 @@ final class OpeningStateUITests: XCTestCase {
     /// From the projects list the first time, from the room screen after that.
     private func openReview(in app: XCUIApplication) {
         let review = element("room.reviewButton", in: app)
-        if !review.waitForExistence(timeout: 2) {
-            let card = element("projects.card.Demo Classroom", in: app)
-            XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let card = element("projects.card.Demo Classroom", in: app)
+        // The room screen when coming back from a closed review, else the projects list; whichever
+        // shows first (until build 83 a launch spent 2 s looking for the room screen first).
+        if QuickWait.firstOf([review, card], timeout: 10) != 0 {
+            XCTAssertTrue(card.waitUntilExists(timeout: 10))
             card.tap()
             let room = element("project.viewRoom.Classroom 101", in: app)
-            XCTAssertTrue(room.waitForExistence(timeout: 10))
+            XCTAssertTrue(room.waitUntilExists(timeout: 10))
             room.tap()
-            XCTAssertTrue(review.waitForExistence(timeout: 5))
+            XCTAssertTrue(review.waitUntilExists(timeout: 5))
         }
         review.tap()
-        XCTAssertTrue(element("review.resetButton", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.resetButton", in: app).waitUntilExists(timeout: 10))
     }
 
     /// The Door 1 row of the review's room panel, scrolled into view.
     private func doorRow(in app: XCUIApplication) -> XCUIElement {
         let row = element("review.openingRow.Door 1", in: app)
         let panel = element("review.roomPanel", in: app)
-        XCTAssertTrue(panel.waitForExistence(timeout: 10))
+        XCTAssertTrue(panel.waitUntilExists(timeout: 10))
         // Design D: the doors and windows are in the Room tab's plain list.
-        for _ in 0..<5 where !(row.exists && row.isHittable) {
+        for _ in 0..<5 {
+            guard !(row.exists && row.isHittable) else { break }
             panel.swipeUp()
         }
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "Door 1 is listed")
+        XCTAssertTrue(row.waitUntilExists(timeout: 5), "Door 1 is listed")
         return row
     }
 
     private func setDoor1(_ state: String, in app: XCUIApplication) {
         doorRow(in: app).tap()
-        XCTAssertTrue(element("opening.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("opening.inspector", in: app).waitUntilExists(timeout: 5))
         let choice = element("opening.state.\(state)", in: app)
-        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        XCTAssertTrue(choice.waitUntilExists(timeout: 5))
         choice.tap()
         let basis = element("opening.basis", in: app)
-        XCTAssertTrue(basis.waitForExistence(timeout: 5))
+        XCTAssertTrue(basis.waitUntilExists(timeout: 5))
         let predicate = NSPredicate(format: "label == %@", "Set for this door.")
-        expectation(for: predicate, evaluatedWith: basis)
-        waitForExpectations(timeout: 5)
+        XCTAssertTrue(QuickWait.until(predicate, on: basis, timeout: 5))
     }
 
     private func drawn(in app: XCUIApplication) -> String {
@@ -69,14 +71,15 @@ final class OpeningStateUITests: XCTestCase {
     /// with the count, opening the log).
     private func changeRows(in app: XCUIApplication, count: Int) -> XCUIElementQuery {
         let history = element("room.history", in: app)
-        for _ in 0..<8 where !(history.exists && history.isHittable) {
+        for _ in 0..<8 {
+            guard !(history.exists && history.isHittable) else { break }
             app.swipeUp()
         }
-        XCTAssertTrue(history.waitForExistence(timeout: 5), "the History row is on the room screen")
+        XCTAssertTrue(history.waitUntilExists(timeout: 5), "the History row is on the room screen")
         XCTAssertTrue(history.label.contains(count == 1 ? "1 change" : "\(count) changes"), history.label)
         history.tap()
         let add = element("room.changes.add", in: app)
-        XCTAssertTrue(add.waitForExistence(timeout: 5), "the History page lists the changes")
+        XCTAssertTrue(add.waitUntilExists(timeout: 5), "the History page lists the changes")
         return app.descendants(matching: .any).matching(identifier: "room.changes.row")
     }
 
@@ -86,10 +89,16 @@ final class OpeningStateUITests: XCTestCase {
         // The room page is long and the list is lazy: after the pop the History row may be off
         // screen and not in the tree, so scroll down and then back up to find it.
         let history = element("room.history", in: app)
-        _ = history.waitForExistence(timeout: 5)
-        for _ in 0..<8 where !history.exists { app.swipeUp() }
-        for _ in 0..<8 where !history.exists { app.swipeDown() }
-        XCTAssertTrue(history.waitForExistence(timeout: 5), "back on the room page, the History row is found after scrolling")
+        _ = history.waitUntilExists(timeout: 5)
+        for _ in 0..<8 {
+            guard !history.exists else { break }
+            app.swipeUp()
+        }
+        for _ in 0..<8 {
+            guard !history.exists else { break }
+            app.swipeDown()
+        }
+        XCTAssertTrue(history.waitUntilExists(timeout: 5), "back on the room page, the History row is found after scrolling")
     }
 
     func testOpeningAndClosingDoor1IsDrawnAndListedAsTwoChanges() {

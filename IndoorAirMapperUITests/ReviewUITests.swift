@@ -34,18 +34,20 @@ final class ReviewUITests: XCTestCase {
     /// From the projects list, or from the room screen when coming back from a closed review.
     private func openReview(in app: XCUIApplication) {
         let review = element("room.reviewButton", in: app)
-        if !review.waitForExistence(timeout: 2) {
-            let card = element("projects.card.Demo Classroom", in: app)
-            XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let card = element("projects.card.Demo Classroom", in: app)
+        // The room screen when coming back from a closed review, else the projects list; whichever
+        // shows first (until build 83 a launch spent 2 s looking for the room screen first).
+        if QuickWait.firstOf([review, card], timeout: 10) != 0 {
+            XCTAssertTrue(card.waitUntilExists(timeout: 10))
             card.tap()
             let room = element("project.viewRoom.Classroom 101", in: app)
-            XCTAssertTrue(room.waitForExistence(timeout: 10))
+            XCTAssertTrue(room.waitUntilExists(timeout: 10))
             room.tap()
         }
-        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitUntilExists(timeout: 5))
         review.tap()
-        XCTAssertTrue(element("review.resetButton", in: app).waitForExistence(timeout: 10))
-        XCTAssertTrue(element("review.marker.AE-104", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("review.resetButton", in: app).waitUntilExists(timeout: 10))
+        XCTAssertTrue(element("review.marker.AE-104", in: app).waitUntilExists(timeout: 10))
     }
 
     private func segment(_ name: String, in app: XCUIApplication) -> XCUIElement {
@@ -76,7 +78,7 @@ final class ReviewUITests: XCTestCase {
         }
         // Task 85: slow drags, up and then down; a flick shot an iPhone's short inspector past the row.
         app.scrollGently(to: target, in: inspector)
-        XCTAssertTrue(target.waitForExistence(timeout: 3), "\(text) is not in the inspector", file: file, line: line)
+        XCTAssertTrue(target.waitUntilExists(timeout: 3), "\(text) is not in the inspector", file: file, line: line)
     }
 
     /// Task 85: on an iPhone a tap on a field of a sheet still sliding in can miss it, and typing
@@ -97,7 +99,7 @@ final class ReviewUITests: XCTestCase {
     private func samplerCountText(in app: XCUIApplication) -> String {
         segment("Samplers", in: app).tap()
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.samplerRow.'"))
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(rows.firstMatch.waitUntilExists(timeout: 5))
         let count = rows.count
         segment("Room", in: app).tap()
         return "\(count) samplers"
@@ -106,7 +108,7 @@ final class ReviewUITests: XCTestCase {
     private func enableAirflow(in app: XCUIApplication) {
         segment("Airflow", in: app).tap()
         let toggle = app.switches["review.airflowToggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.waitUntilExists(timeout: 5))
         // A tap on the middle of a list row does not flip a switch, so tap the switch itself at the trailing edge.
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     }
@@ -115,7 +117,7 @@ final class ReviewUITests: XCTestCase {
     /// element itself does not take touches).
     private func tapMarker(_ identifier: String, in app: XCUIApplication) {
         let marker = element(identifier, in: app)
-        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        XCTAssertTrue(marker.waitUntilExists(timeout: 5))
         marker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
@@ -151,280 +153,267 @@ final class ReviewUITests: XCTestCase {
 
     // MARK: Screen and airflow
 
-    func testReviewOpensForDemoRoom() {
+    /// The review opens on the demo room with its controls and tabs, the Room tab lists the objects
+    /// (task 17), no airflow number shows anywhere before or after the airflow is on (spec §67), one
+    /// switch shows the airflow at once with no alert (design D), the Detail control changes what is
+    /// drawn (task 27), and the legend starts folded and stays as left for the launch (task 35).
+    /// Seven tests until build 83, each a launch of its own; their checks run here in the order
+    /// that keeps each one's starting state (the first ones before the airflow is on).
+    func testTheReviewOpensListsObjectsAndShowsAirflowWithoutNumbers() throws {
         let app = openDemoReview()
-        XCTAssertTrue(element("review.view.top", in: app).exists)
-        XCTAssertTrue(element("review.view.3d", in: app).exists)
-        XCTAssertTrue(element("review.showMenu", in: app).exists)
-        for name in ["Room", "Samplers", "Vents", "Airflow"] {
-            XCTAssertTrue(segment(name, in: app).exists, name)
-        }
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Classroom 101", "Classroom 101")).firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(element("review.noScanNote", in: app).exists, "The demo room has geometry.")
-    }
 
-    /// Design D (review D, J31, J4, J33): one switch shows the airflow at once, with no alert;
-    /// it is only in the Airflow tab, and the amount is Less, Normal, More.
-    func testShowAirflowShowsItAtOnceWithoutAnAlert() {
-        let app = openDemoReview()
+        // The review opens.
+        XCTAssertTrue(element("review.view.top", in: app).exists, "opens: Top view")
+        XCTAssertTrue(element("review.view.3d", in: app).exists, "opens: 3D view")
+        XCTAssertTrue(element("review.showMenu", in: app).exists, "opens: the Show menu")
+        for name in ["Room", "Samplers", "Vents", "Airflow"] {
+            XCTAssertTrue(segment(name, in: app).exists, "opens: the \(name) tab")
+        }
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Classroom 101", "Classroom 101")).firstMatch.waitUntilExists(timeout: 5), "opens: names the room")
+        XCTAssertFalse(element("review.noScanNote", in: app).exists, "opens: the demo room has geometry")
+
+        // Task 17: RoomPlan objects are listed with their icon, name, and count. Design D (review D,
+        // J7): the objects show in the Room tab's one plain list.
+        for name in ["Table", "Storage"] {
+            let row = element("review.objectLegend.\(name)", in: app)
+            for _ in 0..<3 {
+                guard !row.exists else { break }
+                element("review.roomPanel", in: app).swipeUp()
+            }
+            XCTAssertTrue(row.waitUntilExists(timeout: 5), "objects: \(name)")
+        }
+        XCTAssertTrue(app.staticTexts["Objects"].exists || app.staticTexts["OBJECTS"].exists, "objects: the header")
+        XCTAssertFalse(app.staticTexts["Detected by the room scan. Sizes and positions are approximate."].exists, "objects: design batch C cut the disclaimer (J8)")
+
+        // No airflow numbers before the airflow is on.
+        assertNoAirflowQuantities(in: app)
+
+        // Design D (review D, J31, J4, J33): one switch shows the airflow at once, with no alert;
+        // it is only in the Airflow tab, and the amount is Less, Normal, More.
         element("review.showMenu", in: app).tap()
-        XCTAssertFalse(app.switches["Airflow"].waitForExistence(timeout: 2), "the Show menu has no airflow switch")
+        XCTAssertFalse(app.switches["Airflow"].waitUntilExists(timeout: 2), "show airflow: the Show menu has no airflow switch")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
         enableAirflow(in: app)
-        XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
-        XCTAssertFalse(app.alerts.firstMatch.exists, "no alert before the airflow")
-        XCTAssertTrue(element("review.airflowLegend", in: app).label.contains("Estimated air movement."))
-        XCTAssertFalse(app.switches["Show streamlines"].exists, "one switch only")
+        XCTAssertTrue(element("review.airflowLegend", in: app).waitUntilExists(timeout: 15), "show airflow: the legend")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "show airflow: no alert before the airflow")
+        XCTAssertTrue(element("review.airflowLegend", in: app).label.contains("Estimated air movement."), "show airflow: the legend's line")
+        XCTAssertFalse(app.switches["Show streamlines"].exists, "show airflow: one switch only")
         for detail in ["Less", "Normal", "More"] {
-            XCTAssertTrue(element("review.airflowDetail", in: app).buttons[detail].exists, detail)
+            XCTAssertTrue(element("review.airflowDetail", in: app).buttons[detail].exists, "show airflow: \(detail)")
         }
         capture("design-d-airflow", of: app)
-    }
 
-    func testNoAirflowNumbersAnywhereOnTheReviewScreen() {
-        let app = openDemoReview()
-        assertNoAirflowQuantities(in: app)
-        enableAirflow(in: app)
-        XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
+        // No airflow numbers with the airflow on, on every tab.
         assertNoAirflowQuantities(in: app)
         for name in ["Room", "Samplers", "Vents"] {
             segment(name, in: app).tap()
             assertNoAirflowQuantities(in: app)
         }
+
+        // Task 27: Less draws one pathway per throw, Normal the bundles, More the bundles plus the
+        // room-wide direction arrows.
+        segment("Airflow", in: app).tap()
+        XCTAssertTrue(element("review.airflowLegend", in: app).waitUntilExists(timeout: 15), "detail: the legend")
+        let normal = try XCTUnwrap(drawn(in: app), "detail: Normal is the default detail")
+        let less = try XCTUnwrap(chooseDetail("Less", in: app, changingFrom: normal), "detail: Less")
+        let more = try XCTUnwrap(chooseDetail("More", in: app, changingFrom: less), "detail: More")
+        XCTAssertLessThan(less.pathways, normal.pathways, "detail: Less draws fewer pathways")
+        XCTAssertEqual(normal.gridArrows, 0, "detail: Normal draws no arrows")
+        XCTAssertGreaterThanOrEqual(more.pathways, normal.pathways, "detail: More draws the bundles")
+        XCTAssertGreaterThan(more.gridArrows, 0, "detail: More draws the arrows")
+        assertNoAirflowQuantities(in: app)
+
+        // The pictures of each detail, from 3D and from the top. More was the last choice, so each
+        // choice from Less on changes what is drawn.
+        var previous: Drawn? = more
+        for title in ["Less", "Normal", "More"] {
+            previous = chooseDetail(title, in: app, changingFrom: previous)
+            element("review.resetButton", in: app).tap()
+            settle()
+            capture("t27-\(title.lowercased())-perspective", of: app)
+            element("review.view.top", in: app).tap()
+            settle()
+            capture("t27-\(title.lowercased())-top", of: app)
+        }
+
+        // The legend starts folded to the one line that it is an estimate, which always stays (task
+        // 35, design D), opens on a tap, and stays as it was left for the rest of the launch.
+        let legend = element("review.airflowLegend", in: app)
+        let fold = element("review.airflowLegendFold", in: app)
+        let folded = legend.label
+        XCTAssertFalse(folded.contains(ReviewUITests.airStreamLine), "legend: starts folded: \(folded)")
+        XCTAssertTrue(folded.contains("Estimated air movement."), "legend: \(folded)")
+        fold.tap()
+        XCTAssertTrue(legend.waitUntilExists(timeout: 5), "legend: still there")
+        XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "legend: opens: \(legend.label)")
+        fold.tap()
+        XCTAssertFalse(legend.label.contains(ReviewUITests.airStreamLine), "legend: folds again: \(legend.label)")
+        // Leave the review and come back in the same launch: still folded.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        openReview(in: app)
+        segment("Airflow", in: app).tap()
+        XCTAssertTrue(legend.waitUntilExists(timeout: 15), "legend: back in the review")
+        XCTAssertFalse(legend.label.contains(ReviewUITests.airStreamLine), "legend: remembered: \(legend.label)")
+        element("review.airflowLegendFold", in: app).tap()
+        XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "legend: opens again: \(legend.label)")
     }
 
     func testFailedAirflowEstimateHidesAirflowAndKeepsTheReviewWorking() {
         let app = openDemoReview(extraArguments: ["-forceAirflowFailure"])
         enableAirflow(in: app)
         let note = element("review.airflowFailureNote", in: app)
-        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        XCTAssertTrue(note.waitUntilExists(timeout: 10))
         XCTAssertFalse(element("review.airflowLegend", in: app).exists, "The airflow layer is hidden.")
         segment("Samplers", in: app).tap()
         XCTAssertTrue(note.exists, "The note stays visible on every segment.")
         tapMarker("review.marker.AE-104", in: app)
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5), "The rest of the review keeps working.")
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5), "The rest of the review keeps working.")
         element("review.inspector.done", in: app).tap()
         segment("Airflow", in: app).tap()
         app.switches["review.airflowToggle"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        XCTAssertFalse(note.waitForExistence(timeout: 2), "No failure note while airflow is off.")
+        XCTAssertFalse(note.waitUntilExists(timeout: 2), "No failure note while airflow is off.")
     }
 
-    /// Task 17: RoomPlan objects are listed with their icon, name, and count, with the scan caveat.
-    func testRoomPanelListsDetectedObjects() {
+    // MARK: Camera gestures and the 3D and Top control
+
+    private func isSelected(_ identifier: String, in app: XCUIApplication) -> Bool {
+        element(identifier, in: app).isSelected
+    }
+
+    /// The 3D and Top control shows the active view and switches (task 24), Reset brings back the
+    /// framing, one finger orbits, a pinch changes the distance, two fingers pan without orbiting,
+    /// and orbiting in Top switches the control to 3D. Six tests until build 83, each a launch of
+    /// its own; here each gesture starts from the framed view that Reset brings back (the first
+    /// check of Reset shows it is the view the review opened with).
+    func testTheViewControlResetAndEveryCameraGesture() throws {
         let app = openDemoReview()
-        // Design D (review D, J7): the objects show in the Room tab's one plain list.
-        for name in ["Table", "Storage"] {
-            let row = element("review.objectLegend.\(name)", in: app)
-            for _ in 0..<3 where !row.exists {
-                element("review.roomPanel", in: app).swipeUp()
-            }
-            XCTAssertTrue(row.waitForExistence(timeout: 5), name)
+
+        // Task 24: the control shows the active view and switches.
+        XCTAssertEqual(element("review.view.3d", in: app).label, "3D view", "view control: 3D's name")
+        XCTAssertEqual(element("review.view.top", in: app).label, "Top view", "view control: Top's name")
+        XCTAssertTrue(isSelected("review.view.3d", in: app), "view control: 3D at first")
+        XCTAssertFalse(isSelected("review.view.top", in: app), "view control: not Top at first")
+        let framed = camera(in: app)
+        capture("t24-view-control-3d", of: app)
+
+        element("review.view.3d", in: app).tap()
+        settle()
+        XCTAssertEqual(camera(in: app), framed, "view control: tapping the active part does nothing")
+
+        element("review.view.top", in: app).tap()
+        settle()
+        XCTAssertTrue(isSelected("review.view.top", in: app), "view control: Top chosen")
+        XCTAssertFalse(isSelected("review.view.3d", in: app), "view control: 3D not chosen")
+        XCTAssertGreaterThan(camera(in: app)["el"] ?? 0, 89, "view control: Top looks straight down")
+        capture("t24-view-control-top", of: app)
+
+        // Reset returns to the framed view of the ACTIVE mode.
+        let top = camera(in: app)
+        element("review.scene", in: app).pinch(withScale: 1.6, velocity: 1)
+        settle()
+        XCTAssertTrue(isSelected("review.view.top", in: app), "view control: zoom keeps Top")
+        element("review.resetButton", in: app).tap()
+        settle()
+        let resetTop = camera(in: app)
+        for key in ["az", "el", "dist", "tx", "ty", "tz"] {
+            XCTAssertEqual(resetTop[key] ?? .nan, top[key] ?? 0, accuracy: 0.05, "view control: Reset in Top, \(key)")
         }
-        XCTAssertTrue(app.staticTexts["Objects"].exists || app.staticTexts["OBJECTS"].exists)
-        XCTAssertFalse(app.staticTexts["Detected by the room scan. Sizes and positions are approximate."].exists, "Design batch C: the disclaimer is cut (J8)")
-    }
 
-    // MARK: Camera gestures
+        element("review.view.3d", in: app).tap()
+        settle()
+        XCTAssertTrue(isSelected("review.view.3d", in: app), "view control: 3D chosen again")
+        XCTAssertEqual(camera(in: app)["el"] ?? 0, framed["el"] ?? 0, accuracy: 0.5, "view control: 3D's height again")
 
-    func testOneFingerDragOrbits() {
-        let app = openDemoReview()
-        let before = camera(in: app)
+        // Reset restores the framing the review opened with.
+        element("review.resetButton", in: app).tap()
+        settle()
         let scene = element("review.scene", in: app)
+        scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+            .press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
+        scene.pinch(withScale: 1.8, velocity: 1)
+        settle()
+        XCTAssertNotEqual(camera(in: app)["az"], framed["az"], "reset: the drag turned the view")
+        element("review.resetButton", in: app).tap()
+        settle()
+        let reset = camera(in: app)
+        for key in ["az", "el", "dist", "tx", "ty", "tz"] {
+            XCTAssertEqual(reset[key] ?? .nan, framed[key] ?? 0, accuracy: 0.05, "reset: \(key)")
+        }
+
+        // One finger orbits.
+        var before = camera(in: app)
         scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
         settle()
-        let after = camera(in: app)
-        XCTAssertGreaterThan(abs((after["az"] ?? 0) - (before["az"] ?? 0)), 5)
-        XCTAssertEqual(after["tx"] ?? 0, before["tx"] ?? 0, accuracy: 0.01, "Orbit does not move the target.")
-    }
+        var after = camera(in: app)
+        XCTAssertGreaterThan(abs((after["az"] ?? 0) - (before["az"] ?? 0)), 5, "one finger: orbits")
+        XCTAssertEqual(after["tx"] ?? 0, before["tx"] ?? 0, accuracy: 0.01, "one finger: orbit does not move the target")
 
-    func testPinchChangesDistance() {
-        let app = openDemoReview()
-        let before = camera(in: app)
-        element("review.scene", in: app).pinch(withScale: 2, velocity: 1)
+        // A pinch changes the distance.
+        element("review.resetButton", in: app).tap()
         settle()
-        let after = camera(in: app)
-        XCTAssertLessThan(after["dist"] ?? 0, (before["dist"] ?? 0) * 0.9)
-    }
+        before = camera(in: app)
+        scene.pinch(withScale: 2, velocity: 1)
+        settle()
+        after = camera(in: app)
+        XCTAssertLessThan(after["dist"] ?? 0, (before["dist"] ?? 0) * 0.9, "pinch: closer")
 
-    func testTwoFingerDragPansWithoutOrbiting() throws {
-        let app = openDemoReview()
-        let before = camera(in: app)
-        let frame = element("review.scene", in: app).frame
+        // Two fingers pan without orbiting.
+        element("review.resetButton", in: app).tap()
+        settle()
+        before = camera(in: app)
+        let frame = scene.frame
         let center = CGPoint(x: frame.midX, y: frame.midY)
         try MultiTouchSynthesizer.drag(
             fingersAt: [CGPoint(x: center.x - 60, y: center.y), CGPoint(x: center.x + 60, y: center.y)],
             by: CGVector(dx: 160, dy: 80)
         )
         settle()
-        let after = camera(in: app)
+        after = camera(in: app)
         let moved = abs((after["tx"] ?? 0) - (before["tx"] ?? 0)) + abs((after["ty"] ?? 0) - (before["ty"] ?? 0)) + abs((after["tz"] ?? 0) - (before["tz"] ?? 0))
-        XCTAssertGreaterThan(moved, 0.3, "The target moved.")
-        XCTAssertEqual(after["az"] ?? 0, before["az"] ?? 0, accuracy: 2, "A two-finger drag does not orbit.")
-    }
+        XCTAssertGreaterThan(moved, 0.3, "two fingers: the target moved")
+        XCTAssertEqual(after["az"] ?? 0, before["az"] ?? 0, accuracy: 2, "two fingers: a two-finger drag does not orbit")
 
-    func testResetRestoresTheFraming() {
-        let app = openDemoReview()
-        let framed = camera(in: app)
-        let scene = element("review.scene", in: app)
-        scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
-            .press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
-        scene.pinch(withScale: 1.8, velocity: 1)
-        settle()
-        XCTAssertNotEqual(camera(in: app)["az"], framed["az"])
+        // Orbiting in Top switches the control to 3D.
         element("review.resetButton", in: app).tap()
         settle()
-        let reset = camera(in: app)
-        for key in ["az", "el", "dist", "tx", "ty", "tz"] {
-            XCTAssertEqual(reset[key] ?? .nan, framed[key] ?? 0, accuracy: 0.05, key)
-        }
-    }
-
-    // MARK: 3D and Top control
-
-    private func isSelected(_ identifier: String, in app: XCUIApplication) -> Bool {
-        element(identifier, in: app).isSelected
-    }
-
-    func testViewControlShowsTheActiveViewAndSwitches() {
-        let app = openDemoReview()
-        XCTAssertEqual(element("review.view.3d", in: app).label, "3D view")
-        XCTAssertEqual(element("review.view.top", in: app).label, "Top view")
-        XCTAssertTrue(isSelected("review.view.3d", in: app))
-        XCTAssertFalse(isSelected("review.view.top", in: app))
-        let framed = camera(in: app)
-        capture("t24-view-control-3d", of: app)
-
-        element("review.view.3d", in: app).tap()
-        settle()
-        XCTAssertEqual(camera(in: app), framed, "Tapping the active part does nothing")
-
         element("review.view.top", in: app).tap()
         settle()
-        XCTAssertTrue(isSelected("review.view.top", in: app))
-        XCTAssertFalse(isSelected("review.view.3d", in: app))
-        XCTAssertGreaterThan(camera(in: app)["el"] ?? 0, 89)
-        capture("t24-view-control-top", of: app)
-
-        // Reset returns to the framed view of the ACTIVE mode.
-        let top = camera(in: app)
-        let scene = element("review.scene", in: app)
-        scene.pinch(withScale: 1.6, velocity: 1)
-        settle()
-        XCTAssertTrue(isSelected("review.view.top", in: app), "Zoom keeps Top")
-        element("review.resetButton", in: app).tap()
-        settle()
-        let reset = camera(in: app)
-        for key in ["az", "el", "dist", "tx", "ty", "tz"] {
-            XCTAssertEqual(reset[key] ?? .nan, top[key] ?? 0, accuracy: 0.05, key)
-        }
-
-        element("review.view.3d", in: app).tap()
-        settle()
-        XCTAssertTrue(isSelected("review.view.3d", in: app))
-        XCTAssertEqual(camera(in: app)["el"] ?? 0, framed["el"] ?? 0, accuracy: 0.5)
-    }
-
-    func testOrbitingInTopSwitchesTheControlTo3D() {
-        let app = openDemoReview()
-        element("review.view.top", in: app).tap()
-        settle()
-        XCTAssertTrue(isSelected("review.view.top", in: app))
-        let scene = element("review.scene", in: app)
+        XCTAssertTrue(isSelected("review.view.top", in: app), "orbit in Top: Top chosen")
         scene.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3))
             .press(forDuration: 0.05, thenDragTo: scene.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)))
         settle()
-        XCTAssertTrue(isSelected("review.view.3d", in: app))
-        XCTAssertFalse(isSelected("review.view.top", in: app))
+        XCTAssertTrue(isSelected("review.view.3d", in: app), "orbit in Top: 3D chosen")
+        XCTAssertFalse(isSelected("review.view.top", in: app), "orbit in Top: not Top")
     }
 
-    // MARK: Tabs
+    // MARK: Tabs, markers, inspector
 
-    func testSwitchingTabsAfterLookingAtASamplerIsLikeDone() {
+    /// A tap on a marker opens its inspector; in the portrait side panel Edit, Move and Delete sit in
+    /// one row (design batch C, review D, J13); switching tabs after looking at a sampler is like
+    /// Done; switching tabs cancels an unconfirmed move without saving. Four tests until build 83,
+    /// each a launch of its own; each inspector is closed before the next step.
+    func testMarkersOpenInspectorsAndSwitchingTabsClosesThem() {
         let app = openDemoReview()
-        segment("Samplers", in: app).tap()
-        let row = element("review.samplerRow.AE-104", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.tap()
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
-        let before = camera(in: app)
 
-        segment("Vents", in: app).tap()
-        XCTAssertFalse(element("review.inspector", in: app).waitForExistence(timeout: 2), "No sampler is selected any more")
-        XCTAssertTrue(element("review.hvacRow", in: app).waitForExistence(timeout: 5), "The HVAC tab's overview is shown")
-        XCTAssertEqual(camera(in: app), before, "The camera stays where it was")
-
-        // Coming back, nothing is selected either.
-        segment("Samplers", in: app).tap()
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertFalse(element("review.inspector", in: app).exists)
-    }
-
-    func testSwitchingTabsCancelsAnUnconfirmedMoveWithoutSaving() {
-        let app = openDemoReview()
-        segment("Samplers", in: app).tap()
-        let before = element("review.samplerRow.AE-104", in: app)
-        XCTAssertTrue(before.waitForExistence(timeout: 5))
-        let placeBefore = before.label
-        segment("Room", in: app).tap()
+        // A tap on a marker in the scene opens its inspector.
         tapMarker("review.marker.AE-104", in: app)
-        element("review.inspector.move", in: app).tap()
-        XCTAssertTrue(element("review.place.banner", in: app).waitForExistence(timeout: 5))
-        element("review.scene", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
-        segment("Vents", in: app).tap()
-        XCTAssertFalse(element("review.place.banner", in: app).waitForExistence(timeout: 2), "The ghost and banner are gone")
-        segment("Samplers", in: app).tap()
-        let row = element("review.samplerRow.AE-104", in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        // AE-104 stands on the demo table top (task 35b). Design D: the row says it in words.
-        XCTAssertEqual(row.label, placeBefore, "AE-104 stayed where it was")
-        XCTAssertTrue(row.label.contains("on the table"), row.label)
-    }
-
-    // MARK: Markers, inspector, editing
-
-    func testTappingAMarkerInTheSceneOpensItsInspector() {
-        let app = openDemoReview()
-        tapMarker("review.marker.AE-104", in: app)
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Sampler AE-104"].exists)
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5), "marker tap: the inspector")
+        XCTAssertTrue(app.staticTexts["Sampler AE-104"].exists, "marker tap: AE-104's inspector")
         element("review.inspector.done", in: app).tap()
         tapMarker("review.marker.Return 1", in: app)
-        XCTAssertTrue(app.staticTexts["Return vent"].waitForExistence(timeout: 5))
-    }
+        XCTAssertTrue(app.staticTexts["Return vent"].waitUntilExists(timeout: 5), "marker tap: the return vent's inspector")
+        element("review.inspector.done", in: app).tap()
 
-    func testEditedSamplerNotesPersist() {
-        let app = openDemoReview()
-        tapMarker("review.marker.AE-105", in: app)
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
-        element("review.inspector.edit", in: app).tap()
-        let notes = element("review.edit.notes", in: app)
-        XCTAssertTrue(notes.waitForExistence(timeout: 5))
-        focus(notes)
-        notes.typeText("Near the storage cabinet")
-        element("review.edit.save", in: app).tap()
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
-        revealInInspector("Near the storage cabinet", in: app)
-
-        // Leave the review and come back, so the note is read back from the store.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        openReview(in: app)
-        tapMarker("review.marker.AE-105", in: app)
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
-        revealInInspector("Near the storage cabinet", in: app)
-    }
-
-    /// Design batch C (review D, J13): in the portrait side panel Edit, Move and Delete sit in one row,
-    /// one line each ("Edi t" and "Mo ve" were seen before), at least 44 points high.
-    func testTheInspectorButtonsStayInOneRowInPortrait() {
-        let app = openDemoReview()
+        // Design batch C: Edit, Move and Delete in one row, one line each ("Edi t" and "Mo ve" were
+        // seen before), at least 44 points high.
         for marker in ["review.marker.AE-104", "review.marker.AE-105"] {
             tapMarker(marker, in: app)
-            XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+            XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5), "one row: \(marker)'s inspector")
             let buttons = ["edit", "move", "delete"].map { element("review.inspector.\($0)", in: app) }
             for button in buttons {
-                XCTAssertTrue(button.exists)
-                XCTAssertGreaterThanOrEqual(button.frame.height, 44, button.identifier)
+                XCTAssertTrue(button.exists, "one row: \(button.identifier)")
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44, "one row: \(button.identifier)")
             }
             XCTAssertEqual(buttons[0].frame.minY, buttons[1].frame.minY, accuracy: 1, "One row")
             XCTAssertEqual(buttons[1].frame.minY, buttons[2].frame.minY, accuracy: 1, "One row")
@@ -435,17 +424,72 @@ final class ReviewUITests: XCTestCase {
             capture("c-inspector-buttons-portrait-\(marker.split(separator: ".").last ?? "")", of: app)
             element("review.inspector.done", in: app).tap()
         }
+
+        // Switching tabs after looking at a sampler is like Done.
+        segment("Samplers", in: app).tap()
+        let row = element("review.samplerRow.AE-104", in: app)
+        XCTAssertTrue(row.waitUntilExists(timeout: 5), "tabs: the sampler row")
+        row.tap()
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5), "tabs: the inspector")
+        let before = camera(in: app)
+        segment("Vents", in: app).tap()
+        XCTAssertFalse(element("review.inspector", in: app).waitUntilExists(timeout: 2), "tabs: no sampler is selected any more")
+        XCTAssertTrue(element("review.hvacRow", in: app).waitUntilExists(timeout: 5), "tabs: the HVAC tab's overview is shown")
+        XCTAssertEqual(camera(in: app), before, "tabs: the camera stays where it was")
+        // Coming back, nothing is selected either.
+        segment("Samplers", in: app).tap()
+        XCTAssertTrue(row.waitUntilExists(timeout: 5), "tabs: the row again")
+        XCTAssertFalse(element("review.inspector", in: app).exists, "tabs: nothing selected on coming back")
+
+        // Switching tabs cancels an unconfirmed move without saving.
+        let placeBefore = row.label
+        segment("Room", in: app).tap()
+        tapMarker("review.marker.AE-104", in: app)
+        element("review.inspector.move", in: app).tap()
+        XCTAssertTrue(element("review.place.banner", in: app).waitUntilExists(timeout: 5), "move: the banner")
+        element("review.scene", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        segment("Vents", in: app).tap()
+        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2), "move: the ghost and banner are gone")
+        segment("Samplers", in: app).tap()
+        XCTAssertTrue(row.waitUntilExists(timeout: 5), "move: the row")
+        // AE-104 stands on the demo table top (task 35b). Design D: the row says it in words.
+        XCTAssertEqual(row.label, placeBefore, "move: AE-104 stayed where it was")
+        XCTAssertTrue(row.label.contains("on the table"), "move: \(row.label)")
+    }
+
+    func testEditedSamplerNotesPersist() {
+        let app = openDemoReview()
+        tapMarker("review.marker.AE-105", in: app)
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
+        element("review.inspector.edit", in: app).tap()
+        let notes = element("review.edit.notes", in: app)
+        XCTAssertTrue(notes.waitUntilExists(timeout: 5))
+        focus(notes)
+        notes.typeText("Near the storage cabinet")
+        element("review.edit.save", in: app).tap()
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
+        revealInInspector("Near the storage cabinet", in: app)
+
+        // Leave the review and come back, so the note is read back from the store.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        openReview(in: app)
+        tapMarker("review.marker.AE-105", in: app)
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
+        revealInInspector("Near the storage cabinet", in: app)
     }
 
     /// Design batch C (review D, J15): the edit sheet shows the position as a value, no typed X, Y, Z.
     func testTheEditSheetShowsThePositionWithoutTypedFields() {
         let app = openDemoReview(extraArguments: ["-\(TypedPositionRepairKey.value)", "NO"])
         tapMarker("review.marker.AE-104", in: app)
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         element("review.inspector.edit", in: app).tap()
-        XCTAssertTrue(element("review.edit.save", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.edit.save", in: app).waitUntilExists(timeout: 5))
         let sheet = app.descendants(matching: .any).matching(identifier: "review.edit.position").firstMatch
-        for _ in 0..<4 where !sheet.exists { app.swipeUp() }
+        for _ in 0..<4 {
+            guard !sheet.exists else { break }
+            app.swipeUp()
+        }
         XCTAssertTrue(sheet.exists, "The position shows as a value")
         XCTAssertFalse(element("review.edit.x", in: app).exists, "No typed X")
         XCTAssertFalse(app.staticTexts["Position in meters"].exists)
@@ -457,20 +501,20 @@ final class ReviewUITests: XCTestCase {
     func testTypedPositionMovesTheMarkerAndIsMarkedTypedByHand() {
         let app = openDemoReview(extraArguments: ["-\(TypedPositionRepairKey.value)", "YES"])
         let marker = element("review.marker.AE-104", in: app)
-        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        XCTAssertTrue(marker.waitUntilExists(timeout: 5))
         let before = marker.frame
         tapMarker("review.marker.AE-104", in: app)
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         revealInInspector("Demo data", in: app)
         element("review.inspector", in: app).swipeDown()
         element("review.inspector", in: app).swipeDown()
         element("review.inspector.edit", in: app).tap()
         let xField = element("review.edit.x", in: app)
-        XCTAssertTrue(xField.waitForExistence(timeout: 5))
+        XCTAssertTrue(xField.waitUntilExists(timeout: 5))
         replaceText(in: xField, with: "-3")
         XCTAssertEqual(xField.value as? String, "-3", "the typed X")
         element("review.edit.save", in: app).tap()
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         // Position is near the top of the list and Placement further down, so check them in that order.
         revealInInspector("X -3.00 m, Y 1.12 m, Z 0.10 m", in: app)
         revealInInspector("Placed in 3D", in: app)
@@ -482,27 +526,26 @@ final class ReviewUITests: XCTestCase {
         let app = openDemoReview()
         XCTAssertTrue(samplerCountText(in: app).contains("2"))
         tapMarker("review.marker.AE-105", in: app)
-        XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
         // Task 85: on an iPhone's small model the markers stand close, and the tap through the
         // scene can pick the neighbour; then AE-105 is chosen from the list instead.
-        if !app.staticTexts["Sampler AE-105"].waitForExistence(timeout: 2) {
+        if !app.staticTexts["Sampler AE-105"].waitUntilExists(timeout: 2) {
             element("review.inspector.done", in: app).tap()
             segment("Samplers", in: app).tap()
             element("review.samplerRow.AE-105", in: app).tap()
-            XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
-            XCTAssertTrue(app.staticTexts["Sampler AE-105"].waitForExistence(timeout: 5))
+            XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Sampler AE-105"].waitUntilExists(timeout: 5))
         }
         element("review.inspector.delete", in: app).tap()
         let confirm = app.buttons["Delete Sampler"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 5))
         XCTAssertTrue(element("review.marker.AE-105", in: app).exists, "Nothing is deleted before confirming.")
         confirm.tap()
-        XCTAssertFalse(element("review.inspector", in: app).waitForExistence(timeout: 2))
+        XCTAssertFalse(element("review.inspector", in: app).waitUntilExists(timeout: 2))
         // Task 85: the marker goes once the room is saved, a moment later on a slow run.
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element("review.marker.AE-105", in: app))
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed, "the marker is still there")
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: element("review.marker.AE-105", in: app), timeout: 5), "the marker is still there")
         segment("Samplers", in: app).tap()
-        XCTAssertTrue(element("review.samplerRow.AE-104", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("review.samplerRow.AE-104", in: app).waitUntilExists(timeout: 5))
         XCTAssertFalse(element("review.samplerRow.AE-105", in: app).exists)
         segment("Room", in: app).tap()
         let count = samplerCountText(in: app)
@@ -524,12 +567,12 @@ final class ReviewUITests: XCTestCase {
             capture("\(prefix)-top", of: app)
             element("review.resetButton", in: app).tap()
             tapMarker("review.marker.AE-104", in: app)
-            XCTAssertTrue(element("review.inspector", in: app).waitForExistence(timeout: 5))
+            XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5))
             settle()
             capture("\(prefix)-sampler-inspector", of: app)
             element("review.inspector.done", in: app).tap()
             enableAirflow(in: app)
-                XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
+                XCTAssertTrue(element("review.airflowLegend", in: app).waitUntilExists(timeout: 15))
             settle()
             capture("\(prefix)-airflow", of: app)
             app.terminate()
@@ -558,7 +601,7 @@ final class ReviewUITests: XCTestCase {
     /// Picks a Detail level and waits until what is drawn differs from `previous`.
     private func chooseDetail(_ title: String, in app: XCUIApplication, changingFrom previous: Drawn?) -> Drawn? {
         let control = app.segmentedControls["review.airflowDetail"]
-        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        XCTAssertTrue(control.waitUntilExists(timeout: 5))
         control.buttons[title].tap()
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
@@ -568,69 +611,7 @@ final class ReviewUITests: XCTestCase {
         return drawn(in: app)
     }
 
-    private func openDemoAirflow() -> XCUIApplication {
-        let app = openDemoReview()
-        enableAirflow(in: app)
-        XCTAssertTrue(element("review.airflowLegend", in: app).waitForExistence(timeout: 15))
-        return app
-    }
-
-    /// Less draws one pathway per throw, Normal the bundles, More the bundles plus the room-wide direction arrows.
-    func testDetailControlChangesWhatIsDrawn() throws {
-        let app = openDemoAirflow()
-        let normal = try XCTUnwrap(drawn(in: app), "Normal is the default detail")
-        let less = try XCTUnwrap(chooseDetail("Less", in: app, changingFrom: normal))
-        let more = try XCTUnwrap(chooseDetail("More", in: app, changingFrom: less))
-        XCTAssertLessThan(less.pathways, normal.pathways)
-        XCTAssertEqual(normal.gridArrows, 0)
-        XCTAssertGreaterThanOrEqual(more.pathways, normal.pathways)
-        XCTAssertGreaterThan(more.gridArrows, 0)
-        assertNoAirflowQuantities(in: app)
-    }
-
-    /// The legend starts folded to the one line that it is an estimate, which always stays (task 35, design D),
-    /// opens on a tap, and stays as it was left for the rest of the launch.
-    func testAirflowLegendFoldsAndIsRememberedForTheLaunch() {
-        let app = openDemoAirflow()
-        let legend = element("review.airflowLegend", in: app)
-        let fold = element("review.airflowLegendFold", in: app)
-        let folded = legend.label
-        XCTAssertFalse(folded.contains(ReviewUITests.airStreamLine), "starts folded: \(folded)")
-        XCTAssertTrue(folded.contains("Estimated air movement."), folded)
-
-        fold.tap()
-        XCTAssertTrue(legend.waitForExistence(timeout: 5))
-        XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "opens: \(legend.label)")
-        fold.tap()
-        XCTAssertFalse(legend.label.contains(ReviewUITests.airStreamLine), "folds again: \(legend.label)")
-
-        // Leave the review and come back in the same launch: still folded.
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        openReview(in: app)
-        segment("Airflow", in: app).tap()
-        XCTAssertTrue(legend.waitForExistence(timeout: 15))
-        XCTAssertFalse(legend.label.contains(ReviewUITests.airStreamLine), "remembered: \(legend.label)")
-
-        element("review.airflowLegendFold", in: app).tap()
-        XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "opens again: \(legend.label)")
-    }
-
     private static let airStreamLine = "Air from a supply"
-
-    func testCaptureAirflowDetailScreens() {
-        let app = openDemoAirflow()
-        var previous = drawn(in: app)
-        for title in ["Less", "Normal", "More"] {
-            // Normal is the default, so Less first means every choice changes what is drawn.
-            previous = chooseDetail(title, in: app, changingFrom: previous)
-            element("review.resetButton", in: app).tap()
-            settle()
-            capture("t27-\(title.lowercased())-perspective", of: app)
-            element("review.view.top", in: app).tap()
-            settle()
-            capture("t27-\(title.lowercased())-top", of: app)
-        }
-    }
 }
 
 /// The defaults key of the Diagnostics repair switch (`TypedPositionRepair.storageKey` in the package).

@@ -26,126 +26,104 @@ final class LaunchUITests: XCTestCase {
         add(attachment)
     }
 
-    func testLaunchShowsProjectsScreen() {
+    /// The empty store: the Projects screen, the new project form with Create off, and a created
+    /// project in the list. (Three tests until build 83, one after the other on one launch.)
+    func testAnEmptyStoreShowsNoProjectsAndANewProjectIsCreated() {
         let app = launch()
-        XCTAssertTrue(app.navigationBars["Projects"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Projects"].exists)
-        XCTAssertTrue(app.staticTexts["No Projects Yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Projects"].waitUntilExists(timeout: 10), "projects screen: the title bar")
+        XCTAssertTrue(app.staticTexts["Projects"].exists, "projects screen: the title")
+        XCTAssertTrue(app.staticTexts["No Projects Yet"].waitUntilExists(timeout: 5), "projects screen: says there are none")
         attachScreenshot("projects-empty", of: app)
-    }
 
-    func testNewProjectOpensForm() {
-        let app = launch()
-        element("projects.newProjectButton", in: app).tap()
-        XCTAssertTrue(element("newProject.nameField", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["newProject.createButton"].isEnabled)
-        attachScreenshot("new-project-form", of: app)
-    }
-
-    func testCreatedProjectAppearsInList() {
-        let app = launch()
         element("projects.newProjectButton", in: app).tap()
         let nameField = element("newProject.nameField", in: app)
-        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        XCTAssertTrue(nameField.waitUntilExists(timeout: 5), "new project form: the name field")
+        XCTAssertFalse(app.buttons["newProject.createButton"].isEnabled, "new project form: Create is off without a name")
+        attachScreenshot("new-project-form", of: app)
+
         nameField.tap()
         nameField.typeText("Engineering 214")
         let create = app.buttons["newProject.createButton"]
-        XCTAssertTrue(create.isEnabled)
+        XCTAssertTrue(create.isEnabled, "created project: Create is on with a name")
         create.tap()
-        XCTAssertTrue(element("projects.card.Engineering 214", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["0 rooms • 0 samplers"].exists)
+        XCTAssertTrue(element("projects.card.Engineering 214", in: app).waitUntilExists(timeout: 5), "created project: its card")
+        XCTAssertTrue(app.staticTexts["0 rooms • 0 samplers"].exists, "created project: its counts")
         attachScreenshot("projects-with-project", of: app)
     }
 
-    func testOpeningProjectShowsRoomList() {
+    /// The demo project: its rooms, the room screen of a device without LiDAR (spec §8 and §114),
+    /// a room number that saves without a Save button (spec §94), and a new room. (Four tests until
+    /// build 83, one after the other on one launch.)
+    func testTheDemoProjectOpensItsRoomsAndTheRoomScreen() {
         let app = launch(seedingDemo: true)
         let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["1 room • 2 samplers"].exists)
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.staticTexts["1 room • 2 samplers"].exists, "project list: the demo's counts")
         card.tap()
-        XCTAssertTrue(element("project.roomsList", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("project.viewRoom.Classroom 101", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("project.addRoomButton", in: app).exists)
-        XCTAssertTrue(element("project.exportButton", in: app).exists)
+        XCTAssertTrue(element("project.roomsList", in: app).waitUntilExists(timeout: 5), "project: the rooms list")
+        let viewRoom = element("project.viewRoom.Classroom 101", in: app)
+        XCTAssertTrue(viewRoom.waitUntilExists(timeout: 5), "project: the demo room")
+        XCTAssertTrue(element("project.addRoomButton", in: app).exists, "project: Add room")
+        XCTAssertTrue(element("project.exportButton", in: app).exists, "project: Export")
         attachScreenshot("project-with-room", of: app)
-    }
 
-    /// The simulator has no LiDAR, so this is the unsupported device path of spec §8 and §114.
-    func testRoomDetailExplainsUnsupportedDevice() {
-        let app = launch(seedingDemo: true)
-        let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        card.tap()
-        let viewRoom = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(viewRoom.waitForExistence(timeout: 5))
+        // The simulator has no LiDAR, so this is the unsupported device path.
         viewRoom.tap()
-        XCTAssertTrue(element("room.unsupportedDeviceMessage", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["room.scanButton"].isEnabled)
+        XCTAssertTrue(element("room.unsupportedDeviceMessage", in: app).waitUntilExists(timeout: 5), "room screen: says the iPad can't scan")
+        XCTAssertFalse(app.buttons["room.scanButton"].isEnabled, "room screen: Scan is off")
         // No AR session holds this room, so Annotate in AR is not offered (Task 26).
-        XCTAssertFalse(element("room.annotateButton", in: app).exists)
-        XCTAssertTrue(element("room.reviewButton", in: app).exists)
+        XCTAssertFalse(element("room.annotateButton", in: app).exists, "room screen: no Annotate in AR")
+        XCTAssertTrue(element("room.reviewButton", in: app).exists, "room screen: Review in 3D")
         attachScreenshot("room-detail-unsupported", of: app)
-    }
 
-    func testSwipeToDeleteAsksBeforeDeleting() {
-        let app = launch(seedingDemo: true)
-        let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        card.swipeLeft()
-        app.buttons["Delete"].tap()
-        let confirm = app.buttons["Delete Project"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        XCTAssertTrue(card.exists, "Nothing is deleted until the user confirms.")
-        attachScreenshot("delete-confirmation", of: app)
-        confirm.tap()
-        XCTAssertTrue(app.staticTexts["No Projects Yet"].waitForExistence(timeout: 5))
-    }
-
-    func testScanAnotherRoomCreatesAndOpensTheRoom() {
-        let app = launch(seedingDemo: true)
-        let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        card.tap()
-        element("project.addRoomButton", in: app).tap()
-        let nameField = app.alerts.textFields.firstMatch
-        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
-        nameField.typeText("Room 102")
-        app.alerts.buttons["Create"].tap()
-        XCTAssertTrue(app.navigationBars["Room 102"].waitForExistence(timeout: 5))
-        XCTAssertTrue(element("room.scanButton", in: app).exists)
-    }
-
-    /// Room metadata saves on its own (spec §94), so leaving the screen right after typing keeps the edit.
-    func testRoomMetadataEditIsSavedWithoutASaveButton() {
-        let app = launch(seedingDemo: true)
-        let card = element("projects.card.Demo Classroom", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        card.tap()
-        let viewRoom = element("project.viewRoom.Classroom 101", in: app)
-        XCTAssertTrue(viewRoom.waitForExistence(timeout: 5))
-        viewRoom.tap()
+        // Room metadata saves on its own, so leaving the screen right after typing keeps the edit.
         let roomNumber = app.textFields["room.roomNumberField"]
-        XCTAssertTrue(roomNumber.waitForExistence(timeout: 5))
+        XCTAssertTrue(roomNumber.waitUntilExists(timeout: 5), "room number: the field")
         roomNumber.tap()
         // The demo room already has a room number, so select it all and type over it (a tap puts the
         // cursor where the finger lands, so deleting from there can leave part of the old number).
         roomNumber.typeKey("a", modifierFlags: .command)
         roomNumber.typeText("101B")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(viewRoom.waitForExistence(timeout: 5))
+        XCTAssertTrue(viewRoom.waitUntilExists(timeout: 5), "room number: back on the project")
         viewRoom.tap()
-        XCTAssertTrue(roomNumber.waitForExistence(timeout: 5))
-        XCTAssertEqual(roomNumber.value as? String, "101B")
+        XCTAssertTrue(roomNumber.waitUntilExists(timeout: 5), "room number: the field again")
+        XCTAssertEqual(roomNumber.value as? String, "101B", "room number: kept without a Save button")
+
+        // Scan another room: it is made and opened.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(viewRoom.waitUntilExists(timeout: 5), "new room: back on the project")
+        element("project.addRoomButton", in: app).tap()
+        let nameField = app.alerts.textFields.firstMatch
+        XCTAssertTrue(nameField.waitUntilExists(timeout: 5), "new room: the name")
+        nameField.typeText("Room 102")
+        app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.navigationBars["Room 102"].waitUntilExists(timeout: 5), "new room: it opens")
+        XCTAssertTrue(element("room.scanButton", in: app).exists, "new room: Scan")
+    }
+
+    func testSwipeToDeleteAsksBeforeDeleting() {
+        let app = launch(seedingDemo: true)
+        let card = element("projects.card.Demo Classroom", in: app)
+        XCTAssertTrue(card.waitUntilExists(timeout: 10))
+        card.swipeLeft()
+        app.buttons["Delete"].tap()
+        let confirm = app.buttons["Delete Project"]
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 5))
+        XCTAssertTrue(card.exists, "Nothing is deleted until the user confirms.")
+        attachScreenshot("delete-confirmation", of: app)
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["No Projects Yet"].waitUntilExists(timeout: 5))
     }
 
     func testSettingsShowsPrivacyTextAndDemoButton() {
         let app = launch()
         element("projects.settingsButton", in: app).tap()
-        XCTAssertTrue(element("settings.privacyText", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("settings.privacyText", in: app).waitUntilExists(timeout: 5))
         let loadDemo = element("settings.loadDemoButton", in: app)
         XCTAssertTrue(loadDemo.exists)
         attachScreenshot("settings", of: app)
         loadDemo.tap()
-        XCTAssertTrue(app.alerts["Demo Project Added"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.alerts["Demo Project Added"].waitUntilExists(timeout: 5))
     }
 }
