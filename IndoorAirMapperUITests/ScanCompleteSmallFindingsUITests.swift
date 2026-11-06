@@ -42,19 +42,14 @@ final class ScanCompleteSmallFindingsUITests: XCTestCase {
         save("scan-complete-weak-map")
     }
 
-    func testAScanWithoutAWeakMapHasNoLine() {
+    /// A scan without a weak map has no line about it (a test of its own until build 83, on the same
+    /// launch), and a scan with small findings looks like a scan that is fine.
+    func testAScanWithSmallFindingsLooksLikeAScanThatIsFineWithNoWeakMapLine() {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
         app.launch()
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
-        XCTAssertFalse(element("scan.weakMapLine", in: app).exists)
-    }
-
-    func testAScanWithSmallFindingsLooksLikeAScanThatIsFine() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-scanCompleteHarness", "-scanCompleteSmallFindings"]
-        app.launch()
-        XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 10))
+        XCTAssertFalse(element("scan.weakMapLine", in: app).exists, "no weak map: no line")
         XCTAssertEqual(element("scan.completeTitle", in: app).label, "Room Scanned")
         // Design batch B: three lines. The search line, the big button, "Later"; no invitation line.
         XCTAssertTrue(element("scan.lookingForVents", in: app).exists)
