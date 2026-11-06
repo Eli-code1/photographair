@@ -89,6 +89,8 @@ struct ProjectsListView: View {
         // Task 70: the "What's new" card on the first launch of a new build. Closing it records the build as seen.
         .sheet(item: $whatsNew) { content in
             WhatsNewView(highlights: content.highlights, onContinue: { closeWhatsNew(content) })
+                // A taller sheet on the iPad, so a second build's picture shows clearly instead of a sliver.
+                .presentationSizing(.page)
         }
         .sheet(isPresented: $isShowingNewProject, onDismiss: { Task { await load() } }) {
             NewProjectView()

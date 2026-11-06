@@ -14,6 +14,10 @@ struct ReleaseNotesView: View {
         List {
             ForEach(notes?.entries ?? [], id: \.build) { entry in
                 VStack(alignment: .leading, spacing: 6) {
+                    // The divider sits in the column, so it is as wide as the text and not the whole screen.
+                    if entry.build != notes?.entries.first?.build {
+                        Divider().padding(.bottom, 14)
+                    }
                     HStack(alignment: .firstTextBaseline) {
                         Text(SettingsText.releaseNotesBuildLabel(build: entry.build)).font(.headline)
                         Spacer(minLength: 12)
@@ -34,6 +38,7 @@ struct ReleaseNotesView: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("releaseNotes.entry.\(entry.build)")
+                .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
