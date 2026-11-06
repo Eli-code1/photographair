@@ -50,7 +50,7 @@ enum OpeningRenderer {
         let outerHeight = height + highlightMargin * 2
         let pane = ModelEntity(
             mesh: .generateBox(width: outerWidth, height: outerHeight, depth: depth + 0.02),
-            materials: [RenderStyle.unlit(color, opacity: 0.35)]
+            materials: [RenderStyle.unlit(color, opacity: 0.45)]
         )
         pane.components.set(ModelSortGroupComponent(group: RenderStyle.overlaySortGroup, order: 1))
         highlight.addChild(pane)

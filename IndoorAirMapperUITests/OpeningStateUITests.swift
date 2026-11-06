@@ -161,8 +161,9 @@ final class OpeningStateUITests: XCTestCase {
         let rename = element("opening.rename", in: app)
         XCTAssertTrue(rename.waitUntilExists(timeout: 5))
         rename.tap()
-        let field = element("opening.nameField", in: app)
-        XCTAssertTrue(field.waitUntilExists(timeout: 5))
+        // An alert's text field is reached through the alert; its identifier doesn't carry over.
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitUntilExists(timeout: 5), "the rename field")
         field.tap()
         field.typeText("By the Sink")
         app.alerts.buttons["Save"].tap()
