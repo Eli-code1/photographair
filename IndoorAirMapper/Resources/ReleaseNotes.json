@@ -1,5 +1,21 @@
 [
   {
+    "build": 81,
+    "date": "2026-11-05",
+    "title": "The Apollo measured part by part",
+    "lines": [
+      "Every part of the Apollo was measured again from the video, so its tripod mount, power socket and cartridge are the right size and in the right place.",
+      "An Apollo on a table stands on its two rubber strips, in the grooves on its bottom."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-apollo-measured",
+        "title": "The Apollo measured part by part",
+        "text": "On a table it stands on two rubber strips. On a stand it sits on a tripod mount the size of the lab's own."
+      }
+    ]
+  },
+  {
     "build": 80,
     "date": "2026-11-03",
     "title": "The Apollo as it really is, and a cleaner look",
