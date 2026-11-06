@@ -1,6 +1,6 @@
 import Foundation
 
-/// How a RoomPlan-detected object or opening is labeled in the 3D review: a plain name, an SF
+/// How a RoomPlan-detected object is labeled in the 3D review: a plain name, an SF
 /// Symbol, and a tint. Symbol names are chosen from those present in iPadOS 18, the deployment
 /// target; the app checks each one exists in a DEBUG UI test, since the package cannot.
 public struct RoomObjectPresentation: Equatable, Sendable {
@@ -26,7 +26,6 @@ public struct RoomObjectPresentation: Equatable, Sendable {
         static let bath = "#3A78B5"
         static let home = "#A2573A"
         static let building = "#5E6B52"
-        static let opening = "#4F6D7A"
     }
 
     /// Keyed by the `CapturedRoom.Object.Category` case name that `RoomGeometryConverter` stores,
@@ -59,41 +58,8 @@ public struct RoomObjectPresentation: Equatable, Sendable {
         byCategory[category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()] ?? generic
     }
 
-    /// Doors, windows, and openings get a name and symbol for the legend. Walls and floors do not.
-    public static func forSurface(_ kind: SurfaceKind) -> RoomObjectPresentation? {
-        switch kind {
-        case .door: return .init(displayName: "Door", symbolName: "door.left.hand.open", colorHex: Tint.opening)
-        case .window: return .init(displayName: "Window", symbolName: "window.vertical.closed", colorHex: Tint.opening)
-        case .opening: return .init(displayName: "Opening", symbolName: "rectangle.dashed", colorHex: Tint.opening)
-        case .wall, .floor: return nil
-        }
-    }
-
     /// Every symbol the app may draw, for the app's symbol existence check.
     public static var allSymbolNames: [String] {
-        knownCategories.map { forCategory($0).symbolName }
-            + [SurfaceKind.door, .window, .opening].compactMap { forSurface($0)?.symbolName }
-            + [generic.symbolName]
-    }
-
-    public struct LegendEntry: Equatable, Sendable {
-        public var presentation: RoomObjectPresentation
-        public var count: Int
-    }
-
-    /// One entry per displayed object name, in name order (unknown categories share the "Object"
-    /// entry), then doors, windows, and openings in that order. Walls and floors are not listed.
-    public static func legend(for objects: [RoomObject], surfaces: [RoomSurface] = []) -> [LegendEntry] {
-        var counts: [String: LegendEntry] = [:]
-        for object in objects {
-            let presentation = forCategory(object.category)
-            counts[presentation.displayName, default: LegendEntry(presentation: presentation, count: 0)].count += 1
-        }
-        let openings: [LegendEntry] = [SurfaceKind.door, .window, .opening].compactMap { kind in
-            let count = surfaces.filter { $0.kind == kind }.count
-            guard count > 0, let presentation = forSurface(kind) else { return nil }
-            return LegendEntry(presentation: presentation, count: count)
-        }
-        return counts.values.sorted { $0.presentation.displayName < $1.presentation.displayName } + openings
+        knownCategories.map { forCategory($0).symbolName } + [generic.symbolName]
     }
 }

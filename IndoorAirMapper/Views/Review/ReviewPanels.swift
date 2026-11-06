@@ -2,8 +2,8 @@ import SwiftUI
 import IndoorAirMapperCore
 
 /// Design D (review D, rank 11, J7): the Room tab as one plain list with the values showing: the
-/// size, floor area and volume, the doors and windows, and the objects. The counts are the other
-/// tabs; Supply to return is in the Vents tab.
+/// size, floor area and volume, and the doors and windows. The counts are the other tabs; Supply
+/// to return is in the Vents tab. Task b85 (the owner): no key of object types; the drawing names them.
 struct ReviewRoomPanel: View {
     let model: RoomReviewModel
 
@@ -34,25 +34,6 @@ struct ReviewRoomPanel: View {
                 } footer: {
                     Text(OpeningStateText.legend)
                         .accessibilityIdentifier("review.openingLegend")
-                }
-            }
-            let legend = RoomObjectPresentation.legend(for: model.geometry?.objects ?? [], surfaces: model.geometry?.surfaces ?? [])
-            if !legend.isEmpty {
-                Section {
-                    // Task b80 (the owner, 2026-11-02): a legend for the drawing, its symbols and names, with no
-                    // counts (the drawing shows how many). A legend isn't a table of facts.
-                    ForEach(legend, id: \.presentation.displayName) { entry in
-                        Label {
-                            Text(entry.presentation.displayName)
-                        } icon: {
-                            Image(systemName: entry.presentation.symbolName)
-                                .foregroundStyle(Color(uiColor: SamplerModelFactory.color(entry.presentation.colorHex)))
-                        }
-                        .accessibilityIdentifier("review.objectLegend.\(entry.presentation.displayName)")
-                        .plainLine()
-                    }
-                } header: {
-                    Text("Objects")
                 }
             }
         }

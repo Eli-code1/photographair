@@ -40,43 +40,12 @@ final class RoomObjectPresentationTests: XCTestCase {
         }
     }
 
-    func testOpeningSurfacesHaveNamesAndSymbols() {
-        for kind in [SurfaceKind.door, .window, .opening] {
-            let presentation = RoomObjectPresentation.forSurface(kind)
-            XCTAssertNotNil(presentation, kind.rawValue)
-            XCTAssertFalse(presentation?.isGeneric ?? true)
-        }
-        XCTAssertNil(RoomObjectPresentation.forSurface(.wall))
-        XCTAssertNil(RoomObjectPresentation.forSurface(.floor))
-    }
-
     func testNoEmDashesInNames() {
         let all = RoomObjectPresentation.knownCategories.map(RoomObjectPresentation.forCategory)
-            + [SurfaceKind.door, .window, .opening].compactMap(RoomObjectPresentation.forSurface) + [.generic]
+            + [.generic]
         for presentation in all {
             XCTAssertFalse(presentation.displayName.contains("\u{2014}"), presentation.displayName)
         }
         XCTAssertEqual(Set(RoomObjectPresentation.allSymbolNames), Set(all.map(\.symbolName)))
-    }
-
-    func testLegendCountsEachCategoryOnceInNameOrder() throws {
-        let objects = try ["table", "chair", "Table", "piano", "chair", "storage"].map { category in
-            RoomObject(id: UUID(), category: category, transform: try SpatialTransform(translation: .zero), dimensions: CodableVector3(x: 1, y: 1, z: 1), confidence: .high)
-        }
-        let legend = RoomObjectPresentation.legend(for: objects)
-        XCTAssertEqual(legend.map(\.presentation.displayName), ["Chair", "Object", "Storage", "Table"])
-        XCTAssertEqual(legend.map(\.count), [2, 1, 1, 2])
-        XCTAssertTrue(RoomObjectPresentation.legend(for: []).isEmpty)
-    }
-
-    /// Openings follow the objects, in a fixed door, window, opening order. Walls and floors are not listed.
-    func testLegendListsOpeningsAfterObjects() throws {
-        func surface(_ kind: SurfaceKind) throws -> RoomSurface {
-            RoomSurface(id: UUID(), kind: kind, transform: try SpatialTransform(translation: .zero), dimensions: CodableVector3(x: 1, y: 2, z: 0), confidence: .high)
-        }
-        let object = RoomObject(category: "sofa", transform: .identity, dimensions: CodableVector3(x: 1, y: 1, z: 1))
-        let legend = RoomObjectPresentation.legend(for: [object], surfaces: try [.wall, .window, .door, .window, .floor].map(surface))
-        XCTAssertEqual(legend.map(\.presentation.displayName), ["Sofa", "Door", "Window"])
-        XCTAssertEqual(legend.map(\.count), [1, 1, 2])
     }
 }

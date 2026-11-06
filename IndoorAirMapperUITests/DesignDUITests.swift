@@ -170,7 +170,9 @@ final class DesignDUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Classroom 101"].waitUntilExists(timeout: 5), "the title is the room's name")
         XCTAssertFalse(app.navigationBars.buttons["Close"].exists, "the standard Back, no Close")
         XCTAssertTrue(element("review.room.sizeLine", in: app).exists)
-        XCTAssertTrue(element("review.objectLegend.Table", in: app).exists, "objects show without a fold")
+        // Task b85 (the owner): no key of object types in the Room tab; the table is still drawn.
+        XCTAssertFalse(element("review.objectLegend.Table", in: app).exists, "no Objects key")
+        XCTAssertTrue(((element("review.debug.drawnObjects", in: app).value as? String) ?? "").contains("Table"), "the table is drawn")
         XCTAssertFalse(element("review.room.countsGroup", in: app).exists, "no Samplers and vents group")
         save("d-review-room-tab", app)
 
