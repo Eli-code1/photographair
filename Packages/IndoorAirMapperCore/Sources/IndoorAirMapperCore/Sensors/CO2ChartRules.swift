@@ -32,17 +32,42 @@ public enum CO2ChartRules {
 
     // MARK: The scale
 
-    static let lowestLowerPPM = 400
-    static let lowestUpperPPM = 800
-    static let marginPPM = 25
-    static let roundingPPM = 100
+    /// The scale with no readings yet.
+    static let emptyDomain = 400...800
+    /// Room above and below the readings: a tenth of their spread, at least this much.
+    static let minimumMarginPPM = 10.0
+    static let marginShare = 0.1
+    static let roundingPPM = 50
+    /// Never shorter than this, so a room whose CO2 sits still looks still.
+    static let minimumSpanPPM = 200
 
-    /// Wide enough that a room whose CO2 sits still looks still.
+    /// Build 82 (the owner): the scale fits the readings, so a change fills most of the chart. It used to reach
+    /// down to 400 and up to 800 whatever the readings were, which squashed a rise from 900 to 1,100 into a
+    /// quarter of the height.
     public static func yDomain(ppm: [Int]) -> ClosedRange<Int> {
-        guard let low = ppm.min(), let high = ppm.max() else { return lowestLowerPPM...lowestUpperPPM }
-        let lower = Int((Double(low - marginPPM) / Double(roundingPPM)).rounded(.down)) * roundingPPM
-        let upper = Int((Double(high + marginPPM) / Double(roundingPPM)).rounded(.up)) * roundingPPM
-        return min(lowestLowerPPM, lower)...max(lowestUpperPPM, upper)
+        guard let low = ppm.min(), let high = ppm.max() else { return emptyDomain }
+        let margin = max(Double(high - low) * marginShare, minimumMarginPPM)
+        var lower = roundedDown(Double(low) - margin)
+        var upper = roundedUp(Double(high) + margin)
+        if upper - lower < minimumSpanPPM {
+            lower = roundedDown(Double(lower + upper) / 2 - Double(minimumSpanPPM) / 2)
+            upper = lower + minimumSpanPPM
+        }
+        if lower < 0 { (lower, upper) = (0, max(upper - lower, minimumSpanPPM)) }
+        return lower...upper
+    }
+
+    /// The dashed outdoor air line only when it falls inside the scale; above or below it would sit off the chart.
+    public static func showsOutdoorLine(in domain: ClosedRange<Int>) -> Bool {
+        Double(domain.lowerBound) <= outdoorPPM && outdoorPPM <= Double(domain.upperBound)
+    }
+
+    private static func roundedDown(_ value: Double) -> Int {
+        Int((value / Double(roundingPPM)).rounded(.down)) * roundingPPM
+    }
+
+    private static func roundedUp(_ value: Double) -> Int {
+        Int((value / Double(roundingPPM)).rounded(.up)) * roundingPPM
     }
 
     /// The model's own outdoor air, the floor its curve can fall to.
