@@ -39,11 +39,9 @@ struct CO2PageView: View {
                         .accessibilityIdentifier("co2.start")
                 }
             }
-            if model.readingLogOf != nil {
+            if let progress = model.logProgress {
                 Section {
-                    StatusLine(mark: .working, headline: CO2SessionText.readingTheLog)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("co2.readingLog")
+                    CO2LogProgressLine(progress: progress, identifier: "co2.readingLog")
                         .plainLine()
                 }
             }

@@ -99,6 +99,12 @@ import Observation
     }
 
     var access: CO2SensorAccess { scanner.access }
+    /// Task b85: how far a log read has got, for whichever read runs (a stop's, the quiet catch-up,
+    /// the waiting log, the setup's). A stop's read that is still waiting its turn shows as just begun.
+    /// Nil when no log is being read.
+    var logProgress: CO2LogProgress? {
+        scanner.logProgress ?? (readingLogOf != nil ? .starting : nil)
+    }
     var sensorsInRange: [CO2SensorInRange] { scanner.sensorsInRange }
     var running: CO2Session? { sessions.last { $0.isRunning } }
     var pastSessions: [CO2Session] { sessions.filter { !$0.isRunning }.reversed() }

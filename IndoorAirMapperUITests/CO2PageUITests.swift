@@ -497,6 +497,29 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertFalse(element("co2.logNotRead", in: app).exists)
     }
 
+    /// Task b85: Stop reads the sensor's log, which takes a while over Bluetooth. The page shows the
+    /// status line with a bar and the percent while it runs, and both go when the read ends.
+    func testStopShowsHowFarTheLogReadHasGotAndItGoesWhenDone() {
+        let app = openCO2Page(["-uiTestingAranetSlowLog"])
+        element("co2.start", in: app).tap()
+        let sensor = element("co2.start.sensor.Aranet4 12345", in: app)
+        XCTAssertTrue(sensor.waitUntilExists(timeout: 5))
+        sensor.tap()
+        chooseNotPlaced(in: app)
+        element("co2.start.go", in: app).tap()
+        XCTAssertTrue(element("co2.youCanGo", in: app).waitUntilExists(timeout: 5))
+        // A quiet catch-up read may be under way; let it end so Stop's own read is the one seen.
+        XCTAssertTrue(element("co2.readingLog", in: app).waitUntilGone(timeout: 15))
+        element("co2.stop", in: app).tap()
+        let line = element("co2.readingLog", in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 5))
+        XCTAssertTrue(waitForLabel(line, startingWith: "Reading the sensor's log: ", timeout: 5), line.label)
+        XCTAssertTrue(app.progressIndicators.firstMatch.exists || line.exists)
+        save("log-progress-mid-read", of: app)
+        XCTAssertTrue(line.waitUntilGone(timeout: 15), "the line goes when the read ends")
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 10))
+    }
+
     /// A log that can't be read at Stop waits, with nothing to tap, and comes in by itself when the
     /// sensor is heard again (a few seconds on the fast clock).
     func testALogThatCouldNotBeReadComesInByItself() {

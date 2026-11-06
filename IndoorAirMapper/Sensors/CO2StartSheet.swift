@@ -169,6 +169,10 @@ struct CO2StartSheet: View {
             Section {
                 StatusLine(mark: .working, headline: CO2SessionText.gettingSensorReady, identifier: "co2.start.gettingReady")
                     .plainLine()
+                if let progress = model.logProgress {
+                    CO2LogProgressLine(progress: progress, identifier: "co2.start.readingLog")
+                        .plainLine()
+                }
             }
         } else if let sensor, model.setupFailed == sensor.id {
             Section {
