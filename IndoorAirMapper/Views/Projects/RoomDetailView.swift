@@ -484,10 +484,8 @@ private struct RoomMetadataFields: View {
                 Text("Approximate occupants")
                     .fixedSize(horizontal: false, vertical: true)
             }
-            LabeledContent("Activity") {
-                TextField("Activity", text: $values.activity, prompt: Text("Classroom / seated"))
-                    .multilineTextAlignment(.trailing)
-            }
+            // Build 82 (the owner): the Activity field is out for now, since it confused more than it helped. A
+            // room that has one keeps it: it stays in the record and the export.
         } header: {
             Text("Occupancy")
         } footer: {
