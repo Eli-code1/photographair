@@ -129,6 +129,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomCO2ReadingElsewhere, annotateSavedMapMayBeOff
     // Build 79: the projects screen's line when the project storage can't be opened.
     case projectsStorageNotOpened
+    // Task b85a: a room recorded while Send to the lab was off stays on the iPad for good.
+    case roomStaysOnThisIPad
 
     public var kind: MessageKind {
         switch self {
@@ -229,6 +231,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Build 79: a calm line, not a red bar.
         case .projectsStorageNotOpened:
             return .shouldKnow
+        // Task b85a: nothing to do, a plain line.
+        case .roomStaysOnThisIPad:
+            return .information
         }
     }
 
@@ -317,6 +322,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .firstScreen
         case .projectsStorageNotOpened:
             return .firstScreen
+        case .roomStaysOnThisIPad:
+            return .roomScreen
         // Task 82.
         case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2ReadingElsewhere:
             return .roomScreen
@@ -529,6 +536,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return AlertTitles.all
         case .projectsStorageNotOpened:
             return [ProjectScreenText.storageNotOpened]
+        case .roomStaysOnThisIPad:
+            return [SyncText.roomStaysOnThisIPad]
         }
     }
 

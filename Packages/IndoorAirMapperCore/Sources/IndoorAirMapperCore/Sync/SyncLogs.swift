@@ -46,6 +46,9 @@ public struct LogSendRecord: Codable, Equatable, Sendable {
         public var sentBytes: Int64
         /// The closed file went whole: nothing more of it is sent.
         public var closedSent: Bool
+        /// Task b85a: lines of this file were written while Send to the lab was off and were cut
+        /// (`cutOff`): it never goes whole, only what was written after `sentBytes`.
+        public var offCut: Bool?
     }
 
     public var files: [String: Entry]
@@ -70,6 +73,21 @@ public struct LogSendRecord: Codable, Equatable, Sendable {
         entry.sentBytes = max(entry.sentBytes, send.end)
         if send.isWhole { entry.closedSent = true }
         files[send.file.name] = entry
+    }
+
+    /// Task b85a: sending is on again after an off time that began at `since`. Every log written to
+    /// since then counts as sent up to its present size, so the lines of the off time never go (nor
+    /// any unsent lines before them in the same file, which only sends less). A file closed before
+    /// the off time goes as before.
+    public mutating func cutOff(_ logs: [SyncLogFile], modifiedAt: [String: Date], since: Date) {
+        let start = since.addingTimeInterval(-SyncOffMarks.slackSeconds)
+        for log in logs {
+            guard let modified = modifiedAt[log.name], modified >= start else { continue }
+            var entry = files[log.name] ?? Entry(sentBytes: 0, closedSent: false)
+            entry.sentBytes = max(entry.sentBytes, log.bytes)
+            entry.offCut = true
+            files[log.name] = entry
+        }
     }
 
     /// The flight recorder keeps 8 files: the record forgets the ones it removed.
@@ -113,11 +131,23 @@ public enum SyncLogs {
                 let grown = file.bytes - sent
                 guard grown >= liveStepBytes || (endOfSession && grown > 0) else { continue }
                 sends.append(SyncLogSend(file: file, start: sent, end: file.bytes, labKeyPath: folder + "/" + pieceName(of: file.name, start: sent, end: file.bytes)))
+            } else if entry?.offCut == true {
+                // Task b85a: never whole; only what came after the cut, once, as a piece.
+                let sent = entry?.sentBytes ?? 0
+                guard file.bytes > sent else { continue }
+                sends.append(SyncLogSend(file: file, start: sent, end: file.bytes, labKeyPath: folder + "/" + pieceName(of: file.name, start: sent, end: file.bytes)))
             } else if entry?.closedSent != true {
                 sends.append(SyncLogSend(file: file, start: 0, end: file.bytes, labKeyPath: folder + "/" + file.name))
             }
         }
         return sends
+    }
+
+    /// Task b85a: when each file was last written, for `LogSendRecord.cutOff`.
+    public static func modificationDates(of files: [SyncLogFile]) -> [String: Date] {
+        var dates: [String: Date] = [:]
+        for file in files { dates[file.name] = SyncOffMarks.modified(file.url) }
+        return dates
     }
 
     /// "flight-A.log", 0, 65536: "flight-A.0-65536.log".
