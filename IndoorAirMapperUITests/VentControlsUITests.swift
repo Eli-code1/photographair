@@ -144,7 +144,7 @@ final class VentControlsUITests: XCTestCase {
         XCTAssertEqual(reveal("review.edit.width.value", in: app).label, widthText)
 
         element("review.edit.save", in: app).tap()
-        XCTAssertFalse(element("review.edit.save", in: app).waitUntilExists(timeout: 3), "The sheet closes after saving.")
+        element("review.edit.save", in: app).assertCloses("The sheet closes after saving", staysGoneFor: 3)
 
         // Leave the review and come back, so everything is read back from the store.
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -190,7 +190,7 @@ final class VentControlsUITests: XCTestCase {
         assertDialLabelsClearOfPositions(prefix: "review.place.hvac", in: app)
         capture("t29b-02-place-here-one-side")
         save.tap()
-        XCTAssertFalse(save.waitUntilExists(timeout: 3), "the form closes after saving")
+        save.assertCloses("the form closes after saving", staysGoneFor: 3)
 
         // The new vent is selected: its edit sheet opens on the choice and side made when placing it.
         let edit = element("review.inspector.edit", in: app)

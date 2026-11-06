@@ -415,7 +415,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(2, in: app)
         XCTAssertTrue(question.waitUntilExists(timeout: 5))
         neither.tap()
-        XCTAssertFalse(question.waitUntilExists(timeout: 1))
+        question.assertCloses("Neither: the question goes", staysGoneFor: 1)
         XCTAssertFalse(peopleRow.exists)
         XCTAssertFalse(airRow.exists)
         both("43-fall-neither")

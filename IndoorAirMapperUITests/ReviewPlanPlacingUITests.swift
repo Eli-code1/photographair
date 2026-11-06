@@ -111,7 +111,7 @@ final class ReviewPlanPlacingUITests: XCTestCase {
         let save = element("review.place.hvac.save", in: app)
         XCTAssertTrue(save.waitUntilExists(timeout: 5))
         save.tap()
-        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2), "Saved, the ghost is gone")
+        element("review.place.banner", in: app).assertCloses("Saved, the ghost is gone", staysGoneFor: 2)
     }
 
     func testATapOutsideTheWallsIsRefusedWithOnePlainLine() {

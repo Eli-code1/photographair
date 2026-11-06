@@ -765,8 +765,11 @@ final class AnnotateFormsUITests: XCTestCase {
         element("harness.reopen").tap()
         XCTAssertTrue(element("annotate.done").waitUntilExists(timeout: 5))
         element("harness.highlights").tap()
+        // A second for a doubling to show before the count is read: Apple's old wait made its first look about a
+        // second after the tap, so outlines drawn twice within that second were caught (review of build 83).
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "count == 2"), on: outlines, timeout: 5), "outlines doubled or missing after opening again")
-        XCTAssertEqual(outlines.count, 2)
+        XCTAssertEqual(outlines.count, 2, "outlines doubled after opening again")
     }
 
     /// Review A, I1: a camera that moves every frame redraws the highlights, not the whole

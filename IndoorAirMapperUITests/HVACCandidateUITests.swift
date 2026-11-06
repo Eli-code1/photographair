@@ -107,7 +107,7 @@ final class HVACCandidateUITests: XCTestCase {
         element("hvacReview.addFeatureButton", in: app).tap()
         XCTAssertTrue(app.staticTexts["To place a vent by hand, use Review in 3D."].waitUntilExists(timeout: 5))
         app.alerts.buttons["OK"].tap()
-        XCTAssertFalse(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Vents Found")).firstMatch.waitUntilExists(timeout: 2))
+        app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Vents Found")).firstMatch.assertCloses("empty state: OK closes Vents Found", staysGoneFor: 2)
     }
 
     /// A scan whose room model may not line up (and no "Continue Anyway"): warning, no Confirm, Reject still works.

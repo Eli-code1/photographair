@@ -271,7 +271,7 @@ final class ReviewUITests: XCTestCase {
         element("review.inspector.done", in: app).tap()
         segment("Airflow", in: app).tap()
         app.switches["review.airflowToggle"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        XCTAssertFalse(note.waitUntilExists(timeout: 2), "No failure note while airflow is off.")
+        note.assertCloses("No failure note while airflow is off", staysGoneFor: 2)
     }
 
     // MARK: Camera gestures and the 3D and Top control
@@ -433,7 +433,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.inspector", in: app).waitUntilExists(timeout: 5), "tabs: the inspector")
         let before = camera(in: app)
         segment("Vents", in: app).tap()
-        XCTAssertFalse(element("review.inspector", in: app).waitUntilExists(timeout: 2), "tabs: no sampler is selected any more")
+        element("review.inspector", in: app).assertCloses("tabs: no sampler is selected any more", staysGoneFor: 2)
         XCTAssertTrue(element("review.hvacRow", in: app).waitUntilExists(timeout: 5), "tabs: the HVAC tab's overview is shown")
         XCTAssertEqual(camera(in: app), before, "tabs: the camera stays where it was")
         // Coming back, nothing is selected either.
@@ -449,7 +449,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(element("review.place.banner", in: app).waitUntilExists(timeout: 5), "move: the banner")
         element("review.scene", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
         segment("Vents", in: app).tap()
-        XCTAssertFalse(element("review.place.banner", in: app).waitUntilExists(timeout: 2), "move: the ghost and banner are gone")
+        element("review.place.banner", in: app).assertCloses("move: the ghost and banner are gone", staysGoneFor: 2)
         segment("Samplers", in: app).tap()
         XCTAssertTrue(row.waitUntilExists(timeout: 5), "move: the row")
         // AE-104 stands on the demo table top (task 35b). Design D: the row says it in words.
@@ -541,7 +541,7 @@ final class ReviewUITests: XCTestCase {
         XCTAssertTrue(confirm.waitUntilExists(timeout: 5))
         XCTAssertTrue(element("review.marker.AE-105", in: app).exists, "Nothing is deleted before confirming.")
         confirm.tap()
-        XCTAssertFalse(element("review.inspector", in: app).waitUntilExists(timeout: 2))
+        element("review.inspector", in: app).assertCloses("delete: the inspector closes", staysGoneFor: 2)
         // Task 85: the marker goes once the room is saved, a moment later on a slow run.
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: element("review.marker.AE-105", in: app), timeout: 5), "the marker is still there")
         segment("Samplers", in: app).tap()
