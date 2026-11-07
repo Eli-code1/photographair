@@ -99,9 +99,19 @@ without ids.
 The owner, 2026-11-06, on build 82: "replace this with 'This room was not uploaded to the lab. Would you like to upload
 it?' or something and then a button to do so or not." So b85a's line on a marked room's screen is now a question,
 asked once per room while sending is on, where the Check pictures card would be: "This room hasn't been sent to the lab.
-Send it now?" over the buttons Send to the Lab and Keep on This iPad (`AppMessage.roomNotSentQuestion`, shouldKnow). When
-the room's project is held too (its details, or made while off), "Project and room names are attached as well." sits
-under the question. The answer is the person's consent for that room alone.
+Send it now?" over the buttons Send to the Lab and Keep on This iPad (`AppMessage.roomNotSentQuestion`, shouldKnow). A
+room the lab already has an earlier version of (its send record lists a file) asks "This room's changes haven't gone to
+the lab. Send them now?" instead. When the room's project is held too (its details, or made while off), "Its project's
+details go too: the name, date, site, investigator and notes." sits under the question: those are the fields of
+project.json and its ProjectVersions row. The answer is the person's consent for that room alone.
+
+Fix round 1 of the review:
+
+| Case | What happens |
+|---|---|
+| The turn-on walk is owed or running (`SyncEngine.offWalkPending`) | Nothing asks and the menu row waits (`SyncOffChoice.asksOnScreen`, `offersMenuRow` take `walkPending`), and the engine refuses an answer then: the walk would mark a room let go before it ran again, and the answer would be lost |
+| The answer can't be written (a full disk, a folder that can't be listed) | Nothing changes and nothing goes; the screen says "Your answer couldn't be saved, so this room stays on this iPad for now. Try again." (`AppMessage.roomAnswerNotSaved`, shouldKnow) under the question, or under the menu row; the flight recorder notes it |
+| The ids in project.json | When a project is let go with one room, its project.json lists the ids of all its rooms, also of rooms that stay. Accepted: an id carries no data of the room, and project.json already listed the ids of rooms recorded into while off whenever it went while sending was on (b85a) |
 
 | State (`SyncOffRoomState`, the export's `labChoice`) | Where it lives | What goes |
 |---|---|---|
