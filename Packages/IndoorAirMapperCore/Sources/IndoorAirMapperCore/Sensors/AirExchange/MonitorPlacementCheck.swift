@@ -85,16 +85,11 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
         }
         let point = position.simd
         let height = geometry?.floorY.map { Double(point.y - $0) } ?? statedHeightMeters
-        let seats = geometry?.objects.filter { seatCategories.contains($0.category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }
+        let seats = geometry?.objects.filter(isSeatOrBed)
             .map { distance(from: point, toBox: $0.transform, size: $0.dimensions.simd) }.min()
-        let openings = geometry?.surfaces.filter { (surface: RoomSurface) -> Bool in surface.kind == .door || surface.kind == .window || surface.kind == .opening }
-            .map { distance(from: point, toBox: $0.transform, size: SIMD3($0.dimensions.x, $0.dimensions.y, 0)) }.min()
-        // To the grille's nearest edge, near enough: its centre less half its longer side (fix round 1, the review's
-        // note 16). A vent's own plane isn't fixed by its transform, so its rectangle isn't drawn exactly.
-        let supplies = vents.filter { $0.type == .supply }.map { (vent: HVACAnnotation) -> Double in
-            let half: Double = max(vent.widthMeters ?? 0, vent.heightMeters ?? 0) / 2
-            return max(Double(simd_distance(point, vent.transform.position)) - half, 0)
-        }.min()
+        let openings = geometry?.surfaces.filter(isWindowOrDoor)
+            .map { distance(from: point, toBox: $0.transform, size: measuredSize(of: $0)) }.min()
+        let supplies = vents.filter(isSupply).map { distance(from: point, toVent: $0) }.min()
 
         var advice: [Advice] = []
         if let seats, seats < minimumFromPeopleMeters { advice.append(.fartherFromSeatOrBed) }
@@ -107,6 +102,37 @@ public struct MonitorPlacementCheck: Codable, Equatable, Hashable, Sendable {
         return MonitorPlacementCheck(heightAboveFloorMeters: height, nearestSeatOrBedMeters: seats, nearestWindowOrDoorMeters: openings,
                                      nearestSupplyVentMeters: supplies, verdict: advice.isEmpty ? .fine : .advice(advice),
                                      monitorNearPeople: seats.map { $0 < minimumFromPeopleMeters } ?? false)
+    }
+
+    /// Where people sit or sleep (task b89: the zones in the camera read the same).
+    static func isSeatOrBed(_ object: RoomObject) -> Bool {
+        seatCategories.contains(seatCategory(of: object))
+    }
+
+    static func seatCategory(of object: RoomObject) -> String {
+        object.category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    static func isWindowOrDoor(_ surface: RoomSurface) -> Bool {
+        surface.kind == .door || surface.kind == .window || surface.kind == .opening
+    }
+
+    /// A door or window is measured flat, whatever thickness the scan gave it.
+    static func measuredSize(of surface: RoomSurface) -> SIMD3<Float> {
+        SIMD3(surface.dimensions.x, surface.dimensions.y, 0)
+    }
+
+    static func isSupply(_ vent: HVACAnnotation) -> Bool { vent.type == .supply }
+
+    /// Half the grille's longer side: a vent is measured from its centre less this.
+    static func halfLongerSide(of vent: HVACAnnotation) -> Double {
+        max(vent.widthMeters ?? 0, vent.heightMeters ?? 0) / 2
+    }
+
+    /// To the grille's nearest edge, near enough: its centre less half its longer side (fix round 1, the review's
+    /// note 16). A vent's own plane isn't fixed by its transform, so its rectangle isn't drawn exactly.
+    static func distance(from point: SIMD3<Float>, toVent vent: HVACAnnotation) -> Double {
+        max(Double(simd_distance(point, vent.transform.position)) - halfLongerSide(of: vent), 0)
     }
 
     /// From a point to a box centred on `transform` with full sizes `size` along its own axes (a flat box for a
