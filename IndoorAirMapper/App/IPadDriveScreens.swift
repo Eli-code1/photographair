@@ -95,6 +95,7 @@ extension IPadDrive {
     /// The real placement screen of the CO2 page.
     private func shootThePlacementScreen() async throws {
         guard let room = try await startARRoom(named: "Drive Placement") else { return }
+        await furnishForTheZones(projectID: room.project.id, roomID: room.room.id)
         let model = AnnotateModel(projectID: room.project.id, roomID: room.room.id, environment: environment)
         model.placesCO2Sensor = { _ in }
         model.mode = .placingCO2Sensor
@@ -102,10 +103,53 @@ extension IPadDrive {
         let open = await wait(upTo: 30) { !model.isPreparing && model.isPlacementAllowedNow }
         check(open, "placing opens for the shot", "status=\"\(model.placementStatusMessage ?? "none")\"")
         await pause(2)
+        let zones = model.sensorZones
+        let aimLine = model.sensorAim?.line ?? "none"
+        note("the sensor zones in the shot", "zones=\(zones?.zones.count ?? 0) wallStrips=\(zones?.band?.strips.count ?? 0) aim=\"" + aimLine + "\"")
         await cameraShot("co2-placement")
         model.close()
         await controller.closeCameraScreen(.annotationClosed, projectID: room.project.id, roomID: room.room.id)
         show(nil)
+    }
+
+    /// Task b89: the drive's room is walls and a floor from the planes the camera found, with nothing in it. A
+    /// made-up chair on the floor ahead and to the left of the camera, and a supply vent high ahead and to the
+    /// right, so the zones show in the `co2-placement` shot. Only this made-up room gets them.
+    private func furnishForTheZones(projectID: UUID, roomID: UUID) async {
+        guard let camera = manager.currentFrameWhileRunning?.camera.transform,
+              var geometry = (try? await store.loadGeometry(projectID: projectID, roomID: roomID)) ?? nil else {
+            note("things for the sensor zones", "no camera or no room model, so the shot has the head-height stripe only")
+            return
+        }
+        let position = SIMD3(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
+        var ahead = -SIMD3(camera.columns.2.x, 0, camera.columns.2.z)
+        guard simd_length(ahead) > 0.1 else {
+            note("things for the sensor zones", "the camera looks straight up or down")
+            return
+        }
+        ahead = simd_normalize(ahead)
+        let right = simd_cross(ahead, SIMD3(0, 1, 0))
+        let floorY = geometry.spatialContext.floorY ?? (position.y - 1.3)
+        let chairAt = position + ahead * 2.0 - right * 0.7
+        let ventAt = position + ahead * 2.2 + right * 0.9
+        do {
+            geometry.objects.append(RoomObject(
+                category: "chair", transform: try SpatialTransform(translation: SIMD3(chairAt.x, floorY + 0.45, chairAt.z)),
+                dimensions: CodableVector3(x: 0.5, y: 0.9, z: 0.5)
+            ))
+            try await store.saveGeometry(geometry, projectID: projectID, roomID: roomID)
+            var annotations = try await store.loadAnnotations(projectID: projectID, roomID: roomID)
+            let now = Date()
+            annotations.hvac.append(HVACAnnotation(
+                type: .supply, transform: try SpatialTransform(translation: SIMD3(ventAt.x, floorY + 2.3, ventAt.z)),
+                widthMeters: 0.4, heightMeters: 0.2, detectionMethod: .manual, userConfirmed: true, createdAt: now, updatedAt: now,
+                provenance: AnnotationProvenance(placementMethod: .fixture, classificationMethod: .userEntered, detectionMethod: .manual, estimated: true)
+            ))
+            try await store.saveAnnotations(annotations, projectID: projectID)
+            note("things for the sensor zones", "a made-up chair 2 m ahead and to the left, a made-up supply 2.2 m ahead and to the right")
+        } catch {
+            note("things for the sensor zones", "not saved: \(String(describing: error))")
+        }
     }
 
     // MARK: The shots
