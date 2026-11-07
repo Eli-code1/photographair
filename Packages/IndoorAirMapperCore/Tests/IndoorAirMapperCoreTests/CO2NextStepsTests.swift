@@ -84,7 +84,7 @@ final class CO2NextStepsTests: XCTestCase {
                 XCTAssertFalse(text.lowercased().contains(word), text)
             }
         }
-        for text in texts where text != CO2SessionText.nextStepsHeading && !text.hasPrefix("Running for") && !text.hasPrefix("Come back by") && !text.hasPrefix("Tap Stop by") && !text.hasPrefix("Let it run") {
+        for text in texts where text != CO2SessionText.nextStepsHeading && !text.hasPrefix("Running for") && !text.hasPrefix("Come back by") && !text.hasPrefix("Tap Stop by") && !text.hasPrefix("Let it run") && !text.hasPrefix("It stops by itself on") {
             XCTAssertTrue(CO2SessionText.allTexts.contains(text), text)
         }
     }

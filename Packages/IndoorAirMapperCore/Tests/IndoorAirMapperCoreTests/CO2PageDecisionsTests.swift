@@ -149,19 +149,19 @@ final class CO2PageDecisionsTests: XCTestCase {
 
     func testTheStartsReminderComesAtTheLogsLimitWithItsOwnWords() throws {
         let reading = session()
-        let request = try XCTUnwrap(CO2ReminderPlan.atStart(reading, now: at(1)))
+        let request = try XCTUnwrap(CO2ReminderPlan.atStart(reading, now: at(1), timeZone: TimeZone(identifier: "UTC")!))
         XCTAssertEqual(request.fireDate, CO2LogLimit.reminderDate(for: reading))
         XCTAssertEqual(request.afterSeconds, CO2LogLimit.reminderDate(for: reading).timeIntervalSince(at(1)))
         XCTAssertEqual(request.identifier, CO2LogLimit.reminderIdentifier(for: reading))
-        XCTAssertEqual(request.body, "Your CO2 reading has run for 3 days: open the app and tap Stop so nothing's lost.")
+        XCTAssertEqual(request.body, "Your CO2 reading has run for 3 days and stops by itself on Mon, Jan 18 at 8:00 PM. Tap Stop near the sensor before then so nothing's lost.")
         XCTAssertNil(CO2ReminderPlan.atStart(reading, now: CO2LogLimit.reminderDate(for: reading)), "its time has passed")
     }
 
     func testASensorThatLogsEveryTwoMinutesIsRemindedLater() throws {
         let reading = session(interval: 120)
-        let request = try XCTUnwrap(CO2ReminderPlan.atStart(reading, now: start))
+        let request = try XCTUnwrap(CO2ReminderPlan.atStart(reading, now: start, timeZone: TimeZone(identifier: "UTC")!))
         XCTAssertEqual(request.fireDate, CO2LogLimit.reminderDate(for: reading))
-        XCTAssertEqual(request.body, "Your CO2 reading has run for 6 days: open the app and tap Stop so nothing's lost.")
+        XCTAssertEqual(request.body, "Your CO2 reading has run for 6 days and stops by itself on Fri, Jan 22 at 8:00 AM. Tap Stop near the sensor before then so nothing's lost.")
     }
 
     func testAFinishedReadingWithItsLogInSchedulesNothing() {

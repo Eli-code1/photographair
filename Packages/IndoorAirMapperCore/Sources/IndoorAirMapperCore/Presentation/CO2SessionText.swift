@@ -288,6 +288,19 @@ public enum CO2SessionText {
         return "Bring the iPad near the sensor and open this room by \(clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: lastSafe)), so the app can copy this reading's minutes from the sensor."
     }
 
+    /// Build 84, on a reading's row and its page: "It stopped by itself on Sat, Nov 14 at 3:12 PM, when the sensor's
+    /// memory was full." Nil for a reading the person stopped, and while it runs.
+    public static func stoppedByItselfLine(_ session: CO2Session, timeZone: TimeZone = .current) -> String? {
+        guard session.stoppedBySensorLimit == true, let stop = session.stoppedAt else { return nil }
+        return "It stopped by itself on \(stopDate(stop, timeZone: timeZone)), when the sensor's memory was full."
+    }
+
+    /// Build 84, under the next steps once the reminder's time has passed: "It stops by itself on Sat, Nov 14 at
+    /// 3:12 PM, when the sensor's memory is full."
+    public static func stopsByItselfNote(at date: Date, timeZone: TimeZone = .current) -> String {
+        "It stops by itself on \(stopDate(date, timeZone: timeZone)), when the sensor's memory is full."
+    }
+
     /// The log came in late: "The sensor had already lost this reading's earliest minutes, up to 8:12 AM."
     public static func agedOffLine(before date: Date, timeZone: TimeZone = .current) -> String {
         "The sensor had already lost this reading's earliest minutes, up to \(clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: date))."
@@ -449,10 +462,13 @@ public enum CO2SessionText {
         let running = CO2Session(roomID: UUID(), sensorID: "Aranet4 12345", purpose: .spotReading, startedAt: Date(timeIntervalSince1970: 0), placement: .notPlaced(heightMeters: nil), notes: "")
         let answer = CO2AirAnswerLine(headline: airHeadline(airChangesPerHour: 2.7), detail: airDetail(airChangesPerHour: 2.7))
         let quality = CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0)
+        var stoppedByItself = running
+        stoppedByItself.stoppedAt = CO2LogLimit.lastSafeDate(for: running)
+        stoppedByItself.stoppedBySensorLimit = true
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
          sessionsSetAside, sessionsNotOpened, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
-         nextStepsHeading, nextLeaveTheSensor, nextLetItRun, nextChangeTheAir, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
+         nextStepsHeading, nextLeaveTheSensor, nextLetItRun, nextChangeTheAir, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople(levelPPM: 900), fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved(swingPPM: 32), whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
@@ -460,7 +476,8 @@ public enum CO2SessionText {
          shadedNote, airChangedMark, outdoorAir, peopleLabel(20), riskLine(percent: 3), legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false), projectRowReadingNow,
          placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)) ?? "",
-         duration(minutes: 130), leftOutLine(quality) ?? "", viewReading]
+         duration(minutes: 130), leftOutLine(quality) ?? "", viewReading,
+         stoppedByItselfLine(stoppedByItself) ?? "", stopsByItselfNote(at: CO2LogLimit.lastSafeDate(for: running))]
             + betaLines
     }
 }

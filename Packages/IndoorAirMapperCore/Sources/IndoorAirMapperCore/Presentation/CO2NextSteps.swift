@@ -16,11 +16,15 @@ public struct CO2NextSteps: Equatable, Sendable {
         let run = max(Int(now.timeIntervalSince(session.startedAt) / 60), 0)
         let runningFor = run > 0 ? "Running for \(CO2SessionText.duration(minutes: run))" : nil
         let cameBack = CO2LogLimit.reminderDate(for: session)
-        guard now < CO2LogLimit.lastSafeDate(for: session) else {
+        let lastSafe = CO2LogLimit.lastSafeDate(for: session)
+        // Build 84: the reading stops by itself at `lastSafe` (`CO2SensorLimitStop`), so this shows only for the
+        // moment before the page's next look.
+        guard now < lastSafe else {
             return CO2NextSteps(runningFor: runningFor, lead: CO2SessionText.nextLostSome, steps: [CO2SessionText.nextStopToKeepTheRest])
         }
         guard now < cameBack else {
-            return CO2NextSteps(runningFor: runningFor, lead: nil, steps: [CO2SessionText.nextStopSoon])
+            return CO2NextSteps(runningFor: runningFor, lead: nil, steps: [CO2SessionText.nextStopSoon],
+                                note: CO2SessionText.stopsByItselfNote(at: lastSafe, timeZone: timeZone))
         }
         let date = CO2SessionText.stopDate(cameBack, timeZone: timeZone)
         switch look {

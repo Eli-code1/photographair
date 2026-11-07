@@ -310,10 +310,13 @@ extension CO2SessionText {
     /// A finished reading whose log hasn't come off the sensor.
     public static let logWaitingReminder = "Your CO2 reading has stopped, but its minutes are still on the sensor: open this room near the sensor so nothing's lost."
 
-    /// "Your CO2 reading has run for 3 days: open the app and tap Stop so nothing's lost."
-    public static func logReminder(afterSeconds seconds: TimeInterval) -> String {
+    /// "Your CO2 reading has run for 3 days and stops by itself on Mon, Jan 18 at 8:00 PM. Tap Stop near the sensor
+    /// before then so nothing's lost." Build 84: the reading stops by itself at its last safe date, and the minutes it
+    /// waits for start to go from then on, so the reminder says when.
+    public static func logReminder(afterSeconds seconds: TimeInterval, stopsAt stop: Date, timeZone: TimeZone = .current) -> String {
         let days = Int(seconds / (24 * 3600))
-        return "Your CO2 reading has run for \(days) \(days == 1 ? "day" : "days"): open the app and tap Stop so nothing's lost."
+        return "Your CO2 reading has run for \(days) \(days == 1 ? "day" : "days") and stops by itself on \(stopDate(stop, timeZone: timeZone)). "
+            + "Tap Stop near the sensor before then so nothing's lost."
     }
 }
 

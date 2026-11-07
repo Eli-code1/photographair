@@ -145,13 +145,16 @@ final class CO2ReadingFlowTests: XCTestCase {
     func testTheReminderComesAt3DaysAtOneReadingAMinute() {
         XCTAssertEqual(CO2LogLimit.reminderDelaySeconds(intervalSeconds: 60), 3 * 24 * 3600)
         XCTAssertEqual(CO2LogLimit.reminderDate(for: session()), start.addingTimeInterval(3 * 24 * 3600))
-        XCTAssertEqual(CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600), "Your CO2 reading has run for 3 days: open the app and tap Stop so nothing's lost.")
+        XCTAssertEqual(CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: CO2LogLimit.lastSafeDate(for: session()), timeZone: TimeZone(identifier: "UTC")!),
+                       "Your CO2 reading has run for 3 days and stops by itself on Mon, Jan 18 at 8:00 PM. Tap Stop near the sensor before then so nothing's lost.")
     }
 
     func testTheReminderFollowsTheSensorsInterval() {
         XCTAssertEqual(CO2LogLimit.reminderDelaySeconds(intervalSeconds: 300), 15 * 24 * 3600)
         XCTAssertEqual(CO2LogLimit.reminderDate(for: session(interval: 120)), start.addingTimeInterval(6 * 24 * 3600))
-        XCTAssertEqual(CO2SessionText.logReminder(afterSeconds: 15 * 24 * 3600), "Your CO2 reading has run for 15 days: open the app and tap Stop so nothing's lost.")
+        XCTAssertEqual(CO2LogLimit.lastSafeDate(for: session(interval: 300)), start.addingTimeInterval(17.5 * 24 * 3600))
+        XCTAssertEqual(CO2SessionText.logReminder(afterSeconds: 15 * 24 * 3600, stopsAt: CO2LogLimit.lastSafeDate(for: session(interval: 300)), timeZone: TimeZone(identifier: "UTC")!),
+                       "Your CO2 reading has run for 15 days and stops by itself on Mon, Feb 1 at 8:00 PM. Tap Stop near the sensor before then so nothing's lost.")
     }
 
     func testAnUnknownIntervalRemindsEarly() {
@@ -228,7 +231,7 @@ final class CO2ReadingFlowTests: XCTestCase {
     // MARK: The words
 
     func testTheNewLinesAreInTheWordChecksWithAKind() {
-        for line in [CO2SessionText.runningAirHint, CO2SessionText.freshAirTapToWorkOut, CO2SessionText.couldNotPlace, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)] {
+        for line in [CO2SessionText.runningAirHint, CO2SessionText.freshAirTapToWorkOut, CO2SessionText.couldNotPlace, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400))] {
             XCTAssertTrue(CO2SessionText.allTexts.contains(line), line)
         }
         XCTAssertEqual(CO2SessionText.couldNotPlace, "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading.")
