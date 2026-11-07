@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-06 (build 81 on TestFlight, uploaded 2026-11-06 from the Organizer and tagged testflight-0.2.0-81; build 80 was never uploaded, since 81 includes it: every Apollo part measured again from the video, the UI suite folded from 262 tests to 199 and about 90 minutes on one simulator, each 'it closed' check waiting for the element to go; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-06 (build 82 at the release gate: Next steps and a Stop question on the CO2 page, a chart that fits the readings, gap filling with a progress bar, a reading with no fresh air says why, Room Scanned keeps the vents marked during the scan, tapped windows light up, samplers sit on beds and seats, recordings made while sending is off stay local; build 81 is on TestFlight, tagged testflight-0.2.0-81; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -18,7 +18,7 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   TESTFLIGHT.md (builds and uploads), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 81 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 82 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
@@ -105,7 +105,9 @@ Apple's rectangle search and the trained detector (`Resources/VentDetector.mlmod
 synthetic set; on by default, switched off in Settings > Diagnostics) propose candidate boxes; the tracker joins
 sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20, never
 negative), and the MobileCLIP look of the picture (up to 25 each way); outlines during the scan follow the sure and
-likely rules; the look gates outlines and detector points (a middling look passes when the detector is sure). A tap on an outline keeps the vent (it waits under "Marked
-during the scan" and gets one question: does air come out of it, or go in?); its X dismisses it. The scan also saves a
+likely rules; the look gates outlines and detector points (a middling look passes when the detector is sure). A tap on an outline keeps the vent: it is saved as it
+was when the scan ends (its answer in the chooser gives supply or return; with no answer it is saved as unknown and its
+question waits in its edit sheet in Review in 3D); its X dismisses it. The scan-finished screen lists the other
+candidates with Vent, Not a Vent and Show in Room, the same list as Vents Found. The scan also saves a
 camera picture every 2 seconds for the dataset (on by default, never exported). Details: docs/VENT-DETECTOR.md,
 docs/MOBILECLIP.md, and the task reports.
