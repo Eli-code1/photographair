@@ -144,6 +144,9 @@ struct ProjectDetailView: View {
 
     /// Build 75: a reading nobody stopped shows on its room's row, so it isn't forgotten.
     private func loadRoomsReading() async {
+        // Build 84: a reading past its last safe date has stopped, so its room no longer shows as reading.
+        let engine = environment.syncEngine
+        await CO2LimitSweep.run(store: environment.projectStore, when: "the project opened") { engine.roomChanged() }
         let running = await CO2RunningReadings.ofProject(projectID, store: environment.projectStore, kept: RoomSensorModel.keptSessions)
         roomsReading = Set(running.map(\.roomID))
     }

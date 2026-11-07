@@ -86,11 +86,13 @@ public enum AirExchangeText {
         let reason = result.reasons.first { $0 != .monitorNearPeople } ?? .noFallReadings
         switch reason {
         case .noFallReadings:
-            return "Mark when people left the room, so the app can tell how fast the air changes."
+            // Build 84: the owner's night in the room, when nobody left: what to do next time comes too.
+            return "Mark when people left the room. If nobody left, next time leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running."
         case .tooShort:
             return "Keep reading for at least an hour and a half after people leave next time, so the app can tell how fast the air changes."
         case .tooLittleChange:
-            return "CO2 fell by less than 100 ppm, so the app couldn't tell how fast the air changes. A longer reading will tell."
+            // Build 84: in an occupied room a longer reading won't tell; an emptied one will.
+            return "CO2 fell by less than 100 ppm. Next time, leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running, and mark when you left."
         case .shorterThanHalfATimeConstant:
             return "Keep reading a few hours after people leave next time, since this room's air changes slowly."
         case .notAFall, .poorFit:
@@ -107,9 +109,9 @@ public enum AirExchangeText {
     /// A reading worked out before task b85j (a CAiMIRA number saved, no new answer): no number, no doubt and no
     /// estimate on a screen, only this (fix round 2, the re-review's N1; the owner's decision A). The saved fit
     /// stays in the export.
-    public static let legacyLine = "Tap Work Out the Fresh Air to see this reading's answer."
+    public static let legacyLine = "Tap Work Out the Air Exchange to see this reading's answer."
     /// The same on the past list, where the button isn't (task b86, the re-review's M5): the reading's page has it.
-    public static let legacyRowLine = "Open this reading and tap Work Out the Fresh Air."
+    public static let legacyRowLine = "Open this reading and tap Work Out the Air Exchange."
 
     /// What the Airflow panel of Review in 3D shows: only a new answer with a rate (fix round 2, N7).
     public static func panelAnswer(for air: CO2SessionAir) -> AirExchangeResult? {

@@ -154,7 +154,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
         answered.logReadAt = at(120)
         answered.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 3)], estimate: estimate)
         // Task b85: where it levelled off, and what to change on the form.
-        XCTAssertEqual(CO2SessionText.doubtLine(estimate), "CO2 leveled off around 800 ppm, well above outdoor air (about 440), so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap Work Out the Fresh Air.")
+        XCTAssertEqual(CO2SessionText.doubtLine(estimate), "CO2 leveled off around 800 ppm, well above outdoor air (about 440), so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap Work Out the Air Exchange.")
         // Task b85j, fix round 2: no CAiMIRA doubt on a screen; the row asks to work it out again.
         XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyRowLine)
     }
@@ -304,7 +304,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
     }
 
     func testARefusalOfTheRowsSaysToTryRemovingOne() {
-        XCTAssertEqual(CO2SessionText.refusalLine(.airChangesNotPinned), "This reading can't tell the fresh air apart on each side of a window, door, or fan change: try removing one.")
+        XCTAssertEqual(CO2SessionText.refusalLine(.airChangesNotPinned), "This reading can't tell the air exchange apart on each side of a window, door, or fan change: try removing one.")
         XCTAssertEqual(CO2SessionText.whyNotLine(.airChangesNotPinned, minutes: []), CO2SessionText.refusalLine(.airChangesNotPinned))
     }
 
@@ -367,7 +367,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
     }
 
     func testTheStaleLineCoversTheAirCleaner() {
-        XCTAssertEqual(CO2SessionText.airStale, "You've changed the people, times, or air cleaner since this was worked out, so tap Work Out the Fresh Air to update it.")
+        XCTAssertEqual(CO2SessionText.airStale, "You've changed the people, times, or air cleaner since this was worked out, so tap Work Out the Air Exchange to update it.")
     }
 
     // MARK: Finding 8: an unreadable file
@@ -400,7 +400,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
         for run in [2, 90] {
             XCTAssertEqual(CO2ReadingCoach.look(minutes: minutes(run: run) { 600 + Double($0 % 4) * 3 }, volumeCubicMeters: nil), .needsScan)
         }
-        XCTAssertEqual(CO2SessionText.coachLine(.needsScan), "Scan the room first: the fresh air depends on its size.")
+        XCTAssertEqual(CO2SessionText.coachNeedsScan, "Scan the room first: the air exchange depends on its size.")
     }
 
     // MARK: Low 12: the log arrives with the page open

@@ -37,6 +37,8 @@ import IndoorAirMapperCore
         case "started": builder.addRunning(minutesAgo: 1, lastReadingMinutesAgo: 0)
         case "ten": builder.addRunning(minutesAgo: 12, lastReadingMinutesAgo: 0)
         case "away": builder.addRunning(minutesAgo: 130, lastReadingMinutesAgo: 40)
+        // Build 84: left running for 90 hours, past the sensor's 84, so it stops by itself as the room opens.
+        case "autostop": builder.addRunning(minutesAgo: 90 * 60, lastReadingMinutesAgo: 90 * 60 - 120)
         default: return nil
         }
         return Seed(sessions: builder.sessions, readings: builder.readings, openingLog: builder.log)

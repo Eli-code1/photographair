@@ -146,7 +146,7 @@ struct CO2RunningSection: View {
             Button(CO2SessionText.stop, systemImage: "stop.circle") {
                 // A reading that couldn't give the fresh air gets a calm word first (the owner, 2026-11-06).
                 let now = CO2Clock.now()
-                let look = CO2ReadingCoach.look(minutes: model.minutes(of: session, now: now), volumeCubicMeters: model.roomVolume)
+                let look = model.coachLook(of: session, minutes: model.minutes(of: session, now: now))
                 if let warning = CO2StopWarning.make(session: session, now: now, look: look) {
                     stopWarning = warning
                 } else {
@@ -210,7 +210,7 @@ struct CO2RunningSection: View {
                     .foregroundStyle(.primary)
                     .accessibilityIdentifier("co2.placement.\(index)")
             }
-            CO2NextStepsView(steps: CO2NextSteps.make(session: session, now: now, look: CO2ReadingCoach.look(minutes: minutes, volumeCubicMeters: model.roomVolume)))
+            CO2NextStepsView(steps: CO2NextSteps.make(session: session, now: now, look: model.coachLook(of: session, minutes: minutes)))
             if CO2ChartRules.isAway(minutes: minutes, start: session.startedAt, now: now) {
                 Text(CO2SessionText.runningAway)
                     .detailLine()
@@ -236,6 +236,12 @@ struct CO2PastSessionRow: View {
             Text(session.logReadAt == nil ? session.logWaitingLine : (session.quality.map { CO2SessionText.duration(minutes: $0.minutesRun) } ?? ""))
                 .detailLine()
                 .accessibilityIdentifier("co2.quality")
+            // Build 84: a reading that stopped by itself at the sensor's limit says so, calmly.
+            if let line = CO2SessionText.stoppedByItselfLine(session) {
+                Text(line)
+                    .detailLine()
+                    .accessibilityIdentifier("co2.pastRowStoppedByItself")
+            }
             if let air = CO2SessionText.pastRowAirLine(session, whyNot: whyNot, minutes: minutes) {
                 Text(air)
                     .detailLine()
@@ -298,6 +304,8 @@ struct CO2SessionDetailView: View {
         // that weren't there yet.
         .task(id: session?.logReadAt) {
             guard let session else { return }
+            // b87 fix round 1 (B1): the openings, so the question asks about the fall the running page used.
+            await model.loadOpenings(of: session)
             let prefilled = CO2AirForm.needsPrefill(saved: session.air) ? await model.prefilledAirChanges(of: session) : []
             if formIsLoaded {
                 form.addPrefilled(prefilled)
@@ -319,6 +327,10 @@ struct CO2SessionDetailView: View {
                 ForEach(Array(AirExchangeText.placementLines(model.placementCheck(of: session)).enumerated()), id: \.offset) { index, line in
                     Text(line)
                         .accessibilityIdentifier("co2.placement.\(index)")
+                }
+                if let line = CO2SessionText.stoppedByItselfLine(session) {
+                    Text(line)
+                        .accessibilityIdentifier("co2.detail.stoppedByItself")
                 }
                 if session.logReadAt == nil {
                     Text(session.logWaitingLine)
@@ -497,7 +509,7 @@ struct CO2AirSection: View {
     // MARK: The form
 
     @ViewBuilder private var formSections: some View {
-        if formIsLoaded, !isWorking, let fall = form.fallToAsk(model.firstFall(of: session)) {
+        if formIsLoaded, !isWorking, let fall = form.fallToAsk(model.fallToAsk(of: session)) {
             fallQuestion(fall)
         }
         Section {

@@ -25,7 +25,7 @@ final class VoiceB79Tests: XCTestCase {
     }
 
     func testTheThreeScanFirstLinesReadTheSame() {
-        XCTAssertEqual(CO2SessionText.coachLine(.needsScan), CO2SessionText.airNeedsScan)
+        XCTAssertEqual(CO2SessionText.coachNeedsScan, CO2SessionText.airNeedsScan)
         XCTAssertEqual(CO2SessionText.whyNotLine(.noRoomSize, minutes: []), CO2SessionText.airNeedsScan)
     }
 

@@ -73,11 +73,12 @@ public struct CO2ReminderRequest: Equatable, Sendable {
 
 public enum CO2ReminderPlan {
     /// At Start: the reminder before the sensor's log runs out. Nil when its time has already passed.
-    public static func atStart(_ session: CO2Session, now: Date) -> CO2ReminderRequest? {
+    public static func atStart(_ session: CO2Session, now: Date, timeZone: TimeZone = .current) -> CO2ReminderRequest? {
         let date = CO2LogLimit.reminderDate(for: session)
         let seconds = date.timeIntervalSince(now)
         guard seconds > 0 else { return nil }
-        let body = CO2SessionText.logReminder(afterSeconds: CO2LogLimit.reminderDelaySeconds(intervalSeconds: session.sensorIntervalSeconds))
+        let body = CO2SessionText.logReminder(afterSeconds: CO2LogLimit.reminderDelaySeconds(intervalSeconds: session.sensorIntervalSeconds),
+                                              stopsAt: CO2LogLimit.lastSafeDate(for: session), timeZone: timeZone)
         return CO2ReminderRequest(identifier: CO2LogLimit.reminderIdentifier(for: session), fireDate: date, afterSeconds: seconds, body: body)
     }
 

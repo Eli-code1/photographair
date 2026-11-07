@@ -29,7 +29,7 @@ final class AirExchangeFixRound2Tests: XCTestCase {
         XCTAssertNotNil(air.estimate, "the saved CAiMIRA fit stays for the export")
         XCTAssertNil(air.exchange)
         XCTAssertEqual(AirExchangeText.choice(for: air), .legacy)
-        XCTAssertEqual(AirExchangeText.legacyLine, "Tap Work Out the Fresh Air to see this reading's answer.")
+        XCTAssertEqual(AirExchangeText.legacyLine, "Tap Work Out the Air Exchange to see this reading's answer.")
         XCTAssertEqual(CO2SessionText.pastRowAirLine(session, whyNot: nil), AirExchangeText.legacyRowLine)
         XCTAssertNil(CO2AirExchange.riskPercent(of: air), "no estimate from CAiMIRA's rate")
         XCTAssertNil(CO2AirRules.newestAnswer(in: [session]), "the Airflow panel skips it")
@@ -108,7 +108,7 @@ final class AirExchangeFixRound2Tests: XCTestCase {
             none.reasons = [reason]
             return AirExchangeText.whyNoRate(none)
         }
-        XCTAssertEqual(line(.tooLittleChange), "CO2 fell by less than 100 ppm, so the app couldn't tell how fast the air changes. A longer reading will tell.")
+        XCTAssertEqual(line(.tooLittleChange), "CO2 fell by less than 100 ppm. Next time, leave the room for about 2 hours with the sensor running, and mark when you left.")
         XCTAssertEqual(line(.tooShort), "Keep reading for at least an hour and a half after people leave next time, so the app can tell how fast the air changes.")
         for reason in AirExchangeResult.Reason.allCases {
             let text = line(reason) ?? ""

@@ -164,9 +164,9 @@ final class AirExchangeCarriedNoiseTests: XCTestCase {
         session.stoppedAt = origin.addingTimeInterval(7200)
         session.logReadAt = origin.addingTimeInterval(7260)
         session.air = air
-        XCTAssertEqual(AirExchangeText.legacyRowLine, "Open this reading and tap Work Out the Fresh Air.")
+        XCTAssertEqual(AirExchangeText.legacyRowLine, "Open this reading and tap Work Out the Air Exchange.")
         XCTAssertEqual(CO2SessionText.pastRowAirLine(session, whyNot: nil), AirExchangeText.legacyRowLine)
-        XCTAssertEqual(AirExchangeText.legacyLine, "Tap Work Out the Fresh Air to see this reading's answer.", "the page keeps its line")
+        XCTAssertEqual(AirExchangeText.legacyLine, "Tap Work Out the Air Exchange to see this reading's answer.", "the page keeps its line")
         XCTAssertTrue(AirExchangeText.answerExamples.contains(AirExchangeText.legacyRowLine))
     }
 

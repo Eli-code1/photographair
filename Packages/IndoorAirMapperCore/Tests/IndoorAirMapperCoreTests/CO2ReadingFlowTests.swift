@@ -31,13 +31,17 @@ final class CO2ReadingFlowTests: XCTestCase {
 
     // MARK: The fresh air lines
 
-    func testTheRunningHintUsesThePromisedLength() {
-        XCTAssertEqual(CO2SessionText.runningAirHint, "After 40 minutes or more with people coming or going, the app can work out the room's fresh air.")
-        XCTAssertTrue(CO2SessionText.runningAirHint.contains("\(CO2AirRules.promisedMinutes) minutes"))
+    /// Fix round 1 of b87 (S3): the running hint promised the old rule (40 minutes with people coming and going); it
+    /// showed nowhere and is gone, with the coach's own lines that nothing showed.
+    func testNoRunningTextPromisesTheOldRule() {
+        for text in CO2SessionText.allTexts + CO2StopWarning.allTexts {
+            XCTAssertFalse(text.contains("coming or going"), text)
+            XCTAssertFalse(text.contains("coming in or leaving, to get one"), text)
+        }
     }
 
     func testALongEnoughReadingWithNoAnswerOffersFreshAir() {
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 90), whyNot: nil), "Fresh air: tap to work it out")
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 90), whyNot: nil), "Air exchange: tap to work it out")
     }
 
     /// The row and the fit agree at the edge: the first kept minute comes after the settle, and the
@@ -145,13 +149,16 @@ final class CO2ReadingFlowTests: XCTestCase {
     func testTheReminderComesAt3DaysAtOneReadingAMinute() {
         XCTAssertEqual(CO2LogLimit.reminderDelaySeconds(intervalSeconds: 60), 3 * 24 * 3600)
         XCTAssertEqual(CO2LogLimit.reminderDate(for: session()), start.addingTimeInterval(3 * 24 * 3600))
-        XCTAssertEqual(CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600), "Your CO2 reading has run for 3 days: open the app and tap Stop so nothing's lost.")
+        XCTAssertEqual(CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: CO2LogLimit.lastSafeDate(for: session()), timeZone: TimeZone(identifier: "UTC")!),
+                       "Your CO2 reading has run for 3 days and stops by itself on Mon, Jan 18 at 8:00 PM. Tap Stop near the sensor before then so nothing's lost.")
     }
 
     func testTheReminderFollowsTheSensorsInterval() {
         XCTAssertEqual(CO2LogLimit.reminderDelaySeconds(intervalSeconds: 300), 15 * 24 * 3600)
         XCTAssertEqual(CO2LogLimit.reminderDate(for: session(interval: 120)), start.addingTimeInterval(6 * 24 * 3600))
-        XCTAssertEqual(CO2SessionText.logReminder(afterSeconds: 15 * 24 * 3600), "Your CO2 reading has run for 15 days: open the app and tap Stop so nothing's lost.")
+        XCTAssertEqual(CO2LogLimit.lastSafeDate(for: session(interval: 300)), start.addingTimeInterval(17.5 * 24 * 3600))
+        XCTAssertEqual(CO2SessionText.logReminder(afterSeconds: 15 * 24 * 3600, stopsAt: CO2LogLimit.lastSafeDate(for: session(interval: 300)), timeZone: TimeZone(identifier: "UTC")!),
+                       "Your CO2 reading has run for 15 days and stops by itself on Mon, Feb 1 at 8:00 PM. Tap Stop near the sensor before then so nothing's lost.")
     }
 
     func testAnUnknownIntervalRemindsEarly() {
@@ -228,7 +235,7 @@ final class CO2ReadingFlowTests: XCTestCase {
     // MARK: The words
 
     func testTheNewLinesAreInTheWordChecksWithAKind() {
-        for line in [CO2SessionText.runningAirHint, CO2SessionText.freshAirTapToWorkOut, CO2SessionText.couldNotPlace, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600)] {
+        for line in [CO2SessionText.freshAirTapToWorkOut, CO2SessionText.couldNotPlace, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400))] {
             XCTAssertTrue(CO2SessionText.allTexts.contains(line), line)
         }
         XCTAssertEqual(CO2SessionText.couldNotPlace, "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading.")

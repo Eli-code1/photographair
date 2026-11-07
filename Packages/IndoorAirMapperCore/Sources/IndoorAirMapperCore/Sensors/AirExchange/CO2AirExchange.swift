@@ -41,6 +41,10 @@ public enum CO2AirExchange {
         func people(at time: Date) -> Int { occupancy.last { $0.from <= time }?.people ?? occupancy.first?.people ?? 0 }
 
         // A fall: a stretch with nobody in the room, or one that starts where people left and someone stayed.
+        // Build 84 (b87 fix round 1, S1): with no later people row, the stretch ends where CO2 rose again
+        // (`CO2FallFinder.comeBack`), so someone who came back and let the reading run on still gets the answer the
+        // running page promised. A later people row keeps its own time.
+        let peopleTimes = occupancy.map(\.from)
         var falls: [AirExchangeResult] = []
         for index in edges.indices.dropLast() {
             let from: Date = edges[index], to: Date = edges[index + 1]
@@ -48,7 +52,11 @@ public enum CO2AirExchange {
             let now = people(at: from)
             let before: Int = index > 0 ? people(at: edges[index - 1]) : now
             guard now == 0 || now < before else { continue }
-            falls.append(AirExchangeMethod.estimate(readings: all, emptyFrom: from, emptyUntil: to == end ? nil : to, room: room, peopleDuringFall: now))
+            var until: Date? = to == end ? nil : to
+            if !peopleTimes.contains(where: { $0 > from }), let back = CO2FallFinder.comeBack(after: from, minutes: minutes) {
+                until = min(until ?? back, back)
+            }
+            falls.append(AirExchangeMethod.estimate(readings: all, emptyFrom: from, emptyUntil: until, room: room, peopleDuringFall: now))
         }
         // Good before rough before none; then a room left empty before one where someone stayed; then the longer.
         func rank(_ result: AirExchangeResult) -> (Int, Int, TimeInterval) {

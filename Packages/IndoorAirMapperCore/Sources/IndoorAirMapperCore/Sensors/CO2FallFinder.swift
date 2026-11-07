@@ -43,6 +43,40 @@ public enum CO2FallFinder {
         falls(minutes: minutes).first
     }
 
+    /// Build 84 (b87 fix round 1, S1): when CO2 began to rise again after falling from `from`, as when people came back
+    /// to an emptied room. Once the running median has fallen the fit's swing (`CO2AirRules.minimumSwingPPM`) below
+    /// its highest since `from`, a rise of more than the sensor's error above the lowest so far (the same rise that
+    /// ends a fall above) says they came back; the time given is the lowest reading before it, where the rise began,
+    /// so none of the rise is read as the fall. Nil while it hasn't risen, or never fell that far.
+    public static func comeBack(after from: Date, minutes: [CO2SessionMinute]) -> Date? {
+        let kept = CO2AirRules.keptReadings(minutes)
+        return comeBack(after: from, kept: kept, medians: CO2AirRules.runningMedians(kept.map(\.ppm)))
+    }
+
+    static func comeBack(after from: Date, kept: [(time: Date, ppm: Double)], medians: [Double]) -> Date? {
+        var top = -Double.infinity
+        var lowest = Double.infinity
+        var lowestAt: Date?
+        var fell = false
+        for index in kept.indices where kept[index].time >= from {
+            let median = medians[index]
+            // Before the fall is clear, a new top starts it again from there (CO2 may still be rising as people leave).
+            if !fell, median > top {
+                top = median
+                lowest = median
+                lowestAt = kept[index].time
+                continue
+            }
+            if median <= lowest {
+                lowest = median
+                lowestAt = kept[index].time
+            }
+            if top - lowest >= CO2AirRules.minimumSwingPPM { fell = true }
+            if fell, median - lowest > CO2AirRules.sensorErrorPPM(atAverage: lowest) { return lowestAt }
+        }
+        return nil
+    }
+
     /// Every clear fall, oldest first. The form asks about the first only.
     public static func falls(minutes: [CO2SessionMinute]) -> [CO2Fall] {
         unbrokenStretches(CO2AirRules.keptReadings(minutes)).flatMap(falls(in:))

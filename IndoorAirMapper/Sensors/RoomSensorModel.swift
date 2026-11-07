@@ -69,13 +69,35 @@ import Observation
     /// The read of a finished reading's log that started when the sensor was heard.
     @ObservationIgnored private var waitingLogTask: Task<Void, Never>?
     /// A finished reading's first fall, worked out once, by the same reasoning as `finishedMinutes`.
-    @ObservationIgnored private var finishedFalls: [UUID: (readings: Int, fall: CO2Fall?)] = [:]
+    @ObservationIgnored private var finishedFalls: [UUID: (readings: Int, openings: [Date], volume: Double?, fall: CO2Fall?)] = [:]
+    /// b87 fix round 1 (B1): a finished reading's openings from the room's log, as the running look read them, so
+    /// its question asks about the same fall the page used.
+    @ObservationIgnored private var finishedOpenings: [UUID: [Date]] = [:]
+    /// When the running reading's openings were last read (N5: on the page's minute tick, not only on opening it).
+    @ObservationIgnored private var runningAirChangesReadAt: Date?
     /// A finished reading's minutes and its answer to `CO2AirRules.whyNot`, worked out once: a list of past
     /// readings and a form that redraws on every tap shouldn't go through 4,000 minutes each time.
     @ObservationIgnored private var finishedMinutes: [UUID: (readings: Int, minutes: [CO2SessionMinute])] = [:]
     /// False for the short-lived model that stops a reading of another room: the radio and its
     /// announcements stay with the room on screen.
     @ObservationIgnored private let listens: Bool
+    /// Build 84: wakes at the running reading's last safe date, so it stops by itself on time while the app is open.
+    @ObservationIgnored private var limitTask: Task<Void, Never>?
+    /// Build 84: the window, door, or fan changes the room's log holds since the running reading began, for the look.
+    @ObservationIgnored private var runningAirChanges: [Date] = []
+    /// Build 84: the running reading's last look, kept while its minutes, readings and room stay the same.
+    @ObservationIgnored private var lastLook: (key: LookKey, look: CO2ReadingCoach.Look)?
+    /// What the method said about the running reading's ended falls, so each look reads only the newest again.
+    @ObservationIgnored private var lookMemory: (session: UUID, memory: CO2ReadingCoach.Memory)?
+
+    private struct LookKey: Equatable {
+        var session: UUID
+        var minutes: Int
+        var readingsHeld: Int
+        var airChanges: [Date]
+        var volume: Double?
+        var nearPeople: Bool
+    }
 
     /// In-memory keeping for a store without files.
     private struct Memory {
@@ -169,6 +191,8 @@ import Observation
             Self.memory[roomID] = Memory(chosen: nil, readings: readings, sessions: sessions)
         }
         #endif
+        // Build 84: a reading that reached its last safe date while the app was closed stops at that date.
+        stopReadingsPastTheirLimit(when: "the room opened")
         lastLiveTime = readings.filter { $0.source == .live && $0.session.id == running?.id }.map(\.time).max()
         await refreshRoomVolume()
         guard listens else { return }
@@ -197,6 +221,11 @@ import Observation
         updateScanning()
         let reminders = reminders
         reminderTask = Task { await reminders.schedule(for: session) }
+        armLimitTimer()
+        // N5: the last reading's openings don't belong to this one.
+        runningAirChanges = []
+        runningAirChangesReadAt = Date()
+        Task { await refreshRunningAirChanges() }
     }
 
     /// Stops the running session, then reads the sensor's log for it.
@@ -207,6 +236,8 @@ import Observation
         sessions[index].quality = quality(of: sessions[index])
         saveSessions()
         AppLog.record("sensor", "co2 session stops id=\(session.id.uuidString) room=\(roomID.uuidString)")
+        armLimitTimer()
+        runningAirChanges = []
         updateScanning()
         catchUpWanted = false
         let scheduling = reminderTask
@@ -335,6 +366,8 @@ import Observation
     /// read quietly, so the chart catches up; the session goes on, and its log still counts as
     /// unread until Stop reads it. The sensor may be out of range, so a failure only gets logged.
     func catchUpRunningSession() {
+        // Build 84: first, a reading past its last safe date stops at that date; the catch-up then has nothing to read.
+        stopReadingsPastTheirLimit(when: "the app came to the front or the page opened")
         guard let session = running else { return }
         AppLog.record("sensor", "co2 session catch up asked id=\(session.id.uuidString) sensorHeard=\(runningSensor != nil)")
         catchUpWanted = true
@@ -410,6 +443,58 @@ import Observation
         return inside.count
     }
 
+    // MARK: The sensor's limit (build 84)
+
+    /// A running reading whose last safe date has passed stops at that date (`CO2SensorLimitStop`), is saved, and
+    /// then waits for its log like any reading the person stopped: the iPad reads it when it next hears the sensor.
+    func stopReadingsPastTheirLimit(when: String) {
+        let outcome = CO2SensorLimitStop.apply(sessions, readings: readings, now: CO2Clock.now())
+        defer { armLimitTimer() }
+        guard !outcome.stopped.isEmpty else { return }
+        sessions = outcome.sessions
+        saveSessions()
+        catchUpWanted = false
+        let scheduling = reminderTask
+        scheduling?.cancel()
+        reminderTask = nil
+        let reminders = reminders
+        for session in sessions where outcome.stopped.contains(session.id) {
+            AppLog.record("sensor", "co2 session stopped by itself at the sensor's limit id=\(session.id.uuidString) room=\(roomID.uuidString) stoppedAt=\(session.stoppedAt.map { ISO8601DateFormatter().string(from: $0) } ?? "none") when=\(when)")
+            // The running reading's reminder no longer applies; the log's own reminder follows the same rule as a Stop.
+            Task {
+                await scheduling?.value
+                await reminders.afterStop(for: session)
+            }
+        }
+        updateScanning()
+    }
+
+    /// One timer, for the earliest running reading's last safe date. None while nothing runs.
+    private func armLimitTimer() {
+        limitTask?.cancel()
+        limitTask = nil
+        guard listens, let date = CO2SensorLimitStop.nextDate(sessions) else { return }
+        let wait = CO2Clock.realSeconds(max(date.timeIntervalSince(CO2Clock.now()), 0))
+        limitTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            self?.stopReadingsPastTheirLimit(when: "its time came with the app open")
+        }
+    }
+
+    /// Build 84: the readings a store without files keeps (UI tests), in rooms not open on screen.
+    static func stopKeptReadingsPastTheirLimit(skipping open: Set<UUID>) -> Int {
+        var count = 0
+        for (roomID, kept) in memory where !open.contains(roomID) {
+            let outcome = CO2SensorLimitStop.apply(kept.sessions, readings: kept.readings, now: CO2Clock.now())
+            guard !outcome.stopped.isEmpty else { continue }
+            memory[roomID]?.sessions = outcome.sessions
+            count += outcome.stopped.count
+            AppLog.record("sensor", "co2 sessions stopped by themselves at the sensor's limit count=\(outcome.stopped.count) room=\(roomID.uuidString) by=sweep")
+        }
+        return count
+    }
+
     /// A Stop can come while the schedule is under way: it ends first, so nothing scheduled outlives the
     /// reading.
     private func removeReminder(for session: CO2Session) {
@@ -458,13 +543,57 @@ import Observation
         saveSessions()
     }
 
+    /// Build 84: what the running reading still needs, by the free-background method (`CO2ReadingCoach`). The page
+    /// asks every minute and on Stop; the answer is kept until a minute or a reading is added, so a 12 hour reading's
+    /// look runs once a minute at most.
+    func coachLook(of session: CO2Session, minutes: [CO2SessionMinute]) -> CO2ReadingCoach.Look {
+        // N5: the openings again on the minute tick, read in the background; the next look uses them.
+        if runningAirChangesReadAt.map({ Date().timeIntervalSince($0) >= CO2Clock.realSeconds(60) }) ?? true {
+            runningAirChangesReadAt = Date()
+            Task { await refreshRunningAirChanges() }
+        }
+        let nearPeople = placementCheck(of: session)?.monitorNearPeople ?? false
+        let key = LookKey(session: session.id, minutes: minutes.count, readingsHeld: readings.count, airChanges: runningAirChanges, volume: roomVolume, nearPeople: nearPeople)
+        if let lastLook, lastLook.key == key { return lastLook.look }
+        var memory = lookMemory?.session == session.id ? lookMemory?.memory ?? CO2ReadingCoach.Memory() : CO2ReadingCoach.Memory()
+        let look = CO2ReadingCoach.assess(minutes: minutes, volumeCubicMeters: roomVolume, airChangedAt: runningAirChanges, monitorNearPeople: nearPeople,
+                                          memory: &memory).look
+        lookMemory = (session.id, memory)
+        lastLook = (key, look)
+        return look
+    }
+
+    /// The openings the room's log holds since the running reading began.
+    private func refreshRunningAirChanges() async {
+        guard let session = running else {
+            runningAirChanges = []
+            return
+        }
+        guard let logs = OpeningStateLogStorage.logStore(for: store),
+              let log = try? await logs.loadOpeningStateLog(projectID: projectID, roomID: roomID) else { return }
+        // The reading may have stopped, or another begun, while the log was read.
+        guard running?.id == session.id else { return }
+        runningAirChanges = CO2AirPrefill.airChanges(log: log, start: session.startedAt, stop: CO2Clock.now())
+    }
+
     /// The first clear fall of a finished reading's kept minutes.
-    func firstFall(of session: CO2Session) -> CO2Fall? {
+    /// The fall a finished reading's form asks "What happened?" about. b87 fix round 1 (B1): the one the running page
+    /// used when it said there was enough (`CO2ReadingCoach.fallToAsk`), otherwise the first clear fall as before.
+    func fallToAsk(of session: CO2Session) -> CO2Fall? {
         let held = readings.count
-        if let kept = finishedFalls[session.id], kept.readings == held { return kept.fall }
-        let fall = CO2FallFinder.firstFall(minutes: minutes(of: session))
-        finishedFalls[session.id] = (held, fall)
+        let openings = finishedOpenings[session.id] ?? []
+        if let kept = finishedFalls[session.id], kept.readings == held, kept.openings == openings, kept.volume == roomVolume { return kept.fall }
+        let fall = CO2ReadingCoach.fallToAsk(minutes: minutes(of: session), volumeCubicMeters: roomVolume, airChangedAt: openings,
+                                             monitorNearPeople: placementCheck(of: session)?.monitorNearPeople ?? false)
+        finishedFalls[session.id] = (held, openings, roomVolume, fall)
         return fall
+    }
+
+    /// The openings the room's log holds inside a finished reading, for `fallToAsk`.
+    func loadOpenings(of session: CO2Session) async {
+        guard let stop = session.stoppedAt, let logs = OpeningStateLogStorage.logStore(for: store),
+              let log = try? await logs.loadOpeningStateLog(projectID: projectID, roomID: roomID) else { return }
+        finishedOpenings[session.id] = CO2AirPrefill.airChanges(log: log, start: session.startedAt, stop: stop)
     }
 
     /// Saves the answer to the question about a fall, right away: it's never asked twice. The people and
@@ -665,7 +794,10 @@ import Observation
         pageWasOpened = true
         updateScanning()
         catchUpRunningSession()
-        Task { await refreshRoomVolume() }
+        Task {
+            await refreshRoomVolume()
+            await refreshRunningAirChanges()
+        }
     }
 
     func pageDisappeared() {
