@@ -1,0 +1,131 @@
+import Foundation
+
+/// The fall of the CO2 in an empty room read on its own terms: C(t) = B + (C0 - B) e^(-rate t), with the
+/// background B left free (the Robert Koch Institute's three-parameter decay fit, Laussmann and Helm 2011,
+/// which agreed with SF6 tracer gas within about 2 percent). B is what the room trades air with: outdoor air
+/// when the house airs out, house air when it's closed.
+///
+/// How it's fitted (the research report's suggestion, not from a paper): for one rate, the curve is a straight
+/// line in B and the starting excess, solved exactly. So the rate is scanned on a fine grid from 0.02 to 10 an
+/// hour, the best kept, and the error at every rate (with B and the excess at their best for it) gives the range.
+public struct FreeBackgroundDecayFit: Codable, Equatable, Hashable, Sendable {
+    /// Air changes an hour: how fast the room trades air with its surroundings.
+    public var ratePerHour: Double
+    /// The rates whose error is close to the best (a 95 percent profile range).
+    public var rateRange: ClosedRange<Double>
+    /// The range reaches an end of the grid, so the readings don't close it on that side.
+    public var rangeIsOpen: Bool
+    /// The level the fall heads for, in ppm.
+    public var backgroundPPM: Double
+    /// How far above the background the fit's first time stands, in ppm.
+    public var startExcessPPM: Double
+    public var backgroundBounds: ClosedRange<Double>
+    /// The best background sat on a bound: the readings would have it beyond, so it isn't settled.
+    public var backgroundOnBound: Bool
+    /// Root mean square of the fit's misses, in ppm, over the points fitted (five-minute means).
+    public var rootMeanSquarePPM: Double
+    public var rSquared: Double
+    public var points: Int
+
+    static let slowestRate = 0.02
+    static let fastestRate = 10.0
+    /// About 0.3 percent from one rate to the next: much finer than any range a real fall gives.
+    static let gridSteps = 2_000
+    /// Within this many ppm of a bound counts as on it.
+    static let onBoundPPM = 0.5
+
+    /// Nil with fewer than four points, or when the times don't spread.
+    public static func fit(hours: [Double], ppm: [Double], backgroundBounds: ClosedRange<Double>) -> FreeBackgroundDecayFit? {
+        guard hours.count == ppm.count, hours.count >= 4, let first = hours.first, let last = hours.last, last > first else { return nil }
+        let times = hours.map { $0 - first }
+        let rates = grid()
+        let solved = rates.map { solve(rate: $0, hours: times, ppm: ppm, bounds: backgroundBounds) }
+        guard let bestIndex = solved.indices.min(by: { solved[$0].squares < solved[$1].squares }) else { return nil }
+        let best = solved[bestIndex]
+        let count = Double(ppm.count)
+        let mean: Double = ppm.reduce(0, +) / count
+        var total = 0.0
+        for value in ppm { total += (value - mean) * (value - mean) }
+        let range = profileRange(rates: rates, squares: solved.map(\.squares), best: bestIndex, points: ppm.count)
+        // On a bound when the best rate, or a rate next to it on the grid, needed its background held: the grid
+        // can leave the very best a hair inside the bound.
+        let onBound: Bool = solved[max(bestIndex - 1, 0)...min(bestIndex + 1, rates.count - 1)].contains { $0.held }
+        return FreeBackgroundDecayFit(
+            ratePerHour: rates[bestIndex],
+            rateRange: range.range,
+            rangeIsOpen: range.open,
+            backgroundPPM: best.background,
+            startExcessPPM: best.excess,
+            backgroundBounds: backgroundBounds,
+            backgroundOnBound: onBound || best.background - backgroundBounds.lowerBound <= onBoundPPM || backgroundBounds.upperBound - best.background <= onBoundPPM,
+            rootMeanSquarePPM: (best.squares / count).squareRoot(),
+            rSquared: total > 0 ? 1 - best.squares / total : 0,
+            points: ppm.count)
+    }
+
+    static func grid() -> [Double] {
+        let low = log(slowestRate), high = log(fastestRate)
+        return (0...gridSteps).map { exp(low + (high - low) * Double($0) / Double(gridSteps)) }
+    }
+
+    /// The best background and excess for one rate, the background held within its bounds. For a fixed
+    /// background the best excess is a plain projection, and the error is a bowl in the background, so a best
+    /// background outside the bounds is best at the nearer bound.
+    static func solve(rate: Double, hours: [Double], ppm: [Double], bounds: ClosedRange<Double>) -> (background: Double, excess: Double, squares: Double, held: Bool) {
+        let count = hours.count
+        var x = [Double](repeating: 0, count: count)
+        var sumX = 0.0, sumY = 0.0
+        for index in 0..<count {
+            x[index] = exp(-rate * hours[index])
+            sumX += x[index]
+            sumY += ppm[index]
+        }
+        let meanX: Double = sumX / Double(count)
+        let meanY: Double = sumY / Double(count)
+        var spread = 0.0, together = 0.0, across = 0.0
+        for index in 0..<count {
+            let dx: Double = x[index] - meanX
+            spread += dx * dx
+            together += dx * (ppm[index] - meanY)
+            across += x[index] * x[index]
+        }
+        var excess: Double = spread > 1e-12 ? together / spread : 0
+        var background: Double = meanY - excess * meanX
+        let held: Bool = !bounds.contains(background)
+        if held {
+            background = min(max(background, bounds.lowerBound), bounds.upperBound)
+            var lifted = 0.0
+            for index in 0..<count { lifted += x[index] * (ppm[index] - background) }
+            excess = across > 0 ? lifted / across : 0
+        }
+        var squares = 0.0
+        for index in 0..<count {
+            let miss: Double = ppm[index] - background - excess * x[index]
+            squares += miss * miss
+        }
+        return (background, excess, squares, held)
+    }
+
+    /// The rates whose error is within the 95 percent profile bound of the best: S(rate) at most
+    /// S(best) x (1 + t^2 / (n - 3)), with t Student's 97.5 percent point for n - 3 degrees of freedom
+    /// (three numbers fitted). The range is the unbroken run of such rates around the best.
+    static func profileRange(rates: [Double], squares: [Double], best: Int, points: Int) -> (range: ClosedRange<Double>, open: Bool) {
+        let freedom = points - 3
+        guard freedom >= 1 else { return (rates[0]...rates[rates.count - 1], true) }
+        let t = studentT975(degreesOfFreedom: Double(freedom))
+        let limit = squares[best] * (1 + t * t / Double(freedom))
+        var low = best, high = best
+        while low > 0 && squares[low - 1] <= limit { low -= 1 }
+        while high < rates.count - 1 && squares[high + 1] <= limit { high += 1 }
+        return (rates[low]...rates[high], low == 0 || high == rates.count - 1)
+    }
+
+    /// Student's t at 97.5 percent, by the Cornish and Fisher expansion around the normal point (good to about
+    /// 0.001 from 3 degrees of freedom up).
+    static func studentT975(degreesOfFreedom v: Double) -> Double {
+        let z = 1.959963985
+        let z3 = z * z * z, z5 = z3 * z * z, z7 = z5 * z * z
+        return z + (z3 + z) / (4 * v) + (5 * z5 + 16 * z3 + 3 * z) / (96 * v * v)
+            + (3 * z7 + 19 * z5 + 17 * z3 - 15 * z) / (384 * v * v * v)
+    }
+}
