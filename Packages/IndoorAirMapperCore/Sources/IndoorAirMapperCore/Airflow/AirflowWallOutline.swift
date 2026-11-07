@@ -17,10 +17,6 @@ struct AirflowWallOutline: Sendable {
         }
     }
 
-    /// Task b85: true when there are enough walls to tell inside from outside (`contains` says inside for every
-    /// point otherwise).
-    var canTellInside: Bool { segments.count >= 3 }
-
     /// Rays cast this many ways from a point. RoomPlan walls meet only roughly, so a ray can slip through a gap
     /// at a corner; a majority of rays decides.
     private static let rayCount = 8

@@ -165,10 +165,11 @@ final class VentsMovedInTests: XCTestCase {
         XCTAssertFalse(record.surfaceNearby)
         XCTAssertTrue(record.far)
         XCTAssertEqual(record.appBuild, "82")
+        XCTAssertEqual(record.outcome, .moved)
 
         let json = try XCTUnwrap(String(data: try JSONCoding.encoder().encode(VentMoveLog(roomID: UUID(), records: [record])), encoding: .utf8))
         for key in ["recordedAt", "hvacID", "ventType", "source", "from", "to", "distanceMeters", "surface", "outside",
-                    "surfaceDistanceMeters", "surfaceNearby", "turnedToFaceRoom", "far", "appBuild", "placementMethod", "detectionMethod"] {
+                    "surfaceDistanceMeters", "surfaceNearby", "turnedToFaceRoom", "far", "appBuild", "placementMethod", "detectionMethod", "outcome"] {
             XCTAssertTrue(json.contains("\"\(key)\""), key)
         }
         let decoded = try JSONCoding.decoder().decode(VentMoveLog.self, from: Data(json.utf8))
