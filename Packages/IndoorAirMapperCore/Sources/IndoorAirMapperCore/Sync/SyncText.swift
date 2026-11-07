@@ -42,6 +42,10 @@ public enum SyncText {
         }
     }
 
+    /// Task b85a: the room screen of a room recorded into while sending was off, once sending is on
+    /// (`AppMessage.roomStaysOnThisIPad`, information).
+    public static let roomStaysOnThisIPad = "Recorded while Send to the lab was off, so it stays on this iPad."
+
     /// The person's answer: sending is off.
     public static let notSendingLine = "Not sending to the lab"
 
