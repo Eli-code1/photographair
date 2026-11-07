@@ -38,7 +38,7 @@ final class WhatsNewUITests: XCTestCase {
     func testTheCardShowsTheHighlightsAndContinueClosesIt() {
         let app = launch(seen: "1")
         XCTAssertTrue(element("whatsNew.title", in: app).waitUntilExists(timeout: 10))
-        XCTAssertTrue(app.staticTexts["What's new in PhotographAir"].exists)
+        XCTAssertTrue(app.staticTexts["What's New in PhotographAir"].exists)
         XCTAssertTrue(element("whatsNew.highlight.0", in: app).exists, "the newest build's first highlight")
         XCTAssertFalse(element("whatsNew.seeAll", in: app).exists, "the Release Notes page is cut (B4)")
         XCTAssertFalse(app.buttons["See all release notes"].exists)
@@ -71,5 +71,29 @@ final class WhatsNewUITests: XCTestCase {
         let app = launch(seen: "")
         XCTAssertTrue(element("projects.list", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("whatsNew.title", in: app).waitUntilExists(timeout: 2))
+    }
+
+    /// Task b85: the card after a skipped build (last seen 79) and the Release Notes page, in light and
+    /// dark, saved under the name prefix in WHATS_NEW_PREFIX (default "run").
+    func testCardAndReleaseNotesPageInLightAndDark() {
+        let prefix = ProcessInfo.processInfo.environment["WHATS_NEW_PREFIX"] ?? "run"
+        defer { XCUIDevice.shared.appearance = .light }
+        for (mode, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
+            XCUIDevice.shared.appearance = mode
+            let card = launch(seen: "79")
+            XCTAssertTrue(element("whatsNew.title", in: card).waitUntilExists(timeout: 10))
+            save("\(prefix)-card-\(name)", of: card)
+            card.terminate()
+
+            let app = launch(seen: "999999")
+            XCTAssertTrue(element("projects.list", in: app).waitUntilExists(timeout: 10))
+            element("projects.settingsButton", in: app).tap()
+            let row = element("settings.releaseNotesRow", in: app)
+            XCTAssertTrue(row.waitUntilExists(timeout: 5))
+            row.tap()
+            XCTAssertTrue(element("releaseNotes.list", in: app).waitUntilExists(timeout: 5))
+            save("\(prefix)-notes-\(name)", of: app)
+            app.terminate()
+        }
     }
 }

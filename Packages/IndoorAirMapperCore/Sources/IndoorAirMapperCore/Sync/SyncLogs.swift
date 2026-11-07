@@ -9,13 +9,16 @@ public struct SyncLogFile: Equatable, Sendable {
     public var startedAt: Date
     /// The file the app still writes to (the flight recorder of this launch, a self test running now).
     public var isLive: Bool
+    /// Task b85a: when the file was last written; nil when the iPad couldn't tell.
+    public var modifiedAt: Date?
 
-    public init(name: String, url: URL, bytes: Int64, startedAt: Date, isLive: Bool) {
+    public init(name: String, url: URL, bytes: Int64, startedAt: Date, isLive: Bool, modifiedAt: Date? = nil) {
         self.name = name
         self.url = url
         self.bytes = bytes
         self.startedAt = startedAt
         self.isLive = isLive
+        self.modifiedAt = modifiedAt
     }
 }
 
@@ -46,6 +49,9 @@ public struct LogSendRecord: Codable, Equatable, Sendable {
         public var sentBytes: Int64
         /// The closed file went whole: nothing more of it is sent.
         public var closedSent: Bool
+        /// Task b85a: lines of this file were written while Send to the lab was off and were cut
+        /// (`cutOff`): it never goes whole, only what was written after `sentBytes`.
+        public var offCut: Bool?
     }
 
     public var files: [String: Entry]
@@ -70,6 +76,22 @@ public struct LogSendRecord: Codable, Equatable, Sendable {
         entry.sentBytes = max(entry.sentBytes, send.end)
         if send.isWhole { entry.closedSent = true }
         files[send.file.name] = entry
+    }
+
+    /// Task b85a: sending is on again after an off time that began at `since`. Every log written to
+    /// since then counts as sent up to its present size, so the lines of the off time never go (nor
+    /// any unsent lines before them in the same file, which only sends less). A file closed before
+    /// the off time goes as before.
+    /// A file whose date can't be read counts as written to.
+    public mutating func cutOff(_ logs: [SyncLogFile], since: Date) {
+        let start = since.addingTimeInterval(-SyncOffMarks.slackSeconds)
+        for log in logs {
+            guard (log.modifiedAt ?? .distantFuture) >= start else { continue }
+            var entry = files[log.name] ?? Entry(sentBytes: 0, closedSent: false)
+            entry.sentBytes = max(entry.sentBytes, log.bytes)
+            entry.offCut = true
+            files[log.name] = entry
+        }
     }
 
     /// The flight recorder keeps 8 files: the record forgets the ones it removed.
@@ -101,23 +123,61 @@ public enum SyncLogs {
         case all, closed, live
     }
 
-    public static func plan(_ files: [SyncLogFile], record: LogSendRecord, deviceID: String, endOfSession: Bool, part: Part = .all) -> [SyncLogSend] {
+    ///
+    /// Task b85a: `offWindows` are the off times already walked (`SyncOffState.logWindows`). A file
+    /// written to in one of them whose record doesn't hold the cut (a record lost or unreadable) goes
+    /// not at all, so the lines of the off time never go.
+    public static func plan(_ files: [SyncLogFile], record: LogSendRecord, deviceID: String, endOfSession: Bool, part: Part = .all, offWindows: [DateInterval] = []) -> [SyncLogSend] {
         let folder = logsFolder(deviceID: deviceID)
         var sends: [SyncLogSend] = []
         for file in files where file.bytes > 0 {
             if part == .closed && file.isLive { continue }
             if part == .live && !file.isLive { continue }
             let entry = record.files[file.name]
+            if entry?.offCut != true, offWindows.contains(where: { written(file, in: $0) }) { continue }
             if file.isLive {
                 let sent = entry?.sentBytes ?? 0
                 let grown = file.bytes - sent
                 guard grown >= liveStepBytes || (endOfSession && grown > 0) else { continue }
+                sends.append(SyncLogSend(file: file, start: sent, end: file.bytes, labKeyPath: folder + "/" + pieceName(of: file.name, start: sent, end: file.bytes)))
+            } else if entry?.offCut == true {
+                // Task b85a: never whole; only what came after the cut, once, as a piece.
+                let sent = entry?.sentBytes ?? 0
+                guard file.bytes > sent else { continue }
                 sends.append(SyncLogSend(file: file, start: sent, end: file.bytes, labKeyPath: folder + "/" + pieceName(of: file.name, start: sent, end: file.bytes)))
             } else if entry?.closedSent != true {
                 sends.append(SyncLogSend(file: file, start: 0, end: file.bytes, labKeyPath: folder + "/" + file.name))
             }
         }
         return sends
+    }
+
+    /// The file has lines of the off time `window`: begun before it ended, written to after it began.
+    static func written(_ file: SyncLogFile, in window: DateInterval) -> Bool {
+        file.startedAt <= window.end && (file.modifiedAt ?? .distantFuture) >= window.start.addingTimeInterval(-SyncOffMarks.slackSeconds)
+    }
+
+    /// Task b85a, fix round 1: what replaces the id of a room or project that stays on the iPad in a
+    /// log line that goes to the lab.
+    public static let heldIDText = "held"
+
+    /// The bytes of a log with every id of `ids` (upper or lower case) replaced by `heldIDText`.
+    public static func redact(_ data: Data, ids: Set<UUID>) -> Data {
+        guard !ids.isEmpty else { return data }
+        var text = String(decoding: data, as: UTF8.self)
+        for id in ids {
+            text = text.replacingOccurrences(of: id.uuidString, with: heldIDText, options: [.caseInsensitive])
+        }
+        return Data(text.utf8)
+    }
+
+    /// The text an AppLogs row counts its warnings in: up to the end of the send, or, for a file that
+    /// was cut for an off time, only the piece that goes.
+    public static func rowText(of send: SyncLogSend, fileData: Data, cut: Bool) -> Data {
+        let end = min(Int(send.end), fileData.count)
+        guard cut else { return fileData.prefix(end) }
+        let start = min(max(0, Int(send.start)), end)
+        return fileData.subdata(in: start..<end)
     }
 
     /// "flight-A.log", 0, 65536: "flight-A.0-65536.log".
@@ -160,7 +220,7 @@ public enum SyncLogs {
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .creationDateKey, .contentModificationDateKey]),
                   values.isRegularFile == true else { return nil }
             let startedAt = values.creationDate ?? values.contentModificationDate ?? Date(timeIntervalSince1970: 0)
-            return SyncLogFile(name: name, url: url, bytes: Int64(values.fileSize ?? 0), startedAt: startedAt, isLive: liveNames.contains(name))
+            return SyncLogFile(name: name, url: url, bytes: Int64(values.fileSize ?? 0), startedAt: startedAt, isLive: liveNames.contains(name), modifiedAt: values.contentModificationDate)
         }
     }
 }

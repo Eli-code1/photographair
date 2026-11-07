@@ -18,7 +18,7 @@ public enum OpeningStateText {
     public static let legend = "In the drawing, an open door is swung wide and a partly open door a little. "
         + "A closed door sits flat in its doorway. An open window has its pane tilted in at the top, a partly open one a little. "
         + "A closed window, or one that doesn't open, has its pane flat in the wall. "
-        + "A question mark means nobody has said yet. The hinge side and the swing are a guess."
+        + "Each one carries its name, and one nobody has answered for yet is drawn closed. The hinge side and the swing are a guess."
 
     public static let partlyOpenAirflowNote = "Partly open doors and windows are drawn as open in this estimate."
 

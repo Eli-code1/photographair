@@ -41,6 +41,9 @@ public enum SettingsText {
         newestBuild.map { "Build \($0)" } ?? ""
     }
 
+    /// Task b85: the top line of one build on the Release Notes page, "Build 66".
+    public static func releaseNotesBuildLabel(build: Int) -> String { "Build \(build)" }
+
     /// The title of one build's section: "Build 66, Title".
     public static func releaseNotesEntryTitle(build: Int, title: String) -> String {
         "Build \(build), \(title)"

@@ -10,6 +10,12 @@ struct SyncSettings {
     private let lastSentKey = "sync.lastSentAt"
     private let deviceRowKey = "sync.deviceRowSentAt"
     private let workLeftKey = "sync.workLeft"
+    /// Task b85a: kept with the answer (the same defaults, or the consent test's suite).
+    private let offMigrationDecidedKey = "sync.offMigrationDecided"
+    private let offMigrationOwedSinceKey = "sync.offMigrationOwedSince"
+    private let offSweepSinceKey = "sync.offSweepSince"
+    /// The walked off times, start and end in turn (plain dates, so nothing can fail to decode).
+    private let offLogWindowsKey = "sync.offLogWindows"
     /// Where the answer to the policy is kept: the same defaults, or a suite of its own in a UI test.
     private let consentDefaults: UserDefaults?
     /// A UI test store with no consent test: this answer, for the launch only.
@@ -23,19 +29,40 @@ struct SyncSettings {
 
     func load() -> Values {
         let consent = consentDefaults.flatMap(ConsentStore.load(from:)) ?? launchConsent
-        guard let defaults else { return Values(consent: consent) }
+        let offState = loadOffState()
+        guard let defaults else { return Values(consent: consent, offState: offState) }
         return Values(
             useCellular: defaults.bool(forKey: cellularKey),
             paused: defaults.bool(forKey: pausedKey),
             lastSentAt: defaults.object(forKey: lastSentKey) as? Date,
             deviceRowSentAt: defaults.object(forKey: deviceRowKey) as? Date,
             workLeft: (defaults.data(forKey: workLeftKey)).flatMap { try? JSONDecoder().decode(SyncWorkLeft.self, from: $0) } ?? .nothing,
-            consent: consent
+            consent: consent,
+            offState: offState
+        )
+    }
+
+    private func loadOffState() -> SyncOffState {
+        guard let consentDefaults else { return SyncOffState() }
+        let dates = consentDefaults.array(forKey: offLogWindowsKey) as? [Date] ?? []
+        let windows = stride(from: 0, to: dates.count - 1, by: 2).map { DateInterval(start: dates[$0], end: max(dates[$0], dates[$0 + 1])) }
+        return SyncOffState(
+            migrationDecided: consentDefaults.bool(forKey: offMigrationDecidedKey),
+            migrationOwedSince: consentDefaults.object(forKey: offMigrationOwedSinceKey) as? Date,
+            walkOwedSince: consentDefaults.object(forKey: offSweepSinceKey) as? Date,
+            logWindows: windows
         )
     }
 
     func save(_ values: Values) {
-        if let consentDefaults, let consent = values.consent { ConsentStore.save(consent, to: consentDefaults) }
+        if let consentDefaults {
+            // The walk that is still owed goes in before the answer that asks for it (task b85a).
+            consentDefaults.set(values.offState.migrationDecided, forKey: offMigrationDecidedKey)
+            consentDefaults.set(values.offState.migrationOwedSince, forKey: offMigrationOwedSinceKey)
+            consentDefaults.set(values.offState.walkOwedSince, forKey: offSweepSinceKey)
+            consentDefaults.set(values.offState.logWindows.flatMap { [$0.start, $0.end] }, forKey: offLogWindowsKey)
+            if let consent = values.consent { ConsentStore.save(consent, to: consentDefaults) }
+        }
         guard let defaults else { return }
         defaults.set(values.useCellular, forKey: cellularKey)
         defaults.set(values.paused, forKey: pausedKey)
@@ -53,5 +80,7 @@ struct SyncSettings {
         var workLeft: SyncWorkLeft = .nothing
         /// The person's answer to the policy.
         var consent: ConsentRecord?
+        /// Task b85a: the walks owed and the walked off times (`SyncOffState`).
+        var offState = SyncOffState()
     }
 }

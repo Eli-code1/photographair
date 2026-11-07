@@ -101,6 +101,80 @@ final class OpeningStateUITests: XCTestCase {
         XCTAssertTrue(history.waitUntilExists(timeout: 5), "back on the room page, the History row is found after scrolling")
     }
 
+    /// The row of a door or window in the review's room panel, scrolled into view.
+    private func openingRow(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        let row = element("review.openingRow.\(name)", in: app)
+        let panel = element("review.roomPanel", in: app)
+        XCTAssertTrue(panel.waitUntilExists(timeout: 10))
+        for _ in 0..<5 {
+            guard !(row.exists && row.isHittable) else { break }
+            panel.swipeUp()
+        }
+        XCTAssertTrue(row.waitUntilExists(timeout: 5), "\(name) is listed")
+        return row
+    }
+
+    /// The name of the door or window the scene lights up, or "none" (DEBUG builds).
+    private func lit(in app: XCUIApplication) -> String {
+        (element("review.debug.litOpening", in: app).value as? String) ?? ""
+    }
+
+    private func waitForLit(_ expected: String, in app: XCUIApplication) -> Bool {
+        let value = element("review.debug.litOpening", in: app)
+        return QuickWait.until(NSPredicate(format: "value == %@", expected), on: value, timeout: 5)
+    }
+
+    /// Task b85 (the owner): the door or window open in the inspector lights up in the scene and
+    /// goes dark with Done, every door and window carries its name instead of a "?", a renamed
+    /// window carries its new name, and the Room tab has no Objects key.
+    func testTheChosenWindowLightsUpAndEveryOpeningCarriesItsName() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedDemoProject"]
+        app.launch()
+        openReview(in: app)
+
+        XCTAssertTrue(waitForLit("none", in: app), "nothing is lit at first: \(lit(in: app))")
+        let windowValue = (openingRow("Window 1", in: app).value as? String) ?? ""
+        XCTAssertTrue(windowValue.hasSuffix("plate=Window 1"), "the window carries its name: \(windowValue)")
+        XCTAssertFalse(windowValue.contains("question"), windowValue)
+        let doorValue = (openingRow("Door 1", in: app).value as? String) ?? ""
+        XCTAssertTrue(doorValue.hasSuffix("plate=Door 1"), "the door carries its name: \(doorValue)")
+        XCTAssertFalse(app.staticTexts["Objects"].exists || app.staticTexts["OBJECTS"].exists, "no Objects key")
+        screenshot("b85-room-tab-name-plates")
+
+        openingRow("Window 1", in: app).tap()
+        XCTAssertTrue(element("opening.inspector", in: app).waitUntilExists(timeout: 5))
+        XCTAssertTrue(waitForLit("Window 1", in: app), "the window lights up: \(lit(in: app))")
+        screenshot("b85-window-lit")
+        element("opening.done", in: app).tap()
+        XCTAssertTrue(waitForLit("none", in: app), "Done puts the light out: \(lit(in: app))")
+
+        // The door gets the same light, and choosing the window after it moves the light over.
+        openingRow("Door 1", in: app).tap()
+        XCTAssertTrue(waitForLit("Door 1", in: app), "the door lights up: \(lit(in: app))")
+        element("opening.done", in: app).tap()
+        XCTAssertTrue(waitForLit("none", in: app), lit(in: app))
+
+        // A renamed window carries its new name.
+        openingRow("Window 1", in: app).tap()
+        let rename = element("opening.rename", in: app)
+        XCTAssertTrue(rename.waitUntilExists(timeout: 5))
+        rename.tap()
+        // An alert's text field is reached through the alert; its identifier doesn't carry over.
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitUntilExists(timeout: 5), "the rename field")
+        field.tap()
+        field.typeText("By the Sink")
+        app.alerts.buttons["Save"].tap()
+        XCTAssertTrue(waitForLit("By the Sink", in: app), "the light stays on the renamed window: \(lit(in: app))")
+        element("opening.done", in: app).tap()
+        XCTAssertTrue(waitForLit("none", in: app), lit(in: app))
+        let renamed = (openingRow("By the Sink", in: app).value as? String) ?? ""
+        XCTAssertTrue(renamed.hasSuffix("plate=By the Sink"), "the plate shows the new name: \(renamed)")
+        screenshot("b85-renamed-window")
+    }
+
     func testOpeningAndClosingDoor1IsDrawnAndListedAsTwoChanges() {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()

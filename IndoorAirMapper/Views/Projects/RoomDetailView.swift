@@ -52,12 +52,29 @@ struct RoomDetailView: View {
     @State private var roomDirectory: URL?
     @State private var showsPictureReview = false
 
+    /// Task b85a: the room has the mark of the off time (`SyncOffMarks`). Read from the folder each time
+    /// the screen draws; `offMarksRevision` draws it again after a walk marked rooms.
+    private var staysOnThisIPad: Bool {
+        _ = environment.syncEngine.offMarksRevision
+        guard let roomDirectory else { return false }
+        return SyncOffMarks.roomStays(roomDirectory: roomDirectory)
+    }
+
     var body: some View {
         Form {
             actionsSection
+            // Task b85a: a room recorded while Send to the lab was off stays on this iPad for good, so
+            // once sending is on its screen says so calmly where it talks about sending, and asks for no
+            // check of pictures that never go.
+            if staysOnThisIPad, environment.syncEngine.sendsToLab {
+                Section {
+                    StatusLine(mark: .info, headline: SyncText.roomStaysOnThisIPad, identifier: "room.staysOnThisIPad")
+                        .plainLine()
+                }
+            }
             // 2026-10-27: a picture goes to the lab only after someone checked it for people.
             // Nothing to check for someone who chose not to send.
-            if picturesWaiting > 0, roomDirectory != nil, !environment.syncEngine.consentDeclined {
+            if picturesWaiting > 0, roomDirectory != nil, !environment.syncEngine.consentDeclined, !staysOnThisIPad {
                 Section {
                     Button(PictureReviewText.cardButton, systemImage: "person.crop.rectangle.badge.xmark") {
                         flushPendingSave()

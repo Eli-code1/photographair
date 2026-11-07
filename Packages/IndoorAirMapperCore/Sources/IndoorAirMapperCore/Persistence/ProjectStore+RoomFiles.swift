@@ -198,4 +198,8 @@ extension ProjectStore {
     public func roomDirectoryURL(projectID: UUID, roomID: UUID) async -> URL? {
         try? requireRoom(projectID: projectID, roomID: roomID)
     }
+
+    public func projectDirectoryURL(projectID: UUID) async -> URL? {
+        disk.isRegularFile(disk.projectFile(projectID)) ? disk.projectDirectory(projectID) : nil
+    }
 }
