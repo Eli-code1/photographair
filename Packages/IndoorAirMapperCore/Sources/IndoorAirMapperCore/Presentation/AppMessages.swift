@@ -137,6 +137,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomNotSentQuestion
     // Task b86a, fix round 1: the room's answer couldn't be saved; nothing went.
     case roomAnswerNotSaved
+    // Task b85j: the fresh air by the free-background method, the note beside a house-air answer, and the
+    // advice about where the sensor sits.
+    case roomCO2AirExchange, roomCO2AirExchangeNote, roomCO2SensorPlacement
 
     public var kind: MessageKind {
         switch self {
@@ -240,6 +243,11 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Task b86a: a choice the person would want to make, calm, never a warning.
         case .roomNotSentQuestion, .roomAnswerNotSaved:
             return .shouldKnow
+        // Task b85j: the answer is a plain line; the note and the placement advice are worth knowing.
+        case .roomCO2AirExchange:
+            return .information
+        case .roomCO2AirExchangeNote, .roomCO2SensorPlacement:
+            return .shouldKnow
         }
     }
 
@@ -332,6 +340,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .roomScreen
         // Task 82.
         case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2StopEarly, .roomCO2ReadingElsewhere:
+            return .roomScreen
+        case .roomCO2AirExchange, .roomCO2AirExchangeNote, .roomCO2SensorPlacement:
             return .roomScreen
         }
     }
@@ -489,6 +499,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2LogReminder: return [CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600), CO2SessionText.logWaitingReminder]
         case .roomCO2BarelyMoved: return [CO2SessionText.coachBarelyMoved]
         case .roomCO2StopEarly: return CO2StopWarning.allTexts
+        case .roomCO2AirExchange: return AirExchangeText.answerExamples
+        case .roomCO2AirExchangeNote: return [AirExchangeText.oneSensorNote]
+        case .roomCO2SensorPlacement: return MonitorPlacementCheck.Advice.allCases.compactMap(AirExchangeText.placementLine)
         case .roomCO2ReadingElsewhere:
             return [CO2SessionText.sensorStillReading(inRooms: ["D893"]), CO2SessionText.sensorStillReading(inRooms: ["D893", "A882"]),
                     CO2SessionText.stopElsewhereAndStartHere(rooms: 1), CO2SessionText.stopElsewhereAndStartHere(rooms: 2), CO2SessionText.chooseWhereItSitsFirst]

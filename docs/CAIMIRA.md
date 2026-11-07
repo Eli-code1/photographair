@@ -154,6 +154,26 @@ breath in those minutes to find; the risk model never reads it.
 CERN's fitting report, doi 10.17181/CERN.US5U.4OJ4, has not been read, because its site blocks automated readers. So the
 fit's limits (`CO2AirRules`) aren't checked against it.
 
+## The free-background method takes over the screen (task b85j, 2026-11-06)
+
+The owner (2026-11-06): "Yes, build it." The CO2 fit above holds the incoming air at 440.44 ppm and starts every curve
+there, so a closed house that never falls below 850 ppm can only be explained by too little air exchange (the research
+report `reports/CO2 air change estimation methods.md`). The fresh air on the screens now comes from the free-background
+method in `Sensors/AirExchange/` (the fall after people left, the background free, with its own screening and minimum
+data; the whole reading with the people when no fall gives a rate), saved as `air.exchange`. This CAiMIRA fit still
+runs on every Work Out, is saved as `air.estimate`, and stays in the export and in Settings > Diagnostics for comparison
+with the published tool. On made-up rooms that air out to 410 to 440 ppm the two agree within 15 percent; in a closed
+house this fit reads a quarter to a half of the true rate (the task's report has the tables).
+
+What `fitsTheReadings` (the 60 ppm margin above) gates now: nothing on a screen for a reading worked out since task
+b85j. The owner (2026-11-06): with no rate from the new method the page and the past row say its reason, never this
+fit's number, which stays in the export and Diagnostics. The infection estimate in the beta section is CAiMIRA's
+Monte Carlo with the new rate, only when the incoming air is outdoor-like, since CAiMIRA takes the incoming air as
+free of virus ("use the new rate if they are used in the same way"); with house air there is no estimate on the
+screen, and the export says why. The CERN line goes only with the beta section. A reading worked out before then
+(fix round 2) shows no CAiMIRA number, doubt or estimate either: it asks to be worked out again, and its saved fit
+stays in the export.
+
 ## Part 2 still owes
 The short-range jet (`ShortRangeModel`, the dilution factor, the short-range expiration distributions and
 distances, the short-range terms of `ExposureModel.concentration` and `deposited_exposure`), `ExposureModelGroup`, the

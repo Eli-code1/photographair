@@ -31,6 +31,7 @@ import IndoorAirMapperCore
         var builder = Builder(roomID: roomID)
         switch name {
         case "past": builder.addPast()
+        case "exchange": builder.addNewAnswers()
         case "falls": builder.addFalls()
         case "logs": builder.addLogCases()
         case "started": builder.addRunning(minutesAgo: 1, lastReadingMinutesAgo: 0)
@@ -74,8 +75,10 @@ import IndoorAirMapperCore
             return try! JSONDecoder().decode(CO2SessionAir.Estimate.self, from: Data(json.utf8))
         }
 
-        /// A finished reading `hoursAgo` back.
-        private mutating func addFinished(hoursAgo: Double, minutes run: Int, notes: String = "", skip: Range<Int>? = nil, ppm: (Int) -> Int, air: (CO2Session) -> CO2SessionAir? = { _ in nil }) {
+        /// A finished reading `hoursAgo` back. With `workOutIn`, the new fresh air method works its answer out from
+        /// these very readings in a room of that size, as Work Out would (task b85j).
+        private mutating func addFinished(hoursAgo: Double, minutes run: Int, notes: String = "", skip: Range<Int>? = nil, ppm: (Int) -> Int,
+                                          workOutIn volume: Double? = nil, air: (CO2Session) -> CO2SessionAir? = { _ in nil }) {
             let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - hoursAgo * 3600).rounded(.down))
             var session = CO2Session(roomID: roomID, sensorID: sensorID, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: 1.1), notes: notes, sensorIntervalSeconds: 60)
             let stop = start.addingTimeInterval(Double(run) * 60)
@@ -83,9 +86,46 @@ import IndoorAirMapperCore
             session.logReadAt = stop
             let made = (0..<run).filter { !(skip?.contains($0) ?? false) }.map { Self.makeReading(session, minute: $0, ppm: ppm($0)) }
             readings += made
-            session.quality = CO2SessionQuality(CO2SessionRules.minutes(start: start, stop: stop, sensorID: sensorID, readings: made))
+            let minutes = CO2SessionRules.minutes(start: start, stop: stop, sensorID: sensorID, readings: made)
+            session.quality = CO2SessionQuality(minutes)
             session.air = air(session)
+            if let volume, let saved = session.air {
+                let worked = CO2AirExchange.result(session: session, minutes: minutes, air: saved, volumeCubicMeters: volume, placement: nil)
+                session.air?.exchange = CO2AirExchange.withRisk(worked, air: saved, volumeCubicMeters: volume, hours: CO2AirExchange.readingHours(minutes))
+            }
             sessions.append(session)
+        }
+
+        /// Task b85j: the new answer's three faces, oldest first, so on screen the reverse. 2: a short closed-house
+        /// fall, where the new method has no rate though CAiMIRA's check passes (its number must not show).
+        /// 1: a long closed-house fall toward house air at 880 ppm, with someone breathing on the sensor in it.
+        /// 0: a room that airs out to outdoor air after a crowd leaves, with the infection estimate from the new rate.
+        mutating func addNewAnswers() {
+            addFinished(hoursAgo: 9, minutes: 127, ppm: { minute in 850 + Int(190 * exp(-0.25 * Double(max(minute - 5, 0)) / 60)) + minute % 3 },
+                        workOutIn: 144, air: { session in
+                CO2SessionAir(peopleChanges: [.init(at: session.startedAt, people: 1), .init(at: session.startedAt.addingTimeInterval(5 * 60), people: 0)],
+                              airCleanerRunning: false, estimate: Self.estimate([0.1], [4]))
+            })
+            addFinished(hoursAgo: 7, minutes: 330, ppm: { minute in
+                let fall = 880 + 470 * exp(-0.3 * Double(max(minute - 20, 0)) / 60)
+                let plume: Double
+                switch minute {
+                case 150..<159: plume = 15 * Double(minute - 150)
+                case 159..<179: plume = 135 - 135 * Double(minute - 159) / 20
+                default: plume = 0
+                }
+                return Int(fall + plume) + minute % 3
+            }, workOutIn: 144, air: { session in
+                CO2SessionAir(peopleChanges: [.init(at: session.startedAt, people: 1), .init(at: session.startedAt.addingTimeInterval(20 * 60), people: 0)],
+                              airCleanerRunning: false)
+            })
+            addFinished(hoursAgo: 2, minutes: 150, ppm: { minute in
+                let crowd = 430 + 1_500 * (1 - exp(-Double(min(minute, 40)) / 30))
+                return Int(minute < 40 ? crowd : 430 + (crowd - 430) * exp(-2 * Double(minute - 40) / 60)) + minute % 3
+            }, workOutIn: 144, air: { session in
+                CO2SessionAir(peopleChanges: [.init(at: session.startedAt, people: 20), .init(at: session.startedAt.addingTimeInterval(40 * 60), people: 0)],
+                              airCleanerRunning: false)
+            })
         }
 
         /// A rise while people are in, a fall after they leave.

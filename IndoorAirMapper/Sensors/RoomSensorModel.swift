@@ -21,6 +21,12 @@ import Observation
     private(set) var workingOutAirOf: UUID?
     /// The room's size from its scan, nil without one.
     private(set) var roomVolume: Double?
+    /// Task b85j: the scan and the vents, so the sensor's spot can be checked (`MonitorPlacementCheck`). Observed,
+    /// so the advice appears as soon as they're loaded.
+    private var roomGeometry: RoomGeometry?
+    private var roomVents: [HVACAnnotation] = []
+    /// The last fresh air worked out on this iPad, for Settings > Diagnostics: label and value rows.
+    static var lastAirExchangeRows: [(label: String, value: String)] = []
     /// The sensor being set up right now.
     private(set) var preparing: String?
     /// The sensor whose setup didn't finish, so the sheet offers another try.
@@ -427,11 +433,19 @@ import Observation
         await refreshRoomVolume()
         let volume = roomVolume
         let minutes = minutes(of: session)
-        let result = await Task.detached(priority: .userInitiated) {
-            Result { try CO2AirRules.estimate(session: session, minutes: minutes, air: air, volumeCubicMeters: volume) }
+        let placement = placementCheck(of: session)
+        // The CAiMIRA fit for comparison, and the free-background method (task b85j), the answer the page shows.
+        let (result, exchange) = await Task.detached(priority: .userInitiated) {
+            (Result { try CO2AirRules.estimate(session: session, minutes: minutes, air: air, volumeCubicMeters: volume) },
+             CO2AirExchange.withRisk(CO2AirExchange.result(session: session, minutes: minutes, air: air, volumeCubicMeters: volume, placement: placement),
+                                     air: air, volumeCubicMeters: volume, hours: CO2AirExchange.readingHours(minutes)))
         }.value
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         var saved = air
+        saved.exchange = exchange
+        let caimira = try? result.get()
+        AppLog.record("sensor", "co2 air exchange id=\(sessionID.uuidString) \(AirExchangeText.recorderLine(exchange, caimira: caimira))")
+        Self.lastAirExchangeRows = AirExchangeText.diagnosticsRows(exchange, caimira: caimira)
         switch result {
         case .success(let estimate):
             saved.estimate = estimate
@@ -482,8 +496,17 @@ import Observation
         return CO2AirPrefill.leavingEnoughBeside(CO2AirPrefill.airChanges(log: log, start: session.startedAt, stop: stop), minutes: minutes(of: session))
     }
 
+    /// Where this reading's sensor sat in the scanned room, nil when it wasn't placed with the camera.
+    func placementCheck(of session: CO2Session) -> MonitorPlacementCheck? {
+        guard session.placement.isPlaced else { return nil }
+        return MonitorPlacementCheck.check(position: session.placement.position, statedHeightMeters: session.placement.heightMeters,
+                                           geometry: roomGeometry, vents: roomVents)
+    }
+
     private func refreshRoomVolume() async {
         let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID)
+        roomGeometry = geometry
+        roomVents = (try? await store.loadAnnotations(projectID: projectID, roomID: roomID))?.hvac ?? []
         var volume = geometry?.dimensions?.volumeCubicMeters
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains(CO2ShotSeed.noRoomSizeArgument) { volume = nil }

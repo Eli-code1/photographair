@@ -223,18 +223,25 @@ final class CO2DesignShotsUITests: XCTestCase {
         start.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Decrement")).firstMatch.tap()
         scrollTo(element("co2.air.workOut", in: app), in: app)
         element("co2.air.workOut", in: app).tap()
-        let note = element("co2.air.note", in: app)
+        // Task b85j: nobody in the room and no fall to read, so the new method's reason, not CAiMIRA's refusal.
+        let note = element("co2.air.noRate", in: app)
         XCTAssertTrue(note.waitUntilExists(timeout: 30))
+        XCTAssertTrue(note.label.contains("how fast the air changes"), note.label)
         both("14-past-refused-by-the-fit")
         back(app)
         // The reason is still there after reopening.
         open(0, in: app)
-        XCTAssertTrue(element("co2.air.note", in: app).waitUntilExists(timeout: 5), "a refusal's reason is saved")
+        XCTAssertTrue(element("co2.air.noRate", in: app).waitUntilExists(timeout: 5), "a refusal's reason is saved")
         back(app)
         open(1, in: app)
-        XCTAssertFalse(element("co2.air.note", in: app).exists, "one reading's refusal isn't the next one's")
-        XCTAssertTrue(element("co2.air.looksOff", in: app).waitUntilExists(timeout: 5))
-        both("15-past-does-not-fit")
+        XCTAssertFalse(element("co2.air.noRate", in: app).exists, "one reading's refusal isn't the next one's")
+        // Fix round 2: a CAiMIRA answer from before the new method, here one that didn't fit: no doubt line, only
+        // the line to work it out again.
+        let again = element("co2.air.workOutAgain", in: app)
+        XCTAssertTrue(again.waitUntilExists(timeout: 5))
+        XCTAssertEqual(again.label, "Tap Work Out the Fresh Air to see this reading's answer.")
+        XCTAssertFalse(element("co2.air.looksOff", in: app).exists)
+        both("45-past-worked-out-before-asks-again")
         back(app)
 
         open(2, in: app)
@@ -253,38 +260,34 @@ final class CO2DesignShotsUITests: XCTestCase {
         both("17-past-refused-too-short")
         back(app)
 
-        // More than one stretch, an air cleaner, marks, minutes left out.
+        // More than one stretch, an air cleaner, marks, minutes left out: worked out by CAiMIRA before the new
+        // method, so it asks to be worked out again (fix round 2) and shows none of CAiMIRA's numbers.
         open(4, in: app)
         XCTAssertTrue(element("co2.chart", in: app).waitUntilExists(timeout: 5), "dark check: reading 4 has its chart")
         save("28-dark-past-reading")
-        let first = element("co2.air.result.0", in: app)
-        XCTAssertTrue(first.waitUntilExists(timeout: 5))
-        XCTAssertTrue(first.label.contains(": about 1.1 air changes an hour"), first.label)
-        XCTAssertTrue(element("co2.air.result.1", in: app).label.contains(": about 3.0 air changes an hour"))
-        XCTAssertTrue(element("co2.air.cleanerLine", in: app).exists)
+        XCTAssertTrue(element("co2.air.workOutAgain", in: app).waitUntilExists(timeout: 5))
+        XCTAssertFalse(element("co2.air.result.0", in: app).exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "air changes an hour")).firstMatch.exists)
         XCTAssertTrue(element("co2.detail.quality", in: app).label.contains("someone breathed on the sensor"), element("co2.detail.quality", in: app).label)
         both("18-past-more-than-one-stretch-marks-top")
         app.swipeUp()
         both("19-past-more-than-one-stretch-form")
         back(app)
 
-        // One answer: the headline, then what happens when the form changes.
+        // One CAiMIRA answer from before, with its estimate: no number and no estimate now. Work Out gives the new
+        // method's answer (here its reason: the fall is too short), and changing the form makes it stale.
         open(5, in: app)
-        let answer = element("co2.air.result.0", in: app)
-        XCTAssertTrue(answer.waitUntilExists(timeout: 5))
-        XCTAssertEqual(answer.label, "About 2.7 air changes an hour")
-        XCTAssertFalse(element("co2.air.stale", in: app).exists)
-        both("20-past-with-an-answer")
-        // The estimate stays closed and last.
-        let beta = element("co2.air.beta", in: app)
-        scrollTo(beta, in: app)
-        XCTAssertFalse(element("co2.air.risk", in: app).exists)
-        both("21-past-form-and-closed-estimate")
-        beta.tap()
-        app.swipeUp()
-        XCTAssertTrue(element("co2.air.risk", in: app).waitUntilExists(timeout: 5))
-        both("22-past-estimate-open")
+        XCTAssertTrue(element("co2.air.workOutAgain", in: app).waitUntilExists(timeout: 5))
+        XCTAssertFalse(element("co2.air.result.0", in: app).exists)
+        XCTAssertFalse(element("co2.air.beta", in: app).exists, "no estimate from CAiMIRA's rate")
+        both("46-past-caimira-answer-asks-again")
+        scrollTo(element("co2.air.workOut", in: app), in: app)
+        element("co2.air.workOut", in: app).tap()
+        let worked = element("co2.air.noRate", in: app)
         for _ in 0..<8 { app.swipeDown() }
+        XCTAssertTrue(worked.waitUntilExists(timeout: 30))
+        XCTAssertFalse(element("co2.air.workOutAgain", in: app).exists)
+        both("20-past-with-an-answer")
         let people = element("co2.air.peopleAtStart", in: app)
         for _ in 0..<8 {
             guard !(people.exists && people.isHittable) else { break }
@@ -295,7 +298,6 @@ final class CO2DesignShotsUITests: XCTestCase {
         let stale = element("co2.air.stale", in: app)
         XCTAssertTrue(stale.waitUntilExists(timeout: 5))
         XCTAssertEqual(stale.label, "You've changed the people, times, or air cleaner since this was worked out, so tap Work Out the Fresh Air to update it.")
-        XCTAssertFalse(element("co2.air.beta", in: app).exists, "the estimate goes with a stale answer")
         both("23-past-stale-answer")
         back(app)
 
@@ -312,6 +314,53 @@ final class CO2DesignShotsUITests: XCTestCase {
             settle()
             save("29-past-row-with-date-portrait")
         }
+    }
+
+    /// Task b85j: the new fresh air answer, worked out by the method from the seeded readings. 0: a room that airs
+    /// out to outdoor air after a crowd leaves (the estimate from the new rate); 1: a closed house, house air,
+    /// someone breathing on the sensor left out (no estimate); 2: a fall too short to read, where CAiMIRA's
+    /// number (saved for the export) must not show.
+    func test5BNewFreshAirAnswers() {
+        let app = launch(["-uiTestingCO2Seed", "exchange"])
+        XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 10))
+        both("40-new-answers-list")
+
+        open(0, in: app)
+        let outdoor = element("co2.air.result.0", in: app)
+        XCTAssertTrue(outdoor.waitUntilExists(timeout: 5))
+        XCTAssertTrue(outdoor.label.hasPrefix("About "), outdoor.label)
+        XCTAssertFalse(outdoor.label.contains("rest of the house"), outdoor.label)
+        XCTAssertTrue(element("co2.air.exchange.0", in: app).label.contains("about what outdoor air holds"), element("co2.air.exchange.0", in: app).label)
+        both("41-new-answer-outdoor-air")
+        let beta = element("co2.air.beta", in: app)
+        scrollTo(beta, in: app)
+        XCTAssertTrue(beta.exists, "outdoor-like air: the estimate from the new rate")
+        XCTAssertTrue(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists, "the CERN line with the beta")
+        // Fix round 2 (the re-review's N3): the picture with the beta open, so the risk from the new rate shows.
+        beta.tap()
+        app.swipeUp()
+        XCTAssertTrue(element("co2.air.risk", in: app).waitUntilExists(timeout: 5))
+        both("42-new-answer-outdoor-air-estimate-open")
+        back(app)
+
+        open(1, in: app)
+        let house = element("co2.air.result.0", in: app)
+        XCTAssertTrue(house.waitUntilExists(timeout: 5))
+        XCTAssertTrue(house.label.contains("mostly with the rest of the house"), house.label)
+        XCTAssertTrue(element("co2.air.oneSensor", in: app).exists)
+        XCTAssertTrue(app.staticTexts["A stretch when someone sat close to the sensor was left out."].exists)
+        XCTAssertFalse(element("co2.air.beta", in: app).exists, "house air: no estimate")
+        XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists)
+        both("43-new-answer-house-air")
+        back(app)
+
+        open(2, in: app)
+        let noRate = element("co2.air.noRate", in: app)
+        XCTAssertTrue(noRate.waitUntilExists(timeout: 5))
+        XCTAssertEqual(noRate.label, "CO2 fell by less than 100 ppm, so the app couldn't tell how fast the air changes. A longer reading will tell.")
+        XCTAssertFalse(element("co2.air.result.0", in: app).exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "air changes an hour")).firstMatch.exists, "CAiMIRA's 0.1 stays in the file")
+        both("44-new-method-no-rate")
     }
 
     func test6PastRoomWithNoScan() {

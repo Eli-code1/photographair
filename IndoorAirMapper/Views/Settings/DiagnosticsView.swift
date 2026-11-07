@@ -77,6 +77,16 @@ struct DiagnosticsView: View {
                 }
                 .accessibilityIdentifier("settings.hvacAnswersLink")
             }
+            // Task b85j: the facts behind the last fresh air worked out on this iPad, the CAiMIRA fit beside them.
+            // The screens only say the answer; the reasons are for the researchers.
+            let airRows = RoomSensorModel.lastAirExchangeRows
+            if !airRows.isEmpty {
+                Section("Fresh air, last worked out") {
+                    ForEach(Array(airRows.enumerated()), id: \.offset) { _, row in
+                        LabeledContent(row.label, value: row.value)
+                    }
+                }
+            }
             Section("Save and export") {
                 DiagnosticsLines {
                     LabeledContent("Last save status", value: diagnostics.lastSaveStatus)

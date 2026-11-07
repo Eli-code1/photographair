@@ -104,9 +104,13 @@ public struct CO2SessionAir: Codable, Equatable, Hashable, Sendable {
     /// Why Work out gave no number the last time, so the reason is still there after reopening: a
     /// `CO2AirRules.Refusal`'s raw value, or `CO2AirRules.notWorkedOut`. Nil with a number, and in older files.
     public var refusal: String?
+    /// Task b85j: the fresh air by the free-background method (`CO2AirExchange.result`), the main result.
+    /// `estimate` beside it is the CAiMIRA fit, kept for comparison. Nil until worked out, and in older files.
+    public var exchange: AirExchangeResult?
 
-    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airChangedSources: [TimeSource]? = nil, airCleanerRunning: Bool? = nil, estimate: Estimate? = nil, fallQuestion: FallQuestion? = nil, refusal: String? = nil) {
+    public init(peopleChanges: [PeopleChange], airChangedAt: [Date] = [], airChangedSources: [TimeSource]? = nil, airCleanerRunning: Bool? = nil, estimate: Estimate? = nil, fallQuestion: FallQuestion? = nil, refusal: String? = nil, exchange: AirExchangeResult? = nil) {
         self.peopleChanges = peopleChanges
+        self.exchange = exchange
         self.airChangedAt = airChangedAt
         self.airChangedSources = airChangedSources
         self.refusal = refusal
@@ -351,7 +355,7 @@ public enum CO2AirRules {
     }
 
     /// Half a percent: a saved number and its scan read back the same, and a new scan never lands this close.
-    private static let roomSizeTolerance = 0.005
+    static let roomSizeTolerance = 0.005
 
     /// The most people in the room during a stretch, by the fit's reading of the changes.
     public static func mostPeople(in stretch: DateInterval, changes: [CO2SessionAir.PeopleChange]) -> Int {

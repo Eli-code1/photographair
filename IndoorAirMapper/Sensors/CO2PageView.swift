@@ -191,6 +191,12 @@ struct CO2RunningSection: View {
                 Text(placement)
                     .detailLine()
             }
+            // Task b85j: where the sensor sits, said while it reads, so it can still be moved.
+            ForEach(Array(AirExchangeText.placementLines(model.placementCheck(of: session)).enumerated()), id: \.offset) { index, line in
+                Text(line)
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("co2.placement.\(index)")
+            }
             CO2NextStepsView(steps: CO2NextSteps.make(session: session, now: now, look: CO2ReadingCoach.look(minutes: minutes, volumeCubicMeters: model.roomVolume)))
             if CO2ChartRules.isAway(minutes: minutes, start: session.startedAt, now: now) {
                 Text(CO2SessionText.runningAway)
@@ -297,6 +303,10 @@ struct CO2SessionDetailView: View {
                 if let placement = CO2SessionText.placement(session.placement) {
                     Text(placement)
                 }
+                ForEach(Array(AirExchangeText.placementLines(model.placementCheck(of: session)).enumerated()), id: \.offset) { index, line in
+                    Text(line)
+                        .accessibilityIdentifier("co2.placement.\(index)")
+                }
                 if session.logReadAt == nil {
                     Text(session.logWaitingLine)
                         .accessibilityIdentifier("co2.detail.quality")
@@ -359,12 +369,12 @@ struct CO2AirSection: View {
     private var estimate: CO2SessionAir.Estimate? { session.air?.estimate }
     private var formIsStale: Bool { formIsLoaded && form.differs(from: session.air, startedAt: session.startedAt) }
     /// A room with nothing placed in it can be scanned again, and its size changes under the number.
-    private var sizeIsStale: Bool { CO2AirRules.roomSizeChanged(since: estimate, volumeCubicMeters: model.roomVolume) }
+    private var sizeIsStale: Bool { CO2AirExchange.roomSizeChanged(air: session.air, volumeCubicMeters: model.roomVolume) }
     private var isStale: Bool { formIsStale || sizeIsStale }
 
     /// The reason to show instead of the form. An answer saved earlier keeps its form.
     private var whyNot: CO2AirRules.Refusal? {
-        guard estimate == nil, session.logReadAt != nil else { return nil }
+        guard estimate == nil, session.air?.exchange == nil, session.logReadAt != nil else { return nil }
         return model.whyNoAir(of: session)
     }
 
@@ -404,31 +414,48 @@ struct CO2AirSection: View {
                 StatusLine(mark: .info, headline: CO2SessionText.whyNotLine(whyNot, minutes: minutes), identifier: "co2.air.whyNot")
                     .plainLine()
             }
-        } else if let air = session.air, let estimate = air.estimate {
+        } else if let air = session.air, case .newAnswer(let exchange) = AirExchangeText.choice(for: air), let headline = AirExchangeText.headline(exchange) {
+            // Task b85j: the free-background answer is the one shown; CAiMIRA's number stays in the file and Diagnostics.
             Section {
-                if estimate.fitsTheReadings {
-                    ForEach(Array(CO2SessionText.airAnswerLines(air: air, minutes: minutes).enumerated()), id: \.offset) { index, line in
-                        StatusLine(headline: line.headline, detail: line.detail, isMuted: isStale, identifier: "co2.air.result.\(index)")
-                            .plainLine()
-                            .id(index == 0 ? answerAnchor : "\(answerAnchor).\(index)")
-                    }
-                    // What was saved with this number, not the toggle as it stands now.
-                    if air.airCleanerRunning == true {
-                        Text(CO2SessionText.airCleanerLine)
-                            .detailLine()
-                            .accessibilityIdentifier("co2.air.cleanerLine")
-                            .plainLine()
-                    }
-                } else {
-                    StatusLine(mark: .info, headline: CO2SessionText.doubtLine(estimate), isMuted: isStale, identifier: "co2.air.looksOff")
+                StatusLine(headline: headline, detail: AirExchangeText.detail(exchange), isMuted: isStale, identifier: "co2.air.result.0")
+                    .plainLine()
+                    .id(answerAnchor)
+                ForEach(Array(exchangeLines(exchange).enumerated()), id: \.offset) { index, line in
+                    Text(line)
+                        .detailLine()
+                        .accessibilityIdentifier("co2.air.exchange.\(index)")
                         .plainLine()
-                        .id(answerAnchor)
+                }
+                if exchange.incomingAir == .houseAir {
+                    Text(AirExchangeText.oneSensorNote)
+                        .foregroundStyle(.primary)
+                        .accessibilityIdentifier("co2.air.oneSensor")
+                        .plainLine()
+                }
+                if air.airCleanerRunning == true {
+                    Text(CO2SessionText.airCleanerLine)
+                        .detailLine()
+                        .accessibilityIdentifier("co2.air.cleanerLine")
+                        .plainLine()
                 }
                 staleLine
-            } footer: {
-                if modelFooterPlace == .answer {
-                    modelFooter
-                }
+            }
+        } else if let air = session.air, case .noRate(let line) = AirExchangeText.choice(for: air) {
+            // The owner, 2026-11-06: with no rate from the new method, its reason and what to do next time, never
+            // CAiMIRA's number.
+            Section {
+                StatusLine(mark: .info, headline: line, isMuted: isStale, identifier: "co2.air.noRate")
+                    .plainLine()
+                    .id(answerAnchor)
+                staleLine
+            }
+        } else if let air = session.air, case .legacy = AirExchangeText.choice(for: air) {
+            // Fix round 2 (the re-review's N1, the owner's decision A): worked out by CAiMIRA before the new method,
+            // so no number, no doubt and no estimate here, only the line to work it out again. The fit stays in the file.
+            Section {
+                StatusLine(mark: .info, headline: AirExchangeText.legacyLine, identifier: "co2.air.workOutAgain")
+                    .plainLine()
+                    .id(answerAnchor)
             }
         } else if let note = model.airNote(of: session.id) {
             Section {
@@ -438,6 +465,11 @@ struct CO2AirSection: View {
                 staleLine
             }
         }
+    }
+
+    /// What came in, and what was left out of the reading, under the answer.
+    private func exchangeLines(_ exchange: AirExchangeResult) -> [String] {
+        AirExchangeText.answerLines(exchange, readings: CO2AirExchange.readings(minutes))
     }
 
     @ViewBuilder private var staleLine: some View {
@@ -509,18 +541,13 @@ struct CO2AirSection: View {
     private enum ModelFooterPlace { case none, answer, workOut, beta }
 
     private var showsBeta: Bool {
-        guard let estimate, !isWorking, !isStale, let risk = estimate.infectionRiskPercent else { return false }
-        return risk.isFinite
+        guard let air = session.air, !isWorking, !isStale else { return false }
+        return CO2AirExchange.riskPercent(of: air) != nil
     }
 
-    private var showsWorkOut: Bool { session.logReadAt != nil && whyNot == nil && !isWorking }
-
     private var modelFooterPlace: ModelFooterPlace {
-        // The line goes with an answer worked out with the model, as before.
-        guard !isWorking, whyNot == nil, estimate != nil else { return .none }
-        if showsBeta { return .beta }
-        if showsWorkOut { return .workOut }
-        return .answer
+        // Task b85j: the CERN line goes only with the beta, the one thing on the page CAiMIRA still makes.
+        showsBeta ? .beta : .none
     }
 
     private var modelFooter: some View {
@@ -638,7 +665,7 @@ struct CO2AirSection: View {
 
     /// It goes with a stale answer, until the number is worked out again.
     @ViewBuilder private var betaSection: some View {
-        if let estimate, !isWorking, !isStale, let risk = estimate.infectionRiskPercent, risk.isFinite {
+        if let air = session.air, !isWorking, !isStale, let risk = CO2AirExchange.riskPercent(of: air) {
             Section {
                 DisclosureGroup(isExpanded: $betaIsOpen) {
                     VStack(alignment: .leading, spacing: 10) {

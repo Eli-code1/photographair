@@ -290,6 +290,16 @@ extension CO2SessionText {
     /// and a reading with no number says why in its page's own words (task b85: the owner's reading stayed on the
     /// list with no line at all, and a refused Work out still said "tap to work it out").
     public static func pastRowAirLine(_ session: CO2Session, whyNot: CO2AirRules.Refusal?, minutes: [CO2SessionMinute] = []) -> String? {
+        // Task b85j: the free-background answer, or its reason; never CAiMIRA's number (the owner, 2026-11-06), not even
+        // on a reading worked out before: that one asks to be worked out again.
+        if let air = session.air {
+            switch AirExchangeText.choice(for: air) {
+            case .newAnswer(let exchange): return AirExchangeText.headline(exchange)
+            case .noRate(let line): return line
+            case .legacy: return AirExchangeText.legacyLine
+            case .notWorkedOut: break
+            }
+        }
         if let estimate = session.air?.estimate {
             guard estimate.fitsTheReadings else { return doubtLine(estimate) }
             guard estimate.airChangesPerHour.count > 1 else { return estimate.airChangesPerHour.first.map(airHeadline) }

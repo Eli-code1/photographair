@@ -164,6 +164,10 @@ final class AppMessagesTests: XCTestCase {
         // Task b85a: a room recorded while sending was off stays on the iPad.
         .roomNotSentQuestion: .shouldKnow,
         .roomAnswerNotSaved: .shouldKnow,
+        // Task b85j: the free-background answer, its note, and where the sensor sits.
+        .roomCO2AirExchange: .information,
+        .roomCO2AirExchangeNote: .shouldKnow,
+        .roomCO2SensorPlacement: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {

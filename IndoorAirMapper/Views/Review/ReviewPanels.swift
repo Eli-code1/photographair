@@ -193,9 +193,10 @@ struct ReviewAirflowPanel: View {
     }
 }
 
-/// Build 79: the room's fresh air from its newest CO2 reading with an answer, worded as on the CO2 page
-/// (`CO2SessionText.airAnswerLines`), with that page's CERN line under it and a link to the reading. Only a
-/// reading with an answer shows anything here. The number is in the panel, never in the 3D legend (spec 57, 67).
+/// Build 79: the room's fresh air from its newest CO2 reading with an answer, worded as on the CO2 page, with a
+/// link to the reading. Task b85j: the new method's answer and its lines (`AirExchangeText`), and nothing else: a
+/// reading worked out before then is never chosen. The CERN line goes only with the CO2 page's beta section. The
+/// number is in the panel, never in the 3D legend (spec 57, 67).
 private struct ReviewAirflowCO2Answer: View {
     let sensors: RoomSensorModel
     let session: CO2Session
@@ -203,12 +204,25 @@ private struct ReviewAirflowCO2Answer: View {
     var body: some View {
         if let air = session.air {
             // As on the CO2 page: a room scanned again since has another size under the number.
-            let sizeIsStale = CO2AirRules.roomSizeChanged(since: air.estimate, volumeCubicMeters: sensors.roomVolume)
+            let sizeIsStale = CO2AirExchange.roomSizeChanged(air: air, volumeCubicMeters: sensors.roomVolume)
             Section {
-                ForEach(Array(CO2SessionText.airAnswerLines(air: air, minutes: sensors.minutes(of: session)).enumerated()), id: \.offset) { index, line in
-                    StatusLine(headline: line.headline, detail: line.detail, isMuted: sizeIsStale,
-                                  identifier: index == 0 ? "review.airflowCO2Answer" : "review.airflowCO2Answer.\(index)")
+                // Fix round 2 (the re-review's N7): only a new answer with a rate; nothing for anything else.
+                if let exchange = AirExchangeText.panelAnswer(for: air), let headline = AirExchangeText.headline(exchange) {
+                    StatusLine(headline: headline, detail: AirExchangeText.detail(exchange), isMuted: sizeIsStale, identifier: "review.airflowCO2Answer")
                         .plainLine()
+                    ForEach(Array(AirExchangeText.answerLines(exchange, readings: CO2AirExchange.readings(sensors.minutes(of: session))).enumerated()),
+                            id: \.offset) { index, line in
+                        Text(line)
+                            .detailLine()
+                            .accessibilityIdentifier("review.airflowCO2Answer.line.\(index)")
+                            .plainLine()
+                    }
+                    if exchange.incomingAir == .houseAir {
+                        Text(AirExchangeText.oneSensorNote)
+                            .foregroundStyle(.primary)
+                            .accessibilityIdentifier("review.airflowCO2OneSensor")
+                            .plainLine()
+                    }
                 }
                 if air.airCleanerRunning == true {
                     Text(CO2SessionText.airCleanerLine)
@@ -230,8 +244,6 @@ private struct ReviewAirflowCO2Answer: View {
                         .foregroundStyle(.tint)
                 }
                 .accessibilityIdentifier("review.airflowCO2Link")
-            } footer: {
-                Text(CO2SessionText.airModelFooter)
             }
         }
     }
