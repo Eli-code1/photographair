@@ -153,6 +153,8 @@ final class AppMessagesTests: XCTestCase {
         .roomCO2CouldNotPlace: .shouldKnow,
         .roomCO2LogReminder: .mustAct,
         .roomCO2BarelyMoved: .shouldKnow,
+        // 2026-11-06: the word before Stop on a reading too short for the fresh air.
+        .roomCO2StopEarly: .shouldKnow,
         // Build 78.
         .scanMapNeedsALook: .shouldKnow,
         .annotateNothingToMeasureInAim: .shouldKnow,

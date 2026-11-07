@@ -58,6 +58,8 @@ import Observation
     @ObservationIgnored private var catchUpWanted = false
     /// The last download tried, by either read: they share one spacing.
     @ObservationIgnored private var lastLogTry: Date?
+    /// The last quiet read brought nothing in, so the next try needn't wait the whole five minutes.
+    @ObservationIgnored private var lastCatchUpGotNothing = false
     /// The read of a finished reading's log that started when the sensor was heard.
     @ObservationIgnored private var waitingLogTask: Task<Void, Never>?
     /// A finished reading's first fall, worked out once, by the same reasoning as `finishedMinutes`.
@@ -99,6 +101,12 @@ import Observation
     }
 
     var access: CO2SensorAccess { scanner.access }
+    /// Task b85: how far a log read has got, for whichever read runs (a stop's, the quiet catch-up,
+    /// the waiting log, the setup's). A stop's read that is still waiting its turn shows as just begun.
+    /// Nil when no log is being read.
+    var logProgress: CO2LogProgress? {
+        scanner.logProgress ?? (readingLogOf != nil ? .starting : nil)
+    }
     var sensorsInRange: [CO2SensorInRange] { scanner.sensorsInRange }
     var running: CO2Session? { sessions.last { $0.isRunning } }
     var pastSessions: [CO2Session] { sessions.filter { !$0.isRunning }.reversed() }
@@ -230,16 +238,36 @@ import Observation
     /// Downloads the sensor's log and keeps the readings between the session's start and stop. A log that
     /// can't be read now waits: the next time the sensor is heard the iPad tries again by itself.
     func readLog(of sessionID: UUID) async {
-        guard readingLogOf == nil, let session = sessions.first(where: { $0.id == sessionID }), session.stoppedAt != nil else { return }
+        guard let session = sessions.first(where: { $0.id == sessionID }), session.stoppedAt != nil else { return }
+        guard readingLogOf == nil else {
+            AppLog.record("sensor", "co2 session log not read id=\(sessionID.uuidString): another log read is under way")
+            return
+        }
         readingLogOf = sessionID
         lastLogTry = CO2Clock.now()
+        // A failed read tries again after the usual wait, not sooner.
+        lastCatchUpGotNothing = false
         defer { readingLogOf = nil }
         // A quiet read still under way holds the connection: this read would be refused.
         await catchUpTask?.value
         do {
             keep(try await scanner.fetchHistory(of: session.sensorID), for: session)
         } catch {
-            AppLog.record("sensor", "co2 session log refused id=\(sessionID.uuidString) sensor=\(session.sensorID): \(String(describing: error))")
+            AppLog.record("sensor", "co2 session log not read id=\(sessionID.uuidString) sensor=\(session.sensorID) reason=\(Self.reason(of: error)): \(String(describing: error))")
+        }
+    }
+
+    /// Why a log read didn't happen, in a few words for the flight recorder.
+    static func reason(of error: Error) -> String {
+        guard let sensorError = error as? CO2SensorError else { return "failed" }
+        switch sensorError {
+        case .busy: return "another connection to the sensor was open"
+        case .notInRange: return "the sensor was not heard"
+        case .notReady: return "Bluetooth was not ready"
+        case .timedOut: return "the sensor did not answer in time"
+        case .disconnected: return "the sensor disconnected"
+        case .noLog: return "the sensor gave no whole log"
+        case .noCharacteristic: return "the sensor lacks what the log needs"
         }
     }
 
@@ -314,7 +342,7 @@ import Observation
     /// The sensor of a finished reading whose log hasn't come in was heard: read it, nothing to tap.
     private func readWaitingLogIfDue(_ sensor: CO2SensorInRange) {
         guard let waiting = CO2CatchUp.waitingForLog(sessions, sensorID: sensor.id) else { return }
-        let step = CO2CatchUp.step(sensorHeard: true, isBusy: logConnectionIsBusy, cameraRuns: cameraStartedAt != nil, lastTry: lastLogTry, now: CO2Clock.now())
+        let step = CO2CatchUp.step(sensorHeard: true, isBusy: logConnectionIsBusy, cameraRuns: cameraStartedAt != nil, lastTry: lastLogTry, lastTryGotNothing: lastCatchUpGotNothing, now: CO2Clock.now())
         guard step == .read else { return }
         AppLog.record("sensor", "co2 session log read by itself id=\(waiting.id.uuidString) sensor=\(sensor.id)")
         waitingLogTask = Task { [weak self] in
@@ -323,16 +351,25 @@ import Observation
         }
     }
 
+    /// While the page shows a running reading and its sensor is heard, a gap in the minutes is filled from the
+    /// sensor's log by itself: no button for something automatic. The look is made only when another try
+    /// would be allowed, so a long reading's minutes aren't worked out at every announcement.
+    private func lookForGapOnThePage() {
+        guard pageShows, !catchUpWanted, let session = running,
+              CO2CatchUp.mayLookForGap(lastTry: lastLogTry, lastTryGotNothing: lastCatchUpGotNothing, now: CO2Clock.now()),
+              CO2CatchUp.hasGap(minutes: minutes(of: session)) else { return }
+        AppLog.record("sensor", "co2 session has a gap, catching up id=\(session.id.uuidString)")
+        catchUpWanted = true
+    }
+
     private func catchUpIfDue() {
         guard catchUpWanted, let session = running else { return }
         let now = CO2Clock.now()
         let step = CO2CatchUp.step(sensorHeard: runningSensor != nil, isBusy: logConnectionIsBusy,
-                                   cameraRuns: cameraStartedAt != nil, lastTry: lastLogTry, now: now)
+                                   cameraRuns: cameraStartedAt != nil, lastTry: lastLogTry, lastTryGotNothing: lastCatchUpGotNothing, now: now)
         switch step {
-        case .wait:
-            return
-        case .skip:
-            catchUpWanted = false
+        case .wait, .skip:
+            // Kept, not dropped (build 81): it runs when the sensor is next heard once the wait is over.
             return
         case .read:
             break
@@ -340,23 +377,31 @@ import Observation
         catchUpWanted = false
         lastLogTry = now
         catchUpTask = Task { [weak self, scanner] in
+            var gotNothing = true
             do {
                 let log = try await scanner.fetchHistory(of: session.sensorID)
-                self?.keepSoFar(log, sessionID: session.id)
+                gotNothing = self?.keepSoFar(log, sessionID: session.id) == 0
             } catch {
-                AppLog.record("sensor", "co2 session catch up not read id=\(session.id.uuidString) sensor=\(session.sensorID): \(String(describing: error))")
+                AppLog.record("sensor", "co2 session catch up not read id=\(session.id.uuidString) sensor=\(session.sensorID) reason=\(Self.reason(of: error)): \(String(describing: error))")
             }
+            self?.lastCatchUpGotNothing = gotNothing
             self?.catchUpTask = nil
         }
     }
 
     /// The minutes so far of a download, marked as the session's. Its log isn't marked as read and
     /// its quality waits for Stop.
-    private func keepSoFar(_ log: [CO2Reading], sessionID: UUID) {
-        guard let session = sessions.first(where: { $0.id == sessionID }) else { return }
+    /// Returns how many readings of the log belong to the session, nil when the session is gone. A catch-up that reads nothing says why.
+    @discardableResult
+    private func keepSoFar(_ log: [CO2Reading], sessionID: UUID) -> Int? {
+        guard let session = sessions.first(where: { $0.id == sessionID }) else { return nil }
         let inside = session.readingsSoFar(fromLog: log)
         let added = append(CO2ReadingsJoin.notYetHeld(inside, existing: readings.filter { $0.session.id == sessionID }))
         AppLog.record("sensor", "co2 session caught up id=\(sessionID.uuidString) log=\(log.count) inside=\(inside.count) added=\(added)")
+        if let why = CO2CatchUp.whyNothing(logCount: log.count, insideCount: inside.count, newest: log.map(\.time).max(), startedAt: session.startedAt) {
+            AppLog.record("sensor", "co2 session catch up read nothing id=\(sessionID.uuidString): \(why)")
+        }
+        return inside.count
     }
 
     /// A Stop can come while the schedule is under way: it ends first, so nothing scheduled outlives the
@@ -544,7 +589,10 @@ import Observation
 
     /// Only a running session's sensor is noted, and only from the session's start on.
     private func noteAdvertisement(_ sensor: CO2SensorInRange) {
-        if sensor.id == running?.sensorID { catchUpIfDue() }
+        if sensor.id == running?.sensorID {
+            lookForGapOnThePage()
+            catchUpIfDue()
+        }
         readWaitingLogIfDue(sensor)
         guard let session = running, sensor.id == session.sensorID, let reading = sensor.reading,
               var live = CO2Reading(reading, sensorID: sensor.id, now: sensor.seenAt),

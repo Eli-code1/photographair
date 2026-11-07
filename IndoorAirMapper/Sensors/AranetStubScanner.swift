@@ -16,12 +16,18 @@ import Observation
     static let co2MovesArgument = "-uiTestingCO2Moves"
     /// Followed by a number: this many log downloads fail, whoever asks for them, then they work.
     static let logFailsArgument = "-uiTestingAranetLogFails"
+    /// Task b85: a log read takes a few seconds and reports how far it has got, so a test can see the bar.
+    static let slowLogArgument = "-uiTestingAranetSlowLog"
+    /// Task b85: the sensor is heard but its announcements carry no reading, so a running reading has a gap
+    /// that only its log can fill.
+    static let noLiveArgument = "-uiTestingAranetNoLive"
     /// No sensor is heard, as when the person has walked away from it.
     static let silentArgument = "-uiTestingAranetSilent"
 
     private(set) var access: CO2SensorAccess = .unknown
     private(set) var sensorsInRange: [CO2SensorInRange] = []
     @ObservationIgnored var onAdvertisement: ((CO2SensorInRange) -> Void)?
+    private(set) var logProgress: CO2LogProgress?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var intervals: [String: Int] = ["Aranet4 12345": 60, "Aranet4 2A7F1": 300]
     @ObservationIgnored private var sharing: Set<String> = ["Aranet4 12345"]
@@ -54,8 +60,9 @@ import Observation
     private func announce() {
         tick += 1
         let now = CO2Clock.now()
+        let live = !ProcessInfo.processInfo.arguments.contains(Self.noLiveArgument)
         sensorsInRange = [
-            CO2SensorInRange(name: "Aranet4 12345", peripheralID: "STUB-1", reading: reading(co2: 612 + (tick % 4) * 3, age: 5, sensor: "Aranet4 12345"), sharesReadings: true, seenAt: now, firmwareVersion: "1.3.5"),
+            CO2SensorInRange(name: "Aranet4 12345", peripheralID: "STUB-1", reading: live ? reading(co2: 612 + (tick % 4) * 3, age: 5, sensor: "Aranet4 12345") : nil, sharesReadings: true, seenAt: now, firmwareVersion: "1.3.5"),
             CO2SensorInRange(name: "Aranet4 2A7F1", peripheralID: "STUB-2", reading: sharing.contains("Aranet4 2A7F1") ? reading(co2: 845, age: 30, sensor: "Aranet4 2A7F1") : nil, sharesReadings: sharing.contains("Aranet4 2A7F1"), seenAt: now, firmwareVersion: "1.3.5"),
         ]
         for sensor in sensorsInRange { onAdvertisement?(sensor) }
@@ -65,6 +72,16 @@ import Observation
         if logFailuresLeft > 0 {
             logFailuresLeft -= 1
             throw CO2SensorError.noLog
+        }
+        if ProcessInfo.processInfo.arguments.contains(Self.slowLogArgument) {
+            defer { logProgress = nil }
+            logProgress = .starting
+            try await Task.sleep(for: .milliseconds(600))
+            let total = 120, parameters = AranetHistoryParameter.allCases.count
+            for step in 1...8 {
+                logProgress = CO2LogProgress(received: total * parameters * step / 8, total: total, parameters: parameters)
+                try await Task.sleep(for: .milliseconds(500))
+            }
         }
         let now = CO2Clock.now()
         if ProcessInfo.processInfo.arguments.contains(Self.co2MovesArgument) {

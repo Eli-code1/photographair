@@ -43,6 +43,10 @@ public enum CO2SessionText {
     public static let pastReadings = "Past readings"
     public static let noPastReadings = "None yet"
     public static let readingTheLog = "Reading the sensor's log"
+    /// Task b85: the same line once the sensor has said how much it holds.
+    public static func readingTheLog(percent: Int) -> String {
+        "Reading the sensor's log: \(min(max(percent, 0), 100)) percent"
+    }
     /// Every minute had gone before the iPad got there.
     public static let logGone = "The sensor no longer holds this reading's minutes."
     public static let sessionsSetAside = "This room's earlier CO2 readings couldn't be opened: they're kept on the iPad in a separate file."
@@ -251,8 +255,8 @@ public enum CO2SessionText {
     /// Where a reading's log stands while it waits: what to do, and by when, from the sensor's own limit.
     public static func logWaits(session: CO2Session, now: Date, timeZone: TimeZone = .current) -> String {
         let lastSafe = CO2LogLimit.lastSafeDate(for: session)
-        guard now < lastSafe else { return "Open this room near the sensor soon to bring in this reading's minutes: the earliest may have gone from the sensor already." }
-        return "Open this room near the sensor by \(clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: lastSafe)) to bring in this reading's minutes."
+        guard now < lastSafe else { return "Bring the iPad near the sensor and open this room soon. The sensor is starting to lose this reading's earliest minutes." }
+        return "Bring the iPad near the sensor and open this room by \(clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: lastSafe)), so the app can copy this reading's minutes from the sensor."
     }
 
     /// The log came in late: "The sensor had already lost this reading's earliest minutes, up to 8:12 AM."
@@ -269,19 +273,9 @@ public enum CO2SessionText {
         "\(sensorSection): \(sensorID)"
     }
 
-    /// For the first minutes "You can go now" comes first, then the sentence keeps the reading's length up to date.
-    static let youCanGoMinutes = 10
-
-    /// The running reading: how long it has run, and the date to come back by, from the reminder's own rule.
-    public static func runningLine(session: CO2Session, now: Date, timeZone: TimeZone = .current) -> String {
-        let run = max(Int(now.timeIntervalSince(session.startedAt) / 60), 0)
-        let cameBack = CO2LogLimit.reminderDate(for: session)
-        guard now < CO2LogLimit.lastSafeDate(for: session) else { return "Running for \(duration(minutes: run)). The sensor has already lost some of the earliest minutes: tap Stop soon to keep the rest." }
-        guard now < cameBack else { return "Running for \(duration(minutes: run)). Tap Stop soon so nothing's lost." }
-        let date = clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: cameBack)
-        let leave = "eave the sensor where it is and come back by \(date) to tap Stop."
-        guard run < youCanGoMinutes else { return "Running for \(duration(minutes: run)). L\(leave)" }
-        return "You can go now: l\(leave)" + (run > 0 ? " Running for \(duration(minutes: run))." : "")
+    /// "Mon, Jan 18 at 8:00 AM": the date to come back by.
+    public static func stopDate(_ date: Date, timeZone: TimeZone = .current) -> String {
+        clockFormatter("EEE, MMM d 'at' h:mm a", timeZone).string(from: date)
     }
 
     /// Only when something real was left out, never the settle: "4 minutes left out: someone breathed on the sensor."
@@ -365,11 +359,10 @@ public enum CO2SessionText {
         }
     }
 
-    /// "Placed with the camera, 1.2 m up", "Not placed, 0.75 m up", "Not placed".
-    public static func placement(_ placement: CO2SensorPlacement) -> String {
-        let place = placement.isPlaced ? placedWithCamera : notPlaced
-        guard let height = placement.heightMeters else { return place }
-        return "\(place), \(meters(height)) m up"
+    /// "1.2 m up", or nothing when no height was given. How it was placed is not said: the owner found
+    /// "placed with the camera" neither relevant nor important on this screen (2026-11-06).
+    public static func placement(_ placement: CO2SensorPlacement) -> String? {
+        placement.heightMeters.map { "\(meters($0)) m up" }
     }
 
     static func meters(_ value: Double) -> String {
@@ -429,15 +422,15 @@ public enum CO2SessionText {
         let quality = CO2SessionQuality(minutesRun: 130, settling: 5, kept: 118, flagged: 7, stuck: 0, moved: 5, breath: 2, gap: 0)
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
-         sessionsSetAside, sessionsNotOpened, readingTheLog, logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
-         runningLine(session: running, now: Date(timeIntervalSince1970: 300)), runningLine(session: running, now: Date(timeIntervalSince1970: 7800)), logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
+         sessionsSetAside, sessionsNotOpened, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachBarelyMoved, coachCanTry, couldNotPlace, couldNotPlaceAgain,
+         nextStepsHeading, nextLeaveTheSensor, nextLetItRun, nextChangeTheAir, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople, fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved, whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
          airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink, answer.headline, answer.detail ?? "", "1.1, then 3.0 air changes an hour",
          shadedNote, airChangedMark, outdoorAir, peopleLabel(20), riskLine(percent: 3), legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false), projectRowReadingNow,
-         placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)),
+         placement(CO2SensorPlacement(position: CodableVector3(x: 0, y: 1, z: 0), heightMeters: 1.2)) ?? "",
          duration(minutes: 130), leftOutLine(quality) ?? "", viewReading]
             + betaLines
     }

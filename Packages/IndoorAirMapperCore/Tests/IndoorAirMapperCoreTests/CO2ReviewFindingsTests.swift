@@ -222,8 +222,8 @@ final class CO2ReviewFindingsTests: XCTestCase {
     func testTheScreenGivesTheDeadlineFromTheSensorsOwnLimit() {
         let reading = finished()
         XCTAssertEqual(CO2LogLimit.lastSafeDate(for: reading), at(5040))
-        XCTAssertEqual(CO2SessionText.logWaits(session: reading, now: at(100), timeZone: utc), "Open this room near the sensor by Mon, Jan 18 at 8:00 PM to bring in this reading's minutes.")
-        XCTAssertEqual(CO2SessionText.logWaits(session: reading, now: at(5041), timeZone: utc), "Open this room near the sensor soon to bring in this reading's minutes: the earliest may have gone from the sensor already.")
+        XCTAssertEqual(CO2SessionText.logWaits(session: reading, now: at(100), timeZone: utc), "Bring the iPad near the sensor and open this room by Mon, Jan 18 at 8:00 PM, so the app can copy this reading's minutes from the sensor.")
+        XCTAssertEqual(CO2SessionText.logWaits(session: reading, now: at(5041), timeZone: utc), "Bring the iPad near the sensor and open this room soon. The sensor is starting to lose this reading's earliest minutes.")
     }
 
     func testAWaitingReadingKeepsItsReminderUntilTheMinutesStartToGo() {
@@ -232,10 +232,6 @@ final class CO2ReviewFindingsTests: XCTestCase {
         XCTAssertEqual(CO2LogLimit.waitingReminderDate(for: reading, now: at(4400)), at(4460), "past the usual date: an hour on")
         XCTAssertEqual(CO2LogLimit.waitingReminderDate(for: reading, now: at(5030)), at(5040), "never later than the last safe date")
         XCTAssertNil(CO2LogLimit.waitingReminderDate(for: reading, now: at(5040)))
-    }
-
-    func testTheRunningLineSaysSomeMinutesHaveGonePastTheLogsLimit() {
-        XCTAssertEqual(CO2SessionText.runningLine(session: session(), now: at(5100), timeZone: utc), "Running for 3 days 13 h. The sensor has already lost some of the earliest minutes: tap Stop soon to keep the rest.")
     }
 
     // MARK: Finding 2: where a time came from
