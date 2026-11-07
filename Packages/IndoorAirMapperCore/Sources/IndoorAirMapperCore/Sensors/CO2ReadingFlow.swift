@@ -250,15 +250,20 @@ public enum CO2PlacementRules {
 }
 
 extension CO2SessionText {
-    /// The line under a past reading about its fresh air, nil when there's nothing to say.
-    /// `whyNot` is `CO2AirRules.whyNot` of its minutes: nothing is offered that can't work.
-    public static func pastRowAirLine(_ session: CO2Session, whyNot: CO2AirRules.Refusal?) -> String? {
+    /// The line under a past reading about its fresh air, nil only while it runs or waits for its log (the row's
+    /// own line says so then). `whyNot` is `CO2AirRules.whyNot` of `minutes`: nothing is offered that can't work,
+    /// and a reading with no number says why in its page's own words (task b85: the owner's reading stayed on the
+    /// list with no line at all, and a refused Work out still said "tap to work it out").
+    public static func pastRowAirLine(_ session: CO2Session, whyNot: CO2AirRules.Refusal?, minutes: [CO2SessionMinute] = []) -> String? {
         if let estimate = session.air?.estimate {
-            guard estimate.fitsTheReadings else { return estimate.levelsOffAtPPM == nil ? airLooksOff : airMayStillHavePeople }
+            guard estimate.fitsTheReadings else { return doubtLine(estimate) }
             guard estimate.airChangesPerHour.count > 1 else { return estimate.airChangesPerHour.first.map(airHeadline) }
             return estimate.airChangesPerHour.map(oneDecimal).joined(separator: ", then ") + " air changes an hour"
         }
-        guard !session.isRunning, session.logReadAt != nil, whyNot == nil else { return nil }
+        guard !session.isRunning, session.logReadAt != nil else { return nil }
+        if let whyNot { return whyNotLine(whyNot, minutes: minutes) }
+        // Asked for a scan and the room has its size now: `whyNot` would have said so if it were still missing.
+        if let saved = session.air?.refusal, saved != CO2AirRules.Refusal.noRoomSize.rawValue { return savedRefusalLine(saved) }
         return freshAirTapToWorkOut
     }
 

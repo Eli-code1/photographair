@@ -153,7 +153,8 @@ final class CO2ReviewFindingsTests: XCTestCase {
         answered.stoppedAt = at(120)
         answered.logReadAt = at(120)
         answered.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 3)], estimate: estimate)
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), "CO2 stopped falling well above outdoor air, so someone may still have been there. Check the people and times.")
+        // Task b85: where it levelled off, and what to change on the form.
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), "CO2 leveled off around 800 ppm, well above outdoor air (about 440), so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap Work Out the Fresh Air.")
     }
 
     /// Nobody in the kept minutes: there's no breath to find, so the file doesn't pretend it found one.

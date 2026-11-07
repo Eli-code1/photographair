@@ -63,9 +63,10 @@ final class CO2ReadingFlowTests: XCTestCase {
         XCTAssertEqual(refusal(35), .tooFewReadings)
         XCTAssertNotEqual(refusal(36), .tooFewReadings)
         func row(_ count: Int) -> String? {
-            CO2SessionText.pastRowAirLine(finished(minutes: count), whyNot: CO2AirRules.whyNot(minutes: minutes(count), volumeCubicMeters: 75))
+            CO2SessionText.pastRowAirLine(finished(minutes: count), whyNot: CO2AirRules.whyNot(minutes: minutes(count), volumeCubicMeters: 75), minutes: minutes(count))
         }
-        XCTAssertNil(row(35))
+        // Task b85: one minute short, the row says why, as the page does.
+        XCTAssertEqual(row(35), CO2SessionText.whyNotLine(.tooFewReadings, minutes: minutes(35)))
         XCTAssertEqual(row(36), CO2SessionText.freshAirTapToWorkOut)
     }
 

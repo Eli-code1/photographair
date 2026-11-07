@@ -86,7 +86,9 @@ public enum CO2SessionText {
     public static let airNeedsScan = "Scan the room first: the fresh air depends on its size."
     public static let airNeedsReadings = "This reading is too short: read for at least \(CO2AirRules.promisedMinutes) minutes, then try again."
     public static let airNeedsPeople = "Add at least one person: the fresh air estimate needs someone breathing in the room."
-    public static let airNeedsChange = "This reading can't tell the fresh air apart from the breathing: read again with people coming in or leaving."
+    /// Work out refused with the people entered: the readings fit too wide a range of fresh air (task b85: says
+    /// first that there's no fresh air, then why, then what to do next time).
+    public static let airNeedsChange = "The app couldn't work out the fresh air: these readings fit too wide a range of fresh air to give one number. Next time, have people come in or leave partway through, then keep reading until CO2 levels off."
     /// A marked change leaves too few minutes beside it for its own number.
     public static let airNeedsLongerStretch = "A window, door, or fan change leaves too few minutes on one side: remove it, or read longer."
     /// When the form no longer says what the answer was worked out from.
@@ -94,7 +96,14 @@ public enum CO2SessionText {
     /// The room was scanned again after the number was worked out.
     public static let airStaleRoomSize = "This room has been scanned again since this was worked out, so tap \(workOutAir) to update it."
     // In place of the form, when it can't work.
-    public static let whyNotBarelyMoved = "Read again while people come in or leave: CO2 barely moved in this one."
+    /// Task b85: the owner read "Read again while people come in or leave: CO2 barely moved in this one" on a reading
+    /// that stayed at 839 to 904 ppm, and still didn't know there was no fresh air, or why. So it says that first,
+    /// then why with the reading's own swing (the fit's: highest less lowest of the running median of the kept
+    /// minutes) and the swing the fit needs, then what to do next time.
+    public static func whyNotBarelyMoved(swingPPM: Double) -> String {
+        "The app couldn't work out the fresh air: CO2 changed by only \(Int(swingPPM.rounded())) ppm, and it needs to rise or fall by at least "
+            + "\(Int(CO2AirRules.minimumSwingPPM)) ppm to show how fast fresh air comes in. Next time, have people come in or leave partway through the reading."
+    }
     /// The same sentence as `airNeedsScan`.
     public static let whyNotScan = airNeedsScan
     // The chart.
@@ -102,7 +111,18 @@ public enum CO2SessionText {
     public static let airChangedMark = "Air changed"
     public static let outdoorAir = "Outdoor air (about \(Int(CO2ChartRules.outdoorPPM.rounded())))"
     /// The fall was levelling off well above outdoor air, so no number.
-    public static let airMayStillHavePeople = "CO2 stopped falling well above outdoor air, so someone may still have been there. Check the people and times."
+    /// Task b85: the owner answered Everyone Left while they stayed, and "someone may still have been there" didn't
+    /// say what to change. So the line says where the fall levelled off (`Estimate.levelsOffAtPPM`, to the nearest
+    /// 10 ppm) and which row to change.
+    public static func airMayStillHavePeople(levelPPM: Double) -> String {
+        "CO2 leveled off around \(Int((levelPPM / 10).rounded()) * 10) ppm, well above outdoor air (about \(Int(CO2ChartRules.outdoorPPM.rounded()))), "
+            + "so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap \(workOutAir)."
+    }
+
+    /// The line for a number that doesn't fit the readings: where it levelled off when that's why.
+    public static func doubtLine(_ estimate: CO2SessionAir.Estimate) -> String {
+        estimate.levelsOffAtPPM.map(airMayStillHavePeople(levelPPM:)) ?? airLooksOff
+    }
     public static let airNeedsFewerChanges = "This reading can't tell the fresh air apart on each side of a window, door, or fan change: try removing one."
     public static let airNotWorkedOut = "The fresh air couldn't be worked out this time: check the people and times, then try again."
     /// On a row the room's log filled in.
@@ -220,7 +240,7 @@ public enum CO2SessionText {
         let promise = "Read for at least \(CO2AirRules.promisedMinutes) minutes to get the fresh air"
         switch refusal {
         case .noRoomSize: return whyNotScan
-        case .tooLittleChange: return whyNotBarelyMoved
+        case .tooLittleChange: return whyNotBarelyMoved(swingPPM: CO2AirRules.swingPPM(CO2AirRules.keptReadings(minutes).map(\.ppm)))
         case .noPeople: return airNeedsPeople
         case .airChangesTooClose: return airNeedsLongerStretch
         case .airChangesNotPinned: return airNeedsFewerChanges
@@ -433,7 +453,7 @@ public enum CO2SessionText {
          runningLine(session: running, now: Date(timeIntervalSince1970: 300)), runningLine(session: running, now: Date(timeIntervalSince1970: 7800)), logReminder(afterSeconds: 3 * 24 * 3600), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
-         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople, fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved, whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
+         workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople(levelPPM: 900), fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved(swingPPM: 32), whyNotScan, whyNotLine(.tooFewReadings, minutes: []),
          airLooksOff, airModelFooter, betaLabel, aboutCaimiraLink, paperLink, answer.headline, answer.detail ?? "", "1.1, then 3.0 air changes an hour",
          shadedNote, airChangedMark, outdoorAir, peopleLabel(20), riskLine(percent: 3), legendStuck, legendMoved, legendBreath, legendMissing,
          rowValue(sessions: 3, running: false), projectRowReadingNow,
