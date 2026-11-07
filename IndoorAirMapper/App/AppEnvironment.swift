@@ -7,6 +7,8 @@ enum LaunchArgument {
     static let uiTestingInMemoryStore = "-uiTestingInMemoryStore"
     static let seedDemoProject = "-seedDemoProject"
     #if DEBUG
+    /// Build 84: shows the "needs LiDAR" screen even in the simulator, for its picture and test.
+    static let uiTestingNoLiDAR = "-uiTestingNoLiDAR"
     /// Builds the in-memory environment with `storageWarning` already set, so the ProjectsListView
     /// banner (spec §95 failure path) can be driven from a UI test without actually filling the disk.
     static let simulateStorageFailure = "-simulateStorageFailure"

@@ -25,24 +25,24 @@ final class ScanDoneFlowTests: XCTestCase {
 
     // MARK: - Ruling 1: the room screen after placing
 
-    /// Build 83 (the owner): Place is a row above Scan Again in every scanned room, placed in or not.
-    func testReviewIsTheBigButtonAndPlaceIsARowAboveScanAgain() {
+    /// Build 84 (the owner): a scanned room has no big button; Place is a row above Scan Again, placed in or not.
+    func testAScannedRoomHasNoBigButtonAndPlaceIsARowAboveScanAgain() {
         let after = layout()
-        XCTAssertEqual(after.first, .reviewIn3D)
+        XCTAssertNil(after.first)
         XCTAssertTrue(after.showsAnnotateInAR, "placing is still offered, as a row")
         XCTAssertTrue(after.showsPlaceRow)
-        XCTAssertFalse(after.showsReviewRow, "Review in 3D is the big button, not a row too")
-        XCTAssertEqual(RoomScreenRules.rows(of: after), [.vents, .placeSamplersAndVents, .scanAgain])
-        XCTAssertEqual(RoomScreenRules.rows(of: layout(lists: false)), [.placeSamplersAndVents, .scanAgain])
+        XCTAssertTrue(after.showsReviewRow, "Review in 3D is a row too")
+        XCTAssertEqual(RoomScreenRules.rows(of: after), [.reviewIn3D, .vents, .placeSamplersAndVents, .scanAgain])
+        XCTAssertEqual(RoomScreenRules.rows(of: layout(lists: false)), [.reviewIn3D, .placeSamplersAndVents, .scanAgain])
         XCTAssertEqual(RoomScreenRules.title(of: .placeSamplersAndVents), "Place Samplers and Vents")
         XCTAssertEqual(RoomScreenRules.title(of: .placeSamplersAndVents), RoomFirstButtonRule.title(of: .annotateInAR), "the same words as the big button")
     }
 
     func testARoomThatCannotBePlacedInHasNoPlaceRow() {
         let cannot = layout(offers: false)
-        XCTAssertEqual(cannot.first, .reviewIn3D)
+        XCTAssertNil(cannot.first)
         XCTAssertFalse(cannot.showsPlaceRow)
-        XCTAssertEqual(RoomScreenRules.rows(of: cannot), [.vents, .scanAgain])
+        XCTAssertEqual(RoomScreenRules.rows(of: cannot), [.reviewIn3D, .vents, .scanAgain])
     }
 
     func testARoomNotScannedIsUnchanged() {

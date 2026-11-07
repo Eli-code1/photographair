@@ -7,7 +7,7 @@ final class RoomFirstButtonTests: XCTestCase {
     func testARoomNotYetScannedShowsOnlyScanRoomAsTheBigButton() {
         let layout = RoomFirstButtonRule.layout(isScanned: false, offersAnnotateInAR: false, listsCandidates: true)
         XCTAssertEqual(layout.first, .scanRoom)
-        XCTAssertEqual(RoomFirstButtonRule.title(of: layout.first), "Scan Room")
+        XCTAssertEqual(RoomFirstButtonRule.title(of: .scanRoom), "Scan Room")
         XCTAssertFalse(layout.showsScanAgainRow)
         XCTAssertFalse(layout.showsAnnotateInAR)
         XCTAssertFalse(layout.showsCandidates)
@@ -23,25 +23,27 @@ final class RoomFirstButtonTests: XCTestCase {
 
     /// The owner, 2026-11-06 (build 82): "I want the button to always be in the white thing even when a sampler
     /// hasn't been placed yet": someone who placed vents was told by a big button to place vents.
-    func testAScannedRoomThatCanBeFoundShowsReviewFirstAndPlaceAndScanAgainAsRows() {
+    /// The owner, 2026-11-07 (build 83): "I just wanted to have no big button." A scanned room has every
+    /// action as a row: Review in 3D, Vents Found, Place Samplers and Vents, Scan Again.
+    func testAScannedRoomThatCanBeFoundHasNoBigButtonAndEveryActionAsARow() {
         let layout = RoomFirstButtonRule.layout(isScanned: true, offersAnnotateInAR: true, listsCandidates: true)
-        XCTAssertEqual(layout.first, .reviewIn3D)
+        XCTAssertNil(layout.first, "no big button")
+        XCTAssertTrue(layout.showsReviewRow)
         XCTAssertTrue(layout.showsPlaceRow)
         XCTAssertTrue(layout.showsScanAgainRow)
         XCTAssertEqual(RoomFirstButtonRule.scanAgainTitle, "Scan Again")
         XCTAssertTrue(layout.showsCandidates)
-        XCTAssertFalse(layout.showsReviewRow)
-        XCTAssertEqual(RoomScreenRules.rows(of: layout), [.vents, .placeSamplersAndVents, .scanAgain])
+        XCTAssertEqual(RoomScreenRules.rows(of: layout), [.reviewIn3D, .vents, .placeSamplersAndVents, .scanAgain])
     }
 
-    func testAScannedRoomThatCannotBeFoundAgainShowsReviewIn3DFirst() {
+    func testAScannedRoomThatCannotBeFoundAgainHasReviewIn3DAsARow() {
         let layout = RoomFirstButtonRule.layout(isScanned: true, offersAnnotateInAR: false, listsCandidates: false)
-        XCTAssertEqual(layout.first, .reviewIn3D)
-        XCTAssertEqual(RoomFirstButtonRule.title(of: layout.first), "Review in 3D")
+        XCTAssertNil(layout.first)
+        XCTAssertEqual(RoomFirstButtonRule.title(of: .reviewIn3D), "Review in 3D")
         XCTAssertTrue(layout.showsScanAgainRow)
         XCTAssertFalse(layout.showsCandidates)
-        // Review in 3D is already the big button, so it is not a row as well.
-        XCTAssertFalse(layout.showsReviewRow)
+        XCTAssertTrue(layout.showsReviewRow)
+        XCTAssertEqual(RoomScreenRules.rows(of: layout), [.reviewIn3D, .scanAgain])
     }
 
     func testARoomWithARoomModelCountsAsScanned() {
