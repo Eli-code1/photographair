@@ -52,7 +52,7 @@ struct IndoorAirMapperApp: App {
 
     @ViewBuilder
     private var rootView: some View {
-        let root = RootView(seedsDemoProject: ProcessInfo.processInfo.arguments.contains(LaunchArgument.seedDemoProject))
+        let root = firstScreen
         #if DEBUG
         // Shows the device self test instead of the app when it was asked for (see DeviceSelfTest.swift),
         // or the annotation form harness for UI tests (see AnnotateFormHarness.swift).
@@ -63,6 +63,31 @@ struct IndoorAirMapperApp: App {
         root
         #endif
     }
+
+    /// Build 84: a device without LiDAR opens to one calm screen (`LiDARGate`). The simulator always opens
+    /// the app; `-uiTestingNoLiDAR` (debug builds) forces the screen there for its picture and test.
+    @ViewBuilder
+    private var firstScreen: some View {
+        if Self.showsNeedsLiDAR {
+            NeedsLiDARView()
+        } else {
+            RootView(seedsDemoProject: ProcessInfo.processInfo.arguments.contains(LaunchArgument.seedDemoProject))
+        }
+    }
+
+    private static let showsNeedsLiDAR: Bool = {
+        #if targetEnvironment(simulator)
+        let isSimulator = true
+        #else
+        let isSimulator = false
+        #endif
+        var forced = false
+        #if DEBUG
+        forced = ProcessInfo.processInfo.arguments.contains(LaunchArgument.uiTestingNoLiDAR)
+        #endif
+        return LiDARGate.firstScreen(hasLiDAR: DeviceCapability.isLiDARSupported, isSimulator: isSimulator,
+                                     forcedNoLiDAR: forced) == .needsLiDAR
+    }()
 
     /// UI tests only: `-uiTestingDarkMode` opens the app in dark mode, for the contrast test.
     private static var uiTestColorScheme: ColorScheme? {
