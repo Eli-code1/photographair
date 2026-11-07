@@ -42,7 +42,7 @@ public enum SyncOffMarks {
         return true
     }
 
-    private static func write(_ mark: SyncOffMark, into directory: URL) throws {
+    static func write(_ mark: SyncOffMark, into directory: URL) throws {
         let data = try JSONCoding.encoder().encode(mark)
         try data.write(to: directory.appendingPathComponent(fileName), options: [.atomic])
     }
@@ -183,16 +183,32 @@ public struct SyncOffMark: Codable, Equatable, Sendable {
         case foundWhenTurnedOn
         /// The first launch of this build, with the answer "no" at that moment.
         case existingInstall
+        /// Task b86a: the room stayed only with its project (made while off), and the project was let go
+        /// with another room, or the person kept this room: the room gets a mark of its own.
+        case withItsProject
+    }
+
+    /// Task b86a: what the person chose on the room's screen (`SyncOffChoice`). A mark without one (every
+    /// mark of task b85a) is "not asked yet".
+    public enum Choice: String, Codable, Sendable {
+        /// Keep on This iPad: the room stays for good, and the question doesn't come back.
+        case keptOnThisIPad
+        /// Send to the Lab: only in the record of a room let go (`SyncOffChoice.sentFileName`), never in a mark.
+        case sentToTheLab
     }
 
     public var kind: Kind
     public var cause: Cause
     public var markedAt: Date
+    public var choice: Choice?
+    public var answeredAt: Date?
 
-    public init(kind: Kind, cause: Cause, markedAt: Date) {
+    public init(kind: Kind, cause: Cause, markedAt: Date, choice: Choice? = nil, answeredAt: Date? = nil) {
         self.kind = kind
         self.cause = cause
         self.markedAt = markedAt
+        self.choice = choice
+        self.answeredAt = answeredAt
     }
 }
 

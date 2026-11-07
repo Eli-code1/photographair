@@ -27,7 +27,7 @@ The first time the app opens with sending built in, it asks you. Until you agree
 | Your answer | What happens |
 |---|---|
 | Agree and send | The iPad sends on its own, as described below. That includes the rooms already on the iPad from before you answered. |
-| Continue without sending | Nothing goes to the lab. Scanning, placing, readings and exports all work the same, and rooms stay on the iPad. Anything you record while sending is off stays on the iPad for good, even if you turn sending on later. |
+| Continue without sending | Nothing goes to the lab. Scanning, placing, readings and exports all work the same, and rooms stay on the iPad. Anything you record while sending is off stays on the iPad, also after you turn sending on later, unless you choose to send that room from its screen. |
 
 Your answer is kept on the iPad, with the policy's version and the date. It isn't sent to the lab. If this policy gets a new version, the app asks again, and it doesn't send anything until you answer. If you delete the app, your answer goes with it, and you'd be asked again after installing it.
 
@@ -55,7 +55,7 @@ The app's logs are written to hold fixed text, numbers, states and IDs, not what
 - The check's own results for each picture
 - The small pictures of possible vents, and any training pictures you turned on
 - Your answer to this policy
-- Everything recorded while sending was off (see How to stop)
+- Everything recorded while sending was off, unless you choose to send that room (see How to stop)
 
 The app collects no location: there is no location permission in the app and no location data in what it saves. It doesn't use the microphone. It has no account, no sign in, no advertising and no analytics service. The only place the app itself sends anything is the lab's server below.
 
@@ -99,7 +99,7 @@ The iPad sends on its own, with nothing to tap:
 
 Turn off Send to the lab in Settings, under Sync. The iPad stops the send under way and takes back the big uploads it had handed to the system. A file that already reached the lab stays there. Pause sync is there too, for a day you'd rather nothing new started; it doesn't stop a send that's already under way the way this switch does.
 
-If you turn sending on again, the iPad picks up where it left off, but what you recorded while it was off never goes. A room you made or changed while sending was off stays on the iPad, and so does everything you add to it later, its pictures and CO2 readings too. That includes a room where a CO2 reading was still running while sending was off. A project you made while sending was off stays with all its rooms, and a project whose details you changed while it was off keeps those details on the iPad (its other rooms can still go). The app's log lines from that time stay too, and the app's logs that do go leave out the IDs of the rooms and projects that stay. Pause sync isn't the same: what you record while paused goes later.
+If you turn sending on again, the iPad picks up where it left off, but what you recorded while it was off doesn't go on its own. A room you made or changed while sending was off stays on the iPad, and so does everything you add to it later, its pictures and CO2 readings too. Its screen asks you once whether to send it: Send to the Lab sends that room (its pictures still wait until you check them, and if its project was made or changed while sending was off, the project's details go with it), and Keep on This iPad keeps it here for good. You can change your mind later with Send This Room to the Lab on the room's screen. Your answer is for that room only, and the other rooms stay. That includes a room where a CO2 reading was still running while sending was off. A project you made while sending was off stays with all its rooms, and a project whose details you changed while it was off keeps those details on the iPad (its other rooms can still go). The app's log lines from that time stay too, and the app's logs that do go leave out the IDs of the rooms and projects that stay. Pause sync isn't the same: what you record while paused goes later.
 
 Deleting a room, a project or the app removes it from the iPad only. Stopping or deleting never removes anything from the lab, because the app never does that.
 
@@ -111,7 +111,7 @@ The iPad's ID isn't shown on any screen today, so a person can't look it up them
 
 ## When you share something yourself
 
-Exports and Share pictures for research (Settings, Research pictures) go wherever you send them, whichever answer you gave above. These aren't sent to the lab by the app. Share pictures for research holds only the pictures you've checked and left as "can go", plus room files with your notes on what you placed and the project and room names. That's the same whichever answer you gave. If you said no or turned sending off, the Share pictures sheet lets you check them, and the room screen doesn't ask. Your marks are kept, so a picture you left as "can go" goes to the lab if you later turn sending on, unless its room was recorded into while sending was off. Then it stays on the iPad. Exports leave out pictures marked "Stays on this iPad" on Check pictures. Pictures still waiting to be checked do go in an export, along with your own photos, your notes and any training pictures you turned on, so look through an export before you share it.
+Exports and Share pictures for research (Settings, Research pictures) go wherever you send them, whichever answer you gave above. These aren't sent to the lab by the app. Share pictures for research holds only the pictures you've checked and left as "can go", plus room files with your notes on what you placed and the project and room names. That's the same whichever answer you gave. If you said no or turned sending off, the Share pictures sheet lets you check them, and the room screen doesn't ask. Your marks are kept, so a picture you left as "can go" goes to the lab if you later turn sending on, unless its room was recorded into while sending was off. Then it stays on the iPad, unless you choose to send that room. Exports leave out pictures marked "Stays on this iPad" on Check pictures. Pictures still waiting to be checked do go in an export, along with your own photos, your notes and any training pictures you turned on, so look through an export before you share it.
 
 ## On the iPad itself
 
