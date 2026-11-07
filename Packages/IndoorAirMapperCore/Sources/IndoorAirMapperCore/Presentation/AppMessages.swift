@@ -133,8 +133,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomCO2ReadingElsewhere, annotateSavedMapMayBeOff
     // Build 79: the projects screen's line when the project storage can't be opened.
     case projectsStorageNotOpened
-    // Task b85a: a room recorded while Send to the lab was off stays on the iPad for good.
-    case roomStaysOnThisIPad
+    // Task b86a: a room recorded while Send to the lab was off asks once whether to send it.
+    case roomNotSentQuestion
 
     public var kind: MessageKind {
         switch self {
@@ -235,9 +235,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Build 79: a calm line, not a red bar.
         case .projectsStorageNotOpened:
             return .shouldKnow
-        // Task b85a: nothing to do, a plain line.
-        case .roomStaysOnThisIPad:
-            return .information
+        // Task b86a: a choice the person would want to make, calm, never a warning.
+        case .roomNotSentQuestion:
+            return .shouldKnow
         }
     }
 
@@ -326,7 +326,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .firstScreen
         case .projectsStorageNotOpened:
             return .firstScreen
-        case .roomStaysOnThisIPad:
+        case .roomNotSentQuestion:
             return .roomScreen
         // Task 82.
         case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2StopEarly, .roomCO2ReadingElsewhere:
@@ -542,8 +542,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return AlertTitles.all
         case .projectsStorageNotOpened:
             return [ProjectScreenText.storageNotOpened]
-        case .roomStaysOnThisIPad:
-            return [SyncText.roomStaysOnThisIPad]
+        case .roomNotSentQuestion:
+            return [SyncText.roomNotSentQuestion, SyncText.roomNotSentProjectToo, SyncText.sendRoomButton, SyncText.keepRoomButton, SyncText.sendRoomRow]
         }
     }
 

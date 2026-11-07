@@ -42,9 +42,16 @@ public enum SyncText {
         }
     }
 
-    /// Task b85a: the room screen of a room recorded into while sending was off, once sending is on
-    /// (`AppMessage.roomStaysOnThisIPad`, information).
-    public static let roomStaysOnThisIPad = "Recorded while Send to the lab was off, so it stays on this iPad."
+    /// Task b86a: the room screen of a room recorded into while sending was off, once sending is on, asks
+    /// once (`AppMessage.roomNotSentQuestion`, shouldKnow; `SyncOffChoice`). It took the place of b85a's
+    /// line "Recorded while Send to the lab was off, so it stays on this iPad."
+    public static let roomNotSentQuestion = "This room hasn't been sent to the lab. Send it now?"
+    /// Under the question, only when the room's project goes with it (its details were held too).
+    public static let roomNotSentProjectToo = "Project and room names are attached as well."
+    public static let sendRoomButton = "Send to the Lab"
+    public static let keepRoomButton = "Keep on This iPad"
+    /// The way back from Keep on This iPad, a plain row in the room's menu; it asks the same question.
+    public static let sendRoomRow = "Send This Room to the Lab"
 
     /// The person's answer: sending is off.
     public static let notSendingLine = "Not sending to the lab"

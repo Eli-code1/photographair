@@ -104,7 +104,9 @@ struct ProjectPackager: Sendable {
 
         let folder = "rooms/\(folderName)"
         let directory = root.appendingPathComponent("rooms", isDirectory: true).appendingPathComponent(folderName, isDirectory: true)
-        try write(try encode(ExportRoomDocument(room, folder: folder), file: "room.json"), to: directory.appendingPathComponent("room.json"))
+        // Task b86a: whether the room was recorded while Send to the lab was off, and what the person chose.
+        let offState = await store.roomDirectoryURL(projectID: projectID, roomID: room.id).map { SyncOffChoice.state(roomDirectory: $0) } ?? .notRecordedWhileOff
+        try write(try encode(ExportRoomDocument(room, folder: folder, offState: offState), file: "room.json"), to: directory.appendingPathComponent("room.json"))
         try write(try encode(ExportAnnotationsDocument(room: room, annotations: annotations, geometry: geometry), file: "annotations.json"), to: directory.appendingPathComponent("annotations.json"))
         try write(Data(CSVExporter.samplersCSV(roomID: folderName, samplers: annotations.samplers, floorY: geometry?.floorY).utf8), to: directory.appendingPathComponent("samplers.csv"))
         try write(Data(CSVExporter.hvacCSV(roomID: folderName, hvac: annotations.hvac).utf8), to: directory.appendingPathComponent("hvac.csv"))

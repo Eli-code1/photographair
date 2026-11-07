@@ -87,7 +87,8 @@ final class SyncOffChoiceTests: XCTestCase {
 
     func testSendClearsOnlyThisRoomAndTheNextSyncSendsIt() async throws {
         let (store, project, first, second) = try await twoRoomsRecordedWhileOff("send")
-        XCTAssertEqual(try await goingRooms(store), [])
+        let found1 = try await goingRooms(store)
+        XCTAssertEqual(found1, [])
         let firstFolder = try await roomDirectory(store, project, first)
         let sent = try SyncOffChoice.send(roomDirectory: firstFolder, at: answer)
         XCTAssertEqual(sent.projectReleased, .none)
@@ -98,7 +99,8 @@ final class SyncOffChoiceTests: XCTestCase {
         XCTAssertEqual(SyncOffChoice.state(roomDirectory: firstFolder), .sentToTheLab)
         let secondFolder = try await roomDirectory(store, project, second)
         XCTAssertEqual(SyncOffChoice.state(roomDirectory: secondFolder), .notAskedYet, "the other room keeps its mark")
-        XCTAssertEqual(try await goingRooms(store), ["First"])
+        let found2 = try await goingRooms(store)
+        XCTAssertEqual(found2, ["First"])
         let held = try await SyncOffSweep.heldIDs(store: store)
         XCTAssertFalse(held.contains(first.id))
         XCTAssertTrue(held.contains(second.id))
@@ -188,14 +190,16 @@ final class SyncOffChoiceTests: XCTestCase {
         XCTAssertEqual(SyncOffChoice.state(roomDirectory: laterFolder), .notAskedYet)
         let projectFolder = try await projectDirectory(store, project)
         XCTAssertEqual(SyncOffMarks.projectHold(projectDirectory: projectFolder), .none)
-        XCTAssertEqual(try await goingRooms(store), ["Chosen"])
+        let found3 = try await goingRooms(store)
+        XCTAssertEqual(found3, ["Chosen"])
         let plan = try await SyncPlan.make(store: store, deviceID: "D")
         XCTAssertFalse(try XCTUnwrap(plan.projects.first).manifest.isEmpty, "the project's details go with the room")
     }
 
     func testTheQuestionSaysNothingOfTheProjectWhenItIsNotHeld() async throws {
         let (store, project, first, _) = try await twoRoomsRecordedWhileOff("no-project")
-        XCTAssertFalse(SyncOffChoice.projectGoesToo(roomDirectory: try await roomDirectory(store, project, first)))
+        let found4 = try await roomDirectory(store, project, first)
+        XCTAssertFalse(SyncOffChoice.projectGoesToo(roomDirectory: found4))
         XCTAssertNil(SyncOffChoice.questionDetail(projectGoesToo: false))
     }
 
@@ -219,8 +223,10 @@ final class SyncOffChoiceTests: XCTestCase {
         XCTAssertEqual(mark.cause, before.cause)
         XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: folder))
         XCTAssertTrue(SyncOffMarks.keepsBack(folder.appendingPathComponent("room.json")))
-        XCTAssertEqual(try await goingRooms(store), [], "the sync engine's work list skips a kept room")
-        XCTAssertEqual(SyncOffChoice.state(roomDirectory: try await roomDirectory(store, project, second)), .notAskedYet)
+        let found5 = try await goingRooms(store)
+        XCTAssertEqual(found5, [], "the sync engine's work list skips a kept room")
+        let found6 = try await roomDirectory(store, project, second)
+        XCTAssertEqual(SyncOffChoice.state(roomDirectory: found6), .notAskedYet)
     }
 
     func testAKeptRoomStaysAfterTheWalksAndANewMark() async throws {
@@ -254,7 +260,8 @@ final class SyncOffChoiceTests: XCTestCase {
         try SyncOffChoice.keep(roomDirectory: folder, at: answer)
         try SyncOffChoice.send(roomDirectory: folder, at: answer.addingTimeInterval(60))
         XCTAssertEqual(SyncOffChoice.state(roomDirectory: folder), .sentToTheLab)
-        XCTAssertEqual(try await goingRooms(store), ["First"])
+        let found7 = try await goingRooms(store)
+        XCTAssertEqual(found7, ["First"])
     }
 
     // MARK: A later off time
@@ -274,7 +281,8 @@ final class SyncOffChoiceTests: XCTestCase {
         try await offStore.saveAnnotations(RoomAnnotations(roomID: room.id), projectID: project.id)
         XCTAssertEqual(SyncOffChoice.state(roomDirectory: folder), .notAskedYet, "a new off time asks again")
         XCTAssertTrue(SyncOffMarks.roomStays(roomDirectory: folder))
-        XCTAssertEqual(try await goingRooms(store), [])
+        let found8 = try await goingRooms(store)
+        XCTAssertEqual(found8, [])
     }
 
     // MARK: The texts

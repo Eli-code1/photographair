@@ -59,8 +59,13 @@ public struct ExportRoomDocument: Codable, Equatable, Sendable {
     public var scanCompletedAt: Date?
     public var createdAt: Date
     public var updatedAt: Date
+    /// Task b86a: something of the room was recorded while Send to the lab was off.
+    public var recordedWhileSendingWasOff: Bool
+    /// Task b86a: what the person chose for such a room: "notAskedYet", "keptOnThisIPad" or
+    /// "sentToTheLab". Absent when the room wasn't recorded while off.
+    public var labChoice: SyncOffRoomState?
 
-    init(_ room: RoomRecord, folder: String) {
+    init(_ room: RoomRecord, folder: String, offState: SyncOffRoomState = .notRecordedWhileOff) {
         schemaVersion = SchemaVersion.current
         id = room.id
         projectID = room.projectID
@@ -80,6 +85,8 @@ public struct ExportRoomDocument: Codable, Equatable, Sendable {
         scanCompletedAt = room.scanCompletedAt
         createdAt = room.createdAt
         updatedAt = room.updatedAt
+        recordedWhileSendingWasOff = offState.recordedWhileOff
+        labChoice = offState.recordedWhileOff ? offState : nil
     }
 }
 
