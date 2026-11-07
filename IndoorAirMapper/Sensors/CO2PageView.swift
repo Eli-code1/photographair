@@ -56,7 +56,7 @@ struct CO2PageView: View {
                     NavigationLink {
                         CO2SessionDetailView(model: model, sessionID: session.id)
                     } label: {
-                        CO2PastSessionRow(session: session, whyNot: model.whyNoAir(of: session))
+                        CO2PastSessionRow(session: session, whyNot: model.whyNoAir(of: session), minutes: model.minutes(of: session))
                     }
                     .accessibilityIdentifier("co2.pastSession.\(index)")
                 }
@@ -208,6 +208,8 @@ struct CO2RunningSection: View {
 struct CO2PastSessionRow: View {
     let session: CO2Session
     let whyNot: CO2AirRules.Refusal?
+    /// For the reason's own numbers (task b85). A finished reading's minutes are worked out once by the model.
+    let minutes: [CO2SessionMinute]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -215,7 +217,7 @@ struct CO2PastSessionRow: View {
             Text(session.logReadAt == nil ? session.logWaitingLine : (session.quality.map { CO2SessionText.duration(minutes: $0.minutesRun) } ?? ""))
                 .detailLine()
                 .accessibilityIdentifier("co2.quality")
-            if let air = CO2SessionText.pastRowAirLine(session, whyNot: whyNot) {
+            if let air = CO2SessionText.pastRowAirLine(session, whyNot: whyNot, minutes: minutes) {
                 Text(air)
                     .detailLine()
                     .accessibilityIdentifier("co2.pastRowAir")
@@ -418,7 +420,7 @@ struct CO2AirSection: View {
                             .plainLine()
                     }
                 } else {
-                    StatusLine(mark: .info, headline: estimate.levelsOffAtPPM == nil ? CO2SessionText.airLooksOff : CO2SessionText.airMayStillHavePeople, isMuted: isStale, identifier: "co2.air.looksOff")
+                    StatusLine(mark: .info, headline: CO2SessionText.doubtLine(estimate), isMuted: isStale, identifier: "co2.air.looksOff")
                         .plainLine()
                         .id(answerAnchor)
                 }

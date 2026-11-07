@@ -642,11 +642,15 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(past.waitUntilExists(timeout: 15))
         XCTAssertTrue(waitForMinutesIn(past, timeout: 15), past.label)
         XCTAssertFalse(past.label.contains("Fresh air"), "it can't work, so it isn't offered: \(past.label)")
+        // Task b85: the row says why, so nobody is left wondering (the owner's reading on build 81).
+        let says = NSPredicate(format: "label CONTAINS %@", "The app couldn't work out the fresh air: CO2 changed by only ")
+        XCTAssertTrue(QuickWait.until(says, on: past, timeout: 5), past.label)
         past.tap()
         // The stub's CO2 stays flat, and a flat line can't give a number: the page says so, with no form.
         let whyNot = element("co2.air.whyNot", in: app)
         XCTAssertTrue(whyNot.waitUntilExists(timeout: 5))
-        XCTAssertEqual(whyNot.label, "Read again while people come in or leave: CO2 barely moved in this one.")
+        XCTAssertTrue(whyNot.label.hasPrefix("The app couldn't work out the fresh air: CO2 changed by only "), whyNot.label)
+        XCTAssertTrue(whyNot.label.hasSuffix("it needs to rise or fall by at least 100 ppm to show how fast fresh air comes in. Next time, have people come in or leave partway through the reading."), whyNot.label)
         XCTAssertFalse(element("co2.air.workOut", in: app).exists)
         XCTAssertFalse(element("co2.air.result.0", in: app).exists)
         save("11-fresh-air-flat-reading", of: app)

@@ -138,6 +138,92 @@ public enum IPadDriveLogWindow {
         }
         return best
     }
+
+    /// Task b85: windows of `minutes`, one every `stepMinutes`, the newest ending with the newest reading,
+    /// all inside the last `withinHours` of the log and inside the log itself. Oldest first.
+    public static func every(in log: [CO2Reading], minutes: Int, stepMinutes: Int, withinHours: Double) -> [DateInterval] {
+        guard let first = log.map(\.time).min(), let last = log.map(\.time).max(), minutes > 0, stepMinutes > 0 else { return [] }
+        let end = last.addingTimeInterval(1)
+        let earliest = max(first, end.addingTimeInterval(-withinHours * 3600))
+        let length = Double(minutes) * 60
+        var windows: [DateInterval] = []
+        var windowEnd = end
+        while windowEnd.addingTimeInterval(-length) >= earliest {
+            windows.append(DateInterval(start: windowEnd.addingTimeInterval(-length), end: windowEnd))
+            windowEnd = windowEnd.addingTimeInterval(-Double(stepMinutes) * 60)
+        }
+        return windows.reversed()
+    }
+}
+
+/// Task b85: what one window of a real log gives, read as a finished reading of those minutes. The page's own
+/// reason first (`CO2AirRules.whyNot`), then, when the form would show, what Work out gives for one person
+/// throughout and, when the reading has a clear fall, for each answer to the question about it.
+public enum IPadDriveWindowSweep {
+    public struct Try: Equatable, Sendable {
+        public var answer: String
+        public var outcome: String
+    }
+
+    public struct Outcome: Equatable, Sendable {
+        public var window: DateInterval
+        public var kept: Int
+        public var swingPPM: Int
+        public var whyNot: CO2AirRules.Refusal?
+        public var fall: CO2Fall?
+        public var tries: [Try]
+
+        /// One line for the drive's log.
+        public var line: String {
+            let time = ISO8601DateFormatter()
+            let fallText = fall.map { "\(time.string(from: $0.startedAt)) \(Int($0.fromPPM.rounded())) to \(Int($0.toPPM.rounded())) ppm" } ?? "none"
+            let tried = tries.map { "[\($0.answer): \($0.outcome)]" }.joined(separator: " ")
+            return "start=\(time.string(from: window.start)) kept=\(kept) swingPPM=\(swingPPM) whyNot=\(whyNot.map(\.rawValue) ?? "none") fall=\(fallText)"
+                + (tried.isEmpty ? "" : " \(tried)")
+        }
+    }
+
+    public static func outcome(of window: DateInterval, log: [CO2Reading], volumeCubicMeters: Double?, people: Int,
+                               sensorID: String = "drive") -> Outcome {
+        var session = CO2Session(roomID: UUID(), sensorID: sensorID, purpose: .spotReading, startedAt: window.start,
+                                 placement: .notPlaced(heightMeters: nil), notes: "", sensorIntervalSeconds: 60)
+        session.stoppedAt = window.end
+        let tagged = session.readings(fromLog: log.map { reading in
+            var same = reading
+            same.sensorID = sensorID
+            return same
+        })
+        let minutes = CO2SessionRules.minutes(start: window.start, stop: window.end, sensorID: sensorID, readings: tagged)
+        let kept = CO2AirRules.keptReadings(minutes)
+        let whyNot = CO2AirRules.whyNot(minutes: minutes, volumeCubicMeters: volumeCubicMeters)
+        let fall = CO2FallFinder.firstFall(minutes: minutes)
+        var tries: [Try] = []
+        if whyNot == nil {
+            let start = CO2SessionAir.PeopleChange(at: window.start, people: people)
+            tries.append(Try(answer: "one person throughout", outcome: fit(session, minutes, CO2SessionAir(peopleChanges: [start]), volumeCubicMeters)))
+            if let fall {
+                let left = CO2SessionAir(peopleChanges: [start, .init(at: fall.startedAt, people: 0, timeSource: .fallAnswer)])
+                tries.append(Try(answer: "everyone left at the fall", outcome: fit(session, minutes, left, volumeCubicMeters)))
+                let aired = CO2SessionAir(peopleChanges: [start], airChangedAt: [fall.startedAt], airChangedSources: [.fallAnswer])
+                tries.append(Try(answer: "air changed at the fall", outcome: fit(session, minutes, aired, volumeCubicMeters)))
+            }
+        }
+        return Outcome(window: window, kept: kept.count, swingPPM: Int(CO2AirRules.swingPPM(kept.map(\.ppm)).rounded()),
+                       whyNot: whyNot, fall: fall, tries: tries)
+    }
+
+    private static func fit(_ session: CO2Session, _ minutes: [CO2SessionMinute], _ air: CO2SessionAir, _ volume: Double?) -> String {
+        do {
+            let estimate = try CO2AirRules.estimate(session: session, minutes: minutes, air: air, volumeCubicMeters: volume)
+            let changes = estimate.airChangesPerHour.map { String(format: "%.2f", $0) }.joined(separator: ",")
+            return "estimate ach=\(changes) exhalation=\(String(format: "%.2f", estimate.exhalationRate)) rmsPPM=\(String(format: "%.1f", estimate.rootMeanSquarePPM)) fits=\(estimate.fitsTheReadings)"
+                + (estimate.levelsOffAtPPM.map { " levelsOffAt=\(Int($0.rounded()))" } ?? "")
+        } catch let refusal as CO2AirRules.Refusal {
+            return "refused \(refusal.rawValue)"
+        } catch {
+            return "not worked out \(error)"
+        }
+    }
 }
 
 /// A flat surface ARKit found, without ARKit types.
