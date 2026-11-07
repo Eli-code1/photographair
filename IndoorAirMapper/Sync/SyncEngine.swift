@@ -148,6 +148,12 @@ struct SyncDeviceFacts: Sendable {
     /// Bumped when the walks marked something, so the room screen looks at its mark again.
     private(set) var offMarksRevision = 0
 
+    /// Task b86a, fix round 1: a walk of the off time is owed or running. Read with `offMarksRevision`, which
+    /// is bumped when a walk starts and when it ends.
+    var offWalkPending: Bool {
+        offState.walkOwed || offWork != nil
+    }
+
     init(client: LabKeyClient?, store: any ProjectStoring, settings: SyncSettings, device: SyncDeviceFacts, conditions: SyncConditionsSource, logRecordDirectory: URL? = try? FlightRecorder.defaultDirectory(), checkMode: Bool = false, uploads: SyncBackgroundUploads? = nil, gate: SyncSendGate, policyVersion: Int = ConsentRule.currentPolicyVersion, offSwitch: SyncOffSwitch = SyncOffSwitch()) {
         self.client = client
         self.offSwitch = offSwitch
@@ -333,6 +339,7 @@ struct SyncDeviceFacts: Sendable {
         offWorkNumber += 1
         let number = offWorkNumber
         gate.isOpen = false
+        defer { offMarksRevision += 1 }
         offWork = Task { [weak self] in
             await previous?.value
             guard let self else { return }
@@ -380,8 +387,15 @@ struct SyncDeviceFacts: Sendable {
     /// (`SyncOffChoice`). Send to the Lab lets that room go (and its project's details, when they were
     /// held) and starts a run; Keep on This iPad keeps it for good. False when the answer couldn't be
     /// written: then nothing changed, and the room stays.
+    ///
+    /// Fix round 1 (review note 4): no answer while the turn-on walk is owed or running (`offWalkPending`):
+    /// the walk would mark the room again and the answer would be lost. The screen doesn't ask then.
     @discardableResult
     func answerRoomQuestion(roomDirectory: URL, sends: Bool) -> Bool {
+        guard !offWalkPending else {
+            AppLog.record("sync", "a room recorded while sending was off: the answer waits, the marks of the off time are still being written")
+            return false
+        }
         do {
             if sends {
                 let sent = try SyncOffChoice.send(roomDirectory: roomDirectory, at: Date())

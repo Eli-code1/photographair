@@ -55,31 +55,60 @@ struct RoomDetailView: View {
     /// Task b86a: "Send This Room to the Lab" in the room's menu asks the question again.
     @State private var asksAgain = false
 
-    /// Task b85a: the room has the mark of the off time (`SyncOffMarks`). Read from the folder each time
-    /// the screen draws; `offMarksRevision` draws it again after a walk marked rooms or an answer.
-    private var staysOnThisIPad: Bool {
-        _ = environment.syncEngine.offMarksRevision
-        guard let roomDirectory else { return false }
-        return SyncOffMarks.roomStays(roomDirectory: roomDirectory)
+    /// Task b86a, fix round 1: the answer couldn't be saved, so the screen says so where the question is.
+    @State private var answerNotSaved = false
+    /// Task b85a, b86a: what the marks of the off time say about this room, read from its folder when the
+    /// screen loads and when `offMarksRevision` changes (a walk, an answer), not on every redraw (review note 7).
+    @State private var offFacts = OffFacts()
+
+    private struct OffFacts: Equatable {
+        /// The room has the mark of the off time (`SyncOffMarks`): it stays on this iPad.
+        var staysOnThisIPad = false
+        var state: SyncOffRoomState = .notRecordedWhileOff
+        var projectGoesToo = false
+        var labHasAnEarlierVersion = false
+
+        init() {}
+
+        init(roomDirectory: URL) {
+            staysOnThisIPad = SyncOffMarks.roomStays(roomDirectory: roomDirectory)
+            state = SyncOffChoice.state(roomDirectory: roomDirectory)
+            projectGoesToo = SyncOffChoice.projectGoesToo(roomDirectory: roomDirectory)
+            labHasAnEarlierVersion = SyncOffChoice.labHasAnEarlierVersion(roomDirectory: roomDirectory)
+        }
     }
 
-    /// Task b86a: where the room stands with the off time and the person's answer (`SyncOffChoice`).
-    private var offRoomState: SyncOffRoomState {
+    private var staysOnThisIPad: Bool { offFacts.staysOnThisIPad }
+
+    private var walkPending: Bool {
         _ = environment.syncEngine.offMarksRevision
-        guard let roomDirectory else { return .notRecordedWhileOff }
-        return SyncOffChoice.state(roomDirectory: roomDirectory)
+        return environment.syncEngine.offWalkPending
+    }
+
+    private var asksOnScreen: Bool {
+        SyncOffChoice.asksOnScreen(offFacts.state, sendsToLab: environment.syncEngine.sendsToLab, walkPending: walkPending)
+    }
+
+    private var question: String {
+        SyncOffChoice.question(labHasAnEarlierVersion: offFacts.labHasAnEarlierVersion)
     }
 
     /// Task b86a: the line under the question, only when the project goes with the room.
     private var questionDetail: String? {
-        guard let roomDirectory else { return nil }
-        return SyncOffChoice.questionDetail(projectGoesToo: SyncOffChoice.projectGoesToo(roomDirectory: roomDirectory))
+        SyncOffChoice.questionDetail(projectGoesToo: offFacts.projectGoesToo)
+    }
+
+    private func refreshOffFacts() {
+        guard let roomDirectory else { return }
+        offFacts = OffFacts(roomDirectory: roomDirectory)
     }
 
     private func answerRoomQuestion(sends: Bool) {
         guard let roomDirectory else { return }
         flushPendingSave()
-        environment.syncEngine.answerRoomQuestion(roomDirectory: roomDirectory, sends: sends)
+        // Fix round 1: an answer that couldn't be saved changed nothing; the screen says so, calmly.
+        answerNotSaved = !environment.syncEngine.answerRoomQuestion(roomDirectory: roomDirectory, sends: sends)
+        refreshOffFacts()
         Task { await countWaitingPictures() }
     }
 
@@ -89,7 +118,7 @@ struct RoomDetailView: View {
             // Task b86a: a room recorded while Send to the lab was off asks once, where the screen talks
             // about sending, whether to send it. The question sits on the screen's background over its
             // two buttons, as the Check Pictures card does. Kept rooms ask no more (the menu row asks again).
-            if SyncOffChoice.asksOnScreen(offRoomState, sendsToLab: environment.syncEngine.sendsToLab) {
+            if asksOnScreen {
                 Section {
                     Button(SyncText.sendRoomButton, systemImage: "arrow.up.circle") { answerRoomQuestion(sends: true) }
                         .accessibilityIdentifier("room.sendToLab")
@@ -97,12 +126,17 @@ struct RoomDetailView: View {
                         .accessibilityIdentifier("room.keepOnThisIPad")
                 } header: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(SyncText.roomNotSentQuestion)
+                        Text(question)
                             .font(.headline)
                         if let questionDetail {
                             Text(questionDetail)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
+                        }
+                        if answerNotSaved {
+                            Text(SyncText.roomAnswerNotSaved)
+                                .font(.subheadline)
+                                .accessibilityIdentifier("room.answerNotSaved")
                         }
                     }
                     // Color.primary: a header dims the style `.primary`, and this one is to be read.
@@ -185,7 +219,7 @@ struct RoomDetailView: View {
             }
         }
         // Task b86a: the menu row asks the same question again.
-        .alert(SyncText.roomNotSentQuestion, isPresented: $asksAgain) {
+        .alert(question, isPresented: $asksAgain) {
             Button(SyncText.sendRoomButton) { answerRoomQuestion(sends: true) }
             Button(SyncText.keepRoomButton, role: .cancel) {}
         } message: {
@@ -195,6 +229,9 @@ struct RoomDetailView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .onChange(of: environment.syncEngine.offMarksRevision) { _, _ in
+            refreshOffFacts()
         }
         .onChange(of: values) { oldValue, _ in
             // The first assignment is the load itself, not a user edit.
@@ -259,6 +296,7 @@ struct RoomDetailView: View {
         #endif
         guard let directory = await environment.projectStore.roomDirectoryURL(projectID: projectID, roomID: roomID) else { return }
         roomDirectory = directory
+        refreshOffFacts()
         picturesWaiting = await Task.detached { PictureReview.tiles(of: PictureReview.waiting(inRoomDirectory: directory)).count }.value
     }
 
@@ -293,7 +331,7 @@ struct RoomDetailView: View {
                 actionRow(row)
             }
             // Task b86a: the way back from Keep on This iPad, a plain row with the room's other actions.
-            if SyncOffChoice.offersMenuRow(offRoomState, sendsToLab: environment.syncEngine.sendsToLab) {
+            if SyncOffChoice.offersMenuRow(offFacts.state, sendsToLab: environment.syncEngine.sendsToLab, walkPending: walkPending) {
                 Button {
                     flushPendingSave()
                     asksAgain = true
@@ -317,6 +355,13 @@ struct RoomDetailView: View {
         } footer: {
             // The notes about the room, under the white rows: they say something, they do nothing.
             VStack(alignment: .leading, spacing: 4) {
+                // Task b86a, fix round 1: the menu row's answer couldn't be saved (the question isn't
+                // on the screen then, so the line sits under the row that asked).
+                if answerNotSaved, !asksOnScreen {
+                    Text(SyncText.roomAnswerNotSaved)
+                        .foregroundStyle(Color.primary)
+                        .accessibilityIdentifier("room.answerNotSaved")
+                }
                 if isModelFileMissing {
                     Text(ScanRules.modelFileMissingNote)
                         .accessibilityIdentifier("room.modelFileMissingNote")
