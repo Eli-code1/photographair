@@ -152,7 +152,7 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(detail.waitUntilExists(timeout: 5))
         XCTAssertEqual(detail.label, "4 minutes left out: someone breathed on the sensor.")
         XCTAssertTrue(element("co2.chart", in: app).exists)
-        XCTAssertTrue(app.staticTexts["Not placed, 1.1 m up"].exists)
+        XCTAssertTrue(app.staticTexts["1.1 m up"].exists)
         save("08-session-chart", of: app)
 
         // Fresh air: this reading can't give it, so one plain line takes the place of the form.
