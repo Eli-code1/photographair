@@ -71,7 +71,9 @@ enum CO2ReadingsExport {
                               notes, logReadAt, sensorIntervalSeconds, and quality: minutesRun,
                               settling, kept, flagged, and the flagged minutes by reason
                               (stuck, moved, breath, gap). A minute with two reasons counts
-                              once in flagged.
+                              once in flagged. stoppedBySensorLimit is true when the reading
+                              stopped by itself because the sensor's log was full; stoppedAt
+                              is then that moment.
           co2-sensor-log-before-setup-<sensor>-<time>.csv
                               Only when the app changed a sensor's interval: the sensor's whole
                               log as it was just before, in the columns of co2-readings.csv with

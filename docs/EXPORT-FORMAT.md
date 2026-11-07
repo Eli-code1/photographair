@@ -457,6 +457,7 @@ Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "se
 | `roomID`, `sensorID` | The room, and the sensor's name (`Aranet4 12345`). |
 | `purpose` | `spot-reading`. Named for the next steps of the field protocol, not used yet: `colocation`, `screen`, `decay`. |
 | `startedAt`, `stoppedAt` | ISO 8601, whole seconds. No `stoppedAt` while the session runs. |
+| `stoppedBySensorLimit` | Build 84: `true` when the reading stopped by itself at its last safe date, the moment the Aranet4's log (5,040 readings, so 3.5 days at one a minute) was full and would start writing over the reading's first minutes. `stoppedAt` is then that date: the start plus 5,040 times the sensor's interval (60 seconds when the interval wasn't known, so it comes early rather than late), even when the app was closed then and noticed later. Absent for a reading the person stopped, and in older files. |
 | `placement` | `position` (`{x, y, z}` in meters in the room's scan, placed with the camera; absent when the person chose Not placed) and `heightMeters` (from the floor, as the person gave it; absent when not given). |
 | `notes` | What the person wrote. |
 | `logReadAt` | When the sensor's log was downloaded after the stop; absent until it was. |
