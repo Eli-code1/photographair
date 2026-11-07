@@ -1,9 +1,9 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Design batch B, point 1 (review D, rank 6): the scan complete screen in three lines. "Room
-/// Scanned", "Looking for vents" while the search runs, one big "Place Samplers and Vents" and
-/// a plain "Later". The other notices fold under a left-aligned "N notes".
+/// Design batch B, point 1 (review D, rank 6): the scan complete screen in a few lines. "Room
+/// Scanned", one big "Place Samplers and Vents" and a plain "Later". The other notices fold under
+/// a left-aligned "N notes". Task b85: "Looking for vents" is gone (the candidates are listed).
 final class ScanCompleteThreeLinesTests: XCTestCase {
     private func screen(
         verdict: ScanAlignmentVerdict?, warnings: [String] = [], positionIsConfirmed: Bool = true
@@ -16,7 +16,6 @@ final class ScanCompleteThreeLinesTests: XCTestCase {
 
     func testTheThreeLines() {
         XCTAssertEqual(ScanRules.completionTitle, "Room Scanned")
-        XCTAssertEqual(ScanCompletionText.lookingForVents, "Looking for vents")
         XCTAssertEqual(ScanCompletionAction.continueToAnnotation.title, "Place Samplers and Vents")
         XCTAssertEqual(ScanCompletionAction.done.title, "Later")
     }
@@ -56,7 +55,7 @@ final class ScanCompleteThreeLinesTests: XCTestCase {
         XCTAssertEqual(AppMessage.scanCompleteLines.place, .scanCompletion)
         XCTAssertEqual(
             AppMessage.scanCompleteLines.texts,
-            ["Room Scanned", "Looking for vents", "2 notes", "Place Samplers and Vents", "Later"]
+            ["Room Scanned", "2 notes", "Place Samplers and Vents", "Later"]
         )
     }
 

@@ -91,32 +91,46 @@ final class DesignAVentsUITests: XCTestCase {
         element("hvacConfirm.cancelButton", in: app).tap()
     }
 
-    func testAMarkAnsweredDuringTheScanShowsItsAnswerSetAndOneTapSavesIt() {
+    /// Task b85, ruling 2: a vent confirmed during the scan is taken as it was. The answer given in
+    /// the chooser during the scan ("Air goes in") is its type; nothing asks again.
+    func testAMarkAnsweredDuringTheScanIsSavedWithItsAnswerAndNotAskedAgain() {
         let app = openVentList(["-seedScanMarkAnswered"])
-        let group = element("hvacReview.marked", in: app)
-        XCTAssertTrue(group.waitUntilExists(timeout: 10))
-        XCTAssertEqual(group.label, "Marked during the scan (1)")
-        let goesIn = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier ENDSWITH '.answer.airGoesIn'")).firstMatch
-        XCTAssertTrue(goesIn.exists)
-        XCTAssertTrue(goesIn.isSelected, "the answer from the scan is set")
-        let save = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier ENDSWITH '.save'")).firstMatch
-        XCTAssertTrue(save.exists)
-        XCTAssertEqual(save.label, "Vent")
-        self.save("design-a-marked-answered", app)
-        save.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "Vent did not save the vent")
-        XCTAssertFalse(group.exists)
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "the marked vent is saved, not listed")
+        XCTAssertFalse(element("hvacReview.marked", in: app).exists, "no group that asks")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.'")).firstMatch.exists, "no tiles")
+        self.save("b85-marked-answered-kept", app)
+        let vent = openReviewVents(app)
+        XCTAssertTrue(vent.label.hasPrefix("Return 1"), vent.label)
     }
 
-    func testAMarkWithoutAnAnswerAsksAsBefore() {
+    /// Task b85, ruling 2: a vent confirmed during the scan without an answer is kept too; its type
+    /// stays unknown, and the air question waits in the Vents tab of Review in 3D.
+    func testAMarkWithoutAnAnswerIsKeptAndItsQuestionWaitsInReview() {
         let app = openVentList(["-seedScanMark"])
-        XCTAssertTrue(element("hvacReview.marked", in: app).waitUntilExists(timeout: 10))
-        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier CONTAINS '.answer.'"))
-        XCTAssertEqual(tiles.count, 3, "three tiles")
-        save("design-a-marked-asks", app)
-        let comesOut = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier ENDSWITH '.answer.airComesOut'")).firstMatch
-        comesOut.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "one tap saves the vent")
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "the marked vent is saved, not listed")
+        XCTAssertFalse(element("hvacReview.marked", in: app).exists, "no group that asks")
+        save("b85-marked-kept", app)
+        let vent = openReviewVents(app)
+        XCTAssertTrue(vent.label.hasPrefix("Unknown 1"), vent.label)
+        vent.tap()
+        XCTAssertTrue(app.staticTexts["Does air come out of it, or go in?"].waitUntilExists(timeout: 10) || element("review.inspector", in: app).waitUntilExists(timeout: 5),
+                      "the vent opens in Review in 3D, where its question is")
+        save("b85-marked-kept-review", app)
+    }
+
+    /// From the vent list, back to the room and into the Vents tab of Review in 3D: its one vent.
+    private func openReviewVents(_ app: XCUIApplication) -> XCUIElement {
+        element("hvacReview.closeButton", in: app).tap()
+        let review = element("room.reviewButton", in: app)
+        XCTAssertTrue(review.waitUntilExists(timeout: 10))
+        review.tap()
+        let vents = element("review.segment.Vents", in: app)
+        XCTAssertTrue(vents.waitUntilExists(timeout: 10))
+        vents.tap()
+        let vent = element("review.hvacRow", in: app)
+        XCTAssertTrue(vent.waitUntilExists(timeout: 5), "the kept vent is in the room")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "review.hvacRow").count, 1)
+        return vent
     }
 
     func testATapOnAnOutlineDuringTheScanOpensTheChooserAndATileStoresTheAnswer() {

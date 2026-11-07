@@ -15,6 +15,8 @@ import Observation
     private(set) var access: CO2SensorAccess = .unknown
     private(set) var sensorsInRange: [CO2SensorInRange] = []
     @ObservationIgnored var onAdvertisement: ((CO2SensorInRange) -> Void)?
+    /// Task b85: set by the download as chunks arrive, nil when no log is being read.
+    private(set) var logProgress: CO2LogProgress?
 
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var wantsScanning = false
@@ -66,6 +68,7 @@ import Observation
         // The scan slows a connection; it starts again when the work ends.
         if central.isScanning { central.stopScan() }
         let session = AranetHistoryDownload(peripheral: peripheral, sensorID: sensorID)
+        session.onProgress = { [weak self] progress in self?.logProgress = progress }
         download = session
         return (session, central, peripheral)
     }
@@ -73,6 +76,7 @@ import Observation
     /// The connection is dropped and the scan goes on.
     private func end(_ central: CBCentralManager, _ peripheral: CBPeripheral) {
         download = nil
+        logProgress = nil
         central.cancelPeripheralConnection(peripheral)
         scanIfReady()
     }
@@ -180,6 +184,16 @@ final class AranetHistoryDownload: NSObject {
     private var discovery = AranetAnswer<Void>()
     private var reads: [String: AranetAnswer<Data>] = [:]
     private var write = AranetAnswer<Void>()
+    /// Task b85: told how far the log has got, a few times a second at most; nil when the read is over.
+    var onProgress: ((CO2LogProgress?) -> Void)?
+    private var lastReportAt = Date.distantPast
+    /// Tells the screen what has arrived, at most four times a second, unless `always` (the first and the last).
+    private func report(_ history: AranetHistory, always: Bool = false) {
+        let now = Date()
+        guard always || now.timeIntervalSince(lastReportAt) >= 0.25 else { return }
+        lastReportAt = now
+        onProgress?(CO2LogProgress(history, parameters: Self.parameters.count))
+    }
     private var servicesLeft = 0
     /// V1: the notifications of one parameter, collected until the log is complete.
     private var notifications: [AranetHistoryChunk] = []
@@ -236,6 +250,8 @@ final class AranetHistoryDownload: NSObject {
     /// The log over a connection already made. `wholeOnly`: a download with anything missing is
     /// refused, because the sensor's copy is about to be rearranged.
     private func downloadLog(wholeOnly: Bool, now: Date? = nil) async throws -> [CO2Reading] {
+        onProgress?(.starting)
+        defer { onProgress?(nil) }
         let total = Int(try await readUInt16(AranetBluetooth.totalReadingsCharacteristic))
         let interval = Int(try await readUInt16(AranetBluetooth.intervalCharacteristic))
         let age = Int(try await readUInt16(AranetBluetooth.secondsSinceUpdateCharacteristic))
@@ -244,12 +260,14 @@ final class AranetHistoryDownload: NSObject {
         let usesV2 = characteristics[AranetBluetooth.historyV2Characteristic] != nil
         AppLog.record("sensor", "history sensor=\(sensorID) total=\(total) interval=\(interval) age=\(age) way=\(usesV2 ? "v2" : "v1")")
         guard total > 0 else { return [] }
+        report(history, always: true)
         for parameter in Self.parameters {
             if usesV2 {
                 try await downloadV2(parameter, into: &history)
             } else {
                 try await downloadV1(parameter, into: &history)
             }
+            report(history, always: true)
             AppLog.record("sensor", "history parameter=\(parameter) received=\(history.received(parameter)) of \(total)")
         }
         if wholeOnly, !history.isWhole {
@@ -277,6 +295,7 @@ final class AranetHistoryDownload: NSObject {
                     continue
                 }
                 emptyReads = 0
+                report(history)
             }
         }
     }
@@ -303,6 +322,7 @@ final class AranetHistoryDownload: NSObject {
             for chunk in pending where chunk.parameter == parameter {
                 history.add(chunk)
             }
+            report(history)
         }
         peripheral.setNotifyValue(false, for: characteristic)
     }

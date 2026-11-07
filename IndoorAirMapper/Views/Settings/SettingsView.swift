@@ -76,6 +76,14 @@ struct SettingsView: View {
                         set: { sync.answerConsent($0 ? .agreed : .declined) }
                     ))
                     .accessibilityIdentifier("settings.syncConsent")
+                    #if DEBUG
+                    // Task b85a: UI tests read what the lab's stub was sent.
+                    if ProcessInfo.processInfo.arguments.contains(SyncUITestStub.showsSendsArgument) {
+                        Text(SyncUITestStub.summary)
+                            .font(.caption2)
+                            .accessibilityIdentifier("settings.syncStubSends")
+                    }
+                    #endif
                     if sync.consentAllowsSending {
                         Toggle(SyncText.cellularSwitch, isOn: $sync.useCellular)
                             .accessibilityIdentifier("settings.syncUseCellular")

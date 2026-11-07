@@ -39,11 +39,9 @@ struct CO2PageView: View {
                         .accessibilityIdentifier("co2.start")
                 }
             }
-            if model.readingLogOf != nil {
+            if let progress = model.logProgress {
                 Section {
-                    StatusLine(mark: .working, headline: CO2SessionText.readingTheLog)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("co2.readingLog")
+                    CO2LogProgressLine(progress: progress, identifier: "co2.readingLog")
                         .plainLine()
                 }
             }
@@ -58,7 +56,7 @@ struct CO2PageView: View {
                     NavigationLink {
                         CO2SessionDetailView(model: model, sessionID: session.id)
                     } label: {
-                        CO2PastSessionRow(session: session, whyNot: model.whyNoAir(of: session))
+                        CO2PastSessionRow(session: session, whyNot: model.whyNoAir(of: session), minutes: model.minutes(of: session))
                     }
                     .accessibilityIdentifier("co2.pastSession.\(index)")
                 }
@@ -115,6 +113,7 @@ struct CO2RunningSection: View {
     let session: CO2Session
     let stopped: (UUID) -> Void
     let isShowing: (UUID) -> Bool
+    @State private var stopWarning: CO2StopWarning?
 
     var body: some View {
         Section(CO2SessionText.readingNow) {
@@ -132,14 +131,38 @@ struct CO2RunningSection: View {
         }
         Section {
             Button(CO2SessionText.stop, systemImage: "stop.circle") {
-                let id = session.id
-                Task {
-                    await model.stop()
-                    stopped(id)
-                    await model.askReminderPermissionAfterStop(stillShowing: { isShowing(id) })
+                // A reading that couldn't give the fresh air gets a calm word first (the owner, 2026-11-06).
+                let now = CO2Clock.now()
+                let look = CO2ReadingCoach.look(minutes: model.minutes(of: session, now: now), volumeCubicMeters: model.roomVolume)
+                if let warning = CO2StopWarning.make(session: session, now: now, look: look) {
+                    stopWarning = warning
+                } else {
+                    stop()
                 }
             }
             .accessibilityIdentifier("co2.stop")
+            .confirmationDialog(
+                stopWarning?.title ?? "",
+                isPresented: Binding(get: { stopWarning != nil }, set: { if !$0 { stopWarning = nil } }),
+                titleVisibility: .visible,
+                presenting: stopWarning
+            ) { warning in
+                Button(warning.stopButton, role: .destructive) { stop() }
+                    .accessibilityIdentifier("co2.stop.anyway")
+                Button(warning.keepButton, role: .cancel) {}
+                    .accessibilityIdentifier("co2.stop.keep")
+            } message: { warning in
+                Text(warning.message)
+            }
+        }
+    }
+
+    private func stop() {
+        let id = session.id
+        Task {
+            await model.stop()
+            stopped(id)
+            await model.askReminderPermissionAfterStop(stillShowing: { isShowing(id) })
         }
     }
 
@@ -164,19 +187,11 @@ struct CO2RunningSection: View {
     @ViewBuilder private func minuteByMinute(now: Date) -> some View {
         let minutes = model.minutes(of: session, now: now)
         VStack(alignment: .leading, spacing: 6) {
-            Text(CO2SessionText.placement(session.placement))
-                .detailLine()
-            Text(CO2SessionText.runningLine(session: session, now: now))
-                .accessibilityIdentifier("co2.youCanGo")
-            // What the reading still needs takes the place of the hint, once there's something to say.
-            if let coach = CO2SessionText.coachLine(CO2ReadingCoach.look(minutes: minutes, volumeCubicMeters: model.roomVolume)) {
-                Text(coach)
-                    .accessibilityIdentifier("co2.coach")
-            } else {
-                Text(CO2SessionText.runningAirHint)
+            if let placement = CO2SessionText.placement(session.placement) {
+                Text(placement)
                     .detailLine()
-                    .accessibilityIdentifier("co2.runningAirHint")
             }
+            CO2NextStepsView(steps: CO2NextSteps.make(session: session, now: now, look: CO2ReadingCoach.look(minutes: minutes, volumeCubicMeters: model.roomVolume)))
             if CO2ChartRules.isAway(minutes: minutes, start: session.startedAt, now: now) {
                 Text(CO2SessionText.runningAway)
                     .detailLine()
@@ -193,6 +208,8 @@ struct CO2RunningSection: View {
 struct CO2PastSessionRow: View {
     let session: CO2Session
     let whyNot: CO2AirRules.Refusal?
+    /// For the reason's own numbers (task b85). A finished reading's minutes are worked out once by the model.
+    let minutes: [CO2SessionMinute]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -200,7 +217,7 @@ struct CO2PastSessionRow: View {
             Text(session.logReadAt == nil ? session.logWaitingLine : (session.quality.map { CO2SessionText.duration(minutes: $0.minutesRun) } ?? ""))
                 .detailLine()
                 .accessibilityIdentifier("co2.quality")
-            if let air = CO2SessionText.pastRowAirLine(session, whyNot: whyNot) {
+            if let air = CO2SessionText.pastRowAirLine(session, whyNot: whyNot, minutes: minutes) {
                 Text(air)
                     .detailLine()
                     .accessibilityIdentifier("co2.pastRowAir")
@@ -277,7 +294,9 @@ struct CO2SessionDetailView: View {
         Section {
             VStack(alignment: .leading, spacing: 4) {
                 Text(CO2SessionText.sensorLine(session.sensorID))
-                Text(CO2SessionText.placement(session.placement))
+                if let placement = CO2SessionText.placement(session.placement) {
+                    Text(placement)
+                }
                 if session.logReadAt == nil {
                     Text(session.logWaitingLine)
                         .accessibilityIdentifier("co2.detail.quality")
@@ -401,7 +420,7 @@ struct CO2AirSection: View {
                             .plainLine()
                     }
                 } else {
-                    StatusLine(mark: .info, headline: estimate.levelsOffAtPPM == nil ? CO2SessionText.airLooksOff : CO2SessionText.airMayStillHavePeople, isMuted: isStale, identifier: "co2.air.looksOff")
+                    StatusLine(mark: .info, headline: CO2SessionText.doubtLine(estimate), isMuted: isStale, identifier: "co2.air.looksOff")
                         .plainLine()
                         .id(answerAnchor)
                 }

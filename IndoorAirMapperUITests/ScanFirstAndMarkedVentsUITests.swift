@@ -66,7 +66,9 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         save("t66-room-scanned", app)
     }
 
-    func testTheListOpensWithTheMarkedGroupAndOneAnswerSavesTheVent() {
+    /// Task b85, ruling 2: the vent tapped during the scan is saved as it was when the list opens;
+    /// the list asks only about the others.
+    func testTheListKeepsTheMarkedVentWithoutAskingAndOffersTheOthers() {
         let app = openProject(["-seedHVACCandidates", "-seedScanMark"])
         let room = element("project.viewRoom.HVAC Candidate Test Room", in: app)
         XCTAssertTrue(room.waitUntilExists(timeout: 5))
@@ -74,19 +76,11 @@ final class ScanFirstAndMarkedVentsUITests: XCTestCase {
         let candidates = element("room.hvacCandidatesButton", in: app)
         XCTAssertTrue(candidates.waitUntilExists(timeout: 5))
         candidates.tap()
-        let group = element("hvacReview.marked", in: app)
-        XCTAssertTrue(group.waitUntilExists(timeout: 10), "no group of the marked ones")
-        XCTAssertEqual(group.label, "Marked during the scan (1)")
-        XCTAssertTrue(app.navigationBars["Vents Found (3)"].exists)
-        let comesOut = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'hvacReview.marked.' AND identifier ENDSWITH '.answer.airComesOut'")).firstMatch
-        XCTAssertTrue(comesOut.exists, "the one step is the type question")
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.answer.systemOff'")).firstMatch.exists, "design A: three tiles")
-        save("t66-marked-group", app)
-
-        comesOut.tap()
-        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "the answer did not save the vent")
-        XCTAssertFalse(group.exists, "the group goes once its vent is saved")
-        save("t66-marked-group-saved", app)
+        XCTAssertTrue(app.navigationBars["Vents Found (2)"].waitUntilExists(timeout: 10), "the marked vent was not kept")
+        XCTAssertFalse(element("hvacReview.marked", in: app).exists, "no group that asks")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.answer.airComesOut'")).firstMatch.exists, "no question on the list")
+        XCTAssertFalse(app.buttons["hvacReview.confirm.B3D13A10-0000-4000-8000-000000000050"].exists, "the marked vent has no row")
+        save("b85-list-after-marked-kept", app)
     }
 
     func testTheTypeIsOnePictureQuestionWithThreeAnswersAndMoreFolded() {

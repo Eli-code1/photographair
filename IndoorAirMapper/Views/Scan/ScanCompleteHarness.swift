@@ -24,6 +24,10 @@ enum ScanCompleteHarness {
         view.backgroundColor = UIColor(white: 0.92, alpha: 1)
         return view
     }()
+    /// Task b85: with this argument too (and `-seedHVACCandidates`, optionally `-seedScanMark`), a
+    /// scan that is fine of the seeded test room, with its vent candidates under the title.
+    static let candidatesArgument = "-scanCompleteCandidates"
+    static var showsCandidates: Bool { ProcessInfo.processInfo.arguments.contains(candidatesArgument) }
     static var showsSmallFindings: Bool { ProcessInfo.processInfo.arguments.contains(smallFindingsArgument) }
 
     static var smallFindings: ScanAlignmentResult {
@@ -59,6 +63,8 @@ struct ScanCompleteHarnessGate<Content: View>: View {
                 onCancel: {},
                 onFinish: {}
             )
+        } else if ScanCompleteHarness.isRequested, ScanCompleteHarness.showsCandidates {
+            ScanCompleteCandidatesHarness()
         } else if ScanCompleteHarness.isRequested {
             ScrollView {
                 if ScanCompleteHarness.showsSmallFindings {
@@ -67,7 +73,6 @@ struct ScanCompleteHarnessGate<Content: View>: View {
                         verdict: .suspect,
                         alignmentResult: ScanCompleteHarness.smallFindings,
                         choiceError: nil,
-                        searchesForHVAC: true,
                         onContinue: {},
                         onContinueWithChoice: {},
                         onScanAgain: {},
@@ -82,7 +87,6 @@ struct ScanCompleteHarnessGate<Content: View>: View {
                         weakMapLine: {
                             ProcessInfo.processInfo.arguments.contains(ScanCompleteHarness.weakMapArgument) ? WorldMapCaptureHint.completionText : nil
                         },
-                        searchesForHVAC: true,
                         onContinue: {},
                         onContinueWithChoice: {},
                         onScanAgain: {},
@@ -93,6 +97,45 @@ struct ScanCompleteHarnessGate<Content: View>: View {
             }
         } else {
             content()
+        }
+    }
+}
+/// Task b85: the demo project and the seeded test room (the root view, which seeds them, is not
+/// shown under the harness), then the screen of a scan that is fine with the room's candidates.
+private struct ScanCompleteCandidatesHarness: View {
+    @Environment(AppEnvironment.self) private var environment
+    @State private var room: (projectID: UUID, roomID: UUID)?
+
+    var body: some View {
+        Group {
+            if let room {
+                ScrollView {
+                    ScanCompleteView(
+                        warnings: [],
+                        verdict: .aligned,
+                        choiceError: nil,
+                        vents: AnyView(ScanCompletionVentsSection(
+                            projectID: room.projectID, roomID: room.roomID, reloadKey: "", isCheckingPosition: false, isActive: true
+                        )),
+                        onContinue: {},
+                        onContinueWithChoice: {},
+                        onScanAgain: {},
+                        onClose: {}
+                    )
+                    .frame(maxWidth: .infinity)
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .task {
+            guard room == nil else { return }
+            let store = environment.projectStore
+            try? await DemoSeeder.seed(into: store)
+            await HVACCandidateSeeder.seedIfRequested(arguments: ProcessInfo.processInfo.arguments, environment: environment)
+            guard let project = try? await store.listProjects().first(where: { $0.project.name == DemoClassroom.projectName })?.project,
+                  let seeded = try? await store.roomSummaries(projectID: project.id).first(where: { $0.room.name == HVACCandidateSeeder.roomName })?.room else { return }
+            room = (project.id, seeded.id)
         }
     }
 }

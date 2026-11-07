@@ -28,8 +28,9 @@ struct ScanCompleteView: View {
     var renameError: String?
     var onSameRoom: () -> Void = {}
     var onAnotherRoom: (String) -> Void = { _ in }
-    /// The search line is shown only while automatic HVAC detection is switched on, so the screen never claims a search that is not happening.
-    let searchesForHVAC: Bool
+    /// Task b85: the vent candidates not confirmed during the scan, under the title, while the
+    /// automatic search is on (`ScanCompletionVentsSection`). Nil shows nothing: no spinner line.
+    var vents: AnyView?
     let onContinue: () -> Void
     /// "Continue Anyway" or "Continue". Recorded with the room before annotation opens.
     let onContinueWithChoice: () -> Void
@@ -37,65 +38,69 @@ struct ScanCompleteView: View {
     var onTryAgain: () -> Void = {}
     let onClose: () -> Void
 
+    /// The column of the words and buttons, as before task b85.
+    static let textWidth: CGFloat = 520
+    /// The rows of the vents are wider: a picture and three buttons side by side.
+    static let ventsWidth: CGFloat = 680
+
     @State private var isAskingForName = false
     @State private var showsMore = false
     @State private var typedName = ""
 
     var body: some View {
         VStack(spacing: 24) {
-            // Task 39, point 8: the green check mark is for a scan that can be used as it is.
-            // Every other scan has a neutral sign in grey. No sign is a warning sign
-            // (`ScanCompletionSign`). Design batch B: every saved scan is "Room Scanned".
-            Image(systemName: screen.sign.symbolName)
-                .font(.system(size: 56))
-                .foregroundStyle(screen.sign.isGreen ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
-                .accessibilityHidden(true)
-            Text(screen.title)
-                .font(.title.bold())
-                .accessibilityIdentifier("scan.completeTitle")
-            // Design batch B: the search runs until the room is left; a spinner and three words.
-            if searchesForHVAC {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text(ScanCompletionText.lookingForVents)
+            VStack(spacing: 24) {
+                // Task 39, point 8: the green check mark is for a scan that can be used as it is.
+                // Every other scan has a neutral sign in grey. No sign is a warning sign
+                // (`ScanCompletionSign`). Design batch B: every saved scan is "Room Scanned".
+                Image(systemName: screen.sign.symbolName)
+                    .font(.system(size: 56))
+                    .foregroundStyle(screen.sign.isGreen ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                    .accessibilityHidden(true)
+                Text(screen.title)
+                    .font(.title.bold())
+                    .accessibilityIdentifier("scan.completeTitle")
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    if let line = weakMapLine() {
+                        Text(line)
+                            .accessibilityIdentifier("scan.weakMapLine")
+                    }
                 }
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("scan.lookingForVents")
-            }
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                if let line = weakMapLine() {
-                    Text(line)
-                        .accessibilityIdentifier("scan.weakMapLine")
+                if let otherRoomQuestion {
+                    otherRoomBox(otherRoomQuestion)
+                }
+                if frameIsLost {
+                    positionNotice
+                }
+                // Task 35: one headline that says what to do, the other notices folded.
+                // Task 38: a scan that is fine has no warning.
+                // Task 39, point 7: only what must be acted on looks like a warning.
+                if let headline = notices.headline {
+                    noticeBox(headline)
+                        .accessibilityIdentifier(identifier(of: headline))
+                }
+                if let notesTitle = screen.notesTitle {
+                    notesFold(notesTitle)
+                } else {
+                    // Nothing to fold: the buttons that would wait under the notes are shown plainly.
+                    ForEach(Array(screen.actionsUnderMore.enumerated()), id: \.offset) { _, action in
+                        button(for: action)
+                            .disabled(isCheckingPosition)
+                    }
                 }
             }
-            if let otherRoomQuestion {
-                otherRoomBox(otherRoomQuestion)
-            }
-            if frameIsLost {
-                positionNotice
-            }
-            // Task 35: one headline that says what to do, the other notices folded.
-            // Task 38: a scan that is fine has no warning.
-            // Task 39, point 7: only what must be acted on looks like a warning.
-            if let headline = notices.headline {
-                noticeBox(headline)
-                    .accessibilityIdentifier(identifier(of: headline))
-            }
-            if let notesTitle = screen.notesTitle {
-                notesFold(notesTitle)
-            } else {
-                // Nothing to fold: the buttons that would wait under the notes are shown plainly.
-                ForEach(Array(screen.actionsUnderMore.enumerated()), id: \.offset) { _, action in
-                    button(for: action)
-                        .disabled(isCheckingPosition)
-                }
+            .frame(maxWidth: Self.textWidth)
+            // Task b85: the other vent candidates, then Place, usable at any time (ruling 4).
+            if let vents {
+                vents
+                    .frame(maxWidth: Self.ventsWidth)
             }
             buttons
+                .frame(maxWidth: Self.textWidth)
         }
         .multilineTextAlignment(.center)
         .padding(32)
-        .frame(maxWidth: 520)
+        .frame(maxWidth: Self.ventsWidth + 64)
         .alert(RoomResemblance.anotherRoomTitle, isPresented: $isAskingForName) {
             TextField("Room name", text: $typedName)
                 .accessibilityIdentifier("scan.otherRoomNameField")
@@ -319,15 +324,15 @@ struct ScanFailureView: View {
 }
 
 #Preview("Complete") {
-    ScanCompleteView(warnings: [], verdict: .aligned, choiceError: nil, searchesForHVAC: true, onContinue: {}, onContinueWithChoice: {}, onScanAgain: {}, onClose: {})
+    ScanCompleteView(warnings: [], verdict: .aligned, choiceError: nil, onContinue: {}, onContinueWithChoice: {}, onScanAgain: {}, onClose: {})
 }
 
 #Preview("Room model may not line up") {
-    ScanCompleteView(warnings: [], verdict: .suspect, choiceError: nil, searchesForHVAC: false, onContinue: {}, onContinueWithChoice: {}, onScanAgain: {}, onClose: {})
+    ScanCompleteView(warnings: [], verdict: .suspect, choiceError: nil, onContinue: {}, onContinueWithChoice: {}, onScanAgain: {}, onClose: {})
 }
 
 #Preview("Not checked") {
-    ScanCompleteView(warnings: [], verdict: .insufficientData, choiceError: nil, searchesForHVAC: false, onContinue: {}, onContinueWithChoice: {}, onScanAgain: {}, onClose: {})
+    ScanCompleteView(warnings: [], verdict: .insufficientData, choiceError: nil, onContinue: {}, onContinueWithChoice: {}, onScanAgain: {}, onClose: {})
 }
 
 #Preview("Rescan blocked") {

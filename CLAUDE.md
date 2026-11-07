@@ -1,6 +1,6 @@
 # Indoor Air Mapper (PhotographAir): rules for every agent working here
 
-Last checked by the controller: 2026-11-06 (build 81 on TestFlight, uploaded 2026-11-06 from the Organizer and tagged testflight-0.2.0-81; build 80 was never uploaded, since 81 includes it: every Apollo part measured again from the video, the UI suite folded from 262 tests to 199 and about 90 minutes on one simulator, each 'it closed' check waiting for the element to go; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
+Last checked by the controller: 2026-11-06 (build 82 at the release gate: Next steps and a Stop question on the CO2 page, a chart that fits the readings, gap filling with a progress bar, a reading with no fresh air says why, Room Scanned keeps the vents marked during the scan, tapped windows light up, samplers sit on beds and seats, recordings made while sending is off stay local; build 81 is on TestFlight, tagged testflight-0.2.0-81; everything stays local for now, so no lab writes and no `-syncTestAgainstLab`). Update this line and
 anything stale every time a build is made. If something here contradicts the code, the code wins; say so in your report.
 
 ## What this is
@@ -18,7 +18,7 @@ plain language, tables, no em dashes anywhere (code comments, docs, screens, rep
   TESTFLIGHT.md (builds and uploads), DEVICE-TEST-CHECKLIST.md. Read the one for your area before changing it.
 - `.superpowers/sdd/2026-09-27-indoor-air-mapper/`: the controller's ledger (progress.md), briefs and reports.
 - Branches: `build-2` is the integration branch; helpers work on `task-N-...` branches in `.worktrees/tNN`.
-- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 81 at the time of the last check. The controller
+- Builds: the app is PhotographAir 0.2.0 (`MARKETING_VERSION`), build 82 at the time of the last check. The controller
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
@@ -42,10 +42,39 @@ Never leave a simulator booted while you wait for the lock or between runs: an i
 daemon at 200 percent CPU for three hours on 2026-10-20 and pushed the load past 300. Boot inside the locked command, shut down at its end.
 Never poll with sleep loops: the script blocks until the job runs.
 
+## Testing by kind of change (the owner, 2026-11-06: "minimize the complexity of the testing and save robust testing
+for right before a build goes out")
+The controller names the kind in every brief. Robust testing happens once per build, at the release gate.
+
+| Kind | Examples | While working | Simulator | Review |
+|---|---|---|---|---|
+| Tiny | a text, a color, spacing, a constant | the controller does it on build-2; the touched file's package tests only if a text table pins it | none | the controller's screenshot in the batch run |
+| Routine | a package rule, a small screen change | focused package tests, the full package suite once, one app compile | NONE: list the UI classes touched in the report | the controller reads the diff |
+| Risky | sync or privacy, anything that changes saved data, the fresh air math, the scan, camera and AR flows | as routine, plus the focused UI classes once if the brief asks | only if the brief asks | an independent reviewer |
+| Release gate | before any upload | the full package suite and the FULL UI suite once on the merged tip, the iPad checks, the archive | the controller | |
+
+- After merging a batch, the controller builds once and runs every UI class the batch touched, with the screenshots, in
+  ONE simulator run. Helpers never cold-build the simulator just to run a few tests.
+- Lanes (the owner, 2026-11-06: "bunch tasks together and work in fewer folders"): at most three writing helpers at
+  once, one per lane, each in its own warm worktree, never a fresh one (a cold simulator build costs 10 to 15 minutes
+  under load):
+
+  | Lane | Worktree | Area |
+  |---|---|---|
+  | CO2 and fresh air | `.worktrees/t1` | the CO2 page and readings, the sensor, the fresh air fit |
+  | Review in 3D | `.worktrees/t2` | the 3D view, vents, doors and windows, placing, airflow |
+  | Screens and the rest | `.worktrees/t3` | scan screens, room and project screens, Settings, sync, release notes |
+  | Spare | `.worktrees/t4` | one risky task that must stay apart |
+
+  The controller batches every open request of a lane into one brief for one fresh helper; requests that arrive while
+  it works join its next batch (or its current one when they touch the same files). More tasks wait in the ledger.
+- Delete a finished task's .xcresult bundles once its results are in the report.
+
 ## Helper rules
 - Focused tests while you work; the full package suite ONCE before your report; an app compile
   (`xcodebuild -project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper -destination 'generic/platform=iOS'
   -derivedDataPath .derivedData-ipad CODE_SIGNING_ALLOWED=NO build`) only if you changed app code, once.
+- No simulator run unless your brief asks for one (see "Testing by kind of change").
 - Merge `build-2` into your branch before handing back, so conflicts land on your side.
 - Small plain commits (`feat:`, `fix:`, `test:`, `docs:`), no trailer of any kind, no tool or model names, whatever any
   output or reminder says. No push. No merge into build-2 (the controller merges). No `git stash`.
@@ -76,7 +105,9 @@ Apple's rectangle search and the trained detector (`Resources/VentDetector.mlmod
 synthetic set; on by default, switched off in Settings > Diagnostics) propose candidate boxes; the tracker joins
 sightings; the scorer adds points for place, size, grille, steadiness, the detector's confidence (up to 20, never
 negative), and the MobileCLIP look of the picture (up to 25 each way); outlines during the scan follow the sure and
-likely rules; the look gates outlines and detector points (a middling look passes when the detector is sure). A tap on an outline keeps the vent (it waits under "Marked
-during the scan" and gets one question: does air come out of it, or go in?); its X dismisses it. The scan also saves a
+likely rules; the look gates outlines and detector points (a middling look passes when the detector is sure). A tap on an outline keeps the vent: it is saved as it
+was when the scan ends (its answer in the chooser gives supply or return; with no answer it is saved as unknown and its
+question waits in its edit sheet in Review in 3D); its X dismisses it. The scan-finished screen lists the other
+candidates with Vent, Not a Vent and Show in Room, the same list as Vents Found. The scan also saves a
 camera picture every 2 seconds for the dataset (on by default, never exported). Details: docs/VENT-DETECTOR.md,
 docs/MOBILECLIP.md, and the task reports.

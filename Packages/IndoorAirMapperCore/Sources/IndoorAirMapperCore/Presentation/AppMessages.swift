@@ -124,11 +124,15 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case roomCO2CouldNotPlace, roomCO2LogReminder
     /// What a running reading still needs.
     case roomCO2BarelyMoved
+    /// 2026-11-06: the word before Stop when the fresh air could not be worked out from the reading.
+    case roomCO2StopEarly
     // Build 75: the sheet's line when the sensor is still reading in another room; the line when
     // the room's saved map may be off.
     case roomCO2ReadingElsewhere, annotateSavedMapMayBeOff
     // Build 79: the projects screen's line when the project storage can't be opened.
     case projectsStorageNotOpened
+    // Task b85a: a room recorded while Send to the lab was off stays on the iPad for good.
+    case roomStaysOnThisIPad
 
     public var kind: MessageKind {
         switch self {
@@ -224,11 +228,14 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .shouldKnow
         case .roomCO2LogReminder:
             return .mustAct
-        case .roomCO2BarelyMoved:
+        case .roomCO2BarelyMoved, .roomCO2StopEarly:
             return .shouldKnow
         // Build 79: a calm line, not a red bar.
         case .projectsStorageNotOpened:
             return .shouldKnow
+        // Task b85a: nothing to do, a plain line.
+        case .roomStaysOnThisIPad:
+            return .information
         }
     }
 
@@ -317,8 +324,10 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .firstScreen
         case .projectsStorageNotOpened:
             return .firstScreen
+        case .roomStaysOnThisIPad:
+            return .roomScreen
         // Task 82.
-        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2ReadingElsewhere:
+        case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2StopEarly, .roomCO2ReadingElsewhere:
             return .roomScreen
         }
     }
@@ -474,6 +483,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.placeNeedsScan]
         case .roomCO2LogReminder: return [CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600), CO2SessionText.logWaitingReminder]
         case .roomCO2BarelyMoved: return [CO2SessionText.coachBarelyMoved]
+        case .roomCO2StopEarly: return CO2StopWarning.allTexts
         case .roomCO2ReadingElsewhere:
             return [CO2SessionText.sensorStillReading(inRooms: ["D893"]), CO2SessionText.sensorStillReading(inRooms: ["D893", "A882"]),
                     CO2SessionText.stopElsewhereAndStartHere(rooms: 1), CO2SessionText.stopElsewhereAndStartHere(rooms: 2), CO2SessionText.chooseWhereItSitsFirst]
@@ -513,7 +523,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return SettingsText.allTexts + [AppWords.findVentsSwitch]
         // Design B.
         case .scanCompleteLines:
-            return [ScanRules.completionTitle, ScanCompletionText.lookingForVents, ScanCompletionText.notesTitle(count: 2),
+            return [ScanRules.completionTitle, ScanCompletionText.notesTitle(count: 2),
                     ScanCompletionText.placeButton, ScanCompletionText.laterButton]
         case .roomScreenLines:
             return [RoomScreenText.nameLabel, RoomScreenText.numberLabel, RoomScreenText.historyTitle,
@@ -529,6 +539,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return AlertTitles.all
         case .projectsStorageNotOpened:
             return [ProjectScreenText.storageNotOpened]
+        case .roomStaysOnThisIPad:
+            return [SyncText.roomStaysOnThisIPad]
         }
     }
 

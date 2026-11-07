@@ -87,7 +87,14 @@ final class CO2AirDesignTests: XCTestCase {
 
     func testTheLinesInPlaceOfTheForm() {
         XCTAssertEqual(CO2SessionText.whyNotLine(.tooFewReadings, minutes: minutes(run: 18, ppm: moving)), "Read for at least 40 minutes to get the fresh air: this one ran 18.")
-        XCTAssertEqual(CO2SessionText.whyNotLine(.tooLittleChange, minutes: minutes(run: 90, ppm: steady)), "Read again while people come in or leave: CO2 barely moved in this one.")
+        // Task b85: the owner read the old line ("Read again while people come in or leave: CO2 barely moved in
+        // this one") and still didn't know there was no fresh air, or why. It says that first now, then why with
+        // the reading's own swing and the swing the fit needs, then what to do next time.
+        XCTAssertEqual(CO2SessionText.whyNotLine(.tooLittleChange, minutes: minutes(run: 90, ppm: { $0 < 45 ? 870 : 900 })),
+                       "The app couldn't work out the fresh air: CO2 changed by only 30 ppm, and it needs to rise or fall by at least 100 ppm to show how fast fresh air comes in. Next time, have people come in or leave partway through the reading.")
+        // Refused by Work out with the people entered: the readings fit too many answers.
+        XCTAssertEqual(CO2SessionText.refusalLine(.tooLittleChange),
+                       "The app couldn't work out the fresh air: these readings fit too wide a range of fresh air to give one number. Next time, have people come in or leave partway through, then keep reading until CO2 levels off.")
         XCTAssertEqual(CO2SessionText.whyNotLine(.noRoomSize, minutes: []), "Scan the room first: the fresh air depends on its size.")
     }
 
@@ -121,11 +128,106 @@ final class CO2AirDesignTests: XCTestCase {
         XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), "1.1, then 3.0 air changes an hour")
     }
 
-    func testThePastRowHasNoFreshAirLineWhenItCannotWork() {
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 90), whyNot: nil), CO2SessionText.freshAirTapToWorkOut)
-        for reason in [CO2AirRules.Refusal.noRoomSize, .tooFewReadings, .tooLittleChange] {
-            XCTAssertNil(CO2SessionText.pastRowAirLine(finished(minutes: 90), whyNot: reason))
+    /// Task b85: the owner's reading on build 81 stayed on the list with no fresh air line and no reason. A
+    /// finished reading with its log in and no number always says why, in the page's own words.
+    func testThePastRowSaysWhyWhenItCannotWork() {
+        let flat = minutes(run: 90, ppm: { $0 < 45 ? 870 : 900 })
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 90), whyNot: nil, minutes: flat), CO2SessionText.freshAirTapToWorkOut)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 90), whyNot: .noRoomSize, minutes: flat), CO2SessionText.whyNotScan)
+        // The row and the page say the same.
+        for (why, built) in [(CO2AirRules.Refusal.tooLittleChange, flat), (.tooFewReadings, minutes(run: 18, ppm: moving)), (.tooFewReadings, minutes(run: 90, ppm: moving))] {
+            XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: built.count), whyNot: why, minutes: built), CO2SessionText.whyNotLine(why, minutes: built))
         }
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(finished(minutes: 18), whyNot: .tooFewReadings, minutes: minutes(run: 18, ppm: moving)),
+                       "Read for at least 40 minutes to get the fresh air: this one ran 18.")
+    }
+
+    /// Task b85: the owner's 3:47 PM reading (CO2 rose from about 880 to 1,100 ppm, then fell and levelled off
+    /// above 900) was answered "Everyone Left" while the owner stayed, and the screen said only "someone may still
+    /// have been there". A synthetic copy of that shape: 2 people for 25 minutes, then 1 for 40, 3 air changes an
+    /// hour in 40 m3, so the room levels off at about 870 ppm with one person in it.
+    private func twoThenOne(_ minute: Int) -> Int {
+        let outdoor = CO2ChartRules.outdoorPPM
+        let perPerson = 430.0
+        let rate = 3.0
+        let start = 876.0
+        let twoLevel = outdoor + 2 * perPerson
+        let top = twoLevel - (twoLevel - start) * exp(-rate * 25 / 60)
+        let curve = minute < 25 ? twoLevel - (twoLevel - start) * exp(-rate * Double(minute) / 60)
+            : outdoor + perPerson + (top - outdoor - perPerson) * exp(-rate * Double(minute - 25) / 60)
+        // A wobble of a few ppm, as a real sensor has: five equal readings in a row are flagged as stuck.
+        return Int(curve.rounded()) + [0, 3, -2][minute % 3]
+    }
+
+    func testSomeoneWhoStayedIsToldWhatToChange() throws {
+        let built = minutes(run: 65, ppm: twoThenOne)
+        XCTAssertNil(CO2AirRules.whyNot(minutes: built, volumeCubicMeters: 40))
+        let fall = try XCTUnwrap(CO2FallFinder.firstFall(minutes: built))
+
+        // Everyone Left, with the owner still there: the fall levels off well above outdoor air.
+        var left = CO2AirForm()
+        left.answer(.everyoneLeft, about: fall, at: at(70))
+        let doubted = try CO2AirRules.estimate(session: session(), minutes: built, air: left.air(startedAt: start), volumeCubicMeters: 40)
+        XCTAssertFalse(doubted.fitsTheReadings)
+        let level = try XCTUnwrap(doubted.levelsOffAtPPM)
+        XCTAssertEqual(level, 870, accuracy: 30)
+        var reading = finished(minutes: 65)
+        reading.air = left.air(startedAt: start)
+        reading.air?.estimate = doubted
+        let rounded = Int((level / 10).rounded()) * 10
+        let line = "CO2 leveled off around \(rounded) ppm, well above outdoor air (about 440), so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap Work Out the Fresh Air."
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(reading, whyNot: nil), line)
+        XCTAssertEqual(CO2SessionText.doubtLine(doubted), line, "the page and the row say the same")
+    }
+
+    /// What the line asks for: 2 people at the start, and the fall's row stepped up from 0 to 1. The doubt about the
+    /// level goes, and whatever the fit says next is its own words. Whether a number comes is the pinned-down rule's
+    /// (docs/CAIMIRA.md, unchanged here): on this noise-free curve it refused every fall length tried, 20 to 90
+    /// minutes, which the task b85 report raises for the controller. The outcomes are printed for the report.
+    func testTheFormsPathForSomeoneWhoStayed() throws {
+        var outcomes: [String] = []
+        for fallMinutes in [20, 40, 60, 90] {
+            let built = minutes(run: 25 + fallMinutes, ppm: twoThenOne)
+            let fall = try XCTUnwrap(CO2FallFinder.firstFall(minutes: built))
+            var stayed = CO2AirForm()
+            stayed.answer(.everyoneLeft, about: fall, at: at(200))
+            stayed.peopleAtStart = 2
+            let index = try XCTUnwrap(stayed.peopleRows.firstIndex { $0.people == 0 })
+            stayed.peopleRows[index].people = 1
+            do {
+                let estimate = try CO2AirRules.estimate(session: session(), minutes: built, air: stayed.air(startedAt: start), volumeCubicMeters: 40)
+                XCTAssertNil(estimate.levelsOffAtPPM, "\(fallMinutes)")
+                outcomes.append("fall \(fallMinutes) min: ach=\(estimate.airChangesPerHour) fits=\(estimate.fitsTheReadings)")
+            } catch let refusal as CO2AirRules.Refusal {
+                outcomes.append("fall \(fallMinutes) min: refused \(refusal)")
+                // Not the level any more, and a refusal the screen has words for.
+                XCTAssertEqual(refusal, .tooLittleChange, "\(fallMinutes)")
+                XCTAssertEqual(CO2SessionText.refusalLine(refusal), CO2SessionText.airNeedsChange)
+            }
+        }
+        print("B85 someone stayed: " + outcomes.joined(separator: "; "))
+    }
+
+    /// Work out was tapped and refused: the row says the saved reason, not "tap to work it out" again.
+    func testThePastRowSaysTheSavedRefusal() {
+        var refused = finished(minutes: 90)
+        refused.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 1)], refusal: CO2AirRules.Refusal.tooLittleChange.rawValue)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(refused, whyNot: nil), CO2SessionText.airNeedsChange)
+        refused.air?.refusal = CO2AirRules.notWorkedOut
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(refused, whyNot: nil), CO2SessionText.airNotWorkedOut)
+        // Asked for a scan, and the room has a size now (no reason from `whyNot`): it can be worked out again.
+        refused.air?.refusal = CO2AirRules.Refusal.noRoomSize.rawValue
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(refused, whyNot: nil), CO2SessionText.freshAirTapToWorkOut)
+        // Only a question answered, nothing worked out: still the offer.
+        refused.air = CO2SessionAir.answered(nil, to: nil)
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(refused, whyNot: nil), CO2SessionText.freshAirTapToWorkOut)
+    }
+
+    /// A reading still waiting for its log, or still running, has its own line on the row.
+    func testThePastRowLeavesTheWaitToItsOwnLine() {
+        var waiting = finished(minutes: 90)
+        waiting.logReadAt = nil
+        XCTAssertNil(CO2SessionText.pastRowAirLine(waiting, whyNot: .tooFewReadings, minutes: []))
     }
 
     // MARK: Labeled stretches
@@ -362,20 +464,6 @@ final class CO2AirDesignTests: XCTestCase {
         }
     }
 
-    // MARK: The running line
-
-    func testTheRunningLineStartsWithYouCanGoForTenMinutes() {
-        let running = session()
-        XCTAssertEqual(CO2SessionText.runningLine(session: running, now: at(0.5), timeZone: utc), "You can go now: leave the sensor where it is and come back by Mon, Jan 18 at 8:00 AM to tap Stop.")
-        XCTAssertEqual(CO2SessionText.runningLine(session: running, now: at(9.9), timeZone: utc), "You can go now: leave the sensor where it is and come back by Mon, Jan 18 at 8:00 AM to tap Stop. Running for 9 min.")
-        XCTAssertEqual(CO2SessionText.runningLine(session: running, now: at(10), timeZone: utc), "Running for 10 min. Leave the sensor where it is and come back by Mon, Jan 18 at 8:00 AM to tap Stop.")
-        XCTAssertEqual(CO2SessionText.runningLine(session: running, now: at(130), timeZone: utc), "Running for 2 h 10 min. Leave the sensor where it is and come back by Mon, Jan 18 at 8:00 AM to tap Stop.")
-    }
-
-    func testTheRunningLineStaysTruePastTheDateItGave() {
-        XCTAssertEqual(CO2SessionText.runningLine(session: session(), now: at(4380), timeZone: utc), "Running for 3 days 1 h. Tap Stop soon so nothing's lost.")
-    }
-
     func testTheCurrentLineUnderTheValue() {
         XCTAssertEqual(CO2SensorText.currentLine(ageSeconds: 5, sensorID: sensor), "Aranet4 12345, just now")
         XCTAssertEqual(CO2SensorText.currentLine(ageSeconds: 130, sensorID: sensor), "Aranet4 12345, 2 min ago")
@@ -401,7 +489,7 @@ final class CO2AirDesignTests: XCTestCase {
     }
 
     func testTheWaitingLogLineSaysItComesInByItself() {
-        XCTAssertEqual(CO2SessionText.logWaits(session: session(), now: at(10), timeZone: utc), "Open this room near the sensor by Mon, Jan 18 at 8:00 PM to bring in this reading's minutes.")
+        XCTAssertEqual(CO2SessionText.logWaits(session: session(), now: at(10), timeZone: utc), "Bring the iPad near the sensor and open this room by Mon, Jan 18 at 8:00 PM, so the app can copy this reading's minutes from the sensor.")
     }
 
     // MARK: The other words
@@ -424,7 +512,7 @@ final class CO2AirDesignTests: XCTestCase {
     func testEveryNewTextIsInTheList() {
         let texts = CO2SessionText.allTexts
         for text in [CO2SessionText.runningAway, CO2SessionText.airStale, CO2SessionText.shadedNote, CO2SessionText.outdoorAir, CO2SessionText.airChangedMark,
-                     CO2SessionText.whyNotScan, CO2SessionText.whyNotBarelyMoved, CO2SessionText.airNeedsLongerStretch] {
+                     CO2SessionText.whyNotScan, CO2SessionText.whyNotBarelyMoved(swingPPM: 32), CO2SessionText.airNeedsLongerStretch] {
             XCTAssertTrue(texts.contains(text), text)
         }
         XCTAssertFalse(texts.contains { $0.contains("\u{2014}") })
