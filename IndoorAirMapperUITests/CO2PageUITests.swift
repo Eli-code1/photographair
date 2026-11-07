@@ -24,7 +24,8 @@ final class CO2PageUITests: XCTestCase {
     /// Stop, and Stop Anyway if the page asks first (a short reading can't give the fresh air).
     private func stopReading(in app: XCUIApplication) {
         element("co2.stop", in: app).tap()
-        let anyway = app.buttons["Stop Anyway"]
+        // The iPad draws the dialog as a popover that the query can match more than once: the first will do.
+        let anyway = app.buttons["Stop Anyway"].firstMatch
         if anyway.waitForExistence(timeout: 2) { anyway.tap() }
     }
 
@@ -286,7 +287,7 @@ final class CO2PageUITests: XCTestCase {
         sensor.tap()
         element("co2.start.go", in: app).tap()
         XCTAssertTrue(element("co2.youCanGo", in: app).waitUntilExists(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Not placed"].waitUntilExists(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Not placed"].exists, "how it was placed is not said on the reading")
     }
 
     /// Build 78: a room the camera can place in keeps the ordinary footer. Build 75: when placing
@@ -482,7 +483,7 @@ final class CO2PageUITests: XCTestCase {
 
         // Enough: Stop works at once, with no question first.
         element("co2.stop", in: app).tap()
-        XCTAssertFalse(app.buttons["Stop Anyway"].exists, "enough readings: no dialog")
+        XCTAssertFalse(app.buttons["Stop Anyway"].firstMatch.exists, "enough readings: no dialog")
         XCTAssertTrue(element("co2.air.workOut", in: app).waitUntilExists(timeout: 15), "it can give the fresh air, so it opens by itself")
         XCTAssertFalse(element("co2.coach", in: app).exists, "the line belongs to a running reading")
     }
@@ -526,21 +527,22 @@ final class CO2PageUITests: XCTestCase {
         save("22-steps-short-reading", of: app)
 
         element("co2.stop", in: app).tap()
-        let title = app.staticTexts["Stop the reading now?"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "There aren't enough readings yet to work out the room's fresh air.")).firstMatch.exists)
-        XCTAssertTrue(app.buttons["Stop Anyway"].exists)
-        XCTAssertTrue(app.buttons["Keep Running"].exists)
+        let anyway = app.buttons["Stop Anyway"].firstMatch
+        XCTAssertTrue(anyway.waitForExistence(timeout: 5), "the dialog asks first")
+        XCTAssertTrue(app.buttons["Keep Running"].firstMatch.exists)
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Stop the reading now?")).firstMatch
+        XCTAssertTrue(title.exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "There aren't enough readings yet to work out the room's fresh air.")).firstMatch.exists)
         save("23-stop-dialog", of: app)
 
-        app.buttons["Keep Running"].tap()
-        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: title, timeout: 5))
+        app.buttons["Keep Running"].firstMatch.tap()
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: anyway, timeout: 5))
         XCTAssertTrue(element("co2.youCanGo", in: app).exists, "still running")
         XCTAssertFalse(element("co2.pastSession.0", in: app).exists)
 
         element("co2.stop", in: app).tap()
-        XCTAssertTrue(app.buttons["Stop Anyway"].waitForExistence(timeout: 5))
-        app.buttons["Stop Anyway"].tap()
+        XCTAssertTrue(app.buttons["Stop Anyway"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Stop Anyway"].firstMatch.tap()
         XCTAssertTrue(element("co2.pastSession.0", in: app).waitUntilExists(timeout: 10))
         XCTAssertFalse(element("co2.youCanGo", in: app).exists)
     }

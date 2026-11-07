@@ -353,7 +353,7 @@ final class CO2DesignShotsUITests: XCTestCase {
 
     func test10RunningWithNoScanSaysToScanFirst() {
         let app = launch(["-uiTestingCO2Seed", "ten", "-uiTestingCO2NoRoomSize"])
-        let coach = element("co2.coach", in: app)
+        let coach = element("co2.coach.note", in: app)
         XCTAssertTrue(coach.waitUntilExists(timeout: 5))
         XCTAssertEqual(coach.label, "Scan the room first: the fresh air depends on its size.")
         XCTAssertFalse(element("co2.runningAirHint", in: app).exists)
