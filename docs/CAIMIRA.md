@@ -165,10 +165,13 @@ runs on every Work Out, is saved as `air.estimate`, and stays in the export and 
 with the published tool. On made-up rooms that air out to 410 to 440 ppm the two agree within 15 percent; in a closed
 house this fit reads a quarter to a half of the true rate (the task's report has the tables).
 
-What `fitsTheReadings` (the 60 ppm margin above) gates now: whether this fit's own number and infection estimate are
-worked out and shown, which happens only when the new method gives no rate (the page then says what it said before)
-and, for the infection estimate in the beta section, whenever this fit passes. It no longer decides whether a reading
-has a fresh air answer.
+What `fitsTheReadings` (the 60 ppm margin above) gates now: nothing on a screen for a reading worked out since task
+b85j. The owner (2026-11-06): with no rate from the new method the page and the past row say its reason, never this
+fit's number, which stays in the export and Diagnostics. The infection estimate in the beta section is CAiMIRA's
+Monte Carlo with the new rate, only when the incoming air is outdoor-like, since CAiMIRA takes the incoming air as
+free of virus ("use the new rate if they are used in the same way"); with house air there is no estimate on the
+screen, and the export says why. The CERN line goes only with the beta section. A reading worked out before then
+keeps what it said.
 
 ## Part 2 still owes
 The short-range jet (`ShortRangeModel`, the dilution factor, the short-range expiration distributions and

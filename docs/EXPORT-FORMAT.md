@@ -464,28 +464,34 @@ Task 89. The room's guided CO2 sessions, oldest first: `{"schemaVersion": 1, "se
 | `quality` | `minutesRun`, `settling`, `kept`, `flagged`, and the flagged minutes per reason: `stuck`, `moved`, `breath`, `gap`. A minute flagged for two reasons counts once in `flagged` and once under each reason. The flight recorder's line: "2 h 10 min, 118 minutes kept, 7 flagged: moved 5, breath 2". The screens say the length, and what was left out only when something real was. |
 
 `air.exchange` is the fresh air by the free-background method (task b85j), the answer the screens show since then;
-`air.estimate` beside it is the CAiMIRA fit, kept for comparison with the published tool. Absent until Work out the
+`air.estimate` beside it is the CAiMIRA fit, kept for comparison with the published tool. With an `exchange` saved,
+no screen shows CAiMIRA's number, its doubt or its refusal: a reading with no rate says the new method's reason (the
+owner, 2026-11-06). Only a reading worked out before task b85j, with no `exchange`, keeps what it said then. Absent until Work out the
 fresh air ran with this build, and in older files. The method and every number in it are in the task's report
 (`.superpowers/sdd/2026-09-27-indoor-air-mapper/task-b85-free-background-fit-report.md`); none was set from the
 owner's rooms, and none is yet measured on held-out buildings.
 
 | Key | Meaning |
 |---|---|
-| `method` | `fallAfterEveryoneLeft` (the fall after a people row of 0, the background free: C = B + (C0 - B) e^(-rate t) on five-minute means, after a 30 minute settle) or `wholeReadingWithPeople` (Batterman's transient fit over the longest stretch between changes of the air, with the people of the form and the breathing free between 0.0032 and 0.0053 L/s a person, NIST TN 2213), used when no empty fall gives a rate. |
+| `method` | `fallAfterEveryoneLeft`: the fall after a people row of 0, or one where people left and someone stayed (`peopleDuringFall`), the background free: C = B + (C0 - B) e^(-rate t) on five-minute means, after a settle (`settleSkipMinutes`: 30 minutes, or half the time constant of a first fit of the whole fall when that is shorter, never under 15). The whole-reading fit (`wholeReadingWithPeople`) is never the answer: it is `wholeReadingFit`. |
 | `quality` | `good`, `rough` or `none`. |
-| `reasons` | Why it isn't good: `noFallReadings`, `tooShort` (under 60 minutes after the settle), `tooLittleChange` (under 100 ppm), `notAFall`, `poorFit` (error over 3 times the minute-to-minute noise, or R squared under 0.94), `shorterThanHalfATimeConstant` (these six give no rate), `shorterThanATimeConstant`, `smallExcess` (under 200 ppm above the background), `backgroundUnsettled`, `rangeOpen`, `wideRange` (the 95 percent range more than 20 percent either side), `breathingUnsettled`, `shortFastFall`; and the note `monitorNearPeople`. |
+| `reasons` | Why it isn't good: `noFallReadings`, `tooShort` (under 60 minutes after the settle), `tooLittleChange` (under 100 ppm), `notAFall`, `poorFit` (the five-minute means' error over 3 times their own noise, the minute noise over the square root of 5, or R squared under 0.94), `shorterThanHalfATimeConstant` (these six give no rate), `shorterThanATimeConstant`, `smallExcess` (under 200 ppm above the background), `backgroundUnsettled`, `rangeOpen`, `wideRange` (the 95 percent range more than 20 percent either side), `breathingUnsettled`, `breathingDoesNotFit` (someone stayed, and their breath at an adult's rate would need incoming air below 380 ppm: no level is given), `shortFastFall`; and the note `monitorNearPeople`. |
 | `ratePerHour`, `rateRange` | Air changes an hour with the room's surroundings, and its 95 percent range (a list of two numbers, low then high, from the profile of the error; every range in `exchange` is written this way). Absent with quality `none`. |
 | `backgroundPPM`, `incomingAir` | The level of the air coming in, and `outdoorLike` (within twice the sensor's stated error of 420 ppm), `houseAir` (above that: mostly air from the rest of the house) or `unclear`. |
 | `stretch` | `{start, duration}` of the readings the fit used. |
-| `timeConstantsCovered`, `minuteNoisePPM`, `settleSkipMinutes` | The rate times the stretch's hours; the stretch's minute-to-minute noise; the settle skipped (0 for the whole-reading fit). |
+| `timeConstantsCovered`, `minuteNoisePPM`, `settleSkipMinutes`, `peopleDuringFall`, `volumeCubicMeters` | The rate times the stretch's hours; the stretch's minute-to-minute noise; the settle skipped; how many people stayed in the room during the fall (0: everyone left; then `backgroundPPM` is the fitted level less their breath at 0.00365 L/s each); the room's size used. |
+| `infectionRiskPercent`, `riskLeftOut` | CAiMIRA's infection estimate worked out with this rate, only when the incoming air is outdoor-like (CAiMIRA takes the incoming air as free of virus). Otherwise `riskLeftOut` says why there is none: `noRate`, `houseAir`, `incomingAirUnclear`, `airCleaner`, `nobodyInTheRoom`, `noRoomSize`. |
 | `fit` | The fall's fit: `ratePerHour`, `rateRange`, `rangeIsOpen`, `backgroundPPM`, `startExcessPPM`, `backgroundBounds`, `backgroundOnBound`, `rootMeanSquarePPM`, `rSquared`, `points`. |
 | `wholeReadingFit` | The whole-reading fit: the answer for `wholeReadingWithPeople`, the cross-check beside a fall's answer otherwise. `ratePerHour`, `rateRange`, `litersPerSecond`, `backgroundPPM`, `startPPM`, `perPersonLitersPerSecond`, `perPersonRange`, `breathingOnBound`, `rootMeanSquarePPM`, `rSquared`, `stretch`. |
 | `setAsides` | Each stretch the screening left out, with `start`, `end` and `reason`: `breathNearMonitor` (a rise faster than the room can rise, 1.5 x 60,000 x people x 0.0053 / volume ppm a minute, then back down; without the 1.5 when the sensor sat within 1 m of a seat or bed), `monitorOutdoors` (a 3 C drop within 10 minutes, outdoor-like CO2 and a lost reading together), `missingReadings` (more than 3 intervals apart), `calibrationStep` (a step in the sensor's level with nothing else changing). The screens say at most that a stretch was left out. |
 | `monitorNearPeople`, `placement` | Whether the sensor sat within 1 m of a sofa, chair or bed, and the placement check: `heightAboveFloorMeters`, `nearestSeatOrBedMeters`, `nearestWindowOrDoorMeters`, `nearestSupplyVentMeters`, `verdict` (`{"fine": {}}`, `{"notPlaced": {}}`, or `{"advice": {"_0": [...]}}` with `fartherFromSeatOrBed`, `raiseToHeadHeight`, `lowerToHeadHeight`, `fartherFromWindowOrDoor`, `fartherFromSupplyVent`). Absent when the sensor wasn't placed with the camera. |
 
-`air.estimate.fitsTheReadings` (the CAiMIRA fit's own check, a 60 ppm margin) now gates only the CAiMIRA comparison:
-whether its infection estimate is worked out and shown in the beta section. It no longer decides whether the reading
-has a fresh air answer.
+`air.estimate.fitsTheReadings` (the CAiMIRA fit's own check, a 60 ppm margin) now gates nothing on a screen for a
+reading with an `exchange`: it is part of the comparison in this file and in Settings > Diagnostics.
+
+Every value in `exchange` that is a word (quality, reasons, method, incoming air, set-aside reasons, placement advice
+and verdict, `riskLeftOut`) reads as `unknown` when a later build wrote one this build doesn't know, so the file
+still loads.
 
 `air.fallQuestion` is what the app asked about a fall of the CO2 in the finished reading, and what the person answered (build 78). It says when CO2 fell and nothing about why: an open window and an emptied room make the same fall. Absent when no question was answered, which covers a reading with no clear fall, a fall a row of the form already spoke of, a question shown and left alone, and files from before the question. A rule of the app and not a measurement: it is unmeasured on held-out buildings. The rule is `CO2FallFinder`.
 
