@@ -70,35 +70,19 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         return app
     }
 
-    func testTheNewestAnswerShowsWithALinkThatOpensItsReading() {
+    /// Fix round 2: the "past" seed's readings were all worked out by CAiMIRA before the new method, so none of
+    /// them is the room's answer here: no number and no link.
+    func testReadingsWorkedOutBeforeTheNewMethodShowNoAnswer() {
         let app = openAirflowTab(seed: "past")
-        // The newest reading whose numbers fit has a change of air: two lines, each with its times.
-        let answer = element("review.airflowCO2Answer", in: app)
-        XCTAssertTrue(answer.waitUntilExists(timeout: 10))
-        XCTAssertTrue(answer.label.contains(": about 1.1 air changes an hour"), answer.label)
-        XCTAssertTrue(element("review.airflowCO2Answer.1", in: app).label.contains(": about 3.0 air changes an hour"))
-        XCTAssertTrue(app.staticTexts["A room's worth of fresh air about every 55 minutes."].exists, "the detail, without liters a second")
-        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "L/s")).firstMatch.exists, "no liters a second on the screen")
-        // Task b85j: the CERN line goes only with the CO2 page's beta section.
+        settle()
+        XCTAssertFalse(element("review.airflowCO2Answer", in: app).exists)
+        XCTAssertFalse(element("review.airflowCO2Link", in: app).exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "air changes an hour")).firstMatch.exists)
         XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists)
-        let link = element("review.airflowCO2Link", in: app)
-        XCTAssertTrue(link.exists)
-        XCTAssertEqual(link.label, "View CO2 Reading")
         // No number in the legend over the room.
         let legend = element("review.airflowLegend", in: app)
         if legend.exists { XCTAssertNil(legend.label.rangeOfCharacter(from: .decimalDigits), legend.label) }
-        both("01-airflow-with-co2-answer")
-
-        let headline = answer.label
-        for _ in 0..<4 {
-            guard !link.isHittable else { break }
-            element("review.airflowEstimateNotice", in: app).swipeUp()
-        }
-        link.tap()
-        let opened = element("co2.air.result.0", in: app)
-        XCTAssertTrue(opened.waitUntilExists(timeout: 10), "the link opens the reading")
-        XCTAssertEqual(opened.label, headline, "the same reading, worded the same")
-        both("02-co2-reading-from-airflow")
+        both("4A-airflow-old-readings-no-answer")
     }
 
     /// Task b85j: the newest reading with a rate from the new method, worded as on its CO2 page.
@@ -109,7 +93,10 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         XCTAssertTrue(answer.label.hasPrefix("About "), answer.label)
         XCTAssertTrue(element("review.airflowCO2Answer.line.0", in: app).label.contains("ppm of CO2"), element("review.airflowCO2Answer.line.0", in: app).label)
         XCTAssertFalse(app.staticTexts["Estimated with a version of CERN's CAiMIRA model. CERN hasn't reviewed this app."].exists)
-        both("04-airflow-with-the-new-answer")
+        // No number in the legend over the room.
+        let legend = element("review.airflowLegend", in: app)
+        if legend.exists { XCTAssertNil(legend.label.rangeOfCharacter(from: .decimalDigits), legend.label) }
+        both("48-airflow-with-the-new-answer")
         let headline = answer.label
         let link = element("review.airflowCO2Link", in: app)
         for _ in 0..<4 {
@@ -120,7 +107,7 @@ final class ReviewAirflowCO2UITests: XCTestCase {
         let opened = element("co2.air.result.0", in: app)
         XCTAssertTrue(opened.waitUntilExists(timeout: 10), "the link opens the reading")
         XCTAssertEqual(opened.label, headline, "the same reading, worded the same")
-        both("05-co2-reading-from-airflow-new-answer")
+        both("49-co2-reading-from-airflow-new-answer")
     }
 
     func testARoomWithoutAnAnswerShowsNothingAboutCO2() {
