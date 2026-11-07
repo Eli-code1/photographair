@@ -30,7 +30,7 @@ The one exception is the DEBUG check against the lab (`-syncTestAgainstLab`, bel
 that is always open, and it never ships.
 
 After agreeing, the iPad sends everything it holds that the records don't, except what was recorded while sending was
-off: that stays on the iPad for good (below).
+off: that stays on the iPad unless the person sends that room from its screen (below).
 
 ## Recorded while sending was off (task b85a, `SyncOffMarks`)
 
@@ -94,10 +94,32 @@ The flight recorder notes each mark ("a room recorded while sending was off: it 
 counts) and each run's count of what it kept back ("kept on the iPad, recorded while sending was off: rooms=2 ..."),
 without ids.
 
-A marked room's screen says "Recorded while Send to the lab was off, so it stays on this iPad." (an `AppMessage` of kind
-information) while sending is on, as a status line where the Check pictures card would be, and shows no Check pictures
-card, since its pictures never go. A room made later, with sending on, in a project made while off shows the same
-line: it stays with its project. The policy's version didn't change: the rule only sends less.
+### The room's question (task b86a, `SyncOffChoice`)
+
+The owner, 2026-11-06, on build 82: "replace this with 'This room was not uploaded to the lab. Would you like to upload
+it?' or something and then a button to do so or not." So b85a's line on a marked room's screen is now a question,
+asked once per room while sending is on, where the Check pictures card would be: "This room hasn't been sent to the lab.
+Send it now?" over the buttons Send to the Lab and Keep on This iPad (`AppMessage.roomNotSentQuestion`, shouldKnow). When
+the room's project is held too (its details, or made while off), "Project and room names are attached as well." sits
+under the question. The answer is the person's consent for that room alone.
+
+| State (`SyncOffRoomState`, the export's `labChoice`) | Where it lives | What goes |
+|---|---|---|
+| `notRecordedWhileOff` | no mark, no record | everything, as before |
+| `notAskedYet` | the mark without an answer (every b85a mark reads so), or the room stays with a project made while off | nothing; the question shows |
+| `keptOnThisIPad` | the mark with `choice` `keptOnThisIPad` and `answeredAt` | nothing, for good; no question; the row "Send This Room to the Lab" with the room's other actions asks again in an alert |
+| `sentToTheLab` | no mark; `.sent-after-sending-was-off.json` (hidden, never sent) keeps the old mark with `choice` `sentToTheLab` and `answeredAt` | the room as any room recorded while on, its pictures only after Check pictures (the card shows as for any room) |
+
+Send to the Lab, in this order so a stop halfway only sends less: when the project was made while off, each of its
+other rooms without a mark of its own gets one (cause `withItsProject`), so none of them goes; the room's record is
+written and its mark removed; then the project's mark (details or made while off) gets the same, so project.json and the
+ProjectVersions row go with the room. Then a run starts. Keep on This iPad writes the answer into the mark (a room that
+stayed only with its project gets a mark of its own). A room sent by choice that is recorded into in a later off time
+gets a new mark and asks again. While sending is off nothing asks: everything stays then.
+
+The flight recorder (`AppLog` "sync") notes each answer without ids: "a room recorded while sending was off: the person
+chose Send to the Lab, project details go too=no, other rooms of its project kept=0", or "... the person chose Keep on
+This iPad". The policy's version didn't change: each room goes only on its own answer.
 
 ## What the person sees
 
