@@ -583,7 +583,11 @@ final class AnnotateModel {
     private func judgeTheSensorAim() {
         var aim: MonitorAim?
         if mode == .placingCO2Sensor, let sensorZones, canPlace {
-            aim = sensorZones.aim(at: raycaster.aimedPoint())
+            var point = raycaster.aimedPoint()
+            #if DEBUG
+            if let debugAimPoint { point = debugAimPoint }
+            #endif
+            aim = sensorZones.aim(at: point)
         }
         guard !(aim?.showsTheSame(as: sensorAim) ?? (sensorAim == nil)) else { return }
         if aim?.line != sensorAim?.line {
@@ -595,6 +599,10 @@ final class AnnotateModel {
     }
 
     #if DEBUG
+    /// The iPad drive's made-up aim, judged in place of the middle of the screen when the iPad stands too close to
+    /// anything to measure. Nil everywhere else, so a person always sees the real aim.
+    @ObservationIgnored var debugAimPoint: SIMD3<Float>?
+
     /// The iPad drive moved its made-up chair: the zones are made again from the saved room, as at the start of a
     /// visit.
     func debugRemakeSensorZones() async {
