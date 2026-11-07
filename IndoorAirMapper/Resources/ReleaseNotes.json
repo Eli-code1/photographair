@@ -2,14 +2,22 @@
   {
     "build": 84,
     "date": "2026-11-07",
-    "title": "CO2 readings that stop by themselves, and Air exchange",
+    "title": "CO2 readings that say what they need",
     "lines": [
       "A CO2 reading stops by itself when the sensor's memory is full (3.5 days at one reading a minute), even with the app closed, and says so on its row and its page. The iPad copies its minutes when you next open the room near the sensor.",
       "The reminder half a day before says when the reading will stop by itself.",
       "While a reading runs, the CO2 page and Stop say when CO2 hasn't fallen in an empty room yet, and what to do: leave the room for about 2 hours with the sensor running, then mark when you left.",
-      "Fresh air is now Air exchange, since the air a room trades usually comes from the rest of the house, not outdoors. The button is Work Out the Air Exchange."
+      "Fresh air is now Air exchange, since the air a room trades usually comes from the rest of the house, not outdoors. The button is Work Out the Air Exchange.",
+      "When you place the CO2 sensor with the camera, soft amber shows where it shouldn't go (near seats and beds, windows and doors, supply vents), a faint stripe shows head height, and a line under the aim says \"Good spot\" or how to move it.",
+      "A scanned room has no big button: Review in 3D, Vents Found, Place Samplers and Vents and Scan Again are rows.",
+      "PhotographAir runs on iPads and iPhones with LiDAR (the Pro models). Others open to a short note saying so."
     ],
     "highlights": [
+      {
+        "image": "whatsnew-co2-what-it-needs",
+        "title": "Readings say what they need",
+        "text": "While a reading runs, the CO2 page says when CO2 hasn't fallen in an empty room yet: leave the room for about 2 hours, then mark when you left."
+      },
       {
         "image": "whatsnew-co2-stops-by-itself",
         "title": "Readings stop by themselves",
