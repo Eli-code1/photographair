@@ -1,5 +1,41 @@
 [
   {
+    "build": 82,
+    "date": "2026-11-06",
+    "title": "Clearer CO2 readings and scans",
+    "lines": [
+      "The CO2 page lists Next steps while a reading runs and says when there's enough for the fresh air.",
+      "The CO2 chart fits the readings, so small changes are easy to see.",
+      "Stop on a reading that's too short for the fresh air asks first.",
+      "A bar shows while the sensor's log is read, and a gap in a running reading fills by itself.",
+      "A reading with no fresh air says why and what to do next time.",
+      "Room Scanned keeps the vents you marked during the scan and lists the others to check.",
+      "Once a sampler is placed, Place Samplers and Vents moves into the room's menu, above Scan Again.",
+      "In Review in 3D, a window you tap lights up, each window shows its name, and the key is gone.",
+      "A sampler placed on a bed, sofa or chair sits on it.",
+      "Anything recorded while sending is off stays on the iPad, even after sending is turned on.",
+      "Activity is out of the room screen for now.",
+      "Release Notes and the privacy policy look like the rest of the app."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-co2-next-steps",
+        "title": "Next steps for a CO2 reading",
+        "text": "The page says what to do next and when there's enough for the fresh air, and the chart fits the readings."
+      },
+      {
+        "image": "whatsnew-scan-keeps-vents",
+        "title": "Vents you marked are kept",
+        "text": "Room Scanned keeps the vents you marked during the scan and lists the others to check."
+      },
+      {
+        "image": "whatsnew-window-lit",
+        "title": "Windows light up when tapped",
+        "text": "In Review in 3D, the window you tap lights up and every window shows its name."
+      }
+    ]
+  },
+  {
     "build": 81,
     "date": "2026-11-05",
     "title": "The Apollo measured part by part",

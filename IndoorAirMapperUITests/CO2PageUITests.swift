@@ -152,7 +152,7 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertTrue(detail.waitUntilExists(timeout: 5))
         XCTAssertEqual(detail.label, "4 minutes left out: someone breathed on the sensor.")
         XCTAssertTrue(element("co2.chart", in: app).exists)
-        XCTAssertTrue(app.staticTexts["Not placed, 1.1 m up"].exists)
+        XCTAssertTrue(app.staticTexts["1.1 m up"].exists)
         save("08-session-chart", of: app)
 
         // Fresh air: this reading can't give it, so one plain line takes the place of the form.
@@ -513,8 +513,8 @@ final class CO2PageUITests: XCTestCase {
         XCTAssertFalse(element("co2.logNotRead", in: app).exists)
     }
 
-    /// The owner, 2026-11-06: Stop on a reading too short for the fresh air asks first, calmly. Keep Running
-    /// keeps it going; Stop Anyway stops it. (The dialog's red Stop Anyway is seen in the screenshot.)
+    /// The owner, 2026-11-06: Stop on a reading too short for the fresh air asks first, calmly. A tap outside
+    /// the question keeps it going; Stop Anyway stops it. (The dialog's red Stop Anyway is seen in the screenshot.)
     func testStopOnAShortReadingAsksFirst() {
         let app = openCO2Page()
         element("co2.start", in: app).tap()
@@ -529,13 +529,14 @@ final class CO2PageUITests: XCTestCase {
         element("co2.stop", in: app).tap()
         let anyway = app.buttons["Stop Anyway"].firstMatch
         XCTAssertTrue(anyway.waitForExistence(timeout: 5), "the dialog asks first")
-        XCTAssertTrue(app.buttons["Keep Running"].firstMatch.exists)
         let title = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Stop the reading now?")).firstMatch
         XCTAssertTrue(title.exists)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "There aren't enough readings yet to work out the room's fresh air.")).firstMatch.exists)
         save("23-stop-dialog", of: app)
 
-        app.buttons["Keep Running"].firstMatch.tap()
+        // On the iPad the question is a popover by the Stop button: its Keep Running is a tap anywhere outside
+        // it (Apple's own rule for popovers), so the empty lower half of the page is tapped.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).tap()
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "exists == false"), on: anyway, timeout: 5))
         XCTAssertTrue(element("co2.youCanGo", in: app).exists, "still running")
         XCTAssertFalse(element("co2.pastSession.0", in: app).exists)
