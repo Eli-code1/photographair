@@ -157,11 +157,10 @@ final class ConsentUITests: XCTestCase {
         app.terminate()
     }
 
-    /// Task b85a: a room recorded into while sending was off stays on the iPad after sending is turned
-    /// on. The stub of the lab answers every request and keeps no list, so the test reads what the app
-    /// shows: the room's calm line, and no Check pictures card for it.
-    func testARoomRecordedWhileOffStaysAfterTurningSendingOn() {
-        let app = launch(forgets: true, extra: ["-uiTestingStubShowsSends"])
+    /// Task b85a, task b86a: declines, changes the demo room's number (so the room is recorded into while
+    /// off), turns sending on in Settings, waits for "Everything sent" and reads that nothing of the room
+    /// went, then opens the room. The stub of the lab keeps the paths of its PUTs (`-uiTestingStubShowsSends`).
+    private func openARoomRecordedWhileOff(_ app: XCUIApplication) {
         XCTAssertTrue(element("consent.decline", in: app).waitUntilExists(timeout: 10))
         element("consent.decline", in: app).tap()
 
@@ -173,7 +172,7 @@ final class ConsentUITests: XCTestCase {
         viewRoom.tap()
         let roomNumber = app.textFields["room.roomNumberField"]
         XCTAssertTrue(roomNumber.waitUntilExists(timeout: 10))
-        XCTAssertFalse(element("room.staysOnThisIPad", in: app).exists, "no line while sending is off")
+        XCTAssertFalse(element("room.notSentQuestion", in: app).exists, "no question while sending is off")
         roomNumber.tap()
         roomNumber.typeKey("a", modifierFlags: .command)
         roomNumber.typeText("101C")
@@ -197,11 +196,69 @@ final class ConsentUITests: XCTestCase {
         card.tap()
         XCTAssertTrue(viewRoom.waitUntilExists(timeout: 10))
         viewRoom.tap()
-        let line = element("room.staysOnThisIPad", in: app)
-        XCTAssertTrue(line.waitUntilExists(timeout: 10), "the room says it stays")
-        XCTAssertEqual(line.label, "Recorded while Send to the lab was off, so it stays on this iPad.")
+    }
+
+    /// Back to the projects, then Settings: what the lab's stub got by now.
+    private func stubSendsAfterTheRun(_ app: XCUIApplication) -> String {
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(element("project.viewRoom.Classroom 101", in: app).waitUntilExists(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        openSettings(in: app)
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "label == 'Everything sent'"), on: element("settings.syncStatus", in: app), timeout: 30))
+        app.navigationBars.buttons.firstMatch.tap()
+        openSettings(in: app)
+        return label(of: "settings.syncStubSends", in: app)
+    }
+
+    /// Task b86a: the room asks once whether to send it; Send to the Lab lets it go with the next run.
+    func testARoomRecordedWhileOffAsksAndSendToTheLabSendsIt() {
+        let app = launch(forgets: true, extra: ["-uiTestingStubShowsSends"])
+        openARoomRecordedWhileOff(app)
+        let question = element("room.notSentQuestion", in: app)
+        XCTAssertTrue(question.waitUntilExists(timeout: 10), "the room asks")
+        XCTAssertEqual(question.label, "This room hasn't been sent to the lab. Send it now?", "the project isn't held, so no line about it")
+        XCTAssertTrue(element("room.keepOnThisIPad", in: app).exists)
+        XCTAssertFalse(element("room.sendThisRoomToLab", in: app).exists, "no menu row while the question shows")
+        save("room-question-before-the-answer", of: app)
+
+        element("room.sendToLab", in: app).tap()
+        XCTAssertTrue(question.waitUntilGone(timeout: 5), "answered, the question goes")
+        XCTAssertFalse(element("room.sendThisRoomToLab", in: app).exists)
+        save("room-after-send-to-the-lab", of: app)
+        XCTAssertEqual(stubSendsAfterTheRun(app), "rooms=1 projects=1", "the room went, the project's file didn't go twice")
+    }
+
+    /// Task b86a: Keep on This iPad keeps the room and asks no more; the menu row asks again.
+    func testKeepOnThisIPadKeepsTheRoomAndTheMenuRowAsksAgain() {
+        let app = launch(forgets: true, extra: ["-uiTestingStubShowsSends"])
+        openARoomRecordedWhileOff(app)
+        let question = element("room.notSentQuestion", in: app)
+        XCTAssertTrue(question.waitUntilExists(timeout: 10))
+        element("room.keepOnThisIPad", in: app).tap()
+        XCTAssertTrue(question.waitUntilGone(timeout: 5), "the question doesn't come back")
         XCTAssertFalse(element("room.picturesWaiting", in: app).exists, "no check of pictures that never go")
-        save("room-stays-on-this-ipad", of: app)
+        let row = element("room.sendThisRoomToLab", in: app)
+        XCTAssertTrue(row.waitUntilExists(timeout: 5), "the way back, in the room's menu")
+        save("room-after-keep-on-this-ipad", of: app)
+        XCTAssertEqual(row.label, "Send This Room to the Lab")
+        save("room-menu-row", of: app)
+
+        // The row asks the same question; Keep on This iPad leaves it as it was.
+        row.tap()
+        let alert = app.alerts["This room hasn't been sent to the lab. Send it now?"]
+        XCTAssertTrue(alert.waitUntilExists(timeout: 5))
+        save("room-menu-row-asks-again", of: app)
+        alert.buttons["Keep on This iPad"].tap()
+        XCTAssertTrue(alert.waitUntilGone(timeout: 5))
+        XCTAssertTrue(row.exists)
+        XCTAssertFalse(question.exists)
+
+        row.tap()
+        XCTAssertTrue(alert.waitUntilExists(timeout: 5))
+        alert.buttons["Send to the Lab"].tap()
+        XCTAssertTrue(row.waitUntilGone(timeout: 5))
+        XCTAssertFalse(question.exists)
+        XCTAssertEqual(stubSendsAfterTheRun(app), "rooms=1 projects=1")
     }
 
     func testThePolicyOpensFromSettings() {
