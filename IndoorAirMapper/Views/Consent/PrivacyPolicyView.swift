@@ -9,7 +9,7 @@ struct PrivacyPolicyView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: ReadingPage.spacing) {
                 if let blocks {
                     ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                         view(of: block)
@@ -19,23 +19,22 @@ struct PrivacyPolicyView: View {
                         .accessibilityIdentifier("privacyPolicy.unreadable")
                 }
             }
-            .frame(maxWidth: 640, alignment: .leading)
-            .padding(24)
-            .frame(maxWidth: .infinity)
+            .readingPageColumn()
+            .padding(ReadingPage.padding)
         }
-        // Build 82 (the owner): the same background as Acknowledgements and the other Settings pages, which are
-        // lists with their text on the grouped background.
-        .background(Color(uiColor: .systemGroupedBackground))
+        // Build 83 (the owner: "it should be consistent"): laid out like Acknowledgements and Release Notes
+        // (`ReadingPage`), with the page's name as the large title.
+        .readingPageBackground()
         .accessibilityIdentifier("privacyPolicy.scroll")
         .navigationTitle(ConsentText.policyRow)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     @ViewBuilder
     private func view(of block: PrivacyPolicyDocument.Block) -> some View {
         switch block {
-        case .title(let text):
-            Text(text).font(.largeTitle.bold())
+        case .title:
+            // The large title in the bar names the page, so the file's own title isn't shown twice.
+            EmptyView()
         case .heading(let text):
             Text(text).font(.title3.bold()).padding(.top, 12)
         case .paragraph(let text):

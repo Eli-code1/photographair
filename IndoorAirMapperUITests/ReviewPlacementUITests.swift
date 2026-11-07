@@ -124,7 +124,7 @@ final class ReviewPlacementUITests: XCTestCase {
 
         // It stands on the table: the intake is the top of the sampling head, 0.368 m above its base.
         tapProbe("tableTop", in: app)
-        XCTAssertEqual(description(in: app), "Intake 1.12 m above the floor, 0.37 m above the Table")
+        XCTAssertEqual(description(in: app), "Intake 1.12 m above the floor, on the Table")
         capture("t24-ghost-on-table")
 
         // An AerosolSense stands on its surface and cannot go on a tripod: no raise arrows, and the
@@ -190,7 +190,7 @@ final class ReviewPlacementUITests: XCTestCase {
         XCTAssertEqual(element("review.place.instruction", in: app).label, "Tap the new spot for the sampler.")
 
         tapProbe("storageTop", in: app)
-        XCTAssertEqual(description(in: app), "Intake 2.17 m above the floor, 0.37 m above the Storage")
+        XCTAssertEqual(description(in: app), "Intake 2.17 m above the floor, on the Storage")
         element("review.place.confirm", in: app).tap()
 
         element("review.place.banner", in: app).assertCloses("move onto the storage: the ghost is gone", staysGoneFor: 2)

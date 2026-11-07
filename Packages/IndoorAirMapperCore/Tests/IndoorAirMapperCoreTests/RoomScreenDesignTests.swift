@@ -12,8 +12,8 @@ final class RoomScreenDesignTests: XCTestCase {
     func testTheRowsUnderTheBigButtonInTheOrderOfTheWork() {
         XCTAssertEqual(RoomScreenRules.rows(of: layout(scanned: false)), [])
         XCTAssertEqual(RoomScreenRules.rows(of: layout(scanned: true)), [.vents, .scanAgain])
-        XCTAssertEqual(RoomScreenRules.rows(of: layout(scanned: true, offers: true)), [.reviewIn3D, .vents, .scanAgain])
-        XCTAssertEqual(RoomScreenRules.rows(of: layout(scanned: true, offers: true, lists: false)), [.reviewIn3D, .scanAgain])
+        XCTAssertEqual(RoomScreenRules.rows(of: layout(scanned: true, offers: true)), [.vents, .placeSamplersAndVents, .scanAgain])
+        XCTAssertEqual(RoomScreenRules.rows(of: layout(scanned: true, offers: true, lists: false)), [.placeSamplersAndVents, .scanAgain])
     }
 
     func testTheCannotScanLineIsShownOnceAndOnlyWithoutAScanner() {
