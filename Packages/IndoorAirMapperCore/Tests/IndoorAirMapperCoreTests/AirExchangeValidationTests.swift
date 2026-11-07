@@ -152,14 +152,16 @@ final class AirExchangeValidationTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(found.result.ratePerHour), 0.25, accuracy: 0.25 * 0.15)
     }
 
-    /// At 5 an hour the settling skip takes 2.5 time constants: a room that started at 1,500 ppm has under
-    /// 100 ppm left to fall when the fit begins, so the method says nothing rather than guess.
-    func testTheSettlingSkipAtAFastRate() {
+    /// At 5 an hour a full 30 minute settle would take 2.5 time constants and leave a room that started at 1,500 ppm
+    /// under 100 ppm to fall. The settle is half a time constant instead (6 minutes), so the fall is read.
+    func testTheSettlingSkipAtAFastRate() throws {
         var synthetic = AirExchangeSyntheticReadings(seed: 6)
         let readings = synthetic.readings(minutes: 150, clean: AirExchangeSyntheticReadings.fall(background: 420, rate: 5, excess: 1_080))
         let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin, emptyUntil: nil, room: bedroom)
-        XCTAssertEqual(result.quality, .none)
-        XCTAssertEqual(result.reasons, [.tooLittleChange])
+        XCTAssertEqual(result.settleSkipMinutes, 6, accuracy: 1)
+        XCTAssertTrue(result.hasRate, "\(result.reasons)")
+        XCTAssertEqual(try XCTUnwrap(result.ratePerHour), 5, accuracy: 0.5)
+        XCTAssertEqual(result.incomingAir, .outdoorLike)
     }
 
     /// Breath near the monitor laid over a steady room (up 15 ppm a minute for 9 minutes, back over 20), and

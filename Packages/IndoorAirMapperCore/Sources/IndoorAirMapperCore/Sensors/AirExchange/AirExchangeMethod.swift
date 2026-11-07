@@ -28,11 +28,21 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         case rangeOpen
         /// The 95 percent range runs more than 20 percent either side of the rate.
         case wideRange
+        /// The whole-reading fit's breathing sat on an end of the adult range.
+        case breathingUnsettled
         /// More than three times the same day's good long fall: off the headline (the door question decides).
         case shortFastFall
         // A note that changes nothing by itself.
         /// The monitor sat within a metre of a seat or bed; the stricter breath screen ran.
         case monitorNearPeople
+    }
+
+    /// Which fit the rate came from.
+    public enum Method: String, Codable, Sendable, CaseIterable {
+        /// The fall after everyone left, the background free (the main method).
+        case fallAfterEveryoneLeft
+        /// The whole reading with the people named (Batterman's transient fit), when no empty fall gives a rate.
+        case wholeReadingWithPeople
     }
 
     /// What the room traded air with, by the fitted background.
@@ -64,6 +74,17 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
     /// Everything the screening left out of the whole log, with its reason.
     public var setAsides: [AirExchangeSetAside]
     public var monitorNearPeople: Bool
+    public var method: Method = .fallAfterEveryoneLeft
+    /// The whole-reading fit with the people named: the result itself for `wholeReadingWithPeople`, else the
+    /// cross-check beside the fall's fit. For the export and Diagnostics.
+    public var wholeReadingFit: TransientMassBalanceFit?
+    /// Where the monitor sat, when it was placed in the scanned room.
+    public var placement: MonitorPlacementCheck?
+    /// People still in the room during the fall (0: everyone left).
+    public var peopleDuringFall: Int = 0
+
+    /// A rate to show: good or rough.
+    public var hasRate: Bool { quality != .none && ratePerHour != nil }
 
     static func nothing(reason: Reason, setAsides: [AirExchangeSetAside], monitorNearPeople: Bool, settleSkipMinutes: Double,
                         stretch: DateInterval? = nil, fit: FreeBackgroundDecayFit? = nil, noise: Double? = nil) -> AirExchangeResult {
@@ -110,35 +131,29 @@ public enum AirExchangeMethod {
     /// "Short fast fall": more than three times the same day's good long-fall rate (the report; Du et al. 2012).
     public static let shortFastFallMultiple = 3.0
 
-    /// The rate from the fall after everyone left at `emptyFrom`, until someone came back at `emptyUntil` (nil:
-    /// the end of the readings). `readings` is the whole log, screened as a whole, so a trip outdoors or a
-    /// plume just before the fall is still seen.
+    /// The settle is never shorter than the sensor's own settle after it was placed (`CO2SessionRules.settleMinutes`).
+    public static let shortestSettleSkipMinutes = Double(CO2SessionRules.settleMinutes)
+
+    /// The rate from the fall after people left at `emptyFrom`, until someone came back at `emptyUntil` (nil: the
+    /// end of the readings), with `peopleDuringFall` still in the room (0: everyone left). `readings` is the whole
+    /// log, screened as a whole, so a trip outdoors or a plume just before the fall is still seen.
+    ///
+    /// The settle (nil: worked out) is Few and Elwell's 30 minutes, or half a time constant when the fall is faster
+    /// than that, read from a first fit of the whole fall: they set 30 minutes in homes whose time constant is
+    /// hours, and a room that changes its air in 20 minutes mixes a cloud away as fast. Half a time constant keeps
+    /// 60 percent of the fall to read. Never under the sensor's 5 minute settle. A ruling, not from a paper.
+    ///
+    /// With people still in the room the fall heads for the incoming air plus their breath, so the incoming air is
+    /// the fitted level less N x G / (V x rate) with Persily's G for an adult at home; the rate needs no G.
     public static func estimate(readings: [AirExchangeReading], emptyFrom: Date, emptyUntil: Date?, room: AirExchangeScreening.Room,
-                                settleSkipMinutes skip: Double = settleSkipMinutes, loggingIntervalSeconds: Double = 60) -> AirExchangeResult {
+                                peopleDuringFall: Int = 0, settleSkipMinutes chosenSkip: Double? = nil,
+                                loggingIntervalSeconds: Double = 60) -> AirExchangeResult {
         let setAsides = AirExchangeScreening.setAsides(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds)
         let near = room.monitorNearPeople
-        let fitFrom = emptyFrom.addingTimeInterval(skip * 60)
-        let breaks = setAsides.filter(\.endsAFitWindow)
-        let removed = setAsides.filter { $0.reason == .breathNearMonitor || $0.reason == .monitorOutdoors }
-        let kept = readings.sorted { $0.time < $1.time }.compactMap { reading -> (time: Date, ppm: Double)? in
-            guard let ppm = reading.ppm, reading.time >= fitFrom, emptyUntil.map({ reading.time < $0 }) ?? true,
-                  !removed.contains(where: { $0.covers(reading.time) }) else { return nil }
-            return (reading.time, ppm)
-        }
-        // Pieces between window-ending set-asides; the longest is fitted.
-        var pieces: [[(time: Date, ppm: Double)]] = []
-        for reading in kept {
-            if let last = pieces.last?.last, !breaks.contains(where: { $0.start < reading.time && $0.end > last.time }) {
-                pieces[pieces.count - 1].append(reading)
-            } else {
-                pieces.append([reading])
-            }
-        }
-        func span(_ piece: [(time: Date, ppm: Double)]) -> TimeInterval {
-            guard let first = piece.first, let last = piece.last else { return 0 }
-            return last.time.timeIntervalSince(first.time)
-        }
-        guard let piece = pieces.max(by: { span($0) < span($1) }), let first = piece.first, let last = piece.last else {
+        let sorted = readings.sorted { $0.time < $1.time }
+        let skip: Double = chosenSkip ?? settleSkip(sorted, from: emptyFrom, until: emptyUntil, setAsides: setAsides)
+        let piece = longestPiece(sorted, from: emptyFrom.addingTimeInterval(skip * 60), until: emptyUntil, setAsides: setAsides)
+        guard let first = piece.first, let last = piece.last else {
             return .nothing(reason: .noFallReadings, setAsides: setAsides, monitorNearPeople: near, settleSkipMinutes: skip)
         }
         let stretch = DateInterval(start: first.time, end: last.time)
@@ -148,14 +163,9 @@ public enum AirExchangeMethod {
         }
         guard stretch.duration >= minimumFitMinutes * 60 else { return nothing(.tooShort) }
         let means = AirExchangeBins.means(piece, origin: first.time)
-        guard let highest = means.map(\.ppm).max(), let lowest = means.map(\.ppm).min(), let lastMean = means.last?.ppm else {
-            return nothing(.noFallReadings)
-        }
+        guard let highest = means.map(\.ppm).max(), let lowest = means.map(\.ppm).min() else { return nothing(.noFallReadings) }
         guard highest - lowest >= minimumSwingPPM else { return nothing(.tooLittleChange) }
-        let upper = max(lastMean + boundAllowanceInErrors * noise / Double(AirExchangeBins.minimumReadingsPerBin).squareRoot(), lowestBackgroundPPM)
-        guard let fit = FreeBackgroundDecayFit.fit(hours: means.map(\.hours), ppm: means.map(\.ppm), backgroundBounds: lowestBackgroundPPM...upper) else {
-            return nothing(.notAFall)
-        }
+        guard let fit = fallFit(means, noise: noise) else { return nothing(.notAFall) }
         guard fit.startExcessPPM > 0 else { return nothing(.notAFall, fit: fit) }
         guard fit.rootMeanSquarePPM <= poorFitNoiseMultiple * noise, fit.rSquared >= poorFitRSquared else { return nothing(.poorFit, fit: fit) }
         let covered = fit.ratePerHour * stretch.duration / 3600
@@ -170,10 +180,114 @@ public enum AirExchangeMethod {
         if !fit.rangeIsOpen && halfWidth > goodRangeShare * fit.ratePerHour { reasons.append(.wideRange) }
         let quality: AirExchangeResult.Quality = reasons.isEmpty ? .good : .rough
         if near { reasons.append(.monitorNearPeople) }
-        return AirExchangeResult(quality: quality, reasons: reasons, ratePerHour: fit.ratePerHour, rateRange: fit.rateRange,
-                                 backgroundPPM: fit.backgroundPPM, incomingAir: incomingAir(backgroundPPM: fit.backgroundPPM, onBound: fit.backgroundOnBound),
-                                 stretch: stretch, timeConstantsCovered: covered, fit: fit, minuteNoisePPM: noise, settleSkipMinutes: skip,
-                                 setAsides: setAsides, monitorNearPeople: near)
+        // The incoming air: the fitted level, less the breath of whoever stayed.
+        var incoming: Double? = fit.backgroundPPM
+        if peopleDuringFall > 0 {
+            if let volume = room.volumeCubicMeters, volume > 0 {
+                let breath: Double = Double(peopleDuringFall) * PersilyGeneration.adultAtHome * 3.6e6 / (volume * fit.ratePerHour)
+                incoming = fit.backgroundPPM - breath
+            } else {
+                incoming = nil
+            }
+        }
+        let kind: AirExchangeResult.IncomingAir = incoming.map { incomingAir(backgroundPPM: $0, onBound: fit.backgroundOnBound) } ?? .unclear
+        var result = AirExchangeResult(quality: quality, reasons: reasons, ratePerHour: fit.ratePerHour, rateRange: fit.rateRange,
+                                       backgroundPPM: incoming, incomingAir: kind,
+                                       stretch: stretch, timeConstantsCovered: covered, fit: fit, minuteNoisePPM: noise, settleSkipMinutes: skip,
+                                       setAsides: setAsides, monitorNearPeople: near)
+        result.peopleDuringFall = peopleDuringFall
+        return result
+    }
+
+    /// The fall's fit on five-minute means, the background between 380 ppm and the last mean (with its allowance).
+    static func fallFit(_ means: [(hours: Double, ppm: Double)], noise: Double) -> FreeBackgroundDecayFit? {
+        guard let lastMean = means.last?.ppm else { return nil }
+        let upper = max(lastMean + boundAllowanceInErrors * noise / Double(AirExchangeBins.minimumReadingsPerBin).squareRoot(), lowestBackgroundPPM)
+        return FreeBackgroundDecayFit.fit(hours: means.map(\.hours), ppm: means.map(\.ppm), backgroundBounds: lowestBackgroundPPM...upper)
+    }
+
+    /// The settle for this fall: 30 minutes, or half the time constant of a first fit over the whole fall when
+    /// that is shorter (and the first fit is a clean fall), never under 5 minutes.
+    static func settleSkip(_ sorted: [AirExchangeReading], from: Date, until: Date?, setAsides: [AirExchangeSetAside]) -> Double {
+        let whole = longestPiece(sorted, from: from, until: until, setAsides: setAsides)
+        guard let first = whole.first else { return settleSkipMinutes }
+        let noise = AirExchangeBins.minuteNoisePPM(whole.map(\.ppm))
+        guard let fit = fallFit(AirExchangeBins.means(whole, origin: first.time), noise: noise), fit.startExcessPPM > 0, !fit.rangeIsOpen,
+              fit.rSquared >= poorFitRSquared, fit.ratePerHour > 0 else { return settleSkipMinutes }
+        let halfTimeConstant: Double = 0.5 * 60 / fit.ratePerHour
+        return min(settleSkipMinutes, max(shortestSettleSkipMinutes, halfTimeConstant))
+    }
+
+    /// The rate from the whole reading with the people named, for a reading with no empty fall to read (someone
+    /// stayed, or people came and went): Batterman's transient fit, the breathing within the adult range, on the
+    /// longest unbroken piece of the screened readings, with the same quality rules as the fall's fit.
+    public static func estimateWithPeople(readings: [AirExchangeReading], occupancy: [(from: Date, people: Int)], room: AirExchangeScreening.Room,
+                                          loggingIntervalSeconds: Double = 60) -> AirExchangeResult {
+        let setAsides = AirExchangeScreening.setAsides(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds)
+        let near = room.monitorNearPeople
+        func nothing(_ reason: AirExchangeResult.Reason, stretch: DateInterval? = nil, fit: TransientMassBalanceFit? = nil, noise: Double? = nil) -> AirExchangeResult {
+            var result = AirExchangeResult.nothing(reason: reason, setAsides: setAsides, monitorNearPeople: near, settleSkipMinutes: 0, stretch: stretch, noise: noise)
+            result.method = .wholeReadingWithPeople
+            result.wholeReadingFit = fit
+            return result
+        }
+        guard let volume = room.volumeCubicMeters, volume > 0 else { return nothing(.noFallReadings) }
+        let piece = longestPiece(readings.sorted { $0.time < $1.time }, from: .distantPast, until: nil, setAsides: setAsides)
+        guard let first = piece.first, let last = piece.last else { return nothing(.noFallReadings) }
+        let stretch = DateInterval(start: first.time, end: last.time)
+        let noise = AirExchangeBins.minuteNoisePPM(piece.map(\.ppm))
+        guard stretch.duration >= minimumFitMinutes * 60 else { return nothing(.tooShort, stretch: stretch, noise: noise) }
+        let means = AirExchangeBins.means(piece, origin: first.time)
+        guard let highest = means.map(\.ppm).max(), let lowest = means.map(\.ppm).min(), highest - lowest >= minimumSwingPPM else {
+            return nothing(.tooLittleChange, stretch: stretch, noise: noise)
+        }
+        let used = piece.map { AirExchangeReading(time: $0.time, ppm: $0.ppm, temperatureCelsius: nil) }
+        guard let fit = TransientMassBalanceFit.fit(readings: used, occupancy: occupancy, volumeCubicMeters: volume) else {
+            return nothing(.notAFall, stretch: stretch, noise: noise)
+        }
+        guard fit.rootMeanSquarePPM <= poorFitNoiseMultiple * noise, fit.rSquared >= poorFitRSquared else {
+            return nothing(.poorFit, stretch: stretch, fit: fit, noise: noise)
+        }
+        let covered: Double = fit.ratePerHour * stretch.duration / 3600
+        guard covered >= roughTimeConstants else { return nothing(.shorterThanHalfATimeConstant, stretch: stretch, fit: fit, noise: noise) }
+        var reasons: [AirExchangeResult.Reason] = []
+        if covered < goodTimeConstants { reasons.append(.shorterThanATimeConstant) }
+        if fit.backgroundOnBound { reasons.append(.backgroundUnsettled) }
+        if fit.breathingOnBound { reasons.append(.breathingUnsettled) }
+        if fit.rangeIsOpen { reasons.append(.rangeOpen) }
+        let halfWidth: Double = (fit.rateRange.upperBound - fit.rateRange.lowerBound) / 2
+        if !fit.rangeIsOpen && halfWidth > goodRangeShare * fit.ratePerHour { reasons.append(.wideRange) }
+        let quality: AirExchangeResult.Quality = reasons.isEmpty ? .good : .rough
+        if near { reasons.append(.monitorNearPeople) }
+        var result = AirExchangeResult(quality: quality, reasons: reasons, ratePerHour: fit.ratePerHour, rateRange: fit.rateRange,
+                                       backgroundPPM: fit.backgroundPPM, incomingAir: incomingAir(backgroundPPM: fit.backgroundPPM, onBound: fit.backgroundOnBound),
+                                       stretch: stretch, timeConstantsCovered: covered, fit: nil, minuteNoisePPM: noise, settleSkipMinutes: 0,
+                                       setAsides: setAsides, monitorNearPeople: near)
+        result.method = .wholeReadingWithPeople
+        result.wholeReadingFit = fit
+        return result
+    }
+
+    /// The kept readings from `from` until `until`, without the breath and outdoor stretches, split where a
+    /// window-ending set-aside lies between two readings; the longest piece.
+    static func longestPiece(_ readings: [AirExchangeReading], from: Date, until: Date?, setAsides: [AirExchangeSetAside]) -> [(time: Date, ppm: Double)] {
+        let breaks = setAsides.filter(\.endsAFitWindow)
+        let removed = setAsides.filter { $0.reason == .breathNearMonitor || $0.reason == .monitorOutdoors }
+        var pieces: [[(time: Date, ppm: Double)]] = []
+        for reading in readings {
+            guard let ppm = reading.ppm, reading.time >= from, until.map({ reading.time < $0 }) ?? true,
+                  !removed.contains(where: { $0.covers(reading.time) }) else { continue }
+            if let last = pieces.last?.last, !breaks.contains(where: { $0.start < reading.time && $0.end > last.time }) {
+                pieces[pieces.count - 1].append((reading.time, ppm))
+            } else {
+                pieces.append([(reading.time, ppm)])
+            }
+        }
+        func span(_ piece: [(time: Date, ppm: Double)]) -> TimeInterval {
+            guard let first = piece.first, let last = piece.last else { return 0 }
+            return last.time.timeIntervalSince(first.time)
+        }
+        return pieces.max { span($0) < span($1) } ?? []
     }
 
     /// Outdoor-like when the background is within twice the sensor's stated error of outdoor air, house air

@@ -25,6 +25,7 @@ final class TransientMassBalanceFitTests: XCTestCase {
         XCTAssertEqual(PersilyGeneration.manLightActivity, 0.0053)
         XCTAssertEqual(PersilyGeneration.womanLightActivity, 0.0042)
         XCTAssertEqual(PersilyGeneration.adultAtHome, 0.00365, accuracy: 1e-9)
+        XCTAssertEqual(PersilyGeneration.adultRange, 0.0032...0.0053)
     }
 
     func testItFindsTheRateInAClosedHouseAndOutdoors() throws {
@@ -34,7 +35,7 @@ final class TransientMassBalanceFitTests: XCTestCase {
                 let fit = try XCTUnwrap(TransientMassBalanceFit.fit(
                     readings: readings, occupancy: [(from: AirExchangeSyntheticReadings.origin, people: 2),
                                                     (from: AirExchangeSyntheticReadings.origin.addingTimeInterval(3 * 3600), people: 0)],
-                    volumeCubicMeters: 35, perPersonLitersPerSecond: PersilyGeneration.adultAtHome))
+                    volumeCubicMeters: 35, perPersonRange: PersilyGeneration.adultAtHome...PersilyGeneration.adultAtHome))
                 XCTAssertEqual(fit.ratePerHour, rate, accuracy: rate * 0.1, "\(background) \(rate) seed \(seed)")
                 XCTAssertEqual(fit.backgroundPPM, background, accuracy: 30, "\(background) \(rate) seed \(seed)")
                 XCTAssertEqual(fit.litersPerSecond, fit.ratePerHour * 35 / 3.6, accuracy: 1e-9)
@@ -42,9 +43,22 @@ final class TransientMassBalanceFitTests: XCTestCase {
         }
     }
 
+    /// With the breathing free inside the adult range, the rate and the breathing both come back.
+    func testTheBreathingCanBeFittedToo() throws {
+        let readings = occupiedThenEmpty(background: 880, rate: 0.5, start: 950, seed: 4)
+        let fit = try XCTUnwrap(TransientMassBalanceFit.fit(
+            readings: readings, occupancy: [(from: AirExchangeSyntheticReadings.origin, people: 2),
+                                            (from: AirExchangeSyntheticReadings.origin.addingTimeInterval(3 * 3600), people: 0)],
+            volumeCubicMeters: 35))
+        XCTAssertEqual(fit.ratePerHour, 0.5, accuracy: 0.05)
+        XCTAssertEqual(fit.perPersonLitersPerSecond, PersilyGeneration.adultAtHome, accuracy: 0.0006)
+        XCTAssertFalse(fit.breathingOnBound)
+        XCTAssertGreaterThan(fit.rSquared, 0.99)
+    }
+
     func testNoRoomSizeNoFit() {
         let readings = occupiedThenEmpty(background: 880, rate: 0.5, start: 950, seed: 1)
         XCTAssertNil(TransientMassBalanceFit.fit(readings: readings, occupancy: [(from: AirExchangeSyntheticReadings.origin, people: 2)],
-                                                 volumeCubicMeters: 0, perPersonLitersPerSecond: PersilyGeneration.adultAtHome))
+                                                 volumeCubicMeters: 0))
     }
 }

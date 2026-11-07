@@ -34,12 +34,40 @@ final class AirExchangeMethodTests: XCTestCase {
 
     func testAnHourAfterTheSkipIsTheLeast() {
         var synthetic = AirExchangeSyntheticReadings(seed: 3)
-        let readings = synthetic.readings(minutes: 80, clean: AirExchangeSyntheticReadings.fall(background: 420, rate: 2, excess: 2_000))
+        let readings = synthetic.readings(minutes: 80, clean: AirExchangeSyntheticReadings.fall(background: 420, rate: 0.5, excess: 2_000))
         let result = estimate(readings)
+        XCTAssertEqual(result.settleSkipMinutes, 30)
         XCTAssertEqual(result.quality, .none)
         XCTAssertEqual(result.reasons, [.tooShort])
         XCTAssertNil(result.ratePerHour)
         XCTAssertEqual(result.incomingAir, .unclear)
+    }
+
+    /// A fall at 3 an hour settles for half its time constant, 10 minutes; one at 0.4 an hour for the full 30.
+    func testAFastFallSettlesForHalfATimeConstant() throws {
+        var synthetic = AirExchangeSyntheticReadings(seed: 11)
+        let fast = estimate(synthetic.readings(minutes: 120, clean: AirExchangeSyntheticReadings.fall(background: 420, rate: 3, excess: 1_000)))
+        XCTAssertEqual(fast.settleSkipMinutes, 10, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(fast.ratePerHour), 3, accuracy: 0.3)
+        let slow = estimate(synthetic.readings(minutes: 330, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.4, excess: 500)))
+        XCTAssertEqual(slow.settleSkipMinutes, 30)
+        // A curve that isn't a clean fall keeps the full 30.
+        let flat = estimate(synthetic.readings(minutes: 120) { _ in 880 })
+        XCTAssertEqual(flat.settleSkipMinutes, 30)
+    }
+
+    /// One person stayed: the fall heads for the incoming air plus their breath. The rate needs no breathing
+    /// rate; the incoming air is the level less one adult's breath at that rate.
+    func testAFallWithSomeoneStillThere() throws {
+        var synthetic = AirExchangeSyntheticReadings(seed: 12)
+        let breath = PersilyGeneration.adultAtHome * 3.6e6 / (40 * 1.0)
+        let readings = synthetic.readings(minutes: 240, clean: AirExchangeSyntheticReadings.fall(background: 880 + breath, rate: 1, excess: 700))
+        let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin, emptyUntil: nil,
+                                                room: AirExchangeScreening.Room(volumeCubicMeters: 40, people: 2, monitorNearPeople: false), peopleDuringFall: 1)
+        XCTAssertEqual(try XCTUnwrap(result.ratePerHour), 1, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(result.backgroundPPM), 880, accuracy: 40)
+        XCTAssertEqual(result.peopleDuringFall, 1)
+        XCTAssertEqual(result.incomingAir, .houseAir)
     }
 
     func testASmallSwingGivesNothing() {
