@@ -27,7 +27,7 @@ final class CO2NextStepsTests: XCTestCase {
         XCTAssertNil(result.runningFor, "no length to say yet")
         XCTAssertNil(result.lead)
         XCTAssertEqual(result.steps[0], "Leave the sensor where it is.")
-        XCTAssertTrue(result.steps.contains("Let it run \(CO2AirRules.promisedMinutes) minutes or more, ideally with people coming or going."))
+        XCTAssertTrue(result.steps.contains("Let it run with people in the room as usual, then leave it empty for about 2 hours before you stop."))
         XCTAssertEqual(result.steps.last, "Come back by \(cameBack) to tap Stop.")
     }
 
@@ -52,7 +52,7 @@ final class CO2NextStepsTests: XCTestCase {
 
     func testEnoughSaysSoPlainlyAndLetsThePersonStopWhenTheyLike() {
         let result = steps(60, .canTry)
-        XCTAssertEqual(result.lead, "You have enough readings for a good estimate.")
+        XCTAssertEqual(result.lead, "If everyone had left when CO2 fell, there's enough for the air exchange.")
         XCTAssertEqual(result.steps.first, "Tap Stop whenever you like (a longer reading still helps).")
         XCTAssertEqual(result.steps[1], CO2SessionText.nextMarkWhenYouLeft, "the form needs to know when the room emptied")
         XCTAssertFalse(result.steps.contains("Leave the sensor where it is."))
@@ -78,7 +78,7 @@ final class CO2NextStepsTests: XCTestCase {
     }
 
     func testEveryTextIsCalmAndPlain() {
-        let all = [steps(0.5, .tooSoon), steps(60, .needsEmptyRoom), steps(60, .fallUnderWay), steps(60, .canTry), steps(60, .needsScan), steps(4380, .tooSoon), steps(5100, .tooSoon)]
+        let all = [steps(0.5, .tooSoon), steps(60, .needsEmptyRoom), steps(60, .fallUnderWay), steps(60, .fallNeedsALittleLonger), steps(60, .canTry), steps(60, .needsScan), steps(4380, .tooSoon), steps(5100, .tooSoon)]
         let texts = all.flatMap { [$0.runningFor, $0.lead, $0.note].compactMap { $0 } + $0.steps } + [CO2SessionText.nextStepsHeading]
         for text in texts {
             XCTAssertFalse(text.contains("\u{2014}"), text)

@@ -494,12 +494,12 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return [CO2SensorText.bluetoothOff, CO2SensorText.bluetoothRefused, CO2SensorText.bluetoothUnavailable, CO2SensorText.openSettings]
         // Task 89.
         case .roomCO2Page:
-            let interval = [CO2SessionText.setupNotDone, CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), CO2SessionText.logWaitingReminder, CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay]
+            let interval = [CO2SessionText.setupNotDone, CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), CO2SessionText.logWaitingReminder, CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay, CO2SessionText.coachFallNeedsALittleLonger]
             return CO2SessionText.allTexts.filter { !interval.contains($0) }
         case .roomCO2Interval: return [CO2SessionText.setupNotDone]
         case .roomCO2CouldNotPlace: return [CO2SessionText.couldNotPlace, CO2SessionText.couldNotPlaceAgain, CO2SessionText.placeNeedsScan]
         case .roomCO2LogReminder: return [CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), CO2SessionText.logWaitingReminder]
-        case .roomCO2BarelyMoved: return [CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay]
+        case .roomCO2BarelyMoved: return [CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay, CO2SessionText.coachFallNeedsALittleLonger]
         case .roomCO2StopEarly: return CO2StopWarning.allTexts
         case .roomCO2AirExchange: return AirExchangeText.answerExamples
         case .roomCO2AirExchangeNote: return [AirExchangeText.oneSensorNote]

@@ -80,7 +80,6 @@ final class CO2AirDesignTests: XCTestCase {
     }
 
     func testEveryPromiseSaysTheSameLength() {
-        XCTAssertEqual(CO2SessionText.runningAirHint, "After 40 minutes or more with people coming or going, the app can work out the room's air exchange.")
         XCTAssertEqual(CO2SessionText.airNeedsReadings, "This reading is too short: read for at least 40 minutes, then try again.")
     }
 

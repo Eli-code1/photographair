@@ -34,7 +34,8 @@ final class CO2ReadingCoachTests: XCTestCase {
 
     func testTheFirstMinutesSayNothing() {
         XCTAssertEqual(CO2ReadingCoach.look(minutes: minutes(run: 3, ppm: steady), volumeCubicMeters: 75), .tooSoon)
-        XCTAssertNil(CO2SessionText.coachLine(.tooSoon))
+        XCTAssertNil(CO2NextSteps.make(session: CO2Session(roomID: UUID(), sensorID: sensor, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: nil), notes: ""),
+                                       now: start.addingTimeInterval(180), look: .tooSoon).lead)
     }
 
     func testOnlySettlingMinutesAreTooSoonHoweverMuchTheyMoved() {
@@ -169,13 +170,13 @@ final class CO2ReadingCoachTests: XCTestCase {
     // MARK: The words
 
     func testTheLines() {
-        XCTAssertEqual(CO2SessionText.coachLine(.needsEmptyRoom), "CO2 hasn't fallen in an empty room yet, so the app can't work out the air exchange.")
-        XCTAssertEqual(CO2SessionText.coachLine(.fallUnderWay), "CO2 is falling, so if everyone has left, the app needs about 2 hours of it to work out the air exchange.")
-        XCTAssertEqual(CO2SessionText.coachLine(.canTry), "When you stop, you can try working out the air exchange (it works best with people coming in or leaving).")
+        XCTAssertEqual(CO2SessionText.coachNeedsEmptyRoom, "CO2 hasn't fallen in an empty room yet, so the app can't work out the air exchange.")
+        XCTAssertEqual(CO2SessionText.coachFallUnderWay, "CO2 is falling, so if everyone has left, the app needs about 2 hours of it to work out the air exchange.")
+        XCTAssertEqual(CO2SessionText.nextEnough, "If everyone had left when CO2 fell, there's enough for the air exchange.")
     }
 
     func testTheLinesArentAPromiseAndSayNothingAboutRisk() {
-        let lines = [CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay, CO2SessionText.coachCanTry]
+        let lines = [CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay, CO2SessionText.coachFallNeedsALittleLonger, CO2SessionText.nextEnough]
         for line in lines {
             let lower = line.lowercased()
             for word in ["risk", "infect", "virus", "safe", "will work", "guarantee", "tracking", "frame", "coordinate", "relocalize", "features", "\u{2014}"] {
@@ -186,9 +187,9 @@ final class CO2ReadingCoachTests: XCTestCase {
     }
 
     func testEachLineHasItsMessageAndKind() {
-        XCTAssertEqual(AppMessage.roomCO2BarelyMoved.texts, [CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay])
+        XCTAssertEqual(AppMessage.roomCO2BarelyMoved.texts, [CO2SessionText.coachNeedsEmptyRoom, CO2SessionText.coachFallUnderWay, CO2SessionText.coachFallNeedsALittleLonger])
         XCTAssertEqual(AppMessage.roomCO2BarelyMoved.kind, .shouldKnow)
         XCTAssertFalse(AppMessage.roomCO2Page.texts.contains(CO2SessionText.coachNeedsEmptyRoom))
-        XCTAssertTrue(AppMessage.roomCO2Page.texts.contains(CO2SessionText.coachCanTry))
+        XCTAssertTrue(AppMessage.roomCO2Page.texts.contains(CO2SessionText.nextEnough))
     }
 }

@@ -54,8 +54,6 @@ public enum CO2SessionText {
     public static let gettingSensorReady = "Getting the sensor ready"
     public static let setupNotDone = "The sensor didn't get set up this time. Stay within a few meters of it and tap Try Again."
     public static let tryAgain = "Try Again"
-    /// Under the running reading, so the fresh air can be found before the reading ends.
-    public static let runningAirHint = "After \(CO2AirRules.promisedMinutes) minutes or more with people coming or going, the app can work out the room's air exchange."
     /// While the chart waits for minutes the sensor is keeping.
     public static let runningAway = "The sensor keeps reading while you're away: the chart fills in when you're back near it."
     public static let freshAirTapToWorkOut = "Air exchange: tap to work it out"
@@ -64,9 +62,10 @@ public enum CO2SessionText {
     public static let coachNeedsEmptyRoom = "CO2 hasn't fallen in an empty room yet, so the app can't work out the air exchange."
     /// A fall still going on: it may be a window, so it says "if".
     public static let coachFallUnderWay = "CO2 is falling, so if everyone has left, the app needs about \(CO2ReadingCoach.emptyRoomHours) hours of it to work out the air exchange."
+    /// The same past those hours, in a room whose air changes slowly (b87 fix round 1, N1).
+    public static let coachFallNeedsALittleLonger = "CO2 is still falling slowly, so if everyone has left, the app needs a little more of it to work out the air exchange."
     /// The same sentence as `airNeedsScan`: one sentence for one thing (the voice pass of build 79).
     public static let coachNeedsScan = airNeedsScan
-    public static let coachCanTry = "When you stop, you can try working out the air exchange (it works best with people coming in or leaving)."
     /// On the sheet, when placing with the camera can't happen.
     public static let couldNotPlace = "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading."
     /// The same try, for a sensor that already has its place from before.
@@ -450,17 +449,6 @@ public enum CO2SessionText {
         return "\(run), \(kept), \(quality.flagged) flagged: \(reasons)"
     }
 
-    /// The line for a running reading. Nil while it's too soon, when the page keeps its usual hint.
-    public static func coachLine(_ look: CO2ReadingCoach.Look) -> String? {
-        switch look {
-        case .tooSoon: return nil
-        case .needsEmptyRoom: return coachNeedsEmptyRoom
-        case .fallUnderWay: return coachFallUnderWay
-        case .needsScan: return coachNeedsScan
-        case .canTry: return coachCanTry
-        }
-    }
-
     /// Every fixed text and an example of each built one, for the word checks.
     public static var allTexts: [String] {
         let running = CO2Session(roomID: UUID(), sensorID: "Aranet4 12345", purpose: .spotReading, startedAt: Date(timeIntervalSince1970: 0), placement: .notPlaced(heightMeters: nil), notes: "")
@@ -471,8 +459,8 @@ public enum CO2SessionText {
         stoppedByItself.stoppedBySensorLimit = true
         return [rowTitle, pageTitle, pageLine, startReading, start, cancel, stop, sensorSection, sensorLine("Aranet4 12345"), noSensorInRange, placeSection, placeWithCamera,
          placeAgain, placedWithCamera, sensorMarker, sensorMarkersLayer, notPlaced, notPlacedButton, placeFooter, placeNeedsScan, placeNeedsNewScan, height, notes, sensorHeader, placeHeader, heightHeader, notesHeader, readingNow, pastReadings, noPastReadings,
-         sessionsSetAside, sessionsNotOpened, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAirHint, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachCanTry, couldNotPlace, couldNotPlaceAgain,
-         nextStepsHeading, nextLeaveTheSensor, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextMarkWhenYouLeft, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
+         sessionsSetAside, sessionsNotOpened, readingTheLog, readingTheLog(percent: 40), logWaits(session: running, now: Date(timeIntervalSince1970: 300)), logWaits(session: running, now: Date(timeIntervalSince1970: 400_000)), logGone, agedOffLine(before: Date(timeIntervalSince1970: 300)), logWaitingReminder, coachNeedsScan, gettingSensorReady, setupNotDone, tryAgain, runningAway, freshAirTapToWorkOut, coachNeedsEmptyRoom, coachFallUnderWay, coachFallNeedsALittleLonger, couldNotPlace, couldNotPlaceAgain,
+         nextStepsHeading, nextLeaveTheSensor, nextLetItRun, nextLeaveTheRoom, nextKeepItEmpty, nextKeepItEmptyALittleLonger, nextMarkWhenYouLeft, nextEnough, nextStopWheneverYouLike, nextStopSoon, nextLostSome, nextStopToKeepTheRest, logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400)), aimHint, placeHere, chartTitle,
          ppmAxis, timeAxis, airSection, airFooter, airCleanerToggle, airCleanerLine, fallEveryoneLeft, fallAirChanged, fallNeither,
          fallQuestion(at: Date(timeIntervalSince1970: 300), readingFrom: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 3600)), peopleAtStart, peopleChange, addPeopleChange, addAirChange, airChangedAt, remove,
          workOutAir, workingOutAir, airNeedsScan, airNeedsReadings, airNeedsPeople, airNeedsChange, airNeedsLongerStretch, airNeedsFewerChanges, airNotWorkedOut, airMayStillHavePeople(levelPPM: 900), fromRoomLog, airStale, airStaleRoomSize, whyNotBarelyMoved(swingPPM: 32), whyNotScan, whyNotLine(.tooFewReadings, minutes: []),

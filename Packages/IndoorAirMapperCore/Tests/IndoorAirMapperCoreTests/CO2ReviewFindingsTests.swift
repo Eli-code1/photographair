@@ -400,7 +400,7 @@ final class CO2ReviewFindingsTests: XCTestCase {
         for run in [2, 90] {
             XCTAssertEqual(CO2ReadingCoach.look(minutes: minutes(run: run) { 600 + Double($0 % 4) * 3 }, volumeCubicMeters: nil), .needsScan)
         }
-        XCTAssertEqual(CO2SessionText.coachLine(.needsScan), "Scan the room first: the air exchange depends on its size.")
+        XCTAssertEqual(CO2SessionText.coachNeedsScan, "Scan the room first: the air exchange depends on its size.")
     }
 
     // MARK: Low 12: the log arrives with the page open

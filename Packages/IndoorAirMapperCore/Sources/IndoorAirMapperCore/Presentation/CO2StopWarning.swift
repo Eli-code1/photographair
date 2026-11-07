@@ -20,6 +20,7 @@ public struct CO2StopWarning: Equatable, Sendable {
         case .needsScan: message = CO2SessionText.stopWarnNeedsScan
         case .needsEmptyRoom: message = CO2SessionText.stopWarnNeedsEmptyRoom
         case .fallUnderWay: message = CO2SessionText.stopWarnFallUnderWay
+        case .fallNeedsALittleLonger: message = CO2SessionText.stopWarnFallNeedsALittleLonger
         case .tooSoon: message = run < CO2AirRules.promisedMinutes ? CO2SessionText.stopWarnTooShort : CO2SessionText.stopWarnTooFew
         }
         return CO2StopWarning(title: CO2SessionText.stopWarnTitle, message: message, stopButton: CO2SessionText.stopAnyway, keepButton: CO2SessionText.keepRunning)
@@ -27,17 +28,18 @@ public struct CO2StopWarning: Equatable, Sendable {
 
     /// Every text the dialog can show, for the word checks and the message list.
     public static var allTexts: [String] {
-        [CO2SessionText.stopWarnTitle, CO2SessionText.stopWarnTooShort, CO2SessionText.stopWarnTooFew, CO2SessionText.stopWarnNeedsEmptyRoom, CO2SessionText.stopWarnFallUnderWay,
+        [CO2SessionText.stopWarnTitle, CO2SessionText.stopWarnTooShort, CO2SessionText.stopWarnTooFew, CO2SessionText.stopWarnNeedsEmptyRoom, CO2SessionText.stopWarnFallUnderWay, CO2SessionText.stopWarnFallNeedsALittleLonger,
          CO2SessionText.stopWarnNeedsScan, CO2SessionText.stopAnyway, CO2SessionText.keepRunning]
     }
 }
 
 extension CO2SessionText {
     public static let stopWarnTitle = "Stop the reading now?"
-    public static let stopWarnTooShort = "There aren't enough readings yet to work out the room's air exchange. Let it run \(CO2AirRules.promisedMinutes) minutes or more, with people coming in or leaving, to get one."
-    public static let stopWarnTooFew = "There aren't enough readings yet to work out the room's air exchange. Let it run a little longer, with people coming in or leaving, to get one."
+    public static let stopWarnTooShort = "There aren't enough readings yet to work out the room's air exchange. Let it run, then leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running before you stop."
+    public static let stopWarnTooFew = "There aren't enough readings yet to work out the room's air exchange. Let it run a little longer, then leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running before you stop."
     /// Build 84 (the owner, 2026-11-07: "So please then SAY THAT before I let a reading stop").
     public static let stopWarnNeedsEmptyRoom = "CO2 hasn't fallen in an empty room yet, so the app can't work out the air exchange. Leave the room for about \(CO2ReadingCoach.emptyRoomHours) hours with the sensor running, then stop."
+    public static let stopWarnFallNeedsALittleLonger = "CO2 is still falling slowly. If everyone has left, keep the room empty a little longer, then stop, so the app can work out the air exchange."
     public static let stopWarnFallUnderWay = "CO2 is still falling. If everyone has left, keep the room empty for about \(CO2ReadingCoach.emptyRoomHours) hours from when you left, then stop, so the app can work out the air exchange."
     public static let stopWarnNeedsScan = "The app can't work out the room's air exchange without its size. Scan the room first, then start a new reading."
     public static let stopAnyway = "Stop Anyway"

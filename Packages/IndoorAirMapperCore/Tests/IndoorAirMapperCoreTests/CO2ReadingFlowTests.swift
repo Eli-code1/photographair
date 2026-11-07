@@ -31,9 +31,13 @@ final class CO2ReadingFlowTests: XCTestCase {
 
     // MARK: The fresh air lines
 
-    func testTheRunningHintUsesThePromisedLength() {
-        XCTAssertEqual(CO2SessionText.runningAirHint, "After 40 minutes or more with people coming or going, the app can work out the room's air exchange.")
-        XCTAssertTrue(CO2SessionText.runningAirHint.contains("\(CO2AirRules.promisedMinutes) minutes"))
+    /// Fix round 1 of b87 (S3): the running hint promised the old rule (40 minutes with people coming and going); it
+    /// showed nowhere and is gone, with the coach's own lines that nothing showed.
+    func testNoRunningTextPromisesTheOldRule() {
+        for text in CO2SessionText.allTexts + CO2StopWarning.allTexts {
+            XCTAssertFalse(text.contains("coming or going"), text)
+            XCTAssertFalse(text.contains("coming in or leaving, to get one"), text)
+        }
     }
 
     func testALongEnoughReadingWithNoAnswerOffersFreshAir() {
@@ -231,7 +235,7 @@ final class CO2ReadingFlowTests: XCTestCase {
     // MARK: The words
 
     func testTheNewLinesAreInTheWordChecksWithAKind() {
-        for line in [CO2SessionText.runningAirHint, CO2SessionText.freshAirTapToWorkOut, CO2SessionText.couldNotPlace, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400))] {
+        for line in [CO2SessionText.freshAirTapToWorkOut, CO2SessionText.couldNotPlace, CO2SessionText.logReminder(afterSeconds: 3 * 24 * 3600, stopsAt: Date(timeIntervalSince1970: 302_400))] {
             XCTAssertTrue(CO2SessionText.allTexts.contains(line), line)
         }
         XCTAssertEqual(CO2SessionText.couldNotPlace, "The iPad couldn't confirm its place in the room, so the sensor stays not placed. You can still start the reading.")
