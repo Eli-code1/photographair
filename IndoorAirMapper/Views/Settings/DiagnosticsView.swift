@@ -44,6 +44,9 @@ struct DiagnosticsView: View {
                 if ventMoves.far > 0 {
                     LabeledContent(VentMoveText.farLabel, value: "\(ventMoves.far)")
                 }
+                if ventMoves.notMoved > 0 {
+                    LabeledContent(VentMoveText.notMovedLabel, value: "\(ventMoves.notMoved)")
+                }
                 ForEach(ventMoves.bySource, id: \.source) { row in
                     LabeledContent(VentMoveText.sourceName(row.source), value: "\(row.count)")
                 }

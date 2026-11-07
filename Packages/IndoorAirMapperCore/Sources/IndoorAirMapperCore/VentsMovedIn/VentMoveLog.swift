@@ -55,6 +55,8 @@ public struct VentMoveRecord: Codable, Equatable, Sendable {
     public var far: Bool
     /// The app's build number (CFBundleVersion).
     public var appBuild: String
+    /// Fix round 1: moved, or why it was left where it was saved (then `to` is `from` and the distance 0).
+    public var outcome: VentMoveOutcome
 
     public init(move: VentIntoRoomMove, source: VentMoveSource, at date: Date, appBuild: String, id: UUID = UUID()) {
         self.id = id
@@ -74,12 +76,13 @@ public struct VentMoveRecord: Codable, Equatable, Sendable {
         turnedToFaceRoom = move.turned
         far = move.isFar
         self.appBuild = appBuild
+        outcome = move.outcome
     }
 
     /// The same move found again (the room opened on two screens, or the estimate worked out again): same
     /// vent, same source, same places to the millimeter.
     func isSameMove(as other: VentMoveRecord) -> Bool {
-        hvacID == other.hvacID && source == other.source
+        hvacID == other.hvacID && source == other.source && outcome == other.outcome
             && simd_distance(from.simd, other.from.simd) < 0.001 && simd_distance(to.simd, other.to.simd) < 0.001
     }
 
@@ -87,7 +90,8 @@ public struct VentMoveRecord: Codable, Equatable, Sendable {
     var recorderLine: String {
         func meters(_ value: Double) -> String { String(format: "%.3f", value) }
         func point(_ vector: CodableVector3) -> String { [vector.x, vector.y, vector.z].map { meters(Double($0)) }.joined(separator: ",") }
-        return "vent moved into room vent=\(hvacID.uuidString.prefix(8)) type=\(ventType.rawValue) source=\(source.rawValue)"
+        let what = outcome == .moved ? "vent moved into room" : "vent outside room model left where saved reason=\(outcome.rawValue)"
+        return "\(what) vent=\(hvacID.uuidString.prefix(8)) type=\(ventType.rawValue) source=\(source.rawValue)"
             + " placement=\(placementMethod.rawValue) surface=\(surface.rawValue) outside=\(outside.map(\.rawValue).joined(separator: "+"))"
             + " from=\(point(from)) to=\(point(to)) distance=\(meters(distanceMeters))m far=\(far ? "yes" : "no")"
             + " surfaceNearby=\(surfaceNearby ? "yes" : "no") turned=\(turnedToFaceRoom ? "yes" : "no") build=\(appBuild)"

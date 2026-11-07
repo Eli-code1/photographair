@@ -7,15 +7,20 @@ public struct VentMoveCounts: Equatable, Sendable {
         public var count: Int
     }
 
+    /// Vents moved in.
     public var total: Int
+    /// Fix round 1: vents found outside and left where they were saved.
+    public var notMoved: Int
     /// Moves longer than `VentIntoRoomConstants.farMoveMeters`.
     public var far: Int
-    /// Most first; a source with no move is left out.
+    /// Moves only, most first; a source with no move is left out.
     public var bySource: [BySource]
 
-    public static let none = VentMoveCounts(total: 0, far: 0, bySource: [])
+    public static let none = VentMoveCounts(total: 0, notMoved: 0, far: 0, bySource: [])
 
-    init(records: [VentMoveRecord]) {
+    init(records all: [VentMoveRecord]) {
+        let records = all.filter { $0.outcome == .moved }
+        notMoved = all.count - records.count
         total = records.count
         far = records.filter(\.far).count
         bySource = VentMoveSource.allCases.compactMap { source in
@@ -26,8 +31,9 @@ public struct VentMoveCounts: Equatable, Sendable {
         .enumerated().sorted { $0.element.count != $1.element.count ? $0.element.count > $1.element.count : $0.offset < $1.offset }.map(\.element)
     }
 
-    init(total: Int, far: Int, bySource: [BySource]) {
+    init(total: Int, notMoved: Int, far: Int, bySource: [BySource]) {
         self.total = total
+        self.notMoved = notMoved
         self.far = far
         self.bySource = bySource
     }
@@ -52,28 +58,28 @@ public enum VentMoveRecording {
     /// "estimate fallback". The same move found again by a later estimate is recorded once.
     public static func recordEstimateFallback(input: AirflowInput, store: any ProjectStoring, projectID: UUID, roomID: UUID, now: Date = Date()) async {
         let moves = AirflowVentPlacement.fallbackMoves(input)
-        guard !moves.isEmpty else { return }
-        let build = appBuild
-        var records = moves.map { VentMoveRecord(move: $0, source: .estimateFallback, at: now, appBuild: build) }
-        if let logStore = VentMoveLogStorage.logStore(for: store),
-           let stored = try? await logStore.loadVentMoveLog(projectID: projectID, roomID: roomID) {
-            // Only a move not recorded before gets a line in the flight recorder, as it gets a record.
-            records = records.filter { record in !stored.records.contains { $0.isSameMove(as: record) } }
-        }
-        await write(records, store: store, projectID: projectID, roomID: roomID)
+        await record(moves, source: .estimateFallback, store: store, projectID: projectID, roomID: roomID, now: now)
     }
 
+    /// A move found again on open, or by a later estimate, gets no new record and no new line (fix round 1:
+    /// opening a room twice logs nothing the second time).
     private static func write(_ records: [VentMoveRecord], store: any ProjectStoring, projectID: UUID, roomID: UUID) async {
         guard !records.isEmpty else { return }
-        for record in records {
+        let logStore = VentMoveLogStorage.logStore(for: store)
+        var fresh = records
+        if let logStore, let stored = try? await logStore.loadVentMoveLog(projectID: projectID, roomID: roomID) {
+            fresh = Array(stored.appending(records).records.dropFirst(stored.records.count))
+        }
+        guard !fresh.isEmpty else { return }
+        for record in fresh {
             AppLog.record("hvac", record.recorderLine)
         }
-        guard let logStore = VentMoveLogStorage.logStore(for: store) else { return }
+        guard let logStore else { return }
         do {
-            try await logStore.appendVentMoves(records, projectID: projectID, roomID: roomID)
+            try await logStore.appendVentMoves(fresh, projectID: projectID, roomID: roomID)
         } catch {
             AppLog.hvac.error("vent-moves.json could not be written: \(String(describing: error), privacy: .public)")
-            AppLog.record("hvac", "vent moves not recorded room=\(roomID.uuidString.prefix(8)) count=\(records.count)")
+            AppLog.record("hvac", "vent moves not recorded room=\(roomID.uuidString.prefix(8)) count=\(fresh.count)")
         }
     }
 

@@ -6,7 +6,9 @@ public enum VentMoveText {
     public static let sectionTitle = "Vents moved into the room"
     public static let totalLabel = "Moved in"
     public static let farLabel = "More than 0.5 m"
-    public static let footer = "A vent saved outside the room model is put on its wall, ceiling, or floor. Each move is in the export (vent-moves.json)."
+    /// Fix round 1: found outside but left, since the walls of the scan don't close.
+    public static let notMovedLabel = "Left where saved"
+    public static let footer = "A vent saved outside the room model is put on its wall, ceiling, or floor. Where the scan's walls don't close, it's left where it was saved. Each case is in the export (vent-moves.json)."
 
     /// Where the vent was being saved when it was found outside.
     public static func sourceName(_ source: VentMoveSource) -> String {
@@ -25,6 +27,6 @@ public enum VentMoveText {
     }
 
     public static var allTexts: [String] {
-        [sectionTitle, totalLabel, farLabel, footer] + VentMoveSource.allCases.map(sourceName)
+        [sectionTitle, totalLabel, farLabel, notMovedLabel, footer] + VentMoveSource.allCases.map(sourceName)
     }
 }

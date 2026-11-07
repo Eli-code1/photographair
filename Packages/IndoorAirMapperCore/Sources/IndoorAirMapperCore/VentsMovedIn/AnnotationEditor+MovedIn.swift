@@ -4,7 +4,8 @@ import Foundation
 /// move is recorded, wherever it was saved from.
 extension AnnotationEditor {
     /// The vent as it is saved: moved into the room when it is outside the room model. A room with no scan, or
-    /// a room model that can't be read, leaves it as it is.
+    /// a room model that can't be read, leaves it as it is. A vent found outside and left (fix round 1) comes
+    /// back unchanged, with the facts for its record.
     func intoRoom(_ vent: HVACAnnotation) async -> (vent: HVACAnnotation, move: VentIntoRoomMove?) {
         guard let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID),
               let move = VentIntoRoom.move(vent, geometry: geometry) else { return (vent, nil) }
@@ -21,9 +22,15 @@ extension AnnotationEditor {
     func movingVentsIntoRoom(_ annotations: RoomAnnotations) async -> RoomAnnotations {
         guard !annotations.hvac.isEmpty,
               let geometry = try? await store.loadGeometry(projectID: projectID, roomID: roomID) else { return annotations }
-        let moves = VentIntoRoom.moves(annotations.hvac, geometry: geometry)
-        guard !moves.isEmpty else { return annotations }
+        let found = VentIntoRoom.moves(annotations.hvac, geometry: geometry)
+        guard !found.isEmpty else { return annotations }
         let now = Date()
+        let moves = found.filter(\.isMoved)
+        // Fix round 1: a vent left where it was saved (an open outline) is recorded once, and nothing is saved.
+        guard !moves.isEmpty else {
+            await recordMoves(found, source: .roomOpened, now: now)
+            return annotations
+        }
         var updated = annotations
         for move in moves {
             guard let index = updated.hvac.firstIndex(where: { $0.id == move.vent.id }) else { continue }
@@ -37,7 +44,7 @@ extension AnnotationEditor {
             AppLog.hvac.error("Vents outside the room model could not be moved in: \(String(describing: error), privacy: .public)")
             return annotations
         }
-        await recordMoves(moves, source: .roomOpened, now: now)
+        await recordMoves(found, source: .roomOpened, now: now)
         return updated
     }
 }

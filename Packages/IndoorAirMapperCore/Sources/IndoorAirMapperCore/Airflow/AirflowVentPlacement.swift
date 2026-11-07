@@ -31,7 +31,7 @@ enum AirflowVentPlacement {
             let from = vent.transform.position
             return VentIntoRoomMove(
                 vent: copy, from: from, to: position, surface: VentDirectionFrame(vent: vent).surface,
-                outside: model?.outsideSides(of: from) ?? [], surfaceDistanceMeters: simd_distance(from, position), turned: false
+                outside: model?.judge(from).sides ?? [], surfaceDistanceMeters: simd_distance(from, position), turned: false
             )
         }
     }
