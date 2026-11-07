@@ -21,7 +21,15 @@ final class CO2AirflowAnswerTests: XCTestCase {
             session.logReadAt = session.stoppedAt
         }
         if let answer {
-            session.air = CO2SessionAir(peopleChanges: [.init(at: begin, people: 2)], estimate: answer)
+            // Task b85j: the panel follows the new answer; a CAiMIRA number that fits stands for a new rate here, one
+            // that doesn't for a reading with no rate.
+            var exchange = AirExchangeResult.nothing(reason: .tooShort, setAsides: [], monitorNearPeople: false, settleSkipMinutes: 30)
+            if answer.fitsTheReadings {
+                exchange.quality = .good
+                exchange.reasons = []
+                exchange.ratePerHour = answer.airChangesPerHour.first
+            }
+            session.air = CO2SessionAir(peopleChanges: [.init(at: begin, people: 2)], estimate: answer, exchange: exchange)
         }
         return session
     }

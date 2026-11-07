@@ -131,6 +131,9 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
     public var peopleDuringFall: Int = 0
     /// The room's size the answer was worked out with, so a scan since can mark it out of date.
     public var volumeCubicMeters: Double?
+    /// With someone still in the room, the incoming air's level at the most and the least breathing people have
+    /// (0.0053 to 0.002 L/s each); `backgroundPPM` is at an adult's rate at home. Nil when everyone left.
+    public var incomingAirSpanPPM: ClosedRange<Double>?
     /// The chance, in percent, for one other person, from one infected person, by CAiMIRA's Monte Carlo with this
     /// rate (`CO2AirExchange.withRisk`). Nil with `riskLeftOut`.
     public var infectionRiskPercent: Double?
@@ -208,7 +211,7 @@ public enum AirExchangeMethod {
     /// the fitted level less N x G / (V x rate) with Persily's G for an adult at home; the rate needs no G.
     public static func estimate(readings: [AirExchangeReading], emptyFrom: Date, emptyUntil: Date?, room: AirExchangeScreening.Room,
                                 peopleDuringFall: Int = 0, settleSkipMinutes chosenSkip: Double? = nil,
-                                loggingIntervalSeconds: Double = 60) -> AirExchangeResult {
+                                loggingIntervalSeconds: Double = 60, widensForCorrelation: Bool = true) -> AirExchangeResult {
         let setAsides = AirExchangeScreening.setAsides(readings, room: room, loggingIntervalSeconds: loggingIntervalSeconds)
         let near = room.monitorNearPeople
         let sorted = readings.sorted { $0.time < $1.time }
@@ -226,7 +229,7 @@ public enum AirExchangeMethod {
         let means = AirExchangeBins.means(piece, origin: first.time)
         guard let highest = means.map(\.ppm).max(), let lowest = means.map(\.ppm).min() else { return nothing(.noFallReadings) }
         guard highest - lowest >= minimumSwingPPM else { return nothing(.tooLittleChange) }
-        guard let fit = fallFit(means, noise: noise) else { return nothing(.notAFall) }
+        guard let fit = fallFit(means, noise: noise, widensForCorrelation: widensForCorrelation) else { return nothing(.notAFall) }
         guard fit.startExcessPPM > 0 else { return nothing(.notAFall, fit: fit) }
         guard fit.rootMeanSquarePPM <= poorFitLimitPPM(minuteNoise: noise), fit.rSquared >= poorFitRSquared else { return nothing(.poorFit, fit: fit) }
         let covered = fit.ratePerHour * stretch.duration / 3600
@@ -243,35 +246,62 @@ public enum AirExchangeMethod {
         if near { reasons.append(.monitorNearPeople) }
         // The incoming air: the fitted level, less the breath of whoever stayed. A level under 380 ppm (the fit's own
         // floor, below any outdoor air) means the people or the breathing don't fit the reading: no level, rough.
+        // The breathing isn't known, so the level is worked out at both ends of what people breathe (a child or a
+        // sleeper, 0.002 L/s, to a man at light activity, 0.0053): outdoor-like only when the whole span is, house air
+        // only when the whole span is above outdoor air, unclear when it straddles (fix round 2, the re-review's N2).
         var incoming: Double? = fit.backgroundPPM
+        var span: ClosedRange<Double>?
         var finalQuality = quality
+        var kind: AirExchangeResult.IncomingAir = incomingAir(backgroundPPM: fit.backgroundPPM, onBound: fit.backgroundOnBound)
         if peopleDuringFall > 0 {
             if let volume = room.volumeCubicMeters, volume > 0 {
-                let breath: Double = Double(peopleDuringFall) * PersilyGeneration.adultAtHome * 3.6e6 / (volume * fit.ratePerHour)
-                incoming = fit.backgroundPPM - breath
-                if let level = incoming, level < lowestBackgroundPPM {
+                func level(breathing: Double) -> Double {
+                    fit.backgroundPPM - Double(peopleDuringFall) * breathing * 3.6e6 / (volume * fit.ratePerHour)
+                }
+                let central: Double = level(breathing: PersilyGeneration.adultAtHome)
+                let low: Double = level(breathing: PersilyGeneration.manLightActivity)
+                let high: Double = level(breathing: PersilyGeneration.lowestPerson)
+                span = low...high
+                incoming = central
+                if central < lowestBackgroundPPM {
                     incoming = nil
                     finalQuality = .rough
+                    kind = .unclear
                     reasons.insert(.breathingDoesNotFit, at: reasons.firstIndex(of: .monitorNearPeople) ?? reasons.count)
+                } else if fit.backgroundOnBound {
+                    kind = .unclear
+                } else {
+                    let lowKind = incomingAir(backgroundPPM: low, onBound: false)
+                    let highKind = incomingAir(backgroundPPM: high, onBound: false)
+                    if low >= lowestBackgroundPPM && highKind == .outdoorLike {
+                        kind = .outdoorLike
+                    } else if lowKind == .houseAir {
+                        kind = .houseAir
+                    } else {
+                        kind = .unclear
+                        incoming = nil
+                    }
                 }
             } else {
                 incoming = nil
+                kind = .unclear
             }
         }
-        let kind: AirExchangeResult.IncomingAir = incoming.map { incomingAir(backgroundPPM: $0, onBound: fit.backgroundOnBound) } ?? .unclear
         var result = AirExchangeResult(quality: finalQuality, reasons: reasons, ratePerHour: fit.ratePerHour, rateRange: fit.rateRange,
                                        backgroundPPM: incoming, incomingAir: kind,
                                        stretch: stretch, timeConstantsCovered: covered, fit: fit, minuteNoisePPM: noise, settleSkipMinutes: skip,
                                        setAsides: setAsides, monitorNearPeople: near)
         result.peopleDuringFall = peopleDuringFall
+        result.incomingAirSpanPPM = span
         return result
     }
 
     /// The fall's fit on five-minute means, the background between 380 ppm and the last mean (with its allowance).
-    static func fallFit(_ means: [(hours: Double, ppm: Double)], noise: Double) -> FreeBackgroundDecayFit? {
+    static func fallFit(_ means: [(hours: Double, ppm: Double)], noise: Double, widensForCorrelation: Bool = true) -> FreeBackgroundDecayFit? {
         guard let lastMean = means.last?.ppm else { return nil }
         let upper = max(lastMean + boundAllowanceInErrors * noise / Double(AirExchangeBins.minimumReadingsPerBin).squareRoot(), lowestBackgroundPPM)
-        return FreeBackgroundDecayFit.fit(hours: means.map(\.hours), ppm: means.map(\.ppm), backgroundBounds: lowestBackgroundPPM...upper)
+        return FreeBackgroundDecayFit.fit(hours: means.map(\.hours), ppm: means.map(\.ppm), backgroundBounds: lowestBackgroundPPM...upper,
+                                          widensForCorrelation: widensForCorrelation)
     }
 
     /// The settle for this fall: 30 minutes, or half the time constant of a first fit over the whole fall when

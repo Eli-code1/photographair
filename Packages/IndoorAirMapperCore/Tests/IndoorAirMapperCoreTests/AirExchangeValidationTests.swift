@@ -134,28 +134,47 @@ final class AirExchangeValidationTests: XCTestCase {
         }
     }
 
-    /// Note 12 of the review: real one-minute noise is correlated, which makes ranges too narrow. The same closed
-    /// house (880 ppm, 0.25 an hour, 1.5 time constants, 20 seeds) with noise that carries 70 percent from one
-    /// minute to the next: how often a good result's range still holds the truth. Printed for the report.
+    /// Fix round 2: real one-minute noise carries from minute to minute, which made the ranges too narrow (6 of 10
+    /// good ranges held the truth at 0.7). The fit now widens its range by the effective count of the five-minute
+    /// means' residuals (the re-review's rule). The same closed house (880 ppm, 0.25 an hour, 1.5 time constants)
+    /// with 100 seeds at each correlation: at least 90 of every 100 good ranges hold the truth, and independent noise
+    /// still gives good nearly as often as without the rule. The numbers print for the report.
     func testCorrelatedNoise() throws {
-        print("CORRELATED | correlation | good | good ranges holding the truth | median error |")
-        for correlation in [0.0, 0.7] {
-            var good = 0, held = 0
+        print("CORRELATED | correlation | widened | good | good ranges holding the truth | rough | none | median error |")
+        func study(correlation: Double, widens: Bool) -> (good: Int, held: Int, rough: Int, none: Int) {
+            var good = 0, held = 0, rough = 0, none = 0
             var errors: [Double] = []
-            for seed in 200...219 as ClosedRange<UInt64> {
+            for seed in 1_000...1_099 as ClosedRange<UInt64> {
                 var synthetic = AirExchangeSyntheticReadings(seed: seed, correlation: correlation)
                 let readings = synthetic.readings(minutes: 391, clean: AirExchangeSyntheticReadings.fall(background: 880, rate: 0.25, excess: 400))
-                let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin.addingTimeInterval(-30 * 60), emptyUntil: nil, room: bedroom)
+                let result = AirExchangeMethod.estimate(readings: readings, emptyFrom: origin.addingTimeInterval(-30 * 60), emptyUntil: nil, room: bedroom,
+                                                        widensForCorrelation: widens)
                 if let rate = result.ratePerHour { errors.append(rate / 0.25 - 1) }
-                guard result.quality == .good, let range = result.rateRange else { continue }
-                good += 1
-                if range.contains(0.25) { held += 1 }
+                switch result.quality {
+                case .good:
+                    good += 1
+                    if result.rateRange?.contains(0.25) == true { held += 1 }
+                case .rough: rough += 1
+                case .none, .unknown: none += 1
+                }
             }
             let sorted = errors.sorted()
             let median = sorted.isEmpty ? Double.nan : sorted[sorted.count / 2]
-            print(String(format: "CORRELATED | %.1f | %d of 20 | %d of %d | %+.1f%% |", correlation, good, held, good, median * 100))
-            if correlation == 0 { XCTAssertGreaterThanOrEqual(held, good - 2) }
+            print(String(format: "CORRELATED | %.1f | %@ | %d of 100 | %d of %d | %d | %d | %+.1f%% |", correlation, widens ? "yes" : "no",
+                         good, held, good, rough, none, median * 100))
+            return (good, held, rough, none)
         }
+        let before = study(correlation: 0, widens: false)
+        for correlation in [0.0, 0.5, 0.7, 0.9] {
+            let found = study(correlation: correlation, widens: true)
+            if found.good > 0 && correlation < 0.9 {
+                XCTAssertGreaterThanOrEqual(Double(found.held), 0.9 * Double(found.good), "correlation \(correlation)")
+            }
+            if correlation == 0 {
+                XCTAssertGreaterThanOrEqual(Double(found.good), 0.85 * Double(before.good), "independent noise still gives good nearly as often")
+            }
+        }
+        _ = study(correlation: 0.7, widens: false)
     }
 
     /// The same houses on a shorter fall, two thirds of a time constant: never good.

@@ -108,9 +108,9 @@ final class AirExchangeFixRound1Tests: XCTestCase {
         // Newer, CAiMIRA fits, the new method has no rate: not the answer.
         let newer = finished(CO2SessionAir(peopleChanges: [], estimate: caimira(0.1), exchange: none), hoursIn: 5)
         XCTAssertEqual(CO2AirRules.newestAnswer(in: [older, newer])?.id, older.id)
-        // A reading saved before this build keeps the old rule.
+        // A reading saved before this build shows no number anywhere (fix round 2, N1), so it is never the answer.
         let legacy = finished(CO2SessionAir(peopleChanges: [], estimate: caimira(2.7)), hoursIn: 9)
-        XCTAssertEqual(CO2AirRules.newestAnswer(in: [older, newer, legacy])?.id, legacy.id)
+        XCTAssertEqual(CO2AirRules.newestAnswer(in: [older, newer, legacy])?.id, older.id)
         // The new answer with CAiMIRA's check failing still counts.
         let goodButOff = finished(CO2SessionAir(peopleChanges: [], estimate: caimira(0.05, fits: false), exchange: good), hoursIn: 12)
         XCTAssertEqual(CO2AirRules.newestAnswer(in: [older, newer, legacy, goodButOff])?.id, goodButOff.id)
@@ -149,8 +149,8 @@ final class AirExchangeFixRound1Tests: XCTestCase {
         XCTAssertEqual(nobody.riskLeftOut, .nobodyInTheRoom)
     }
 
-    /// The beta's risk: the new answer's when it has one, none with house air even when CAiMIRA computed one,
-    /// CAiMIRA's own only for a reading saved before this build.
+    /// The beta's risk: the new answer's when it has one, none with house air even when CAiMIRA computed one, and
+    /// none for a reading saved before this build.
     func testTheRiskShownOnThePage() {
         var outdoor = answer(rate: 2.0, quality: .good, background: 430, incoming: .outdoorLike)
         outdoor.infectionRiskPercent = 1.5
@@ -158,7 +158,8 @@ final class AirExchangeFixRound1Tests: XCTestCase {
         var house = answer(rate: 0.3, quality: .good, background: 880, incoming: .houseAir)
         house.riskLeftOut = .houseAir
         XCTAssertNil(CO2AirExchange.riskPercent(of: CO2SessionAir(peopleChanges: [], estimate: caimira(0.1, risk: 4), exchange: house)))
-        XCTAssertEqual(CO2AirExchange.riskPercent(of: CO2SessionAir(peopleChanges: [], estimate: caimira(0.5, risk: 4))), 4)
+        // Fix round 2, N1: none from CAiMIRA's own rate either.
+        XCTAssertNil(CO2AirExchange.riskPercent(of: CO2SessionAir(peopleChanges: [], estimate: caimira(0.5, risk: 4))))
         XCTAssertNil(CO2AirExchange.riskPercent(of: CO2SessionAir(peopleChanges: [], estimate: caimira(0.5, fits: false, risk: nil))))
     }
 

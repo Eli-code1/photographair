@@ -26,6 +26,9 @@ public struct FreeBackgroundDecayFit: Codable, Equatable, Hashable, Sendable {
     public var rootMeanSquarePPM: Double
     public var rSquared: Double
     public var points: Int
+    /// The lag-one correlation of the five-minute residuals, bias corrected and held to 0 to 0.9 (fix round 2): how
+    /// much the range was widened for noise that carries from one mean to the next. Nil in fits made before it.
+    public var residualCorrelation: Double?
 
     static let slowestRate = 0.02
     static let fastestRate = 10.0
@@ -34,8 +37,9 @@ public struct FreeBackgroundDecayFit: Codable, Equatable, Hashable, Sendable {
     /// Within this many ppm of a bound counts as on it.
     static let onBoundPPM = 0.5
 
-    /// Nil with fewer than four points, or when the times don't spread.
-    public static func fit(hours: [Double], ppm: [Double], backgroundBounds: ClosedRange<Double>) -> FreeBackgroundDecayFit? {
+    /// Nil with fewer than four points, or when the times don't spread. `widensForCorrelation` false fits as if the
+    /// means were independent (for the study that shows why it is on).
+    public static func fit(hours: [Double], ppm: [Double], backgroundBounds: ClosedRange<Double>, widensForCorrelation: Bool = true) -> FreeBackgroundDecayFit? {
         guard hours.count == ppm.count, hours.count >= 4, let first = hours.first, let last = hours.last, last > first else { return nil }
         let times = hours.map { $0 - first }
         let rates = grid()
@@ -46,7 +50,12 @@ public struct FreeBackgroundDecayFit: Codable, Equatable, Hashable, Sendable {
         let mean: Double = ppm.reduce(0, +) / count
         var total = 0.0
         for value in ppm { total += (value - mean) * (value - mean) }
-        let range = profileRange(rates: rates, squares: solved.map(\.squares), best: bestIndex, points: ppm.count)
+        // Noise that carries from one mean to the next counts for fewer independent means than there are (an
+        // effective count, Bayley and Hammersley 1946; Zwiers and von Storch 1995), so the range widens by it.
+        var residuals = [Double](repeating: 0, count: ppm.count)
+        for index in ppm.indices { residuals[index] = ppm[index] - best.background - best.excess * exp(-rates[bestIndex] * times[index]) }
+        let correlation: Double = widensForCorrelation ? correctedCorrelation(rho: lagOneCorrelation(residuals: residuals, hours: times), points: ppm.count) : 0
+        let range = profileRange(rates: rates, squares: solved.map(\.squares), best: bestIndex, points: ppm.count, correlation: correlation)
         // On a bound when the best rate, or a rate next to it on the grid, needed its background held: the grid
         // can leave the very best a hair inside the bound.
         let onBound: Bool = solved[max(bestIndex - 1, 0)...min(bestIndex + 1, rates.count - 1)].contains { $0.held }
@@ -60,7 +69,8 @@ public struct FreeBackgroundDecayFit: Codable, Equatable, Hashable, Sendable {
             backgroundOnBound: onBound || best.background - backgroundBounds.lowerBound <= onBoundPPM || backgroundBounds.upperBound - best.background <= onBoundPPM,
             rootMeanSquarePPM: (best.squares / count).squareRoot(),
             rSquared: total > 0 ? 1 - best.squares / total : 0,
-            points: ppm.count)
+            points: ppm.count,
+            residualCorrelation: correlation)
     }
 
     static func grid() -> [Double] {
@@ -107,17 +117,41 @@ public struct FreeBackgroundDecayFit: Codable, Equatable, Hashable, Sendable {
     }
 
     /// The rates whose error is within the 95 percent profile bound of the best: S(rate) at most
-    /// S(best) x (1 + t^2 / (n - 3)), with t Student's 97.5 percent point for n - 3 degrees of freedom
-    /// (three numbers fitted). The range is the unbroken run of such rates around the best.
-    static func profileRange(rates: [Double], squares: [Double], best: Int, points: Int) -> (range: ClosedRange<Double>, open: Bool) {
+    /// S(best) x (1 + f x t^2 / (n - 3)), with t Student's 97.5 percent point (three numbers fitted). With
+    /// correlated residuals (rho' from `correctedCorrelation`) f = (1 + rho') / (1 - rho') and t has max(n / f - 3, 1)
+    /// degrees of freedom, the effective count; with none, f = 1 and n - 3. The range is the unbroken run of such
+    /// rates around the best.
+    static func profileRange(rates: [Double], squares: [Double], best: Int, points: Int, correlation: Double = 0) -> (range: ClosedRange<Double>, open: Bool) {
         let freedom = points - 3
         guard freedom >= 1 else { return (rates[0]...rates[rates.count - 1], true) }
-        let t = studentT975(degreesOfFreedom: Double(freedom))
-        let limit = squares[best] * (1 + t * t / Double(freedom))
+        let inflation: Double = (1 + correlation) / (1 - correlation)
+        let effective: Double = max(Double(points) / inflation - 3, 1)
+        let t = studentT975(degreesOfFreedom: effective)
+        let limit = squares[best] * (1 + inflation * t * t / Double(freedom))
         var low = best, high = best
         while low > 0 && squares[low - 1] <= limit { low -= 1 }
         while high < rates.count - 1 && squares[high + 1] <= limit { high += 1 }
         return (rates[low]...rates[high], low == 0 || high == rates.count - 1)
+    }
+
+    /// The lag-one correlation of residuals in time order, sum(e_i e_(i+1)) / sum(e_i^2), counting only pairs of
+    /// neighbouring five-minute means (a gap starts a new run).
+    static func lagOneCorrelation(residuals: [Double], hours: [Double]) -> Double {
+        var together = 0.0, across = 0.0
+        for index in residuals.indices {
+            across += residuals[index] * residuals[index]
+            guard index + 1 < residuals.count else { continue }
+            let apart: Double = hours[index + 1] - hours[index]
+            if apart <= 1.5 * AirExchangeBins.binMinutes / 60 { together += residuals[index] * residuals[index + 1] }
+        }
+        return across > 0 ? together / across : 0
+    }
+
+    /// The correlation's small-sample bias (low by about (1 + 3 rho) / n) corrected, then held to 0 to 0.9: never
+    /// narrower than independent means, never widened without limit.
+    static func correctedCorrelation(rho: Double, points: Int) -> Double {
+        guard points > 0 else { return 0 }
+        return min(max(rho + (1 + 3 * rho) / Double(points), 0), 0.9)
     }
 
     /// Student's t at 97.5 percent, by the Cornish and Fisher expansion around the normal point (good to about

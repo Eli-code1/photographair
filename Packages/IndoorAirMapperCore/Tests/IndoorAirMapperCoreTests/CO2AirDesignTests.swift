@@ -120,12 +120,14 @@ final class CO2AirDesignTests: XCTestCase {
         CO2SessionAir.Estimate(volumeCubicMeters: 75, airChangesPerHour: airChanges, litersPerSecond: litersPerSecond, exhalationRate: 0.5, rootMeanSquarePPM: 10, readingsUsed: 100, fitsTheReadings: fits, infectionRiskPercent: nil, exposedPeople: 1, modelVersion: "test")
     }
 
+    /// Task b85j, fix round 2: a reading worked out by CAiMIRA before the new method shows no CAiMIRA number on the
+    /// row, one stretch or several: it asks to be worked out again (the owner's decision A).
     func testThePastRowSaysTheNumberOnEveryStretch() {
         var answered = finished(minutes: 90)
         answered.air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2)], estimate: estimate([1.1], [50]))
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), "About 1.1 air changes an hour")
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyLine)
         answered.air?.estimate = estimate([1.1, 3], [50, 96])
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), "1.1, then 3.0 air changes an hour")
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(answered, whyNot: nil), AirExchangeText.legacyLine)
     }
 
     /// Task b85: the owner's reading on build 81 stayed on the list with no fresh air line and no reason. A
@@ -176,8 +178,9 @@ final class CO2AirDesignTests: XCTestCase {
         reading.air?.estimate = doubted
         let rounded = Int((level / 10).rounded()) * 10
         let line = "CO2 leveled off around \(rounded) ppm, well above outdoor air (about 440), so someone was likely still in the room. If someone stayed, set the people row where CO2 started falling to how many stayed (not 0), then tap Work Out the Fresh Air."
-        XCTAssertEqual(CO2SessionText.pastRowAirLine(reading, whyNot: nil), line)
-        XCTAssertEqual(CO2SessionText.doubtLine(doubted), line, "the page and the row say the same")
+        // Task b85j, fix round 2: the doubt stays in the CAiMIRA fit's own words, and no screen shows it now.
+        XCTAssertEqual(CO2SessionText.pastRowAirLine(reading, whyNot: nil), AirExchangeText.legacyLine)
+        XCTAssertEqual(CO2SessionText.doubtLine(doubted), line)
     }
 
     /// What the line asks for: 2 people at the start, and the fall's row stepped up from 0 to 1. The doubt about the

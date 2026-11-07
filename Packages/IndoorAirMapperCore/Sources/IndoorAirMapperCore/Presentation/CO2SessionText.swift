@@ -111,7 +111,9 @@ public enum CO2SessionText {
     /// The same sentence as `airNeedsScan`.
     public static let whyNotScan = airNeedsScan
     // The chart.
-    public static let shadedNote = "Shaded minutes aren't used for the fresh air."
+    /// Fix round 2 (the re-review's N4): the shading is the sensor's settle and the session's own checks; the new
+    /// method's set-asides aren't shaded, and the answer says so in its own lines. So the legend promises no more.
+    public static let shadedNote = "Shaded minutes are left out."
     public static let airChangedMark = "Air changed"
     public static let outdoorAir = "Outdoor air (about \(Int(CO2ChartRules.outdoorPPM.rounded())))"
     /// The fall was levelling off well above outdoor air, so no number.

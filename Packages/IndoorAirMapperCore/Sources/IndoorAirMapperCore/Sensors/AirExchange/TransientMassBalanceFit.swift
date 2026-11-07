@@ -11,6 +11,9 @@ public enum PersilyGeneration {
     public static let manLightActivity = 0.0053
     /// The same woman at light activity.
     public static let womanLightActivity = 0.0042
+    /// The least anyone in a room breathes out, about 0.002 L/s: a child at rest or an adult asleep (judgment from
+    /// Persily and de Jonge 2017, whose rates for children and for sleep fall about there).
+    public static let lowestPerson = 0.002
     /// One adult at home, at rest: the mean of the man and the woman, since the app doesn't ask who they are.
     public static let adultAtHome = (manAtRest + womanAtRest) / 2
     /// From the woman at rest to the man at light activity: the box the breathing is fitted in, as Batterman

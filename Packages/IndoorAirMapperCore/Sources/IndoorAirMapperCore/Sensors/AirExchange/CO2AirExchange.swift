@@ -125,11 +125,11 @@ public enum CO2AirExchange {
         return made
     }
 
-    /// The infection estimate the beta section shows: the new answer's when there is one (none with house air),
-    /// CAiMIRA's own only for a reading worked out before this build.
+    /// The infection estimate the beta section shows: the new answer's (none with house air), and none for a
+    /// reading worked out before this build (fix round 2, N1: CAiMIRA's own was built on 440 ppm outdoor air).
     public static func riskPercent(of air: CO2SessionAir) -> Double? {
-        if let exchange = air.exchange { return exchange.infectionRiskPercent.flatMap { $0.isFinite ? $0 : nil } }
-        return air.estimate?.infectionRiskPercent.flatMap { $0.isFinite ? $0 : nil }
+        guard let exchange = air.exchange, exchange.hasRate else { return nil }
+        return exchange.infectionRiskPercent.flatMap { $0.isFinite ? $0 : nil }
     }
 
     /// Whether the room's size moved under the answer shown: the new answer's own size, or CAiMIRA's for a
