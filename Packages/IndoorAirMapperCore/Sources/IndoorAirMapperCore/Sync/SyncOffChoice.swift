@@ -40,14 +40,26 @@ public enum SyncOffChoice {
     }
 
     /// The question shows on the room's screen: the room was recorded while off, nobody answered for it,
-    /// and Send to the lab is on (while it is off nothing goes, so there is nothing to ask).
-    public static func asksOnScreen(_ state: SyncOffRoomState, sendsToLab: Bool) -> Bool {
-        sendsToLab && state == .notAskedYet
+    /// and Send to the lab is on (while it is off nothing goes, so there is nothing to ask). Fix round 1
+    /// (review note 4): not while the turn-on walk is owed or running (`walkPending`): the walk would mark
+    /// a room let go before it ran again, and the answer would be lost.
+    public static func asksOnScreen(_ state: SyncOffRoomState, sendsToLab: Bool, walkPending: Bool) -> Bool {
+        sendsToLab && !walkPending && state == .notAskedYet
     }
 
     /// The way back from Keep on This iPad: the plain row "Send This Room to the Lab" in the room's menu.
-    public static func offersMenuRow(_ state: SyncOffRoomState, sendsToLab: Bool) -> Bool {
-        sendsToLab && state == .keptOnThisIPad
+    public static func offersMenuRow(_ state: SyncOffRoomState, sendsToLab: Bool, walkPending: Bool) -> Bool {
+        sendsToLab && !walkPending && state == .keptOnThisIPad
+    }
+
+    /// Fix round 1 (review note 6): the lab has an earlier version of the room (its send record lists a file).
+    public static func labHasAnEarlierVersion(roomDirectory directory: URL) -> Bool {
+        !SendRecord.load(fromDirectory: directory).entries.isEmpty
+    }
+
+    /// The question: about the room, or about its changes when the lab already has the room.
+    public static func question(labHasAnEarlierVersion: Bool) -> String {
+        labHasAnEarlierVersion ? SyncText.roomChangesNotSentQuestion : SyncText.roomNotSentQuestion
     }
 
     /// Sending the room lets its project's details go too.

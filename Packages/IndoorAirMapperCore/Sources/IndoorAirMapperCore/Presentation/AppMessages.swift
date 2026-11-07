@@ -135,6 +135,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case projectsStorageNotOpened
     // Task b86a: a room recorded while Send to the lab was off asks once whether to send it.
     case roomNotSentQuestion
+    // Task b86a, fix round 1: the room's answer couldn't be saved; nothing went.
+    case roomAnswerNotSaved
 
     public var kind: MessageKind {
         switch self {
@@ -236,7 +238,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .projectsStorageNotOpened:
             return .shouldKnow
         // Task b86a: a choice the person would want to make, calm, never a warning.
-        case .roomNotSentQuestion:
+        case .roomNotSentQuestion, .roomAnswerNotSaved:
             return .shouldKnow
         }
     }
@@ -326,7 +328,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .firstScreen
         case .projectsStorageNotOpened:
             return .firstScreen
-        case .roomNotSentQuestion:
+        case .roomNotSentQuestion, .roomAnswerNotSaved:
             return .roomScreen
         // Task 82.
         case .roomCO2Sensor, .roomCO2SensorBluetooth, .roomCO2Page, .roomCO2Interval, .roomCO2CouldNotPlace, .roomCO2LogReminder, .roomCO2BarelyMoved, .roomCO2StopEarly, .roomCO2ReadingElsewhere:
@@ -543,7 +545,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .projectsStorageNotOpened:
             return [ProjectScreenText.storageNotOpened]
         case .roomNotSentQuestion:
-            return [SyncText.roomNotSentQuestion, SyncText.roomNotSentProjectToo, SyncText.sendRoomButton, SyncText.keepRoomButton, SyncText.sendRoomRow]
+            return [SyncText.roomNotSentQuestion, SyncText.roomChangesNotSentQuestion, SyncText.roomNotSentProjectToo, SyncText.sendRoomButton, SyncText.keepRoomButton, SyncText.sendRoomRow]
+        case .roomAnswerNotSaved:
+            return [SyncText.roomAnswerNotSaved]
         }
     }
 

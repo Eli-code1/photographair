@@ -163,6 +163,7 @@ final class AppMessagesTests: XCTestCase {
         .projectsStorageNotOpened: .shouldKnow,
         // Task b85a: a room recorded while sending was off stays on the iPad.
         .roomNotSentQuestion: .shouldKnow,
+        .roomAnswerNotSaved: .shouldKnow,
     ]
 
     func testEveryMessageHasItsKind() {

@@ -30,7 +30,7 @@ public enum ConsentText {
     /// The switch in Settings, Sync.
     public static let settingsSwitch = "Send to the lab"
     /// Task b85a: what's recorded while this is off stays on the iPad for good.
-    public static let settingsOffFooter = "Nothing goes to the lab from this iPad, and what you record while this is off stays here even if you turn it on later. If you turn this on, the other rooms on this iPad start going, and the pictures go once you check them. What the lab already has stays there."
+    public static let settingsOffFooter = "Nothing goes to the lab from this iPad, and what you record while this is off stays here, also after you turn it on, unless you send a room from its screen. If you turn this on, the other rooms on this iPad start going, and the pictures go once you check them. What the lab already has stays there."
 
     /// Every text of the screen, for the table of `AppMessage`.
     public static var allTexts: [String] {

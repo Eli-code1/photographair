@@ -46,8 +46,13 @@ public enum SyncText {
     /// once (`AppMessage.roomNotSentQuestion`, shouldKnow; `SyncOffChoice`). It took the place of b85a's
     /// line "Recorded while Send to the lab was off, so it stays on this iPad."
     public static let roomNotSentQuestion = "This room hasn't been sent to the lab. Send it now?"
-    /// Under the question, only when the room's project goes with it (its details were held too).
-    public static let roomNotSentProjectToo = "Project and room names are attached as well."
+    /// Fix round 1 (review note 6): the question for a room the lab already has an earlier version of.
+    public static let roomChangesNotSentQuestion = "This room's changes haven't gone to the lab. Send them now?"
+    /// Under the question, only when the room's project goes with it (its details were held too). Fix
+    /// round 1: it names what goes, the fields of project.json and its ProjectVersions row.
+    public static let roomNotSentProjectToo = "Its project's details go too: the name, date, site, investigator and notes."
+    /// Fix round 1: where the question is, when the answer couldn't be written (`AppMessage.roomAnswerNotSaved`).
+    public static let roomAnswerNotSaved = "Your answer couldn't be saved, so this room stays on this iPad for now. Try again."
     public static let sendRoomButton = "Send to the Lab"
     public static let keepRoomButton = "Keep on This iPad"
     /// The way back from Keep on This iPad, a plain row in the room's menu; it asks the same question.
