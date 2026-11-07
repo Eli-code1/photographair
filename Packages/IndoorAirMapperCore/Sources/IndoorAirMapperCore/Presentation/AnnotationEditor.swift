@@ -55,7 +55,8 @@ public actor AnnotationEditor {
     @discardableResult
     public func load() async throws -> RoomAnnotations {
         try await withExclusiveAccess {
-            try await performLoad()
+            // Task b85: a vent saved outside the room model is moved into it when the room is opened.
+            await movingVentsIntoRoom(try await performLoad())
         }
     }
 

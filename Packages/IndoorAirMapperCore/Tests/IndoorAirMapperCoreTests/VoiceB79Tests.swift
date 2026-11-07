@@ -8,12 +8,12 @@ final class VoiceB79Tests: XCTestCase {
         XCTAssertEqual(AppMessage.reviewAirflowNotShown.texts, [ReviewAirflowText.failureNote])
     }
 
-    func testTheVentNotesNameTheVentsTabAndSayItPlainly() {
-        XCTAssertEqual(ReviewAirflowText.noteText(.noPathwayOutsideRoom),
-                       "No path could be drawn from this supply: it's outside the room model. Check its position in the Vents tab.")
-        XCTAssertTrue(ReviewAirflowText.noteText(.noPathwayOutsideRoom).contains(AppWords.ventsTab), "one name for the tab")
-        XCTAssertEqual(ReviewAirflowText.noteText(.movedOntoRoomSurface),
-                       "This vent is just outside the room model, so the estimate puts it on the nearest wall or floor (its saved position isn't changed).")
+    func testTheVentNotesNeverSayAVentIsOutsideOrWasMoved() {
+        // Task b85: a vent outside the room model is moved into it when saved, and no screen says so.
+        for text in AppMessage.reviewVentNote.texts {
+            XCTAssertFalse(text.contains("outside the room model"), text)
+            XCTAssertFalse(text.contains("saved position"), text)
+        }
     }
 
     func testNoAirflowTextSaysDoesNot() {

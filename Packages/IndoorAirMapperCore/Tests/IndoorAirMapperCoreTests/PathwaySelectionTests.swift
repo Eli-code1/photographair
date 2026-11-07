@@ -58,7 +58,7 @@ final class PathwaySelectionTests: XCTestCase {
         let traced = StreamlineGenerator.pathways(input: input, estimator: estimator).traced
         XCTAssertFalse(traced.isEmpty)
         // Even if nothing of it were drawn, a supply that got pathways is not "blocked".
-        XCTAssertNil(AirflowVentPlacement.notes(input: input, moved: [], traced: traced))
-        XCTAssertEqual(AirflowVentPlacement.notes(input: input, moved: [], traced: [])?.map(\.kind), [.noPathwayBlocked])
+        XCTAssertNil(AirflowVentPlacement.notes(input: input, traced: traced))
+        XCTAssertEqual(AirflowVentPlacement.notes(input: input, traced: [])?.map(\.kind), [.noPathwayBlocked])
     }
 }

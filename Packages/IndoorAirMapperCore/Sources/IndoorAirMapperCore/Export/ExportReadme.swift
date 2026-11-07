@@ -138,6 +138,8 @@ enum ExportReadme {
                                   row per change (see DOOR AND WINDOW STATES).
               opening-states.json The same changes, plus the state of every door and window at
                                   export time.
+              vent-moves.json     Every vent moved into the room because it was saved outside the
+                                  room model (see VENTS MOVED INTO THE ROOM).
               co2-readings.csv    The readings of the room's CO2 sensor, one row per reading: time,
                                   co2_ppm, temperature_c, humidity_percent, pressure_hpa, sensor_id,
                                   source, session (see CO2 READINGS). The header alone for a room
@@ -230,6 +232,8 @@ enum ExportReadme {
 
             \(CO2ReadingsExport.readmeSection)
 
+            \(VentMoveExport.readmeSection)
+
             AIRFLOW
 
             Airflow content is a qualitative estimate from a simple software model
@@ -280,11 +284,7 @@ enum ExportReadme {
               ventNotes          Why the picture treats a vent in a special way:
                 noPathwayBlocked      A supply without a pathway: it faces into a surface, or
                                       is inside or behind furniture.
-                noPathwayOutsideRoom  A supply without a pathway: it lies outside the room
-                                      model.
                 noRoomModel           A supply without a pathway: the room has no scan.
-                movedOntoRoomSurface  A vent just outside the room model, treated as on the
-                                      nearest surface.
                 insideFurniture       A vent inside a closed piece of furniture of the room
                                       model. Its pathways start at the edge of the furniture.
                 coveredByFurniture    A supply with furniture over it. Every pathway from it

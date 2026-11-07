@@ -137,8 +137,8 @@ final class SettingsUITests: XCTestCase {
         openDiagnostics(in: app)
         XCTAssertTrue(app.navigationBars["Diagnostics"].exists, "diagnostics: the title bar")
         let list = element("diagnostics.list", in: app)
-        // Task 85: the Status rows are below the fold of an iPhone.
-        for link in ["settings.systemStatusLink", "settings.hvacAnswersLink"] {
+        // Task b85: the count of vents moved into their rooms. Task 85: the Status rows are below the fold of an iPhone.
+        for link in ["diagnostics.ventsMovedIn", "settings.systemStatusLink", "settings.hvacAnswersLink"] {
             app.scrollGently(to: element(link, in: app), in: list)
             XCTAssertTrue(element(link, in: app).exists, "diagnostics: \(link)")
         }
