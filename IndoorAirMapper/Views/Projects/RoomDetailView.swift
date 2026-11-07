@@ -43,8 +43,6 @@ struct RoomDetailView: View {
     @State private var scansAfterAnnotation = false
     /// Task 66: the room has a room model, so it counts as scanned.
     @State private var hasRoomModel = false
-    /// Task b85: at least one sampler is placed, so placing again is a row above Scan Again.
-    @State private var hasSamplers = false
     /// Task 82: the room's CO2 sensor and its readings.
     @State private var sensors: RoomSensorModel?
     /// Task 89: the room's CO2 page shows.
@@ -222,8 +220,7 @@ struct RoomDetailView: View {
         RoomFirstButtonRule.layout(
             isScanned: RoomFirstButtonRule.isScanned(scanStatus: scanState.status, hasRoomModel: hasRoomModel),
             offersAnnotateInAR: RoomActionsPolicy.showsAnnotateInAR(activeRoomID: environment.arSessionManager.activeRoomID, roomID: roomID, canComeBack: canComeBack),
-            listsCandidates: environment.featureFlags.automaticHVACDetection,
-            hasSamplers: hasSamplers
+            listsCandidates: environment.featureFlags.automaticHVACDetection
         )
     }
 
@@ -293,7 +290,7 @@ struct RoomDetailView: View {
             }
             .accessibilityIdentifier("room.hvacCandidatesButton")
         case .placeSamplersAndVents:
-            // Task b85: once samplers are placed, placing again is a plain row, not the big button.
+            // Build 83 (the owner): placing is always a plain row in a scanned room, never the big button.
             // Drawn like its neighbors: the words in the text color, the symbol in the tint.
             Button { open(.annotate) } label: {
                 Label {
@@ -389,7 +386,6 @@ struct RoomDetailView: View {
             scanState = (room.scanStatus, room.geometrySource)
             hasRoomModel = (try? await environment.projectStore.loadGeometry(projectID: projectID, roomID: roomID)) != nil
             let annotations = try? await environment.projectStore.loadAnnotations(projectID: projectID, roomID: roomID)
-            hasSamplers = RoomFirstButtonRule.hasSamplers(annotations)
             if let annotations {
                 let ids = annotations.samplers.map(\.samplerID)
                 duplicateSamplerLines = SamplerFormValidator.duplicateIDs(in: ids).map {

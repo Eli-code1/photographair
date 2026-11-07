@@ -9,8 +9,8 @@ final class ScanDoneFlowTests: XCTestCase {
     private let roomID = UUID(uuidString: "00000000-0000-4000-8000-0000000000B8") ?? UUID()
     private let t0 = Date(timeIntervalSince1970: 1_000)
 
-    private func layout(offers: Bool = true, lists: Bool = true, samplers: Bool) -> RoomActionsLayout {
-        RoomFirstButtonRule.layout(isScanned: true, offersAnnotateInAR: offers, listsCandidates: lists, hasSamplers: samplers)
+    private func layout(offers: Bool = true, lists: Bool = true) -> RoomActionsLayout {
+        RoomFirstButtonRule.layout(isScanned: true, offersAnnotateInAR: offers, listsCandidates: lists)
     }
 
     private func list(_ candidates: [HVACCandidate], annotations: RoomAnnotations? = nil) -> HVACCandidateList {
@@ -25,46 +25,31 @@ final class ScanDoneFlowTests: XCTestCase {
 
     // MARK: - Ruling 1: the room screen after placing
 
-    func testPlaceIsTheBigButtonUntilASamplerIsPlaced() {
-        let before = layout(samplers: false)
-        XCTAssertEqual(before.first, .annotateInAR)
-        XCTAssertFalse(before.showsPlaceRow)
-        XCTAssertEqual(RoomScreenRules.rows(of: before), [.reviewIn3D, .vents, .scanAgain], "today's layout before any sampler")
-    }
-
-    func testOnceASamplerIsPlacedReviewIsTheBigButtonAndPlaceIsARowAboveScanAgain() {
-        let after = layout(samplers: true)
+    /// Build 83 (the owner): Place is a row above Scan Again in every scanned room, placed in or not.
+    func testReviewIsTheBigButtonAndPlaceIsARowAboveScanAgain() {
+        let after = layout()
         XCTAssertEqual(after.first, .reviewIn3D)
         XCTAssertTrue(after.showsAnnotateInAR, "placing is still offered, as a row")
         XCTAssertTrue(after.showsPlaceRow)
         XCTAssertFalse(after.showsReviewRow, "Review in 3D is the big button, not a row too")
         XCTAssertEqual(RoomScreenRules.rows(of: after), [.vents, .placeSamplersAndVents, .scanAgain])
-        XCTAssertEqual(RoomScreenRules.rows(of: layout(lists: false, samplers: true)), [.placeSamplersAndVents, .scanAgain])
+        XCTAssertEqual(RoomScreenRules.rows(of: layout(lists: false)), [.placeSamplersAndVents, .scanAgain])
         XCTAssertEqual(RoomScreenRules.title(of: .placeSamplersAndVents), "Place Samplers and Vents")
         XCTAssertEqual(RoomScreenRules.title(of: .placeSamplersAndVents), RoomFirstButtonRule.title(of: .annotateInAR), "the same words as the big button")
     }
 
     func testARoomThatCannotBePlacedInHasNoPlaceRow() {
-        let cannot = layout(offers: false, samplers: true)
+        let cannot = layout(offers: false)
         XCTAssertEqual(cannot.first, .reviewIn3D)
         XCTAssertFalse(cannot.showsPlaceRow)
         XCTAssertEqual(RoomScreenRules.rows(of: cannot), [.vents, .scanAgain])
     }
 
     func testARoomNotScannedIsUnchanged() {
-        let unscanned = RoomFirstButtonRule.layout(isScanned: false, offersAnnotateInAR: true, listsCandidates: true, hasSamplers: true)
+        let unscanned = RoomFirstButtonRule.layout(isScanned: false, offersAnnotateInAR: true, listsCandidates: true)
         XCTAssertEqual(unscanned.first, .scanRoom)
         XCTAssertFalse(unscanned.showsPlaceRow)
         XCTAssertEqual(RoomScreenRules.rows(of: unscanned), [])
-    }
-
-    func testTheRoomHasSamplersOnlyWithAtLeastOneSampler() throws {
-        let demo = try DemoClassroom.makeAnnotations(roomID: roomID, now: t0)
-        XCTAssertTrue(RoomFirstButtonRule.hasSamplers(demo))
-        var ventsOnly = demo
-        ventsOnly.samplers = []
-        XCTAssertFalse(RoomFirstButtonRule.hasSamplers(ventsOnly), "vents alone do not move the button")
-        XCTAssertFalse(RoomFirstButtonRule.hasSamplers(nil))
     }
 
     // MARK: - Ruling 2: confirmed vents are taken as they were
