@@ -175,7 +175,7 @@ final class CO2ReadingCoachEmptyRoomTests: XCTestCase {
         let used = try XCTUnwrap(assessment.fall)
         XCTAssertEqual(CO2ReadingCoach.fallToAsk(minutes: night, volumeCubicMeters: volume), used)
         XCTAssertTrue(answer(night, run: run, everyoneLeft: true).hasRate)
-        let comeBack = try XCTUnwrap(CO2FallFinder.comeBack(after: used.startedAt, minutes: night))
+        let comeBack = try XCTUnwrap(CO2FallFinder.comeBack(after: used.startedAt, minutes: night, room: AirExchangeScreening.Room(volumeCubicMeters: volume, people: 1, monitorNearPeople: false)))
         XCTAssertGreaterThan(comeBack, start.addingTimeInterval(Double(back - 15) * 60), "where the rise began")
         XCTAssertLessThan(comeBack, start.addingTimeInterval(Double(back + 15) * 60))
     }

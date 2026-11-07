@@ -643,6 +643,10 @@ import Observation
         if volume != roomVolume { roomVolume = volume }
     }
 
+    /// b87b: the scanned floor's height in the room's scan, the floor `MonitorPlacementCheck` reads, for the start
+    /// sheet's height box. Nil without a scan.
+    var floorY: Float? { roomGeometry?.floorY }
+
     /// The minutes of a session up to its stop, or up to now while it runs.
     func minutes(of session: CO2Session, now: Date = CO2Clock.now()) -> [CO2SessionMinute] {
         let held = readings.count

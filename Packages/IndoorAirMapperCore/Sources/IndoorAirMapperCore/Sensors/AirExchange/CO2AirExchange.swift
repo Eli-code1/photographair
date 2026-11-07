@@ -53,7 +53,7 @@ public enum CO2AirExchange {
             let before: Int = index > 0 ? people(at: edges[index - 1]) : now
             guard now == 0 || now < before else { continue }
             var until: Date? = to == end ? nil : to
-            if !peopleTimes.contains(where: { $0 > from }), let back = CO2FallFinder.comeBack(after: from, minutes: minutes) {
+            if !peopleTimes.contains(where: { $0 > from }), let back = CO2FallFinder.comeBack(after: from, minutes: minutes, room: room) {
                 until = min(until ?? back, back)
             }
             falls.append(AirExchangeMethod.estimate(readings: all, emptyFrom: from, emptyUntil: until, room: room, peopleDuringFall: now))
