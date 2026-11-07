@@ -66,7 +66,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case statusCritical, statusLowStorage, statusCameraNotAskedYet
     case settingsAcknowledgements
 
-    case deviceCannotScan
+    case deviceCannotScan, deviceNeedsLiDAR
 
     // Task 53: coming back to a room later.
     case captureFindAgainLater
@@ -176,7 +176,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
              .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .information
         // Design E (review D, A3): nothing to do now, so a quiet line, not a warning.
-        case .deviceCannotScan:
+        case .deviceCannotScan, .deviceNeedsLiDAR:
             return .information
         // Task 53.
         case .captureFindAgainLater, .annotateFindingTheRoom, .roomComeBack:
@@ -283,7 +283,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .export
         case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .settings
-        case .deviceCannotScan, .releaseNotesWhatsNew:
+        case .deviceCannotScan, .deviceNeedsLiDAR, .releaseNotesWhatsNew:
             return .firstScreen
         // Task 53.
         case .captureFindAgainLater:
@@ -454,6 +454,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .deviceCannotScan:
             guard let notice = DeviceSupportNotice.notice(scannerAvailable: false) else { return [] }
             return [notice.quietLine, notice.detailsTitle]
+
+        case .deviceNeedsLiDAR: return [LiDARGate.title, LiDARGate.line]
 
         // Task 53.
         case .captureFindAgainLater: return [WorldMapCaptureHint.text]
