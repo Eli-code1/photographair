@@ -54,6 +54,8 @@ struct WhatsNewView: View {
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity)
             }
+            // A second build's highlights sit below the first: the bar shows there is more to scroll to.
+            .scrollIndicatorsFlash(onAppear: true)
             VStack(spacing: 12) {
                 Button(action: onContinue) {
                     Text(ReleaseNotesText.continueButton)
@@ -65,9 +67,9 @@ struct WhatsNewView: View {
                 .controlSize(.large)
                 .accessibilityIdentifier("whatsNew.continue")
             }
-            .padding(.vertical, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity)
-            .background(.bar)
         }
         .interactiveDismissDisabled()
     }

@@ -79,7 +79,7 @@ final class ReleaseNotesTests: XCTestCase {
     func testTheDialogTextsAreFixedAndPlain() {
         XCTAssertEqual(AppMessage.releaseNotesWhatsNew.kind, .information)
         XCTAssertEqual(AppMessage.releaseNotesWhatsNew.place, .firstScreen)
-        XCTAssertEqual(ReleaseNotesText.whatsNewTitle, "What's new in PhotographAir")
+        XCTAssertEqual(ReleaseNotesText.whatsNewTitle, "What's New in PhotographAir")
         XCTAssertEqual(ReleaseNotesText.continueButton, "Continue")
     }
 
@@ -147,5 +147,38 @@ final class ReleaseNotesTests: XCTestCase {
         defaults.set("60", forKey: ReleaseNotesRule.defaultsKey)
         XCTAssertEqual(ReleaseNotesRule.lastSeenBuild(in: defaults), 60)
         XCTAssertTrue(ReleaseNotesRule.showsNewInBuild(lastSeen: ReleaseNotesRule.lastSeenBuild(in: defaults), current: 61))
+    }
+
+    // Task b85: the rows of the card cover every build since the last one seen.
+    private func fourBuilds() throws -> ReleaseNotes {
+        func h(_ n: String) -> String { #"{"image": "i", "title": "\#(n)", "text": "x."}"# }
+        let json = """
+        [
+         {"build": 79, "date": "2026-03-05", "title": "A", "lines": ["l"], "highlights": [\(h("a79"))]},
+         {"build": 80, "date": "2026-03-06", "title": "B", "lines": ["l"], "highlights": [\(h("a80"))]},
+         {"build": 81, "date": "2026-03-07", "title": "C", "lines": ["l"], "highlights": [\(h("a81")), \(h("b81"))]},
+         {"build": 82, "date": "2026-03-08", "title": "D", "lines": ["l"]}
+        ]
+        """
+        return try ReleaseNotes(data: Data(json.utf8))
+    }
+
+    func testTheHighlightsCoverEveryBuildSinceTheLastSeenNewestFirst() throws {
+        let notes = try fourBuilds()
+        XCTAssertEqual(notes.highlights(after: 79, upTo: 81).map(\.title), ["a81", "b81", "a80"])
+        XCTAssertEqual(notes.highlights(after: 80, upTo: 81).map(\.title), ["a81", "b81"])
+    }
+
+    func testTheHighlightsAreTheNewestThreeAndSkipBuildsWithoutHighlights() throws {
+        let notes = try fourBuilds()
+        XCTAssertEqual(notes.highlights(after: 78, upTo: 82).map(\.title), ["a81", "b81", "a80"])
+        XCTAssertEqual(notes.highlights(after: 78, upTo: 82, limit: 2).map(\.title), ["a81", "b81"])
+    }
+
+    func testNoHighlightsOnAFirstInstallOrTheSameOrAnOlderBuild() throws {
+        let notes = try fourBuilds()
+        XCTAssertTrue(notes.highlights(after: nil, upTo: 81).isEmpty)
+        XCTAssertTrue(notes.highlights(after: 81, upTo: 81).isEmpty)
+        XCTAssertTrue(notes.highlights(after: 82, upTo: 81).isEmpty)
     }
 }
